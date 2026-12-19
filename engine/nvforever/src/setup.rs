@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 fn validate(dir: &Path, home: &EngineHome) -> Result<GameInstall, String> {
     let game = GameInstall::open(dir).map_err(|e| match e {
         InstallError::NotAGameInstall(p) => format!(
-            "{} is not a Fallout: New Vegas folder: there is no Data\\FalloutNV.esm in it.\n\
-             Choose the folder that holds FalloutNV.exe and the Data folder.",
+            "{} is not a supported game folder: there is no Data\\FalloutNV.esm or Data\\Oblivion.esm in it.\n\
+             Choose the folder that holds FalloutNV.exe / Oblivion.exe and the Data folder.",
             p.display()
         ),
         InstallError::Io(p, e) => format!("{}: {e}", p.display()),
@@ -182,13 +182,14 @@ pub fn follow_text_language(steam: Option<(fnv_util::text::CodePage, Option<&'st
 /// [hypothesis: no localized install looked at, observer check 77].
 pub fn install_fonts(game: &GameInstall, cjk_font_path: Option<PathBuf>) {
     nvf_play::interface::set_cjk_font_path(cjk_font_path);
-    let Some(text) = fnv_install::child_ci(&game.root, "Fallout_default.ini").and_then(|p| std::fs::read(p).ok()) else {
+    let ini_name = if game.is_oblivion() { "Oblivion_default.ini" } else { "Fallout_default.ini" };
+    let Some(text) = fnv_install::child_ci(&game.root, ini_name).and_then(|p| std::fs::read(p).ok()) else {
         return;
     };
     let fonts = nvf_play::interface::fonts_in_ini(&fnv_util::text::code_page().decode(&text));
     for (n, (own, default)) in fonts.iter().zip(nvf_play::interface::FONT_FILES).enumerate() {
         if let Some(own) = own.as_deref().filter(|own| !own.eq_ignore_ascii_case(default)) {
-            eprintln!("setup: font {} read from {own} (the install's Fallout_default.ini)", n + 1);
+            eprintln!("setup: font {} read from {own} (the install's {ini_name})", n + 1);
         }
     }
     nvf_play::interface::set_font_files(fonts);
@@ -273,7 +274,7 @@ pub fn plugin_list(game: &GameInstall) -> Result<Vec<String>, String> {
             eprintln!("setup: plugins on in Mod Organizer 2 but not in Data, skipped: {}", s.missing.join(", "));
         }
         if s.base_forced {
-            eprintln!("setup: FalloutNV.esm loads first whatever Mod Organizer 2's order says");
+            eprintln!("setup: {} loads first whatever Mod Organizer 2's order says", game.kind().master_esm());
         }
         eprintln!("setup: plugins: {}", s.load.join(", "));
         return Ok(s.load);
@@ -296,7 +297,7 @@ pub fn plugin_list(game: &GameInstall) -> Result<Vec<String>, String> {
         eprintln!("setup: plugins turned on in {} but in neither Data nor {}, skipped: {}", file.display(), home.mods().display(), s.missing.join(", "));
     }
     if s.base_forced {
-        eprintln!("setup: FalloutNV.esm loads first whatever {} says", file.display());
+        eprintln!("setup: {} loads first whatever {} says", game.kind().master_esm(), file.display());
     }
     if !s.from_mods.is_empty() {
         eprintln!("setup: plugins from {}: {}", home.mods().display(), s.from_mods.join(", "));

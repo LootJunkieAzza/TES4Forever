@@ -894,6 +894,7 @@ fn save_now(world: &mut World, r: &SaveRequest) -> Result<(), String> {
     let refs = game.sim.refs.len();
     header.codemods = codemods.iter().map(|(id, state)| (id.clone(), state.version.clone())).collect();
     let mut body = SaveBody::new(game, engine);
+    body.game_kind = header.game_kind;
     body.codemods = codemods;
     body.runtime_forms_v1 = world
         .get_resource::<crate::codemod_p2c::Phase2cBridge>()
@@ -1489,8 +1490,13 @@ fn carry_found_markers(solo: &mut EngineSnapshot, found: std::collections::BTree
 }
 
 fn header(world: &World, kind: SaveKind, game: &fnv_game::game::GameSnapshot, engine: &EngineSnapshot) -> SaveHeader {
-    let mut h = SaveHeader::new(kind);
     let d = &world.resource::<PlayWorld>().0;
+    let is_oblivion = d.lo.plugins.first().is_some_and(|p| p.format == fnv_esm::raw::HeaderFormat::Tes4);
+    let mut h = SaveHeader::new(kind).with_game_kind(if is_oblivion {
+        fnv_save::SaveGameKind::Oblivion
+    } else {
+        fnv_save::SaveGameKind::Fnv
+    });
     let sim = world.resource::<SimState>();
     h.plugins = plugin_list(d);
     h.play_seconds = game.time;
@@ -1498,7 +1504,7 @@ fn header(world: &World, kind: SaveKind, game: &fnv_game::game::GameSnapshot, en
         (h.game_year, h.game_month, h.game_day, h.game_hour) = (c.year as u32, c.month as u32, c.day as u32, c.hour);
         h.game_days_passed = Some(c.days_passed);
     }
-    h.player_name = game.player.name.clone().unwrap_or_else(|| "Courier".into());
+    h.player_name = game.player.name.clone().unwrap_or_else(|| if is_oblivion { "Prisoner".into() } else { "Courier".into() });
     if let Some(rt) = world.resource::<ScriptState>().rt.as_ref() {
         h.level = rt.game.player_level().max(1.0) as u32;
     }

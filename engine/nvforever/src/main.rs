@@ -1701,6 +1701,9 @@ fn register_codemod_devtools(app: &mut App, dev_cfg: codemod_devtools::CodemodDe
 fn run_with_args(line: Vec<String>) -> AppExit {
     let launched = std::time::Instant::now();
     let mut line = with_default_mode(line);
+    let explicit_esm_schema = line.iter().any(|a| a == "--esm-schema" || a.starts_with("--esm-schema="));
+    let explicit_world = line.iter().any(|a| a == "--world" || a.starts_with("--world="));
+    let explicit_cell = line.iter().any(|a| a == "--cell" || a.starts_with("--cell="));
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf)) {
         // The function catalogue is built into the program (fnv_script::table::FUNCTIONS_JSON):
         // a `schemas/script/functions.json` beside it is not taken, as it may be another
@@ -1807,6 +1810,30 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         }
     };
     args.data = Some(install.data.clone());
+    let is_oblivion = install.is_oblivion();
+    nvf_assets::data::set_oblivion_game(is_oblivion);
+    if is_oblivion {
+        if !explicit_esm_schema {
+            if let Some(schemas_root) = args.esm_schema.parent() {
+                let obl_schema = fnv_esm::schema_dir_for(schemas_root, fnv_esm::raw::HeaderFormat::Tes4);
+                if obl_schema.is_dir() {
+                    args.esm_schema = obl_schema;
+                }
+            }
+        }
+        if !explicit_world {
+            args.world = "Tamriel".into();
+        }
+        if !explicit_cell {
+            args.cell = nvf_play::game_start::OBLIVION_NEW_GAME_CELL.into();
+        }
+        eprintln!(
+            "setup: detected The Elder Scrolls IV: Oblivion (schema: {}, world: {}, cell: {})",
+            args.esm_schema.display(),
+            args.world,
+            args.cell
+        );
+    }
     setup::install_fonts(&install, cjk_font_path);
     // Every `fnv_install::guard_write` from here on refuses writes into this install,
     // also where the writer has none at hand (saves, test aids; #994).
@@ -1891,11 +1918,17 @@ fn run_with_args(line: Vec<String>) -> AppExit {
             }
         }
     } else if default_plugins {
-        // Without --plugins: the DLC masters that are there (all of them are optional).
-        let addons = install.addon_masters();
-        args.plugins.retain(|p| p == MASTERS[0] || addons.contains(&p.as_str()));
-        if addons.len() < MASTERS.len() - 1 {
-            eprintln!("setup: playing without the add-ons not installed; masters: {}", args.plugins.join(", "));
+        if is_oblivion {
+            // Vanilla Oblivion only: Oblivion.esm + official DLCs present in Data (never Altar* or user .esp mods).
+            args.plugins = install.official_plugins_present();
+            eprintln!("setup: Oblivion vanilla plugins: {}", args.plugins.join(", "));
+        } else {
+            // Without --plugins: the DLC masters that are there (all of them are optional).
+            let addons = install.addon_masters();
+            args.plugins.retain(|p| p == MASTERS[0] || addons.contains(&p.as_str()));
+            if addons.len() < MASTERS.len() - 1 {
+                eprintln!("setup: playing without the add-ons not installed; masters: {}", args.plugins.join(", "));
+            }
         }
     }
     if let Some(exit) = benchmark.as_ref().and_then(|job| job.skip_if_missing_ttw(&args.plugins)) {
@@ -2042,6 +2075,12 @@ fn run_with_args(line: Vec<String>) -> AppExit {
                     }
                 }
             }
+        }
+    }
+    if is_oblivion && mo2.is_none() && !fnv_vfs::archive_list_overridden() {
+        let obl_archives: Vec<String> = fnv_vfs::default_archive_list_for(true).iter().map(|s| s.to_string()).collect();
+        if fnv_vfs::set_archive_list(obl_archives.clone()).is_ok() {
+            eprintln!("vfs: Oblivion base archives: {}", obl_archives.join(", "));
         }
     }
     // `--mo2`: the profile's own archive list (archives.txt, or its fallout.ini's

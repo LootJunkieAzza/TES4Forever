@@ -83,8 +83,13 @@ pub const FADE_SECS: f32 = 0.9;
 const SLIDE_BRIGHTNESS: f32 = 0.55;
 
 const LOGO: &str = "textures\\interface\\main\\main_title.dds";
+/// Oblivion logo paths: check the Remastered/main_menu.xml path first, then classic BSA path.
+const OBLIVION_LOGO_SE: &str = "textures\\menus\\loading\\tesoblivionlogofinalse.dds";
+const OBLIVION_LOGO: &str = "textures\\menus\\loading\\tes_oblivion_logo_final.dds";
 /// The theme [documented: Fallout_default.ini `SMainMenuMusicTrack`].
 const THEME: &str = "music\\special\\maintitle.mp3";
+/// Oblivion's main menu theme [documented: Oblivion_default.ini `SMainMenuMusicTrack`].
+const OBLIVION_THEME: &str = "music\\special\\tes4title.mp3";
 /// Seconds the theme takes to fade out after New Game [design].
 pub const THEME_FADE: f32 = 1.5;
 
@@ -349,9 +354,15 @@ fn open_at_start(
         info!("main menu: open (player 2's: black, no entries)");
         return;
     }
+    let oblivion = nvf_assets::data::oblivion_game();
     // The screens flagged Displays In Main Menu (docs/spec-notes/loading-screens.md §5).
     let screens = fnv_world::loadscreen::load_screens(play.0.lo, play.0.schema);
     let mut slides = fnv_world::loadscreen::main_menu_pictures(&screens);
+    if oblivion && slides.is_empty() {
+        if let Some(d) = data.as_deref() {
+            slides = d.vfs.paths(|p| p.starts_with("textures\\menus\\loading\\load_") && p.ends_with(".dds"));
+        }
+    }
     info!("main menu: {} loading screens flagged Displays In Main Menu of {}", screens.iter().filter(|s| s.main_menu).count(), screens.len());
     shuffle(&mut slides);
     menu.slides = slides;
@@ -365,23 +376,31 @@ fn open_at_start(
         None => raster.clone(),
     });
     menu.raster = Some(raster);
-    let logo = data.as_deref().and_then(|d| crate::interface::texture(LOGO, d, &mut images, bc));
+    let logo = data.as_deref().and_then(|d| {
+        if oblivion {
+            crate::interface::texture(OBLIVION_LOGO_SE, d, &mut images, bc)
+                .or_else(|| crate::interface::texture(OBLIVION_LOGO, d, &mut images, bc))
+        } else {
+            crate::interface::texture(LOGO, d, &mut images, bc)
+        }
+    });
     let edge = images.add(vignette());
-    let theme = data.as_deref().and_then(|d| match d.vfs.read(THEME) {
+    let theme_path = if oblivion { OBLIVION_THEME } else { THEME };
+    let theme = data.as_deref().and_then(|d| match d.vfs.read(theme_path) {
         Some(Ok(b)) => crate::music::LayeredMusic::single(std::sync::Arc::from(b), true),
         Some(Err(e)) => {
-            warn!("main menu: {THEME}: {e}");
+            warn!("main menu: {theme_path}: {e}");
             None
         }
         None => {
-            warn!("main menu: {THEME}: not in the game's files");
+            warn!("main menu: {theme_path}: not in the game's files");
             None
         }
     });
     if let Some((music, levels)) = theme {
         let entity = commands.spawn((AudioPlayer::<crate::music::LayeredMusic>(music_assets.add(music)), PlaybackSettings::DESPAWN, crate::audio_out::SoundCategory::Music)).id();
         menu.theme = Some(Theme { levels, entity, level: 0.0 });
-        info!("main menu: theme {THEME}");
+        info!("main menu: theme {theme_path}");
     }
     menu.logo_aspect = logo.as_ref().map(|(_, s)| s.y / s.x.max(1.0));
     menu.open = true;

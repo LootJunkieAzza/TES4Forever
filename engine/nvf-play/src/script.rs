@@ -255,18 +255,37 @@ pub struct NewGameStart {
 }
 
 /// The new game's start: the marker the opening moves the player to
-/// (`fnv_game::runner::NEW_GAME_START`) in [`NEW_GAME_CELL`].
+/// (`fnv_game::runner::NEW_GAME_START`) in [`NEW_GAME_CELL`], or for Oblivion
+/// (`HeaderFormat::Tes4`), `CGPlayerStartMarker` (`0x00032AB5`) in `ImperialDungeon01`
+/// (`0x0001FBB9`).
 pub fn new_game_start(lo: &fnv_esm::LoadOrder, schema: &fnv_esm::Schema, index: &WorldIndex) -> Result<NewGameStart, String> {
-    let cell = index.cell_by_name(NEW_GAME_CELL).filter(|c| c.world.is_none()).ok_or_else(|| format!("no interior cell {NEW_GAME_CELL}"))?;
+    let is_oblivion = lo.plugins.first().is_some_and(|p| p.format == fnv_esm::raw::HeaderFormat::Tes4);
+    let (cell_name, marker_name) = if is_oblivion {
+        (crate::game_start::OBLIVION_NEW_GAME_CELL, crate::game_start::OBLIVION_NEW_GAME_START)
+    } else {
+        (NEW_GAME_CELL, fnv_game::runner::NEW_GAME_START)
+    };
+    let cell = index
+        .cell_by_name(cell_name)
+        .filter(|c| c.world.is_none())
+        .ok_or_else(|| format!("no interior cell {cell_name}"))?;
     for &r in &cell.refs {
         let Some((pi, rec)) = fnv_world::fields::winner(lo, r) else { continue };
         let Ok(f) = fnv_world::fields::Fields::new(rec, pi, schema) else { continue };
-        if f.string(b"EDID").is_some_and(|e| e.eq_ignore_ascii_case(fnv_game::runner::NEW_GAME_START)) {
+        if f.string(b"EDID").is_some_and(|e| e.eq_ignore_ascii_case(marker_name)) {
             let p = fnv_world::placed::placement(lo, schema, r).ok_or_else(|| format!("{r:08X}: no placement"))?;
             return Ok(NewGameStart { interior: cell.form_id, feet: p.position, heading_deg: outcome::heading_deg(p.rotation) });
         }
     }
-    Err(format!("no {} in {NEW_GAME_CELL}", fnv_game::runner::NEW_GAME_START))
+    if is_oblivion {
+        // Empirical Oblivion.esm coordinates for CGPlayerStartMarker (0x00032AB5) in ImperialDungeon01 (0x0001FBB9).
+        return Ok(NewGameStart {
+            interior: cell.form_id,
+            feet: [567.87, -53.92, -101.6],
+            heading_deg: outcome::heading_deg([0.0, 0.0, 1.3292]),
+        });
+    }
+    Err(format!("no {marker_name} in {cell_name}"))
 }
 
 /// The function catalogue scripts run with (its JSON and its table): the one built into
@@ -1148,7 +1167,17 @@ impl Runtime {
     /// on to stage 90 and its 3 s countdown [observed in the masters].
     pub fn start_opening(&mut self) {
         let g = &mut self.game;
-        match self.start.quest(g) {
+        let effective = if g.is_oblivion() && self.start.chargen_quest.eq_ignore_ascii_case(crate::game_start::DEFAULT_CHARGEN_QUEST) {
+            GameStart { chargen_quest: crate::game_start::OBLIVION_DEFAULT_CHARGEN_QUEST.into(), ..self.start.clone() }
+        } else {
+            self.start.clone()
+        };
+        let default_quest = if g.is_oblivion() {
+            crate::game_start::OBLIVION_DEFAULT_CHARGEN_QUEST
+        } else {
+            crate::game_start::DEFAULT_CHARGEN_QUEST
+        };
+        match effective.quest(g) {
             Ok(q) => {
                 g.start_chargen_quest(q);
                 let name = g.data.edid_of.get(&q).cloned().unwrap_or_else(|| q.to_string());
@@ -1157,17 +1186,17 @@ impl Runtime {
                 info!("new game: {name} started{at} (now at stage {})", state.stage());
             }
             Err(e) => {
-                warn!("new game: {}={}: {e}", crate::game_start::CHARGEN_KEY, self.start.chargen_quest);
-                // #3229: never a silent empty start; the New Vegas opening instead, with a
+                warn!("new game: {}={}: {e}", crate::game_start::CHARGEN_KEY, effective.chargen_quest);
+                // #3229: never a silent empty start; the default opening instead, with a
                 // notice naming the setting.
-                let fallback = GameStart { chargen_quest: crate::game_start::DEFAULT_CHARGEN_QUEST.into(), ..self.start.clone() };
+                let fallback = GameStart { chargen_quest: default_quest.into(), ..effective.clone() };
                 match fallback.quest(g) {
                     Ok(q) if g.start_chargen_quest(q) => {
-                        info!("new game: falling back to {}: the New Vegas opening starts", crate::game_start::DEFAULT_CHARGEN_QUEST);
-                        self.opening_notice = Some(crate::game_start::fallback_notice(&self.start.chargen_quest));
+                        info!("new game: falling back to {default_quest}: the opening starts");
+                        self.opening_notice = Some(crate::game_start::fallback_notice(&effective.chargen_quest));
                     }
-                    Ok(_) => warn!("new game: {} did not start; no opening quest started", crate::game_start::DEFAULT_CHARGEN_QUEST),
-                    Err(e) => warn!("new game: {}: {e}; no opening quest started", crate::game_start::DEFAULT_CHARGEN_QUEST),
+                    Ok(_) => warn!("new game: {default_quest} did not start; no opening quest started"),
+                    Err(e) => warn!("new game: {default_quest}: {e}; no opening quest started"),
                 }
             }
         }

@@ -4,7 +4,22 @@ use bevy::prelude::*;
 use fnv_nif::Schema;
 use fnv_vfs::Vfs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
+
+/// Whether the current session runs Oblivion (`GameKind::Oblivion`). Always `false`
+/// for Fallout: New Vegas so existing FNV/TTW code paths remain unchanged.
+static OBLIVION_GAME: AtomicBool = AtomicBool::new(false);
+
+/// Mark the running session as Oblivion (`true`) or Fallout: New Vegas (`false`).
+pub fn set_oblivion_game(on: bool) {
+    OBLIVION_GAME.store(on, Ordering::Relaxed);
+}
+
+/// Whether the running session is Oblivion.
+pub fn oblivion_game() -> bool {
+    OBLIVION_GAME.load(Ordering::Relaxed)
+}
 
 #[derive(Resource, Clone)]
 pub struct GameData {
@@ -184,7 +199,12 @@ pub fn note_absent(data: &GameData, path: &str) -> Option<String> {
 
 /// [`note_absent`] once the archive that has `path`'s folder but not the file is known.
 fn note_lacking(archive: &str, path: &str) -> Option<String> {
-    if !fnv_vfs::archive_list().iter().any(|a| a.eq_ignore_ascii_case(archive)) {
+    let base_ok = fnv_vfs::archive_list().iter().any(|a| a.eq_ignore_ascii_case(archive))
+        || (oblivion_game()
+            && fnv_vfs::default_archive_list_for(true)
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(archive)));
+    if !base_ok {
         return None;
     }
     // A mesh path is never a texture's key (`texture_namers` keeps `textures\…` paths), so

@@ -41,6 +41,12 @@ pub const INTRO_KEY: &str = "sIntroMovie";
 /// The quest New Game starts without `sCharGenQuest` (the original's default names it by
 /// FormID, `00102037`).
 pub const DEFAULT_CHARGEN_QUEST: &str = "VCG00";
+/// Oblivion's default opening quest (`0x0002466E` in `Oblivion.esm`).
+pub const OBLIVION_DEFAULT_CHARGEN_QUEST: &str = "Charactergen";
+/// Oblivion's starting interior cell (`0x0001FBB9` in `Oblivion.esm`).
+pub const OBLIVION_NEW_GAME_CELL: &str = "ImperialDungeon01";
+/// Oblivion's starting player marker (`0x00032AB5` in `Oblivion.esm`).
+pub const OBLIVION_NEW_GAME_START: &str = "CGPlayerStartMarker";
 /// Test aid: `key=value` lines of `[General]`, `;`-separated, read in place of the INI's
 /// in an unattended run (`sCharGenQuest=001FFFF8;sIntroMovie=`).
 pub const TEST_AID_ENV: &str = "NVF_PLAY_TEST_GAME_START";
@@ -94,6 +100,14 @@ impl GameStart {
         if let Some(lines) = unattended.then(|| std::env::var(TEST_AID_ENV).ok()).flatten() {
             s = GameStart::parse(&format!("[{SECTION}]\n{}\n", lines.replace(';', "\n")));
             from = format!("test aid {TEST_AID_ENV}");
+        }
+        if nvf_assets::data::oblivion_game() {
+            if s.chargen_quest.eq_ignore_ascii_case(DEFAULT_CHARGEN_QUEST) {
+                s.chargen_quest = OBLIVION_DEFAULT_CHARGEN_QUEST.into();
+            }
+            if s.intro.as_deref() == Some(DEFAULT_INTRO) {
+                s.intro = None;
+            }
         }
         info!("game start: {CHARGEN_KEY}={} {INTRO_KEY}={} ({from})", s.chargen_quest, s.intro.as_deref().unwrap_or("(none)"));
         s

@@ -208,6 +208,11 @@ pub(crate) struct Props {
     shader: bool,
     /// The shape is a shadow patch baked into its model ([`baked_shadow_patch`]).
     pub(crate) shadow_patch: bool,
+    /// Texture came from an `NiTexturingProperty` without a `BSShaderProperty` (Oblivion
+    /// meshes rely on sibling `_n.dds` / `_g.dds` suffix conventions).
+    oblivion_texturing: bool,
+    /// Optional `NiZBufferProperty` flags (bit 0: depth test, bit 1: depth write).
+    z_buffer_flags: Option<i64>,
 }
 
 impl Props {
@@ -510,6 +515,19 @@ fn apply_property(file: &NifFile, dec: &Decoded, r: i32, p: &mut Props) {
             if let Some(f) = src.and_then(|t| t.text("file_name")) {
                 p.textures = vec![f.to_string()];
                 p.eye |= is_eye_shape(0, &p.textures);
+                p.oblivion_texturing = !p.shader;
+            }
+        }
+        "NiSpecularProperty" => {
+            // Bit 0 enables specular lighting (Oblivion / pre-BSShader NIFs).
+            p.specular = s.int("flags").unwrap_or(0) & 1 != 0;
+        }
+        "NiZBufferProperty" => {
+            // Bit 0: Z test, bit 1: Z write (Oblivion / pre-BSShader NIFs).
+            let flags = s.int("flags").unwrap_or(0);
+            p.z_buffer_flags = Some(flags);
+            if !p.shader {
+                p.z_write = flags & 2 != 0;
             }
         }
         "NiAlphaProperty" => p.alpha = Some((s.int("flags").unwrap_or(0), s.int("threshold").unwrap_or(128))),
@@ -1232,6 +1250,11 @@ pub(crate) trait TextureSource {
     fn solid_texels(&self, _raw_path: &str) -> crate::texture::SolidTexels {
         crate::texture::SolidTexels::None
     }
+    /// Whether a texture exists at `raw_path` in this source's VFS (used for implicit
+    /// sibling `_n.dds` / `_g.dds` lookups on Oblivion `NiTexturingProperty` meshes).
+    fn exists(&self, _raw_path: &str) -> bool {
+        false
+    }
     /// The key a NIF texture path loads under (`texture::resolved_path` over this source's
     /// VFS): the diffuse's key is what an authored set is looked up by.
     fn resolve(&self, raw_path: &str) -> String;
@@ -1277,6 +1300,10 @@ impl TextureSource for StoreTextures<'_> {
     }
     fn solid_texels(&self, raw_path: &str) -> crate::texture::SolidTexels {
         self.textures.workers.solid_texels(raw_path, self.data)
+    }
+
+    fn exists(&self, raw_path: &str) -> bool {
+        self.data.vfs.exists(&fnv_vfs::texture_path(raw_path))
     }
 
     fn resolve(&self, raw_path: &str) -> String {
@@ -1629,6 +1656,25 @@ pub(crate) fn shape_material_with(props: &Props, mesh: &mut Mesh, textures: &mut
     shape_material_inner(props, mesh, textures, tangents, crate::env_map::aids())
 }
 
+/// Derive an implicit sibling texture path (e.g. `foo.dds` -> `foo_n.dds` or `foo_g.dds`)
+/// for Oblivion `NiTexturingProperty` meshes that omit normal/glow slots.
+/// Returns `None` if the filename has no `.dds` extension or already ends with `_n`/`_g`.
+pub(crate) fn sibling_texture_path(diffuse: &str, suffix: &str) -> Option<String> {
+    let d = diffuse.trim();
+    if d.len() < 5 {
+        return None;
+    }
+    let (stem, ext) = d.split_at(d.len() - 4);
+    if !ext.eq_ignore_ascii_case(".dds") {
+        return None;
+    }
+    let lower_stem = stem.to_ascii_lowercase();
+    if lower_stem.ends_with("_n") || lower_stem.ends_with("_g") {
+        return None;
+    }
+    Some(format!("{stem}{suffix}{ext}"))
+}
+
 /// The material build itself; `aids`: the environment maps' debug switches (this run's,
 /// `env_map::aids`, except in tests, which pass their own so that a developer's
 /// environment cannot change them).
@@ -1636,7 +1682,19 @@ fn shape_material_inner(props: &Props, mesh: &mut Mesh, textures: &mut impl Text
     fix_vertex_colors(mesh, props.vertex_alpha);
     let diffuse = props.textures.first().filter(|t| !t.is_empty());
     let base = diffuse.and_then(|t| textures.texture(t, true));
-    let normal = props.textures.get(1).filter(|t| !t.is_empty()).and_then(|t| textures.normal(t));
+    let implicit_oblivion = props.oblivion_texturing && !props.shader;
+    let implicit_normal = if implicit_oblivion && props.textures.get(1).is_none_or(|t| t.is_empty()) {
+        diffuse.and_then(|d| sibling_texture_path(d, "_n")).filter(|p| textures.exists(p))
+    } else {
+        None
+    };
+    let normal = props
+        .textures
+        .get(1)
+        .filter(|t| !t.is_empty())
+        .map(String::as_str)
+        .or(implicit_normal.as_deref())
+        .and_then(|t| textures.normal(t));
     let missing = if base.is_none() { diffuse.cloned() } else { None };
     let has_uv = mesh.attribute(Mesh::ATTRIBUTE_UV_0).is_some();
     let had_tangents = mesh.attribute(Mesh::ATTRIBUTE_TANGENT).is_some();
@@ -1747,7 +1805,15 @@ fn shape_material_inner(props: &Props, mesh: &mut Mesh, textures: &mut impl Text
     // exposure (Bevy's default emissive_exposure_weight 0).
     let emissive = shape_emissive(props, alpha_mode);
     let bind_glow = emissive.is_some() || props.animated_emissive;
-    let glow = props.glow.as_deref()
+    let implicit_glow = if implicit_oblivion && props.glow.is_none() && (emissive.is_some() || props.animated_emissive) {
+        diffuse.and_then(|d| sibling_texture_path(d, "_g")).filter(|p| textures.exists(p))
+    } else {
+        None
+    };
+    let glow = props
+        .glow
+        .as_deref()
+        .or(implicit_glow.as_deref())
         .filter(|_| bind_glow)
         .and_then(|t| textures.texture(t, true));
     let (reflectance, masked) = specular(props, normal.is_some(), unmasked);
@@ -1817,6 +1883,9 @@ fn shape_material_inner(props: &Props, mesh: &mut Mesh, textures: &mut impl Text
         material.extension.alpha_cut = BLEND_DEPTH_CUT;
         material.extension.depth_write = true;
         note_blend_writes_depth(props.textures.first().map_or("", String::as_str));
+    }
+    if implicit_oblivion && props.z_buffer_flags.is_some_and(|f| f & 2 == 0) {
+        material.extension.depth_write = false;
     }
     material.extension.add_whole = if adds_whole(props) { 1.0 } else { 0.0 };
     if let Some((e, cube, mask, mode)) = env {
@@ -4334,5 +4403,22 @@ mod bc5_material_tests {
             physical_unauthored_roughness(&Props { unlit: true, ..base }, Some(r"textures\landscape\rocks\canyonrock02.dds"), AlphaMode::Opaque, false, 10.0),
             gloss_roughness(10.0)
         );
+    }
+
+    #[test]
+    fn sibling_texture_paths_follow_oblivion_suffix_convention() {
+        assert_eq!(sibling_texture_path("textures\\armor\\iron.dds", "_n").as_deref(), Some("textures\\armor\\iron_n.dds"));
+        assert_eq!(sibling_texture_path("textures\\armor\\iron.DDS", "_g").as_deref(), Some("textures\\armor\\iron_g.DDS"));
+        assert_eq!(sibling_texture_path("textures\\armor\\iron_n.dds", "_n"), None);
+        assert_eq!(sibling_texture_path("textures\\armor\\iron_g.dds", "_g"), None);
+        assert_eq!(sibling_texture_path("textures\\armor\\iron.tga", "_n"), None);
+        assert_eq!(sibling_texture_path("a.dd", "_n"), None);
+    }
+
+    #[test]
+    fn z_buffer_flags_clear_depth_write_without_shader() {
+        let props = Props { oblivion_texturing: true, z_buffer_flags: Some(1), ..Default::default() };
+        assert!(props.oblivion_texturing && !props.shader);
+        assert_eq!(props.z_buffer_flags.map(|f| f & 2 != 0), Some(false));
     }
 }

@@ -277,6 +277,34 @@ pub struct Wanted {
 const DEFAULT_FADE: f32 = 3.0;
 /// Seconds music a script asks for takes to come in [design: at once, almost].
 const SCRIPT_FADE: f32 = 0.25;
+/// Oblivion music folders under `Data\Music\` [observed: Oblivion install].
+pub const OBLIVION_MUSIC_FOLDERS: [&str; 5] = ["explore\\", "battle\\", "dungeon\\", "public\\", "special\\"];
+
+/// Choose the Oblivion music folder matching the current play state.
+pub fn oblivion_folder_for_place(in_combat: bool, is_interior: bool, is_public: bool) -> &'static str {
+    if in_combat {
+        "battle\\"
+    } else if is_interior && !is_public {
+        "dungeon\\"
+    } else if is_public {
+        "public\\"
+    } else {
+        "explore\\"
+    }
+}
+
+/// Synthetic `Key::Type` ID for Oblivion folder music so transitions restart cleanly.
+fn oblivion_folder_key(folder: &str) -> Key {
+    let id = match folder {
+        "battle\\" => 0x0B01_0001,
+        "dungeon\\" => 0x0B01_0002,
+        "public\\" => 0x0B01_0003,
+        "special\\" => 0x0B01_0004,
+        _ => 0x0B01_0000,
+    };
+    Key::Type(id)
+}
+
 /// The names of the three layers of a dungeon set, quietest first, of a location set,
 /// and of one track.
 const DUNGEON_LAYERS: [&str; 3] = ["explore", "suspense", "battle"];
@@ -1211,7 +1239,36 @@ fn play(
         from_marker.or_else(|| {
             let of_cell = cell.and_then(|c| *music.types.entry(c).or_insert_with(|| audio::cell_audio(d.lo, d.schema, c).music));
             let of_world = || loc.interior.is_none().then(|| *music.types.entry(loc.world).or_insert_with(|| audio::world_music(d.lo, d.schema, loc.world))).flatten();
-            wanted_type(places.forms.music.get(&of_cell.or_else(of_world)?)?)
+            of_cell
+                .or_else(of_world)
+                .and_then(|id| places.forms.music.get(&id))
+                .and_then(wanted_type)
+                .or_else(|| {
+                    if !nvf_assets::data::oblivion_game() {
+                        return None;
+                    }
+                    let is_public = cell
+                        .and_then(|c| d.index.cells.get(&c))
+                        .and_then(|c| c.name.as_deref())
+                        .is_some_and(|n| {
+                            let l = n.to_ascii_lowercase();
+                            l.contains("inn") || l.contains("tavern") || l.contains("market") || l.contains("castle") || l.contains("shop")
+                        });
+                    let folder = oblivion_folder_for_place(cues.combat, loc.interior.is_some(), is_public);
+                    let picked = music.path(&data.vfs, folder)?;
+                    let rel = picked.strip_prefix("music\\").unwrap_or(&picked).to_string();
+                    Some(Wanted {
+                        key: oblivion_folder_key(folder),
+                        name: format!("oblivion:{folder}"),
+                        files: [Some(rel), None, None],
+                        on: [true, false, false],
+                        db: [0.0; 3],
+                        fade: 2.0,
+                        min_on: 0.0,
+                        looping: true,
+                        layers: ["music", "", ""],
+                    })
+                })
         })
     };
     let wanted = if music.dead {
