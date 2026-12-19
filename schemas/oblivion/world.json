@@ -737,11 +737,11 @@
       "name": "Landscape Texture",
       "confidence": "documented",
       "subrecords": {
-        "TNAM": {
+        "ICON": {
           "name": "Texture",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas LTEX record"
+          "type": "zstring",
+          "confidence": "observed",
+          "note": "TES4 LTEX texture path relative to textures\\landscape\\ (229/229 in Oblivion.esm)"
         },
         "HNAM": {
           "name": "Havok Data",
@@ -766,24 +766,7 @@
                     "11": "HEAVY METAL",
                     "12": "HEAVY WOOD",
                     "13": "CHAIN",
-                    "14": "SNOW",
-                    "15": "ELEVATOR",
-                    "16": "HOLLOW METAL",
-                    "17": "SHEET METAL",
-                    "18": "SAND",
-                    "19": "BRIKEN CONCRETE",
-                    "20": "VEHILCE BODY",
-                    "21": "VEHILCE PART SOLID",
-                    "22": "VEHILCE PART HOLLOW",
-                    "23": "BARREL",
-                    "24": "BOTTLE",
-                    "25": "SODA CAN",
-                    "26": "PISTOL",
-                    "27": "RIFLE",
-                    "28": "SHOPPING CART",
-                    "29": "LUNCHBOX",
-                    "30": "BABY RATTLE",
-                    "31": "RUBER BALL"
+                    "14": "SNOW"
                   }
                 }
               },
@@ -797,20 +780,20 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas LTEX record; enum spellings as in xEdit"
+          "confidence": "observed",
+          "note": "TES4 LTEX Havok data (3 bytes: material_type, friction, restitution; 218/229 in Oblivion.esm)"
         },
         "SNAM": {
           "name": "Texture Specular Exponent",
           "type": "u8",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas LTEX record"
+          "confidence": "observed",
+          "note": "TES4 LTEX texture specular exponent (1 byte; 218/229 in Oblivion.esm)"
         },
         "GNAM": {
           "name": "Grass",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas LTEX record"
+          "confidence": "observed",
+          "note": "TES4 LTEX potential grass FormID (166/229 in Oblivion.esm)"
         }
       }
     },

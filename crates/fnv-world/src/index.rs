@@ -317,6 +317,12 @@ impl WorldIndex {
             w.default_land_height = num(&d, "default_land_height").map(|v| v as f32);
             w.default_water_height = num(&d, "default_water_height").map(|v| v as f32);
         }
+        // Oblivion (TES4) WRLD records omit DNAM (0/84 in Oblivion.esm); exterior sea level is 0.0.
+        if w.default_water_height.is_none()
+            && lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4)
+        {
+            w.default_water_height = Some(0.0);
+        }
     }
 
     fn add_cell(

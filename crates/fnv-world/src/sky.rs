@@ -144,6 +144,8 @@ pub struct Weather {
     pub classification: u8,
     /// DATA lightning colour (RGB bytes) [documented: xEdit].
     pub lightning_color: [u8; 3],
+    /// Loaded from a TES4 (Oblivion) plugin whose `WTHR` records omit `PNAM`.
+    pub is_oblivion: bool,
 }
 
 /// The kinds of a weather sound (WTHR SNAM type) [documented: xEdit wbWeatherSounds].
@@ -279,7 +281,8 @@ pub fn climate(lo: &LoadOrder, schema: &Schema, fid: u32) -> Option<Climate> {
 pub fn weather(lo: &LoadOrder, schema: &Schema, fid: u32) -> Option<Weather> {
     let (pi, r) = winner(lo, fid)?;
     let f = Fields::new(r, pi, schema).ok()?;
-    let mut w = Weather { form_id: fid, edid: f.string(b"EDID"), plugin: lo.plugins.get(pi).map(|p| p.name.clone()), ..Default::default() };
+    let is_oblivion = lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4);
+    let mut w = Weather { form_id: fid, edid: f.string(b"EDID"), plugin: lo.plugins.get(pi).map(|p| p.name.clone()), is_oblivion, ..Default::default() };
     let flat: Vec<[u8; 3]> =
         f.get(b"NAM0").and_then(|v| v.as_array().map(|a| a.iter().filter_map(byte_color).collect())).unwrap_or_default();
     // Ten colour types; 4 or 6 times each [observed: 160 or 240 bytes].
@@ -631,6 +634,18 @@ impl Weather {
         overrides: Option<&[[Option<[u8; 3]>; 6]; 4]>,
     ) -> [f32; 3] {
         let slot_ov = overrides.and_then(|o| o.get(layer));
+        let any_ov = slot_ov.is_some_and(|ov| ov.iter().any(Option::is_some));
+        if self.is_oblivion && self.cloud_colors.is_empty() && !any_ov {
+            // Oblivion WTHR records omit PNAM (0/37 in Oblivion.esm); fall back to
+            // NAM0[2] (CloudsLower in TES4) when present, else SkyLower or Horizon.
+            if let Some(clouds_lower) = self.colors.get(ColorType::Unused as usize).filter(|v| !v.is_empty()) {
+                return blend_with(Some(clouds_lower), None, c, hour);
+            }
+            if let Some(sky_lower) = self.colors.get(ColorType::SkyLower as usize).filter(|v| !v.is_empty()) {
+                return blend_with(Some(sky_lower), None, c, hour);
+            }
+            return self.color_with(c, ColorType::Horizon, hour, None);
+        }
         blend_with(self.cloud_colors.get(layer), slot_ov, c, hour)
     }
 
@@ -1228,5 +1243,24 @@ mod tests {
         assert_eq!(w.color_bytes_with(&c, ColorType::Fog, 12.0, None), [0.0, 0.0, 0.0]);
         assert_eq!(w.color_bytes_with(&c, ColorType::Fog, 12.0, Some(&ov)), [200.0, 100.0, 50.0]);
         assert!(w.cloud_color_with(&c, 1, 12.0, Some(&cloud_ov))[0] > 0.99);
+    }
+
+    #[test]
+    fn oblivion_weather_without_pnam_uses_clouds_lower_or_sky_lower() {
+        let c = Climate { sunrise: (6.0, 8.0), sunset: (18.0, 20.0), ..Default::default() };
+        let mut colors = vec![vec![[0, 0, 0]; 4]; COLOR_TYPES];
+        colors[ColorType::Unused as usize] = vec![[170, 215, 190]; 4];
+        colors[ColorType::SkyLower as usize] = vec![[169, 216, 202]; 4];
+        let mut w = Weather { colors, is_oblivion: true, ..Default::default() };
+        let col = w.cloud_color(&c, 0, 12.0);
+        assert!(col[0] > 0.3 && col[1] > 0.6 && col[2] > 0.4, "got {col:?}");
+        // FNV keeps exact [0.0; 3] when PNAM is absent.
+        w.is_oblivion = false;
+        assert_eq!(w.cloud_color(&c, 0, 12.0), [0.0, 0.0, 0.0]);
+        // Oblivion falls back to SkyLower when NAM0[2] is empty.
+        w.is_oblivion = true;
+        w.colors[ColorType::Unused as usize].clear();
+        let lower = w.cloud_color(&c, 0, 12.0);
+        assert!(lower[0] > 0.3 && lower[1] > 0.6 && lower[2] > 0.5, "got {lower:?}");
     }
 }

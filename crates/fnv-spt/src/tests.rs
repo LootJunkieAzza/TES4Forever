@@ -95,6 +95,23 @@ fn rejects_unknown_tags_and_truncation() {
 }
 
 #[test]
+fn parses_oblivion_tags_10003_and_20002() {
+    let mut f = File::default();
+    f.tag(10003);
+    f.0.extend(1u32.to_le_bytes());
+    for v in [1.0f32, 0.75, 0.0, 0.75, 0.0, 0.0, 1.0, 0.0] {
+        f.0.extend(v.to_le_bytes());
+    }
+    f.str(20002, "TreeSugarMapleLeaves");
+    let entries = parse_entries(&f.0).unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].tag, 10003);
+    assert_eq!(entries[0].payload, Payload::UvList(vec![[1.0, 0.75, 0.0, 0.75, 0.0, 0.0, 1.0, 0.0]]));
+    assert_eq!(entries[1].tag, 20002);
+    assert_eq!(entries[1].payload.str(), Some("TreeSugarMapleLeaves"));
+}
+
+#[test]
 fn tree_fields() {
     let t = Tree::parse(&sample()).unwrap();
     assert_eq!(t.seed, 1234);
