@@ -1,16 +1,35 @@
-//! Oblivion Map & Quest Journal tab: Split parchment layout with Active / Current /
-//! Completed quest log on the left and a toggleable World Map / Local Map parchment
-//! cartography canvas on the right (real player coordinates, discovered markers,
-//! compass rose, and date/time footer — zero black void).
+//! Oblivion Map & Quest Journal tab:
+//! - Legacy [`draw`] / [`draw_journal_map`] preserved for backwards compatibility.
+//! - Real-BSA [`draw_journal_map_bsa`] matching authentic TES IV: Oblivion double-wide
+//!   unfolded parchment book (`ref_18.jpg` World Map, `ref_19.jpg` Active Quest):
+//!   - `MAP_MAIN_PAGE` + `MAP_LOCAL_PAGE` + `MAIN_TOP_CLIP` + `MAP_BORDER_*`
+//!   - 5 real bottom icon tabs (`Local Map`, `World Map`, `Active Quest`, `Current Quests`,
+//!     `Completed Quests`) with crimson arrow markers on the active tab
+//!   - Real World Map DDS (`MAP_CYRODIIL` 2048×2048 or `MAP_SHIVERING_ISLES` 1024×1024)
+//!     and Local Map paper (`MAP_LOCAL_PAPER`)
+//!   - Real discovered & undiscovered map marker DDS icons (`map_marker_icon_path`),
+//!     player arrow (`MAP_PLAYER_ARROW`), and quest target flags (`MAP_FLAG_RED` /
+//!     `MAP_FLAG_GREEN`)
+//!   - Map-click Fast Travel via [`FastTravelPinButton`] + [`on_fast_travel_pin_click`]
+//!   - Real quest icon DDS (`quest_fallback_icon_path`) beside the Active Quest banner
+//!   - Tamrielic Calendar formatting (`format_tamrielic_date`)
+//!   - Wave 4 `L2` fix filtering out silent background/dialogue quests from `Current`
 
+use super::assets::{
+    format_tamrielic_date, map_marker_icon_path, paths, quest_fallback_icon_path,
+    OblivionBsaAssets,
+};
 use super::style::{
     body_text, spawn_badge, spawn_card, spawn_rule, spawn_title, OblivionUiKit, BADGE_TEXT,
     BORDER_BRONZE, BORDER_WOOD, CRIMSON, FATIGUE_GREEN, GOLD_ACCENT, INK_BODY, INK_DARK,
     INK_MUTED, MAGICKA_BLUE, MAP_GRID, PAGE_EDGE, PAGE_FILL_INNER, PAGE_FOLD, PAGE_HIGHLIGHT,
     ROW_ALT, ROW_SELECTED,
 };
+use super::submenus::{spawn_bsa_bg_or_load, spawn_bsa_img_or_load};
+use super::OblivionMenuState;
 use bevy::prelude::*;
 use fnv_sim::FormId;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Quest ledger filter sub-tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -66,6 +85,84 @@ impl MapMode {
     }
 }
 
+/// The 5 authentic Oblivion bottom icon tabs in the Map & Quest Journal (`ref_18`, `ref_19`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum JournalSubTab {
+    LocalMap,
+    #[default]
+    WorldMap,
+    ActiveQuest,
+    CurrentQuests,
+    CompletedQuests,
+}
+
+impl JournalSubTab {
+    pub const ALL: [JournalSubTab; 5] = [
+        Self::LocalMap,
+        Self::WorldMap,
+        Self::ActiveQuest,
+        Self::CurrentQuests,
+        Self::CompletedQuests,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::LocalMap => "Local Map",
+            Self::WorldMap => "World Map",
+            Self::ActiveQuest => "Active Quest",
+            Self::CurrentQuests => "Current Quests",
+            Self::CompletedQuests => "Completed Quests",
+        }
+    }
+
+    pub const fn icon_path(self) -> &'static str {
+        match self {
+            Self::LocalMap => paths::MAP_TAB_LOCAL,
+            Self::WorldMap => paths::MAP_TAB_WORLD,
+            Self::ActiveQuest => paths::MAP_TAB_ACTIVE_Q,
+            Self::CurrentQuests => paths::MAP_TAB_CURRENT_Q,
+            Self::CompletedQuests => paths::MAP_TAB_ALL_Q,
+        }
+    }
+
+    pub const fn is_map(self) -> bool {
+        matches!(self, Self::LocalMap | Self::WorldMap)
+    }
+
+    pub const fn to_u8(self) -> u8 {
+        match self {
+            Self::LocalMap => 0,
+            Self::WorldMap => 1,
+            Self::ActiveQuest => 2,
+            Self::CurrentQuests => 3,
+            Self::CompletedQuests => 4,
+        }
+    }
+
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::LocalMap,
+            1 => Self::WorldMap,
+            2 => Self::ActiveQuest,
+            3 => Self::CurrentQuests,
+            4 => Self::CompletedQuests,
+            _ => Self::WorldMap,
+        }
+    }
+}
+
+static JOURNAL_SUB_TAB_ATOMIC: AtomicU8 = AtomicU8::new(1); // default WorldMap
+
+/// Read the active 5-tab Journal/Map view.
+pub fn current_journal_sub_tab() -> JournalSubTab {
+    JournalSubTab::from_u8(JOURNAL_SUB_TAB_ATOMIC.load(Ordering::Relaxed))
+}
+
+/// Set the active 5-tab Journal/Map view.
+pub fn set_journal_sub_tab(tab: JournalSubTab) {
+    JOURNAL_SUB_TAB_ATOMIC.store(tab.to_u8(), Ordering::Relaxed);
+}
+
 /// One quest row in the Oblivion journal ledger.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuestRow {
@@ -97,6 +194,13 @@ pub struct JournalMapSnapshot {
     pub in_interior: bool,
     pub date_time: String,
     pub markers: Vec<MapMarkerPin>,
+    /// True when the player is currently inside the Shivering Isles worldspace.
+    pub is_shivering_isles: bool,
+    /// Normalized player position `(u, v)` in `[0.0, 1.0]` on the active map texture.
+    pub player_u: f32,
+    pub player_v: f32,
+    /// Parallel `REFR` FormIDs for [`Self::markers`] to enable live map-click fast travel.
+    pub marker_forms: Vec<Option<u32>>,
 }
 
 impl Default for JournalMapSnapshot {
@@ -106,26 +210,125 @@ impl Default for JournalMapSnapshot {
             location_name: "Cyrodiil".to_string(),
             player_coords: [0.0; 3],
             in_interior: false,
-            date_time: "3E 433".to_string(),
+            date_time: "Last Seed 27, 3E433 12:00 pm".to_string(),
             markers: Vec::new(),
+            is_shivering_isles: false,
+            player_u: 0.5,
+            player_v: 0.5,
+            marker_forms: Vec::new(),
         }
     }
 }
 
 impl JournalMapSnapshot {
+    /// Filter quests by journal ledger category.
+    ///
+    /// Wave 4 `L2` fix: `Current` keeps only player-facing quests with real journal text
+    /// or a positive stage, eliminating silent background/dialogue quests.
     pub fn filtered_quests(&self, filter: QuestFilter) -> Vec<&QuestRow> {
         self.quests
             .iter()
             .filter(|q| match filter {
                 QuestFilter::Active => q.is_active && !q.completed && !q.failed,
-                QuestFilter::Current => !q.completed && !q.failed,
+                QuestFilter::Current => {
+                    !q.completed
+                        && !q.failed
+                        && (!q.log_text.trim().is_empty() || q.stage > 0)
+                }
                 QuestFilter::Completed => q.completed || q.failed,
             })
             .collect()
     }
 }
 
-/// Read live quests, current cell/region name, player position, date, and discovered markers.
+fn is_shivering_isles_name(s: &str) -> bool {
+    let low = s.to_ascii_lowercase();
+    low.contains("shivering")
+        || low.contains("seworld")
+        || low.contains("dementia")
+        || low.contains("mania")
+        || low.contains("new sheoth")
+        || low.contains("crucible")
+        || low.contains("bliss")
+        || low.contains("passwall")
+}
+
+/// Check whether a marker name matches the active quest title/log for a quest target flag.
+fn marker_matches_quest(marker_name: &str, active_quest: Option<&QuestRow>) -> bool {
+    let Some(q) = active_quest else { return false };
+    let m = marker_name.trim().to_ascii_lowercase();
+    if m.len() < 4 {
+        return false;
+    }
+    let title = q.title.to_ascii_lowercase();
+    let log = q.log_text.to_ascii_lowercase();
+    title.contains(&m) || log.contains(&m)
+}
+
+/// Measured fraction of `cyrodiil_resized.dds` occupied by the drawn province map
+/// (the bottom ~18.2% is solid-black unused padding). [observed: 05-classic-world-map.png]
+pub const CYRODIIL_CONTENT_V: f32 = 0.818;
+
+/// Project a TES4 worldspace coordinate onto the cropped Oblivion map canvas `[0..1, 0..1]`
+/// without FNV's `51/64` `MAP_SPAN` shrink. For Cyrodiil (`cyrodiil_resized.dds`), rescales
+/// `v` by [`CYRODIIL_CONTENT_V`] so markers align with the cropped province artwork.
+pub(crate) fn oblivion_map_uv(
+    wm: &crate::pipboy::data::model::WorldMap,
+    x: f32,
+    y: f32,
+    is_shivering_isles: bool,
+) -> [f32; 2] {
+    let [tx, ty] = wm.transform.apply(x, y);
+    let across = (wm.se[0] - wm.nw[0] + 1).max(1) as f32;
+    let down = (wm.nw[1] - wm.se[1] + 1).max(1) as f32;
+    let raw_u = (tx / crate::pipboy::data::model::CELL - wm.nw[0] as f32) / across;
+    let raw_v = ((wm.nw[1] + 1) as f32 - ty / crate::pipboy::data::model::CELL) / down;
+    let v_scale = if is_shivering_isles {
+        1.0
+    } else {
+        CYRODIIL_CONTENT_V
+    };
+    [raw_u, raw_v / v_scale]
+}
+
+/// Priority bucket for map marker display so major cities & settlements are never
+/// crowded out by nearby caves when capping the overlay to 64 pins.
+fn marker_priority(name: &str, discovered: bool) -> u8 {
+    let low = name.to_ascii_lowercase();
+    let is_city = [
+        "imperial city",
+        "anvil",
+        "bravil",
+        "bruma",
+        "cheydinhal",
+        "chorrol",
+        "kvatch",
+        "leyawiin",
+        "skingrad",
+        "new sheoth",
+        "crucible",
+        "bliss",
+    ]
+    .iter()
+    .any(|c| low.contains(c));
+    if is_city {
+        0
+    } else if discovered {
+        1
+    } else if low.contains("priory")
+        || low.contains("chapel")
+        || low.contains("shrine")
+        || low.contains("inn")
+        || low.contains("abbey")
+    {
+        2
+    } else {
+        3
+    }
+}
+
+/// Read live quests, current cell/region name, player position, Tamrielic date,
+/// Shivering Isles worldspace detection, and discovered + undiscovered map markers.
 pub fn read_snapshot(
     script: Option<&crate::script::ScriptState>,
     sim: Option<&crate::sim::SimState>,
@@ -147,11 +350,33 @@ pub fn read_snapshot(
             if !name.trim().is_empty() {
                 snap.location_name = name;
             }
+            // Check worldspace EDID / FULL for Shivering Isles.
+            if let Some((pi, rec)) = fnv_world::fields::winner(pw.0.lo, loc.world) {
+                if let Ok(fields) = fnv_world::fields::Fields::new(rec, pi, pw.0.schema) {
+                    for sig in [b"EDID", b"FULL"] {
+                        if let Some(sub) = fields.raw(sig) {
+                            let txt = fnv_util::text::decode_z(&sub.data);
+                            if is_shivering_isles_name(&txt) {
+                                snap.is_shivering_isles = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if is_shivering_isles_name(&snap.location_name) {
+            snap.is_shivering_isles = true;
         }
     }
+
     if let Some(sim_state) = sim {
         if let Ok(cal) = sim_state.world.calendar() {
-            snap.date_time = crate::pipboy::data::model::date_time_with(&cal, false);
+            // `fnv_sim::clock::Calendar::month` is 0-based; `format_tamrielic_date` is 1-based.
+            let year = cal.year as i32;
+            let month1 = (cal.month as i32).max(0) as u32 + 1;
+            let day1 = (cal.day as i32).max(1) as u32;
+            snap.date_time = format_tamrielic_date(year, month1, day1, cal.hour);
         }
     }
 
@@ -166,7 +391,11 @@ pub fn read_snapshot(
             });
 
         for (&qid, qstate) in &g.quests {
-            if !qstate.running && !qstate.completed && !qstate.failed && qstate.stages_done.is_empty() {
+            if !qstate.running
+                && !qstate.completed
+                && !qstate.failed
+                && qstate.stages_done.is_empty()
+            {
                 continue;
             }
             let Some(def) = g.data.quests.get(&qid) else {
@@ -179,6 +408,8 @@ pub fn read_snapshot(
                 .or_else(|| def.edid.clone())
                 .unwrap_or_else(|| format!("Quest {:08X}", qid.0));
             let stage = qstate.stage();
+            // Wave 4 L2: leave log_text empty when no real stage log or objective text exists
+            // so silent background/dialogue quests are excluded from `Current`.
             let log_text = def
                 .stages
                 .get(&stage)
@@ -190,7 +421,7 @@ pub fn read_snapshot(
                         .find_map(|o| o.text.clone())
                         .filter(|t| !t.trim().is_empty())
                 })
-                .unwrap_or_else(|| "Follow the active journal entry to advance this quest.".to_string());
+                .unwrap_or_default();
 
             snap.quests.push(QuestRow {
                 id: qid,
@@ -210,26 +441,67 @@ pub fn read_snapshot(
         });
     }
 
-    // Populate real discovered map markers if available around player's worldspace.
+    // Populate real discovered & undiscovered map markers around the player's worldspace.
     if let (Some(pw), Some(sim_state), Some(loc)) = (play, sim, location) {
         let discovered = data_state.map(|d| d.discovered());
-        let world_markers = crate::pipboy::data::read::markers(pw.0.lo, pw.0.schema, sim_state.refs);
+        let world_map = crate::pipboy::data::read::world_map(pw.0.lo, pw.0.schema, loc.world);
         let px = snap.player_coords[0];
         let py = snap.player_coords[1];
         let span = 65_536.0f32;
-        for m in world_markers.into_iter().filter(|m| m.world == loc.world).take(24) {
-            let is_disc = discovered.is_some_and(|set| set.contains(&m.form)) || (m.flags & 1 != 0);
-            if !is_disc {
-                continue;
+
+        if let Some(ref wm) = world_map {
+            let puv = oblivion_map_uv(wm, px, py, snap.is_shivering_isles);
+            if puv[0].is_finite() && puv[1].is_finite() {
+                snap.player_u = puv[0].clamp(0.05, 0.95);
+                snap.player_v = puv[1].clamp(0.05, 0.95);
             }
-            let u = ((m.pos[0] - px) / span + 0.5).clamp(0.08, 0.92);
-            let v = (0.5 - (m.pos[1] - py) / span).clamp(0.08, 0.92);
+        }
+
+        let mut world_markers: Vec<_> =
+            crate::pipboy::data::read::markers(pw.0.lo, pw.0.schema, sim_state.refs)
+                .into_iter()
+                .filter(|m| m.world == loc.world)
+                .map(|m| {
+                    let is_disc = discovered.is_some_and(|set| set.contains(&m.form))
+                        || (m.flags & 1 != 0);
+                    let prio = marker_priority(&m.name, is_disc);
+                    let dx = m.pos[0] - px;
+                    let dy = m.pos[1] - py;
+                    let dist_sq = dx * dx + dy * dy;
+                    (m, is_disc, prio, dist_sq)
+                })
+                .collect();
+
+        // Keep major cities first, then discovered landmarks, then settlements/shrines, then nearest.
+        world_markers.sort_by(|a, b| {
+            a.2.cmp(&b.2)
+                .then_with(|| a.3.partial_cmp(&b.3).unwrap_or(std::cmp::Ordering::Equal))
+        });
+
+        for (m, is_disc, _, _) in world_markers.into_iter().take(64) {
+            let (u, v) = if let Some(ref wm) = world_map {
+                let uv = oblivion_map_uv(wm, m.pos[0], m.pos[1], snap.is_shivering_isles);
+                if uv[0].is_finite() && uv[1].is_finite() {
+                    (uv[0].clamp(0.04, 0.96), uv[1].clamp(0.05, 0.95))
+                } else {
+                    (
+                        ((m.pos[0] - px) / span + 0.5).clamp(0.05, 0.95),
+                        (0.5 - (m.pos[1] - py) / span).clamp(0.05, 0.95),
+                    )
+                }
+            } else {
+                (
+                    ((m.pos[0] - px) / span + 0.5).clamp(0.05, 0.95),
+                    (0.5 - (m.pos[1] - py) / span).clamp(0.05, 0.95),
+                )
+            };
             snap.markers.push(MapMarkerPin {
                 name: m.name,
                 u,
                 v,
                 discovered: is_disc,
             });
+            snap.marker_forms.push(Some(m.form));
         }
     }
 
@@ -248,7 +520,827 @@ pub struct QuestRowButton(pub FormId, pub usize);
 #[derive(Component, Clone, Copy, Debug)]
 pub struct MapModeButton(pub MapMode);
 
-/// Draw the split parchment Map & Quest Journal page.
+/// Clickable marker for the 5 authentic bottom icon tabs in `draw_journal_map_bsa`.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct JournalSubTabButton(pub JournalSubTab);
+
+/// Clickable discovered map marker pin enabling fast travel (`ref_18.jpg`).
+#[derive(Component, Clone, Debug)]
+pub struct FastTravelPinButton {
+    pub name: String,
+    pub u: f32,
+    pub v: f32,
+    pub form: Option<u32>,
+}
+
+/// Observer handler for the 5 authentic bottom journal/map icon tabs.
+pub fn on_journal_sub_tab_click(
+    click: On<PointerClick>,
+    btns: Query<&JournalSubTabButton>,
+    mut state: ResMut<OblivionMenuState>,
+) {
+    let Ok(btn) = btns.get(click.entity) else {
+        return;
+    };
+    set_journal_sub_tab(btn.0);
+    match btn.0 {
+        JournalSubTab::LocalMap => state.map_mode = MapMode::Local,
+        JournalSubTab::WorldMap => state.map_mode = MapMode::World,
+        JournalSubTab::ActiveQuest => {
+            state.quest_filter = QuestFilter::Active;
+            state.quest_selected = 0;
+        }
+        JournalSubTab::CurrentQuests => {
+            state.quest_filter = QuestFilter::Current;
+            state.quest_selected = 0;
+        }
+        JournalSubTab::CompletedQuests => {
+            state.quest_filter = QuestFilter::Completed;
+            state.quest_selected = 0;
+        }
+    }
+    state.bump();
+}
+
+/// Observer handler for clicking a discovered map marker pin to initiate fast travel.
+pub fn on_fast_travel_pin_click(
+    click: On<PointerClick>,
+    pins: Query<&FastTravelPinButton>,
+    mut ft_ask: MessageWriter<crate::pipboy::data::travel::FastTravelAsk>,
+) {
+    let Ok(pin) = pins.get(click.entity) else {
+        return;
+    };
+    info!(
+        "oblivion map: fast travel pin clicked: '{}' ({:.3}, {:.3})",
+        pin.name, pin.u, pin.v
+    );
+    if let Some(form_id) = pin.form {
+        ft_ask.write(crate::pipboy::data::travel::FastTravelAsk(form_id));
+    }
+}
+
+// =============================================================================
+// Wave 6.3 Real-BSA Double-Wide Unfolded Parchment Map & Quests (`ref_18`, `ref_19`)
+// =============================================================================
+
+/// Draw the authentic double-wide unfolded Oblivion Map & Quest Journal book backed by
+/// 100% real vanilla BSA DDS textures (`MAP_MAIN_PAGE`, `MAP_LOCAL_PAGE`, `MAIN_TOP_CLIP`,
+/// `MAP_CYRODIIL` / `MAP_SHIVERING_ISLES`, `MAP_LOCAL_PAPER`, `MAP_BORDER_*`,
+/// `MAP_PLAYER_ARROW`, `MAP_FLAG_RED` / `MAP_FLAG_GREEN`, `MAP_TAB_*`, real marker & quest
+/// icons, and Tamrielic calendar header).
+pub fn draw_journal_map_bsa(
+    p: &mut ChildSpawnerCommands,
+    snap: &JournalMapSnapshot,
+    state: &OblivionMenuState,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+) {
+    let sub_tab = current_journal_sub_tab();
+    let header_title = match sub_tab {
+        JournalSubTab::LocalMap => snap.location_name.as_str(),
+        JournalSubTab::WorldMap => snap.location_name.as_str(),
+        JournalSubTab::ActiveQuest => "Active Quest",
+        JournalSubTab::CurrentQuests => "Current Quests",
+        JournalSubTab::CompletedQuests => "Completed Quests",
+    };
+
+    // Unfolded double-wide book spread backed by full-bleed opaque parchment
+    // (`SHARED_PAPER_NO_TABS`) so transparent cutouts never leak 3D walls or limbs.
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        min_height: Val::Px(0.0),
+        position_type: PositionType::Relative,
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Stretch,
+        overflow: Overflow::clip(),
+        ..default()
+    })
+    .with_children(|book| {
+        spawn_bsa_bg_or_load(book, bsa, paths::SHARED_PAPER_NO_TABS, Color::WHITE);
+
+        // Foreground layout layer overlaid seamlessly across both unfolded pages.
+        book.spawn(Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            right: Val::Px(0.0),
+            top: Val::Px(0.0),
+            bottom: Val::Px(0.0),
+            flex_direction: FlexDirection::Column,
+            padding: UiRect::new(Val::Px(22.0), Val::Px(22.0), Val::Px(24.0), Val::Px(10.0)),
+            row_gap: Val::Px(6.0),
+            ..default()
+        })
+        .with_children(|fg| {
+            // Top blue ornamental title + Tamrielic calendar date on the left page (`ref_18`/`ref_19`).
+            fg.spawn(Node {
+                width: Val::Percent(54.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(1.0),
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|hdr| {
+                hdr.spawn(Node {
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|row| {
+                    spawn_bsa_img_or_load(
+                        row,
+                        bsa,
+                        paths::DECOR_BLUE_LEFT,
+                        Val::Px(28.0),
+                        Val::Px(14.0),
+                        Color::WHITE,
+                    );
+                    spawn_title(row, kit, header_title, 22.0, MAGICKA_BLUE);
+                    spawn_bsa_img_or_load(
+                        row,
+                        bsa,
+                        paths::DECOR_BLUE_RIGHT,
+                        Val::Px(28.0),
+                        Val::Px(14.0),
+                        Color::WHITE,
+                    );
+                });
+                hdr.spawn(body_text(&snap.date_time, 14.5, INK_DARK));
+            });
+
+            // Middle content: either full double-wide Map (`ref_18`) or Quest spread (`ref_19`).
+            if sub_tab.is_map() {
+                draw_bsa_map_viewport(fg, snap, state, bsa, sub_tab == JournalSubTab::LocalMap);
+            } else {
+                draw_bsa_quest_spread(fg, snap, state, kit, bsa, sub_tab);
+            }
+
+            // Bottom row: 5 real Oblivion icon tabs on the left page (`ref_18`, `ref_19`).
+            fg.spawn(Node {
+                width: Val::Percent(55.0),
+                height: Val::Px(52.0),
+                justify_content: JustifyContent::SpaceAround,
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                padding: UiRect::top(Val::Px(2.0)),
+                ..default()
+            })
+            .with_children(|bar| {
+                for tab in JournalSubTab::ALL {
+                    let active = tab == sub_tab;
+                    bar.spawn((
+                        Node {
+                            width: Val::Px(if active { 76.0 } else { 58.0 }),
+                            height: Val::Px(46.0),
+                            position_type: PositionType::Relative,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            column_gap: Val::Px(2.0),
+                            ..default()
+                        },
+                        JournalSubTabButton(tab),
+                        Pickable::default(),
+                    ))
+                    .with_children(|btn| {
+                        if active {
+                            // Subtle cream tab highlight under active icon + crimson side triangles.
+                            spawn_bsa_bg_or_load(
+                                btn,
+                                bsa,
+                                paths::TAB_SEL_ON,
+                                Color::WHITE.with_alpha(0.92),
+                            );
+                            spawn_bsa_img_or_load(
+                                btn,
+                                bsa,
+                                paths::ARROW_LEFT,
+                                Val::Px(12.0),
+                                Val::Px(12.0),
+                                CRIMSON,
+                            );
+                        }
+                        spawn_bsa_img_or_load(
+                            btn,
+                            bsa,
+                            tab.icon_path(),
+                            Val::Px(if active { 38.0 } else { 34.0 }),
+                            Val::Px(if active { 38.0 } else { 34.0 }),
+                            if active {
+                                Color::WHITE
+                            } else {
+                                Color::srgba(0.92, 0.87, 0.78, 0.85)
+                            },
+                        );
+                        if active {
+                            spawn_bsa_img_or_load(
+                                btn,
+                                bsa,
+                                paths::ARROW_RIGHT,
+                                Val::Px(12.0),
+                                Val::Px(12.0),
+                                CRIMSON,
+                            );
+                        }
+                    })
+                    .observe(on_journal_sub_tab_click);
+                }
+            });
+        });
+    });
+}
+
+/// Double-wide World / Local Map canvas framed by real `MAP_BORDER_*` bronze strips.
+fn draw_bsa_map_viewport(
+    p: &mut ChildSpawnerCommands,
+    snap: &JournalMapSnapshot,
+    state: &OblivionMenuState,
+    bsa: &OblivionBsaAssets,
+    is_local: bool,
+) {
+    let active_quest = snap
+        .quests
+        .iter()
+        .find(|q| q.is_active || state.active_quest == Some(q.id));
+
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        min_height: Val::Px(0.0),
+        position_type: PositionType::Relative,
+        padding: UiRect::all(Val::Px(10.0)),
+        overflow: Overflow::clip(),
+        ..default()
+    })
+    .with_children(|frame| {
+        // Real World / Local map DDS layer.
+        frame
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                position_type: PositionType::Relative,
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|canvas| {
+                let is_cyrodiil = !is_local && !snap.is_shivering_isles;
+                let map_path = if is_local {
+                    paths::MAP_LOCAL_PAPER
+                } else if snap.is_shivering_isles {
+                    paths::MAP_SHIVERING_ISLES
+                } else {
+                    paths::MAP_CYRODIIL
+                };
+                if is_cyrodiil {
+                    // Crop the unused ~18.2% solid-black bottom padding of `cyrodiil_resized.dds`
+                    // inside the `Overflow::clip()` canvas so zero black strip appears.
+                    canvas
+                        .spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Px(0.0),
+                                top: Val::Px(0.0),
+                                width: Val::Percent(100.0),
+                                height: Val::Percent(100.0 / CYRODIIL_CONTENT_V),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|crop| {
+                            spawn_bsa_bg_or_load(crop, bsa, map_path, Color::WHITE);
+                        });
+                } else {
+                    spawn_bsa_bg_or_load(canvas, bsa, map_path, Color::WHITE);
+                }
+
+                // Subtle local grid lines only on Local Map paper so Cyrodiil/SI art stays pure.
+                if is_local {
+                    for frac in [20.0, 40.0, 60.0, 80.0] {
+                        canvas.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Percent(frac),
+                                top: Val::Px(0.0),
+                                width: Val::Px(1.0),
+                                height: Val::Percent(100.0),
+                                ..default()
+                            },
+                            BackgroundColor(MAP_GRID),
+                            Pickable::IGNORE,
+                        ));
+                        canvas.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Px(0.0),
+                                top: Val::Percent(frac),
+                                width: Val::Percent(100.0),
+                                height: Val::Px(1.0),
+                                ..default()
+                            },
+                            BackgroundColor(MAP_GRID),
+                            Pickable::IGNORE,
+                        ));
+                    }
+                }
+
+                // Plot real discovered & undiscovered map markers (`world_map_icon_*.dds`).
+                for (idx, pin) in snap.markers.iter().enumerate() {
+                    let icon_path = map_marker_icon_path(&pin.name, pin.discovered);
+                    let form = snap.marker_forms.get(idx).copied().flatten();
+                    let is_quest_target = marker_matches_quest(&pin.name, active_quest);
+                    let left_pct = (pin.u * 100.0).clamp(2.0, 96.0);
+                    let top_pct = (pin.v * 100.0).clamp(3.0, 94.0);
+
+                    if pin.discovered {
+                        canvas
+                            .spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Percent(left_pct),
+                                    top: Val::Percent(top_pct),
+                                    width: Val::Px(24.0),
+                                    height: Val::Px(24.0),
+                                    margin: UiRect::new(
+                                        Val::Px(-12.0),
+                                        Val::Auto,
+                                        Val::Px(-12.0),
+                                        Val::Auto,
+                                    ),
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    ..default()
+                                },
+                                FastTravelPinButton {
+                                    name: pin.name.clone(),
+                                    u: pin.u,
+                                    v: pin.v,
+                                    form,
+                                },
+                                Pickable::default(),
+                            ))
+                            .with_children(|m| {
+                                spawn_bsa_img_or_load(
+                                    m,
+                                    bsa,
+                                    icon_path,
+                                    Val::Px(22.0),
+                                    Val::Px(22.0),
+                                    Color::WHITE,
+                                );
+                                if is_quest_target {
+                                    m.spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            left: Val::Px(6.0),
+                                            top: Val::Px(-20.0),
+                                            width: Val::Px(16.0),
+                                            height: Val::Px(28.0),
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_children(|flag| {
+                                        spawn_bsa_bg_or_load(
+                                            flag,
+                                            bsa,
+                                            paths::MAP_FLAG_RED,
+                                            Color::WHITE,
+                                        );
+                                    });
+                                }
+                            })
+                            .observe(on_fast_travel_pin_click);
+                    } else {
+                        canvas
+                            .spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Percent(left_pct),
+                                    top: Val::Percent(top_pct),
+                                    width: Val::Px(20.0),
+                                    height: Val::Px(20.0),
+                                    margin: UiRect::new(
+                                        Val::Px(-10.0),
+                                        Val::Auto,
+                                        Val::Px(-10.0),
+                                        Val::Auto,
+                                    ),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ))
+                            .with_children(|m| {
+                                spawn_bsa_img_or_load(
+                                    m,
+                                    bsa,
+                                    icon_path,
+                                    Val::Px(18.0),
+                                    Val::Px(18.0),
+                                    Color::srgba(1.0, 1.0, 1.0, 0.85),
+                                );
+                                if is_quest_target {
+                                    m.spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            left: Val::Px(4.0),
+                                            top: Val::Px(-18.0),
+                                            width: Val::Px(14.0),
+                                            height: Val::Px(24.0),
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_children(|flag| {
+                                        spawn_bsa_bg_or_load(
+                                            flag,
+                                            bsa,
+                                            paths::MAP_FLAG_GREEN,
+                                            Color::WHITE,
+                                        );
+                                    });
+                                }
+                            });
+                    }
+                }
+
+                // Player arrow icon (`world_map_arrow_icon.dds`).
+                let pu = if is_local { 50.0 } else { (snap.player_u * 100.0).clamp(4.0, 96.0) };
+                let pv = if is_local { 50.0 } else { (snap.player_v * 100.0).clamp(4.0, 96.0) };
+                canvas
+                    .spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent(pu),
+                            top: Val::Percent(pv),
+                            width: Val::Px(28.0),
+                            height: Val::Px(28.0),
+                            margin: UiRect::new(
+                                Val::Px(-14.0),
+                                Val::Auto,
+                                Val::Px(-14.0),
+                                Val::Auto,
+                            ),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|arrow| {
+                        spawn_bsa_bg_or_load(arrow, bsa, paths::MAP_PLAYER_ARROW, Color::WHITE);
+                    });
+
+                // Subtle bottom-right realm / coords stamp.
+                let realm = if is_local {
+                    if snap.in_interior {
+                        "Local Interior"
+                    } else {
+                        "Local Area"
+                    }
+                } else if snap.is_shivering_isles {
+                    "Shivering Isles"
+                } else {
+                    "Cyrodiil"
+                };
+                canvas
+                    .spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            right: Val::Px(12.0),
+                            bottom: Val::Px(10.0),
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                            ..default()
+                        },
+                        BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.78)),
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|tag| {
+                        tag.spawn(body_text(
+                            format!(
+                                "{realm}  •  {} markers  •  Click discovered pin to Fast Travel",
+                                snap.markers.len()
+                            ),
+                            11.5,
+                            INK_DARK,
+                        ));
+                    });
+            });
+
+        // Real bronze map border overlays (`MAP_BORDER_TOP/BOTTOM/LEFT/RIGHT`).
+        frame
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    right: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    height: Val::Px(16.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|b| spawn_bsa_bg_or_load(b, bsa, paths::MAP_BORDER_TOP, Color::WHITE));
+        frame
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    right: Val::Px(0.0),
+                    bottom: Val::Px(0.0),
+                    height: Val::Px(14.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|b| spawn_bsa_bg_or_load(b, bsa, paths::MAP_BORDER_BOTTOM, Color::WHITE));
+        frame
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    bottom: Val::Px(0.0),
+                    width: Val::Px(14.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|b| spawn_bsa_bg_or_load(b, bsa, paths::MAP_BORDER_LEFT, Color::WHITE));
+        frame
+            .spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    bottom: Val::Px(0.0),
+                    width: Val::Px(14.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|b| spawn_bsa_bg_or_load(b, bsa, paths::MAP_BORDER_RIGHT, Color::WHITE));
+    });
+}
+
+/// Active Quest (`ref_19.jpg`), Current Quests, and Completed Quests spread across both pages.
+fn draw_bsa_quest_spread(
+    p: &mut ChildSpawnerCommands,
+    snap: &JournalMapSnapshot,
+    state: &OblivionMenuState,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    sub_tab: JournalSubTab,
+) {
+    let filter = match sub_tab {
+        JournalSubTab::ActiveQuest => QuestFilter::Active,
+        JournalSubTab::CurrentQuests => QuestFilter::Current,
+        JournalSubTab::CompletedQuests => QuestFilter::Completed,
+        _ => state.quest_filter,
+    };
+    let filtered = snap.filtered_quests(filter);
+
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        min_height: Val::Px(0.0),
+        flex_direction: FlexDirection::Row,
+        column_gap: Val::Px(28.0),
+        overflow: Overflow::clip(),
+        ..default()
+    })
+    .with_children(|spread| {
+        // Left page: Active Quest banner + log (`ref_19.jpg`) OR scrollable quest list.
+        spread
+            .spawn(Node {
+                width: Val::Percent(53.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|left| {
+                if filtered.is_empty() {
+                    left.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_grow: 1.0,
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        row_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|empty| {
+                        spawn_title(empty, kit, "No Journal Entries", 19.0, INK_MUTED);
+                        empty.spawn(body_text(
+                            match filter {
+                                QuestFilter::Active => "Select a quest under Current Quests to track it.",
+                                QuestFilter::Current => "No active player-facing quests recorded yet.",
+                                QuestFilter::Completed => "No completed or failed quests yet.",
+                            },
+                            13.5,
+                            INK_MUTED,
+                        ));
+                    });
+                } else if sub_tab == JournalSubTab::ActiveQuest {
+                    // Authentic `ref_19.jpg`: single Active Quest banner with real DDS icon + log text.
+                    let q = filtered[0];
+                    spawn_quest_title_banner(left, kit, bsa, q, &snap.date_time);
+                    let body = if q.log_text.trim().is_empty() {
+                        "Check the map marker for your next objective."
+                    } else {
+                        q.log_text.as_str()
+                    };
+                    left.spawn(body_text(body, 15.5, INK_BODY));
+                } else {
+                    const VISIBLE: usize = 7;
+                    let clamped = state.quest_selected.min(filtered.len() - 1);
+                    let start = clamped.saturating_sub(VISIBLE - 1);
+                    for (idx, q) in filtered.iter().enumerate().skip(start).take(VISIBLE) {
+                        let is_sel = idx == clamped;
+                        let icon_path = quest_fallback_icon_path(&q.title);
+                        left.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                min_height: Val::Px(46.0),
+                                position_type: PositionType::Relative,
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(10.0),
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                ..default()
+                            },
+                            QuestRowButton(q.id, idx),
+                            Pickable::default(),
+                        ))
+                        .with_children(|row| {
+                            if is_sel {
+                                spawn_bsa_bg_or_load(
+                                    row,
+                                    bsa,
+                                    paths::SHARED_PAPER_SELECTOR,
+                                    Color::WHITE.with_alpha(0.9),
+                                );
+                            }
+                            spawn_bsa_img_or_load(
+                                row,
+                                bsa,
+                                icon_path,
+                                Val::Px(34.0),
+                                Val::Px(34.0),
+                                Color::WHITE,
+                            );
+                            row.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                flex_grow: 1.0,
+                                ..default()
+                            })
+                            .with_children(|txt| {
+                                txt.spawn(body_text(
+                                    &q.title,
+                                    14.5,
+                                    if q.is_active { MAGICKA_BLUE } else { INK_DARK },
+                                ));
+                                let status = if q.failed {
+                                    "Failed"
+                                } else if q.completed {
+                                    "Completed"
+                                } else if q.is_active {
+                                    "Active Quest"
+                                } else {
+                                    "Current"
+                                };
+                                txt.spawn(body_text(
+                                    format!("{status}  •  Stage {}", q.stage),
+                                    11.5,
+                                    INK_MUTED,
+                                ));
+                            });
+                        })
+                        .observe(super::on_quest_row_click);
+                    }
+                }
+            });
+
+        // Right unfolded page: `Map` button (`ref_19.jpg`) + selected quest detail entry.
+        spread
+            .spawn(Node {
+                width: Val::Percent(44.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(12.0),
+                padding: UiRect::new(Val::Px(10.0), Val::Px(12.0), Val::Px(2.0), Val::Px(10.0)),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|right| {
+                // Top-centered real BSA `Map` button matching `ref_19.jpg`.
+                right
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            Node {
+                                width: Val::Px(96.0),
+                                height: Val::Px(34.0),
+                                position_type: PositionType::Relative,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            JournalSubTabButton(JournalSubTab::WorldMap),
+                            Pickable::default(),
+                        ))
+                        .with_children(|btn| {
+                            super::assets::spawn_bsa_button_inner(
+                                btn,
+                                bsa,
+                                "Map",
+                                false,
+                                false,
+                                INK_DARK,
+                            );
+                        })
+                        .observe(on_journal_sub_tab_click);
+                    });
+
+                // Show full quest chronicle on the right page for Current/Completed tabs.
+                if sub_tab != JournalSubTab::ActiveQuest {
+                    if let Some(q) = filtered
+                        .get(state.quest_selected.min(filtered.len().saturating_sub(1)))
+                    {
+                        spawn_quest_title_banner(right, kit, bsa, q, &snap.date_time);
+                        let body = if q.log_text.trim().is_empty() {
+                            "No additional journal notes recorded for this stage."
+                        } else {
+                            q.log_text.as_str()
+                        };
+                        right.spawn(body_text(body, 14.5, INK_BODY));
+                    }
+                }
+            });
+    });
+}
+
+/// Real quest icon + title banner (`ref_19.jpg`: `"Two Sides of the Coin"` + date).
+fn spawn_quest_title_banner(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    q: &QuestRow,
+    date_time: &str,
+) {
+    let icon_path = quest_fallback_icon_path(&q.title);
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            min_height: Val::Px(54.0),
+            position_type: PositionType::Relative,
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(10.0),
+            padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.62, 0.62, 0.72, 0.30)),
+    ))
+    .with_children(|banner| {
+        spawn_bsa_img_or_load(banner, bsa, icon_path, Val::Px(42.0), Val::Px(42.0), Color::WHITE);
+        banner
+            .spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(2.0),
+                flex_grow: 1.0,
+                ..default()
+            })
+            .with_children(|txt| {
+                spawn_title(txt, kit, &q.title, 19.5, MAGICKA_BLUE);
+                txt.spawn(body_text(date_time, 12.0, INK_DARK));
+            });
+    });
+}
+
+// =============================================================================
+// Legacy Fallback Entrypoints (preserved for compatibility)
+// =============================================================================
+
+/// Backwards-compatible alias for [`draw`].
+pub fn draw_journal_map(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    snap: &JournalMapSnapshot,
+    quest_filter: QuestFilter,
+    selected: usize,
+    map_mode: MapMode,
+) {
+    draw(p, kit, snap, quest_filter, selected, map_mode);
+}
+
+/// Draw the legacy split parchment Map & Quest Journal page.
 pub fn draw(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
@@ -471,7 +1563,6 @@ pub fn draw(
                 });
             spawn_rule(right);
 
-            // Warm aged parchment cartography frame (never a black void).
             right
                 .spawn((
                     Node {
@@ -491,7 +1582,6 @@ pub fn draw(
                     }),
                 ))
                 .with_children(|canvas| {
-                    // Subtle cartographic grid lines.
                     for frac in [20.0, 40.0, 60.0, 80.0] {
                         canvas.spawn((
                             Node {
@@ -517,7 +1607,6 @@ pub fn draw(
                         ));
                     }
 
-                    // Subtle aged border frame shadow inside map.
                     canvas.spawn((
                         Node {
                             position_type: PositionType::Absolute,
@@ -541,29 +1630,26 @@ pub fn draw(
                         BackgroundColor(PAGE_FOLD.with_alpha(0.35)),
                     ));
 
-                    // Compass rose labels on N/E/S/W edges.
                     for (txt, left, right_v, top, bottom) in [
                         ("N", Val::Percent(49.0), Val::Auto, Val::Px(6.0), Val::Auto),
                         ("S", Val::Percent(49.0), Val::Auto, Val::Auto, Val::Px(6.0)),
                         ("W", Val::Px(8.0), Val::Auto, Val::Percent(47.0), Val::Auto),
                         ("E", Val::Auto, Val::Px(8.0), Val::Percent(47.0), Val::Auto),
                     ] {
-                        canvas.spawn((
-                            Node {
+                        canvas
+                            .spawn(Node {
                                 position_type: PositionType::Absolute,
                                 left,
                                 right: right_v,
                                 top,
                                 bottom,
                                 ..default()
-                            },
-                        ))
-                        .with_children(|n| {
-                            n.spawn(body_text(txt, 14.0, CRIMSON));
-                        });
+                            })
+                            .with_children(|n| {
+                                n.spawn(body_text(txt, 14.0, CRIMSON));
+                            });
                     }
 
-                    // Discovered real map markers.
                     for pin in &snap.markers {
                         canvas.spawn((
                             Node {
@@ -581,7 +1667,6 @@ pub fn draw(
                         ));
                     }
 
-                    // Player marker centered with crimson arrow diamond.
                     canvas.spawn((
                         Node {
                             position_type: PositionType::Absolute,
@@ -599,37 +1684,43 @@ pub fn draw(
                         BackgroundColor(CRIMSON),
                     ));
 
-                    // Region banner at lower center inside map canvas.
-                    canvas.spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: Val::Percent(18.0),
-                            width: Val::Percent(64.0),
-                            bottom: Val::Px(26.0),
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                            border: UiRect::all(Val::Px(1.2)),
-                            border_radius: BorderRadius::all(Val::Px(3.0)),
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                        BorderColor::all(BORDER_BRONZE),
-                        BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.92)),
-                    ))
-                    .with_children(|b| {
-                        let scope = if snap.in_interior && map_mode == MapMode::Local {
-                            "Interior"
-                        } else {
-                            "Cyrodiil"
-                        };
-                        b.spawn(body_text(
-                            format!("{} - {} ({} markers)", snap.location_name, scope, snap.markers.len()),
-                            13.0,
-                            INK_DARK,
-                        ));
-                    });
+                    canvas
+                        .spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Percent(18.0),
+                                width: Val::Percent(64.0),
+                                bottom: Val::Px(26.0),
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                border: UiRect::all(Val::Px(1.2)),
+                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            BorderColor::all(BORDER_BRONZE),
+                            BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.92)),
+                        ))
+                        .with_children(|b| {
+                            let scope = if snap.in_interior && map_mode == MapMode::Local {
+                                "Interior"
+                            } else if snap.is_shivering_isles {
+                                "Shivering Isles"
+                            } else {
+                                "Cyrodiil"
+                            };
+                            b.spawn(body_text(
+                                format!(
+                                    "{} - {} ({} markers)",
+                                    snap.location_name,
+                                    scope,
+                                    snap.markers.len()
+                                ),
+                                13.0,
+                                INK_DARK,
+                            ));
+                        });
                 });
 
-            // Footer metadata strip inside map card.
             right
                 .spawn(Node {
                     width: Val::Percent(100.0),

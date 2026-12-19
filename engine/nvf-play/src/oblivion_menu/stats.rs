@@ -1,22 +1,94 @@
-//! Oblivion Stats Journal tab: Character header, Vitals bars, 8 Attributes,
-//! 21 Skills grouped into Combat (7) / Magic (7) / Stealth (7) with mastery tiers,
-//! Fame / Infamy / Bounty ledger, and Active Effects summary.
+//! Oblivion Stats left-book journal tab (`ref_07`–`ref_11`):
+//! 5 real bottom icon tabs (`STAT_TAB_CHAR`, `STAT_TAB_ATTR`, `STAT_TAB_SKILL`,
+//! `STAT_TAB_FACT`, `STAT_TAB_MISC`), real birthsign/class/attribute/skill DDS icons,
+//! real ribbon meters (`RIBBON_EMPTY_1` + `RIBBON_FULL_{RED,BLUE,GREEN}`),
+//! and real skill progress bars (`STAT_SKILL_RIBBON_{EMPTY,FULL,SLIDER}`).
 
+use super::assets::{
+    attribute_icon_path, birthsign_small_icon_path, class_small_icon_path, paths,
+    skill_icon_path, spawn_bsa_bg_layer, spawn_bsa_image, spawn_bsa_ribbon_meter,
+    OblivionBsaAssets,
+};
 use super::style::{
-    self, body_text, spawn_badge, spawn_card, spawn_meter, spawn_rule, spawn_title,
-    OblivionUiKit, CRIMSON, FATIGUE_GREEN, GOLD_ACCENT, HEALTH_RED, INK_BODY, INK_DARK,
-    INK_MUTED, MAGICKA_BLUE, PAGE_FILL_INNER, PAGE_HIGHLIGHT, ROW_ALT,
+    body_text, spawn_bsa_rule, spawn_bsa_scrollbar, spawn_bsa_tab_icon_tile,
+    spawn_bsa_title_banner, OblivionUiKit, CRIMSON, INK_BODY, INK_DARK, INK_MUTED,
+    INK_ROYAL_BLUE, ROW_ALT, ROW_SELECTED,
 };
 use super::OblivionMenuCache;
+use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_rpg::{
     MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill,
     OblivionSpecialization, MAJOR_SKILL_UPS_PER_LEVEL,
 };
 use fnv_sim::FormId;
+use nvf_assets::GameData;
 
 /// Player base actor FormID (`NPC_ 0x00000007`).
 const PLAYER_BASE: FormId = FormId(0x0000_0007);
+
+/// The 5 bottom icon sub-tabs of the Classic Oblivion Stats book (`ref_07`–`ref_11`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum StatsSubTab {
+    #[default]
+    Character,
+    Attributes,
+    Skills,
+    Factions,
+    Misc,
+}
+
+impl StatsSubTab {
+    pub const ALL: [StatsSubTab; 5] = [
+        Self::Character,
+        Self::Attributes,
+        Self::Skills,
+        Self::Factions,
+        Self::Misc,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Character => "Character",
+            Self::Attributes => "Attributes",
+            Self::Skills => "Skills",
+            Self::Factions => "Factions",
+            Self::Misc => "Miscellaneous",
+        }
+    }
+
+    pub const fn icon_path(self) -> &'static str {
+        match self {
+            Self::Character => paths::STAT_TAB_CHAR,
+            Self::Attributes => paths::STAT_TAB_ATTR,
+            Self::Skills => paths::STAT_TAB_SKILL,
+            Self::Factions => paths::STAT_TAB_FACT,
+            Self::Misc => paths::STAT_TAB_MISC,
+        }
+    }
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    pub fn step(self, delta: i32) -> Self {
+        let idx = (self.index() as i32 + delta).rem_euclid(Self::ALL.len() as i32) as usize;
+        Self::ALL[idx]
+    }
+}
+
+/// Clickable marker for the 5 Stats bottom icon tabs.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct StatsSubTabButton(pub StatsSubTab);
+
+/// One player faction membership row (`ref_10`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FactionRow {
+    pub name: String,
+    pub rank_name: String,
+    pub rank: i8,
+    pub expelled: bool,
+}
 
 /// Pure display snapshot for the Oblivion Stats journal tab (unit-testable without Bevy).
 #[derive(Clone, Debug)]
@@ -41,8 +113,17 @@ pub struct StatsSnapshot {
     pub fame: i32,
     pub infamy: i32,
     pub bounty: i32,
+    pub days_passed: u32,
+    pub active_quests: usize,
+    pub completed_quests: usize,
+    pub skill_increases: u32,
+    pub factions: Vec<FactionRow>,
     pub active_effects: Vec<String>,
     pub live_rpg_state: bool,
+    pub class_icon: Option<Handle<Image>>,
+    pub birthsign_icon: Option<Handle<Image>>,
+    pub attr_icons: [Option<Handle<Image>>; 8],
+    pub skill_icons: [Option<Handle<Image>>; 21],
 }
 
 impl Default for StatsSnapshot {
@@ -98,9 +179,33 @@ impl StatsSnapshot {
             fame,
             infamy,
             bounty,
+            days_passed: 1,
+            active_quests: 0,
+            completed_quests: 0,
+            skill_increases: ch.major_skill_ups_since_level,
+            factions: Vec::new(),
             active_effects,
             live_rpg_state,
+            class_icon: None,
+            birthsign_icon: None,
+            attr_icons: std::array::from_fn(|_| None),
+            skill_icons: std::array::from_fn(|_| None),
         }
+    }
+
+    pub fn mastery_counts(&self) -> [usize; 5] {
+        let mut counts = [0usize; 5];
+        for &val in &self.skills {
+            let idx = match MasteryTier::from_skill_level(val) {
+                MasteryTier::Novice => 0,
+                MasteryTier::Apprentice => 1,
+                MasteryTier::Journeyman => 2,
+                MasteryTier::Expert => 3,
+                MasteryTier::Master => 4,
+            };
+            counts[idx] += 1;
+        }
+        counts
     }
 }
 
@@ -124,6 +229,37 @@ pub fn mastery_badge(tier: MasteryTier) -> (&'static str, Color) {
         MasteryTier::Expert => ("Expert", Color::srgb(0.44, 0.22, 0.48)),
         MasteryTier::Master => ("Master", CRIMSON),
     }
+}
+
+/// Gather live Stats data AND preload real BSA DDS handles for class, birthsign,
+/// all 8 attributes, and all 21 skills.
+#[allow(clippy::too_many_arguments)]
+pub fn read_snapshot_bsa(
+    sim: Option<&crate::sim::SimState>,
+    script: Option<&crate::script::ScriptState>,
+    cache: &OblivionMenuCache,
+    bsa: &mut OblivionBsaAssets,
+    data: Option<&GameData>,
+    images: &mut Assets<Image>,
+    formats: Option<&CompressedImageFormatSupport>,
+) -> StatsSnapshot {
+    let mut snap = read_snapshot(sim, script, cache);
+
+    if let Some(p) = class_small_icon_path(&snap.class_name) {
+        snap.class_icon = bsa.get(p, data, images, formats);
+    }
+    if let Some(p) = birthsign_small_icon_path(&snap.birthsign) {
+        snap.birthsign_icon = bsa.get(p, data, images, formats);
+    }
+    for attr in OblivionAttribute::ALL {
+        snap.attr_icons[attr.index()] =
+            bsa.get(attribute_icon_path(attr.name()), data, images, formats);
+    }
+    for skill in OblivionSkill::ALL {
+        snap.skill_icons[skill.index()] =
+            bsa.get(skill_icon_path(skill.name()), data, images, formats);
+    }
+    snap
 }
 
 /// Gather live Stats data from `ScriptState`, `SimState`, and lazy-cached `OblivionRpgData`.
@@ -177,7 +313,7 @@ pub fn read_snapshot(
         .birthsign
         .and_then(|id| cache.rpg.birthsigns.get(&id).map(|b| b.name.clone()))
         .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| "None Selected".to_string());
+        .unwrap_or_else(|| "None".to_string());
 
     let mut active_effects = Vec::new();
     if let Some(magic) = g.player.oblivion_magic.as_ref() {
@@ -197,7 +333,7 @@ pub fn read_snapshot(
         }
     }
 
-    StatsSnapshot::from_character_state(
+    let mut snap = StatsSnapshot::from_character_state(
         name,
         race,
         class_name,
@@ -208,324 +344,611 @@ pub fn read_snapshot(
         g.oblivion_scripts.crime_gold,
         active_effects,
         live_rpg,
-    )
+    );
+
+    // Days passed (at least 1, matching vanilla Oblivion `ref_11`).
+    snap.days_passed = sim
+        .and_then(|s| s.world.calendar().ok())
+        .map(|c| (c.days_passed.max(0.0).floor() as u32).saturating_add(1))
+        .or_else(|| g.game_days().map(|d| (d.max(0.0).floor() as u32).saturating_add(1)))
+        .unwrap_or(1);
+
+    // Active / completed quest counts (`ref_11`).
+    snap.active_quests = g
+        .quests
+        .values()
+        .filter(|q| q.running && !q.completed && !q.failed)
+        .count();
+    snap.completed_quests = g.quests.values().filter(|q| q.completed).count();
+
+    // Player faction memberships (`ref_10`).
+    let mut fact_map = std::collections::BTreeMap::<FormId, i8>::new();
+    if let Some(actor) = g.data.actors.get(&PLAYER_BASE) {
+        for &(fid, rank) in &actor.factions {
+            if rank >= 0 {
+                fact_map.insert(fid, rank);
+            }
+        }
+    }
+    if let Some(extra) = g.extra.get(&FormId::PLAYER_REF) {
+        for (&fid, &rank) in &extra.factions {
+            if rank >= 0 {
+                fact_map.insert(fid, rank);
+            } else {
+                fact_map.remove(&fid);
+            }
+        }
+    }
+    for (fid, rank) in fact_map {
+        let f_name = sim
+            .and_then(|s| s.name(fid))
+            .map(std::borrow::Cow::into_owned)
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| format!("Faction {:08X}", fid.0));
+        let ranks = g.data.faction_ranks(fid);
+        let rank_name = ranks
+            .get(rank.max(0) as usize)
+            .and_then(|(m, f)| {
+                if !m.trim().is_empty() {
+                    Some(m.clone())
+                } else if !f.trim().is_empty() {
+                    Some(f.clone())
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(|| format!("Rank {rank}"));
+        let expelled = g.oblivion_scripts.expelled_factions.contains(&fid);
+        snap.factions.push(FactionRow {
+            name: f_name,
+            rank_name,
+            rank,
+            expelled,
+        });
+    }
+    snap.factions.sort_by(|a, b| a.name.cmp(&b.name));
+
+    snap
 }
 
-/// Draw the full Stats parchment journal page.
-pub fn draw(p: &mut ChildSpawnerCommands, kit: &OblivionUiKit, snap: &StatsSnapshot) {
-    // 1. Character header strip: identity + level progress + HP/Magicka/Fatigue bars.
-    spawn_card(p, Val::Percent(100.0), PAGE_HIGHLIGHT, |hdr| {
-        hdr.spawn(Node {
-            width: Val::Percent(100.0),
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(14.0),
-            ..default()
-        })
-        .with_children(|top| {
-            top.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(2.0),
-                ..default()
-            })
-            .with_children(|id| {
-                spawn_title(id, kit, &snap.name, 26.0, INK_DARK);
-                id.spawn(body_text(
-                    format!("{}  |  {}  |  Birthsign: {}", snap.race, snap.class_name, snap.birthsign),
-                    14.5,
-                    INK_MUTED,
-                ));
-            });
+/// Draw the Classic 2006 Oblivion left-book Stats page (`ref_07`–`ref_11`).
+pub fn draw_bsa(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    snap: &StatsSnapshot,
+    subtab: StatsSubTab,
+    skill_scroll: usize,
+) {
+    // 1. Ornate top title banner (`Johnny B Goode`, `Attributes`, `Skills`, `Factions`, `Miscellaneous`).
+    let title = if subtab == StatsSubTab::Character {
+        snap.name.as_str()
+    } else {
+        subtab.label()
+    };
+    spawn_bsa_title_banner(p, bsa, kit, title, 21.0);
+    spawn_bsa_rule(p, bsa);
 
-            top.spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(10.0),
-                ..default()
-            })
-            .with_children(|lvl| {
-                if !snap.live_rpg_state {
-                    spawn_badge(lvl, "BASE STATS", Color::srgb(0.49, 0.39, 0.27), style::BADGE_TEXT);
-                }
-                spawn_badge(lvl, &format!("LEVEL {}", snap.level), CRIMSON, style::BADGE_TEXT);
-                lvl.spawn(Node {
-                    width: Val::Px(180.0),
-                    ..default()
-                })
-                .with_children(|bar| {
-                    let frac = snap.major_skill_ups as f32 / MAJOR_SKILL_UPS_PER_LEVEL as f32;
-                    spawn_meter(
-                        bar,
-                        "Level Progress",
-                        &format!("{} / {}", snap.major_skill_ups, MAJOR_SKILL_UPS_PER_LEVEL),
-                        frac,
-                        GOLD_ACCENT,
-                        9.0,
-                    );
-                });
-            });
-        });
-
-        spawn_rule(hdr);
-
-        // Vitals bars side-by-side.
-        hdr.spawn(Node {
-            width: Val::Percent(100.0),
-            column_gap: Val::Px(16.0),
-            ..default()
-        })
-        .with_children(|vitals| {
-            for (label, cur, max, color) in [
-                ("Health", snap.health, snap.max_health, HEALTH_RED),
-                ("Magicka", snap.magicka, snap.max_magicka, MAGICKA_BLUE),
-                ("Fatigue", snap.fatigue, snap.max_fatigue, FATIGUE_GREEN),
-            ] {
-                vitals
-                    .spawn(Node {
-                        width: Val::Percent(33.3),
-                        ..default()
-                    })
-                    .with_children(|slot| {
-                        spawn_meter(
-                            slot,
-                            label,
-                            &format!("{:.0} / {:.0}", cur, max),
-                            cur / max.max(1.0),
-                            color,
-                            11.0,
-                        );
-                    });
-            }
-        });
-    });
-
-    // 2. Main two-column ledger: Left (8 Attributes + Fame/Infamy/Bounty + Active Effects), Right (21 Skills).
+    // 2. Active sub-tab parchment body.
     p.spawn(Node {
         width: Val::Percent(100.0),
         flex_grow: 1.0,
         min_height: Val::Px(0.0),
-        column_gap: Val::Px(12.0),
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::SpaceBetween,
+        row_gap: Val::Px(6.0),
+        overflow: Overflow::clip(),
+        padding: UiRect::horizontal(Val::Px(6.0)),
+        ..default()
+    })
+    .with_children(|body| match subtab {
+        StatsSubTab::Character => draw_character(body, bsa, snap),
+        StatsSubTab::Attributes => draw_attributes(body, bsa, snap),
+        StatsSubTab::Skills => draw_skills(body, bsa, snap, skill_scroll),
+        StatsSubTab::Factions => draw_factions(body, bsa, snap),
+        StatsSubTab::Misc => draw_misc(body, snap),
+    });
+
+    // 3. Bottom 5-icon tab strip (`ref_07`–`ref_11`).
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        height: Val::Px(46.0),
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        column_gap: Val::Px(2.0),
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|bar| {
+        for t in StatsSubTab::ALL {
+            spawn_bsa_tab_icon_tile(
+                bar,
+                bsa,
+                t.icon_path(),
+                t == subtab,
+                t.label(),
+                StatsSubTabButton(t),
+                |ec| {
+                    ec.observe(super::on_stats_subtab_click);
+                },
+            );
+        }
+    });
+}
+
+fn draw_character(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, snap: &StatsSnapshot) {
+    let rows: [(&str, String, Option<Handle<Image>>, &str); 4] = [
+        ("Race", snap.race.clone(), None, paths::STAT_TAB_CHAR),
+        (
+            "Birthsign",
+            snap.birthsign.clone(),
+            snap.birthsign_icon.clone(),
+            paths::STAT_TAB_SKILL,
+        ),
+        (
+            "Class",
+            snap.class_name.clone(),
+            snap.class_icon.clone(),
+            paths::STAT_TAB_FACT,
+        ),
+        (
+            "Level",
+            snap.level.to_string(),
+            bsa.peek(paths::LEVEL_UP_ICON),
+            paths::STAT_TAB_ATTR,
+        ),
+    ];
+
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(6.0),
+        margin: UiRect::top(Val::Px(4.0)),
+        ..default()
+    })
+    .with_children(|list| {
+        for (i, (label, value, icon_opt, fallback_path)) in rows.into_iter().enumerate() {
+            list.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(44.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                    ..default()
+                },
+                BackgroundColor(if i % 2 == 1 { ROW_ALT } else { Color::NONE }),
+            ))
+            .with_children(|r| {
+                r.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(12.0),
+                    ..default()
+                })
+                .with_children(|left| {
+                    let h = icon_opt.or_else(|| bsa.peek(fallback_path));
+                    if let Some(handle) = h {
+                        spawn_bsa_image(left, handle, Val::Px(36.0), Val::Px(36.0), Color::WHITE);
+                    }
+                    left.spawn(body_text(label, 17.5, INK_BODY));
+                });
+                r.spawn(body_text(value, 18.0, INK_ROYAL_BLUE));
+            });
+            spawn_bsa_rule(list, bsa);
+        }
+    });
+
+    // Bottom Health / Magicka / Fatigue real Oblivion ribbon meters (`ref_07`).
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(10.0),
+        margin: UiRect::bottom(Val::Px(10.0)),
+        padding: UiRect::horizontal(Val::Px(6.0)),
+        ..default()
+    })
+    .with_children(|bars| {
+        for (label, cur, max, full_path) in [
+            ("Health", snap.health, snap.max_health, paths::RIBBON_FULL_RED),
+            ("Magicka", snap.magicka, snap.max_magicka, paths::RIBBON_FULL_BLUE),
+            ("Fatigue", snap.fatigue, snap.max_fatigue, paths::RIBBON_FULL_GREEN),
+        ] {
+            bars.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: Val::Px(10.0),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn(Node {
+                    width: Val::Px(92.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|l| {
+                    l.spawn(body_text(label, 16.5, INK_BODY));
+                });
+                row.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
+                })
+                .with_children(|track| {
+                    spawn_bsa_ribbon_meter(
+                        track,
+                        bsa,
+                        paths::RIBBON_EMPTY_1,
+                        full_path,
+                        cur / max.max(1.0),
+                        16.0,
+                    );
+                });
+                row.spawn(Node {
+                    width: Val::Px(88.0),
+                    justify_content: JustifyContent::FlexEnd,
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|v| {
+                    v.spawn(body_text(
+                        format!("{:.0}/{:.0}", cur, max),
+                        16.5,
+                        INK_ROYAL_BLUE,
+                    ));
+                });
+            });
+        }
+    });
+}
+
+fn draw_attributes(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, snap: &StatsSnapshot) {
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::SpaceEvenly,
+        ..default()
+    })
+    .with_children(|list| {
+        for (i, attr) in OblivionAttribute::ALL.into_iter().enumerate() {
+            let favored = snap.favored_attributes.contains(&attr);
+            let val = snap.attributes[attr.index()];
+            list.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(42.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+                    ..default()
+                },
+                BackgroundColor(if i % 2 == 1 { ROW_ALT } else { Color::NONE }),
+            ))
+            .with_children(|r| {
+                r.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(12.0),
+                    ..default()
+                })
+                .with_children(|left| {
+                    if let Some(icon) = snap.attr_icons[attr.index()]
+                        .clone()
+                        .or_else(|| bsa.peek(attribute_icon_path(attr.name())))
+                    {
+                        spawn_bsa_image(left, icon, Val::Px(36.0), Val::Px(36.0), Color::WHITE);
+                    }
+                    let text = if favored {
+                        format!("{} *", attr.name())
+                    } else {
+                        attr.name().to_string()
+                    };
+                    left.spawn(body_text(text, 17.0, INK_DARK));
+                });
+                r.spawn(body_text(
+                    val.to_string(),
+                    18.0,
+                    if favored { CRIMSON } else { INK_ROYAL_BLUE },
+                ));
+            });
+            spawn_bsa_rule(list, bsa);
+        }
+    });
+}
+
+fn draw_skills(
+    p: &mut ChildSpawnerCommands,
+    bsa: &OblivionBsaAssets,
+    snap: &StatsSnapshot,
+    skill_scroll: usize,
+) {
+    const VISIBLE: usize = 8;
+    let total = OblivionSkill::ALL.len();
+    let max_start = total.saturating_sub(VISIBLE);
+    let start = skill_scroll.min(max_start);
+    let scroll_frac = if max_start == 0 {
+        0.0
+    } else {
+        start as f32 / max_start as f32
+    };
+
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        min_height: Val::Px(0.0),
+        flex_direction: FlexDirection::Row,
+        column_gap: Val::Px(4.0),
         overflow: Overflow::clip(),
         ..default()
     })
-    .with_children(|cols| {
-        // Left column: Attributes + Standing + Active Effects.
-        cols.spawn(Node {
-            width: Val::Percent(34.0),
+    .with_children(|area| {
+        area.spawn(Node {
+            flex_grow: 1.0,
             height: Val::Percent(100.0),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(8.0),
+            justify_content: JustifyContent::SpaceBetween,
             ..default()
         })
-        .with_children(|left| {
-            spawn_card(left, Val::Percent(100.0), PAGE_FILL_INNER, |attrs| {
-                spawn_title(attrs, kit, "Attributes", 20.0, INK_DARK);
-                spawn_rule(attrs);
-                for (i, attr) in OblivionAttribute::ALL.into_iter().enumerate() {
-                    let favored = snap.favored_attributes.contains(&attr);
-                    let row_bg = if i % 2 == 1 { ROW_ALT } else { Color::NONE };
-                    attrs
-                        .spawn((
-                            Node {
-                                width: Val::Percent(100.0),
-                                justify_content: JustifyContent::SpaceBetween,
-                                align_items: AlignItems::Center,
-                                padding: UiRect::axes(Val::Px(6.0), Val::Px(3.0)),
-                                ..default()
-                            },
-                            BackgroundColor(row_bg),
-                        ))
-                        .with_children(|r| {
-                            let label = if favored {
-                                format!("* {}", attr.name())
-                            } else {
-                                attr.name().to_string()
-                            };
-                            r.spawn(body_text(label, 14.5, INK_BODY));
-                            r.spawn(body_text(
-                                snap.attributes[attr.index()].to_string(),
-                                15.5,
-                                if favored { CRIMSON } else { INK_DARK },
-                            ));
-                        });
-                }
-            });
+        .with_children(|list| {
+            for (i, skill) in OblivionSkill::ALL.into_iter().enumerate().skip(start).take(VISIBLE) {
+                let val = snap.skills[skill.index()];
+                let is_major = snap.major_skills.contains(&skill);
+                let frac = (val.min(100) as f32) / 100.0;
 
-            spawn_card(left, Val::Percent(100.0), PAGE_FILL_INNER, |standing| {
-                spawn_title(standing, kit, "Reputation & Crime", 18.0, INK_DARK);
-                spawn_rule(standing);
-                standing
-                    .spawn(Node {
+                list.spawn((
+                    Node {
                         width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
-                        ..default()
-                    })
-                    .with_children(|r| {
-                        r.spawn(body_text(format!("Fame: {}", snap.fame), 14.5, FATIGUE_GREEN));
-                        r.spawn(body_text(format!("Infamy: {}", snap.infamy), 14.5, INK_MUTED));
-                        r.spawn(body_text(
-                            format!("Bounty: {}", snap.bounty),
-                            14.5,
-                            if snap.bounty > 0 { CRIMSON } else { INK_DARK },
-                        ));
-                    });
-            });
-
-            spawn_card(left, Val::Percent(100.0), PAGE_FILL_INNER, |fx| {
-                spawn_title(fx, kit, "Active Effects", 18.0, INK_DARK);
-                spawn_rule(fx);
-                if snap.active_effects.is_empty() {
-                    fx.spawn(body_text("No active magical effects.", 13.5, INK_MUTED));
-                } else {
-                    for line in snap.active_effects.iter().take(4) {
-                        fx.spawn(body_text(line, 13.5, INK_BODY));
-                    }
-                    if snap.active_effects.len() > 4 {
-                        fx.spawn(body_text(
-                            format!("+{} more in Magic > Active Effects", snap.active_effects.len() - 4),
-                            12.5,
-                            INK_MUTED,
-                        ));
-                    }
-                }
-            });
-        });
-
-        // Right column: All 21 Skills grouped into Combat (7), Magic (7), Stealth (7).
-        cols.spawn(Node {
-            width: Val::Percent(66.0),
-            height: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(8.0),
-            overflow: Overflow::clip(),
-            ..default()
-        })
-        .with_children(|right| {
-            spawn_card(right, Val::Percent(100.0), PAGE_FILL_INNER, |skills_card| {
-                skills_card
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
+                        height: Val::Px(38.0),
+                        flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        padding: UiRect::horizontal(Val::Px(6.0)),
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    },
+                    BackgroundColor(if is_major {
+                        ROW_SELECTED.with_alpha(0.18)
+                    } else if i % 2 == 1 {
+                        ROW_ALT
+                    } else {
+                        Color::NONE
+                    }),
+                ))
+                .with_children(|r| {
+                    r.spawn(Node {
+                        width: Val::Px(170.0),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(8.0),
+                        flex_shrink: 0.0,
                         ..default()
                     })
-                    .with_children(|hdr| {
-                        spawn_title(hdr, kit, "Skills (21)", 20.0, INK_DARK);
-                        hdr.spawn(body_text(
-                            format!("Specialization: {}  (* = Major Skill)", snap.specialization.name()),
-                            13.0,
-                            INK_MUTED,
-                        ));
+                    .with_children(|left| {
+                        if let Some(icon) = snap.skill_icons[skill.index()]
+                            .clone()
+                            .or_else(|| bsa.peek(skill_icon_path(skill.name())))
+                        {
+                            spawn_bsa_image(left, icon, Val::Px(32.0), Val::Px(32.0), Color::WHITE);
+                        }
+                        let name = if is_major {
+                            format!("{} *", skill.name())
+                        } else {
+                            skill.name().to_string()
+                        };
+                        left.spawn(body_text(name, 14.5, INK_DARK));
                     });
-                spawn_rule(skills_card);
 
-                skills_card
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        column_gap: Val::Px(10.0),
+                    // Real `STAT_SKILL_RIBBON_{EMPTY,FULL,SLIDER}` progress bar (`ref_09`).
+                    r.spawn(Node {
+                        flex_grow: 1.0,
+                        height: Val::Px(12.0),
+                        position_type: PositionType::Relative,
+                        overflow: Overflow::clip(),
                         ..default()
                     })
-                    .with_children(|groups| {
-                        for (spec, list) in grouped_skills() {
-                            groups
-                                .spawn(Node {
-                                    width: Val::Percent(33.3),
-                                    flex_direction: FlexDirection::Column,
-                                    row_gap: Val::Px(4.0),
+                    .with_children(|bar| {
+                        if let Some(empty) = bsa.peek(paths::STAT_SKILL_RIBBON_EMPTY) {
+                            spawn_bsa_bg_layer(bar, empty, Color::WHITE);
+                        }
+                        bar.spawn(Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Percent(frac * 100.0),
+                            height: Val::Percent(100.0),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        })
+                        .with_children(|fill| {
+                            if let Some(full) = bsa.peek(paths::STAT_SKILL_RIBBON_FULL) {
+                                spawn_bsa_bg_layer(fill, full, Color::WHITE);
+                            }
+                        });
+                        if let Some(slider) = bsa.peek(paths::STAT_SKILL_RIBBON_SLIDER) {
+                            bar.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Percent((frac * 94.0).clamp(0.0, 94.0)),
+                                    top: Val::Px(-1.0),
+                                    width: Val::Px(10.0),
+                                    height: Val::Px(14.0),
                                     ..default()
-                                })
-                                .with_children(|col| {
-                                    col.spawn((
-                                        Node {
-                                            width: Val::Percent(100.0),
-                                            padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
-                                            border: UiRect::bottom(Val::Px(1.5)),
-                                            ..default()
-                                        },
-                                        BorderColor::all(style::BORDER_BRONZE),
-                                        BackgroundColor(PAGE_HIGHLIGHT),
-                                    ))
-                                    .with_children(|h| {
-                                        h.spawn(body_text(
-                                            format!("{} ({})", spec.name(), list.len()),
-                                            14.0,
-                                            if spec == snap.specialization { CRIMSON } else { INK_DARK },
-                                        ));
-                                    });
-
-                                    for skill in list {
-                                        let val = snap.skills[skill.index()];
-                                        let tier = MasteryTier::from_skill_level(val);
-                                        let (tier_label, tier_color) = mastery_badge(tier);
-                                        let is_major = snap.major_skills.contains(&skill);
-                                        col.spawn((
-                                            Node {
-                                                width: Val::Percent(100.0),
-                                                flex_direction: FlexDirection::Column,
-                                                row_gap: Val::Px(2.0),
-                                                padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
-                                                ..default()
-                                            },
-                                            BackgroundColor(if is_major {
-                                                style::ROW_SELECTED.with_alpha(0.18)
-                                            } else {
-                                                Color::NONE
-                                            }),
-                                        ))
-                                        .with_children(|entry| {
-                                            entry
-                                                .spawn(Node {
-                                                    width: Val::Percent(100.0),
-                                                    justify_content: JustifyContent::SpaceBetween,
-                                                    align_items: AlignItems::Center,
-                                                    ..default()
-                                                })
-                                                .with_children(|top| {
-                                                    let name = if is_major {
-                                                        format!("* {}", skill.name())
-                                                    } else {
-                                                        skill.name().to_string()
-                                                    };
-                                                    top.spawn(body_text(name, 13.0, INK_DARK));
-                                                    top.spawn(body_text(val.to_string(), 13.5, INK_DARK));
-                                                });
-                                            entry
-                                                .spawn(Node {
-                                                    width: Val::Percent(100.0),
-                                                    justify_content: JustifyContent::SpaceBetween,
-                                                    align_items: AlignItems::Center,
-                                                    column_gap: Val::Px(6.0),
-                                                    ..default()
-                                                })
-                                                .with_children(|bot| {
-                                                    bot.spawn(body_text(tier_label, 11.0, tier_color));
-                                                    bot.spawn((
-                                                        Node {
-                                                            flex_grow: 1.0,
-                                                            height: Val::Px(5.0),
-                                                            border: UiRect::all(Val::Px(0.8)),
-                                                            overflow: Overflow::clip(),
-                                                            ..default()
-                                                        },
-                                                        BorderColor::all(style::BORDER_WOOD),
-                                                        BackgroundColor(style::BAR_TRACK),
-                                                    ))
-                                                    .with_children(|t| {
-                                                        t.spawn((
-                                                            Node {
-                                                                width: Val::Percent((val.min(100) as f32).clamp(0.0, 100.0)),
-                                                                height: Val::Percent(100.0),
-                                                                ..default()
-                                                            },
-                                                            BackgroundColor(tier_color),
-                                                        ));
-                                                    });
-                                                });
-                                        });
-                                    }
-                                });
+                                },
+                                ImageNode {
+                                    image_mode: NodeImageMode::Stretch,
+                                    ..ImageNode::new(slider)
+                                },
+                                Pickable::IGNORE,
+                            ));
                         }
                     });
-            });
+
+                    r.spawn(Node {
+                        width: Val::Px(32.0),
+                        justify_content: JustifyContent::FlexEnd,
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|v| {
+                        v.spawn(body_text(
+                            val.to_string(),
+                            16.0,
+                            if is_major { CRIMSON } else { INK_ROYAL_BLUE },
+                        ));
+                    });
+                });
+            }
         });
+
+        spawn_bsa_scrollbar(area, bsa, scroll_frac, VISIBLE as f32 / total as f32);
+    });
+
+    // Bottom "Progress to Next Level" ribbon meter (`ref_09`).
+    let lvl_frac = (snap.major_skill_ups as f32 / MAJOR_SKILL_UPS_PER_LEVEL as f32).clamp(0.0, 1.0);
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::SpaceBetween,
+        column_gap: Val::Px(10.0),
+        padding: UiRect::axes(Val::Px(6.0), Val::Px(4.0)),
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|lvl| {
+        lvl.spawn(body_text("Progress to Next Level", 14.5, INK_DARK));
+        lvl.spawn(Node {
+            flex_grow: 1.0,
+            max_width: Val::Px(170.0),
+            ..default()
+        })
+        .with_children(|track| {
+            spawn_bsa_ribbon_meter(
+                track,
+                bsa,
+                paths::STAT_SKILL_RIBBON_EMPTY,
+                paths::STAT_SKILL_RIBBON_FULL,
+                lvl_frac,
+                14.0,
+            );
+        });
+        lvl.spawn(body_text(
+            format!("{}/{}", snap.major_skill_ups, MAJOR_SKILL_UPS_PER_LEVEL),
+            13.5,
+            INK_ROYAL_BLUE,
+        ));
+    });
+}
+
+fn draw_factions(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, snap: &StatsSnapshot) {
+    if snap.factions.is_empty() {
+        p.spawn(Node {
+            width: Val::Percent(100.0),
+            flex_grow: 1.0,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|empty| {
+            empty.spawn(body_text("No factions joined yet.", 16.0, INK_MUTED));
+        });
+        return;
+    }
+
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(4.0),
+        overflow: Overflow::clip(),
+        ..default()
+    })
+    .with_children(|list| {
+        for (i, fac) in snap.factions.iter().take(10).enumerate() {
+            list.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(if i % 2 == 1 { ROW_ALT } else { Color::NONE }),
+            ))
+            .with_children(|r| {
+                r.spawn(body_text(&fac.name, 16.0, INK_DARK));
+                let status = if fac.expelled {
+                    "Expelled".to_string()
+                } else {
+                    fac.rank_name.clone()
+                };
+                r.spawn(body_text(
+                    status,
+                    15.0,
+                    if fac.expelled { CRIMSON } else { INK_ROYAL_BLUE },
+                ));
+            });
+            spawn_bsa_rule(list, bsa);
+        }
+    });
+}
+
+fn draw_misc(p: &mut ChildSpawnerCommands, snap: &StatsSnapshot) {
+    let [novice, apprentice, journeyman, expert, master] = snap.mastery_counts();
+    let entries = [
+        ("Days Passed:", snap.days_passed.to_string(), false),
+        ("Active Quests:", snap.active_quests.to_string(), false),
+        ("Quests Completed:", snap.completed_quests.to_string(), false),
+        ("", String::new(), true),
+        ("Skill Increases:", snap.skill_increases.to_string(), false),
+        ("Novice Skills:", novice.to_string(), false),
+        ("Apprentice Skills:", apprentice.to_string(), false),
+        ("Journeyman Skills:", journeyman.to_string(), false),
+        ("Expert Skills:", expert.to_string(), false),
+        ("Master Skills:", master.to_string(), false),
+        ("", String::new(), true),
+        ("Bounty:", snap.bounty.to_string(), false),
+        ("Fame:", snap.fame.to_string(), false),
+        ("Infamy:", snap.infamy.to_string(), false),
+    ];
+
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::SpaceEvenly,
+        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+        ..default()
+    })
+    .with_children(|list| {
+        for (label, value, spacer) in entries {
+            if spacer {
+                list.spawn(Node {
+                    height: Val::Px(8.0),
+                    ..default()
+                });
+                continue;
+            }
+            list.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                padding: UiRect::vertical(Val::Px(2.0)),
+                ..default()
+            })
+            .with_children(|r| {
+                r.spawn(body_text(label, 15.5, INK_DARK));
+                r.spawn(body_text(
+                    value,
+                    15.5,
+                    if label == "Bounty:" && snap.bounty > 0 {
+                        CRIMSON
+                    } else {
+                        INK_BODY
+                    },
+                ));
+            });
+        }
     });
 }

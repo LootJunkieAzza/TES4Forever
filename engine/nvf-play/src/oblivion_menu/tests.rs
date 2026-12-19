@@ -1,17 +1,26 @@
-//! Focused unit tests for the Oblivion parchment journal UI state and pure models.
+//! Focused unit tests for the Oblivion journal UI, BSA asset helpers, M1/L1 fixes,
+//! layout toggle, and 8-slot brass Hotkey Wheel geometry.
 
+use super::assets::{
+    format_tamrielic_date, normalize_icon_path, skill_icon_path, OblivionUiLayout,
+};
+use super::hotkey_wheel::{slot_angle_rad, slot_center_offset, HotkeyEntry, HotkeyWheelState};
 use super::inventory::{InvCategory, InvItemRow, InventorySnapshot};
 use super::journal_map::{JournalMapSnapshot, MapMode, QuestFilter, QuestRow};
 use super::magic::{MagicFilter, MagicSnapshot, SpellRow};
-use super::stats::{grouped_skills, mastery_badge};
+use super::stats::{grouped_skills, mastery_badge, StatsSnapshot, StatsSubTab};
+use super::style::septims_label;
 use super::submenus::{tumbler_pin_geometry, LevelUpView, PersuasionWheelView};
 use super::{tab_key_action, OblivionMenuState, OblivionTab};
 use bevy::prelude::KeyCode;
 use fnv_game::oblivion_magic::{CastDelivery, MagicSchool};
 use fnv_game::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionSpecialization};
-use fnv_game::oblivion_systems::{LockTier, NpcPersonality, PersuasionAction, PersuasionWheel, ReactionLevel};
+use fnv_game::oblivion_systems::{
+    LockTier, NpcPersonality, PersuasionAction, PersuasionWheel, ReactionLevel,
+};
 use fnv_sim::forms::ItemKind;
 use fnv_sim::FormId;
+use std::f32::consts::FRAC_PI_2;
 
 #[test]
 fn tab_switching_handles_digits_fkeys_letters_and_wrapping() {
@@ -29,11 +38,13 @@ fn tab_switching_handles_digits_fkeys_letters_and_wrapping() {
     assert_eq!(tab_key_action(OblivionTab::Stats, KeyCode::KeyM), Some(OblivionTab::Magic));
     assert_eq!(tab_key_action(OblivionTab::Stats, KeyCode::KeyJ), Some(OblivionTab::JournalMap));
 
-    // Left / Right wrapping around the 4 journal tabs.
     assert_eq!(OblivionTab::Stats.step(-1), OblivionTab::JournalMap);
     assert_eq!(OblivionTab::JournalMap.step(1), OblivionTab::Stats);
     assert_eq!(tab_key_action(OblivionTab::Stats, KeyCode::ArrowLeft), Some(OblivionTab::JournalMap));
     assert_eq!(tab_key_action(OblivionTab::JournalMap, KeyCode::ArrowRight), Some(OblivionTab::Stats));
+
+    assert_eq!(StatsSubTab::Character.step(-1), StatsSubTab::Misc);
+    assert_eq!(StatsSubTab::Misc.step(1), StatsSubTab::Character);
 
     let mut st = OblivionMenuState::default();
     assert_eq!(st.tab, OblivionTab::Inventory);
@@ -45,7 +56,7 @@ fn tab_switching_handles_digits_fkeys_letters_and_wrapping() {
 #[test]
 fn inventory_category_filters_and_empty_vs_populated_formatting() {
     let empty = InventorySnapshot::default();
-    assert_eq!(empty.encumbrance_text(), "0 / 200");
+    assert_eq!(empty.encumbrance_text(), "0/200");
     assert!(empty.filtered(InvCategory::All).is_empty());
 
     let pop = InventorySnapshot {
@@ -63,6 +74,8 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
                 condition: Some(0.95),
                 charges: None,
                 effects: None,
+                icon_path: Some("weapons/longsword.dds".into()),
+                icon_handle: None,
             },
             InvItemRow {
                 id: FormId(2),
@@ -77,6 +90,8 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
                 condition: Some(1.0),
                 charges: None,
                 effects: None,
+                icon_path: None,
+                icon_handle: None,
             },
             InvItemRow {
                 id: FormId(3),
@@ -91,6 +106,8 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
                 condition: None,
                 charges: None,
                 effects: Some("Restore Health 25 pt".into()),
+                icon_path: None,
+                icon_handle: None,
             },
             InvItemRow {
                 id: FormId(4),
@@ -105,6 +122,8 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
                 condition: None,
                 charges: None,
                 effects: None,
+                icon_path: None,
+                icon_handle: None,
             },
         ],
         total_weight: 19.5,
@@ -113,6 +132,7 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
         armor_rating: 5.0,
         hp: 80.0,
         max_hp: 80.0,
+        equipped_weapon_icon: None,
     };
 
     assert_eq!(pop.filtered(InvCategory::All).len(), 4);
@@ -121,7 +141,108 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
     assert_eq!(pop.filtered(InvCategory::AlchemyPotions).len(), 1);
     assert_eq!(pop.filtered(InvCategory::MiscKeys).len(), 1);
     assert_eq!(pop.rows[2].display_name(), "Restore Health (3)");
-    assert_eq!(pop.encumbrance_text(), "20 / 200");
+    assert_eq!(pop.encumbrance_text(), "20/200");
+    assert_eq!(
+        pop.rows[0].resolved_icon_path(),
+        "textures\\menus\\icons\\weapons\\longsword.dds"
+    );
+    assert_eq!(
+        pop.rows[1].resolved_icon_path(),
+        "textures\\menus\\icons\\icon_inv_armor_1.dds"
+    );
+}
+
+#[test]
+fn m1_unified_hp_fallback_matches_stats_snapshot() {
+    let inv = InventorySnapshot::default();
+    let stats = StatsSnapshot::default();
+    assert_eq!(inv.hp, stats.health);
+    assert_eq!(inv.max_hp, stats.max_health);
+    assert_eq!(inv.hp, 80.0);
+    assert_eq!(inv.max_hp, 80.0);
+}
+
+#[test]
+fn l1_septims_singular_and_plural_formatting() {
+    assert_eq!(septims_label(0), "0 septims");
+    assert_eq!(septims_label(1), "1 septim");
+    assert_eq!(septims_label(2), "2 septims");
+    assert_eq!(septims_label(250), "250 septims");
+}
+
+#[test]
+fn assets_normalizer_calendar_skill_icons_and_layout_toggle() {
+    assert_eq!(
+        normalize_icon_path("Weapons/IronLongsword.DDS"),
+        "textures\\menus\\icons\\weapons\\ironlongsword.dds"
+    );
+    assert_eq!(
+        normalize_icon_path("icons/clutter/gem.dds"),
+        "textures\\menus\\icons\\clutter\\gem.dds"
+    );
+    assert_eq!(
+        normalize_icon_path("textures/menus/icons/armor/cuirass.dds"),
+        "textures\\menus\\icons\\armor\\cuirass.dds"
+    );
+
+    assert_eq!(
+        format_tamrielic_date(433, 8, 27, 12.0 + 4.0 / 60.0),
+        "Last Seed 27, 3E433 12:04 pm"
+    );
+    assert_eq!(
+        format_tamrielic_date(33, 1, 1, 0.5),
+        "Morning Star 1, 3E433 12:30 am"
+    );
+
+    assert_eq!(
+        skill_icon_path("Blade"),
+        "textures\\menus\\class\\attributes\\load_image_blade_small.dds"
+    );
+    assert_eq!(
+        skill_icon_path("Hand to Hand"),
+        "textures\\menus\\class\\attributes\\load_image_hand to hand_small.dds"
+    );
+    assert_eq!(
+        skill_icon_path("Heavy Armor"),
+        "textures\\menus\\class\\attributes\\load_image_heavy_armor_small.dds"
+    );
+
+    assert_eq!(OblivionUiLayout::Classic.toggle(), OblivionUiLayout::Remastered);
+    assert_eq!(OblivionUiLayout::Remastered.toggle(), OblivionUiLayout::Classic);
+}
+
+#[test]
+fn hotkey_wheel_slot_angles_and_assignment() {
+    // Slot 0 (key 1) sits at 12 o'clock (-PI/2 => 3*PI/2 in [0, 2*PI)).
+    let (dx0, dy0) = slot_center_offset(0, 100.0);
+    assert!(dx0.abs() < 0.01);
+    assert!((dy0 + 100.0).abs() < 0.01);
+
+    // Slot 2 (key 3) sits at 3 o'clock (0 rad).
+    let (dx2, dy2) = slot_center_offset(2, 100.0);
+    assert!((dx2 - 100.0).abs() < 0.01);
+    assert!(dy2.abs() < 0.01);
+
+    // Slot 4 (key 5) sits at 6 o'clock (+PI/2).
+    assert!((slot_angle_rad(4) - FRAC_PI_2).abs() < 0.001);
+
+    let mut wheel = HotkeyWheelState::default();
+    assert!(!wheel.open);
+    wheel.toggle();
+    assert!(wheel.open);
+
+    wheel.assign(
+        1,
+        HotkeyEntry::Item {
+            id: FormId(0x22),
+            name: "Steel Shortsword".into(),
+            icon_path: Some("textures\\menus\\icons\\weapons\\longsword.dds".into()),
+        },
+    );
+    assert_eq!(wheel.selected_slot, 1);
+    assert_eq!(wheel.selected_entry().map(|e| e.name()), Some("Steel Shortsword"));
+    wheel.clear(1);
+    assert!(wheel.selected_entry().is_none());
 }
 
 #[test]
@@ -142,7 +263,7 @@ fn skills_group_into_exact_seven_per_specialization_and_mastery_tiers() {
 }
 
 #[test]
-fn magic_delivery_filters_work() {
+fn magic_delivery_filters_and_affordability_work() {
     let snap = MagicSnapshot {
         spells: vec![
             SpellRow {
@@ -153,6 +274,9 @@ fn magic_delivery_filters_work() {
                 mastery: MasteryTier::Novice,
                 cost: 12,
                 summary: "Fire Damage 6 pt".into(),
+                icon_path: "textures\\menus\\icons\\magic\\destruction_icons\\fire_damage.dds",
+                icon_handle: None,
+                effect_lines: Vec::new(),
             },
             SpellRow {
                 id: FormId(0x11),
@@ -162,8 +286,12 @@ fn magic_delivery_filters_work() {
                 mastery: MasteryTier::Novice,
                 cost: 14,
                 summary: "Restore Health 8 pt".into(),
+                icon_path: "textures\\menus\\icons\\magic\\restoration_icons\\restore_restoration.dds",
+                icon_handle: None,
+                effect_lines: Vec::new(),
             },
         ],
+        magicka: 13.0,
         ..Default::default()
     };
 
@@ -172,6 +300,8 @@ fn magic_delivery_filters_work() {
     assert_eq!(snap.filtered_spells(MagicFilter::Touch).len(), 0);
     assert_eq!(snap.filtered_spells(MagicFilter::SelfOnly).len(), 1);
     assert_eq!(snap.filtered_spells(MagicFilter::ActiveEffects).len(), 0);
+    assert!(snap.can_afford(12));
+    assert!(!snap.can_afford(14));
 }
 
 #[test]
@@ -191,7 +321,6 @@ fn persuasion_wheel_and_tumbler_geometry_and_levelup_rules() {
     assert_eq!(pins.len(), 5);
     assert!(pins[0].is_set);
     assert!(!pins[1].is_set);
-    // Pins beyond Easy's 2 active tumblers are seated already.
     assert!(pins[2].is_set && pins[3].is_set && pins[4].is_set);
 
     let mut lv = LevelUpView {
@@ -206,7 +335,7 @@ fn persuasion_wheel_and_tumbler_geometry_and_levelup_rules() {
     lv.toggle_attribute(OblivionAttribute::Strength);
     lv.toggle_attribute(OblivionAttribute::Intelligence);
     lv.toggle_attribute(OblivionAttribute::Endurance);
-    lv.toggle_attribute(OblivionAttribute::Speed); // capped at 3 chosen!
+    lv.toggle_attribute(OblivionAttribute::Speed);
     assert_eq!(lv.chosen.len(), 3);
     assert!(!lv.chosen.contains(&OblivionAttribute::Speed));
 }

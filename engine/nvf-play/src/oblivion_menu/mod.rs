@@ -1,4 +1,4 @@
-//! Authentic TES IV: Oblivion aged-parchment tabbed journal UI.
+//! Authentic TES IV: Oblivion aged-parchment journal UI (Classic 2006 left-book + optional Remastered).
 //!
 //! Strictly gated on `nvf_assets::data::oblivion_game()` from `pipboy.rs`,
 //! `dialogue_menu.rs`, and `lockpick.rs` so Fallout: New Vegas and TTW's amber
@@ -8,13 +8,18 @@
 //! - While **playing**: `Tab` opens last tab; `F1` = Stats, `F2` / `I` = Inventory,
 //!   `F3` / `M` = Magic, `F4` / `J` = Map & Quests.
 //! - While **open**: `1`–`4` or `F1`–`F4` or `I`/`M`/`J` switch tabs; `Left`/`Right`
-//!   or `A`/`D` cycle tabs; `Up`/`Down` or `W`/`S` move list selection; `Q`/`E` cycle
-//!   category sub-tabs (or toggle World/Local map); `Enter`/`Space` equips item / sets
-//!   active spell / sets active quest; `X` drops selected item; `Tab`/`Esc` closes.
+//!   or `A`/`D` cycle tabs; `Up`/`Down` or `W`/`S` move selection / scroll skills;
+//!   `Q`/`E` cycle category sub-tabs (or toggle World/Local map); `Enter`/`Space`
+//!   equips item / sets active spell; `X` drops selected item; `H` toggles the 8-slot
+//!   brass Hotkey Wheel (assign selected item/spell with `5`–`8` or click); `F9`
+//!   toggles Classic ↔ Remastered layout; `Tab`/`Esc` closes.
 
+pub mod assets;
+pub mod hotkey_wheel;
 pub mod inventory;
 pub mod journal_map;
 pub mod magic;
+pub mod remastered;
 pub mod stats;
 pub mod style;
 pub mod submenus;
@@ -22,21 +27,24 @@ pub mod submenus;
 #[cfg(test)]
 mod tests;
 
+use self::assets::{paths, OblivionBsaAssets, OblivionUiLayout, OblivionUiSettings};
+use self::hotkey_wheel::{HotkeyEntry, HotkeySlotButton, HotkeyWheelState, WHEEL_SLOTS};
 use self::inventory::{InvActionButton, InvCategory, InvCategoryButton, InvRowButton};
 use self::journal_map::{MapMode, MapModeButton, QuestFilter, QuestFilterButton, QuestRowButton};
 use self::magic::{MagicFilter, MagicFilterButton, SpellRowButton};
+use self::stats::{StatsSubTab, StatsSubTabButton};
 use self::style::{
-    body_text, spawn_parchment_shell, spawn_rule, spawn_title, OblivionUiKit, BACKDROP_SCRIM,
-    BADGE_TEXT, BORDER_BRONZE, BORDER_WOOD, CRIMSON, GOLD_ACCENT, INK_DARK, INK_MUTED,
-    PAGE_FILL_INNER, PAGE_HIGHLIGHT,
+    body_text, spawn_bsa_book_shell, spawn_bsa_hud_dock, OblivionUiKit, CRIMSON, GOLD_ACCENT,
+    INK_DARK, INK_MUTED, PAGE_FILL_INNER,
 };
+use crate::control::PlayerControl;
 use crate::menu::model::{Command, Mode};
 use crate::menu::{ActiveMenu, MenuInput, OpenInventory};
 use crate::PlayState;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::OblivionMagicData;
-use fnv_game::oblivion_rpg::OblivionRpgData;
+use fnv_game::oblivion_rpg::{OblivionCharacterState, OblivionRpgData};
 use fnv_sim::FormId;
 use nvf_assets::GameData;
 
@@ -67,12 +75,30 @@ impl OblivionTab {
         }
     }
 
+    pub const fn short_title(self) -> &'static str {
+        match self {
+            Self::Stats => "Stats",
+            Self::Inventory => "Inv",
+            Self::Magic => "Magic",
+            Self::JournalMap => "Map",
+        }
+    }
+
     pub const fn hotkey_hint(self) -> &'static str {
         match self {
             Self::Stats => "1",
             Self::Inventory => "2",
             Self::Magic => "3",
             Self::JournalMap => "4",
+        }
+    }
+
+    pub const fn page_bg_path(self) -> &'static str {
+        match self {
+            Self::Stats => paths::MAIN_PAGE_1,
+            Self::Inventory => paths::MAIN_PAGE_2,
+            Self::Magic => paths::MAIN_PAGE_3,
+            Self::JournalMap => paths::MAIN_PAGE_4,
         }
     }
 
@@ -91,6 +117,8 @@ impl OblivionTab {
 pub struct OblivionMenuState {
     pub tab: OblivionTab,
     pub pending_tab: Option<OblivionTab>,
+    pub stats_subtab: StatsSubTab,
+    pub stats_skill_scroll: usize,
     pub inv_category: InvCategory,
     pub inv_selected: usize,
     pub magic_filter: MagicFilter,
@@ -104,6 +132,10 @@ pub struct OblivionMenuState {
     pub revision: u64,
     /// Cached item FormID of the currently displayed inventory selection.
     pub selected_item_id: Option<FormId>,
+    /// Cached Hotkey Wheel entry for the currently selected item (when on Inventory).
+    pub selected_item_entry: Option<HotkeyEntry>,
+    /// Cached Hotkey Wheel entry for the currently selected spell (when on Magic).
+    pub selected_spell_entry: Option<HotkeyEntry>,
 }
 
 impl OblivionMenuState {
@@ -117,7 +149,20 @@ impl OblivionMenuState {
     pub fn bump(&mut self) {
         self.revision = self.revision.wrapping_add(1);
     }
+
+    /// Return the active item or spell eligible for Hotkey Wheel assignment.
+    pub fn active_hotkey_candidate(&self) -> Option<HotkeyEntry> {
+        match self.tab {
+            OblivionTab::Inventory => self.selected_item_entry.clone(),
+            OblivionTab::Magic => self.selected_spell_entry.clone(),
+            _ => None,
+        }
+    }
 }
+
+/// Tracks whether the Oblivion journal currently owns `PlayerControl::portrait`.
+#[derive(Resource, Default)]
+struct PortraitOwner(bool);
 
 /// Lazy-loaded TES4 `BSGN` / `CLAS` / `SKIL` / `SPEL` / `MGEF` definitions cached once
 /// per run on the first Oblivion journal open (zero cost for FNV/TTW).
@@ -148,7 +193,7 @@ impl OblivionMenuCache {
 #[derive(Component)]
 pub struct OblivionJournalRoot;
 
-/// Bottom tab bar clickable marker.
+/// Top tab bar clickable marker.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct JournalTabButton(pub OblivionTab);
 
@@ -163,10 +208,18 @@ pub fn install(app: &mut App) {
     app.init_resource::<OblivionMenuState>()
         .init_resource::<OblivionMenuCache>()
         .init_resource::<OblivionUiKit>()
+        .init_resource::<OblivionBsaAssets>()
+        .init_resource::<OblivionUiSettings>()
+        .init_resource::<HotkeyWheelState>()
+        .init_resource::<PortraitOwner>()
+        .add_observer(journal_map::on_journal_sub_tab_click)
+        .add_observer(journal_map::on_fast_travel_pin_click)
         .add_systems(
             Update,
             (
-                open_hotkeys.run_if(is_oblivion).run_if(in_state(PlayState::Playing)),
+                open_hotkeys
+                    .run_if(is_oblivion)
+                    .run_if(in_state(PlayState::Playing)),
                 (journal_keys, draw_journal).chain().run_if(is_oblivion),
             )
                 .in_set(crate::PlaySet::Ui),
@@ -222,6 +275,8 @@ fn journal_keys(
     keys: Res<ButtonInput<KeyCode>>,
     active: Res<ActiveMenu>,
     mut state: ResMut<OblivionMenuState>,
+    mut ui_settings: ResMut<OblivionUiSettings>,
+    mut wheel: ResMut<HotkeyWheelState>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut menu_out: MessageWriter<MenuInput>,
 ) {
@@ -234,8 +289,43 @@ fn journal_keys(
     }
 
     if keys.any_just_pressed([KeyCode::Tab, KeyCode::Escape]) {
+        wheel.open = false;
         menu_out.write(MenuInput(Command::Close));
         return;
+    }
+
+    // Quick layout toggle: F9 flips Classic (2006) ↔ Remastered while open.
+    if keys.just_pressed(KeyCode::F9) {
+        let next = ui_settings.layout.toggle();
+        ui_settings.set_layout(next);
+        state.bump();
+        return;
+    }
+
+    // Brass Hotkey Wheel toggle (`H`) while on Inventory or Magic.
+    if keys.just_pressed(KeyCode::KeyH)
+        && matches!(state.tab, OblivionTab::Inventory | OblivionTab::Magic)
+    {
+        wheel.toggle();
+        state.bump();
+        return;
+    }
+
+    // Quick-assign selected item/spell to slots 5–8 (`Digit5`–`Digit8`).
+    for (slot_idx, key) in [
+        (4usize, KeyCode::Digit5),
+        (5, KeyCode::Digit6),
+        (6, KeyCode::Digit7),
+        (7, KeyCode::Digit8),
+    ] {
+        if keys.just_pressed(key) {
+            if let Some(entry) = state.active_hotkey_candidate() {
+                wheel.assign(slot_idx, entry);
+                wheel.open = true;
+                state.bump();
+                return;
+            }
+        }
     }
 
     for key in [
@@ -263,7 +353,7 @@ fn journal_keys(
         }
     }
 
-    // List movement.
+    // List movement / skills scroll.
     let step_y = if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::KeyW]) {
         -1i32
     } else if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) {
@@ -273,6 +363,14 @@ fn journal_keys(
     };
     if step_y != 0 {
         match state.tab {
+            OblivionTab::Stats if state.stats_subtab == StatsSubTab::Skills => {
+                let max_scroll = fnv_game::oblivion_rpg::OblivionSkill::ALL
+                    .len()
+                    .saturating_sub(8);
+                state.stats_skill_scroll =
+                    (state.stats_skill_scroll as i32 + step_y).clamp(0, max_scroll as i32) as usize;
+                state.bump();
+            }
             OblivionTab::Inventory => {
                 state.inv_selected = (state.inv_selected as i32 + step_y).max(0) as usize;
                 state.bump();
@@ -299,6 +397,11 @@ fn journal_keys(
     };
     if step_sub != 0 {
         match state.tab {
+            OblivionTab::Stats => {
+                state.stats_subtab = state.stats_subtab.step(step_sub);
+                state.stats_skill_scroll = 0;
+                state.bump();
+            }
             OblivionTab::Inventory => {
                 state.inv_category = state.inv_category.step(step_sub);
                 state.inv_selected = 0;
@@ -310,28 +413,59 @@ fn journal_keys(
                 state.bump();
             }
             OblivionTab::JournalMap => {
-                state.map_mode = state.map_mode.toggle();
+                let all = journal_map::JournalSubTab::ALL;
+                let cur = journal_map::current_journal_sub_tab().to_u8() as i32;
+                let next = all[(cur + step_sub).rem_euclid(all.len() as i32) as usize];
+                journal_map::set_journal_sub_tab(next);
+                match next {
+                    journal_map::JournalSubTab::LocalMap => state.map_mode = MapMode::Local,
+                    journal_map::JournalSubTab::WorldMap => state.map_mode = MapMode::World,
+                    journal_map::JournalSubTab::ActiveQuest => {
+                        state.quest_filter = QuestFilter::Active;
+                        state.quest_selected = 0;
+                    }
+                    journal_map::JournalSubTab::CurrentQuests => {
+                        state.quest_filter = QuestFilter::Current;
+                        state.quest_selected = 0;
+                    }
+                    journal_map::JournalSubTab::CompletedQuests => {
+                        state.quest_filter = QuestFilter::Completed;
+                        state.quest_selected = 0;
+                    }
+                }
                 state.bump();
             }
-            OblivionTab::Stats => {}
         }
     }
 
-    // Equip / Use item via real SimState inventory equip toggle.
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) && state.tab == OblivionTab::Inventory {
-        if let (Some(item_id), Some(sim_state)) = (state.selected_item_id, sim.as_deref_mut()) {
-            let player = FormId::PLAYER_REF;
-            let worn = sim_state
-                .world
-                .peek(player)
-                .and_then(|r| r.inventory.as_ref())
-                .is_some_and(|inv| inv.equipped().contains(&item_id));
-            let _ = if worn {
-                sim_state.world.unequip(player, item_id)
-            } else {
-                sim_state.world.equip(player, item_id).map(|_| true)
-            };
-            state.bump();
+    // Equip / Use item or set Active Spell.
+    if keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) {
+        match state.tab {
+            OblivionTab::Inventory => {
+                if let (Some(item_id), Some(sim_state)) =
+                    (state.selected_item_id, sim.as_deref_mut())
+                {
+                    let player = FormId::PLAYER_REF;
+                    let worn = sim_state
+                        .world
+                        .peek(player)
+                        .and_then(|r| r.inventory.as_ref())
+                        .is_some_and(|inv| inv.equipped().contains(&item_id));
+                    let _ = if worn {
+                        sim_state.world.unequip(player, item_id)
+                    } else {
+                        sim_state.world.equip(player, item_id).map(|_| true)
+                    };
+                    state.bump();
+                }
+            }
+            OblivionTab::Magic => {
+                if let Some(HotkeyEntry::Spell { id, .. }) = state.selected_spell_entry.as_ref() {
+                    state.active_spell = Some(*id);
+                    state.bump();
+                }
+            }
+            _ => {}
         }
     }
 
@@ -341,18 +475,41 @@ fn journal_keys(
     }
 }
 
-/// Primary draw system for the Oblivion parchment tabbed journal overlay.
+/// Draw cache key (all `Copy + PartialEq + Eq`).
+type DrawKey = (
+    OblivionTab,
+    u64,
+    usize,
+    OblivionUiLayout,
+    bool,
+    usize,
+    StatsSubTab,
+    usize,
+);
+
+/// Primary draw system for the Oblivion journal overlay (Classic left-book + optional Remastered).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn draw_journal(
     mut commands: Commands,
     active: Res<ActiveMenu>,
     mut state: ResMut<OblivionMenuState>,
-    mut cache: ResMut<OblivionMenuCache>,
-    mut kit: ResMut<OblivionUiKit>,
+    (mut cache, mut kit, mut bsa): (
+        ResMut<OblivionMenuCache>,
+        ResMut<OblivionUiKit>,
+        ResMut<OblivionBsaAssets>,
+    ),
+    (mut ui_settings, wheel, mut portrait_owner): (
+        ResMut<OblivionUiSettings>,
+        ResMut<HotkeyWheelState>,
+        ResMut<PortraitOwner>,
+    ),
+    mut control: Option<ResMut<PlayerControl>>,
     roots: Query<Entity, With<OblivionJournalRoot>>,
-    data: Option<Res<GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<CompressedImageFormatSupport>>,
+    (data, mut images, formats): (
+        Option<Res<GameData>>,
+        ResMut<Assets<Image>>,
+        Option<Res<CompressedImageFormatSupport>>,
+    ),
     play: Option<Res<crate::PlayWorld>>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut script: Option<ResMut<crate::script::ScriptState>>,
@@ -362,9 +519,19 @@ fn draw_journal(
         Option<Res<crate::player::Player>>,
         Option<Res<crate::pipboy::data::DataState>>,
     ),
-    mut last_key: Local<Option<(OblivionTab, u64, usize)>>,
+    (mut last_key, mut book_preloaded): (Local<Option<DrawKey>>, Local<bool>),
 ) {
     let is_open = active.0.as_ref().is_some_and(|m| m.mode == Mode::Inventory);
+    ui_settings.sync_from_global();
+    // Hide the right-side 3D portrait while the double-wide Map & Quests spread is open
+    // so the player's arm never pokes out behind the parchment sheet.
+    assets::sync_oblivion_portrait(
+        control.as_deref_mut(),
+        is_open && state.tab != OblivionTab::JournalMap,
+        ui_settings.layout,
+        &mut portrait_owner.0,
+    );
+
     if !is_open {
         if !roots.is_empty() {
             for e in &roots {
@@ -377,12 +544,26 @@ fn draw_journal(
 
     cache.ensure_loaded(play.as_deref());
     kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
+    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
+    if !*book_preloaded && data.is_some() {
+        *book_preloaded = true;
+        preload_book_assets(&mut bsa, data.as_deref(), &mut images, formats.as_deref());
+    }
 
     let inv_len = sim
         .as_deref()
         .and_then(|s| s.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()))
         .map_or(0, |inv| inv.iter().count());
-    let draw_key = (state.tab, state.revision, inv_len);
+    let draw_key: DrawKey = (
+        state.tab,
+        state.revision,
+        inv_len,
+        ui_settings.layout,
+        wheel.open,
+        wheel.selected_slot,
+        state.stats_subtab,
+        state.stats_skill_scroll,
+    );
     if *last_key == Some(draw_key) && !roots.is_empty() {
         return;
     }
@@ -392,26 +573,111 @@ fn draw_journal(
         commands.entity(e).despawn();
     }
 
-    // Prepare tab data before spawning UI nodes.
-    let stats_snap = (state.tab == OblivionTab::Stats)
-        .then(|| stats::read_snapshot(sim.as_deref(), script.as_deref(), &cache));
+    // Optional Remastered full-screen overlay layout (keeps live 3D character right!).
+    if ui_settings.layout == OblivionUiLayout::Remastered {
+        let state_ref = &*state;
+        let cache_ref = &*cache;
+        let kit_ref = &*kit;
+        commands
+            .spawn((
+                OblivionJournalRoot,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                GlobalZIndex(95),
+                Name::new("Oblivion remastered journal"),
+            ))
+            .with_children(|root_cmds| {
+                remastered::draw_remastered_journal(
+                    root_cmds,
+                    state_ref,
+                    cache_ref,
+                    kit_ref,
+                    &mut bsa,
+                    data.as_deref(),
+                    &mut images,
+                    formats.as_deref(),
+                    sim.as_deref(),
+                    combat.as_deref(),
+                    script.as_deref(),
+                    play.as_deref(),
+                );
+            });
+        return;
+    }
+
+    // Prepare Classic 2006 left-book tab data + live HUD dock metrics.
+    let stats_snap = (state.tab == OblivionTab::Stats).then(|| {
+        stats::read_snapshot_bsa(
+            sim.as_deref(),
+            script.as_deref(),
+            &cache,
+            &mut bsa,
+            data.as_deref(),
+            &mut images,
+            formats.as_deref(),
+        )
+    });
     let inv_data = (state.tab == OblivionTab::Inventory).then(|| {
-        inventory::read_snapshot(
+        inventory::read_snapshot_bsa(
             sim.as_deref_mut(),
             script.as_deref_mut(),
             combat.as_deref(),
             &cache,
             state.inv_category,
+            &mut bsa,
+            data.as_deref(),
+            &mut images,
+            formats.as_deref(),
         )
     });
     if let Some((_, ref filtered)) = inv_data {
         let sel = state.inv_selected.min(filtered.len().saturating_sub(1));
-        state.selected_item_id = filtered.get(sel).map(|r| r.id);
+        if let Some(row) = filtered.get(sel) {
+            state.selected_item_id = Some(row.id);
+            state.selected_item_entry = Some(HotkeyEntry::Item {
+                id: row.id,
+                name: row.name.clone(),
+                icon_path: Some(row.resolved_icon_path()),
+            });
+        } else {
+            state.selected_item_id = None;
+            state.selected_item_entry = None;
+        }
     } else {
         state.selected_item_id = None;
+        state.selected_item_entry = None;
     }
-    let magic_snap = (state.tab == OblivionTab::Magic)
-        .then(|| magic::read_snapshot(script.as_deref(), &cache));
+
+    let magic_snap = (state.tab == OblivionTab::Magic).then(|| {
+        magic::read_snapshot_bsa(
+            script.as_deref(),
+            &cache,
+            &mut bsa,
+            data.as_deref(),
+            &mut images,
+            formats.as_deref(),
+        )
+    });
+    if let Some(ref snap) = magic_snap {
+        let filtered = snap.filtered_spells(state.magic_filter);
+        let sel = state.magic_selected.min(filtered.len().saturating_sub(1));
+        if state.magic_filter != MagicFilter::ActiveEffects {
+            state.selected_spell_entry = filtered.get(sel).map(|sp| HotkeyEntry::Spell {
+                id: sp.id,
+                name: sp.name.clone(),
+                icon_path: sp.icon_path.to_string(),
+            });
+        } else {
+            state.selected_spell_entry = None;
+        }
+    } else {
+        state.selected_spell_entry = None;
+    }
+
     let journal_snap = (state.tab == OblivionTab::JournalMap).then(|| {
         journal_map::read_snapshot(
             script.as_deref(),
@@ -424,15 +690,56 @@ fn draw_journal(
         )
     });
 
+    // Live vitals for the integrated bottom HUD dock inside the left book.
+    let default_ch = OblivionCharacterState::default();
+    let ch = script
+        .as_deref()
+        .and_then(|s| s.rt.as_ref())
+        .and_then(|rt| rt.game.player.oblivion.as_ref())
+        .unwrap_or(&default_ch);
+    let hp_frac = (ch.health / ch.max_health.max(1.0)).clamp(0.0, 1.0);
+    let mp_frac = (ch.magicka / ch.max_magicka().max(1.0)).clamp(0.0, 1.0);
+    let fp_frac = (ch.fatigue / ch.max_fatigue().max(1.0)).clamp(0.0, 1.0);
+    let heading_rad = player.as_deref().map_or(0.0, |p| p.heading);
+    let dock_weapon_icon = inv_data
+        .as_ref()
+        .and_then(|(snap, _)| snap.equipped_weapon_icon.clone());
+    let dock_spell_icon = state.active_spell.and_then(|aid| {
+        magic_snap
+            .as_ref()
+            .and_then(|s| s.spells.iter().find(|sp| sp.id == aid))
+            .and_then(|sp| sp.icon_handle.clone())
+    });
+
+    // Pre-resolve icon handles for the 8-slot brass Hotkey Wheel when visible.
+    let show_wheel =
+        wheel.open && matches!(state.tab, OblivionTab::Inventory | OblivionTab::Magic);
+    let wheel_icons: [Option<Handle<Image>>; WHEEL_SLOTS] = std::array::from_fn(|i| {
+        if !show_wheel {
+            return None;
+        }
+        let entry = wheel.slots.get(i)?.as_ref()?;
+        bsa.get(entry.icon_path(), data.as_deref(), &mut images, formats.as_deref())
+    });
+
     let tab = state.tab;
+    let stats_subtab = state.stats_subtab;
+    let stats_skill_scroll = state.stats_skill_scroll;
     let inv_cat = state.inv_category;
     let inv_sel = state.inv_selected;
     let magic_filter = state.magic_filter;
     let magic_sel = state.magic_selected;
     let active_spell = state.active_spell;
-    let quest_filter = state.quest_filter;
-    let quest_sel = state.quest_selected;
-    let map_mode = state.map_mode;
+    // Track journal sub-tab in draw key so Q/E cycling redraws immediately.
+    let _sub_tab_u8 = journal_map::current_journal_sub_tab().to_u8();
+    let _quest_sel = state.quest_selected;
+    let _map_mode = state.map_mode;
+
+    // Classic 2006 geometry: NO opaque backdrop over the right half — live 3D character shines!
+    let (book_width, book_margin) = match tab {
+        OblivionTab::JournalMap => (Val::Percent(72.0), UiRect::left(Val::Px(28.0))),
+        _ => (Val::Percent(45.5), UiRect::left(Val::Px(32.0))),
+    };
 
     commands
         .spawn((
@@ -442,111 +749,179 @@ fn draw_journal(
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
+                justify_content: JustifyContent::FlexStart,
                 ..default()
             },
-            BackgroundColor(BACKDROP_SCRIM),
             GlobalZIndex(95),
-            Name::new("Oblivion parchment journal"),
+            Name::new("Oblivion classic left-book journal"),
         ))
         .with_children(|root| {
-            spawn_parchment_shell(root, &kit, 90.0, 88.0, |page| {
-                // Top ornamental header bar.
-                page.spawn(Node {
-                    width: Val::Percent(100.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    flex_shrink: 0.0,
-                    ..default()
-                })
-                .with_children(|hdr| {
-                    spawn_title(hdr, &kit, tab.title(), 28.0, INK_DARK);
-                    hdr.spawn(body_text(
-                        "Tabs: 1-4 / F1-F4 / Left-Right  |  Close: Tab / Esc",
-                        12.5,
-                        INK_MUTED,
-                    ));
-                });
-
-                spawn_rule(page);
-
-                // Active page content area.
-                page.spawn(Node {
-                    width: Val::Percent(100.0),
-                    flex_grow: 1.0,
-                    min_height: Val::Px(0.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
-                    overflow: Overflow::clip(),
-                    ..default()
-                })
-                .with_children(|body| match tab {
-                    OblivionTab::Stats => {
-                        if let Some(ref snap) = stats_snap {
-                            stats::draw(body, &kit, snap);
-                        }
-                    }
-                    OblivionTab::Inventory => {
-                        if let Some((ref snap, ref filtered)) = inv_data {
-                            inventory::draw(body, &kit, snap, filtered, inv_cat, inv_sel);
-                        }
-                    }
-                    OblivionTab::Magic => {
-                        if let Some(ref snap) = magic_snap {
-                            magic::draw(body, &kit, snap, magic_filter, magic_sel, active_spell);
-                        }
-                    }
-                    OblivionTab::JournalMap => {
-                        if let Some(ref snap) = journal_snap {
-                            journal_map::draw(body, &kit, snap, quest_filter, quest_sel, map_mode);
-                        }
-                    }
-                });
-
-                spawn_rule(page);
-
-                // Bottom Oblivion journal tab bar (STATS | INVENTORY | MAGIC | MAP & QUESTS).
-                page.spawn(Node {
-                    width: Val::Percent(100.0),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(14.0),
-                    flex_shrink: 0.0,
-                    padding: UiRect::top(Val::Px(2.0)),
-                    ..default()
-                })
-                .with_children(|bar| {
-                    for t in OblivionTab::ALL {
-                        let is_active = t == tab;
-                        bar.spawn((
-                            Node {
-                                padding: UiRect::axes(Val::Px(22.0), Val::Px(7.0)),
-                                border: UiRect::all(Val::Px(if is_active { 2.0 } else { 1.4 })),
-                                border_radius: BorderRadius::all(Val::Px(4.0)),
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(6.0),
-                                ..default()
-                            },
-                            BorderColor::all(if is_active { GOLD_ACCENT } else { BORDER_WOOD }),
-                            BackgroundColor(if is_active { CRIMSON } else { PAGE_FILL_INNER }),
-                            JournalTabButton(t),
-                            Pickable::default(),
-                        ))
-                        .with_children(|btn| {
-                            btn.spawn(body_text(
-                                format!("[{}] {}", t.hotkey_hint(), t.title()),
-                                15.0,
-                                if is_active { BADGE_TEXT } else { INK_DARK },
-                            ));
+            spawn_bsa_book_shell(
+                root,
+                &bsa,
+                book_width,
+                Val::Percent(92.0),
+                book_margin,
+                tab.page_bg_path(),
+                |book| {
+                    // Compact top navigation bar for the 4 books + F9 layout switch hint.
+                    book.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: Val::Px(4.0),
+                        padding: UiRect::horizontal(Val::Px(4.0)),
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|top| {
+                        top.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(4.0),
+                            ..default()
                         })
-                        .observe(on_tab_click);
+                        .with_children(|tabs| {
+                            for t in OblivionTab::ALL {
+                                let active = t == tab;
+                                tabs.spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(9.0), Val::Px(2.5)),
+                                        border: UiRect::all(Val::Px(if active { 1.4 } else { 1.0 })),
+                                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                                        ..default()
+                                    },
+                                    BorderColor::all(if active {
+                                        GOLD_ACCENT
+                                    } else {
+                                        Color::srgba(0.45, 0.32, 0.16, 0.55)
+                                    }),
+                                    BackgroundColor(if active {
+                                        CRIMSON
+                                    } else {
+                                        PAGE_FILL_INNER.with_alpha(0.75)
+                                    }),
+                                    JournalTabButton(t),
+                                    Pickable::default(),
+                                ))
+                                .with_children(|b| {
+                                    b.spawn(body_text(
+                                        format!("[{}] {}", t.hotkey_hint(), t.short_title()),
+                                        11.5,
+                                        if active {
+                                            style::BADGE_TEXT
+                                        } else {
+                                            INK_DARK
+                                        },
+                                    ));
+                                })
+                                .observe(on_tab_click);
+                            }
+                        });
+                        top.spawn(body_text("F9: Layout  Tab: Close", 10.5, INK_MUTED));
+                    });
+
+                    // Active book content area.
+                    book.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_grow: 1.0,
+                        min_height: Val::Px(0.0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(4.0),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    })
+                    .with_children(|body| match tab {
+                        OblivionTab::Stats => {
+                            if let Some(ref snap) = stats_snap {
+                                stats::draw_bsa(
+                                    body,
+                                    &kit,
+                                    &bsa,
+                                    snap,
+                                    stats_subtab,
+                                    stats_skill_scroll,
+                                );
+                            }
+                        }
+                        OblivionTab::Inventory => {
+                            if let Some((ref snap, ref filtered)) = inv_data {
+                                inventory::draw_bsa(
+                                    body, &kit, &bsa, snap, filtered, inv_cat, inv_sel,
+                                );
+                            }
+                        }
+                        OblivionTab::Magic => {
+                            if let Some(ref snap) = magic_snap {
+                                magic::draw_bsa(
+                                    body,
+                                    &kit,
+                                    &bsa,
+                                    snap,
+                                    magic_filter,
+                                    magic_sel,
+                                    active_spell,
+                                );
+                            }
+                        }
+                        OblivionTab::JournalMap => {
+                            if let Some(ref snap) = journal_snap {
+                                journal_map::draw_journal_map_bsa(
+                                    body,
+                                    snap,
+                                    &state,
+                                    &kit,
+                                    &bsa,
+                                );
+                            }
+                        }
+                    });
+
+                    // Integrated Oblivion bottom HUD dock (`ref_01`, `ref_07`–`ref_12`, `ref_16`–`ref_17`).
+                    spawn_bsa_hud_dock(
+                        book,
+                        &bsa,
+                        hp_frac,
+                        mp_frac,
+                        fp_frac,
+                        dock_weapon_icon,
+                        dock_spell_icon,
+                        heading_rad,
+                    );
+                },
+            );
+
+            // Floating right-side tooltip popup OR 8-slot brass Hotkey Wheel (`ref_13`, `ref_17`).
+            if show_wheel {
+                hotkey_wheel::draw_hotkey_wheel(
+                    root,
+                    &bsa,
+                    &wheel,
+                    &wheel_icons,
+                    Val::Percent(48.5),
+                    Val::Percent(22.0),
+                );
+            } else if tab == OblivionTab::Inventory {
+                if let Some((_, ref filtered)) = inv_data {
+                    if let Some(item) = filtered.get(inv_sel.min(filtered.len().saturating_sub(1)))
+                    {
+                        inventory::draw_item_popup(root, &bsa, item);
                     }
-                });
-            });
+                }
+            } else if tab == OblivionTab::Magic && magic_filter != MagicFilter::ActiveEffects {
+                if let Some(ref snap) = magic_snap {
+                    let filtered = snap.filtered_spells(magic_filter);
+                    if let Some(sp) = filtered.get(magic_sel.min(filtered.len().saturating_sub(1)))
+                    {
+                        magic::draw_spell_popup(root, &bsa, snap, sp, active_spell == Some(sp.id));
+                    }
+                }
+            }
         });
 }
 
-// ---- Pointer observers for tabs, sub-tabs, rows & actions -------------------
+// ---- Pointer observers for tabs, sub-tabs, rows, actions & hotkey wheel -----
 
 fn on_tab_click(
     click: On<PointerClick>,
@@ -555,6 +930,34 @@ fn on_tab_click(
 ) {
     if let Ok(b) = btns.get(click.entity) {
         state.set_tab(b.0);
+    }
+}
+
+pub(crate) fn on_stats_subtab_click(
+    click: On<PointerClick>,
+    btns: Query<&StatsSubTabButton>,
+    mut state: ResMut<OblivionMenuState>,
+) {
+    if let Ok(b) = btns.get(click.entity) {
+        state.stats_subtab = b.0;
+        state.stats_skill_scroll = 0;
+        state.bump();
+    }
+}
+
+pub(crate) fn on_hotkey_slot_click(
+    click: On<PointerClick>,
+    btns: Query<&HotkeySlotButton>,
+    mut state: ResMut<OblivionMenuState>,
+    mut wheel: ResMut<HotkeyWheelState>,
+) {
+    if let Ok(b) = btns.get(click.entity) {
+        if let Some(entry) = state.active_hotkey_candidate() {
+            wheel.assign(b.0, entry);
+        } else {
+            wheel.selected_slot = b.0 % WHEEL_SLOTS;
+        }
+        state.bump();
     }
 }
 
@@ -611,7 +1014,6 @@ pub(crate) fn on_inv_action_click(
             state.bump();
         }
         InvActionButton::Repair => {
-            // Wave 5 opens the live Repair sub-menu from this button.
             state.bump();
         }
     }
@@ -665,6 +1067,51 @@ pub(crate) fn on_quest_row_click(
     }
 }
 
+/// Preload the extra Gate-2 verified BSA textures used by the Classic left-book
+/// HUD dock, tab frames, tooltip borders, equipped highlight, section flourishes,
+/// and fallback item icons (all beyond `assets::OblivionBsaAssets::preload_core`).
+fn preload_book_assets(
+    bsa: &mut OblivionBsaAssets,
+    data: Option<&GameData>,
+    images: &mut Assets<Image>,
+    formats: Option<&CompressedImageFormatSupport>,
+) {
+    const BOOK_EXTRA: &[&str] = &[
+        paths::DEFAULT_ARMOR_ICON,
+        paths::DEFAULT_CLUTTER_ICON,
+        paths::DEFAULT_POTION_ICON,
+        paths::DEFAULT_TORCH_ICON,
+        paths::DEFAULT_WEAPON_ICON,
+        paths::HUD_BACK,
+        paths::HUD_BRACKET_1,
+        paths::HUD_COMPASS_FACE,
+        paths::HUD_COMPASS_FRAME,
+        paths::HUD_DEFAULT_MAGIC,
+        paths::HUD_DEFAULT_WEAPON,
+        paths::HUD_RIBBON_FP_EMPTY,
+        paths::HUD_RIBBON_FP_FULL,
+        paths::HUD_RIBBON_HP_EMPTY,
+        paths::HUD_RIBBON_HP_FULL,
+        paths::HUD_RIBBON_MP_EMPTY,
+        paths::HUD_RIBBON_MP_FULL,
+        paths::INV_HILITE_EQUIPPED,
+        paths::LEVEL_UP_ICON,
+        paths::MAGIC_POPUP_CORNER,
+        paths::MAGIC_POPUP_DIVIDER,
+        paths::MAGIC_POPUP_EDGE_H,
+        paths::MAGIC_POPUP_EDGE_V,
+        paths::SMALL_CHARGE,
+        paths::SMALL_SPELL_COST,
+        paths::STAT_TITLE_LEFT,
+        paths::STAT_TITLE_RIGHT,
+        paths::TAB_SEL_OFF,
+        paths::TAB_SEL_ON,
+    ];
+    for p in BOOK_EXTRA {
+        let _ = bsa.get(p, data, images, formats);
+    }
+}
+
 pub(crate) fn on_map_mode_click(
     click: On<PointerClick>,
     btns: Query<&MapModeButton>,
@@ -674,10 +1121,4 @@ pub(crate) fn on_map_mode_click(
         state.map_mode = b.0;
         state.bump();
     }
-}
-
-// Keep unused palette imports from producing warnings if layout shifts.
-#[allow(dead_code)]
-fn _palette_keep() {
-    let _ = (BORDER_BRONZE, PAGE_HIGHLIGHT);
 }

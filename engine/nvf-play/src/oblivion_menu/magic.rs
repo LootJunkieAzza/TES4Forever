@@ -1,25 +1,31 @@
-//! Oblivion Magic Journal tab: Category sub-tabs (All | Target | Touch | Self | Active Effects),
-//! real known spells from `OblivionCharacterState` / `ActorDef::spells` + `OblivionMagicData`,
-//! dominant school, skill-scaled Magicka cost, Mastery tier, Range, Active Spell wax badge,
-//! and live Active Effects view.
+//! Oblivion Magic left-book journal tab (`ref_16`, `ref_17`):
+//! - 5 real bottom icon tabs (`MAGIC_TAB_ALL`, `MAGIC_TAB_TARGET`, `MAGIC_TAB_TOUCH`,
+//!   `MAGIC_TAB_SELF`, `MAGIC_TAB_AFFECT`).
+//! - Real per-spell effect DDS icons via `assets::magic_effect_icon_path(...)`.
+//! - Real right-side floating hover tooltip card (`MAGIC_POPUP_BG`) detailing every
+//!   effect (magnitude, duration, range, magicka cost, `"You don't have enough Magicka"`).
+//! - Clean `"Spell effectiveness: 100%"` footer directly above the 5 tabs.
 
+use super::assets::{magic_effect_icon_path, paths, spawn_bsa_bg_layer, spawn_bsa_image, OblivionBsaAssets};
 use super::style::{
-    body_text, spawn_badge, spawn_card, spawn_meter, spawn_rule, spawn_title, OblivionUiKit,
-    BADGE_TEXT, BORDER_BRONZE, BORDER_WOOD, CRIMSON, INK_BODY, INK_DARK, INK_MUTED,
-    MAGICKA_BLUE, PAGE_FILL_INNER, PAGE_HIGHLIGHT, ROW_ALT, ROW_SELECTED,
+    body_text, spawn_bsa_popup_card, spawn_bsa_popup_divider, spawn_bsa_scrollbar,
+    spawn_bsa_tab_icon_tile, spawn_bsa_title_banner, OblivionUiKit, CRIMSON, INK_BODY, INK_DARK,
+    INK_MUTED, INK_ROYAL_BLUE, MAGICKA_BLUE, ROW_ALT, ROW_SELECTED,
 };
 use super::OblivionMenuCache;
+use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::{
     armor_spell_effectiveness, scaled_spell_cost, spell_dominant_school_and_base_cost,
+    CastDelivery, MagicSchool,
 };
-use fnv_game::oblivion_magic::{CastDelivery, MagicSchool};
-use fnv_game::oblivion_rpg::{MasteryTier, OblivionCharacterState};
+use fnv_game::oblivion_rpg::{MasteryTier, OblivionCharacterState, OblivionSkill};
 use fnv_sim::FormId;
+use nvf_assets::GameData;
 
 const PLAYER_BASE: FormId = FormId(0x0000_0007);
 
-/// Oblivion magic journal sub-tabs.
+/// Oblivion magic journal sub-tabs (`ref_16`, `ref_17`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MagicFilter {
     #[default]
@@ -49,6 +55,16 @@ impl MagicFilter {
         }
     }
 
+    pub const fn icon_path(self) -> &'static str {
+        match self {
+            Self::All => paths::MAGIC_TAB_ALL,
+            Self::Target => paths::MAGIC_TAB_TARGET,
+            Self::Touch => paths::MAGIC_TAB_TOUCH,
+            Self::SelfOnly => paths::MAGIC_TAB_SELF,
+            Self::ActiveEffects => paths::MAGIC_TAB_AFFECT,
+        }
+    }
+
     pub const fn index(self) -> usize {
         self as usize
     }
@@ -69,6 +85,13 @@ impl MagicFilter {
     }
 }
 
+/// One detailed effect entry displayed inside the floating `MAGIC_POPUP_BG` tooltip.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpellEffectLine {
+    pub text: String,
+    pub icon_path: &'static str,
+}
+
 /// One spell row pulled from live `OblivionMagicData` + `OblivionCharacterState`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpellRow {
@@ -79,6 +102,9 @@ pub struct SpellRow {
     pub mastery: MasteryTier,
     pub cost: u32,
     pub summary: String,
+    pub icon_path: &'static str,
+    pub icon_handle: Option<Handle<Image>>,
+    pub effect_lines: Vec<SpellEffectLine>,
 }
 
 impl SpellRow {
@@ -99,6 +125,8 @@ pub struct ActiveEffectRow {
     pub magnitude: f32,
     pub remaining: String,
     pub hostile: bool,
+    pub icon_path: &'static str,
+    pub icon_handle: Option<Handle<Image>>,
 }
 
 /// Snapshot of the Magic tab.
@@ -131,6 +159,33 @@ impl MagicSnapshot {
             .filter(|s| filter.matches_delivery(s.delivery))
             .collect()
     }
+
+    pub fn can_afford(&self, cost: u32) -> bool {
+        self.magicka + 0.001 >= cost as f32
+    }
+}
+
+/// Gather known spells & active effects AND resolve real BSA DDS effect icons.
+#[allow(clippy::too_many_arguments)]
+pub fn read_snapshot_bsa(
+    script: Option<&crate::script::ScriptState>,
+    cache: &OblivionMenuCache,
+    bsa: &mut OblivionBsaAssets,
+    data: Option<&GameData>,
+    images: &mut Assets<Image>,
+    formats: Option<&CompressedImageFormatSupport>,
+) -> MagicSnapshot {
+    let mut snap = read_snapshot(script, cache);
+    for sp in &mut snap.spells {
+        sp.icon_handle = bsa.get(sp.icon_path, data, images, formats);
+        for eff in &sp.effect_lines {
+            let _ = bsa.get(eff.icon_path, data, images, formats);
+        }
+    }
+    for eff in &mut snap.active_effects {
+        eff.icon_handle = bsa.get(eff.icon_path, data, images, formats);
+    }
+    snap
 }
 
 /// Gather known spells & active effects from `Game` + cached `OblivionMagicData`.
@@ -149,9 +204,13 @@ pub fn read_snapshot(
 
     snap.magicka = ch_ref.magicka;
     snap.max_magicka = ch_ref.max_magicka().max(1.0);
-    snap.spell_effectiveness = armor_spell_effectiveness(false, false, ch_ref.skill(fnv_game::oblivion_rpg::OblivionSkill::HeavyArmor), ch_ref.skill(fnv_game::oblivion_rpg::OblivionSkill::LightArmor));
+    snap.spell_effectiveness = armor_spell_effectiveness(
+        false,
+        false,
+        ch_ref.skill(OblivionSkill::HeavyArmor),
+        ch_ref.skill(OblivionSkill::LightArmor),
+    );
 
-    // Union of player's known spells + base actor SPLO entries (e.g. Flare / Heal Minor Wounds).
     let mut ids: Vec<FormId> = Vec::new();
     if let Some(c) = ch {
         for &id in &c.known_spells {
@@ -178,28 +237,48 @@ pub fn read_snapshot(
                 .first()
                 .map(|e| e.delivery)
                 .unwrap_or(CastDelivery::OnSelf);
-            let summary = if sp.effects.is_empty() {
+
+            let mut effect_lines = Vec::new();
+            let mut summary_parts = Vec::new();
+            for e in &sp.effects {
+                let eff_def = cache.magic.effect_by_sig(e.effect_sig);
+                let eff_name = eff_def
+                    .map(|m| m.name.clone())
+                    .filter(|n| !n.trim().is_empty())
+                    .unwrap_or_else(|| e.sig_str());
+                let eff_school = eff_def.map(|m| m.school).unwrap_or(school);
+                let icon_path = magic_effect_icon_path(&eff_name, eff_school);
+                let range_str = match e.delivery {
+                    CastDelivery::OnTarget => "on Target",
+                    CastDelivery::OnTouch => "on Touch",
+                    CastDelivery::OnSelf => "on Self",
+                };
+                let line = if e.duration > 0 {
+                    format!("{eff_name} {} pts for {} secs {range_str}", e.magnitude, e.duration)
+                } else if e.magnitude > 0 {
+                    format!("{eff_name} {} pts {range_str}", e.magnitude)
+                } else {
+                    format!("{eff_name} {range_str}")
+                };
+                if summary_parts.len() < 3 {
+                    summary_parts.push(line.clone());
+                }
+                effect_lines.push(SpellEffectLine {
+                    text: line,
+                    icon_path,
+                });
+            }
+
+            let primary_icon = effect_lines
+                .first()
+                .map(|l| l.icon_path)
+                .unwrap_or_else(|| magic_effect_icon_path(&sp.name, school));
+            let summary = if summary_parts.is_empty() {
                 "No spell effects decoded.".to_string()
             } else {
-                sp.effects
-                    .iter()
-                    .take(3)
-                    .map(|e| {
-                        let eff_name = cache
-                            .magic
-                            .effect_by_sig(e.effect_sig)
-                            .map(|m| m.name.clone())
-                            .filter(|n| !n.trim().is_empty())
-                            .unwrap_or_else(|| e.sig_str());
-                        if e.duration > 0 {
-                            format!("{eff_name} {} pt for {}s", e.magnitude, e.duration)
-                        } else {
-                            format!("{eff_name} {} pt", e.magnitude)
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("; ")
+                summary_parts.join("; ")
             };
+
             snap.spells.push(SpellRow {
                 id,
                 name: if sp.name.trim().is_empty() {
@@ -212,10 +291,14 @@ pub fn read_snapshot(
                 mastery: sp.mastery,
                 cost,
                 summary,
+                icon_path: primary_icon,
+                icon_handle: None,
+                effect_lines,
             });
         }
     }
-    snap.spells.sort_by(|a, b| a.school.cmp(&b.school).then_with(|| a.name.cmp(&b.name)));
+    snap.spells
+        .sort_by(|a, b| a.school.cmp(&b.school).then_with(|| a.name.cmp(&b.name)));
 
     if let Some(magic_state) = g.player.oblivion_magic.as_ref() {
         for eff in &magic_state.active_effects {
@@ -225,6 +308,7 @@ pub fn read_snapshot(
                 .map(|m| m.name.clone())
                 .filter(|n| !n.trim().is_empty())
                 .unwrap_or_else(|| String::from_utf8_lossy(&eff.effect_sig).into_owned());
+            let icon_path = magic_effect_icon_path(&eff_name, eff.school);
             let remaining = if eff.permanent {
                 "Permanent".to_string()
             } else {
@@ -236,6 +320,8 @@ pub fn read_snapshot(
                 magnitude: eff.magnitude,
                 remaining,
                 hostile: eff.is_hostile,
+                icon_path,
+                icon_handle: None,
             });
         }
     }
@@ -251,280 +337,359 @@ pub struct MagicFilterButton(pub MagicFilter);
 #[derive(Component, Clone, Copy, Debug)]
 pub struct SpellRowButton(pub FormId, pub usize);
 
-/// Draw the Oblivion parchment Magic journal tab.
-pub fn draw(
+/// Draw the Classic 2006 Oblivion left-book Magic page (`ref_16`, `ref_17`).
+pub fn draw_bsa(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
     snap: &MagicSnapshot,
     filter: MagicFilter,
     selected: usize,
     active_spell: Option<FormId>,
 ) {
-    // 1. Sub-tab bar.
+    // 1. Top title banner + lightning-bolt cost column icon (`ref_16`).
     p.spawn(Node {
         width: Val::Percent(100.0),
-        column_gap: Val::Px(6.0),
+        flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
+        justify_content: JustifyContent::SpaceBetween,
+        padding: UiRect::horizontal(Val::Px(8.0)),
         flex_shrink: 0.0,
         ..default()
     })
-    .with_children(|tabs| {
-        for f in MagicFilter::ALL {
-            let is_active = f == filter;
-            let count = if f == MagicFilter::ActiveEffects {
-                snap.active_effects.len()
-            } else {
-                snap.filtered_spells(f).len()
-            };
-            tabs.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(11.0), Val::Px(5.0)),
-                    border: UiRect::all(Val::Px(1.5)),
-                    border_radius: BorderRadius::all(Val::Px(3.0)),
-                    ..default()
-                },
-                BorderColor::all(if is_active { BORDER_WOOD } else { BORDER_BRONZE }),
-                BackgroundColor(if is_active { MAGICKA_BLUE } else { PAGE_FILL_INNER }),
-                MagicFilterButton(f),
-                Pickable::default(),
-            ))
-            .with_children(|b| {
-                b.spawn(body_text(
-                    format!("{} ({count})", f.label()),
-                    13.5,
-                    if is_active { BADGE_TEXT } else { INK_DARK },
-                ));
-            })
-            .observe(super::on_magic_filter_click);
+    .with_children(|hdr| {
+        let title = if filter == MagicFilter::ActiveEffects {
+            "Active Effects"
+        } else {
+            "Spells"
+        };
+        hdr.spawn(Node {
+            flex_grow: 1.0,
+            ..default()
+        })
+        .with_children(|t| {
+            spawn_bsa_title_banner(t, bsa, kit, title, 19.0);
+        });
+        if filter != MagicFilter::ActiveEffects {
+            if let Some(bolt) = bsa.peek(paths::SMALL_SPELL_COST) {
+                spawn_bsa_image(hdr, bolt, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
+            }
         }
     });
 
-    // 2. Main split: Spells/Effects list + Details card.
+    // 2. Scrollable spell / active-effect rows + authentic scrollbar.
     let filtered = snap.filtered_spells(filter);
+    let total = if filter == MagicFilter::ActiveEffects {
+        snap.active_effects.len()
+    } else {
+        filtered.len()
+    };
+    const VISIBLE: usize = 8;
+    let clamped_sel = selected.min(total.saturating_sub(1));
+    let max_start = total.saturating_sub(VISIBLE);
+    let start = if clamped_sel >= VISIBLE {
+        (clamped_sel + 1 - VISIBLE).min(max_start)
+    } else {
+        0
+    };
+    let scroll_frac = if max_start == 0 {
+        0.0
+    } else {
+        start as f32 / max_start as f32
+    };
+    let vis_frac = if total == 0 {
+        1.0
+    } else {
+        (VISIBLE as f32 / total as f32).min(1.0)
+    };
+
     p.spawn(Node {
         width: Val::Percent(100.0),
         flex_grow: 1.0,
         min_height: Val::Px(0.0),
-        column_gap: Val::Px(12.0),
+        flex_direction: FlexDirection::Row,
+        column_gap: Val::Px(4.0),
         overflow: Overflow::clip(),
         ..default()
     })
-    .with_children(|split| {
-        spawn_card(split, Val::Percent(60.0), PAGE_FILL_INNER, |list| {
+    .with_children(|area| {
+        area.spawn(Node {
+            flex_grow: 1.0,
+            height: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(3.0),
+            overflow: Overflow::clip(),
+            ..default()
+        })
+        .with_children(|list| {
             if filter == MagicFilter::ActiveEffects {
-                spawn_title(list, kit, "Active Magical Effects", 20.0, INK_DARK);
-                spawn_rule(list);
                 if snap.active_effects.is_empty() {
-                    list.spawn(body_text(
-                        "No active spells, blessings, poisons, or enchantments are currently affecting you.",
-                        14.0,
-                        INK_MUTED,
-                    ));
+                    list.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_grow: 1.0,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        padding: UiRect::all(Val::Px(16.0)),
+                        ..default()
+                    })
+                    .with_children(|empty| {
+                        empty.spawn(body_text(
+                            "No active magical effects.",
+                            15.5,
+                            INK_MUTED,
+                        ));
+                    });
                 } else {
-                    for (i, eff) in snap.active_effects.iter().enumerate() {
+                    for (i, eff) in snap.active_effects.iter().enumerate().skip(start).take(VISIBLE)
+                    {
                         list.spawn((
                             Node {
                                 width: Val::Percent(100.0),
-                                justify_content: JustifyContent::SpaceBetween,
+                                height: Val::Px(40.0),
+                                flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                                justify_content: JustifyContent::SpaceBetween,
+                                padding: UiRect::horizontal(Val::Px(6.0)),
                                 ..default()
                             },
                             BackgroundColor(if i % 2 == 1 { ROW_ALT } else { Color::NONE }),
                         ))
                         .with_children(|r| {
-                            r.spawn(body_text(
-                                format!("{} ({})", eff.name, eff.school.name()),
-                                14.0,
-                                if eff.hostile { CRIMSON } else { INK_DARK },
-                            ));
-                            r.spawn(body_text(
-                                format!("{:.0} pt  |  {}", eff.magnitude, eff.remaining),
-                                13.5,
-                                INK_MUTED,
-                            ));
+                            r.spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|left| {
+                                if let Some(h) = eff
+                                    .icon_handle
+                                    .clone()
+                                    .or_else(|| bsa.peek(eff.icon_path))
+                                {
+                                    spawn_bsa_image(
+                                        left,
+                                        h,
+                                        Val::Px(32.0),
+                                        Val::Px(32.0),
+                                        Color::WHITE,
+                                    );
+                                }
+                                left.spawn(body_text(
+                                    format!("{} ({:.0} pt)", eff.name, eff.magnitude),
+                                    14.5,
+                                    if eff.hostile { CRIMSON } else { INK_DARK },
+                                ));
+                            });
+                            r.spawn(body_text(&eff.remaining, 13.5, INK_MUTED));
                         });
                     }
                 }
-            } else {
+            } else if filtered.is_empty() {
                 list.spawn(Node {
                     width: Val::Percent(100.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    padding: UiRect::bottom(Val::Px(4.0)),
-                    border: UiRect::bottom(Val::Px(1.2)),
+                    flex_grow: 1.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    padding: UiRect::all(Val::Px(16.0)),
                     ..default()
                 })
-                .insert(BorderColor::all(BORDER_BRONZE))
-                .with_children(|hdr| {
-                    hdr.spawn(body_text("Spell", 14.0, INK_DARK));
-                    hdr.spawn(body_text("School  |  Tier  |  Cost", 13.0, INK_MUTED));
+                .with_children(|empty| {
+                    empty.spawn(body_text("No known spells in this category.", 15.5, INK_MUTED));
                 });
-
-                if filtered.is_empty() {
-                    list.spawn(Node {
-                        width: Val::Percent(100.0),
-                        flex_grow: 1.0,
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        row_gap: Val::Px(6.0),
-                        padding: UiRect::all(Val::Px(20.0)),
-                        ..default()
-                    })
-                    .with_children(|empty| {
-                        spawn_title(empty, kit, "No Known Spells", 22.0, INK_MUTED);
-                        empty.spawn(body_text(
-                            "Learn spells from Mages Guild vendors, birthsigns, or spellmaking altars.",
-                            14.0,
-                            INK_MUTED,
-                        ));
-                    });
-                } else {
-                    const VISIBLE: usize = 11;
-                    let clamped_sel = selected.min(filtered.len() - 1);
-                    let start = if clamped_sel >= VISIBLE {
-                        clamped_sel + 1 - VISIBLE
+            } else {
+                for (idx, sp) in filtered.iter().enumerate().skip(start).take(VISIBLE) {
+                    let is_sel = idx == clamped_sel;
+                    let is_active = active_spell == Some(sp.id);
+                    let eq_bg = if is_active {
+                        bsa.peek(paths::INV_HILITE_EQUIPPED)
                     } else {
-                        0
+                        None
                     };
-                    for (idx, sp) in filtered.iter().enumerate().skip(start).take(VISIBLE) {
-                        let is_sel = idx == clamped_sel;
-                        let is_equipped = active_spell == Some(sp.id);
-                        let bg = if is_sel {
+                    let has_eq_tex = eq_bg.is_some();
+
+                    list.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Px(42.0),
+                            position_type: PositionType::Relative,
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::SpaceBetween,
+                            padding: UiRect::horizontal(Val::Px(8.0)),
+                            border: UiRect::all(Val::Px(if is_sel { 1.5 } else { 0.0 })),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BorderColor::all(if is_sel {
+                            Color::srgb(0.42, 0.29, 0.14)
+                        } else {
+                            Color::NONE
+                        }),
+                        BackgroundColor(if is_sel {
                             ROW_SELECTED
+                        } else if has_eq_tex {
+                            Color::NONE
                         } else if idx % 2 == 1 {
                             ROW_ALT
                         } else {
                             Color::NONE
-                        };
-                        list.spawn((
-                            Node {
-                                width: Val::Percent(100.0),
-                                justify_content: JustifyContent::SpaceBetween,
-                                align_items: AlignItems::Center,
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-                                border: UiRect::all(Val::Px(if is_sel { 1.2 } else { 0.0 })),
-                                border_radius: BorderRadius::all(Val::Px(2.0)),
-                                ..default()
-                            },
-                            BorderColor::all(if is_sel { BORDER_WOOD } else { Color::NONE }),
-                            BackgroundColor(bg),
-                            SpellRowButton(sp.id, idx),
-                            Pickable::default(),
-                        ))
-                        .with_children(|r| {
-                            let mark = if is_equipped { "◆ " } else { "" };
-                            r.spawn(body_text(
-                                format!("{mark}{}", sp.name),
-                                14.5,
-                                if is_equipped { CRIMSON } else { INK_DARK },
-                            ));
-                            r.spawn(body_text(
-                                format!(
-                                    "{}  |  {}  |  {} MP",
-                                    sp.school.name(),
-                                    sp.mastery.name(),
-                                    sp.cost
-                                ),
-                                13.0,
-                                MAGICKA_BLUE,
-                            ));
+                        }),
+                        SpellRowButton(sp.id, idx),
+                        Pickable::default(),
+                    ))
+                    .with_children(|r| {
+                        if let Some(bg) = eq_bg {
+                            spawn_bsa_bg_layer(r, bg, Color::WHITE);
+                        }
+                        r.spawn(Node {
+                            flex_grow: 1.0,
+                            min_width: Val::Px(0.0),
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(10.0),
+                            overflow: Overflow::clip(),
+                            ..default()
                         })
-                        .observe(super::on_spell_row_click);
-                    }
+                        .with_children(|left| {
+                            if let Some(h) =
+                                sp.icon_handle.clone().or_else(|| bsa.peek(sp.icon_path))
+                            {
+                                spawn_bsa_image(left, h, Val::Px(32.0), Val::Px(32.0), Color::WHITE);
+                            }
+                            left.spawn(body_text(
+                                &sp.name,
+                                15.5,
+                                if is_active { CRIMSON } else { INK_DARK },
+                            ));
+                        });
+                        r.spawn(body_text(
+                            sp.cost.to_string(),
+                            15.5,
+                            if snap.can_afford(sp.cost) {
+                                INK_ROYAL_BLUE
+                            } else {
+                                CRIMSON
+                            },
+                        ));
+                    })
+                    .observe(super::on_spell_row_click);
                 }
             }
         });
 
-        // Right: Selected Spell detail & Magicka readout.
-        spawn_card(split, Val::Percent(40.0), PAGE_HIGHLIGHT, |detail| {
-            if let Some(sp) = filtered
-                .get(selected.min(filtered.len().saturating_sub(1)))
-                .filter(|_| filter != MagicFilter::ActiveEffects)
-            {
-                let is_equipped = active_spell == Some(sp.id);
-                detail
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|hdr| {
-                        spawn_title(hdr, kit, &sp.name, 22.0, INK_DARK);
-                        if is_equipped {
-                            spawn_badge(hdr, "ACTIVE", CRIMSON, BADGE_TEXT);
-                        }
-                    });
-                detail.spawn(body_text(
-                    format!("School of {}", sp.school.name()),
-                    13.5,
-                    MAGICKA_BLUE,
-                ));
-                spawn_rule(detail);
-                detail.spawn(body_text(format!("Magicka Cost: {}", sp.cost), 14.5, MAGICKA_BLUE));
-                detail.spawn(body_text(format!("Mastery Required: {}", sp.mastery.name()), 14.0, INK_DARK));
-                detail.spawn(body_text(format!("Range: {}", sp.range_label()), 14.0, INK_DARK));
-                spawn_rule(detail);
-                detail.spawn(body_text("Effects", 14.0, INK_DARK));
-                detail.spawn(body_text(&sp.summary, 13.5, INK_BODY));
-                detail.spawn(body_text(
-                    "Click a spell or press Enter to set it as your Active Spell.",
-                    12.5,
-                    INK_MUTED,
-                ));
-            } else {
-                spawn_title(detail, kit, "Arcane Grimoire", 22.0, INK_DARK);
-                spawn_rule(detail);
-                detail.spawn(body_text(
-                    "All spells scale Magicka cost with your skill in their school. Wearing armor slightly reduces Spell Effectiveness (85%-95%).",
-                    14.0,
-                    INK_MUTED,
-                ));
-            }
-
-            spawn_rule(detail);
-            spawn_meter(
-                detail,
-                "Magicka",
-                &format!("{:.0} / {:.0}", snap.magicka, snap.max_magicka),
-                snap.magicka / snap.max_magicka.max(1.0),
-                MAGICKA_BLUE,
-                11.0,
-            );
-            detail.spawn(body_text(
-                format!("Spell Effectiveness: {:.0}%", snap.spell_effectiveness * 100.0),
-                13.5,
-                INK_DARK,
-            ));
-        });
+        spawn_bsa_scrollbar(area, bsa, scroll_frac, vis_frac);
     });
 
-    // 3. Footer bar showing Active Spell status.
-    let active_name = active_spell
-        .and_then(|id| snap.spells.iter().find(|s| s.id == id))
-        .map(|s| format!("{} ({} MP)", s.name, s.cost))
-        .unwrap_or_else(|| "None".to_string());
-    p.spawn((
-        Node {
+    // 3. Footer line matching `ref_16` & `ref_17`.
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        height: Val::Px(24.0),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|foot| {
+        foot.spawn(body_text(
+            format!("Spell effectiveness: {:.0}%", snap.spell_effectiveness * 100.0),
+            15.0,
+            INK_DARK,
+        ));
+    });
+
+    // 4. Bottom 5-icon tab bar (`MAGIC_TAB_ALL` .. `MAGIC_TAB_AFFECT`).
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        height: Val::Px(46.0),
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        column_gap: Val::Px(2.0),
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|bar| {
+        for f in MagicFilter::ALL {
+            spawn_bsa_tab_icon_tile(
+                bar,
+                bsa,
+                f.icon_path(),
+                f == filter,
+                f.label(),
+                MagicFilterButton(f),
+                |ec| {
+                    ec.observe(super::on_magic_filter_click);
+                },
+            );
+        }
+    });
+}
+
+/// Floating right-side spell tooltip popup (`MAGIC_POPUP_BG`) clamped above the 3D
+/// player character's head so their face and torso remain unobstructed.
+pub fn draw_spell_popup(
+    root: &mut ChildSpawnerCommands,
+    bsa: &OblivionBsaAssets,
+    snap: &MagicSnapshot,
+    spell: &SpellRow,
+    is_active: bool,
+) {
+    spawn_bsa_popup_card(root, bsa, 280.0, Val::Percent(48.0), Val::Percent(4.0), |pop| {
+        if spell.effect_lines.is_empty() {
+            pop.spawn(body_text(&spell.summary, 13.0, INK_BODY));
+        } else {
+            for eff in spell.effect_lines.iter().take(6) {
+                pop.spawn(Node {
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|row| {
+                    if let Some(h) = bsa.peek(eff.icon_path) {
+                        spawn_bsa_image(row, h, Val::Px(24.0), Val::Px(24.0), Color::WHITE);
+                    }
+                    row.spawn(body_text(&eff.text, 13.0, INK_DARK));
+                });
+            }
+        }
+
+        spawn_bsa_popup_divider(pop, bsa);
+
+        pop.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
-            border: UiRect::all(Val::Px(1.5)),
-            border_radius: BorderRadius::all(Val::Px(3.0)),
-            flex_shrink: 0.0,
             ..default()
-        },
-        BorderColor::all(BORDER_BRONZE),
-        BackgroundColor(PAGE_HIGHLIGHT),
-    ))
-    .with_children(|foot| {
-        foot.spawn(body_text(format!("Active Spell: {active_name}"), 13.5, CRIMSON));
-        foot.spawn(body_text(
-            "Sub-tabs: Q / E  |  Equip Spell: Click / Enter",
-            13.0,
-            INK_MUTED,
-        ));
+        })
+        .with_children(|meta| {
+            meta.spawn(body_text(
+                format!("{} • {}", spell.school.name(), spell.mastery.name()),
+                12.0,
+                MAGICKA_BLUE,
+            ));
+            meta.spawn(body_text(
+                format!("{} MP • {}", spell.cost, spell.range_label()),
+                12.0,
+                INK_ROYAL_BLUE,
+            ));
+        });
+
+        if !snap.can_afford(spell.cost) {
+            pop.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                padding: UiRect::top(Val::Px(4.0)),
+                ..default()
+            })
+            .with_children(|warn| {
+                warn.spawn(body_text("You don't have enough Magicka", 13.0, CRIMSON));
+            });
+        }
+
+        let status = if is_active {
+            "Active Spell  •  H: Hotkeys"
+        } else {
+            "Enter / Click: Set Active  •  H: Hotkeys"
+        };
+        pop.spawn(body_text(status, 11.0, INK_MUTED));
     });
 }
