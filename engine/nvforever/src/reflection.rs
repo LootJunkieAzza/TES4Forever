@@ -210,9 +210,11 @@ fn setup_reflection(mut commands: Commands, mut images: ResMut<Assets<Image>>, w
         Hdr,
         Tonemapping::Linear,
         Msaa::Off,
-        // Depth prepass eliminates PBR fragment overdraw behind terrain/buildings
-        // in the planar water mirror [design].
-        bevy::core_pipeline::prepass::DepthPrepass,
+        // Omit DepthPrepass on the mirrored camera: it is the only view with
+        // `invert_culling: true`, while Bevy's PrepassPipeline leaves `cull_mode: None`
+        // and StandardMaterial flips to `Face::Front`. Paired with `depth_equal`
+        // (`CompareFunction::Equal`), terrain and single-sided meshes wrote depth in
+        // the prepass and were dropped in the main pass, leaving ClearColor cutouts.
         Projection::Perspective(PerspectiveProjection::default()),
         crate::sky::initial_fog(),
         // The world without the water, and the player's seen body. Not the first-person
@@ -1904,6 +1906,19 @@ mod tests {
         assert_reflection(&mut app, true);
         tick(&mut app, KEEP_UNSEEN + 0.1);
         assert_reflection(&mut app, false);
+    }
+
+    #[test]
+    fn reflection_camera_omits_depth_prepass_under_invert_culling() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Image>>()
+            .add_systems(Startup, setup_reflection);
+        app.update();
+        let world = app.world_mut();
+        let mut q = world.query_filtered::<(Entity, &Camera, Has<bevy::core_pipeline::prepass::DepthPrepass>), With<ReflectionCamera>>();
+        let (_, camera, has_prepass) = q.single(world).expect("one reflection camera");
+        assert!(camera.invert_culling);
+        assert!(!has_prepass, "DepthPrepass mismatches INVERT_CULLING + depth_equal on single-sided terrain");
     }
 
     #[test]

@@ -929,6 +929,23 @@ fn read_rgb(data: &[u8], off: usize) -> [u8; 3] {
     }
 }
 
+/// Map TES4 `WATR` fresnel bias to NVForever's Schlick blend weight (`mix(1, schlick, w)`).
+/// In Oblivion, `DefaultWater` / `SEDefaultWater` store low values (0.15) that produce a
+/// strong angle-dependent falloff rather than an 85% flat mirror even looking straight down.
+fn tes4_fresnel_blend(fresnel: f32) -> f32 {
+    (1.0 - fresnel.clamp(0.0, 1.0)).clamp(0.55, 0.92)
+}
+
+/// Clamp TES4 above-water fog range so deeply negative exterior `fog_near` values
+/// (e.g. -8192 for `DefaultWater`, -1024 for `SEDefaultWater`) do not render the water
+/// surface nearly opaque right at the shoreline. Positive `fog_near < fog_far` ranges
+/// (e.g. small interior pools) are left untouched.
+fn tes4_above_fog(fog_near: f32, fog_far: f32) -> (f32, f32) {
+    let near = fog_near.max(-32.0);
+    let far = if fog_far > near { fog_far } else { near + 512.0 };
+    (near, far)
+}
+
 /// Populate `w` from a TES4 (Oblivion) `WATR` `DATA` subrecord (102, 86, 62, 42, or 2 bytes).
 /// Short 2-byte records only hold lava damage and leave colors at their defaults.
 fn apply_tes4_water_data(w: &mut Water, data: &[u8]) {
@@ -944,7 +961,7 @@ fn apply_tes4_water_data(w: &mut Water, data: &[u8]) {
     w.sun_power = sun_power;
     w.shininess = sun_power.max(1.0);
     w.reflectivity = reflectivity.clamp(0.0, 1.0);
-    w.fresnel = fresnel.clamp(0.0, 1.0);
+    w.fresnel = if w.reflective { tes4_fresnel_blend(fresnel) } else { fresnel.clamp(0.0, 1.0) };
 
     let (fog_near, fog_far, scroll_x, scroll_y) = if data.len() >= 56 {
         let sx = read_f32_le(data, 28);
@@ -981,8 +998,14 @@ fn apply_tes4_water_data(w: &mut Water, data: &[u8]) {
         (0.0, 256.0, 0.0, 0.0)
     };
     let opacity = f32::from(w.opacity) / 255.0;
-    w.above_fog = [fog_near, fog_far, opacity];
+    let (above_near, above_far) = if w.reflective { tes4_above_fog(fog_near, fog_far) } else { (fog_near, fog_far) };
+    w.above_fog = [above_near, above_far, opacity];
     w.under_fog = [fog_near.max(0.0), fog_far.max(1.0), 0.8];
+    if w.reflective && w.depth_falloff == [0.0, 0.0] {
+        // TES4 WATR omits edge depth falloff; fade shoreline smoothly over 3.5% of above_fog far
+        // (~36 game units at far = 1024) so shallow water blends into rock and sand without a seam.
+        w.depth_falloff = [0.0, 0.035];
+    }
     if w.noise_texture.is_some() {
         let speed = (scroll_x * scroll_x + scroll_y * scroll_y).sqrt() * 20.0;
         let wind_speed = if speed > 0.0 { speed } else { (wind_velocity * 0.005).max(0.0) };
@@ -996,29 +1019,30 @@ fn apply_tes4_water_data(w: &mut Water, data: &[u8]) {
         };
     } else if w.reflective {
         // Reflective TES4 WATR records (e.g. DefaultWater, SEDefaultWater) leave TNAM
-        // empty; populate gentle cross-scrolling wave layers so the engine's synthesized
-        // noise breaks up flat half-resolution reflections without touching lava planes.
+        // empty; scale the synthesized multi-octave noise into visible lake ripples (~2.2 deg
+        // RMS slope at wave_amplitude = 0.15) to break up flat half-resolution reflections
+        // without perturbing non-reflective lava planes.
         let base_speed = (wind_velocity * 0.005).clamp(0.01, 0.06);
-        w.noise_normals_scale = wave_amplitude.clamp(0.08, 0.35);
-        w.noise_normals_uv_scale = 256.0;
+        w.noise_normals_scale = (1.5 + wave_amplitude.clamp(0.0, 1.0) * 1.8).clamp(1.5, 3.3);
+        w.noise_normals_uv_scale = 384.0;
         w.noise_layers = [
             NoiseLayer {
                 wind_direction,
                 wind_speed: base_speed,
-                uv_scale: 256.0,
-                amplitude: 0.45,
+                uv_scale: 384.0,
+                amplitude: 0.55,
             },
             NoiseLayer {
                 wind_direction: wind_direction + 47.0,
                 wind_speed: (base_speed * 1.15).clamp(0.01, 0.06),
-                uv_scale: 160.0,
-                amplitude: 0.30,
+                uv_scale: 192.0,
+                amplitude: 0.40,
             },
             NoiseLayer {
                 wind_direction: wind_direction - 73.0,
                 wind_speed: (base_speed * 1.35).clamp(0.01, 0.06),
-                uv_scale: 96.0,
-                amplitude: 0.20,
+                uv_scale: 88.0,
+                amplitude: 0.28,
             },
         ];
     }
@@ -1420,25 +1444,29 @@ mod tests {
         assert_eq!(w.deep, [32, 46, 53]);
         assert_eq!(w.reflection, [31, 68, 75]);
         assert!((w.reflectivity - 0.9).abs() < 1e-6);
-        assert!((w.fresnel - 0.15).abs() < 1e-6);
+        assert!((w.fresnel - 0.85).abs() < 1e-6);
         assert!((w.shininess - 15.0).abs() < 1e-6);
-        assert_eq!(w.above_fog[0], -8192.0);
+        assert_eq!(w.above_fog[0], -32.0);
         assert_eq!(w.above_fog[1], 1024.0);
+        assert_eq!(w.under_fog[0], 0.0);
+        assert_eq!(w.under_fog[1], 1024.0);
+        assert_eq!(w.depth_falloff, [0.0, 0.035]);
+        assert!((w.edge_falloff().unwrap().1 - 35.84).abs() < 1e-3);
         assert!((w.rain.force - 1.5).abs() < 1e-6);
         assert!((w.rain.starting_size - 3.0).abs() < 1e-6);
         assert!((w.displacement.force - 2.5).abs() < 1e-6);
         assert!((w.displacement.starting_size - 4.0).abs() < 1e-6);
-        assert!((w.noise_normals_scale - 0.15).abs() < 1e-6);
-        assert!((w.noise_normals_uv_scale - 256.0).abs() < 1e-6);
+        assert!((w.noise_normals_scale - 1.77).abs() < 1e-5);
+        assert!((w.noise_normals_uv_scale - 384.0).abs() < 1e-6);
         assert!((w.noise_layers[0].wind_direction - 100.0).abs() < 1e-6);
         assert!((w.noise_layers[1].wind_direction - 147.0).abs() < 1e-6);
         assert!((w.noise_layers[2].wind_direction - 27.0).abs() < 1e-6);
-        assert!((w.noise_layers[0].uv_scale - 256.0).abs() < 1e-6);
-        assert!((w.noise_layers[1].uv_scale - 160.0).abs() < 1e-6);
-        assert!((w.noise_layers[2].uv_scale - 96.0).abs() < 1e-6);
-        assert!((w.noise_layers[0].amplitude - 0.45).abs() < 1e-6);
-        assert!((w.noise_layers[1].amplitude - 0.30).abs() < 1e-6);
-        assert!((w.noise_layers[2].amplitude - 0.20).abs() < 1e-6);
+        assert!((w.noise_layers[0].uv_scale - 384.0).abs() < 1e-6);
+        assert!((w.noise_layers[1].uv_scale - 192.0).abs() < 1e-6);
+        assert!((w.noise_layers[2].uv_scale - 88.0).abs() < 1e-6);
+        assert!((w.noise_layers[0].amplitude - 0.55).abs() < 1e-6);
+        assert!((w.noise_layers[1].amplitude - 0.40).abs() < 1e-6);
+        assert!((w.noise_layers[2].amplitude - 0.28).abs() < 1e-6);
         for layer in &w.noise_layers {
             assert!((0.01..=0.06).contains(&layer.wind_speed));
         }
@@ -1449,14 +1477,17 @@ mod tests {
         wf(&mut d_hi, 8, 5.0);
         let mut w_hi = Water { opacity: 120, reflective: true, ..Default::default() };
         apply_tes4_water_data(&mut w_hi, &d_hi);
-        assert!((w_hi.noise_normals_scale - 0.35).abs() < 1e-6);
+        assert!((w_hi.noise_normals_scale - 3.3).abs() < 1e-6);
         for layer in &w_hi.noise_layers {
             assert!((layer.wind_speed - 0.06).abs() < 1e-6);
         }
 
-        // Non-reflective water with empty TNAM (e.g. lava plane) stays unperturbed.
+        // Non-reflective water with empty TNAM (e.g. lava plane) stays unperturbed with raw fields.
         let mut w_lava = Water { opacity: 255, reflective: false, ..Default::default() };
         apply_tes4_water_data(&mut w_lava, &d102);
+        assert!((w_lava.fresnel - 0.15).abs() < 1e-6);
+        assert_eq!(w_lava.above_fog[0], -8192.0);
+        assert_eq!(w_lava.depth_falloff, [0.0, 0.0]);
         assert_eq!(w_lava.noise_normals_scale, 0.0);
         assert_eq!(w_lava.noise_layers, [NoiseLayer::default(); 3]);
 
@@ -1503,5 +1534,23 @@ mod tests {
         apply_tes4_water_data(&mut wb, &bad);
         assert_eq!(wb.reflectivity, 0.0);
         assert_eq!(wb.above_fog[0], 0.0);
+    }
+
+    #[test]
+    fn tes4_fresnel_and_above_fog_helpers_handle_oblivion_ranges() {
+        assert!((tes4_fresnel_blend(0.15) - 0.85).abs() < 1e-6);
+        assert!((tes4_fresnel_blend(0.002) - 0.92).abs() < 1e-6);
+        assert!((tes4_fresnel_blend(0.70) - 0.55).abs() < 1e-6);
+        assert!((tes4_fresnel_blend(-1.0) - 0.92).abs() < 1e-6);
+        assert!((tes4_fresnel_blend(2.0) - 0.55).abs() < 1e-6);
+
+        // Deeply negative exterior ranges clamp near to -32 while preserving far.
+        assert_eq!(tes4_above_fog(-8192.0, 1024.0), (-32.0, 1024.0));
+        assert_eq!(tes4_above_fog(-1024.0, 1024.0), (-32.0, 1024.0));
+        // Positive valid pool ranges are preserved untouched.
+        assert_eq!(tes4_above_fog(50.0, 100.0), (50.0, 100.0));
+        // Inverted/degenerate far ranges expand safely above near.
+        assert_eq!(tes4_above_fog(10.0, 0.0), (10.0, 522.0));
+        assert_eq!(tes4_above_fog(-500.0, -400.0), (-32.0, 480.0));
     }
 }
