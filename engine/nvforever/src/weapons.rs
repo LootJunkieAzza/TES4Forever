@@ -29,6 +29,117 @@ pub enum WeaponMode {
 /// `Bip01 R Hand`].
 pub const WEAPON_NODE: &str = "Weapon";
 
+/// Oblivion left-hand shield attachment bone (`Bip01 L Forearm`).
+/// [observed: `Oblivion - Meshes.bsa` / `obl-w7-asset-manifest.md`]
+pub const SHIELD_BONE: &str = "Bip01 L Forearm";
+
+/// Oblivion sheathing node selection for `kind` on `skel`, preferring real Oblivion
+/// helper bones (`WeaponHip`, `WeaponBack`, `Quiver`) and falling back cleanly when
+/// absent. Strictly for Oblivion (`nvf_assets::data::oblivion_game()`).
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn oblivion_sheathe_bones(
+    skel: &PreparedSkeleton,
+    kind: fnv_combat::oblivion::OblivionWeaponKind,
+) -> (Option<usize>, Option<usize>, &'static str) {
+    let plan = fnv_combat::oblivion::sheathe_plan(kind);
+    let resolve = |node: fnv_combat::oblivion::SheatheNode| {
+        skel.by_name
+            .get(node.bone_name())
+            .or_else(|| skel.by_name.get(node.fallback_bone_name()))
+            .copied()
+    };
+    let primary = resolve(plan.primary_holster);
+    let secondary = plan.secondary_holster.and_then(resolve);
+    let chosen_name = if skel.by_name.contains_key(plan.primary_holster.bone_name()) {
+        plan.primary_holster.bone_name()
+    } else {
+        plan.primary_holster.fallback_bone_name()
+    };
+    (primary, secondary, chosen_name)
+}
+
+/// Maps an NVF stance prefix to an Oblivion weapon kind for manifest-verified `.kf`
+/// path lookup.
+pub const fn oblivion_weapon_kind_for_prefix(prefix: &str) -> Option<fnv_combat::oblivion::OblivionWeaponKind> {
+    match prefix.as_bytes() {
+        b"1hm" => Some(fnv_combat::oblivion::OblivionWeaponKind::Blade1H),
+        b"2hm" => Some(fnv_combat::oblivion::OblivionWeaponKind::Blade2H),
+        b"h2h" => Some(fnv_combat::oblivion::OblivionWeaponKind::HandToHand),
+        b"bow" | b"2hr" => Some(fnv_combat::oblivion::OblivionWeaponKind::Bow),
+        b"staff" => Some(fnv_combat::oblivion::OblivionWeaponKind::Staff),
+        _ => None,
+    }
+}
+
+/// Whether equipping `kind` automatically unequips a left-hand shield in Oblivion
+/// (`Blade2H`, `Blunt2H`, `Bow`, `Staff`).
+#[cfg_attr(not(test), allow(dead_code))]
+pub const fn oblivion_auto_unequips_shield(kind: fnv_combat::oblivion::OblivionWeaponKind) -> bool {
+    fnv_combat::oblivion::sheathe_plan(kind).auto_unequip_shield
+}
+
+/// Left-hand shield attachment state for Oblivion actors (attached to
+/// [`SHIELD_BONE`] = `Bip01 L Forearm`).
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Component, Clone, Debug)]
+pub struct ShieldHold {
+    pub shield: fnv_sim::FormId,
+    pub bone_index: usize,
+    pub heavy: bool,
+    pub blocking: bool,
+    pub shapes: Vec<Entity>,
+}
+
+/// Attaches a shield model's shapes to `Bip01 L Forearm` when
+/// `nvf_assets::data::oblivion_game()` is true and the weapon does not auto-unequip
+/// shields. Returns `None` for FNV, 2H/Bow/Staff weapons, or missing forearm bone.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn attach_oblivion_shield(
+    commands: &mut Commands,
+    actor: &SpawnedActor,
+    skel: &PreparedSkeleton,
+    part: &PreparedPart,
+    shield: fnv_sim::FormId,
+    heavy: bool,
+    equipped_weapon: fnv_combat::oblivion::OblivionWeaponKind,
+) -> Option<ShieldHold> {
+    if !nvf_assets::data::oblivion_game() || oblivion_auto_unequips_shield(equipped_weapon) {
+        return None;
+    }
+    let bone_index = *skel.by_name.get(SHIELD_BONE)?;
+    let parent = *actor.nodes.get(bone_index)?;
+    let mut shapes = Vec::new();
+    for s in part.shapes.iter().filter(|s| !s.cap) {
+        let tr = Transform::from_matrix(Mat4::from(part.root * s.transform));
+        let e = commands.spawn((Mesh3d(s.mesh.clone()), MeshMaterial3d(s.material.clone()), tr)).id();
+        commands.entity(parent).add_child(e);
+        shapes.push(e);
+    }
+    Some(ShieldHold { shield, bone_index, heavy, blocking: false, shapes })
+}
+
+/// Despawns `target_actor`'s attached shield shapes when switching to a 2H weapon,
+/// Bow, or Staff in Oblivion, leaving every other actor's shield untouched.
+/// No-op when `!nvf_assets::data::oblivion_game()`.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn sync_oblivion_shield_for_weapon(
+    commands: &mut Commands,
+    holds: &Query<(Entity, &ShieldHold)>,
+    target_actor: Entity,
+    equipped_weapon: fnv_combat::oblivion::OblivionWeaponKind,
+) {
+    if !nvf_assets::data::oblivion_game() || !oblivion_auto_unequips_shield(equipped_weapon) {
+        return;
+    }
+    let Ok((actor, hold)) = holds.get(target_actor) else {
+        return;
+    };
+    for &e in &hold.shapes {
+        commands.entity(e).despawn();
+    }
+    commands.entity(actor).remove::<ShieldHold>();
+}
+
 /// The clips of one weapon stance bound to one skeleton, shared by the actors using them.
 pub struct Stance {
     /// The stance prefix (`2hr`, `1hp`, …).
@@ -131,6 +242,18 @@ impl Stance {
                 bones.insert(n, i);
             }
         }
+        if oblivion {
+            for name in [
+                fnv_combat::oblivion::SheatheNode::WeaponHip.bone_name(),
+                fnv_combat::oblivion::SheatheNode::WeaponBack.bone_name(),
+                fnv_combat::oblivion::SheatheNode::Quiver.bone_name(),
+                SHIELD_BONE,
+            ] {
+                if let Some(&i) = skel.by_name.get(name) {
+                    bones.insert(name.to_string(), i);
+                }
+            }
+        }
         let (moves, moves_line) = crate::locomotion::WeaponMoves::load(ctx, skeleton, skel, prefix);
         let line = format!(
             "{folder} {prefix}: clips {:?}, crouched {:?}, holstered at {holster}, drawn at {drawn}, bones found {}; {moves_line}",
@@ -184,6 +307,30 @@ impl Stance {
     /// The file clip `c` plays from, standing or crouched.
     pub fn path_for(&self, c: EquipClip, crouched: bool) -> String {
         let obl = nvf_assets::data::oblivion_game();
+        if obl {
+            if let Some(kind) = oblivion_weapon_kind_for_prefix(&self.prefix) {
+                let slot = match c {
+                    EquipClip::Equip => Some(fnv_combat::oblivion::CombatAnimSlot::Equip),
+                    EquipClip::Aim => Some(fnv_combat::oblivion::CombatAnimSlot::Idle),
+                    EquipClip::Unequip => Some(fnv_combat::oblivion::CombatAnimSlot::Unequip),
+                    EquipClip::Holster => None,
+                };
+                if let Some(slot) = slot {
+                    let perspective = if self.folder.to_ascii_lowercase().contains("_1stperson") {
+                        fnv_combat::oblivion::AnimPerspective::FirstPerson
+                    } else {
+                        fnv_combat::oblivion::AnimPerspective::ThirdPerson
+                    };
+                    return fnv_combat::oblivion::combat_anim_path(
+                        perspective,
+                        kind,
+                        slot,
+                        crouched && self.sneak.contains_key(&c),
+                    )
+                    .to_string();
+                }
+            }
+        }
         if crouched && self.sneak.contains_key(&c) {
             if obl {
                 if let Some(p) = fnv_actor::weapon::sneak_clip_path_oblivion(&self.folder, &self.prefix, c) {
@@ -1003,5 +1150,104 @@ mod tests {
         app.world_mut().spawn((w, BlendPlayer::new(nodes.clone(), Arc::new(vec![Transform::IDENTITY; 10]))));
         app.update();
         assert_eq!(app.world().get::<ChildOf>(nodes[8]).map(|c| c.parent()), Some(nodes[7]), "the weapon node moves to the hand");
+    }
+
+    #[test]
+    fn oblivion_sheathe_bones_and_shield_auto_unequip_rules() {
+        use fnv_combat::oblivion::OblivionWeaponKind as K;
+        let by_name = HashMap::from([
+            ("Weapon".to_string(), 1usize),
+            ("WeaponHip".to_string(), 2usize),
+            ("WeaponBack".to_string(), 3usize),
+            ("Quiver".to_string(), 4usize),
+            (SHIELD_BONE.to_string(), 5usize),
+        ]);
+        let skel = PreparedSkeleton {
+            names: vec![Some("Root".into()), Some("Weapon".into()), Some("WeaponHip".into()), Some("WeaponBack".into()), Some("Quiver".into()), Some(SHIELD_BONE.into())],
+            parents: vec![None, Some(0), Some(0), Some(0), Some(0), Some(0)],
+            locals: vec![Transform::IDENTITY; 6],
+            bind_world: vec![Affine3A::IDENTITY; 6],
+            by_name,
+            bbx_half_width: None,
+        };
+        assert_eq!(oblivion_sheathe_bones(&skel, K::Blade1H), (Some(2), None, "WeaponHip"));
+        assert_eq!(oblivion_sheathe_bones(&skel, K::Blade2H), (Some(3), None, "WeaponBack"));
+        assert_eq!(oblivion_sheathe_bones(&skel, K::Staff), (Some(3), None, "WeaponBack"));
+        assert_eq!(oblivion_sheathe_bones(&skel, K::Bow), (Some(3), Some(4), "WeaponBack"));
+        assert!(!oblivion_auto_unequips_shield(K::Blade1H));
+        assert!(!oblivion_auto_unequips_shield(K::Blunt1H));
+        assert!(!oblivion_auto_unequips_shield(K::HandToHand));
+        assert!(oblivion_auto_unequips_shield(K::Blade2H));
+        assert!(oblivion_auto_unequips_shield(K::Blunt2H));
+        assert!(oblivion_auto_unequips_shield(K::Bow));
+        assert!(oblivion_auto_unequips_shield(K::Staff));
+        assert_eq!(oblivion_weapon_kind_for_prefix("1hm"), Some(K::Blade1H));
+        assert_eq!(oblivion_weapon_kind_for_prefix("2hm"), Some(K::Blade2H));
+        assert_eq!(oblivion_weapon_kind_for_prefix("bow"), Some(K::Bow));
+        assert_eq!(oblivion_weapon_kind_for_prefix("staff"), Some(K::Staff));
+        assert_eq!(oblivion_weapon_kind_for_prefix("h2h"), Some(K::HandToHand));
+        assert_eq!(oblivion_weapon_kind_for_prefix("1hp"), None);
+    }
+
+    #[test]
+    fn sync_oblivion_shield_only_despawns_target_actor_shield() {
+        use fnv_combat::oblivion::OblivionWeaponKind as K;
+
+        #[derive(Resource, Clone, Copy)]
+        struct TargetActor(Entity, K);
+
+        fn run_sync(
+            mut commands: Commands,
+            holds: Query<(Entity, &ShieldHold)>,
+            target: Res<TargetActor>,
+        ) {
+            sync_oblivion_shield_for_weapon(&mut commands, &holds, target.0, target.1);
+        }
+
+        let prev_obl = nvf_assets::data::oblivion_game();
+        nvf_assets::data::set_oblivion_game(true);
+
+        let mut app = App::new();
+        app.add_systems(Update, run_sync);
+
+        let shape_a = app.world_mut().spawn_empty().id();
+        let actor_a = app
+            .world_mut()
+            .spawn(ShieldHold {
+                shield: fnv_sim::FormId(0x101),
+                bone_index: 5,
+                heavy: true,
+                blocking: false,
+                shapes: vec![shape_a],
+            })
+            .id();
+
+        let shape_b = app.world_mut().spawn_empty().id();
+        let actor_b = app
+            .world_mut()
+            .spawn(ShieldHold {
+                shield: fnv_sim::FormId(0x102),
+                bone_index: 5,
+                heavy: false,
+                blocking: false,
+                shapes: vec![shape_b],
+            })
+            .id();
+
+        // Equipping a 1H blade keeps actor_a's shield.
+        app.insert_resource(TargetActor(actor_a, K::Blade1H));
+        app.update();
+        assert!(app.world().get::<ShieldHold>(actor_a).is_some());
+        assert!(app.world().get_entity(shape_a).is_ok());
+
+        // Equipping a 2H blade removes ONLY actor_a's shield; actor_b stays untouched.
+        app.insert_resource(TargetActor(actor_a, K::Blade2H));
+        app.update();
+        assert!(app.world().get::<ShieldHold>(actor_a).is_none());
+        assert!(app.world().get_entity(shape_a).is_err());
+        assert!(app.world().get::<ShieldHold>(actor_b).is_some());
+        assert!(app.world().get_entity(shape_b).is_ok());
+
+        nvf_assets::data::set_oblivion_game(prev_obl);
     }
 }

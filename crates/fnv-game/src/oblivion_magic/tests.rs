@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use fnv_esm::LoadOrder;
 
 use super::*;
-use crate::oblivion_rpg::{MasteryTier, OblivionCharacterState};
+use crate::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState};
 
 fn mk_mgef(sig: [u8; 4], school: MagicSchool, base_cost: f32, flags: u32, resist_value: i32) -> OblivionMagicEffectDef {
     OblivionMagicEffectDef {
@@ -12,12 +12,23 @@ fn mk_mgef(sig: [u8; 4], school: MagicSchool, base_cost: f32, flags: u32, resist
         sig,
         name: String::from_utf8_lossy(&sig).into_owned(),
         description: String::new(),
+        model_path: String::new(),
+        icon_path: String::new(),
         flags,
         base_cost,
         associated_item: FormId(0),
         school,
         resist_value,
+        counter_effect_count: 0,
+        counter_effects: Vec::new(),
+        light_id: FormId(0),
         projectile_speed: 0.0,
+        enchant_effect_id: FormId(0),
+        enchant_shader_id: FormId(0),
+        casting_sound_id: FormId(0),
+        bolt_sound_id: FormId(0),
+        hit_sound_id: FormId(0),
+        area_sound_id: FormId(0),
         ce_enchant_factor: 1.0,
         ce_barter_factor: 1.0,
     }
@@ -356,16 +367,456 @@ fn spellmaking_enchanting_sigil_stone_scroll_and_staff() {
 }
 
 #[test]
-#[ignore = "requires real Oblivion Data directory via NVF_OBLIVION_DATA"]
+fn all_145_mgef_sigs_dispatch_cleanly() {
+    let data = mk_data();
+    let mut seen = BTreeSet::new();
+    let caster = EffectActorSnapshot { level: 10, health: 100.0, max_health: 100.0, ..Default::default() };
+    let target = EffectActorSnapshot {
+        level: 8,
+        health: 100.0,
+        max_health: 100.0,
+        is_undead: true,
+        is_creature: true,
+        is_in_sunlight: true,
+        ..Default::default()
+    };
+
+    for &sig in &ALL_OBLIVION_MGEF_SIGS {
+        assert!(seen.insert(sig), "duplicate sig {:?}", String::from_utf8_lossy(&sig));
+        let kind = MgefKind::from_sig(sig)
+            .unwrap_or_else(|| panic!("unhandled MGEF sig {:?}", String::from_utf8_lossy(&sig)));
+        assert_eq!(kind.sig(), sig);
+        let eff = EffectItemDef {
+            effect_sig: sig,
+            magnitude: 20,
+            area: 0,
+            duration: 15,
+            delivery: CastDelivery::OnTouch,
+            actor_value: 0,
+        };
+        let out = execute_effect(&eff, &data, &caster, &target, 1.0);
+        assert_eq!(out.kind, Some(kind));
+        assert_eq!(out.sig, sig);
+        if kind.is_summon() {
+            assert!(out.summon_request.is_some(), "{sig:?} must emit summon_request");
+        }
+        if kind.bound_slot().is_some() {
+            assert!(out.bound_request.is_some(), "{sig:?} must emit bound_request");
+        }
+        if kind.is_deprecated() {
+            assert!(out.deprecated_noop, "{sig:?} should flag deprecated_noop");
+        }
+    }
+    assert_eq!(seen.len(), 145);
+    assert!(MgefKind::from_sig(*b"XXXX").is_none());
+}
+
+#[test]
+fn max_four_active_potions_cap_and_expiry() {
+    let data = mk_data();
+    let mk_pot = |id: u32, dur: u32| PotionDef {
+        form_id: FormId(id),
+        edid: format!("Pot{id}"),
+        name: format!("Potion {id}"),
+        model_path: String::new(),
+        icon_path: String::new(),
+        weight: 0.5,
+        value: 20,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"REHE",
+            magnitude: 10,
+            area: 0,
+            duration: dur,
+            delivery: CastDelivery::OnSelf,
+            actor_value: -1,
+        }],
+    };
+
+    let mut ms = OblivionMagicState::default();
+    let p1 = mk_pot(1, 5);
+    let p2 = mk_pot(2, 15);
+    let p3 = mk_pot(3, 15);
+    let p4 = mk_pot(4, 15);
+    let p5 = mk_pot(5, 15);
+
+    for (i, p) in [&p1, &p2, &p3, &p4].iter().enumerate() {
+        let out = ms.drink_potion(p, &data).expect("potion under cap");
+        assert_eq!(out.active_potion_count, i + 1);
+        assert_eq!(out.sound_path, POTION_DRINK_SOUND_VFS);
+    }
+    assert_eq!(
+        ms.drink_potion(&p5, &data),
+        Err(PotionError::PotionCapReached { active: 4, max: 4 })
+    );
+    assert_eq!(ms.active_potions.len(), 4);
+
+    let tick = ms.tick_timers(6.0);
+    assert_eq!(tick.expired_potions.len(), 1);
+    assert_eq!(ms.active_potions.len(), 3);
+
+    let out5 = ms.drink_potion(&p5, &data).expect("5th succeeds after expiry");
+    assert_eq!(out5.active_potion_count, 4);
+}
+
+#[test]
+fn poison_single_charge_and_resist_poison() {
+    let data = mk_data();
+    let heal = PotionDef {
+        form_id: FormId(10),
+        edid: "RestoreHealth".into(),
+        name: "Restore Health".into(),
+        model_path: String::new(),
+        icon_path: String::new(),
+        weight: 0.5,
+        value: 20,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"REHE",
+            magnitude: 20,
+            area: 0,
+            duration: 5,
+            delivery: CastDelivery::OnSelf,
+            actor_value: -1,
+        }],
+    };
+    let poison = PotionDef {
+        form_id: FormId(11),
+        edid: "PoisonDamageHealth".into(),
+        name: "Weak Poison of Health Damage".into(),
+        model_path: String::new(),
+        icon_path: String::new(),
+        weight: 0.5,
+        value: 30,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"DGHE",
+            magnitude: 40,
+            area: 0,
+            duration: 10,
+            delivery: CastDelivery::OnTouch,
+            actor_value: -1,
+        }],
+    };
+
+    let mut ms = OblivionMagicState::default();
+    assert!(!ms.apply_weapon_poison(&heal, &data));
+    assert!(ms.apply_weapon_poison(&poison, &data));
+
+    let caster = EffectActorSnapshot::default();
+    let mut target = EffectActorSnapshot::default();
+    target.resists.poison = 50.0;
+
+    let hit = ms.consume_poison_hit(&data, &caster, &target).expect("poison hit");
+    assert!(!hit.resisted_all);
+    assert_eq!(hit.outcomes.len(), 1);
+    assert!((hit.outcomes[0].target_health_delta - -20.0).abs() < 1e-3);
+    assert!(ms.consume_poison_hit(&data, &caster, &target).is_none(), "single charge consumed");
+}
+
+#[test]
+fn poison_does_not_double_apply_resist_or_weakness_magic() {
+    // Use real Oblivion.esm semantics: DGHE has resist_value = AV_RESIST_MAGIC (64), NOT AV_RESIST_POISON (67).
+    let mut data = mk_data();
+    if let Some(dghe) = data.magic_effects_by_sig.get(b"DGHE").copied().and_then(|id| data.magic_effects.get_mut(&id)) {
+        dghe.resist_value = AV_RESIST_MAGIC;
+    }
+    let poison = PotionDef {
+        form_id: FormId(12),
+        edid: "PoisonMagicResist".into(),
+        name: "Poison of Damage Health".into(),
+        model_path: String::new(),
+        icon_path: String::new(),
+        weight: 0.5,
+        value: 30,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"DGHE",
+            magnitude: 40,
+            area: 0,
+            duration: 10,
+            delivery: CastDelivery::OnTouch,
+            actor_value: -1,
+        }],
+    };
+    let caster = EffectActorSnapshot::default();
+
+    // Breton: ResistMagic = 50%, ResistPoison = 0% -> 0.5x (-20.0), NOT 0.25x (-10.0).
+    let mut ms = OblivionMagicState::default();
+    let mut breton = EffectActorSnapshot::default();
+    breton.resists.magic = 50.0;
+    assert!(ms.apply_weapon_poison(&poison, &data));
+    let hit_breton = ms.consume_poison_hit(&data, &caster, &breton).expect("breton poison hit");
+    assert!(!hit_breton.resisted_all);
+    assert!((hit_breton.outcomes[0].target_health_delta - -20.0).abs() < 1e-3);
+
+    // Apprentice: WeaknessMagic = 100%, ResistPoison = 0% -> 2.0x (-80.0), NOT 4.0x (-160.0).
+    let mut apprentice = EffectActorSnapshot::default();
+    apprentice.weaknesses.magic = 100.0;
+    assert!(ms.apply_weapon_poison(&poison, &data));
+    let hit_apprentice = ms.consume_poison_hit(&data, &caster, &apprentice).expect("apprentice poison hit");
+    assert!(!hit_apprentice.resisted_all);
+    assert!((hit_apprentice.outcomes[0].target_health_delta - -80.0).abs() < 1e-3);
+}
+
+#[test]
+fn apparel_recompute_preserves_innate_water_breathing_and_night_eye() {
+    let mut data = mk_data();
+    data.magic_effects.insert(
+        FormId(0x0002_0100),
+        mk_mgef(*b"WABR", MagicSchool::Alteration, 3.0, MGEF_FLAG_SELF | MGEF_FLAG_ENCHANTING, -1),
+    );
+    data.magic_effects_by_sig.insert(*b"WABR", FormId(0x0002_0100));
+
+    let ring_fire = EnchantmentDef {
+        form_id: FormId(110),
+        edid: "RingFireOnly".into(),
+        enchantment_type: EnchantmentType::Apparel,
+        charge_amount: 0,
+        enchant_cost: 0,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"RSFI",
+            magnitude: 20,
+            area: 0,
+            duration: 0,
+            delivery: CastDelivery::OnSelf,
+            actor_value: -1,
+        }],
+    };
+    let ring_wb = EnchantmentDef {
+        form_id: FormId(111),
+        edid: "RingWaterBreathing".into(),
+        enchantment_type: EnchantmentType::Apparel,
+        charge_amount: 0,
+        enchant_cost: 0,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"WABR",
+            magnitude: 0,
+            area: 0,
+            duration: 0,
+            delivery: CastDelivery::OnSelf,
+            actor_value: -1,
+        }],
+    };
+
+    // Argonian equips & unequips non-WB ring -> innate water_breathing stays true.
+    let mut ch = OblivionCharacterState::default();
+    let mut arg = OblivionMagicState::default();
+    arg.apply_race_and_birthsign(&mut ch, Some(PlayableRace::Argonian), None);
+    assert!(arg.water_breathing);
+    arg.recompute_apparel_enchantments(&[(FormId(300), &ring_fire)], &data);
+    assert!(arg.water_breathing);
+    arg.recompute_apparel_enchantments(&[], &data);
+    assert!(arg.water_breathing);
+    // Even equipping & removing a WB ring leaves Argonian innate water_breathing intact.
+    arg.recompute_apparel_enchantments(&[(FormId(301), &ring_wb)], &data);
+    assert!(arg.water_breathing);
+    arg.recompute_apparel_enchantments(&[], &data);
+    assert!(arg.water_breathing);
+
+    // Non-Argonian equips WB ring (true), then unequips (false).
+    let mut imperial = OblivionMagicState::default();
+    assert!(!imperial.water_breathing);
+    imperial.recompute_apparel_enchantments(&[(FormId(301), &ring_wb)], &data);
+    assert!(imperial.water_breathing);
+    imperial.recompute_apparel_enchantments(&[], &data);
+    assert!(!imperial.water_breathing);
+
+    // Active NightEye flag not owned by apparel survives apparel recompute.
+    imperial.night_eye = true;
+    imperial.recompute_apparel_enchantments(&[(FormId(300), &ring_fire)], &data);
+    assert!(imperial.night_eye);
+}
+
+#[test]
+fn apply_race_and_birthsign_is_idempotent() {
+    let mut ch1 = OblivionCharacterState::default();
+    let mut ms1 = OblivionMagicState::default();
+    ms1.apply_race_and_birthsign(&mut ch1, Some(PlayableRace::HighElf), Some(BirthsignKind::Atronach));
+    let ch_once = ch1.clone();
+    let ms_once = ms1.clone();
+
+    ms1.apply_race_and_birthsign(&mut ch1, Some(PlayableRace::HighElf), Some(BirthsignKind::Atronach));
+    assert_eq!(ch1, ch_once);
+    assert_eq!(ms1, ms_once);
+
+    // Also verify attribute-granting birthsign (Thief: +10 Agi/Spd/Lck) does not double-stack.
+    let mut ch2 = OblivionCharacterState::default();
+    let mut ms2 = OblivionMagicState::default();
+    ms2.apply_race_and_birthsign(&mut ch2, Some(PlayableRace::Breton), Some(BirthsignKind::Thief));
+    let ch2_once = ch2.clone();
+    let ms2_once = ms2.clone();
+    ms2.apply_race_and_birthsign(&mut ch2, Some(PlayableRace::Breton), Some(BirthsignKind::Thief));
+    assert_eq!(ch2, ch2_once);
+    assert_eq!(ms2, ms2_once);
+}
+
+#[test]
+fn apparel_enchant_stacking_and_weapon_on_strike_charge_drain() {
+    let data = mk_data();
+    let ring_fire = EnchantmentDef {
+        form_id: FormId(100),
+        edid: "RingFire".into(),
+        enchantment_type: EnchantmentType::Apparel,
+        charge_amount: 0,
+        enchant_cost: 0,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"RSFI",
+            magnitude: 25,
+            area: 0,
+            duration: 0,
+            delivery: CastDelivery::OnSelf,
+            actor_value: -1,
+        }],
+    };
+    let amulet_shield = EnchantmentDef {
+        form_id: FormId(101),
+        edid: "AmuletShield".into(),
+        enchantment_type: EnchantmentType::Apparel,
+        charge_amount: 0,
+        enchant_cost: 0,
+        flags: 0,
+        effects: vec![
+            EffectItemDef {
+                effect_sig: *b"RSFI",
+                magnitude: 15,
+                area: 0,
+                duration: 0,
+                delivery: CastDelivery::OnSelf,
+                actor_value: -1,
+            },
+            EffectItemDef {
+                effect_sig: *b"SHLD",
+                magnitude: 10,
+                area: 0,
+                duration: 0,
+                delivery: CastDelivery::OnSelf,
+                actor_value: -1,
+            },
+        ],
+    };
+
+    let mut ms = OblivionMagicState::default();
+    ms.recompute_apparel_enchantments(
+        &[(FormId(200), &ring_fire), (FormId(201), &amulet_shield)],
+        &data,
+    );
+    assert!((ms.resists.fire - 40.0).abs() < 1e-4);
+    assert!((ms.armor_rating_bonus - 10.0).abs() < 1e-4);
+
+    // Recompute with only the ring: must NOT double-stack!
+    ms.recompute_apparel_enchantments(&[(FormId(200), &ring_fire)], &data);
+    assert!((ms.resists.fire - 25.0).abs() < 1e-4);
+    assert!(ms.armor_rating_bonus.abs() < 1e-4);
+
+    let sword = EnchantmentDef {
+        form_id: FormId(102),
+        edid: "SwordFlame".into(),
+        enchantment_type: EnchantmentType::Weapon,
+        charge_amount: 100,
+        enchant_cost: 60,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"FIDG",
+            magnitude: 20,
+            area: 0,
+            duration: 1,
+            delivery: CastDelivery::OnTouch,
+            actor_value: -1,
+        }],
+    };
+    let mut charge = 100.0;
+    let caster = EffectActorSnapshot::default();
+    let target = EffectActorSnapshot::default();
+    let s1 = ms
+        .strike_with_enchanted_weapon(&sword, &mut charge, &data, &caster, &target)
+        .expect("first strike");
+    assert!((s1.remaining_charge - 40.0).abs() < 1e-4);
+    assert!(matches!(
+        ms.strike_with_enchanted_weapon(&sword, &mut charge, &data, &caster, &target),
+        Err(CastError::InsufficientCharge { needed: 60, have: 40 })
+    ));
+
+    // Recharge via Varla Stone and Azura's Star.
+    let mut items = [(charge, 100.0)];
+    assert_eq!(use_varla_stone(&mut items), 1);
+    assert!((items[0].0 - 100.0).abs() < 1e-4);
+}
+
+#[test]
+fn atronach_stunted_magicka_racials_birthsigns_and_ghost_rules() {
+    assert_eq!(PlayableRace::ALL.len(), 10);
+    assert_eq!(BirthsignKind::ALL.len(), 13);
+
+    // Atronach: +150 Magicka, 50% Spell Absorption, stunted passive Magicka regen.
+    let mut ch = OblivionCharacterState::default();
+    let base_max = ch.max_magicka();
+    let mut ms = OblivionMagicState::default();
+    ms.apply_race_and_birthsign(&mut ch, Some(PlayableRace::HighElf), Some(BirthsignKind::Atronach));
+    assert!(ms.stunted_magicka);
+    assert!((ms.resists.spell_absorb - 50.0).abs() < 1e-4);
+    assert!((ch.max_magicka() - (base_max + 250.0)).abs() < 1e-4); // +100 HighElf + 150 Atronach
+
+    ch.magicka = 10.0;
+    ch.fatigue = 10.0;
+    ms.tick_regen_respecting_stunted(&mut ch, 5.0, false);
+    assert!((ch.magicka - 10.0).abs() < 1e-4, "Atronach blocks passive Magicka regen");
+    assert!(ch.fatigue > 10.0, "Fatigue still regenerates normally");
+
+    // Apprentice & Mage quick verification.
+    let apprentice = BirthsignKind::Apprentice.profile();
+    assert!((apprentice.magicka_bonus - 100.0).abs() < 1e-4);
+    assert!((apprentice.weakness_magic - 100.0).abs() < 1e-4);
+    assert!((BirthsignKind::Mage.profile().magicka_bonus - 50.0).abs() < 1e-4);
+
+    // 24h Greater Power cooldown.
+    let pwr = FormId(0x0003_0001);
+    assert!(ms.trigger_greater_power(pwr));
+    assert!(!ms.trigger_greater_power(pwr));
+    ms.tick_power_cooldowns(GREATER_POWER_COOLDOWN_SECS);
+    assert!(ms.can_use_greater_power(pwr));
+
+    // Summon replacement across Creature -> NPC_ -> LeveledCreature.
+    assert!(ms.summon_target(SummonTargetKind::Creature, FormId(1), FormId(10), 30.0).is_none());
+    let r1 = ms.summon_target(SummonTargetKind::Npc, FormId(2), FormId(11), 30.0);
+    assert_eq!(r1.map(|s| s.target_kind), Some(SummonTargetKind::Creature));
+    let r2 = ms.summon_target(SummonTargetKind::LeveledCreature, FormId(3), FormId(12), 30.0);
+    assert_eq!(r2.map(|s| s.target_kind), Some(SummonTargetKind::Npc));
+    assert_eq!(ms.active_summon.map(|s| s.target_kind), Some(SummonTargetKind::LeveledCreature));
+
+    // Ghost Resist Normal Weapons, over-encumbrance root, fatigue collapse.
+    let mut ghost = EffectActorSnapshot { is_ghost: true, fatigue: 0.0, ..Default::default() };
+    ghost.attributes[OblivionAttribute::Strength.index()] = 40.0;
+    assert!(ghost.normal_weapon_damage_mult().abs() < 1e-4);
+    ghost.weakness_normal_weapons = 50.0;
+    assert!((ghost.normal_weapon_damage_mult() - 0.5).abs() < 1e-4);
+    assert!(ghost.is_fatigue_collapsed());
+    assert!(!ghost.is_over_encumbered(200.0));
+    assert!(ghost.is_over_encumbered(201.0));
+}
+
+#[test]
 fn decodes_real_oblivion_esm_magic_records() {
-    let data_dir = std::env::var("NVF_OBLIVION_DATA")
-        .expect("set NVF_OBLIVION_DATA to a directory containing Oblivion.esm");
-    let esm_path = std::path::PathBuf::from(data_dir).join("Oblivion.esm");
+    let Ok(dir) = std::env::var("NVF_OBLIVION_DATA") else {
+        eprintln!("Skipping live Oblivion.esm test (NVF_OBLIVION_DATA not set)");
+        return;
+    };
+    let esm_path = std::path::PathBuf::from(dir).join("Oblivion.esm");
+    if !esm_path.exists() {
+        eprintln!("Skipping live Oblivion.esm test (not present at {})", esm_path.display());
+        return;
+    }
+
     let plugins = vec![fnv_esm::Plugin::open(esm_path).expect("open Oblivion.esm")];
     let lo = LoadOrder::new(&plugins).expect("load Oblivion.esm");
     let magic = OblivionMagicData::load_from_load_order(&lo).expect("decode magic records");
 
-    assert!(magic.magic_effects.len() >= 100, "got {} MGEF", magic.magic_effects.len());
+    assert_eq!(magic.magic_effects.len(), 145, "expected 145 MGEF");
+    assert_eq!(magic.effect_shaders.len(), 102, "expected 102 EFSH");
+    assert!(magic.sounds.len() >= 1100, "got {} SOUN", magic.sounds.len());
     assert!(magic.spells.len() >= 1000, "got {} SPEL", magic.spells.len());
     assert!(magic.enchantments.len() >= 1000, "got {} ENCH", magic.enchantments.len());
     assert!(magic.potions.len() >= 200, "got {} ALCH", magic.potions.len());
@@ -373,6 +824,64 @@ fn decodes_real_oblivion_esm_magic_records() {
     assert!(magic.apparatus.len() >= 20, "got {} APPA", magic.apparatus.len());
     assert!(magic.soul_gems.len() >= 20, "got {} SLGM", magic.soul_gems.len());
     assert!(magic.sigil_stones.len() >= 100, "got {} SGST", magic.sigil_stones.len());
+
+    // Every single MGEF in Oblivion.esm must be handled by MgefKind!
+    let mut unhandled = Vec::new();
+    let mut summon_count = 0usize;
+    let mut crea_count = 0usize;
+    let mut npc_count = 0usize;
+    let mut lvlc_count = 0usize;
+    let mut bound_count = 0usize;
+    let mut bound_weap = 0usize;
+    let mut bound_armo = 0usize;
+    for m in magic.magic_effects.values() {
+        match MgefKind::from_sig(m.sig) {
+            None => unhandled.push(m.edid.clone()),
+            Some(k) => {
+                if k.is_summon() {
+                    summon_count += 1;
+                    if let Some(t) = magic.summon_target(m) {
+                        match t.kind {
+                            SummonTargetKind::Creature => crea_count += 1,
+                            SummonTargetKind::Npc => npc_count += 1,
+                            SummonTargetKind::LeveledCreature => lvlc_count += 1,
+                        }
+                    }
+                }
+                if k.bound_slot().is_some() {
+                    bound_count += 1;
+                    if let Some(b) = magic.bound_items.get(&m.associated_item) {
+                        if b.is_weapon {
+                            bound_weap += 1;
+                        } else {
+                            bound_armo += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(unhandled.is_empty(), "unhandled MGEFs: {unhandled:?}");
+    assert_eq!(summon_count, 39, "expected 39 summon MGEFs");
+    assert_eq!((crea_count, npc_count, lvlc_count), (33, 4, 2));
+    assert_eq!(bound_count, 21, "expected 21 bound MGEFs");
+    assert_eq!((bound_weap, bound_armo), (13, 8));
+
+    // Verify Fire Damage (FIDG) decoded full 64B fields cleanly.
+    let fidg = magic.effect_by_sig(*b"FIDG").expect("FIDG");
+    assert!(fidg.model_path.starts_with("meshes\\"));
+    assert!(fidg.icon_path.starts_with("textures\\menus\\icons\\"));
+    assert!(magic.effect_shader(fidg.enchant_effect_id).is_some());
+    assert!(magic.sound_path(fidg.casting_sound_id).is_some_and(|p| p.starts_with("sound\\")));
+
+    // Verify legacy 36B DARK decoded cleanly without panicking or failing.
+    let dark = magic.effect_by_sig(*b"DARK").expect("DARK");
+    assert_eq!(MgefKind::from_sig(dark.sig), Some(MgefKind::DarknessDeprecated));
+
+    // Verify leveled summon (Z004 Flesh Atronach) resolves by caster level.
+    let z004 = magic.effect_by_sig(*b"Z004").expect("Z004");
+    assert!(magic.resolve_summon_form_id(z004, 1).is_some());
+    assert!(magic.resolve_summon_form_id(z004, 25).is_some());
 
     // Verify signature index resolves real spell EFIT entries.
     let resolved_effects = magic
@@ -408,10 +917,26 @@ fn decodes_real_oblivion_esm_magic_records() {
         assert!(magic.soul_gems.values().any(|g| g.capacity == lvl), "missing soul cap {lvl:?}");
     }
 
+    // Verify all 10 Playable Races & 13 Birthsigns exist in Oblivion.esm.
+    for race in PlayableRace::ALL {
+        assert!(lo.index.contains_key(&race.form_id().0), "missing RACE {:?}", race);
+    }
+    for bsgn in BirthsignKind::ALL {
+        assert!(lo.index.contains_key(&bsgn.form_id().0), "missing BSGN {:?}", bsgn);
+    }
+
     eprintln!(
-        "Oblivion.esm magic decoded: MGEF={} (sig_idx={}), SPEL={}, ENCH={}, ALCH={}, INGR={}, APPA={}, SLGM={}, SGST={}, resolved_spel_efit={}",
+        "Oblivion.esm magic verified: MGEF={} (0 unhandled), EFSH={}, SOUN={}, Summons={} (CREA={} NPC_={} LVLC={}), Bound={} (WEAP={} ARMO={}), SPEL={}, ENCH={}, ALCH={}, INGR={}, APPA={}, SLGM={}, SGST={}, resolved_spel_efit={}",
         magic.magic_effects.len(),
-        magic.magic_effects_by_sig.len(),
+        magic.effect_shaders.len(),
+        magic.sounds.len(),
+        summon_count,
+        crea_count,
+        npc_count,
+        lvlc_count,
+        bound_count,
+        bound_weap,
+        bound_armo,
         magic.spells.len(),
         magic.enchantments.len(),
         magic.potions.len(),

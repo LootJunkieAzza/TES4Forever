@@ -2632,17 +2632,101 @@ fn toggle_iron_sights(input: nvf_play::bindings::ControlInput, mut body: ResMut<
     }
 }
 
+/// Returns `true` for Oblivion `_1stperson` mesh shapes that should stay visible so
+/// forearms, sleeves, hands, and gauntlets remain drawn around `Camera01`.
+/// [observed: `Oblivion - Meshes.bsa` `_1stperson\skeleton.nif` / `obl-w7-asset-manifest.md`]
+pub fn oblivion_keeps_first_person_shape(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    ["arm", "hand", "forearm", "sleeve", "upperbody", "gauntlet", "glove", "cuff", "wrist"]
+        .iter()
+        .any(|needle| lower.contains(needle))
+}
+
+/// Tracks Oblivion's `R`-key camera toggle / hold-to-orbit state (strictly idle for FNV).
+/// [documented: Oblivion default control `R` toggles 1P/3P; hold `R` + mouse orbits 3P camera]
+#[derive(Resource, Debug, Clone, Default)]
+pub struct OblivionPovOrbit {
+    pub held_secs: f32,
+    pub orbiting: bool,
+}
+
+/// Pure step helper for Oblivion's `R`-key 1P/3P toggle and hold-to-orbit camera.
+/// Returns `true` when a quick tap toggled POV.
+pub fn step_oblivion_r_pov(
+    orbit_state: &mut OblivionPovOrbit,
+    control: &mut PlayerControl,
+    r_held: bool,
+    r_just_released: bool,
+    mouse_delta: Vec2,
+    dt: f32,
+) -> bool {
+    const HOLD_SECS: f32 = 0.25;
+    if r_held {
+        orbit_state.held_secs += dt.max(0.0);
+        if orbit_state.held_secs >= HOLD_SECS || mouse_delta.length_squared() > 1.0 {
+            orbit_state.orbiting = true;
+            control.orbit.held = true;
+            if mouse_delta.length_squared() > 0.0 {
+                control.orbit.moved = true;
+                control.orbit.yaw -= mouse_delta.x * 0.005;
+                control.orbit.pitch = (control.orbit.pitch - mouse_delta.y * 0.005).clamp(-1.2, 1.2);
+                control.pov = nvf_play::control::Pov::Third;
+            }
+        }
+        return false;
+    }
+    let toggled = if r_just_released && !orbit_state.orbiting {
+        control.pov = match control.pov {
+            nvf_play::control::Pov::First => nvf_play::control::Pov::Third,
+            nvf_play::control::Pov::Third => nvf_play::control::Pov::First,
+        };
+        true
+    } else {
+        false
+    };
+    if orbit_state.orbiting {
+        control.orbit = control.orbit.released();
+    }
+    orbit_state.held_secs = 0.0;
+    orbit_state.orbiting = false;
+    toggled
+}
+
+fn oblivion_r_pov_toggle(
+    time: Res<Time>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    mut motion: MessageReader<bevy::input::mouse::MouseMotion>,
+    control: Option<ResMut<PlayerControl>>,
+    mut state: ResMut<OblivionPovOrbit>,
+) {
+    if !nvf_assets::data::oblivion_game() {
+        return;
+    }
+    let (Some(keys), Some(mut control)) = (keys, control) else { return };
+    let delta: Vec2 = motion.read().map(|e| e.delta).sum();
+    step_oblivion_r_pov(
+        &mut state,
+        &mut control,
+        keys.pressed(KeyCode::KeyR),
+        keys.just_released(KeyCode::KeyR),
+        delta,
+        time.delta_secs(),
+    );
+}
+
 impl Plugin for PlayerBodyPlugin {
     fn build(&self, app: &mut App) {
         crate::idles::install_inspect_cancellation(app);
         // Furniture (`furniture.rs`) says what the body plays before it is posed.
         app.insert_resource(PlayerBody { first_person_body: self.first_person_body, weapon_sway: self.weapon_sway, head_bob: self.head_bob, weapon_lower: self.weapon_lower, true_iron_sights: self.true_iron_sights, third_motion: ThirdMotionSettings { on: self.third_motion, ..default() }, ..default() })
+            .init_resource::<OblivionPovOrbit>()
             .init_resource::<crate::furniture::BodyOverride>()
             .init_resource::<crate::furniture::PlayerUse>()
             .init_resource::<crate::weapon_lower::Ahead>()
             .init_resource::<WarmPose>()
             .init_resource::<PlayerBlows>()
             .add_message::<crate::anim_sounds::PlayerFootstep>()
+            .add_systems(Update, oblivion_r_pov_toggle.in_set(nvf_play::PlaySet::Input).run_if(nvf_assets::data::oblivion_game))
             .add_systems(Update, (collect_blows, collect_footsteps).in_set(nvf_play::player::BodySet).before(drive_body))
             .init_resource::<crate::script_sequences::PlayerSequences>()
             .add_systems(Update, (restore_warm_pose, crate::furniture::drive_player, ensure_body, crate::weapon_lower::sense, apply_anim_overrides, sync_runtime_extra, crate::script_sequences::prepare, sense_dialogue_zoom, drive_body, sync_third_layers, drive_weapon_emitters, shade_light, draw_warm_pose).chain().in_set(nvf_play::player::BodySet))
@@ -3695,7 +3779,14 @@ fn build_rig(commands: &mut Commands, parent: Entity, world: &ActorWorld, ctx: &
                 if by_partition {
                     info!("player First rig part {} {}: no Arms shape, the arm partitions of {cut:?} are drawn", p.form, p.model);
                 }
-                let hide = u.part.shapes.iter().filter_map(|s| s.name.clone().filter(|n| !is_first_person_shape(n) && !cut.contains(n)));
+                let oblivion = nvf_assets::data::oblivion_game();
+                let hide = u.part.shapes.iter().filter_map(|s| {
+                    s.name.clone().filter(|n| {
+                        !is_first_person_shape(n)
+                            && !cut.contains(n)
+                            && !(oblivion && oblivion_keeps_first_person_shape(n))
+                    })
+                });
                 u.hidden_shapes.extend(hide);
             }
         }
@@ -9393,6 +9484,45 @@ mod tests {
             (pos_live - expected_live_sight).length() < 1e-5,
             "live sight position must reflect ScriptTransformedNode parent ({expected_live_sight:?}), got {pos_live:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod oblivion_player_body_tests {
+    use super::*;
+    use nvf_play::control::Pov;
+
+    #[test]
+    fn oblivion_keeps_first_person_forearms_and_sleeves() {
+        assert!(oblivion_keeps_first_person_shape("UpperBody:0"));
+        assert!(oblivion_keeps_first_person_shape("Bip01 L Forearm"));
+        assert!(oblivion_keeps_first_person_shape("Arms_Sleeve"));
+        assert!(oblivion_keeps_first_person_shape("IronGauntlets:0"));
+        assert!(oblivion_keeps_first_person_shape("Hand_Male"));
+        assert!(!oblivion_keeps_first_person_shape("Boots:0"));
+        assert!(!oblivion_keeps_first_person_shape("Helmet:0"));
+    }
+
+    #[test]
+    fn oblivion_r_key_toggles_pov_and_hold_orbits_third_person() {
+        let mut st = OblivionPovOrbit::default();
+        let mut ctrl = PlayerControl::default();
+        assert_eq!(ctrl.pov, Pov::First);
+
+        // Quick tap R toggles 1P -> 3P -> 1P.
+        assert!(!step_oblivion_r_pov(&mut st, &mut ctrl, true, false, Vec2::ZERO, 0.05));
+        assert!(step_oblivion_r_pov(&mut st, &mut ctrl, false, true, Vec2::ZERO, 0.05));
+        assert_eq!(ctrl.pov, Pov::Third);
+        assert!(step_oblivion_r_pov(&mut st, &mut ctrl, false, true, Vec2::ZERO, 0.05));
+        assert_eq!(ctrl.pov, Pov::First);
+
+        // Hold R + mouse drag orbits 3P camera and does not toggle on release.
+        assert!(!step_oblivion_r_pov(&mut st, &mut ctrl, true, false, Vec2::new(20.0, 0.0), 0.30));
+        assert!(st.orbiting);
+        assert_eq!(ctrl.pov, Pov::Third);
+        assert!(ctrl.orbit.yaw.abs() > 0.0);
+        assert!(!step_oblivion_r_pov(&mut st, &mut ctrl, false, true, Vec2::ZERO, 0.016));
+        assert!(!ctrl.orbit.held);
     }
 }
 

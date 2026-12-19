@@ -899,6 +899,789 @@ pub fn decide_oblivion_combat_ai(ctx: &AiCombatContext) -> AiCombatDecision {
     }
 }
 
+// ---- Oblivion Manifest-Verified Animation, Sheathing & Asset Helpers ---------
+
+/// Character skeleton perspective for Oblivion combat animation clips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AnimPerspective {
+    FirstPerson,
+    ThirdPerson,
+}
+
+impl AnimPerspective {
+    /// Archive folder prefix (`meshes\characters\_1stperson` or `_male`).
+    /// [observed: `Oblivion - Meshes.bsa` / `obl-w7-asset-manifest.md`]
+    pub const fn folder(self) -> &'static str {
+        match self {
+            Self::FirstPerson => r"meshes\characters\_1stperson",
+            Self::ThirdPerson => r"meshes\characters\_male",
+        }
+    }
+
+    /// Skeleton NIF path verbatim from `obl-w7-asset-manifest.md`.
+    pub const fn skeleton_nif(self) -> &'static str {
+        match self {
+            Self::FirstPerson => r"meshes\characters\_1stperson\skeleton.nif",
+            Self::ThirdPerson => r"meshes\characters\_male\skeleton.nif",
+        }
+    }
+}
+
+/// Spellcasting delivery range matching Oblivion cast `.kf` clips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SpellCastRange {
+    SelfCast,
+    Touch,
+    Target,
+}
+
+/// Logical combat animation slot resolved to a manifest-verified `.kf` path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatAnimSlot {
+    Idle,
+    Equip,
+    Unequip,
+    AttackLeft,
+    AttackRight,
+    AttackPower(PowerDir),
+    BlockIdle,
+    BlockHit,
+    BlockAttack,
+    Recoil,
+    Stagger,
+}
+
+/// Minimum Block skill required to unlock Shield Bash (`blockattack.kf`).
+/// [documented: UESP Oblivion Block skill perks]
+pub const SHIELD_BASH_MIN_BLOCK: u8 = 75;
+
+/// Minimum Hand-to-Hand skill required to strike ghosts / Resist Normal Weapons.
+/// [documented: UESP Oblivion Hand to Hand Journeyman perk]
+pub const H2H_ETHEREAL_MIN_SKILL: u8 = 50;
+
+/// Carry weight capacity per point of Strength (`Strength * 5.0`).
+/// [documented: UESP Oblivion Encumbrance]
+pub const CARRY_WEIGHT_PER_STRENGTH: f32 = 5.0;
+
+/// Minimum fatigue level required to recover from a fatigue-collapse knockdown.
+/// [design: prevents instant re-collapse oscillation at 0.01 fatigue]
+pub const FATIGUE_COLLAPSE_RECOVER_THRESHOLD: f32 = 5.0;
+
+/// Default knockdown duration (seconds) when fatigue hits `<= 0.0`.
+/// [design]
+pub const FATIGUE_COLLAPSE_MIN_SECS: f32 = 2.0;
+
+/// Whether Shield Bash is unlocked at `block_skill` (`Block >= 75`).
+pub const fn can_shield_bash(block_skill: u8) -> bool {
+    block_skill >= SHIELD_BASH_MIN_BLOCK
+}
+
+/// Skeleton bone/node used for sheathing weapons, quivers, or equipping shields
+/// in Oblivion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SheatheNode {
+    /// 1H Blade/Blunt hip mount (falls back to `Weapon` bone if skeleton omits it).
+    WeaponHip,
+    /// 2H Blade/Blunt, Staff, and Bow back mount.
+    WeaponBack,
+    /// Arrow quiver back mount used alongside a Bow.
+    Quiver,
+    /// Left-hand shield attachment bone (`Bip01 L Forearm`).
+    LeftForearmShield,
+    /// Drawn right-hand weapon node (`Weapon` under `Bip01 R Hand`).
+    WeaponHand,
+}
+
+impl SheatheNode {
+    /// Canonical Oblivion NIF skeleton node name.
+    pub const fn bone_name(self) -> &'static str {
+        match self {
+            Self::WeaponHip => "WeaponHip",
+            Self::WeaponBack => "WeaponBack",
+            Self::Quiver => "Quiver",
+            Self::LeftForearmShield => "Bip01 L Forearm",
+            Self::WeaponHand => "Weapon",
+        }
+    }
+
+    /// Fallback bone name when a rig lacks an optional Oblivion helper node
+    /// (for example, FNV-shaped skeletons without `WeaponHip` or `WeaponBack`).
+    pub const fn fallback_bone_name(self) -> &'static str {
+        match self {
+            Self::WeaponHip => "Weapon",
+            Self::WeaponBack => "Bip01 Spine2",
+            Self::Quiver => "Bip01 Spine2",
+            Self::LeftForearmShield => "Bip01 L Forearm",
+            Self::WeaponHand => "Bip01 R Hand",
+        }
+    }
+}
+
+/// Complete mount & shield plan for equipping an [`OblivionWeaponKind`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct WeaponMountPlan {
+    pub primary_holster: SheatheNode,
+    pub secondary_holster: Option<SheatheNode>,
+    pub drawn_bone: SheatheNode,
+    pub shield_bone: SheatheNode,
+    /// True for 2H Blade/Blunt, Bow, and Staff — equipping these auto-unequips a shield.
+    pub auto_unequip_shield: bool,
+}
+
+/// Returns the Oblivion sheathing / mounting plan for `kind`.
+///
+/// - 1H Blade / Blunt -> `WeaponHip` (shields stay on `Bip01 L Forearm`)
+/// - 2H Blade / Blunt / Staff -> `WeaponBack` (auto-unequips shield)
+/// - Bow -> `WeaponBack` + `Quiver` (auto-unequips shield)
+/// - HandToHand -> `WeaponHand` (no holster mesh; shields may remain equipped)
+pub const fn sheathe_plan(kind: OblivionWeaponKind) -> WeaponMountPlan {
+    match kind {
+        OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blunt1H => WeaponMountPlan {
+            primary_holster: SheatheNode::WeaponHip,
+            secondary_holster: None,
+            drawn_bone: SheatheNode::WeaponHand,
+            shield_bone: SheatheNode::LeftForearmShield,
+            auto_unequip_shield: false,
+        },
+        OblivionWeaponKind::Blade2H | OblivionWeaponKind::Blunt2H | OblivionWeaponKind::Staff => WeaponMountPlan {
+            primary_holster: SheatheNode::WeaponBack,
+            secondary_holster: None,
+            drawn_bone: SheatheNode::WeaponHand,
+            shield_bone: SheatheNode::LeftForearmShield,
+            auto_unequip_shield: true,
+        },
+        OblivionWeaponKind::Bow => WeaponMountPlan {
+            primary_holster: SheatheNode::WeaponBack,
+            secondary_holster: Some(SheatheNode::Quiver),
+            drawn_bone: SheatheNode::WeaponHand,
+            shield_bone: SheatheNode::LeftForearmShield,
+            auto_unequip_shield: true,
+        },
+        OblivionWeaponKind::HandToHand => WeaponMountPlan {
+            primary_holster: SheatheNode::WeaponHand,
+            secondary_holster: None,
+            drawn_bone: SheatheNode::WeaponHand,
+            shield_bone: SheatheNode::LeftForearmShield,
+            auto_unequip_shield: false,
+        },
+    }
+}
+
+/// Returns the Oblivion `.kf` animation prefix for a weapon kind.
+pub const fn oblivion_anim_prefix(kind: OblivionWeaponKind) -> &'static str {
+    match kind {
+        OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blunt1H => "onehand",
+        OblivionWeaponKind::Blade2H | OblivionWeaponKind::Blunt2H => "twohand",
+        OblivionWeaponKind::HandToHand => "handtohand",
+        OblivionWeaponKind::Staff => "staff",
+        OblivionWeaponKind::Bow => "bow",
+    }
+}
+
+/// Resolves an exact, manifest-verified Oblivion combat `.kf` path for the given
+/// weapon kind, slot, perspective (`_1stperson` or `_male`), and sneaking state.
+///
+/// Every returned path exists verbatim in `obl-w7-asset-manifest.md`.
+/// [observed: `Oblivion - Meshes.bsa` / `obl-w7-asset-manifest.md`]
+pub const fn combat_anim_path(
+    perspective: AnimPerspective,
+    kind: OblivionWeaponKind,
+    slot: CombatAnimSlot,
+    sneaking: bool,
+) -> &'static str {
+    match perspective {
+        AnimPerspective::FirstPerson => combat_anim_path_1p(kind, slot, sneaking),
+        AnimPerspective::ThirdPerson => combat_anim_path_3p(kind, slot, sneaking),
+    }
+}
+
+const fn combat_anim_path_1p(kind: OblivionWeaponKind, slot: CombatAnimSlot, sneaking: bool) -> &'static str {
+    use CombatAnimSlot as S;
+    use OblivionWeaponKind as K;
+    use PowerDir as P;
+    match (kind, slot, sneaking) {
+        // ---- 1H Blade/Blunt ----
+        (K::Blade1H | K::Blunt1H, S::Idle, false) => r"meshes\characters\_1stperson\onehandidle.kf",
+        (K::Blade1H | K::Blunt1H, S::Idle, true) => r"meshes\characters\_1stperson\sneakonehandidle.kf",
+        (K::Blade1H | K::Blunt1H, S::Equip, false) => r"meshes\characters\_1stperson\onehandequip.kf",
+        (K::Blade1H | K::Blunt1H, S::Equip, true) => r"meshes\characters\_1stperson\sneakonehandequip.kf",
+        (K::Blade1H | K::Blunt1H, S::Unequip, false) => r"meshes\characters\_1stperson\onehandunequip.kf",
+        (K::Blade1H | K::Blunt1H, S::Unequip, true) => r"meshes\characters\_1stperson\sneakonehandunequip.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackLeft, _) => r"meshes\characters\_1stperson\onehandattackleft.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackRight, _) => r"meshes\characters\_1stperson\onehandattackright.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(_), true) => r"meshes\characters\_1stperson\sneakonehandattackpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Stand), false) => r"meshes\characters\_1stperson\onehandattackpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Forward), false) => r"meshes\characters\_1stperson\onehandattackforwardpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Back), false) => r"meshes\characters\_1stperson\onehandattackbackpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Left), false) => r"meshes\characters\_1stperson\onehandattackleftpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Right), false) => r"meshes\characters\_1stperson\onehandattackrightpower.kf",
+        (K::Blade1H | K::Blunt1H, S::BlockIdle, _) => r"meshes\characters\_1stperson\onehandblockidle.kf",
+        (K::Blade1H | K::Blunt1H, S::BlockHit, _) => r"meshes\characters\_1stperson\onehandblockhit.kf",
+        (K::Blade1H | K::Blunt1H, S::BlockAttack, _) => r"meshes\characters\_1stperson\blockattack.kf",
+        (K::Blade1H | K::Blunt1H, S::Recoil, _) => r"meshes\characters\_1stperson\onehandrecoil_01.kf",
+        (K::Blade1H | K::Blunt1H, S::Stagger, _) => r"meshes\characters\_1stperson\onehandstagger.kf",
+
+        // ---- 2H Blade/Blunt ----
+        (K::Blade2H | K::Blunt2H, S::Idle, false) => r"meshes\characters\_1stperson\twohandidle.kf",
+        (K::Blade2H | K::Blunt2H, S::Idle, true) => r"meshes\characters\_1stperson\sneaktwohandidle.kf",
+        (K::Blade2H | K::Blunt2H, S::Equip, false) => r"meshes\characters\_1stperson\twohandequip.kf",
+        (K::Blade2H | K::Blunt2H, S::Equip, true) => r"meshes\characters\_1stperson\sneaktwohandequip.kf",
+        (K::Blade2H | K::Blunt2H, S::Unequip, false) => r"meshes\characters\_1stperson\twohandunequip.kf",
+        (K::Blade2H | K::Blunt2H, S::Unequip, true) => r"meshes\characters\_1stperson\sneaktwohandunequip.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackLeft, _) => r"meshes\characters\_1stperson\twohandattackleft.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackRight, _) => r"meshes\characters\_1stperson\twohandattackright.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(_), true) => r"meshes\characters\_1stperson\sneaktwohandattackpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Stand), false) => r"meshes\characters\_1stperson\twohandattackpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Forward), false) => r"meshes\characters\_1stperson\twohandattackforwardpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Back), false) => r"meshes\characters\_1stperson\twohandattackbackpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Left), false) => r"meshes\characters\_1stperson\twohandattackleftpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Right), false) => r"meshes\characters\_1stperson\twohandattackrightpower.kf",
+        (K::Blade2H | K::Blunt2H, S::BlockIdle, _) => r"meshes\characters\_1stperson\twohandblockidle.kf",
+        (K::Blade2H | K::Blunt2H, S::BlockHit, _) => r"meshes\characters\_1stperson\twohandblockhit.kf",
+        (K::Blade2H | K::Blunt2H, S::BlockAttack, _) => r"meshes\characters\_1stperson\blockattack.kf",
+        (K::Blade2H | K::Blunt2H, S::Recoil, _) => r"meshes\characters\_1stperson\twohandrecoil_01.kf",
+        (K::Blade2H | K::Blunt2H, S::Stagger, _) => r"meshes\characters\_1stperson\twohandstagger.kf",
+
+        // ---- Hand-to-Hand ----
+        (K::HandToHand, S::Idle, false) => r"meshes\characters\_1stperson\handtohandidle.kf",
+        (K::HandToHand, S::Idle, true) => r"meshes\characters\_1stperson\sneakhandtohandidle.kf",
+        (K::HandToHand, S::Equip, false) => r"meshes\characters\_1stperson\handtohandequip.kf",
+        (K::HandToHand, S::Equip, true) => r"meshes\characters\_1stperson\sneakhandtohandequip.kf",
+        (K::HandToHand, S::Unequip, false) => r"meshes\characters\_1stperson\handtohandunequip.kf",
+        (K::HandToHand, S::Unequip, true) => r"meshes\characters\_1stperson\sneakhandtohandunequip.kf",
+        (K::HandToHand, S::AttackLeft, _) => r"meshes\characters\_1stperson\handtohandattackleft.kf",
+        (K::HandToHand, S::AttackRight, _) => r"meshes\characters\_1stperson\handtohandattackright.kf",
+        (K::HandToHand, S::AttackPower(_), true) => r"meshes\characters\_1stperson\sneakhandtohandattackpower.kf",
+        (K::HandToHand, S::AttackPower(P::Stand), false) => r"meshes\characters\_1stperson\handtohandattackpower.kf",
+        (K::HandToHand, S::AttackPower(P::Forward), false) => r"meshes\characters\_1stperson\handtohandattackforwardpower.kf",
+        (K::HandToHand, S::AttackPower(P::Back), false) => r"meshes\characters\_1stperson\handtohandattackbackpower.kf",
+        (K::HandToHand, S::AttackPower(P::Left), false) => r"meshes\characters\_1stperson\handtohandattackleftpower.kf",
+        (K::HandToHand, S::AttackPower(P::Right), false) => r"meshes\characters\_1stperson\handtohandattackrightpower.kf",
+        (K::HandToHand, S::BlockIdle, _) => r"meshes\characters\_1stperson\handtohandblockidle.kf",
+        (K::HandToHand, S::BlockHit, _) => r"meshes\characters\_1stperson\handtohandblockhit.kf",
+        (K::HandToHand, S::BlockAttack, _) => r"meshes\characters\_1stperson\handtohandblockattack.kf",
+        (K::HandToHand, S::Recoil, _) => r"meshes\characters\_1stperson\handtohandrecoil.kf",
+        (K::HandToHand, S::Stagger, _) => r"meshes\characters\_1stperson\handtohandstagger.kf",
+
+        // ---- Staff ----
+        (K::Staff, S::Idle, false) => r"meshes\characters\_1stperson\staffidle.kf",
+        (K::Staff, S::Idle, true) => r"meshes\characters\_1stperson\sneakstaffidle.kf",
+        (K::Staff, S::Equip, false) => r"meshes\characters\_1stperson\staffequip.kf",
+        (K::Staff, S::Equip, true) => r"meshes\characters\_1stperson\sneakstaffequip.kf",
+        (K::Staff, S::Unequip, false) => r"meshes\characters\_1stperson\staffunequip.kf",
+        (K::Staff, S::Unequip, true) => r"meshes\characters\_1stperson\sneakstaffunequip.kf",
+        (K::Staff, S::AttackLeft | S::AttackRight | S::AttackPower(_), false) => r"meshes\characters\_1stperson\staffattackright.kf",
+        (K::Staff, S::AttackLeft | S::AttackRight | S::AttackPower(_), true) => r"meshes\characters\_1stperson\sneakstaffattackright.kf",
+        (K::Staff, S::BlockIdle, false) => r"meshes\characters\_1stperson\staffblockidle.kf",
+        (K::Staff, S::BlockIdle, true) => r"meshes\characters\_1stperson\sneakstaffblockidle.kf",
+        (K::Staff, S::BlockHit, false) => r"meshes\characters\_1stperson\staffblockhit.kf",
+        (K::Staff, S::BlockHit, true) => r"meshes\characters\_1stperson\sneakstaffblockhit.kf",
+        (K::Staff, S::BlockAttack, _) => r"meshes\characters\_1stperson\blockattack.kf",
+        (K::Staff, S::Recoil | S::Stagger, _) => r"meshes\characters\_1stperson\staffstagger.kf",
+
+        // ---- Bow ----
+        (K::Bow, S::Idle, false) => r"meshes\characters\_1stperson\bowidle.kf",
+        (K::Bow, S::Idle, true) => r"meshes\characters\_1stperson\sneakbowidle.kf",
+        (K::Bow, S::Equip, false) => r"meshes\characters\_1stperson\bowequip.kf",
+        (K::Bow, S::Equip, true) => r"meshes\characters\_1stperson\sneakbowequip.kf",
+        (K::Bow, S::Unequip, false) => r"meshes\characters\_1stperson\bowunequip.kf",
+        (K::Bow, S::Unequip, true) => r"meshes\characters\_1stperson\sneakbowunequip.kf",
+        (K::Bow, S::AttackLeft | S::AttackRight | S::AttackPower(_), false) => r"meshes\characters\_1stperson\bowattack.kf",
+        (K::Bow, S::AttackLeft | S::AttackRight | S::AttackPower(_), true) => r"meshes\characters\_1stperson\sneakbowattack.kf",
+        (K::Bow, S::BlockIdle, _) => r"meshes\characters\_1stperson\bowblockidle.kf",
+        (K::Bow, S::BlockHit, _) => r"meshes\characters\_1stperson\bowblockhit.kf",
+        (K::Bow, S::BlockAttack, _) => r"meshes\characters\_1stperson\blockattack.kf",
+        (K::Bow, S::Recoil | S::Stagger, _) => r"meshes\characters\_1stperson\onehandstagger.kf",
+    }
+}
+
+const fn combat_anim_path_3p(kind: OblivionWeaponKind, slot: CombatAnimSlot, sneaking: bool) -> &'static str {
+    use CombatAnimSlot as S;
+    use OblivionWeaponKind as K;
+    use PowerDir as P;
+    match (kind, slot, sneaking) {
+        // ---- 1H Blade/Blunt ----
+        (K::Blade1H | K::Blunt1H, S::Idle, false) => r"meshes\characters\_male\onehandidle.kf",
+        (K::Blade1H | K::Blunt1H, S::Idle, true) => r"meshes\characters\_male\sneakonehandidle.kf",
+        (K::Blade1H | K::Blunt1H, S::Equip, false) => r"meshes\characters\_male\onehandequip.kf",
+        (K::Blade1H | K::Blunt1H, S::Equip, true) => r"meshes\characters\_male\sneakonehandequip.kf",
+        (K::Blade1H | K::Blunt1H, S::Unequip, false) => r"meshes\characters\_male\onehandunequip.kf",
+        (K::Blade1H | K::Blunt1H, S::Unequip, true) => r"meshes\characters\_male\sneakonehandunequip.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackLeft, _) => r"meshes\characters\_male\onehandattackleft.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackRight, _) => r"meshes\characters\_male\onehandattackright.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(_), true) => r"meshes\characters\_male\sneakonehandattackpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Stand), false) => r"meshes\characters\_male\onehandattackpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Forward), false) => r"meshes\characters\_male\onehandattackforwardpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Back), false) => r"meshes\characters\_male\onehandattackbackpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Left), false) => r"meshes\characters\_male\onehandattackleftpower.kf",
+        (K::Blade1H | K::Blunt1H, S::AttackPower(P::Right), false) => r"meshes\characters\_male\onehandattackrightpower.kf",
+        (K::Blade1H | K::Blunt1H, S::BlockIdle, _) => r"meshes\characters\_male\onehandblockidle.kf",
+        (K::Blade1H | K::Blunt1H, S::BlockHit, _) => r"meshes\characters\_male\onehandblockhit.kf",
+        (K::Blade1H | K::Blunt1H, S::BlockAttack, _) => r"meshes\characters\_male\blockattack.kf",
+        (K::Blade1H | K::Blunt1H, S::Recoil, _) => r"meshes\characters\_male\onehandrecoil_01.kf",
+        (K::Blade1H | K::Blunt1H, S::Stagger, _) => r"meshes\characters\_male\onehandstagger.kf",
+
+        // ---- 2H Blade/Blunt ----
+        (K::Blade2H | K::Blunt2H, S::Idle, false) => r"meshes\characters\_male\twohandidle.kf",
+        (K::Blade2H | K::Blunt2H, S::Idle, true) => r"meshes\characters\_male\sneaktwohandidle.kf",
+        (K::Blade2H | K::Blunt2H, S::Equip, false) => r"meshes\characters\_male\twohandequip.kf",
+        (K::Blade2H | K::Blunt2H, S::Equip, true) => r"meshes\characters\_male\sneaktwohandequip.kf",
+        (K::Blade2H | K::Blunt2H, S::Unequip, false) => r"meshes\characters\_male\twohandunequip.kf",
+        (K::Blade2H | K::Blunt2H, S::Unequip, true) => r"meshes\characters\_male\sneaktwohandunequip.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackLeft, _) => r"meshes\characters\_male\twohandattackleft.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackRight, _) => r"meshes\characters\_male\twohandattackright.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(_), true) => r"meshes\characters\_male\sneaktwohandattackpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Stand), false) => r"meshes\characters\_male\twohandattackpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Forward), false) => r"meshes\characters\_male\twohandattackforwardpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Back), false) => r"meshes\characters\_male\twohandattackbackpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Left), false) => r"meshes\characters\_male\twohandattackleftpower.kf",
+        (K::Blade2H | K::Blunt2H, S::AttackPower(P::Right), false) => r"meshes\characters\_male\twohandattackrightpower.kf",
+        (K::Blade2H | K::Blunt2H, S::BlockIdle, _) => r"meshes\characters\_male\twohandblockidle.kf",
+        (K::Blade2H | K::Blunt2H, S::BlockHit, _) => r"meshes\characters\_male\twohandblockhit.kf",
+        (K::Blade2H | K::Blunt2H, S::BlockAttack, _) => r"meshes\characters\_male\blockattack.kf",
+        (K::Blade2H | K::Blunt2H, S::Recoil, _) => r"meshes\characters\_male\twohandrecoil_01.kf",
+        (K::Blade2H | K::Blunt2H, S::Stagger, _) => r"meshes\characters\_male\twohandstagger.kf",
+
+        // ---- Hand-to-Hand ----
+        (K::HandToHand, S::Idle, false) => r"meshes\characters\_male\handtohandidle.kf",
+        (K::HandToHand, S::Idle, true) => r"meshes\characters\_male\sneakhandtohandidle.kf",
+        (K::HandToHand, S::Equip, false) => r"meshes\characters\_male\handtohandequip.kf",
+        (K::HandToHand, S::Equip, true) => r"meshes\characters\_male\sneakhandtohandequip.kf",
+        (K::HandToHand, S::Unequip, false) => r"meshes\characters\_male\handtohandunequip.kf",
+        (K::HandToHand, S::Unequip, true) => r"meshes\characters\_male\sneakhandtohandunequip.kf",
+        (K::HandToHand, S::AttackLeft, _) => r"meshes\characters\_male\handtohandattackleft.kf",
+        (K::HandToHand, S::AttackRight, _) => r"meshes\characters\_male\handtohandattackright.kf",
+        (K::HandToHand, S::AttackPower(_), true) => r"meshes\characters\_male\sneakhandtohandattackpower.kf",
+        (K::HandToHand, S::AttackPower(P::Stand), false) => r"meshes\characters\_male\handtohandattackpower.kf",
+        (K::HandToHand, S::AttackPower(P::Forward), false) => r"meshes\characters\_male\handtohandattackforwardpower.kf",
+        (K::HandToHand, S::AttackPower(P::Back), false) => r"meshes\characters\_male\handtohandattackbackpower.kf",
+        (K::HandToHand, S::AttackPower(P::Left), false) => r"meshes\characters\_male\handtohandattackleftpower.kf",
+        (K::HandToHand, S::AttackPower(P::Right), false) => r"meshes\characters\_male\handtohandattackrightpower.kf",
+        (K::HandToHand, S::BlockIdle, _) => r"meshes\characters\_male\handtohandblockidle.kf",
+        (K::HandToHand, S::BlockHit, _) => r"meshes\characters\_male\handtohandblockhit.kf",
+        (K::HandToHand, S::BlockAttack, _) => r"meshes\characters\_male\handtohandblockattack.kf",
+        (K::HandToHand, S::Recoil, _) => r"meshes\characters\_male\handtohandrecoil.kf",
+        (K::HandToHand, S::Stagger, _) => r"meshes\characters\_male\handtohandstagger.kf",
+
+        // ---- Staff ----
+        (K::Staff, S::Idle, false) => r"meshes\characters\_male\staffidle.kf",
+        (K::Staff, S::Idle, true) => r"meshes\characters\_male\sneakstaffidle.kf",
+        (K::Staff, S::Equip, false) => r"meshes\characters\_male\staffequip.kf",
+        (K::Staff, S::Equip, true) => r"meshes\characters\_male\sneakstaffequip.kf",
+        (K::Staff, S::Unequip, false) => r"meshes\characters\_male\staffunequip.kf",
+        (K::Staff, S::Unequip, true) => r"meshes\characters\_male\sneakstaffunequip.kf",
+        (K::Staff, S::AttackLeft | S::AttackRight | S::AttackPower(_), false) => r"meshes\characters\_male\staffattackright.kf",
+        (K::Staff, S::AttackLeft | S::AttackRight | S::AttackPower(_), true) => r"meshes\characters\_male\sneakstaffattackright.kf",
+        (K::Staff, S::BlockIdle, false) => r"meshes\characters\_male\staffblockidle.kf",
+        (K::Staff, S::BlockIdle, true) => r"meshes\characters\_male\sneakstaffblockidle.kf",
+        (K::Staff, S::BlockHit, false) => r"meshes\characters\_male\staffblockhit.kf",
+        (K::Staff, S::BlockHit, true) => r"meshes\characters\_male\sneakstaffblockhit.kf",
+        (K::Staff, S::BlockAttack, _) => r"meshes\characters\_male\blockattack.kf",
+        (K::Staff, S::Recoil | S::Stagger, _) => r"meshes\characters\_male\staffstagger.kf",
+
+        // ---- Bow ----
+        (K::Bow, S::Idle, false) => r"meshes\characters\_male\bowidle.kf",
+        (K::Bow, S::Idle, true) => r"meshes\characters\_male\sneakbowidle.kf",
+        (K::Bow, S::Equip, false) => r"meshes\characters\_male\bowequip.kf",
+        (K::Bow, S::Equip, true) => r"meshes\characters\_male\sneakbowequip.kf",
+        (K::Bow, S::Unequip, false) => r"meshes\characters\_male\bowunequip.kf",
+        (K::Bow, S::Unequip, true) => r"meshes\characters\_male\sneakbowunequip.kf",
+        (K::Bow, S::AttackLeft | S::AttackRight | S::AttackPower(_), false) => r"meshes\characters\_male\bowattack.kf",
+        (K::Bow, S::AttackLeft | S::AttackRight | S::AttackPower(_), true) => r"meshes\characters\_male\sneakbowattack.kf",
+        (K::Bow, S::BlockIdle, _) => r"meshes\characters\_male\bowblockidle.kf",
+        (K::Bow, S::BlockHit, _) => r"meshes\characters\_male\bowblockhit.kf",
+        (K::Bow, S::BlockAttack, _) => r"meshes\characters\_male\blockattack.kf",
+        (K::Bow, S::Recoil | S::Stagger, _) => r"meshes\characters\_male\onehandstagger.kf",
+    }
+}
+
+/// Resolves an exact, manifest-verified Oblivion spellcasting `.kf` path.
+pub const fn spell_cast_anim_path(
+    perspective: AnimPerspective,
+    range: SpellCastRange,
+    one_hand_weapon: bool,
+) -> &'static str {
+    use AnimPerspective as A;
+    use SpellCastRange as R;
+    match (perspective, range, one_hand_weapon) {
+        (A::FirstPerson, R::SelfCast, false) => r"meshes\characters\_1stperson\castself.kf",
+        (A::FirstPerson, R::Touch, false) => r"meshes\characters\_1stperson\casttouch.kf",
+        (A::FirstPerson, R::Target, false) => r"meshes\characters\_1stperson\casttarget.kf",
+        (A::FirstPerson, R::SelfCast, true) => r"meshes\characters\_1stperson\onehandcastself.kf",
+        (A::FirstPerson, R::Touch, true) => r"meshes\characters\_1stperson\onehandcasttouch.kf",
+        (A::FirstPerson, R::Target, true) => r"meshes\characters\_1stperson\onehandcasttarget.kf",
+        (A::ThirdPerson, R::SelfCast, false) => r"meshes\characters\_male\castself.kf",
+        (A::ThirdPerson, R::Touch, false) => r"meshes\characters\_male\casttouch.kf",
+        (A::ThirdPerson, R::Target, false) => r"meshes\characters\_male\casttarget.kf",
+        (A::ThirdPerson, R::SelfCast, true) => r"meshes\characters\_male\onehandcastself.kf",
+        (A::ThirdPerson, R::Touch, true) => r"meshes\characters\_male\onehandcasttouch.kf",
+        (A::ThirdPerson, R::Target, true) => r"meshes\characters\_male\onehandcasttarget.kf",
+    }
+}
+
+/// Resolves generic shield block `.kf` clip (`blockidle.kf` / `blockhit.kf` / `blockattack.kf`).
+pub const fn shield_block_anim_path(perspective: AnimPerspective, slot: CombatAnimSlot) -> Option<&'static str> {
+    use AnimPerspective as A;
+    use CombatAnimSlot as S;
+    match (perspective, slot) {
+        (A::FirstPerson, S::BlockIdle) => Some(r"meshes\characters\_1stperson\blockidle.kf"),
+        (A::FirstPerson, S::BlockHit) => Some(r"meshes\characters\_1stperson\blockhit.kf"),
+        (A::FirstPerson, S::BlockAttack) => Some(r"meshes\characters\_1stperson\blockattack.kf"),
+        (A::ThirdPerson, S::BlockIdle) => Some(r"meshes\characters\_male\blockidle.kf"),
+        (A::ThirdPerson, S::BlockHit) => Some(r"meshes\characters\_male\blockhit.kf"),
+        (A::ThirdPerson, S::BlockAttack) => Some(r"meshes\characters\_male\blockattack.kf"),
+        _ => None,
+    }
+}
+
+// ---- Manifest-Verified `AMMO.MODL` Arrow NIFs --------------------------------
+
+/// All 17 distinct vanilla Oblivion `AMMO.MODL` NIF paths verified verbatim in
+/// `obl-w7-asset-manifest.md`. ZERO synthetic mesh primitives are ever allowed.
+pub const AMMO_ARROW_NIFS: &[&str] = &[
+    r"meshes\weapons\amber\arrow.nif",
+    r"meshes\weapons\bone\arrow.nif",
+    r"meshes\weapons\daedric\arrow.nif",
+    r"meshes\weapons\darkseducer\arrow.nif",
+    r"meshes\weapons\dwarven\arrow.nif",
+    r"meshes\weapons\ebony\arrow.nif",
+    r"meshes\weapons\ebony\arrowroseofsithis.nif",
+    r"meshes\weapons\elven\arrow.nif",
+    r"meshes\weapons\glass\arrow.nif",
+    r"meshes\weapons\goldensaint\arrow.nif",
+    r"meshes\weapons\gromite\gromitequiver.nif",
+    r"meshes\weapons\iron\arrow.nif",
+    r"meshes\weapons\madness\arrow.nif",
+    r"meshes\weapons\se32ghostlydagger\se32ghostlyarrow.nif",
+    r"meshes\weapons\silver\arrow.nif",
+    r"meshes\weapons\steel\arrow.nif",
+    r"meshes\weapons\steel\keyshapedarrow.nif",
+];
+
+/// Default iron arrow NIF path (verified verbatim in `obl-w7-asset-manifest.md`).
+pub const DEFAULT_ARROW_NIF: &str = r"meshes\weapons\iron\arrow.nif";
+
+/// Returns `true` if `path` (case-insensitive, `/` normalized to `\`) matches one
+/// of the 17 manifest-verified Oblivion `AMMO.MODL` NIF paths.
+pub fn is_verified_arrow_nif(path: &str) -> bool {
+    let normalized = path.replace('/', "\\").to_ascii_lowercase();
+    AMMO_ARROW_NIFS.iter().any(|p| *p == normalized)
+}
+
+// ---- Manifest-Verified Combat SFX Helpers ------------------------------------
+
+/// Weapon swing `swish` SFX verbatim from `obl-w7-asset-manifest.md`
+/// (`sound\fx\wpn\swish\{hand,small,medium,large}\...` — NOT `swing`!).
+pub const fn weapon_swish_sfx(kind: OblivionWeaponKind, variant: u8) -> &'static str {
+    match kind {
+        OblivionWeaponKind::HandToHand => match variant % 3 {
+            0 => r"sound\fx\wpn\swish\hand\wpn_swishhand_01.wav",
+            1 => r"sound\fx\wpn\swish\hand\wpn_swishhand_02.wav",
+            _ => r"sound\fx\wpn\swish\hand\wpn_swishhand_03.wav",
+        },
+        OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blunt1H | OblivionWeaponKind::Staff => match variant % 3 {
+            0 => r"sound\fx\wpn\swish\medium\wpn_swish_medium_01.wav",
+            1 => r"sound\fx\wpn\swish\medium\wpn_swish_medium_02.wav",
+            _ => r"sound\fx\wpn\swish\medium\wpn_swish_medium_03.wav",
+        },
+        OblivionWeaponKind::Blade2H | OblivionWeaponKind::Blunt2H => r"sound\fx\wpn\swish\large\wpn_swish_large_01.wav",
+        OblivionWeaponKind::Bow => match variant % 3 {
+            0 => r"sound\fx\wpn\swish\small\wpn_swish_small_01.wav",
+            1 => r"sound\fx\wpn\swish\small\wpn_swish_small_02.wav",
+            _ => r"sound\fx\wpn\swish\small\wpn_swish_small_03.wav",
+        },
+    }
+}
+
+/// Weapon impact SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn weapon_hit_sfx(kind: OblivionWeaponKind, flesh: bool, enchanted: bool, variant: u8) -> &'static str {
+    match (kind, flesh, enchanted) {
+        (OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blade2H, true, true) => match variant % 3 {
+            0 => r"sound\fx\wpn\weaponhit\bladefleshenchanted\wpn_hit_bladeflesh_enchanted_01.wav",
+            1 => r"sound\fx\wpn\weaponhit\bladefleshenchanted\wpn_hit_bladeflesh_enchanted_02.wav",
+            _ => r"sound\fx\wpn\weaponhit\bladefleshenchanted\wpn_hit_bladeflesh_enchanted_03.wav",
+        },
+        (OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blade2H, true, false) => match variant % 3 {
+            0 => r"sound\fx\wpn\weaponhit\bladeflesh\wpn_hit_bladeflesh_01.wav",
+            1 => r"sound\fx\wpn\weaponhit\bladeflesh\wpn_hit_bladeflesh_02.wav",
+            _ => r"sound\fx\wpn\weaponhit\bladeflesh\wpn_hit_bladeflesh_03.wav",
+        },
+        (OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blade2H, false, _) => match variant % 4 {
+            0 => r"sound\fx\wpn\weaponhit\blade\wpn_hit_blade_01.wav",
+            1 => r"sound\fx\wpn\weaponhit\blade\wpn_hit_blade_02.wav",
+            2 => r"sound\fx\wpn\weaponhit\blade\wpn_hit_blade_03.wav",
+            _ => r"sound\fx\wpn\weaponhit\blade\wpn_hit_blade_04.wav",
+        },
+        (OblivionWeaponKind::Blunt1H | OblivionWeaponKind::Blunt2H | OblivionWeaponKind::Staff, true, true) => {
+            match variant % 4 {
+                0 => r"sound\fx\wpn\weaponhit\bluntfleshenchanted\wpn_hit_bluntflesh_enchanted_01.wav",
+                1 => r"sound\fx\wpn\weaponhit\bluntfleshenchanted\wpn_hit_bluntflesh_enchanted_02.wav",
+                2 => r"sound\fx\wpn\weaponhit\bluntfleshenchanted\wpn_hit_bluntflesh_enchanted_03.wav",
+                _ => r"sound\fx\wpn\weaponhit\bluntfleshenchanted\wpn_hit_bluntflesh_enchanted_04.wav",
+            }
+        }
+        (OblivionWeaponKind::Blunt1H | OblivionWeaponKind::Blunt2H | OblivionWeaponKind::Staff, true, false) => {
+            match variant % 4 {
+                0 => r"sound\fx\wpn\weaponhit\bluntflesh\wpn_hit_bluntflesh_01.wav",
+                1 => r"sound\fx\wpn\weaponhit\bluntflesh\wpn_hit_bluntflesh_02.wav",
+                2 => r"sound\fx\wpn\weaponhit\bluntflesh\wpn_hit_bluntflesh_03.wav",
+                _ => r"sound\fx\wpn\weaponhit\bluntflesh\wpn_hit_bluntflesh_04.wav",
+            }
+        }
+        (OblivionWeaponKind::Blunt1H | OblivionWeaponKind::Blunt2H | OblivionWeaponKind::Staff, false, _) => {
+            match variant % 4 {
+                0 => r"sound\fx\wpn\weaponhit\blunt\wpn_hit_blunt_01.wav",
+                1 => r"sound\fx\wpn\weaponhit\blunt\wpn_hit_blunt_02.wav",
+                2 => r"sound\fx\wpn\weaponhit\blunt\wpn_hit_blunt_03.wav",
+                _ => r"sound\fx\wpn\weaponhit\blunt\wpn_hit_blunt_04.wav",
+            }
+        }
+        (OblivionWeaponKind::HandToHand, _, _) => match variant % 4 {
+            0 => r"sound\fx\wpn\weaponhit\hand\wpn_hit_hand_01.wav",
+            1 => r"sound\fx\wpn\weaponhit\hand\wpn_hit_hand_02.wav",
+            2 => r"sound\fx\wpn\weaponhit\hand\wpn_hit_hand_03.wav",
+            _ => r"sound\fx\wpn\weaponhit\hand\wpn_hit_hand_04.wav",
+        },
+        (OblivionWeaponKind::Bow, _, _) => bow_impact_sfx(variant),
+    }
+}
+
+/// Weapon draw / unsheathe SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn weapon_draw_sfx(kind: OblivionWeaponKind, enchanted: bool) -> &'static str {
+    match (kind, enchanted) {
+        (OblivionWeaponKind::Blade1H, true) => r"sound\fx\wpn\wpn_blade1hand_equip_enchanted.wav",
+        (OblivionWeaponKind::Blade1H, false) => r"sound\fx\wpn\longbladout.wav",
+        (OblivionWeaponKind::Blade2H, true) => r"sound\fx\wpn\wpn_blade2hand_equip_enchanted.wav",
+        (OblivionWeaponKind::Blade2H, false) => r"sound\fx\wpn\wpn_blade2hand_equip.wav",
+        (OblivionWeaponKind::Blunt1H, true) => r"sound\fx\wpn\wpn_blunt1hand_equip_enchanted.wav",
+        (OblivionWeaponKind::Blunt1H, false) => r"sound\fx\wpn\tes4-combat-blunt1handready.wav",
+        (OblivionWeaponKind::Blunt2H, true) => r"sound\fx\wpn\wpn_blunt2hand_equip_enchanted.wav",
+        (OblivionWeaponKind::Blunt2H, false) => r"sound\fx\wpn\wpn_blunt2hand_equip.wav",
+        (OblivionWeaponKind::Staff, _) => r"sound\fx\wpn\tes4-combat-staff_ready.wav",
+        (OblivionWeaponKind::Bow, _) => r"sound\fx\wpn\wpn_bow_equip.wav",
+        (OblivionWeaponKind::HandToHand, _) => r"sound\fx\wpn\swish\hand\wpn_swishhand_01.wav",
+    }
+}
+
+/// Weapon sheathe / unequip SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn weapon_sheathe_sfx(kind: OblivionWeaponKind) -> &'static str {
+    match kind {
+        OblivionWeaponKind::Blade1H => r"sound\fx\wpn\longbladaway.wav",
+        OblivionWeaponKind::Blade2H => r"sound\fx\wpn\wpn_blade2hand_unequip.wav",
+        OblivionWeaponKind::Blunt1H => r"sound\fx\wpn\tes4-combat-blunt1handsheath.wav",
+        OblivionWeaponKind::Blunt2H => r"sound\fx\wpn\wpn_blunt2hand_unequip.wav",
+        OblivionWeaponKind::Staff => r"sound\fx\wpn\tes4-combat-staff_sheath.wav",
+        OblivionWeaponKind::Bow => r"sound\fx\wpn\wpn_bow_unequip.wav",
+        OblivionWeaponKind::HandToHand => r"sound\fx\wpn\swish\hand\wpn_swishhand_02.wav",
+    }
+}
+
+/// Block clang SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn block_clang_sfx(block_kind: BlockKind, heavy_shield: bool, variant: u8) -> &'static str {
+    match (block_kind, heavy_shield) {
+        (BlockKind::Shield, true) => match variant % 3 {
+            0 => r"sound\fx\wpn\weaponblock\shieldheavy\wpn_block_shield_h_01.wav",
+            1 => r"sound\fx\wpn\weaponblock\shieldheavy\wpn_block_shield_h_02.wav",
+            _ => r"sound\fx\wpn\weaponblock\shieldheavy\wpn_block_shield_h_03.wav",
+        },
+        (BlockKind::Shield, false) => match variant % 3 {
+            0 => r"sound\fx\wpn\weaponblock\shieldlight\wpn_block_shield_l_01.wav",
+            1 => r"sound\fx\wpn\weaponblock\shieldlight\wpn_block_shield_l_02.wav",
+            _ => r"sound\fx\wpn\weaponblock\shieldlight\wpn_block_shield_l_03.wav",
+        },
+        (BlockKind::Weapon, _) => match variant % 3 {
+            0 => r"sound\fx\wpn\weaponblock\blade\wpn_block_blade_01.wav",
+            1 => r"sound\fx\wpn\weaponblock\blade\wpn_block_blade_02.wav",
+            _ => r"sound\fx\wpn\weaponblock\blade\wpn_block_blade_03.wav",
+        },
+        (BlockKind::HandToHand, _) => match variant % 3 {
+            0 => r"sound\fx\wpn\weaponblock\hand\wpn_block_hand_01.wav",
+            1 => r"sound\fx\wpn\weaponblock\hand\wpn_block_hand_02.wav",
+            _ => r"sound\fx\wpn\weaponblock\hand\wpn_block_hand_03.wav",
+        },
+    }
+}
+
+/// Armor hit SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn armor_hit_sfx(heavy: bool, variant: u8) -> &'static str {
+    if heavy {
+        match variant % 6 {
+            0 => r"sound\fx\phy\combat\armorhit\heavy\phy_armorhit_h_01.wav",
+            1 => r"sound\fx\phy\combat\armorhit\heavy\phy_armorhit_h_02.wav",
+            2 => r"sound\fx\phy\combat\armorhit\heavy\phy_armorhit_h_03.wav",
+            3 => r"sound\fx\phy\combat\armorhit\heavy\phy_armorhit_h_04.wav",
+            4 => r"sound\fx\phy\combat\armorhit\heavy\phy_armorhit_h_05.wav",
+            _ => r"sound\fx\phy\combat\armorhit\heavy\phy_armorhit_h_06.wav",
+        }
+    } else {
+        match variant % 6 {
+            0 => r"sound\fx\phy\combat\armorhit\light\phy_armorhit_l_01.wav",
+            1 => r"sound\fx\phy\combat\armorhit\light\phy_armorhit_l_02.wav",
+            2 => r"sound\fx\phy\combat\armorhit\light\phy_armorhit_l_03.wav",
+            3 => r"sound\fx\phy\combat\armorhit\light\phy_armorhit_l_04.wav",
+            4 => r"sound\fx\phy\combat\armorhit\light\phy_armorhit_l_05.wav",
+            _ => r"sound\fx\phy\combat\armorhit\light\phy_armorhit_l_06.wav",
+        }
+    }
+}
+
+/// Bow draw SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn bow_draw_sfx() -> &'static str {
+    r"sound\fx\wpn\wpn_bowdraw.wav"
+}
+
+/// Bow release SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn bow_release_sfx() -> &'static str {
+    r"sound\fx\wpn\wpn_bowshoot.wav"
+}
+
+/// Arrow impact SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn bow_impact_sfx(variant: u8) -> &'static str {
+    match variant % 3 {
+        0 => r"sound\fx\wpn\weaponhit\arrow\wpn_hit_arrow_01.wav",
+        1 => r"sound\fx\wpn\weaponhit\arrow\wpn_hit_arrow_02.wav",
+        _ => r"sound\fx\wpn\weaponhit\arrow\wpn_hit_arrow_03.wav",
+    }
+}
+
+/// Bodyfall / knockdown SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn bodyfall_sfx(heavy: bool, variant: u8) -> &'static str {
+    if heavy {
+        match variant % 3 {
+            0 => r"sound\fx\phy\bodyfall\heavy\phy_bodyfall_h_01.wav",
+            1 => r"sound\fx\phy\bodyfall\heavy\phy_bodyfall_h_02.wav",
+            _ => r"sound\fx\phy\bodyfall\heavy\phy_bodyfall_h_03.wav",
+        }
+    } else {
+        match variant % 3 {
+            0 => r"sound\fx\phy\bodyfall\medium\phy_bodyfall_m_01.wav",
+            1 => r"sound\fx\phy\bodyfall\medium\phy_bodyfall_m_02.wav",
+            _ => r"sound\fx\phy\bodyfall\medium\phy_bodyfall_m_03.wav",
+        }
+    }
+}
+
+/// Repair hammer SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn repair_hammer_sfx(hammer_broke: bool) -> &'static str {
+    if hammer_broke {
+        r"sound\fx\ui\ui_armorweapon_repairbreak.wav"
+    } else {
+        r"sound\fx\ui\ui_armorweapon_repair.wav"
+    }
+}
+
+/// Poison application / impact SFX verbatim from `obl-w7-asset-manifest.md`.
+pub const fn poison_apply_sfx() -> &'static str {
+    r"sound\fx\spl\spl_poison_cast.wav"
+}
+
+pub const fn poison_hit_sfx() -> &'static str {
+    r"sound\fx\spl\spl_poison_hit.wav"
+}
+
+// ---- Ghost / Resist Normal Weapons, Fatigue Collapse & Encumbrance -----------
+
+/// Weapon material tier for Oblivion's `Resist Normal Weapons` (Ghost) immunity rule.
+/// [documented: UESP Oblivion Resist Normal Weapons]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum OblivionWeaponMaterial {
+    Normal,
+    Silver,
+    Daedric,
+    Bound,
+    Enchanted,
+    Magic,
+}
+
+/// Returns `true` if an attack bypasses `Resist Normal Weapons` (Ghost immunity):
+/// Silver, Daedric, Bound, Enchanted, Magic, or Hand-to-Hand >= 50 (Journeyman).
+pub const fn bypasses_resist_normal_weapons(
+    material: OblivionWeaponMaterial,
+    weapon_kind: OblivionWeaponKind,
+    hand_to_hand_skill: u8,
+) -> bool {
+    match material {
+        OblivionWeaponMaterial::Silver
+        | OblivionWeaponMaterial::Daedric
+        | OblivionWeaponMaterial::Bound
+        | OblivionWeaponMaterial::Enchanted
+        | OblivionWeaponMaterial::Magic => true,
+        OblivionWeaponMaterial::Normal => {
+            matches!(weapon_kind, OblivionWeaponKind::HandToHand)
+                && hand_to_hand_skill >= H2H_ETHEREAL_MIN_SKILL
+        }
+    }
+}
+
+/// Applies `Resist Normal Weapons` to physical damage. Returns `(damage, resisted)`.
+pub fn apply_resist_normal_weapons(
+    damage: f32,
+    target_resist_normal: bool,
+    material: OblivionWeaponMaterial,
+    weapon_kind: OblivionWeaponKind,
+    hand_to_hand_skill: u8,
+) -> (f32, bool) {
+    if !damage.is_finite() || damage <= 0.0 {
+        return (0.0, false);
+    }
+    if target_resist_normal && !bypasses_resist_normal_weapons(material, weapon_kind, hand_to_hand_skill) {
+        (0.0, true)
+    } else {
+        (damage, false)
+    }
+}
+
+/// Tracks Oblivion fatigue collapse / knockdown (`fatigue <= 0.0`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct FatigueCollapseState {
+    pub collapsed: bool,
+    pub timer: f32,
+}
+
+impl FatigueCollapseState {
+    /// Steps collapse state by `dt` seconds. Returns `true` on the frame collapse begins.
+    pub fn step(&mut self, fatigue: f32, dt: f32) -> bool {
+        let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
+        if !fatigue.is_finite() {
+            return false;
+        }
+        if !self.collapsed {
+            if fatigue <= 0.0 {
+                self.collapsed = true;
+                self.timer = FATIGUE_COLLAPSE_MIN_SECS;
+                return true;
+            }
+            return false;
+        }
+        self.timer = (self.timer - dt).max(0.0);
+        if self.timer <= 0.0 && fatigue >= FATIGUE_COLLAPSE_RECOVER_THRESHOLD {
+            self.collapsed = false;
+        }
+        false
+    }
+
+    pub const fn blocks_actions(&self) -> bool {
+        self.collapsed
+    }
+}
+
+/// Maximum carry weight in Oblivion (`Strength * 5.0`).
+pub fn max_carry_weight(strength: f32) -> f32 {
+    if !strength.is_finite() || strength <= 0.0 {
+        return 0.0;
+    }
+    strength * CARRY_WEIGHT_PER_STRENGTH
+}
+
+/// Returns `true` when `carry_weight > strength * 5.0` (roots movement & jumping).
+/// [documented: UESP Oblivion Encumbrance]
+pub fn is_over_encumbered(carry_weight: f32, strength: f32) -> bool {
+    if !carry_weight.is_finite() {
+        return false;
+    }
+    carry_weight > max_carry_weight(strength)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1172,5 +1955,175 @@ mod tests {
             roll: 0.5,
         });
         assert_eq!(mage_fallback, AiCombatDecision::FallbackMelee);
+    }
+
+    #[test]
+    fn combat_and_spell_anim_paths_match_manifest_entries() {
+        let all_kinds = [
+            OblivionWeaponKind::Blade1H,
+            OblivionWeaponKind::Blunt1H,
+            OblivionWeaponKind::Blade2H,
+            OblivionWeaponKind::Blunt2H,
+            OblivionWeaponKind::HandToHand,
+            OblivionWeaponKind::Staff,
+            OblivionWeaponKind::Bow,
+        ];
+        let all_slots = [
+            CombatAnimSlot::Idle,
+            CombatAnimSlot::Equip,
+            CombatAnimSlot::Unequip,
+            CombatAnimSlot::AttackLeft,
+            CombatAnimSlot::AttackRight,
+            CombatAnimSlot::AttackPower(PowerDir::Stand),
+            CombatAnimSlot::AttackPower(PowerDir::Forward),
+            CombatAnimSlot::AttackPower(PowerDir::Back),
+            CombatAnimSlot::AttackPower(PowerDir::Left),
+            CombatAnimSlot::AttackPower(PowerDir::Right),
+            CombatAnimSlot::BlockIdle,
+            CombatAnimSlot::BlockHit,
+            CombatAnimSlot::BlockAttack,
+            CombatAnimSlot::Recoil,
+            CombatAnimSlot::Stagger,
+        ];
+        for p in [AnimPerspective::FirstPerson, AnimPerspective::ThirdPerson] {
+            let prefix = p.folder();
+            assert!(p.skeleton_nif().starts_with(prefix) && p.skeleton_nif().ends_with("skeleton.nif"));
+            for k in all_kinds {
+                for s in all_slots {
+                    for sneak in [false, true] {
+                        let path = combat_anim_path(p, k, s, sneak);
+                        assert!(path.starts_with(prefix), "{path} must start with {prefix}");
+                        assert!(path.ends_with(".kf"), "{path} must be a .kf");
+                    }
+                }
+            }
+            for r in [SpellCastRange::SelfCast, SpellCastRange::Touch, SpellCastRange::Target] {
+                for one_hand in [false, true] {
+                    let path = spell_cast_anim_path(p, r, one_hand);
+                    assert!(path.starts_with(prefix) && path.ends_with(".kf"));
+                }
+            }
+            assert!(shield_block_anim_path(p, CombatAnimSlot::BlockIdle).is_some());
+            assert!(shield_block_anim_path(p, CombatAnimSlot::BlockHit).is_some());
+            assert!(shield_block_anim_path(p, CombatAnimSlot::BlockAttack).is_some());
+            assert_eq!(shield_block_anim_path(p, CombatAnimSlot::Idle), None);
+        }
+        assert_eq!(
+            combat_anim_path(AnimPerspective::FirstPerson, OblivionWeaponKind::Blade1H, CombatAnimSlot::AttackPower(PowerDir::Forward), false),
+            r"meshes\characters\_1stperson\onehandattackforwardpower.kf"
+        );
+        assert_eq!(
+            combat_anim_path(AnimPerspective::ThirdPerson, OblivionWeaponKind::Bow, CombatAnimSlot::Idle, true),
+            r"meshes\characters\_male\sneakbowidle.kf"
+        );
+        assert_eq!(
+            spell_cast_anim_path(AnimPerspective::FirstPerson, SpellCastRange::Target, true),
+            r"meshes\characters\_1stperson\onehandcasttarget.kf"
+        );
+        assert!(!can_shield_bash(74));
+        assert!(can_shield_bash(75));
+    }
+
+    #[test]
+    fn sheathe_plans_and_shield_auto_unequip() {
+        let p1 = sheathe_plan(OblivionWeaponKind::Blade1H);
+        assert_eq!(p1.primary_holster, SheatheNode::WeaponHip);
+        assert_eq!(p1.secondary_holster, None);
+        assert_eq!(p1.shield_bone.bone_name(), "Bip01 L Forearm");
+        assert!(!p1.auto_unequip_shield);
+
+        let p2 = sheathe_plan(OblivionWeaponKind::Blade2H);
+        assert_eq!(p2.primary_holster, SheatheNode::WeaponBack);
+        assert!(p2.auto_unequip_shield);
+
+        let pstaff = sheathe_plan(OblivionWeaponKind::Staff);
+        assert_eq!(pstaff.primary_holster, SheatheNode::WeaponBack);
+        assert!(pstaff.auto_unequip_shield);
+
+        let pbow = sheathe_plan(OblivionWeaponKind::Bow);
+        assert_eq!(pbow.primary_holster, SheatheNode::WeaponBack);
+        assert_eq!(pbow.secondary_holster, Some(SheatheNode::Quiver));
+        assert!(pbow.auto_unequip_shield);
+
+        assert!(!sheathe_plan(OblivionWeaponKind::HandToHand).auto_unequip_shield);
+    }
+
+    #[test]
+    fn arrow_nifs_and_sfx_helpers_use_manifest_paths() {
+        assert_eq!(AMMO_ARROW_NIFS.len(), 17);
+        assert!(is_verified_arrow_nif(DEFAULT_ARROW_NIF));
+        assert!(is_verified_arrow_nif("Meshes/Weapons/Daedric/Arrow.NIF"));
+        assert!(!is_verified_arrow_nif("meshes/weapons/fake/cylinder_arrow.nif"));
+
+        for k in [
+            OblivionWeaponKind::HandToHand,
+            OblivionWeaponKind::Blade1H,
+            OblivionWeaponKind::Blade2H,
+            OblivionWeaponKind::Blunt1H,
+            OblivionWeaponKind::Blunt2H,
+            OblivionWeaponKind::Staff,
+            OblivionWeaponKind::Bow,
+        ] {
+            for v in 0..4u8 {
+                let swish = weapon_swish_sfx(k, v);
+                assert!(swish.contains(r"\swish\"), "must use swish folder: {swish}");
+                assert!(!swish.contains(r"\swing\"));
+                assert!(weapon_hit_sfx(k, true, false, v).ends_with(".wav"));
+                assert!(weapon_hit_sfx(k, true, true, v).ends_with(".wav"));
+                assert!(weapon_hit_sfx(k, false, false, v).ends_with(".wav"));
+            }
+            assert!(weapon_draw_sfx(k, false).ends_with(".wav"));
+            assert!(weapon_draw_sfx(k, true).ends_with(".wav"));
+            assert!(weapon_sheathe_sfx(k).ends_with(".wav"));
+        }
+        assert!(block_clang_sfx(BlockKind::Shield, true, 0).contains("shieldheavy"));
+        assert!(block_clang_sfx(BlockKind::Shield, false, 1).contains("shieldlight"));
+        assert!(armor_hit_sfx(true, 5).ends_with(".wav"));
+        assert!(armor_hit_sfx(false, 2).ends_with(".wav"));
+        assert_eq!(bow_draw_sfx(), r"sound\fx\wpn\wpn_bowdraw.wav");
+        assert_eq!(bow_release_sfx(), r"sound\fx\wpn\wpn_bowshoot.wav");
+        assert!(bow_impact_sfx(2).ends_with(".wav"));
+        assert!(bodyfall_sfx(true, 0).ends_with(".wav"));
+        assert!(bodyfall_sfx(false, 1).ends_with(".wav"));
+        assert_eq!(repair_hammer_sfx(false), r"sound\fx\ui\ui_armorweapon_repair.wav");
+        assert_eq!(repair_hammer_sfx(true), r"sound\fx\ui\ui_armorweapon_repairbreak.wav");
+        assert!(poison_apply_sfx().ends_with(".wav"));
+        assert!(poison_hit_sfx().ends_with(".wav"));
+    }
+
+    #[test]
+    fn ghost_resist_fatigue_collapse_and_over_encumbrance() {
+        // Resist Normal Weapons
+        assert_eq!(apply_resist_normal_weapons(25.0, true, OblivionWeaponMaterial::Normal, OblivionWeaponKind::Blade1H, 100), (0.0, true));
+        assert_eq!(apply_resist_normal_weapons(25.0, true, OblivionWeaponMaterial::Normal, OblivionWeaponKind::HandToHand, 49), (0.0, true));
+        assert_eq!(apply_resist_normal_weapons(25.0, true, OblivionWeaponMaterial::Normal, OblivionWeaponKind::HandToHand, 50), (25.0, false));
+        for mat in [
+            OblivionWeaponMaterial::Silver,
+            OblivionWeaponMaterial::Daedric,
+            OblivionWeaponMaterial::Bound,
+            OblivionWeaponMaterial::Enchanted,
+            OblivionWeaponMaterial::Magic,
+        ] {
+            assert_eq!(apply_resist_normal_weapons(25.0, true, mat, OblivionWeaponKind::Blade1H, 10), (25.0, false));
+        }
+
+        // Fatigue collapse / knockdown
+        let mut fc = FatigueCollapseState::default();
+        assert!(!fc.step(10.0, 0.5));
+        assert!(!fc.blocks_actions());
+        assert!(fc.step(0.0, 0.1));
+        assert!(fc.blocks_actions());
+        assert!(!fc.step(10.0, 1.0)); // timer not elapsed yet
+        assert!(fc.blocks_actions());
+        assert!(!fc.step(2.0, 1.5)); // timer elapsed, fatigue still below threshold
+        assert!(fc.blocks_actions());
+        assert!(!fc.step(FATIGUE_COLLAPSE_RECOVER_THRESHOLD, 0.1));
+        assert!(!fc.blocks_actions());
+
+        // Over-encumbrance root: carry_weight > strength * 5.0
+        assert!((max_carry_weight(40.0) - 200.0).abs() < 1e-5);
+        assert!(!is_over_encumbered(200.0, 40.0));
+        assert!(is_over_encumbered(200.1, 40.0));
+        assert!(!is_over_encumbered(f32::NAN, 40.0));
     }
 }

@@ -110,6 +110,15 @@ pub const SPELLMAKING_GOLD_MULT: f32 = 3.0;
 /// Gold cost multiplier per base Magicka cost point at an Enchanting Altar.
 pub const ENCHANTING_GOLD_MULT: f32 = 10.0;
 
+/// Maximum simultaneously active potions in Oblivion (`[documented: UESP Oblivion Potions]`).
+pub const MAX_ACTIVE_POTIONS: usize = 4;
+
+/// Verified potion drinking SFX VFS path (`[observed: Oblivion - Sounds.bsa]`).
+pub const POTION_DRINK_SOUND_VFS: &str = "sound\\fx\\itm\\itm_potion_down.wav";
+
+/// Verified poison application/cast SFX VFS path (`[observed: Oblivion - Sounds.bsa]`).
+pub const POISON_APPLY_SOUND_VFS: &str = "sound\\fx\\spl\\spl_poison_cast.wav";
+
 // ---- Core Enums --------------------------------------------------------------
 
 /// The 6 Oblivion schools of magic (`MGEF.DATA.school` codes `0..=5`).
@@ -373,11 +382,13 @@ pub enum BoundSlot {
 mod alchemy;
 mod casting;
 mod defs;
+mod effects;
 mod enchant;
 
 pub use alchemy::*;
 pub use casting::*;
 pub use defs::*;
+pub use effects::*;
 pub use enchant::*;
 
 // ---- `Game::is_oblivion()`-Gated Integration Hooks ---------------------------
@@ -427,6 +438,38 @@ pub fn oblivion_use_welkynd_stone(game: &mut Game<'_>) -> f32 {
         return 0.0;
     }
     game.player.oblivion.as_mut().map_or(0.0, use_welkynd_stone)
+}
+
+/// Drinks a potion on `game`, enforcing the 4 active potion cap.
+/// Returns `Err(PotionError::EmptyPotion)` for non-Oblivion games.
+pub fn oblivion_drink_potion(
+    game: &mut Game<'_>,
+    potion: &PotionDef,
+    magic_data: &OblivionMagicData,
+) -> Result<DrinkPotionOutcome, PotionError> {
+    if !game.is_oblivion() {
+        return Err(PotionError::EmptyPotion);
+    }
+    let Some(magic_state) = game.player.oblivion_magic.as_mut() else {
+        return Err(PotionError::EmptyPotion);
+    };
+    magic_state.drink_potion(potion, magic_data)
+}
+
+/// Advances Oblivion Magicka/Fatigue regeneration, respecting Atronach
+/// `stunted_magicka`. Always a no-op for FNV.
+pub fn oblivion_tick_regen(game: &mut Game<'_>, dt_secs: f32, running: bool) {
+    if !game.is_oblivion() {
+        return;
+    }
+    let Some(ch) = game.player.oblivion.as_mut() else {
+        return;
+    };
+    if let Some(magic_state) = game.player.oblivion_magic.as_ref() {
+        magic_state.tick_regen_respecting_stunted(ch, dt_secs, running);
+    } else {
+        ch.tick_regen(dt_secs, running);
+    }
 }
 
 

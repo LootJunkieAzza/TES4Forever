@@ -1,5 +1,7 @@
 //! TES4 magic record definitions and binary subrecord decoders
-//! (`MGEF`, `SPEL`, `ENCH`, `ALCH`, `INGR`, `APPA`, `SLGM`, `SGST`).
+//! (`MGEF`, `EFSH`, `SOUN`, `SPEL`, `ENCH`, `ALCH`, `INGR`, `APPA`, `SLGM`, `SGST`).
+//!
+//! Byte offsets verified empirically against `Oblivion.esm` (`[observed: Oblivion.esm/BSA]`).
 
 use std::collections::BTreeMap;
 
@@ -15,10 +17,88 @@ use super::{
 };
 use crate::oblivion_rpg::{DecodeError, MasteryTier};
 
-// ---- TES4 Record Decoders (`MGEF`, `SPEL`, `ENCH`, `ALCH`, `INGR`, `APPA`, `SLGM`, `SGST`) ----
+// ---- Verified VFS Path Normalization Helpers [observed: Oblivion BSAs] --------
+
+/// Lowercases and converts `/` to `\`, trimming leading slashes.
+pub fn normalize_vfs_path(raw: &str) -> String {
+    raw.trim()
+        .replace('/', "\\")
+        .to_ascii_lowercase()
+        .trim_start_matches('\\')
+        .to_owned()
+}
+
+/// Resolves an Oblivion record `MODL` path into a lowercase `meshes\...` VFS path.
+pub fn resolve_mesh_vfs_path(raw: &str) -> String {
+    let norm = normalize_vfs_path(raw);
+    if norm.is_empty() {
+        return norm;
+    }
+    if norm.starts_with("meshes\\") {
+        norm
+    } else {
+        format!("meshes\\{norm}")
+    }
+}
+
+/// Resolves an Oblivion `EFSH` texture path (`ICON`/`ICO2`) into `textures\...`.
+pub fn resolve_texture_vfs_path(raw: &str) -> String {
+    let norm = normalize_vfs_path(raw);
+    if norm.is_empty() {
+        return norm;
+    }
+    if norm.starts_with("textures\\") {
+        norm
+    } else {
+        format!("textures\\{norm}")
+    }
+}
+
+/// Resolves an Oblivion `MGEF`/`ALCH` `ICON` path into `textures\menus\icons\...`.
+pub fn resolve_icon_vfs_path(raw: &str) -> String {
+    let norm = normalize_vfs_path(raw);
+    if norm.is_empty() {
+        return norm;
+    }
+    if norm.starts_with("textures\\") {
+        norm
+    } else {
+        format!("textures\\menus\\icons\\{norm}")
+    }
+}
+
+/// Resolves an Oblivion `SOUN.FNAM` path into a lowercase `sound\...` VFS path.
+pub fn resolve_sound_vfs_path(raw: &str) -> String {
+    let norm = normalize_vfs_path(raw);
+    if norm.is_empty() {
+        return norm;
+    }
+    if norm.starts_with("sound\\") {
+        norm
+    } else if norm.starts_with("fx\\") || norm.starts_with("vo\\") || norm.starts_with("amb\\") {
+        format!("sound\\{norm}")
+    } else {
+        format!("sound\\fx\\{norm}")
+    }
+}
+
+// ---- Low-level Safe Binary Readers -------------------------------------------
 
 fn read_u8(b: &[u8], off: usize) -> Option<u8> {
     b.get(off).copied()
+}
+
+fn read_i8(b: &[u8], off: usize) -> Option<i8> {
+    read_u8(b, off).map(|v| v as i8)
+}
+
+fn read_u16(b: &[u8], off: usize) -> Option<u16> {
+    let slice = b.get(off..off + 2)?;
+    Some(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+fn read_i16(b: &[u8], off: usize) -> Option<i16> {
+    read_u16(b, off).map(|v| v as i16)
 }
 
 fn read_u32(b: &[u8], off: usize) -> Option<u32> {
@@ -32,6 +112,17 @@ fn read_i32(b: &[u8], off: usize) -> Option<i32> {
 
 fn read_f32(b: &[u8], off: usize) -> Option<f32> {
     read_u32(b, off).map(f32::from_bits)
+}
+
+fn read_rgba(b: &[u8], off: usize) -> [u8; 4] {
+    match b.get(off..off + 4) {
+        Some(s) => [s[0], s[1], s[2], s[3]],
+        None => [0, 0, 0, 0],
+    }
+}
+
+fn finite_or(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() { v } else { fallback }
 }
 
 fn decode_zstring(bytes: &[u8]) -> String {
@@ -57,6 +148,8 @@ fn mastery_from_raw(raw: u32) -> MasteryTier {
         _ => MasteryTier::Novice,
     }
 }
+
+// ---- TES4 Record Decoders ----------------------------------------------------
 
 /// Decoded 24-byte TES4 `EFIT` effect entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,7 +181,14 @@ impl EffectItemDef {
     }
 }
 
+fn zero_form_id() -> FormId {
+    FormId(0)
+}
+
 /// Decoded Oblivion base magic effect (`MGEF`).
+///
+/// Supports both legacy 36-byte `DATA` (e.g. deprecated `DARK`) and full
+/// 64-byte `DATA` (`[observed: Oblivion.esm]`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OblivionMagicEffectDef {
     pub form_id: FormId,
@@ -96,12 +196,36 @@ pub struct OblivionMagicEffectDef {
     pub sig: [u8; 4],
     pub name: String,
     pub description: String,
+    #[serde(default)]
+    pub model_path: String,
+    #[serde(default)]
+    pub icon_path: String,
     pub flags: u32,
     pub base_cost: f32,
     pub associated_item: FormId,
     pub school: MagicSchool,
     pub resist_value: i32,
+    #[serde(default)]
+    pub counter_effect_count: u16,
+    #[serde(default)]
+    pub counter_effects: Vec<[u8; 4]>,
+    #[serde(default = "zero_form_id")]
+    pub light_id: FormId,
     pub projectile_speed: f32,
+    /// Hit/body `EFSH` FormID at `MGEF.DATA` offset `0x20`.
+    #[serde(default = "zero_form_id")]
+    pub enchant_effect_id: FormId,
+    /// Enchanted-weapon/item `EFSH` FormID at `MGEF.DATA` offset `0x24` (64B only).
+    #[serde(default = "zero_form_id")]
+    pub enchant_shader_id: FormId,
+    #[serde(default = "zero_form_id")]
+    pub casting_sound_id: FormId,
+    #[serde(default = "zero_form_id")]
+    pub bolt_sound_id: FormId,
+    #[serde(default = "zero_form_id")]
+    pub hit_sound_id: FormId,
+    #[serde(default = "zero_form_id")]
+    pub area_sound_id: FormId,
     pub ce_enchant_factor: f32,
     pub ce_barter_factor: f32,
 }
@@ -131,6 +255,9 @@ impl OblivionMagicEffectDef {
         let mut edid = String::new();
         let mut name = String::new();
         let mut description = String::new();
+        let mut model_path = String::new();
+        let mut icon_path = String::new();
+        let mut counter_effects = Vec::new();
         let mut data = None;
 
         for s in &subs {
@@ -138,6 +265,12 @@ impl OblivionMagicEffectDef {
                 b"EDID" => edid = decode_zstring(&s.data),
                 b"FULL" => name = decode_zstring(&s.data),
                 b"DESC" => description = decode_zstring(&s.data),
+                b"MODL" => model_path = resolve_mesh_vfs_path(&decode_zstring(&s.data)),
+                b"ICON" => icon_path = resolve_icon_vfs_path(&decode_zstring(&s.data)),
+                b"ESCE" => {
+                    let (chunks, _) = s.data.as_chunks::<4>();
+                    counter_effects.extend_from_slice(chunks);
+                }
                 b"DATA" => data = Some(s.data.clone()),
                 _ => {}
             }
@@ -155,9 +288,33 @@ impl OblivionMagicEffectDef {
         let school = MagicSchool::from_i32(school_raw).unwrap_or(MagicSchool::Alteration);
         let resist_value =
             read_i32(&d, 16).ok_or(DecodeError::InvalidField { record: "MGEF", field: "resist_value" })?;
+        let counter_effect_count = read_u16(&d, 20).unwrap_or(0);
+        let light_id = FormId(read_u32(&d, 24).unwrap_or(0));
         let projectile_speed = read_f32(&d, 28).unwrap_or(0.0);
-        let ce_enchant_factor = if d.len() >= 60 { read_f32(&d, 56).unwrap_or(1.0) } else { 1.0 };
-        let ce_barter_factor = if d.len() >= 64 { read_f32(&d, 60).unwrap_or(1.0) } else { 1.0 };
+        let enchant_effect_id = FormId(read_u32(&d, 32).unwrap_or(0));
+
+        // Full 64-byte MGEF.DATA layout [observed: Oblivion.esm].
+        let (
+            enchant_shader_id,
+            casting_sound_id,
+            bolt_sound_id,
+            hit_sound_id,
+            area_sound_id,
+            ce_enchant_factor,
+            ce_barter_factor,
+        ) = if d.len() >= 64 {
+            (
+                FormId(read_u32(&d, 36).unwrap_or(0)),
+                FormId(read_u32(&d, 40).unwrap_or(0)),
+                FormId(read_u32(&d, 44).unwrap_or(0)),
+                FormId(read_u32(&d, 48).unwrap_or(0)),
+                FormId(read_u32(&d, 52).unwrap_or(0)),
+                finite_or(read_f32(&d, 56).unwrap_or(1.0), 1.0),
+                finite_or(read_f32(&d, 60).unwrap_or(1.0), 1.0),
+            )
+        } else {
+            (FormId(0), FormId(0), FormId(0), FormId(0), FormId(0), 1.0, 1.0)
+        };
         let sig = sig_from_edid(&edid);
 
         Ok(Self {
@@ -166,15 +323,294 @@ impl OblivionMagicEffectDef {
             sig,
             name,
             description,
+            model_path,
+            icon_path,
             flags,
-            base_cost: if base_cost.is_finite() { base_cost.max(0.0) } else { 0.0 },
+            base_cost: finite_or(base_cost, 0.0).max(0.0),
             associated_item,
             school,
             resist_value,
-            projectile_speed: if projectile_speed.is_finite() { projectile_speed.max(0.0) } else { 0.0 },
-            ce_enchant_factor: if ce_enchant_factor.is_finite() { ce_enchant_factor } else { 1.0 },
-            ce_barter_factor: if ce_barter_factor.is_finite() { ce_barter_factor } else { 1.0 },
+            counter_effect_count,
+            counter_effects,
+            light_id,
+            projectile_speed: finite_or(projectile_speed, 0.0).max(0.0),
+            enchant_effect_id,
+            enchant_shader_id,
+            casting_sound_id,
+            bolt_sound_id,
+            hit_sound_id,
+            area_sound_id,
+            ce_enchant_factor,
+            ce_barter_factor,
         })
+    }
+}
+
+/// Decoded Oblivion effect shader (`EFSH`).
+///
+/// Handles both 96-byte and 224-byte `DATA` layouts `[observed: Oblivion.esm]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EffectShaderDef {
+    pub form_id: FormId,
+    pub edid: String,
+    pub flags: u8,
+    pub fill_texture: String,
+    pub edge_texture: String,
+    pub fill_color: [u8; 4],
+    pub edge_color: [u8; 4],
+    pub fill_alpha_fade_in: f32,
+    pub fill_full_alpha_time: f32,
+    pub fill_alpha_fade_out: f32,
+    pub fill_persist_alpha_ratio: f32,
+    pub fill_alpha_pulse_amp: f32,
+    pub fill_alpha_pulse_freq: f32,
+    pub tex_anim_uv: [f32; 2],
+    pub edge_falloff: f32,
+    pub edge_alpha_fade_in: f32,
+    pub edge_full_alpha_time: f32,
+    pub edge_alpha_fade_out: f32,
+    pub edge_persist_alpha_ratio: f32,
+    pub edge_alpha_pulse_amp: f32,
+    pub edge_alpha_pulse_freq: f32,
+    pub fill_full_alpha_ratio: f32,
+    pub edge_full_alpha_ratio: f32,
+    pub mem_src_blend: u32,
+    pub mem_blend_op: u32,
+    pub mem_ztest: u32,
+    pub mem_dest_blend: u32,
+    pub data_size: u16,
+}
+
+impl EffectShaderDef {
+    pub fn from_record(form_id: FormId, r: &Record) -> Result<Self, DecodeError> {
+        if &r.header.sig != b"EFSH" {
+            return Err(DecodeError::WrongSignature { expected: "EFSH", got: r.sig_str() });
+        }
+        let subs = r.subrecords().map_err(|e| DecodeError::Subrecords(e.to_string()))?;
+        let mut edid = String::new();
+        let mut fill_texture = String::new();
+        let mut edge_texture = String::new();
+        let mut data = Vec::new();
+
+        for s in &subs {
+            match &s.sig {
+                b"EDID" => edid = decode_zstring(&s.data),
+                b"ICON" => fill_texture = resolve_texture_vfs_path(&decode_zstring(&s.data)),
+                b"ICO2" => edge_texture = resolve_texture_vfs_path(&decode_zstring(&s.data)),
+                b"DATA" => data = s.data.clone(),
+                _ => {}
+            }
+        }
+        let d = data.as_slice();
+        let (
+            flags,
+            mem_src_blend,
+            mem_blend_op,
+            mem_ztest,
+            fill_color,
+            fill_alpha_fade_in,
+            fill_full_alpha_time,
+            fill_alpha_fade_out,
+            fill_persist_alpha_ratio,
+            fill_alpha_pulse_amp,
+            fill_alpha_pulse_freq,
+            tex_anim_u,
+            tex_anim_v,
+            edge_falloff,
+            edge_color,
+            edge_alpha_fade_in,
+            edge_full_alpha_time,
+            edge_alpha_fade_out,
+            edge_persist_alpha_ratio,
+            edge_alpha_pulse_amp,
+            edge_alpha_pulse_freq,
+            fill_full_alpha_ratio,
+            edge_full_alpha_ratio,
+            mem_dest_blend,
+        ) = if d.len() >= 96 {
+            (
+                read_u8(d, 0x00).unwrap_or(0),
+                read_u32(d, 0x04).unwrap_or(0),
+                read_u32(d, 0x08).unwrap_or(0),
+                read_u32(d, 0x0C).unwrap_or(0),
+                read_rgba(d, 0x10),
+                finite_or(read_f32(d, 0x14).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x18).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x1C).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x20).unwrap_or(1.0), 1.0),
+                finite_or(read_f32(d, 0x24).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x28).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x2C).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x30).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x34).unwrap_or(1.0), 1.0),
+                read_rgba(d, 0x38),
+                finite_or(read_f32(d, 0x3C).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x40).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x44).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x48).unwrap_or(1.0), 1.0),
+                finite_or(read_f32(d, 0x4C).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x50).unwrap_or(0.0), 0.0),
+                finite_or(read_f32(d, 0x54).unwrap_or(1.0), 1.0),
+                finite_or(read_f32(d, 0x58).unwrap_or(1.0), 1.0),
+                read_u32(d, 0x5C).unwrap_or(0),
+            )
+        } else {
+            (
+                0, 0, 0, 0, [255, 255, 255, 0], 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                [255, 255, 255, 0], 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0,
+            )
+        };
+
+        Ok(Self {
+            form_id,
+            edid,
+            flags,
+            fill_texture,
+            edge_texture,
+            fill_color,
+            edge_color,
+            fill_alpha_fade_in,
+            fill_full_alpha_time,
+            fill_alpha_fade_out,
+            fill_persist_alpha_ratio,
+            fill_alpha_pulse_amp,
+            fill_alpha_pulse_freq,
+            tex_anim_uv: [tex_anim_u, tex_anim_v],
+            edge_falloff,
+            edge_alpha_fade_in,
+            edge_full_alpha_time,
+            edge_alpha_fade_out,
+            edge_persist_alpha_ratio,
+            edge_alpha_pulse_amp,
+            edge_alpha_pulse_freq,
+            fill_full_alpha_ratio,
+            edge_full_alpha_ratio,
+            mem_src_blend,
+            mem_blend_op,
+            mem_ztest,
+            mem_dest_blend,
+            data_size: d.len().min(u16::MAX as usize) as u16,
+        })
+    }
+}
+
+/// Decoded Oblivion sound reference (`SOUN`) with resolved `sound\...` VFS path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoundRefDef {
+    pub form_id: FormId,
+    pub edid: String,
+    pub raw_path: String,
+    pub vfs_path: String,
+    pub min_dist: u8,
+    pub max_dist: u8,
+    pub freq_adj: i8,
+    pub flags: u16,
+    pub static_atten: i16,
+}
+
+impl SoundRefDef {
+    pub fn from_record(form_id: FormId, r: &Record) -> Result<Self, DecodeError> {
+        if &r.header.sig != b"SOUN" {
+            return Err(DecodeError::WrongSignature { expected: "SOUN", got: r.sig_str() });
+        }
+        let subs = r.subrecords().map_err(|e| DecodeError::Subrecords(e.to_string()))?;
+        let mut edid = String::new();
+        let mut raw_path = String::new();
+        let mut min_dist = 0;
+        let mut max_dist = 0;
+        let mut freq_adj = 0;
+        let mut flags = 0;
+        let mut static_atten = 0;
+
+        for s in &subs {
+            match &s.sig {
+                b"EDID" => edid = decode_zstring(&s.data),
+                b"FNAM" => raw_path = decode_zstring(&s.data),
+                b"SNDX" if s.data.len() >= 12 => {
+                    min_dist = read_u8(&s.data, 0).unwrap_or(0);
+                    max_dist = read_u8(&s.data, 1).unwrap_or(0);
+                    freq_adj = read_i8(&s.data, 2).unwrap_or(0);
+                    flags = read_u16(&s.data, 4).unwrap_or(0);
+                    static_atten = read_i16(&s.data, 8).unwrap_or(0);
+                }
+                _ => {}
+            }
+        }
+        let vfs_path = resolve_sound_vfs_path(&raw_path);
+        Ok(Self { form_id, edid, raw_path, vfs_path, min_dist, max_dist, freq_adj, flags, static_atten })
+    }
+}
+
+/// Kind of record referenced by a Conjuration summon `MGEF.associated_item`.
+///
+/// `[observed: Oblivion.esm]` 39 summon `MGEF`s target 33 `CREA`, 4 `NPC_`
+/// (`Z009`, `Z010`, `ZDRE`, `ZDRL`), and 2 `LVLC` (`Z004`, `Z011`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SummonTargetKind {
+    #[default]
+    Creature,
+    Npc,
+    LeveledCreature,
+}
+
+/// One entry in a leveled creature list (`LVLC.LVLO`) for leveled summons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeveledSummonEntry {
+    pub level: u16,
+    pub ref_form_id: FormId,
+    pub count: u16,
+}
+
+/// Lightweight target metadata for a Conjuration summon `MGEF`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SummonTargetRef {
+    pub kind: SummonTargetKind,
+    pub form_id: FormId,
+    pub edid: String,
+    pub name: String,
+    pub model_path: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lvlc_entries: Vec<LeveledSummonEntry>,
+}
+
+/// Lightweight item metadata for a Bound Weapon or Bound Armor `MGEF`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoundItemDef {
+    pub form_id: FormId,
+    pub edid: String,
+    pub name: String,
+    pub is_weapon: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub model_paths: Vec<String>,
+}
+
+/// Owned, resolved VFS cue bundle attached to effect execution outcomes for W7.2.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpellCuePaths {
+    pub model_path: String,
+    pub icon_path: String,
+    pub light_id: FormId,
+    pub effect_shader_id: FormId,
+    pub enchant_shader_id: FormId,
+    pub cast_sound_path: String,
+    pub bolt_sound_path: String,
+    pub hit_sound_path: String,
+    pub area_sound_path: String,
+}
+
+impl Default for SpellCuePaths {
+    fn default() -> Self {
+        Self {
+            model_path: String::new(),
+            icon_path: String::new(),
+            light_id: FormId(0),
+            effect_shader_id: FormId(0),
+            enchant_shader_id: FormId(0),
+            cast_sound_path: String::new(),
+            bolt_sound_path: String::new(),
+            hit_sound_path: String::new(),
+            area_sound_path: String::new(),
+        }
     }
 }
 
@@ -297,6 +733,10 @@ pub struct PotionDef {
     pub form_id: FormId,
     pub edid: String,
     pub name: String,
+    #[serde(default)]
+    pub model_path: String,
+    #[serde(default)]
+    pub icon_path: String,
     pub weight: f32,
     pub value: i32,
     pub flags: u8,
@@ -304,6 +744,30 @@ pub struct PotionDef {
 }
 
 impl PotionDef {
+    /// `ALCH.ENIT.flags` bit 1 marks food items (`[observed: Oblivion.esm]`).
+    pub const fn is_food(&self) -> bool {
+        self.flags & 0x02 != 0
+    }
+
+    /// Returns `true` when all effects are harmful according to `magic_data`
+    /// (falling back to EDID/name check when `magic_data` lacks effect metadata).
+    pub fn is_poison(&self, magic_data: &OblivionMagicData) -> bool {
+        if self.is_food() {
+            return false;
+        }
+        if !self.effects.is_empty()
+            && self
+                .effects
+                .iter()
+                .all(|e| magic_data.effect_by_sig(e.effect_sig).is_some_and(OblivionMagicEffectDef::is_harmful))
+        {
+            return true;
+        }
+        let ed = self.edid.to_ascii_lowercase();
+        let nm = self.name.to_ascii_lowercase();
+        ed.contains("poison") || nm.contains("poison")
+    }
+
     pub fn from_record(form_id: FormId, r: &Record) -> Result<Self, DecodeError> {
         if &r.header.sig != b"ALCH" {
             return Err(DecodeError::WrongSignature { expected: "ALCH", got: r.sig_str() });
@@ -311,6 +775,8 @@ impl PotionDef {
         let subs = r.subrecords().map_err(|e| DecodeError::Subrecords(e.to_string()))?;
         let mut edid = String::new();
         let mut name = String::new();
+        let mut model_path = String::new();
+        let mut icon_path = String::new();
         let mut weight = 0.0;
         let mut value = 0;
         let mut flags = 0;
@@ -320,6 +786,8 @@ impl PotionDef {
             match &s.sig {
                 b"EDID" => edid = decode_zstring(&s.data),
                 b"FULL" => name = decode_zstring(&s.data),
+                b"MODL" => model_path = resolve_mesh_vfs_path(&decode_zstring(&s.data)),
+                b"ICON" => icon_path = resolve_icon_vfs_path(&decode_zstring(&s.data)),
                 b"DATA" => weight = read_f32(&s.data, 0).unwrap_or(0.0),
                 b"ENIT" => {
                     value = read_i32(&s.data, 0).unwrap_or(0);
@@ -333,7 +801,7 @@ impl PotionDef {
                 _ => {}
             }
         }
-        Ok(Self { form_id, edid, name, weight, value, flags, effects })
+        Ok(Self { form_id, edid, name, model_path, icon_path, weight, value, flags, effects })
     }
 }
 
@@ -533,7 +1001,7 @@ impl SigilStoneDef {
     }
 }
 
-/// Decoded Oblivion magic/alchemy/enchanting records from a `LoadOrder`.
+/// Decoded Oblivion magic/alchemy/enchanting/shader/sound records from a `LoadOrder`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OblivionMagicData {
     pub magic_effects: BTreeMap<FormId, OblivionMagicEffectDef>,
@@ -545,12 +1013,140 @@ pub struct OblivionMagicData {
     pub apparatus: BTreeMap<FormId, ApparatusDef>,
     pub soul_gems: BTreeMap<FormId, SoulGemDef>,
     pub sigil_stones: BTreeMap<FormId, SigilStoneDef>,
+    #[serde(default)]
+    pub effect_shaders: BTreeMap<FormId, EffectShaderDef>,
+    #[serde(default)]
+    pub sound_paths: BTreeMap<FormId, String>,
+    #[serde(default)]
+    pub sounds: BTreeMap<FormId, SoundRefDef>,
+    #[serde(default)]
+    pub summon_targets: BTreeMap<FormId, SummonTargetRef>,
+    #[serde(default)]
+    pub bound_items: BTreeMap<FormId, BoundItemDef>,
+}
+
+fn decode_summon_target(fid: FormId, r: &Record) -> Option<SummonTargetRef> {
+    let kind = match &r.header.sig {
+        b"CREA" => SummonTargetKind::Creature,
+        b"NPC_" => SummonTargetKind::Npc,
+        b"LVLC" => SummonTargetKind::LeveledCreature,
+        _ => return None,
+    };
+    let subs = r.subrecords().ok()?;
+    let mut edid = String::new();
+    let mut name = String::new();
+    let mut model_path = String::new();
+    let mut lvlc_entries = Vec::new();
+    for s in &subs {
+        match &s.sig {
+            b"EDID" => edid = decode_zstring(&s.data),
+            b"FULL" => name = decode_zstring(&s.data),
+            b"MODL" => model_path = resolve_mesh_vfs_path(&decode_zstring(&s.data)),
+            b"LVLO" if kind == SummonTargetKind::LeveledCreature && s.data.len() >= 10 => {
+                let level = read_u16(&s.data, 0).unwrap_or(1);
+                let ref_form_id = FormId(read_u32(&s.data, 4).unwrap_or(0));
+                let count = read_u16(&s.data, 8).unwrap_or(1);
+                lvlc_entries.push(LeveledSummonEntry { level, ref_form_id, count });
+            }
+            _ => {}
+        }
+    }
+    Some(SummonTargetRef { kind, form_id: fid, edid, name, model_path, lvlc_entries })
+}
+
+fn decode_bound_item(fid: FormId, r: &Record) -> Option<BoundItemDef> {
+    let is_weapon = match &r.header.sig {
+        b"WEAP" => true,
+        b"ARMO" => false,
+        _ => return None,
+    };
+    let subs = r.subrecords().ok()?;
+    let mut edid = String::new();
+    let mut name = String::new();
+    let mut model_paths = Vec::new();
+    for s in &subs {
+        match &s.sig {
+            b"EDID" => edid = decode_zstring(&s.data),
+            b"FULL" => name = decode_zstring(&s.data),
+            b"MODL" | b"MOD2" | b"MOD3" | b"MOD4" => {
+                let path = resolve_mesh_vfs_path(&decode_zstring(&s.data));
+                if !path.is_empty() {
+                    model_paths.push(path);
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(BoundItemDef { form_id: fid, edid, name, is_weapon, model_paths })
 }
 
 impl OblivionMagicData {
     pub fn effect_by_sig(&self, sig: [u8; 4]) -> Option<&OblivionMagicEffectDef> {
         let id = self.magic_effects_by_sig.get(&sig)?;
         self.magic_effects.get(id)
+    }
+
+    pub fn sound_path(&self, id: FormId) -> Option<&str> {
+        if id.0 == 0 {
+            return None;
+        }
+        self.sound_paths.get(&id).map(String::as_str)
+    }
+
+    pub fn effect_shader(&self, id: FormId) -> Option<&EffectShaderDef> {
+        if id.0 == 0 {
+            return None;
+        }
+        self.effect_shaders.get(&id)
+    }
+
+    pub fn summon_target(&self, mgef: &OblivionMagicEffectDef) -> Option<&SummonTargetRef> {
+        if mgef.associated_item.0 == 0 {
+            return None;
+        }
+        self.summon_targets.get(&mgef.associated_item)
+    }
+
+    /// Resolves a summon `MGEF`'s target FormID for `caster_level`, selecting
+    /// the highest `LVLC` entry with `entry.level <= caster_level` for leveled lists.
+    pub fn resolve_summon_form_id(
+        &self,
+        mgef: &OblivionMagicEffectDef,
+        caster_level: u16,
+    ) -> Option<(SummonTargetKind, FormId)> {
+        let target = self.summon_target(mgef)?;
+        match target.kind {
+            SummonTargetKind::Creature | SummonTargetKind::Npc => {
+                Some((target.kind, target.form_id))
+            }
+            SummonTargetKind::LeveledCreature => {
+                let best = target
+                    .lvlc_entries
+                    .iter()
+                    .filter(|e| e.level <= caster_level && e.ref_form_id.0 != 0)
+                    .max_by_key(|e| e.level)
+                    .or_else(|| target.lvlc_entries.first())?;
+                Some((SummonTargetKind::LeveledCreature, best.ref_form_id))
+            }
+        }
+    }
+
+    /// Builds resolved NIF / ICON / EFSH / SOUN VFS cue paths for `sig`.
+    pub fn effect_cues(&self, sig: [u8; 4]) -> SpellCuePaths {
+        let Some(m) = self.effect_by_sig(sig) else {
+            return SpellCuePaths::default();
+        };
+        SpellCuePaths {
+            model_path: m.model_path.clone(),
+            icon_path: m.icon_path.clone(),
+            light_id: m.light_id,
+            effect_shader_id: m.enchant_effect_id,
+            enchant_shader_id: m.enchant_shader_id,
+            cast_sound_path: self.sound_path(m.casting_sound_id).unwrap_or_default().to_owned(),
+            bolt_sound_path: self.sound_path(m.bolt_sound_id).unwrap_or_default().to_owned(),
+            hit_sound_path: self.sound_path(m.hit_sound_id).unwrap_or_default().to_owned(),
+            area_sound_path: self.sound_path(m.area_sound_id).unwrap_or_default().to_owned(),
+        }
     }
 
     pub fn load_from_load_order(lo: &LoadOrder) -> Result<Self, DecodeError> {
@@ -567,6 +1163,16 @@ impl OblivionMagicData {
                         out.magic_effects_by_sig.insert(def.sig, fid);
                     }
                     out.magic_effects.insert(fid, def);
+                }
+                b"EFSH" => {
+                    out.effect_shaders.insert(fid, EffectShaderDef::from_record(fid, rec)?);
+                }
+                b"SOUN" => {
+                    let sdef = SoundRefDef::from_record(fid, rec)?;
+                    if !sdef.vfs_path.is_empty() {
+                        out.sound_paths.insert(fid, sdef.vfs_path.clone());
+                    }
+                    out.sounds.insert(fid, sdef);
                 }
                 b"SPEL" => {
                     out.spells.insert(fid, SpellDef::from_record(fid, rec)?);
@@ -592,6 +1198,36 @@ impl OblivionMagicData {
                 _ => {}
             }
         }
+
+        // Second pass: resolve only the exact CREA/NPC_/LVLC/WEAP/ARMO records
+        // referenced by decoded MGEF.associated_item fields.
+        let mut assoc_ids: Vec<FormId> = out
+            .magic_effects
+            .values()
+            .filter_map(|m| (m.associated_item.0 != 0).then_some(m.associated_item))
+            .collect();
+        assoc_ids.sort_unstable();
+        assoc_ids.dedup();
+
+        for fid in assoc_ids {
+            let Some(defs) = lo.index.get(&fid.0) else { continue };
+            let Some(last) = defs.last() else { continue };
+            let rec = lo.records[last.plugin as usize][last.ordinal as usize];
+            match &rec.header.sig {
+                b"CREA" | b"NPC_" | b"LVLC" => {
+                    if let Some(target) = decode_summon_target(fid, rec) {
+                        out.summon_targets.insert(fid, target);
+                    }
+                }
+                b"WEAP" | b"ARMO" => {
+                    if let Some(bound) = decode_bound_item(fid, rec) {
+                        out.bound_items.insert(fid, bound);
+                    }
+                }
+                _ => {}
+            }
+        }
+
         Ok(out)
     }
 }

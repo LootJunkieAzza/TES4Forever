@@ -4737,6 +4737,10 @@ fn weapon_sounds(
     mut was_out: Local<bool>,
     mut idle: Local<Option<FormId>>,
 ) {
+    // Oblivion weapon draw/sheathe SFX live in `oblivion_combat`.
+    if nvf_assets::data::oblivion_game() {
+        return;
+    }
     let out = control.weapon_out;
     let fx = c.weapon.zip(sfx.as_deref()).and_then(|(w, s)| s.forms.weapons.get(&w));
     if out != *was_out {
@@ -4848,6 +4852,10 @@ pub(crate) fn fire(
     mut loops: MessageWriter<LoopSound>,
     (mut hud, mut vats, lens_sway, inertia, mut scaled, tweaks, location, ws, kill_cam): (Option<ResMut<HudMessage>>, Option<ResMut<crate::vats_mode::VatsMode>>, Option<Res<crate::aim_zoom::LensSway>>, Option<Res<crate::inertia::MovementInertia>>, MessageWriter<ScaledSound>, Option<Res<crate::tweaks::TweakSettings>>, Option<Res<crate::Location>>, Option<Res<crate::world_sounds::WorldSounds>>, Option<Res<crate::kill_cam::KillCam>>),
 ) {
+    // Oblivion combat (bows, spells, melee) runs in `oblivion_combat`, never FNV gun/VATS paths.
+    if nvf_assets::data::oblivion_game() {
+        return;
+    }
     let keep_chosen = tweaks.as_deref().is_some_and(|t| t.keep_chosen_ammo);
     let dt = time.delta_secs();
     let c = &mut *c;
@@ -6874,6 +6882,10 @@ fn melee(
     (mut vats, mut dm, mut knocks): (Option<ResMut<crate::vats_mode::VatsMode>>, ResMut<crate::dismember::Dismemberment>, MessageWriter<Knockback>),
     (tweaks, mut p2b_hooks): (Option<Res<crate::tweaks::TweakSettings>>, Option<ResMut<crate::codemod_p2b::Phase2bEventQueue>>),
 ) {
+    // Oblivion melee, block, and fatigue rules live in `oblivion_combat`.
+    if nvf_assets::data::oblivion_game() {
+        return;
+    }
     sync_condition_penalty(&mut c, script.as_deref());
     let dt = time.delta_secs();
     let c = &mut *c;
@@ -7539,6 +7551,10 @@ fn actor_attacks(
     mut launch_probe: Option<ResMut<projectile_launch_probe::Probe>>,
     (time, kill_cam): (Res<Time>, Option<Res<crate::kill_cam::KillCam>>),
 ) {
+    // Oblivion NPC combat uses Armor Rating & Resist Normal Weapons in `oblivion_combat`.
+    if nvf_assets::data::oblivion_game() {
+        return;
+    }
     sync_condition_penalty(&mut c, script.as_deref());
     let c = &mut *c;
     let gravity = phys.world.params.gravity;
