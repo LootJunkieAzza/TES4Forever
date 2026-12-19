@@ -202,3 +202,7 @@ path = "tests/oblivion_rpg.rs"
 [[test]]
 name = "oblivion_scripts"
 path = "tests/oblivion_scripts.rs"
+
+[[test]]
+name = "oblivion_quests"
+path = "tests/oblivion_quests.rs"

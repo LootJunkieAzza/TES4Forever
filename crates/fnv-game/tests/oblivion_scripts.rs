@@ -271,3 +271,181 @@ fn env_gated_headless_chargen_smoke() {
     assert!(g.oblivion_scripts.menu_requests.contains(&"BirthsignMenu".to_string()));
     assert!(g.oblivion_scripts.menu_requests.contains(&"ClassMenu".to_string()));
 }
+
+#[test]
+fn oblivion_w2_3_all_14_collisions_and_p0_p1_state() {
+    let (data, forms, refs) = synthetic_game_data(true);
+    assert!(data.is_oblivion());
+
+    // Confirm all 14 newly fixed collision opcodes resolve to Oblivion names in the TES4 table.
+    let expected = [
+        (0x1075, "SetCrimeGold"),
+        (0x1076, "ModCrimeGold"),
+        (0x1078, "PosWorld"),
+        (0x107C, "PayFineThief"),
+        (0x107E, "GotoJail"),
+        (0x10C0, "CloseCurrentOblivionGate"),
+        (0x10C6, "SetPCFactionSteal"),
+        (0x10E2, "VampireFeed"),
+        (0x10EB, "ShowEnchantment"),
+        (0x1130, "SetInvestmentGold"),
+        (0x116B, "PurgeCellBuffers"),
+        (0x116C, "SetPlayerInSEWorld"),
+        (0x116F, "SetActorsAI"),
+        (0x1170, "ClearOwnership"),
+    ];
+    for (code, name) in expected {
+        let f = data.table.get(code).unwrap_or_else(|| panic!("missing override for 0x{code:04X}"));
+        assert_eq!(f.name, name, "opcode 0x{code:04X} name mismatch");
+        assert!(obl::is_override_opcode(code), "is_override_opcode missing 0x{code:04X}");
+    }
+
+    let world = World::new(&forms, &refs, SimConfig::default());
+    let mut g = Game::new(&data, world, GameConfig::default());
+    g.player.oblivion = Some(OblivionCharacterState::default());
+
+    let faction = FormId(0x0002_228F);
+    let faction2 = FormId(0x0002_2290);
+    let gate = FormId(0x0003_C001);
+    let horse = FormId(0x0004_1001);
+    let shader = FormId(0x0005_2001);
+    let world_tamriel = FormId(0x0000_003C);
+
+    // Crime, PayFine, PayFineThief, GotoJail, CanPayCrimeGold.
+    let _ = g.call_function(&test_ctx(obl::OP_SET_CRIME_GOLD), &[ArgValue::Value(Value::Num(100.0))]);
+    assert_eq!(g.oblivion_scripts.crime_gold, 100);
+    let _ = g.call_function(&test_ctx(obl::OP_MOD_CRIME_GOLD), &[ArgValue::Value(Value::Num(40.0))]);
+    assert_eq!(g.oblivion_scripts.crime_gold, 140);
+    assert_eq!(g.call_function(&test_ctx(obl::OP_CAN_PAY_CRIME_GOLD), &[]), Value::Num(0.0));
+    let _ = g.call_function(&test_ctx(obl::OP_PAY_FINE), &[]);
+    assert_eq!(g.oblivion_scripts.crime_gold, 0);
+    assert_eq!(g.oblivion_scripts.fines_paid, 1);
+    let _ = g.call_function(&test_ctx(obl::OP_SET_CRIME_GOLD), &[ArgValue::Value(Value::Num(25.0))]);
+    let _ = g.call_function(&test_ctx(obl::OP_PAY_FINE_THIEF), &[]);
+    assert_eq!(g.oblivion_scripts.crime_gold, 0);
+    assert_eq!(g.oblivion_scripts.stolen_fines_paid, 1);
+    let _ = g.call_function(&test_ctx(obl::OP_SET_CRIME_GOLD), &[ArgValue::Value(Value::Num(500.0))]);
+    let _ = g.call_function(&test_ctx(obl::OP_GOTO_JAIL), &[]);
+    assert_eq!(g.oblivion_scripts.crime_gold, 0);
+    assert_eq!(g.oblivion_scripts.jailed_count, 1);
+
+    // Oblivion Gates: CloseCurrentOblivionGate, CloseOblivionGate, ForceCloseOblivionGate.
+    let mut gate_ctx = test_ctx(obl::OP_CLOSE_OBLIVION_GATE);
+    gate_ctx.on = Some(gate);
+    let _ = g.call_function(&gate_ctx, &[]);
+    assert!(g.oblivion_scripts.closed_gates.contains(&gate));
+    let _ = g.call_function(&test_ctx(obl::OP_CLOSE_CURRENT_OBLIVION_GATE), &[]);
+    assert_eq!(g.oblivion_scripts.current_gate_closed_count, 1);
+    let gate2 = FormId(0x0003_C002);
+    let mut gate2_ctx = test_ctx(obl::OP_FORCE_CLOSE_OBLIVION_GATE);
+    gate2_ctx.on = Some(gate2);
+    let _ = g.call_function(&gate2_ctx, &[]);
+    assert!(g.oblivion_scripts.closed_gates.contains(&gate2));
+
+    // Fame/Infamy mod + ModPCSkill + ModFactionReaction + Thieves Guild fencing + expulsion.
+    let _ = g.call_function(&test_ctx(obl::OP_MOD_PC_FAME), &[ArgValue::Value(Value::Num(5.0))]);
+    let _ = g.call_function(&test_ctx(obl::OP_MOD_PC_INFAMY), &[ArgValue::Value(Value::Num(3.0))]);
+    assert_eq!(g.oblivion_scripts.fame, 5);
+    assert_eq!(g.oblivion_scripts.infamy, 3);
+    let before_blade = g.player.oblivion.as_ref().unwrap().skills[fnv_game::oblivion_rpg::OblivionSkill::Blade.index()];
+    let _ = g.call_function(&test_ctx(obl::OP_MOD_PC_SKILL), &[ArgValue::Enum(14), ArgValue::Value(Value::Num(4.0))]);
+    assert_eq!(g.player.oblivion.as_ref().unwrap().skills[fnv_game::oblivion_rpg::OblivionSkill::Blade.index()], before_blade + 4);
+    let _ = g.call_function(
+        &test_ctx(obl::OP_MOD_FACTION_REACTION),
+        &[ArgValue::Value(Value::Ref(faction.0)), ArgValue::Value(Value::Ref(faction2.0)), ArgValue::Value(Value::Num(-50.0))],
+    );
+    assert_eq!(g.forms.faction_modifiers[&faction][&faction2], -50);
+    let _ = g.call_function(&test_ctx(obl::OP_MOD_AMOUNT_SOLD_STOLEN), &[ArgValue::Value(Value::Num(120.0))]);
+    assert_eq!(g.call_function(&test_ctx(obl::OP_GET_AMOUNT_SOLD_STOLEN), &[]), Value::Num(120.0));
+    assert!(eval_one(&mut g, Condition { cmp: Cmp::Ge, or: false, run_on: RunOn::Subject, function: obl::CTDA_GET_AMOUNT_SOLD_STOLEN, params: vec![], rhs: Operand::Value(100.0) }, "tg"));
+
+    let _ = g.call_function(&test_ctx(obl::OP_SET_PC_EXPELLED), &[ArgValue::Value(Value::Ref(faction.0)), ArgValue::Value(Value::Num(1.0))]);
+    assert!(g.oblivion_scripts.expelled_factions.contains(&faction));
+    let _ = g.call_function(&test_ctx(obl::OP_SET_PC_FACTION_MURDER), &[ArgValue::Value(Value::Ref(faction.0)), ArgValue::Value(Value::Num(1.0))]);
+    assert_eq!(g.call_function(&test_ctx(obl::OP_GET_PC_FACTION_MURDER), &[ArgValue::Value(Value::Ref(faction.0))]), Value::Num(1.0));
+    assert!(eval_one(&mut g, Condition { cmp: Cmp::Eq, or: false, run_on: RunOn::Subject, function: obl::CTDA_GET_PC_FACTION_MURDER, params: vec![ArgValue::Value(Value::Ref(faction.0))], rhs: Operand::Value(1.0) }, "fg"));
+    let _ = g.call_function(&test_ctx(obl::OP_SET_PC_FACTION_STEAL), &[ArgValue::Value(Value::Ref(faction.0)), ArgValue::Value(Value::Num(2.0))]);
+    assert_eq!(g.oblivion_scripts.faction_steal[&faction], 2);
+    let _ = g.call_function(&test_ctx(obl::OP_SET_PC_FACTION_ATTACK), &[ArgValue::Value(Value::Ref(faction.0)), ArgValue::Value(Value::Num(1.0))]);
+    assert_eq!(g.call_function(&test_ctx(obl::OP_GET_PC_FACTION_ATTACK), &[ArgValue::Value(Value::Ref(faction.0))]), Value::Num(1.0));
+
+    // SE World, EnchantmentMenu, InvestmentGold, VampireFeed, PosWorld, Shaders, Horse, AI, PCB, linked path points.
+    let _ = g.call_function(&test_ctx(obl::OP_SET_PLAYER_IN_SE_WORLD), &[ArgValue::Value(Value::Num(1.0))]);
+    assert!(g.oblivion_scripts.in_se_world);
+    let _ = g.call_function(&test_ctx(obl::OP_SHOW_ENCHANTMENT), &[]);
+    assert!(g.oblivion_scripts.menu_requests.contains(&"EnchantmentMenu".to_string()));
+    let _ = g.call_function(&test_ctx(obl::OP_SET_INVESTMENT_GOLD), &[ArgValue::Value(Value::Num(500.0))]);
+    assert_eq!(g.oblivion_scripts.investment_gold, 500);
+    let _ = g.call_function(&test_ctx(obl::OP_VAMPIRE_FEED), &[ArgValue::Value(Value::Ref(0x0001_0001))]);
+    assert_eq!(g.oblivion_scripts.vampire_feed_count, 1);
+    let _ = g.call_function(&test_ctx(obl::OP_PURGE_CELL_BUFFERS), &[]);
+    let _ = g.call_function(&test_ctx(obl::OP_ENABLE_LINKED_PATH_POINTS), &[]);
+    let _ = g.call_function(&test_ctx(obl::OP_DISABLE_LINKED_PATH_POINTS), &[]);
+    let _ = g.call_function(&test_ctx(obl::OP_RESET_FALL_DAMAGE_TIMER), &[]);
+
+    let _ = g.call_function(
+        &test_ctx(obl::OP_POS_WORLD),
+        &[
+            ArgValue::Value(Value::Num(-100.0)),
+            ArgValue::Value(Value::Num(200.0)),
+            ArgValue::Value(Value::Num(300.0)),
+            ArgValue::Value(Value::Num(90.0)),
+            ArgValue::Value(Value::Ref(world_tamriel.0)),
+        ],
+    );
+    assert_eq!(g.oblivion_scripts.pos_world_targets.get(&FormId::PLAYER_REF), Some(&world_tamriel));
+
+    let mut sh_ctx = test_ctx(obl::OP_PLAY_MAGIC_SHADER_VISUALS);
+    sh_ctx.on = Some(FormId::PLAYER_REF);
+    let _ = g.call_function(&sh_ctx, &[ArgValue::Value(Value::Ref(shader.0)), ArgValue::Value(Value::Num(5.0))]);
+    assert_eq!(g.oblivion_scripts.active_magic_shaders.get(&FormId::PLAYER_REF), Some(&shader));
+    let mut sh_stop = test_ctx(obl::OP_STOP_MAGIC_SHADER_VISUALS);
+    sh_stop.on = Some(FormId::PLAYER_REF);
+    let _ = g.call_function(&sh_stop, &[ArgValue::Value(Value::Ref(shader.0))]);
+    assert!(!g.oblivion_scripts.active_magic_shaders.contains_key(&FormId::PLAYER_REF));
+
+    g.oblivion_scripts.riding_horse = true;
+    g.oblivion_scripts.last_ridden_horse = Some(horse);
+    assert_eq!(g.call_function(&test_ctx(obl::OP_IS_RIDING_HORSE), &[]), Value::Num(1.0));
+    let mut h_ctx = test_ctx(obl::OP_IS_PLAYERS_LAST_RIDDEN_HORSE);
+    h_ctx.on = Some(horse);
+    assert_eq!(g.call_function(&h_ctx, &[]), Value::Num(1.0));
+
+    let mut run_ctx = test_ctx(obl::OP_SET_FORCE_RUN);
+    run_ctx.on = Some(horse);
+    let _ = g.call_function(&run_ctx, &[ArgValue::Value(Value::Num(1.0))]);
+    assert!(g.oblivion_scripts.force_run_actors.contains(&horse));
+}
+
+#[test]
+fn fnv_mode_keeps_all_14_collision_opcodes_unmodified() {
+    let (data, forms, refs) = synthetic_game_data(false);
+    assert!(!data.is_oblivion());
+    let fnv_expected = [
+        (0x1075, "GetMajorCrimeCount"),
+        (0x1076, "GetActorAggroRadiusViolated"),
+        (0x1078, "SetEnemy"),
+        (0x107C, "StartMisterSandman"),
+        (0x107E, "StartCannibal"),
+        (0x10C0, "GetIgnoreCrime"),
+        (0x10C6, "SetPCEnemyOfFaction"),
+        (0x10E2, "GetSandman"),
+        (0x10EB, "GetVATSTargetHeight"),
+        (0x1130, "IsWaterObject"),
+        (0x116B, "GetLinkedRef"),
+        (0x116C, "DamageObject"),
+        (0x116F, "GetLastPlayerAction"),
+        (0x1170, "IsPlayerActionActive"),
+    ];
+    for (code, name) in fnv_expected {
+        assert_eq!(data.table.get(code).unwrap().name, name, "FNV opcode 0x{code:04X} was modified!");
+    }
+
+    let world = World::new(&forms, &refs, SimConfig::default());
+    let mut g = Game::new(&data, world, GameConfig::default());
+    let _ = g.call_function(&test_ctx(0x1075), &[ArgValue::Value(Value::Num(99.0))]);
+    let _ = g.call_function(&test_ctx(0x10C0), &[]);
+    let _ = g.call_function(&test_ctx(0x10EB), &[]);
+    let _ = g.call_function(&test_ctx(0x116C), &[ArgValue::Value(Value::Num(1.0))]);
+    assert!(g.oblivion_scripts.is_empty(), "FNV mode must not mutate OblivionScriptState!");
+}

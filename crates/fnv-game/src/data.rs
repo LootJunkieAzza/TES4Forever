@@ -1331,6 +1331,8 @@ pub struct GameData {
     /// [documented: xEdit wbDefinitionsFNV.pas CLAS DATA, after the four tag skills and
     /// the class flags].
     pub class_services: HashMap<FormId, u32>,
+    /// `CLAS.DATA` flags (bit 1 = `CLASS_FLAG_GUARD` in Oblivion `IsGuard`).
+    pub class_flags: HashMap<FormId, u32>,
     pub issues: Issues,
     pub read_issues: ReadIssues,
     /// What the compile of mods' source text made of each unit it picked
@@ -1759,6 +1761,7 @@ struct Read {
     recipe_category: Option<crate::crafting::RecipeCategoryDef>,
     casino: Option<crate::casino::CasinoDef>,
     class_services: Option<u32>,
+    class_flags: Option<u32>,
     caravan_card: Option<crate::caravan::CardDef>,
     caravan_deck: Option<crate::caravan::DeckDef>,
     need_stage: Option<(u16, u32, FormId)>,
@@ -2335,6 +2338,7 @@ impl GameData {
             radiation_markers,
             placed_actors_by_cell,
             class_services: HashMap::new(),
+            class_flags: HashMap::new(),
             issues: Issues::default(),
             read_issues: ReadIssues::default(),
             source_units: Vec::new(),
@@ -2631,6 +2635,9 @@ impl GameData {
                 }
                 if let Some(v) = r.class_services {
                     d.class_services.insert(id, v);
+                }
+                if let Some(v) = r.class_flags {
+                    d.class_flags.insert(id, v);
                 }
                 if let Some(v) = r.caravan_card {
                     d.caravan_cards.insert(id, v);
@@ -3623,7 +3630,9 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
     // CLAS DATA "services" (schema `gameplay.json` ServiceFlags) [documented: xEdit
     // wbDefinitionsFNV.pas CLAS].
     if &sig == b"CLAS" {
-        out.class_services = subs.iter().find(|s| &s.sig == b"DATA").and_then(&mut val).and_then(|v| v.get("services").map(|f| flag_bits(Some(f))));
+        let data = subs.iter().find(|s| &s.sig == b"DATA").and_then(&mut val);
+        out.class_services = data.as_ref().and_then(|v| v.get("services").map(|f| flag_bits(Some(f))));
+        out.class_flags = data.as_ref().and_then(|v| v.get("flags").map(|f| flag_bits(Some(f))));
     }
     if &sig == b"CSNO" {
         out.casino = Some(crate::casino::CasinoDef::from_raw(&subs, &map));

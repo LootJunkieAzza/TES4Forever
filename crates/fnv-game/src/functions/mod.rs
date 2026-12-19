@@ -16,7 +16,7 @@
 //! lists every function with its evidence.
 
 pub(crate) mod actor;
-mod ai_state;
+pub(crate) mod ai_state;
 pub mod camera;
 pub mod console;
 pub mod codemod;

@@ -19,6 +19,33 @@
       "trailer": []
     },
     {
+      "opcode": "0x1028",
+      "name": "GetVampire",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1029",
+      "name": "GetClothingValue",
+      "condition_index": 41,
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x102B",
+      "name": "SameRace",
+      "condition_index": 43,
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1030",
+      "name": "GetGold",
+      "condition_index": 48,
+      "params": [],
+      "trailer": []
+    },
+    {
       "opcode": "0x1059",
       "name": "Message",
       "params": ["string"],
@@ -26,11 +53,105 @@
       "note": "492 calls across official plugins (492/492 verified); collides with FNV ShowMessage"
     },
     {
+      "opcode": "0x1066",
+      "name": "IsTorchOut",
+      "condition_index": 102,
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1075",
+      "name": "SetCrimeGold",
+      "params": ["value"],
+      "trailer": [],
+      "note": "Collides with FNV GetMajorCrimeCount; used by CGSewerExitScript, MQ05/14/16, SE13, SECrime, DLCThievesDen, TGInfo"
+    },
+    {
+      "opcode": "0x1076",
+      "name": "ModCrimeGold",
+      "params": ["value"],
+      "trailer": [],
+      "note": "Collides with FNV GetActorAggroRadiusViolated; used by TG06/11, SI"
+    },
+    {
+      "opcode": "0x1078",
+      "name": "PosWorld",
+      "params": ["value", "value", "value", "value", "value"],
+      "trailer": [],
+      "note": "Collides with FNV SetEnemy; used by DLCOrreryQuestScript (x y z angle worldspace)"
+    },
+    {
+      "opcode": "0x107B",
+      "name": "PayFine",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x107C",
+      "name": "PayFineThief",
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV StartMisterSandman"
+    },
+    {
       "opcode": "0x107D",
       "name": "IsGuard",
       "condition_index": 125,
       "params": [],
       "trailer": []
+    },
+    {
+      "opcode": "0x107E",
+      "name": "GotoJail",
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV StartCannibal; used by SECrime"
+    },
+    {
+      "opcode": "0x1081",
+      "name": "GetPCIsClass",
+      "condition_index": 129,
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1086",
+      "name": "SameRaceAsPC",
+      "condition_index": 134,
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10A9",
+      "name": "ModFactionReaction",
+      "params": ["value", "value", "value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10B5",
+      "name": "IsActorDetected",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10BE",
+      "name": "GetAmountSoldStolen",
+      "condition_index": 190,
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10BF",
+      "name": "ModAmountSoldStolen",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10C0",
+      "name": "CloseCurrentOblivionGate",
+      "params": ["value"],
+      "trailer": [],
+      "note": "Collides with FNV GetIgnoreCrime; nargs=0 or 1 in ALL Sigil Stone scripts (Kvatch MQ04, MQ10)"
     },
     {
       "opcode": "0x10C2",
@@ -52,6 +173,13 @@
       "trailer": []
     },
     {
+      "opcode": "0x10C6",
+      "name": "SetPCFactionSteal",
+      "params": ["value", "value"],
+      "trailer": [],
+      "note": "Collides with FNV SetPCEnemyOfFaction"
+    },
+    {
       "opcode": "0x10C7",
       "name": "GetPCFactionAttack",
       "params": ["value"],
@@ -61,6 +189,12 @@
       "opcode": "0x10C8",
       "name": "SetPCFactionAttack",
       "params": ["value", "value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10D1",
+      "name": "SetForceRun",
+      "params": ["value"],
       "trailer": []
     },
     {
@@ -84,12 +218,25 @@
       "note": "CharGenQuest line 155 and CGSewerExitScript; collides with FNV GetAnimAction"
     },
     {
+      "opcode": "0x10DE",
+      "name": "CloseOblivionGate",
+      "params": [],
+      "trailer": []
+    },
+    {
       "opcode": "0x10E0",
       "name": "GetIsBirthsign",
       "condition_index": 224,
       "params": ["value"],
       "trailer": [],
       "note": "13x in CharacterGen INFO CTDAs; collides with FNV GetVATSMode"
+    },
+    {
+      "opcode": "0x10E2",
+      "name": "VampireFeed",
+      "params": ["value"],
+      "trailer": [],
+      "note": "Collides with FNV GetSandman"
     },
     {
       "opcode": "0x10E4",
@@ -114,10 +261,29 @@
       "trailer": []
     },
     {
+      "opcode": "0x10EB",
+      "name": "ShowEnchantment",
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV GetVATSTargetHeight"
+    },
+    {
+      "opcode": "0x10F8",
+      "name": "ModPCFame",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
       "opcode": "0x10F9",
       "name": "GetPCFame",
       "condition_index": 249,
       "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10FA",
+      "name": "ModPCInfamy",
+      "params": ["value"],
       "trailer": []
     },
     {
@@ -140,15 +306,47 @@
       "trailer": []
     },
     {
+      "opcode": "0x110F",
+      "name": "ModPCSkill",
+      "params": ["enum:actor_value", "value"],
+      "trailer": []
+    },
+    {
       "opcode": "0x1124",
       "name": "PlayMagicShaderVisuals",
-      "params": ["value"],
-      "trailer": []
+      "params": ["value", "value"],
+      "trailer": [],
+      "note": "nargs=1 (shader) or nargs=2 (shader, duration)"
     },
     {
       "opcode": "0x1126",
       "name": "StopMagicShaderVisuals",
       "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x112A",
+      "name": "EnableLinkedPathPoints",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x112B",
+      "name": "DisableLinkedPathPoints",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1130",
+      "name": "SetInvestmentGold",
+      "params": ["value"],
+      "trailer": [],
+      "note": "Collides with FNV IsWaterObject"
+    },
+    {
+      "opcode": "0x1134",
+      "name": "ResetFallDamageTimer",
+      "params": [],
       "trailer": []
     },
     {
@@ -164,6 +362,20 @@
       "trailer": []
     },
     {
+      "opcode": "0x1147",
+      "name": "IsRidingHorse",
+      "condition_index": 327,
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1149",
+      "name": "CanPayCrimeGold",
+      "condition_index": 329,
+      "params": [],
+      "trailer": []
+    },
+    {
       "opcode": "0x114D",
       "name": "EssentialDeathReload",
       "params": ["string"],
@@ -173,6 +385,13 @@
       "opcode": "0x114E",
       "name": "SetShowQuestItems",
       "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1153",
+      "name": "IsPlayersLastRiddenHorse",
+      "condition_index": 339,
+      "params": [],
       "trailer": []
     },
     {
@@ -194,19 +413,75 @@
       "trailer": []
     },
     {
+      "opcode": "0x1165",
+      "name": "ForceCloseOblivionGate",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1167",
+      "name": "CreateFullActorCopy",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1168",
+      "name": "DeleteFullActorCopy",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x116B",
+      "name": "PurgeCellBuffers",
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV GetLinkedRef; safe NoOp"
+    },
+    {
+      "opcode": "0x116C",
+      "name": "SetPlayerInSEWorld",
+      "params": ["value"],
+      "trailer": [],
+      "note": "Collides with FNV DamageObject"
+    },
+    {
       "opcode": "0x116E",
       "name": "PushActorAway",
       "params": ["value", "value"],
       "trailer": []
+    },
+    {
+      "opcode": "0x116F",
+      "name": "SetActorsAI",
+      "params": ["value"],
+      "trailer": [],
+      "note": "Collides with FNV GetLastPlayerAction; delegates to functions::ai_state::set_actors_ai"
+    },
+    {
+      "opcode": "0x1170",
+      "name": "ClearOwnership",
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV IsPlayerActionActive; delegates to functions::objects::clear_ownership"
     }
   ],
   "ctda_param_types": {
+    "41": [],
+    "43": [],
+    "48": [],
+    "102": [],
     "125": [],
+    "129": ["ptClass"],
+    "134": [],
+    "190": [],
     "195": ["ptFaction"],
     "224": ["ptBirthsign"],
     "228": ["ptClass"],
     "229": [],
     "249": [],
-    "251": []
+    "251": [],
+    "327": [],
+    "329": [],
+    "339": []
   }
 }
