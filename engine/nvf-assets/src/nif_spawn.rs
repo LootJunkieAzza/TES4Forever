@@ -536,6 +536,16 @@ fn apply_property(file: &NifFile, dec: &Decoded, r: i32, p: &mut Props) {
             p.emissive = s.floats("emissive_color").and_then(|e| e.try_into().ok());
             p.emissive_mult = s.float("emissive_mult");
             p.glossiness = s.float("glossiness");
+            // TES4 Oblivion hair NIFs (10.2.0.0) lack BSShader flags and store a
+            // shader mask in vertex colours (e.g. R=0.04..0.35, G=1.0, B=1.0 in
+            // Style05.NIF) [observed: Oblivion - Meshes.bsa]; mark them as hair so
+            // actor.rs strips the mask instead of tinting hair cyan/green.
+            if !p.shader
+                && crate::data::oblivion_game()
+                && s.text("name").is_some_and(|n| n.eq_ignore_ascii_case("hair"))
+            {
+                p.hair = true;
+            }
         }
         "NiStencilProperty" => {
             // 20.1.0.3+: draw mode in flags bits 10-11; older files: draw_mode field.
@@ -786,6 +796,17 @@ pub(crate) fn shape_props(file: &NifFile, dec: &Decoded, o: &SceneObject, by_blo
                 apply_property(file, dec, r, &mut props);
             }
         }
+    }
+    // Some TES4 Oblivion hair NIFs (e.g. Khajiit manes) omit the "Hair" material name
+    // while still referencing textures\characters\hair\*.dds with vertex colour masks.
+    if !props.shader
+        && crate::data::oblivion_game()
+        && props
+            .textures
+            .iter()
+            .any(|t| t.to_ascii_lowercase().replace('/', "\\").contains("characters\\hair\\"))
+    {
+        props.hair = true;
     }
     props.vertex_faded = props.vertex_faded && props.unlit && props.alpha.is_none() && vertex_alpha_below_one(dec, o.block);
     props.shadow_patch = baked_shadow_patch(&props, dec, o.block);
