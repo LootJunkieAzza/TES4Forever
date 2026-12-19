@@ -4,11 +4,20 @@
 //! Strictly gated on [`nvf_assets::data::oblivion_game`] so Fallout: New Vegas and TTW
 //! behavior is completely untouched.
 
+use crate::limbs::ActorRig;
+use crate::locomotion::Locomotion;
+use crate::sky::SkyState;
+use crate::world::WorldData;
 use bevy::prelude::*;
+use fnv_game::oblivion_living_world::decode_faction_with_plugin_index;
 use fnv_game::oblivion_systems::{select_radiant_package, OblivionPackageType, RadiantPackageEntry};
-use fnv_game::package::Clock;
+use fnv_game::package::{Clock, Schedule};
 use fnv_sim::FormId;
 use fnv_world::pathgrid::PathGrid;
+use nvf_play::player::Player;
+use nvf_play::script::ScriptState;
+use nvf_play::sim::SimState;
+use nvf_play::{space, Location};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Default Oblivion shop opening hour (`08:00`).
@@ -157,10 +166,15 @@ pub struct OblivionAiSystemState {
     pub shop_hours: BTreeMap<FormId, OblivionShopHours>,
     pub player_factions: Vec<(FormId, i32)>,
     pub player_bounty: i32,
+    pub player_cell_id: u32,
+    pub player_pos: [f32; 3],
+    pub world_initialized: bool,
+    pub wander_tick_counter: u64,
     pub clock: Clock,
     pub pending_chatter: Vec<OblivionChatterIntent>,
     pub pending_dispositions: BTreeMap<FormId, OblivionCombatDisposition>,
     pub pending_escort_transitions: Vec<(FormId, u32, u32)>,
+    applied_linked_pathpoints: BTreeMap<FormId, bool>,
 }
 
 /// Plans an A* route across enabled nodes of a TES4 `PGRD` pathgrid.
@@ -419,25 +433,128 @@ pub fn update_escort_cross_door(
     }
 }
 
+/// Returns `true` when `pkg` should cause the NPC to patrol or travel along `PGRD` nodes.
+const fn package_wants_movement(pkg: OblivionPackageType) -> bool {
+    matches!(
+        pkg,
+        OblivionPackageType::Find
+            | OblivionPackageType::Follow
+            | OblivionPackageType::Escort
+            | OblivionPackageType::Eat
+            | OblivionPackageType::Wander
+            | OblivionPackageType::Travel
+            | OblivionPackageType::Accompany
+            | OblivionPackageType::UseItemAt
+            | OblivionPackageType::Ambush
+            | OblivionPackageType::FleeNonCombat
+            | OblivionPackageType::CastMagic
+    )
+}
+
+/// Selects a deterministic enabled `PGRD` wander destination in `grid` distinct from `from`.
+fn pick_pgrd_wander_destination(grid: &PathGrid, from: [f32; 3], seed: u64) -> Option<[f32; 3]> {
+    let enabled: Vec<[f32; 3]> = grid
+        .points
+        .iter()
+        .filter(|p| p.enabled)
+        .map(|p| p.pos)
+        .collect();
+    if enabled.len() < 2 {
+        return None;
+    }
+    let start_idx = (seed as usize) % enabled.len();
+    for offset in 0..enabled.len() {
+        let cand = enabled[(start_idx + offset) % enabled.len()];
+        let dx = cand[0] - from[0];
+        let dy = cand[1] - from[1];
+        let dz = cand[2] - from[2];
+        let d2 = dx * dx + dy * dy + dz * dz;
+        if d2.is_finite() && d2 > (WAYPOINT_ARRIVAL_RADIUS * 2.5).powi(2) {
+            return Some(cand);
+        }
+    }
+    None
+}
+
 /// Pure simulation tick driving all Oblivion AI subsystems on [`OblivionAiSystemState`].
 pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
     state.pending_dispositions.clear();
     state.pending_escort_transitions.clear();
+    state.wander_tick_counter = state.wander_tick_counter.wrapping_add(1);
 
-    let actor_lookup: BTreeMap<FormId, (u32, [f32; 3])> = state
+    let mut actor_lookup: BTreeMap<FormId, (u32, [f32; 3])> = state
         .npcs
         .iter()
         .map(|(&id, npc)| (id, (npc.cell_id, npc.pos)))
         .collect();
+    // Always include PLAYER_REF (0x14) so player-escort & follow packages transition cleanly across load doors.
+    actor_lookup.insert(FormId::PLAYER_REF, (state.player_cell_id, state.player_pos));
 
     for (&id, npc) in state.npcs.iter_mut() {
         let _ = tick_essential_recovery(npc, dt);
-        let _ = update_npc_radiant_schedule(npc, &state.clock);
+        let active_pkg = update_npc_radiant_schedule(npc, &state.clock);
+
+        let escort_info = npc
+            .escort_target
+            .and_then(|target_id| actor_lookup.get(&target_id).copied());
+        if let Some((target_cell, target_pos)) = escort_info {
+            if let Some((from_cell, to_cell)) = update_escort_cross_door(npc, target_cell) {
+                state.pending_escort_transitions.push((id, from_cell, to_cell));
+                npc.cell_id = to_cell;
+                npc.needs_door_follow = false;
+                let route = state
+                    .pathgrids
+                    .get(&to_cell)
+                    .and_then(|grid| plan_pgrd_route(grid, npc.pos, target_pos));
+                if let Some(waypoints) = route {
+                    npc.path_waypoints = waypoints;
+                    npc.waypoint_idx = 0;
+                } else {
+                    npc.path_waypoints = vec![target_pos];
+                    npc.waypoint_idx = 0;
+                }
+            } else if npc.unconscious_timer <= 0.0
+                && target_cell == npc.cell_id
+                && npc.path_waypoints.is_empty()
+            {
+                let dx = target_pos[0] - npc.pos[0];
+                let dy = target_pos[1] - npc.pos[1];
+                let dz = target_pos[2] - npc.pos[2];
+                let dist_sq = dx * dx + dy * dy + dz * dz;
+                if dist_sq.is_finite() && dist_sq > 160.0 * 160.0 {
+                    if let Some(waypoints) = state
+                        .pathgrids
+                        .get(&npc.cell_id)
+                        .and_then(|grid| plan_pgrd_route(grid, npc.pos, target_pos))
+                    {
+                        npc.path_waypoints = waypoints;
+                        npc.waypoint_idx = 0;
+                    }
+                }
+            }
+        }
 
         if npc.unconscious_timer <= 0.0 {
             if npc.waypoint_idx >= npc.path_waypoints.len() && !npc.path_waypoints.is_empty() {
                 npc.path_waypoints.clear();
                 npc.waypoint_idx = 0;
+            }
+            // Plan a Radiant AI PGRD A* route when the active schedule calls for movement.
+            if npc.path_waypoints.is_empty()
+                && active_pkg.is_some_and(package_wants_movement)
+            {
+                if let Some(grid) = state.pathgrids.get(&npc.cell_id) {
+                    let seed = state
+                        .wander_tick_counter
+                        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                        ^ u64::from(id.0);
+                    if let Some(dest) = pick_pgrd_wander_destination(grid, npc.pos, seed) {
+                        if let Some(waypoints) = plan_pgrd_route(grid, npc.pos, dest) {
+                            npc.path_waypoints = waypoints;
+                            npc.waypoint_idx = 0;
+                        }
+                    }
+                }
             }
             if npc.path_waypoints.len() > npc.waypoint_idx {
                 let done = step_along_waypoints(
@@ -455,23 +572,6 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
             }
         }
 
-        let escort_info = npc
-            .escort_target
-            .and_then(|target_id| actor_lookup.get(&target_id).copied());
-        if let Some((target_cell, target_pos)) = escort_info {
-            if let Some((from_cell, to_cell)) = update_escort_cross_door(npc, target_cell) {
-                state.pending_escort_transitions.push((id, from_cell, to_cell));
-                let route = state
-                    .pathgrids
-                    .get(&to_cell)
-                    .and_then(|grid| plan_pgrd_route(grid, npc.pos, target_pos));
-                if let Some(waypoints) = route {
-                    npc.path_waypoints = waypoints;
-                    npc.waypoint_idx = 0;
-                }
-            }
-        }
-
         let disp = evaluate_npc_combat_disposition(
             npc,
             &state.player_factions,
@@ -484,12 +584,207 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
     state.pending_chatter = select_npc_chatter_pairs(&mut state.npcs, dt);
 }
 
-fn tick_oblivion_ai(time: Res<Time>, mut state: ResMut<OblivionAiSystemState>) {
+fn default_radiant_schedule(seed_id: u32) -> Vec<RadiantPackageEntry> {
+    vec![
+        RadiantPackageEntry {
+            form_id: FormId(seed_id.wrapping_mul(2) | 1),
+            package_type: OblivionPackageType::Wander,
+            schedule: Schedule {
+                month: -1,
+                day_of_week: -1,
+                date: 0,
+                hour: 8,
+                duration: 12,
+            },
+            priority: 5,
+            must_complete: false,
+            once_per_day: false,
+            offers_services: true,
+            conditions_pass: true,
+        },
+        RadiantPackageEntry {
+            form_id: FormId(seed_id.wrapping_mul(2).wrapping_add(2)),
+            package_type: OblivionPackageType::Sleep,
+            schedule: Schedule {
+                month: -1,
+                day_of_week: -1,
+                date: 0,
+                hour: 20,
+                duration: 12,
+            },
+            priority: 5,
+            must_complete: false,
+            once_per_day: false,
+            offers_services: false,
+            conditions_pass: true,
+        },
+    ]
+}
+
+fn resolve_player_cell_id(
+    location: Option<&Location>,
+    player: Option<&Player>,
+    world: Option<&WorldData>,
+) -> u32 {
+    let Some(loc) = location else {
+        return 0;
+    };
+    if let Some(interior) = loc.interior {
+        return interior;
+    }
+    let Some(p) = player else {
+        return loc.world;
+    };
+    let grid = fnv_world::cell_of(p.feet[0], p.feet[1]);
+    world
+        .and_then(|w| w.index.worldspaces.get(&loc.world))
+        .and_then(|ws| ws.grid.get(&grid).copied())
+        .unwrap_or(loc.world)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tick_oblivion_ai(
+    time: Res<Time>,
+    mut state: ResMut<OblivionAiSystemState>,
+    world_data: Option<Res<WorldData>>,
+    sky: Option<Res<SkyState>>,
+    player: Option<Res<Player>>,
+    location: Option<Res<Location>>,
+    script: Option<Res<ScriptState>>,
+    sim: Option<Res<SimState>>,
+    mut actors: Query<(&ActorRig, &mut Transform, &mut Locomotion)>,
+) {
     if !nvf_assets::data::oblivion_game() {
         return;
     }
     let dt = time.delta_secs();
+
+    // 1. Lazily load all TES4 PGRD pathgrids and FACT reactions once from WorldData.
+    if !state.world_initialized {
+        if let Some(wd) = world_data.as_deref() {
+            state.pathgrids = PathGrid::from_load_order(wd.lo);
+            for (pi, recs) in wd.lo.records.iter().enumerate() {
+                for &rec in recs {
+                    if &rec.header.sig == b"FACT" {
+                        if let Some(fac) = decode_faction_with_plugin_index(rec, Some(wd.lo), Some(pi)) {
+                            for rel in fac.reactions {
+                                state
+                                    .faction_reactions
+                                    .insert((fac.form_id, rel.target_faction), rel.modifier);
+                            }
+                        }
+                    }
+                }
+            }
+            state.world_initialized = true;
+            info!(
+                "oblivion_ai: initialized {} PGRD pathgrids and {} FACT reactions",
+                state.pathgrids.len(),
+                state.faction_reactions.len()
+            );
+        }
+    }
+
+    // 2. Sync live clock, player pose/cell, bounty, and scripted linked-pathpoint toggles.
+    if let Some(s) = sky.as_deref() {
+        if s.hour.is_finite() {
+            state.clock.hour = f64::from(s.hour);
+        }
+    }
+    if let Some(p) = player.as_deref() {
+        state.player_pos = p.feet;
+    }
+    state.player_cell_id =
+        resolve_player_cell_id(location.as_deref(), player.as_deref(), world_data.as_deref());
+
+    if let Some(rt) = script.as_deref().and_then(|s| s.rt.as_ref()) {
+        state.player_bounty = rt.game.oblivion_scripts.crime_gold;
+        let pending_toggles: Vec<(FormId, bool)> = rt
+            .game
+            .oblivion_scripts
+            .linked_pathpoints_enabled
+            .iter()
+            .filter(|&(&ref_id, &en)| state.applied_linked_pathpoints.get(&ref_id).copied() != Some(en))
+            .map(|(&ref_id, &en)| (ref_id, en))
+            .collect();
+        for (ref_id, en) in pending_toggles {
+            for grid in state.pathgrids.values_mut() {
+                let _ = toggle_linked_pathpoints(grid, ref_id.0, en);
+            }
+            state.applied_linked_pathpoints.insert(ref_id, en);
+        }
+    }
+
+    // 3. Register live spawned Oblivion ActorRig entities into OblivionAiSystemState.
+    let mut prev_positions: BTreeMap<FormId, [f32; 3]> = BTreeMap::new();
+    for (rig, transform, _) in actors.iter() {
+        let fid = FormId(rig.reference);
+        if fid == FormId::PLAYER_REF {
+            continue;
+        }
+        let game_pos = space::to_game(transform.translation);
+        let cell_id = sim
+            .as_deref()
+            .and_then(|s| s.world.peek(fid).and_then(|st| st.cell).or_else(|| s.refs.get(fid).and_then(|p| p.cell)))
+            .map_or(state.player_cell_id, |c| c.0);
+        let is_essential = script
+            .as_deref()
+            .and_then(|s| s.rt.as_ref())
+            .is_some_and(|rt| {
+                let b = FormId(rig.base);
+                let base_flag = rt
+                    .game
+                    .forms
+                    .essential
+                    .get(&b)
+                    .copied()
+                    .or_else(|| rt.game.data.actors.get(&b).map(|a| a.essential))
+                    .unwrap_or(false);
+                base_flag || rt.game.extra.get(&fid).and_then(|e| e.essential).unwrap_or(false)
+            });
+        let entry = state.npcs.entry(fid).or_insert_with(|| OblivionNpcAiState {
+            form_id: fid,
+            cell_id,
+            pos: game_pos,
+            essential: is_essential,
+            packages: default_radiant_schedule(rig.reference),
+            ..Default::default()
+        });
+        entry.cell_id = cell_id;
+        entry.essential = is_essential;
+        prev_positions.insert(fid, entry.pos);
+    }
+
+    // 4. Advance AI schedules, PGRD A* movement, essential recovery, chatter, and PLAYER_REF escorts.
     step_oblivion_ai_state(&mut state, dt);
+
+    // 5. Push stepped PGRD A* movement back into live Bevy Transform + Locomotion.
+    for (rig, mut transform, mut locomotion) in actors.iter_mut() {
+        let fid = FormId(rig.reference);
+        if fid == FormId::PLAYER_REF {
+            continue;
+        }
+        let Some(npc) = state.npcs.get(&fid) else {
+            continue;
+        };
+        let Some(&prev_pos) = prev_positions.get(&fid) else {
+            continue;
+        };
+        let dx = npc.pos[0] - prev_pos[0];
+        let dy = npc.pos[1] - prev_pos[1];
+        let horiz = (dx * dx + dy * dy).sqrt();
+        if horiz > 0.05 && dt.is_finite() && dt > 1e-4 && npc.unconscious_timer <= 0.0 {
+            transform.translation = space::to_bevy(npc.pos);
+            let heading = dx.atan2(dy);
+            transform.rotation = Quat::from_rotation_y(-heading);
+            let speed = (horiz / dt).clamp(0.0, npc.move_speed.max(1.0) * 2.0);
+            locomotion.velocity = [0.0, speed];
+            locomotion.turn = 0.0;
+        } else if !npc.path_waypoints.is_empty() || matches!(npc.current_package, Some(OblivionPackageType::Sleep)) || npc.unconscious_timer > 0.0 {
+            locomotion.velocity = [0.0, 0.0];
+            locomotion.turn = 0.0;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -679,6 +974,53 @@ mod tests {
         assert_eq!(update_escort_cross_door(&mut npc, 100), None);
         assert_eq!(update_escort_cross_door(&mut npc, 200), Some((100, 200)));
         assert!(npc.needs_door_follow);
+
+        // PLAYER_REF (0x14) must be in actor_lookup so player-escort door transitions fire!
+        let mut sys = OblivionAiSystemState {
+            player_cell_id: 100,
+            player_pos: [0.0, 0.0, 0.0],
+            ..Default::default()
+        };
+        let mut grid200 = sample_pathgrid();
+        grid200.cell = 200;
+        sys.pathgrids.insert(200, grid200);
+        sys.npcs.insert(
+            FormId(0x23999),
+            OblivionNpcAiState {
+                form_id: FormId(0x23999),
+                cell_id: 100,
+                pos: [0.0, 0.0, 0.0],
+                escort_target: Some(FormId::PLAYER_REF),
+                last_escort_cell: Some(100),
+                ..Default::default()
+            },
+        );
+        sys.player_cell_id = 200;
+        sys.player_pos = [200.0, 0.0, 0.0];
+        step_oblivion_ai_state(&mut sys, 0.1);
+        assert_eq!(sys.pending_escort_transitions, vec![(FormId(0x23999), 100, 200)]);
+        let escort = sys.npcs.get(&FormId(0x23999)).unwrap();
+        assert_eq!(escort.cell_id, 200);
+        assert!(!escort.path_waypoints.is_empty());
+
+        // Radiant AI Wander schedule plans a PGRD route automatically.
+        let mut wander_sys = OblivionAiSystemState::default();
+        wander_sys.clock.hour = 12.0;
+        wander_sys.pathgrids.insert(0x2001, sample_pathgrid());
+        wander_sys.npcs.insert(
+            FormId(0x3001),
+            OblivionNpcAiState {
+                form_id: FormId(0x3001),
+                cell_id: 0x2001,
+                pos: [0.0, 0.0, 0.0],
+                packages: default_radiant_schedule(0x3001),
+                ..Default::default()
+            },
+        );
+        step_oblivion_ai_state(&mut wander_sys, 0.25);
+        let walker = wander_sys.npcs.get(&FormId(0x3001)).unwrap();
+        assert_eq!(walker.current_package, Some(OblivionPackageType::Wander));
+        assert!(walker.pos[0].abs() + walker.pos[1].abs() > 1.0);
 
         // FNV default must leave oblivion_game() false so Bevy Update system stays idle.
         assert!(!nvf_assets::data::oblivion_game());

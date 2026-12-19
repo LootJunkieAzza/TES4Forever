@@ -57,10 +57,203 @@ impl Plugin for ActivatePlugin {
             .init_resource::<touch::TouchActivation>()
             .init_resource::<HudMessage>()
             .init_resource::<ActivateNext>()
+            .add_message::<OblivionActivateEvent>()
             .insert_resource(AutoActivate::from_env())
             .add_systems(Update, (shift_talks, find_target, crate::quick_loot::follow, activate).chain().in_set(PlaySet::Activation).before(crate::combat::CombatSteps).run_if(in_state(PlayState::Playing)))
             .add_systems(Update, sync_visuals.in_set(PlaySet::Sync));
     }
+}
+
+/// Oblivion-only world interactable category dispatched from [`activate`] to
+/// `nvforever::oblivion_world` (strictly gated on [`nvf_assets::data::oblivion_game`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OblivionActivateKind {
+    Flora,
+    Bed,
+    Horse,
+    AyleidWell,
+    Doomstone(fnv_game::oblivion_living_world::DoomstoneKind),
+    Runestone(fnv_game::oblivion_living_world::RunestoneKind),
+    WelkyndStone,
+    VarlaStone,
+    DungeonTrap,
+    Pickpocket,
+}
+
+/// Bevy message emitted by [`activate`] when the player activates an Oblivion-specific
+/// interactable (Flora, Bed, Horse, Ayleid Well, Doomstone, Runestone, Welkynd/Varla
+/// stone, Dungeon Trap, or Pickpocket target). Never emitted in FNV/TTW.
+#[derive(Message, Debug, Clone, PartialEq, Eq)]
+pub struct OblivionActivateEvent {
+    pub reference: u32,
+    pub base: u32,
+    pub kind: OblivionActivateKind,
+    pub name: String,
+}
+
+/// Returns `true` when `base_id` (and optional `edid`) identifies an Oblivion Horse `CREA`.
+fn is_oblivion_horse_base(base_id: FormId, edid: Option<&str>) -> bool {
+    use fnv_game::oblivion_living_world::{
+        FORM_HORSE_PRIOR_MABOREL, FORM_HORSE_SHADOWMERE, FORM_HORSE_UNICORN,
+    };
+    if matches!(
+        base_id,
+        FORM_HORSE_SHADOWMERE | FORM_HORSE_PRIOR_MABOREL | FORM_HORSE_UNICORN
+    ) || matches!(
+        base_id.0,
+        0x0001_5B90..=0x0001_5B93
+            | 0x0001_F11A..=0x0001_F11E
+            | 0x0004_DE8D..=0x0004_DE91
+            | 0x0004_E28B
+            | 0x0005_322D
+            | 0x0005_38A5..=0x0005_38A9
+            | 0x0007_00CE..=0x0007_00DB
+            | 0x0009_14D3
+            | 0x000A_55ED
+            | 0x000C_01AC..=0x000C_01AD
+            | 0x0011_5E38
+    ) {
+        return true;
+    }
+    edid.is_some_and(|e| {
+        let low = e.to_ascii_lowercase();
+        low.starts_with("horse")
+            || low.starts_with("mqhorse")
+            || low.starts_with("implegionhorse")
+            || low.starts_with("creaturehorse")
+            || low.starts_with("dark10horse")
+            || low.contains("unicorn")
+    })
+}
+
+/// Classifies an Oblivion activator EDID as a Doomstone (`20` stones), Runestone (`3` stones),
+/// Ayleid Well (`35` wells), or Dungeon Trap (`ACTI`).
+fn classify_oblivion_activator_edid(edid: &str) -> Option<OblivionActivateKind> {
+    use fnv_game::oblivion_living_world::{DoomstoneKind, RunestoneKind};
+    let low = edid.to_ascii_lowercase();
+    if low.contains("ayleidwell") || low.contains("arwell") {
+        return Some(OblivionActivateKind::AyleidWell);
+    }
+    if low.contains("runestone") || low.contains("rune") {
+        if low.contains("hestra") {
+            return Some(OblivionActivateKind::Runestone(RunestoneKind::Hestra));
+        }
+        if low.contains("reman") {
+            return Some(OblivionActivateKind::Runestone(RunestoneKind::Reman));
+        }
+        if low.contains("sidri") {
+            return Some(OblivionActivateKind::Runestone(RunestoneKind::SidriAshak));
+        }
+    }
+    if low.contains("doomstone") || low.contains("birthsign") || low.contains("heavenstone") || low.starts_with("stone") {
+        let stone = if low.contains("apprentice") {
+            Some(DoomstoneKind::Apprentice)
+        } else if low.contains("atronach") {
+            Some(DoomstoneKind::Atronach)
+        } else if low.contains("lady") {
+            Some(DoomstoneKind::Lady)
+        } else if low.contains("lord") {
+            Some(DoomstoneKind::Lord)
+        } else if low.contains("lover") {
+            Some(DoomstoneKind::Lover)
+        } else if low.contains("mage") {
+            Some(DoomstoneKind::Mage)
+        } else if low.contains("ritual") {
+            Some(DoomstoneKind::Ritual)
+        } else if low.contains("serpent") {
+            Some(DoomstoneKind::Serpent)
+        } else if low.contains("shadow") {
+            Some(DoomstoneKind::Shadow)
+        } else if low.contains("steed") {
+            Some(DoomstoneKind::Steed)
+        } else if low.contains("thief") {
+            Some(DoomstoneKind::Thief)
+        } else if low.contains("tower") {
+            Some(DoomstoneKind::Tower)
+        } else if low.contains("warrior") {
+            Some(DoomstoneKind::Warrior)
+        } else if low.contains("aetherius") {
+            Some(DoomstoneKind::Aetherius)
+        } else if low.contains("dragon") {
+            Some(DoomstoneKind::Dragon)
+        } else if low.contains("jode") {
+            Some(DoomstoneKind::Jode)
+        } else if low.contains("jone") {
+            Some(DoomstoneKind::Jone)
+        } else if low.contains("magnus") {
+            Some(DoomstoneKind::Magnus)
+        } else if low.contains("shezarr") {
+            Some(DoomstoneKind::Shezarr)
+        } else if low.contains("sithian") {
+            Some(DoomstoneKind::Sithian)
+        } else {
+            None
+        };
+        if let Some(kind) = stone {
+            return Some(OblivionActivateKind::Doomstone(kind));
+        }
+    }
+    if low.contains("artrap")
+        || low.contains("ruinstrap")
+        || low.contains("pressureplate")
+        || low.contains("gasemitter")
+        || low.contains("gasvent")
+        || low.contains("swingblade")
+        || low.contains("evilstone")
+    {
+        return Some(OblivionActivateKind::DungeonTrap);
+    }
+    None
+}
+
+/// Classifies an activation target into an [`OblivionActivateKind`].
+/// Always returns `None` outside Native Oblivion mode (`!oblivion_game()`).
+pub fn classify_oblivion_target(
+    sim: &SimState,
+    game: Option<&fnv_game::Game>,
+    form_id: u32,
+    action: &Action,
+) -> Option<OblivionActivateKind> {
+    if !nvf_assets::data::oblivion_game() {
+        return None;
+    }
+    if *action == Action::Steal {
+        return Some(OblivionActivateKind::Pickpocket);
+    }
+    let base_id = sim.base_of(form_id)?;
+    let sig = sim.forms.sig(base_id);
+    if sig == Some(*b"FLOR") {
+        return Some(OblivionActivateKind::Flora);
+    }
+    if base_id == fnv_game::oblivion_living_world::FORM_WELKYND_STONE {
+        return Some(OblivionActivateKind::WelkyndStone);
+    }
+    if base_id == fnv_game::oblivion_living_world::FORM_VARLA_STONE {
+        return Some(OblivionActivateKind::VarlaStone);
+    }
+    if sig == Some(*b"FURN")
+        && game.is_some_and(|g| {
+            g.data
+                .furniture
+                .get(&base_id)
+                .is_some_and(|f| f & fnv_game::package::furniture::SLEEP != 0)
+        })
+    {
+        return Some(OblivionActivateKind::Bed);
+    }
+    let base_form = sim.forms.get(base_id);
+    let edid = base_form.as_deref().and_then(|b| b.edid.as_deref());
+    if sig == Some(*b"CREA") && is_oblivion_horse_base(base_id, edid) {
+        return Some(OblivionActivateKind::Horse);
+    }
+    if sig == Some(*b"ACTI") {
+        if let Some(e) = edid {
+            if let Some(kind) = classify_oblivion_activator_edid(e) {
+                return Some(kind);
+            }
+        }
+    }
+    None
 }
 
 /// The reference under the crosshair, if it can be activated.
@@ -141,7 +334,12 @@ pub fn describe(sim: &SimState, index: &fnv_world::WorldIndex, form_id: u32) -> 
         return None;
     }
     let id = FormId(form_id);
-    let base = sim.world.activation_base(sim.base_of(form_id)?)?;
+    let base_id = sim.base_of(form_id)?;
+    if nvf_assets::data::oblivion_game() && sim.forms.sig(base_id) == Some(*b"FLOR") {
+        let name = sim.name(base_id).map_or_else(|| "Flora".to_string(), |n| n.to_string());
+        return Some((name, Action::Custom("Harvest".into())));
+    }
+    let base = sim.world.activation_base(base_id)?;
     let name = sim.name(base.id)?.to_string();
     let state = sim.world.peek(id);
     let placed = sim.refs.get(id);
@@ -675,6 +873,16 @@ impl TargetPicker<'_,'_,'_>{
                         // An actor's shown name, never its base's Editor ID (#3445): one with no
                         // name in its template chain is prompted for without one.
                         let name = sim.ref_shown_name(rt.as_deref().map(|rt| &rt.game), id).unwrap_or_default().to_string();
+                        if nvf_assets::data::oblivion_game()
+                            && sim.is_creature(id)
+                            && sim.base_of(id).is_some_and(|b| {
+                                let base_form = sim.forms.get(b);
+                                let edid = base_form.as_deref().and_then(|f| f.edid.as_deref());
+                                is_oblivion_horse_base(b, edid)
+                            })
+                        {
+                            return (name, Action::Custom("Ride".into()));
+                        }
                         // The player's tweak marks someone not yet spoken to [design: docs/design/tweaks.md].
                         let unspoken = rt.as_deref().is_some_and(|rt| rt.game.tweaks.mark_unspoken && !rt.game.extra.get(&FormId(id)).is_some_and(|e| e.talked_to_pc));
                         let name = if unspoken { format!("{name} *") } else { name };
@@ -1151,11 +1359,12 @@ pub(crate) fn activate(
     mut travel: MessageWriter<TravelRequest>,
     mut open: MessageWriter<OpenContainer>,
     mut changed: MessageWriter<RefChanged>,
-    (mut sit, mut sounds, mut terminals, mut lockpicks): (
+    (mut sit, mut sounds, mut terminals, mut lockpicks, mut obl_activate): (
         MessageWriter<crate::furniture::UseFurniture>,
         MessageWriter<crate::world_sounds::Activated>,
         MessageWriter<crate::terminal::OpenTerminal>,
         MessageWriter<crate::lockpick::OpenLockpick>,
+        Option<MessageWriter<OblivionActivateEvent>>,
     ),
     (mut seat, mut steal, mut ui, mut screen): (ResMut<crate::furniture::PlayerSeat>, MessageWriter<crate::pickpocket::OpenPickpocket>, MessageWriter<crate::ui_sounds::UiSound>, Option<ResMut<crate::loading::Loading>>),
     script: Option<ResMut<crate::script::ScriptState>>,
@@ -1432,6 +1641,16 @@ pub(crate) fn activate(
         return;
     }
     if t.action == Action::Steal {
+        if nvf_assets::data::oblivion_game() {
+            if let Some(writer) = obl_activate.as_mut() {
+                writer.write(OblivionActivateEvent {
+                    reference: t.form_id,
+                    base: sim.base_of(t.form_id).map_or(0, |b| b.0),
+                    kind: OblivionActivateKind::Pickpocket,
+                    name: t.name.clone(),
+                });
+            }
+        }
         let refusal = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| crate::script::with_world(rt, &mut sim, |rt| rt.game.pickpocket_refusal(FormId(t.form_id))));
         match refusal {
             Some(None) => {
@@ -1450,6 +1669,27 @@ pub(crate) fn activate(
     if t.action == Action::Inaccessible {
         info!("activate 0x{:08X} {}: nothing to do (an inaccessible door)", t.form_id, t.name);
         return;
+    }
+    // Native Oblivion interactable dispatch (Flora, Horses, Ayleid Wells, Doomstones,
+    // Runestones, Welkynd/Varla stones, Dungeon Traps, Beds). Strictly gated on
+    // `nvf_assets::data::oblivion_game()` so FNV/TTW behavior is completely untouched.
+    if nvf_assets::data::oblivion_game() {
+        let game_ref = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+        if let Some(kind) = classify_oblivion_target(&sim, game_ref, t.form_id, &t.action) {
+            if let Some(writer) = obl_activate.as_mut() {
+                writer.write(OblivionActivateEvent {
+                    reference: t.form_id,
+                    base: sim.base_of(t.form_id).map_or(0, |b| b.0),
+                    kind,
+                    name: t.name.clone(),
+                });
+            }
+            if kind != OblivionActivateKind::Bed && kind != OblivionActivateKind::Pickpocket {
+                sounds.write(crate::world_sounds::Activated { reference: t.form_id });
+                info!("oblivion activate 0x{:08X} {} ({kind:?})", t.form_id, t.name);
+                return;
+            }
+        }
     }
     // A darts board, a Five Finger Fillet knife or a pool table in a co-op session with the
     // extra games on: the co-op match opens on the activation (`crate::minigames`,
@@ -1924,5 +2164,27 @@ mod guest_talk_tests {
         assert_eq!(terminal_action(Some(rt), &mut sim, auto_ref), Action::Access);
         assert_eq!(terminal_action(Some(rt), &mut sim, sibling_ref), Action::UsePassword);
         assert_eq!(terminal_action(Some(rt), &mut sim, refused_ref), Action::UsePassword);
+    }
+}
+
+#[cfg(test)]
+mod oblivion_activate_tests {
+    use super::*;
+    use fnv_game::oblivion_living_world::{DoomstoneKind, RunestoneKind};
+
+    #[test]
+    fn oblivion_classifier_edids_and_horses() {
+        assert_eq!(classify_oblivion_activator_edid("AyleidWell01"), Some(OblivionActivateKind::AyleidWell));
+        assert_eq!(classify_oblivion_activator_edid("DoomstoneTower01"), Some(OblivionActivateKind::Doomstone(DoomstoneKind::Tower)));
+        assert_eq!(classify_oblivion_activator_edid("HeavenStoneDragon"), Some(OblivionActivateKind::Doomstone(DoomstoneKind::Dragon)));
+        assert_eq!(classify_oblivion_activator_edid("RunestoneHestra01"), Some(OblivionActivateKind::Runestone(RunestoneKind::Hestra)));
+        assert_eq!(classify_oblivion_activator_edid("RunestoneReman01"), Some(OblivionActivateKind::Runestone(RunestoneKind::Reman)));
+        assert_eq!(classify_oblivion_activator_edid("RunestoneSidriAshak01"), Some(OblivionActivateKind::Runestone(RunestoneKind::SidriAshak)));
+        assert_eq!(classify_oblivion_activator_edid("ARTrapSwingBladeONCE01"), Some(OblivionActivateKind::DungeonTrap));
+        assert_eq!(classify_oblivion_activator_edid("RuinsTRAPpressurePlate"), Some(OblivionActivateKind::DungeonTrap));
+        assert!(is_oblivion_horse_base(FormId(0x0003_2BF4), None));
+        assert!(is_oblivion_horse_base(FormId(0x0005_DCC9), None));
+        assert!(is_oblivion_horse_base(FormId(0x0100_2116), Some("HorsePCArmoredElvenShadowmere")));
+        assert!(!nvf_assets::data::oblivion_game());
     }
 }
