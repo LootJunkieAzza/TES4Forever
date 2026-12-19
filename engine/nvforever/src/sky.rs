@@ -4689,7 +4689,8 @@ pub fn update_sky(
         }
         clear.0 = c(l.fog_color);
         let shown = |v: [u8; 3]| v.map(|b| b as f32 / 255.0);
-        ambient.color = crate::lights::display_ambient(shown(l.ambient));
+        let amb = oblivion_interior_ambient(l.ambient, l.directional, nvf_assets::data::oblivion_game());
+        ambient.color = crate::lights::display_ambient(amb);
         ambient.brightness = if preset_light.ambient == 1.0 { unit * INTERIOR_AMBIENT_SHARE } else { unit * INTERIOR_AMBIENT_SHARE * preset_light.ambient };
         (sky.display_lights.ambient_color, sky.display_lights.ambient_brightness) = (ambient.color, ambient.brightness);
         if let Ok((mut light, mut t)) = sun.single_mut() {
@@ -8529,4 +8530,34 @@ mod tests {
         assert_ne!(lit.sun_dir_game(), day_sun_dir, "visual sun_dir_game moves to preview hour");
         assert_eq!(lit.color_bytes(ColorType::Fog), day_fog, "color_bytes stays at real hour");
     }
+
+    #[test]
+    fn oblivion_interior_ambient_lifts_dark_tes4_without_touching_fnv() {
+        // FNV/TTW exact identity.
+        assert_eq!(oblivion_interior_ambient([21, 22, 23], [0, 0, 0], false), [21.0 / 255.0, 22.0 / 255.0, 23.0 / 255.0]);
+        // TES4 without directional light (e.g. ImperialDungeon01/02).
+        let lifted = oblivion_interior_ambient([21, 22, 23], [0, 0, 0], true);
+        assert!(lifted[0] > 0.24 && lifted[0] < 0.25);
+        assert!(lifted[2] > 0.25 && lifted[2] < 0.26);
+        // TES4 with directional light (e.g. AnvilMagesGuild).
+        let dir_lifted = oblivion_interior_ambient([26, 27, 40], [80, 70, 60], true);
+        assert!(dir_lifted[0] > 0.18 && dir_lifted[0] < 0.20);
+        assert!(dir_lifted[2] > 0.25 && dir_lifted[2] < 0.26);
+        // Clamps high values at 0.65.
+        assert_eq!(oblivion_interior_ambient([255, 255, 255], [0, 0, 0], true), [0.65, 0.65, 0.65]);
+    }
+}
+
+/// Lift very dark TES4 interior `XCLL` ambient bytes into a readable display-value
+/// floor (matching typical FNV interior lighting when `directional == [0; 3]`).
+/// Leaves FNV/TTW (`oblivion == false`) byte-identical.
+fn oblivion_interior_ambient(ambient: [u8; 3], directional: [u8; 3], oblivion: bool) -> [f32; 3] {
+    if !oblivion {
+        return ambient.map(|b| b as f32 / 255.0);
+    }
+    let has_dir = directional != [0; 3];
+    ambient.map(|b| {
+        let v = b as f32 / 255.0;
+        if has_dir { (v * 1.25 + 0.06).min(0.65) } else { (v * 1.5 + 0.12).min(0.65) }
+    })
 }

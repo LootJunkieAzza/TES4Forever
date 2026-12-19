@@ -19,6 +19,10 @@ use std::sync::{Arc, Mutex};
 
 /// Bumped whenever the generated output changes for the same inputs (part of the cache key).
 pub const GENERATOR_VERSION: u32 = 3;
+/// Oblivion cache format revision: bumped after TES4 `LTEX.ICON` diffuse resolution and
+/// default-base fallback fixes so pre-fix grey-brown Oblivion caches re-bake without
+/// invalidating existing FNV/TTW caches.
+pub const OBLIVION_GENERATOR_VERSION: u32 = 4;
 /// Cells per chunk side (the game's level-4 grid, world.md §7).
 pub const CHUNK_CELLS: i32 = 4;
 const CHUNK_SIZE: f32 = CHUNK_CELLS as f32 * CELL_SIZE;
@@ -339,12 +343,21 @@ pub fn fnv1a(bytes: &[u8], mut h: u64) -> u64 {
 }
 pub const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 
+fn active_generator_version(oblivion: bool) -> u32 {
+    if oblivion { OBLIVION_GENERATOR_VERSION } else { GENERATOR_VERSION }
+}
+
 /// Cache key over the generator version, parameters, worldspace and load order (file
 /// name, size and modification time of each plugin), plus a human-readable manifest.
 pub fn cache_key(params: &GenParams, world: &str, data_dir: &Path, plugins: &[String]) -> (String, String) {
+    cache_key_for(params, world, data_dir, plugins, nvf_assets::data::oblivion_game())
+}
+
+fn cache_key_for(params: &GenParams, world: &str, data_dir: &Path, plugins: &[String], oblivion: bool) -> (String, String) {
+    let version = active_generator_version(oblivion);
     let mut manifest = format!(
         "NVForever generated LOD (docs/design/generated-lod.md). Game-derived: do not share.\n\
-         generator {GENERATOR_VERSION}\nres {}\ntile {}\nworld {world}\n",
+         generator {version}\nres {}\ntile {}\nworld {world}\n",
         params.res, params.tile
     );
     for p in plugins {
@@ -417,7 +430,7 @@ pub struct MipStore {
 impl MipStore {
     /// The smallest level of a texture at least `target` texels wide, in linear RGB.
     fn get(&self, data: &GameData, raw: &str, target: usize) -> Option<Arc<Mip>> {
-        let key = (fnv_vfs::texture_path(raw), target);
+        let key = (nvf_assets::texture::resolved_path(raw, |p| data.vfs.exists(p)), target);
         if let Some(m) = self.map.lock().unwrap().get(&key) {
             return m.clone();
         }
@@ -540,7 +553,11 @@ impl GenJob {
                     let mut layers: Vec<_> = land.layers.iter().filter(|l| !l.base && l.quadrant == q).collect();
                     layers.sort_by_key(|l| l.layer);
                     Quad {
-                        base: base.and_then(|b| tex(b.texture)),
+                        base: if nvf_assets::data::oblivion_game() {
+                            tex(base.and_then(|b| b.texture))
+                        } else {
+                            base.and_then(|b| tex(b.texture))
+                        },
                         layers: layers
                             .into_iter()
                             .filter_map(|l| {
@@ -791,6 +808,23 @@ mod tests {
         dx10.extend_from_slice(&own[128..]);
         assert_eq!(Dds::parse(&dx10).map(|t| t.format), Ok(Format::Dxt1));
         assert!(!cached_dds_usable(&dx10));
+    }
+
+    #[test]
+    fn oblivion_generator_version_invalidates_only_oblivion_cache() {
+        let p = GenParams { res: 1024, step: 2, tile: 256.0 };
+        let dir = Path::new("does-not-exist");
+        let plugins = ["Oblivion.esm".to_string()];
+        let (fnv_key, fnv_manifest) = cache_key_for(&p, "Tamriel", dir, &plugins, false);
+        let (obl_key, obl_manifest) = cache_key_for(&p, "Tamriel", dir, &plugins, true);
+        assert_eq!(active_generator_version(false), GENERATOR_VERSION);
+        assert_eq!(active_generator_version(true), OBLIVION_GENERATOR_VERSION);
+        assert_ne!(GENERATOR_VERSION, OBLIVION_GENERATOR_VERSION);
+        assert_ne!(fnv_key, obl_key);
+        assert!(fnv_manifest.contains(&format!("generator {GENERATOR_VERSION}\n")));
+        assert!(obl_manifest.contains(&format!("generator {OBLIVION_GENERATOR_VERSION}\n")));
+        // FNV default `cache_key` matches `cache_key_for(..., false)` when oblivion_game() is off.
+        assert_eq!(cache_key(&p, "Tamriel", dir, &plugins).0, fnv_key);
     }
 
     #[test]

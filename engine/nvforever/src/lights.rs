@@ -621,22 +621,43 @@ struct LightValues {
     emitting: bool,
 }
 
+/// Oblivion point/spot light tuning, strictly gated on `nvf_assets::data::oblivion_game()`.
+/// TES4 interiors average far lower ambient fill (`max(amb)` median 30/255, 92.8% with zero
+/// directional light) than FNV/TTW, so lifting fade and reach keeps warm torch, candle, and
+/// dungeon lamp pools readable without altering FNV/TTW lighting.
+const OBLIVION_LIGHT_FADE_SCALE: f32 = 1.45;
+const OBLIVION_LIGHT_RADIUS_SCALE: f32 = 1.35;
+const OBLIVION_FLAME_RADIUS_SCALE: f32 = 1.15;
+
+fn effective_light_params(fade: f32, radius: f32, flags: u32, oblivion: bool) -> (f32, f32) {
+    let fade = fade.max(0.0);
+    let flicker = matches!(LightMotion::of(flags), Some(LightMotion::Flicker | LightMotion::FlickerSlow));
+    let radius = if flicker { radius * FLAME_REACH } else { radius };
+    if oblivion {
+        let radius_scale = if flicker { OBLIVION_FLAME_RADIUS_SCALE } else { OBLIVION_LIGHT_RADIUS_SCALE };
+        (fade * OBLIVION_LIGHT_FADE_SCALE, radius * radius_scale)
+    } else {
+        (fade, radius)
+    }
+}
+
 fn light_values(l: fnv_world::lighting::LightData, instance: &SessionLight) -> LightValues {
-    let radius = placed_light_radius(l.radius, instance.radius_offset);
+    let base_radius = placed_light_radius(l.radius, instance.radius_offset);
     let shown = if l.color == [0; 3] {
         instance.model_color.unwrap_or([0.0; 3]).map(|v| v.clamp(0.0, 1.0))
     } else {
         l.color.map(|b| b as f32 / 255.0)
     };
-    let intensity = lumens(l.fade.max(0.0) * instance.scale, crate::sky::light_unit());
+    let (fade, radius) = effective_light_params(l.fade, base_radius, l.flags, nvf_assets::data::oblivion_game());
+    let intensity = lumens(fade * instance.scale, crate::sky::light_unit());
     let motion = LightMotion::of(l.flags);
     LightValues {
         shown,
         intensity,
-        radius: if matches!(motion, Some(LightMotion::Flicker | LightMotion::FlickerSlow)) { radius * FLAME_REACH } else { radius },
+        radius,
         moving: motion.map(|motion| MovingLight { motion, full: intensity, seed: instance.seed }),
         spot: (l.flags & light_flags::SPOT != 0).then(|| (l.fov.clamp(1.0, 179.0) / 2.0).to_radians()),
-        emitting: l.flags & (light_flags::NEGATIVE | light_flags::OFF_BY_DEFAULT) == 0 && radius > 0.0
+        emitting: l.flags & (light_flags::NEGATIVE | light_flags::OFF_BY_DEFAULT) == 0 && base_radius > 0.0
             && (l.color != [0; 3] || instance.model_color.is_some() || instance.model_driven),
     }
 }
@@ -2318,5 +2339,25 @@ mod tests {
             2,
             "world and third-person point and spot specular stay unscaled",
         );
+    }
+
+    #[test]
+    fn oblivion_light_params_lift_fade_and_radius_without_changing_fnv() {
+        // FNV/TTW path stays exact.
+        let (fnv_fade, fnv_steady_r) = effective_light_params(1.0, 300.0, 0, false);
+        assert_eq!((fnv_fade, fnv_steady_r), (1.0, 300.0));
+        let (fnv_flicker_fade, fnv_flicker_r) = effective_light_params(1.0, 200.0, light_flags::FLICKER, false);
+        assert_eq!(fnv_flicker_fade, 1.0);
+        assert!((fnv_flicker_r - 200.0 * FLAME_REACH).abs() < 1e-4);
+        assert_eq!(effective_light_params(-0.5, 100.0, 0, false).0, 0.0);
+
+        // Oblivion path lifts fade and reach cleanly for both steady and flickering lights.
+        let (obl_fade, obl_steady_r) = effective_light_params(1.0, 300.0, 0, true);
+        assert!((obl_fade - OBLIVION_LIGHT_FADE_SCALE).abs() < 1e-5);
+        assert!((obl_steady_r - 300.0 * OBLIVION_LIGHT_RADIUS_SCALE).abs() < 1e-4);
+        let (obl_flicker_fade, obl_flicker_r) = effective_light_params(1.0, 200.0, light_flags::FLICKER, true);
+        assert!((obl_flicker_fade - OBLIVION_LIGHT_FADE_SCALE).abs() < 1e-5);
+        assert!((obl_flicker_r - 200.0 * FLAME_REACH * OBLIVION_FLAME_RADIUS_SCALE).abs() < 1e-4);
+        assert_eq!(effective_light_params(-0.5, 100.0, 0, true).0, 0.0);
     }
 }
