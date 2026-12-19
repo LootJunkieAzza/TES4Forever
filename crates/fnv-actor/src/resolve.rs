@@ -569,22 +569,34 @@ impl<'a> Resolver<'a> {
         let mut body_egt = None;
         let mut body_texture = None;
         let mut hand_texture = None;
+        let tes4 = self.actors.tes4;
         for p in &race.body[sex] {
             if p.index == 0 {
                 body_texture = p.icon.as_deref().map(texture_path);
             }
-            if matches!(p.index, 1 | 2) && hand_texture.is_none() {
+            let is_hand = if tes4 { p.index == 2 } else { matches!(p.index, 1 | 2) };
+            if is_hand && hand_texture.is_none() {
                 hand_texture = p.icon.as_deref().map(texture_path);
             }
-            let (role, hidden_by) = match p.index {
-                0 => ("body:upper_body", slot::UPPER_BODY),
-                1 => ("body:left_hand", slot::LEFT_HAND),
-                2 => ("body:right_hand", slot::RIGHT_HAND),
-                3 => {
-                    body_egt = p.model.as_deref().map(mesh_path);
-                    continue;
+            let (role, hidden_by) = if tes4 {
+                match p.index {
+                    0 => ("body:upper_body", slot::UPPER_BODY),
+                    1 => ("body:lower_body", 1 << 3),
+                    2 => ("body:hand", 1 << 4),
+                    3 => ("body:foot", 1 << 5),
+                    _ => continue,
                 }
-                _ => continue,
+            } else {
+                match p.index {
+                    0 => ("body:upper_body", slot::UPPER_BODY),
+                    1 => ("body:left_hand", slot::LEFT_HAND),
+                    2 => ("body:right_hand", slot::RIGHT_HAND),
+                    3 => {
+                        body_egt = p.model.as_deref().map(mesh_path);
+                        continue;
+                    }
+                    _ => continue,
+                }
             };
             if covered & hidden_by == 0 {
                 push_race_part(&mut parts, role.to_string(), race_id, p, None);
@@ -594,10 +606,11 @@ impl<'a> Resolver<'a> {
         let eye_texture = model.eyes.and_then(|e| self.actors.eyes.get(&e)).and_then(|e| e.texture.as_deref()).map(texture_path);
         if !head_covered {
             for p in &race.head[sex] {
-                let role = format!("head:{}", head_part_name(p.index));
+                let role = format!("head:{}", head_part_name_for(p.index, tes4));
                 // The eye texture comes from the actor's EYES (the race's eye parts have
                 // no ICON [observed]).
-                let texture = if matches!(p.index, 6 | 7) { eye_texture.clone() } else { None };
+                let is_eye = if tes4 { matches!(p.index, 7 | 8) } else { matches!(p.index, 6 | 7) };
+                let texture = if is_eye { eye_texture.clone() } else { None };
                 push_race_part(&mut parts, role, race_id, p, texture);
             }
             if !change.young {
@@ -957,22 +970,56 @@ fn push_race_part(parts: &mut Vec<Part>, role: String, race: FormId, p: &RacePar
 
 /// [documented: xEdit wbHeadPartIndexEnum]
 pub fn head_part_name(index: u32) -> &'static str {
-    match index {
-        0 => "head",
-        1 => "ears",
-        2 => "mouth",
-        3 => "teeth_lower",
-        4 => "teeth_upper",
-        5 => "tongue",
-        6 => "left_eye",
-        7 => "right_eye",
-        _ => "unknown",
+    head_part_name_for(index, false)
+}
+
+/// Head part role name for FNV (`tes4 == false`) or Oblivion (`tes4 == true`, which splits
+/// ears into indices 1 male and 2 female, shifting mouth through eyes up by 1).
+pub fn head_part_name_for(index: u32, tes4: bool) -> &'static str {
+    if tes4 {
+        match index {
+            0 => "head",
+            1 | 2 => "ears",
+            3 => "mouth",
+            4 => "teeth_lower",
+            5 => "teeth_upper",
+            6 => "tongue",
+            7 => "left_eye",
+            8 => "right_eye",
+            _ => "unknown",
+        }
+    } else {
+        match index {
+            0 => "head",
+            1 => "ears",
+            2 => "mouth",
+            3 => "teeth_lower",
+            4 => "teeth_upper",
+            5 => "tongue",
+            6 => "left_eye",
+            7 => "right_eye",
+            _ => "unknown",
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tes4_head_part_names_split_ears_and_shift_eyes() {
+        assert_eq!(head_part_name(1), "ears");
+        assert_eq!(head_part_name(2), "mouth");
+        assert_eq!(head_part_name(6), "left_eye");
+        assert_eq!(head_part_name(7), "right_eye");
+        assert_eq!(head_part_name_for(0, true), "head");
+        assert_eq!(head_part_name_for(1, true), "ears");
+        assert_eq!(head_part_name_for(2, true), "ears");
+        assert_eq!(head_part_name_for(3, true), "mouth");
+        assert_eq!(head_part_name_for(7, true), "left_eye");
+        assert_eq!(head_part_name_for(8, true), "right_eye");
+    }
 
     /// A creature's kind (Creature Type) comes from its "Use Traits" source, its skeleton
     /// from its "Use Model/Animation" one (#7380).

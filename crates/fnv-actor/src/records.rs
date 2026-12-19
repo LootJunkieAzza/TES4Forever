@@ -419,9 +419,11 @@ pub struct ActorForms {
     /// Precomputed winning & load-order-merged `RACE` `HNAM`/`ENAM` lists and playable
     /// `HAIR`/`EYES` pools (`fnv_sim::race_merge`), shared with `fnv-game` [design, #6768].
     pub race_hair_eye: RaceHairEyeData,
+    /// True when the base master plugin uses the TES4 (Oblivion) record format.
+    pub tes4: bool,
 }
 
-const SIGS: &[&[u8; 4]] = &[b"NPC_", b"RACE", b"HAIR", b"EYES", b"HDPT", b"ARMO", b"ARMA", b"WEAP", b"LVLN", b"CREA", b"LVLC"];
+const SIGS: &[&[u8; 4]] = &[b"NPC_", b"RACE", b"HAIR", b"EYES", b"HDPT", b"ARMO", b"ARMA", b"CLOT", b"WEAP", b"LVLN", b"CREA", b"LVLC"];
 
 enum Loaded {
     Npc(Box<Npc>),
@@ -463,7 +465,8 @@ impl ActorForms {
     /// record's subrecords [design, #6768: opt-in tweak off by default; no third-party DLL
     /// or source consulted].
     pub fn build_with_race_merge(lo: &LoadOrder, schema: &Schema, merge: RaceHairEyeMerge) -> ActorForms {
-        let mut out = ActorForms::default();
+        let tes4 = lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4);
+        let mut out = ActorForms { tes4, ..ActorForms::default() };
         let mut wanted: Vec<(FormId, usize, &Record)> = Vec::new();
         for (&g, defs) in &lo.index {
             let Some(d) = defs.last() else { continue };
@@ -481,7 +484,7 @@ impl ActorForms {
                 let res = match extract::decode(r, schema) {
                     Ok(d) => {
                         let edid = first(&d, b"EDID").and_then(text);
-                        (edid, load_one(lo, pi, id, &r.header.sig, &d, &mut issues))
+                        (edid, load_one(lo, pi, id, &r.header.sig, &d, tes4, &mut issues))
                     }
                     Err(e) => {
                         issues.note("record does not decode", || format!("{id}: {e}"));
@@ -658,10 +661,10 @@ fn path(v: Option<&Value>) -> Option<String> {
     v.and_then(text).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn load_one(lo: &LoadOrder, pi: usize, id: FormId, sig: &[u8; 4], d: &[Decoded], issues: &mut Issues) -> Loaded {
+fn load_one(lo: &LoadOrder, pi: usize, id: FormId, sig: &[u8; 4], d: &[Decoded], tes4: bool, issues: &mut Issues) -> Loaded {
     match sig {
         b"NPC_" => Loaded::Npc(Box::new(npc(lo, pi, id, d, issues))),
-        b"RACE" => Loaded::Race(Box::new(race(lo, pi, id, d, issues))),
+        b"RACE" => Loaded::Race(Box::new(race(lo, pi, id, d, tes4, issues))),
         b"HAIR" => Loaded::Hair(Hair {
             model: path(first(d, b"MODL")),
             texture: path(first(d, b"ICON")),
@@ -683,14 +686,16 @@ fn load_one(lo: &LoadOrder, pi: usize, id: FormId, sig: &[u8; 4], d: &[Decoded],
             playable: first(d, b"DATA").and_then(Value::as_str) == Some("True"),
         }),
         b"ARMO" => {
-            let mut a = armor(d);
+            let mut a = armor(d, tes4);
             let list = fid(lo, pi, id, "BIPL", first(d, b"BIPL"), issues);
             a.addons = list.map(|l| crate::furniture::list_members(lo, l)).unwrap_or_default();
             Loaded::Armor(a)
         }
         // Armour addons (BIPL members): the same biped data and models [documented:
         // xEdit ARMA].
-        b"ARMA" => Loaded::Armor(armor(d)),
+        b"ARMA" => Loaded::Armor(armor(d, tes4)),
+        // Oblivion clothing (CLOT): worn like armor with 0 DT/DR and no BIPL list.
+        b"CLOT" if tes4 => Loaded::Armor(armor(d, true)),
         b"WEAP" => {
             let mut w = weapon(lo, pi, id, d, issues);
             let list = fid(lo, pi, id, "BIPL", first(d, b"BIPL"), issues);
@@ -751,11 +756,29 @@ fn creature(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut I
     }
 }
 
+fn tes4_body_mesh(female: bool, index: u32) -> Option<&'static str> {
+    Some(match (female, index) {
+        (false, 0) => r"characters\_male\upperbody.nif",
+        (false, 1) => r"characters\_male\lowerbody.nif",
+        (false, 2) => r"characters\_male\hand.nif",
+        (false, 3) => r"characters\_male\foot.nif",
+        (true, 0) => r"characters\_male\femaleupperbody.nif",
+        (true, 1) => r"characters\_male\femalelowerbody.nif",
+        (true, 2) => r"characters\_male\femalehand.nif",
+        (true, 3) => r"characters\_male\femalefoot.nif",
+        _ => return None,
+    })
+}
+
 /// RACE subrecords are positional (docs/spec-notes/actors.md §1.1): `NAM0` opens the head
 /// data and `NAM1` the body data, each with an `MNAM` (male) and an `FNAM` (female) list
 /// of `INDX` + `MODL`/`ICON` parts; after the body data's `HNAM`/`ENAM` arrays, `MNAM`
 /// and `FNAM` open the male and female FaceGen data.
-fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut Issues) -> Race {
+///
+/// In TES4 (Oblivion), `NAM0` omits `MNAM`/`FNAM` and shares one list of parts across
+/// both sexes (with `INDX` 1 = male ears, 2 = female ears), and `NAM1` omits `MODL`
+/// because all races share the base `_male` body meshes.
+fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], tes4: bool, issues: &mut Issues) -> Race {
     #[derive(PartialEq)]
     enum Section {
         Start,
@@ -806,6 +829,8 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut Issue
     }
     let mut section = Section::Start;
     let mut sex = 0usize;
+    let mut saw_head_sex = false;
+    let mut head_targets = [true, true];
     let mut fg_start: [Option<usize>; 2] = [None, None];
     for (i, s) in d.iter().enumerate() {
         match &s.sig {
@@ -814,6 +839,9 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut Issue
             b"HNAM" | b"ENAM" if section == Section::Body => section = Section::FaceGen,
             b"MNAM" | b"FNAM" => {
                 sex = usize::from(&s.sig == b"FNAM");
+                if section == Section::Head {
+                    saw_head_sex = true;
+                }
                 if section == Section::FaceGen {
                     fg_start[sex] = Some(i + 1);
                 }
@@ -825,19 +853,46 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut Issue
                 };
                 let part = RacePart { index: index as u32, ..RacePart::default() };
                 match section {
+                    Section::Head if tes4 && !saw_head_sex => {
+                        head_targets = match index {
+                            1 => [true, false],
+                            2 => [false, true],
+                            _ => [true, true],
+                        };
+                        if head_targets[0] {
+                            out.head[0].push(part.clone());
+                        }
+                        if head_targets[1] {
+                            out.head[1].push(part);
+                        }
+                    }
                     Section::Head => out.head[sex].push(part),
                     Section::Body => out.body[sex].push(part),
                     _ => issues.note("RACE INDX outside head/body data", || format!("{id}")),
                 }
             }
             b"MODL" | b"ICON" => {
+                let v = path(s.value.as_ref());
+                if section == Section::Head && tes4 && !saw_head_sex {
+                    for s_idx in 0..2 {
+                        if head_targets[s_idx] {
+                            if let Some(part) = out.head[s_idx].last_mut() {
+                                if &s.sig == b"MODL" {
+                                    part.model = v.clone();
+                                } else {
+                                    part.icon = v.clone();
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 let list = match section {
                     Section::Head => &mut out.head[sex],
                     Section::Body => &mut out.body[sex],
                     _ => continue,
                 };
                 let Some(part) = list.last_mut() else { continue };
-                let v = path(s.value.as_ref());
                 if &s.sig == b"MODL" {
                     part.model = v;
                 } else {
@@ -845,6 +900,15 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut Issue
                 }
             }
             _ => {}
+        }
+    }
+    if tes4 {
+        for (s_idx, parts) in out.body.iter_mut().enumerate() {
+            for p in parts {
+                if p.model.is_none() {
+                    p.model = tes4_body_mesh(s_idx == 1, p.index).map(str::to_string);
+                }
+            }
         }
     }
     for (sex, start) in fg_start.iter().enumerate() {
@@ -856,9 +920,12 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut Issue
     out
 }
 
-fn armor(d: &[Decoded]) -> Armor {
+fn armor(d: &[Decoded], tes4: bool) -> Armor {
     let bmdt = first(d, b"BMDT");
-    let slots = bmdt.and_then(|b| b.get("biped_flags")).and_then(|f| num(f, "value")).unwrap_or(0.0) as u32;
+    let raw_slots = bmdt.and_then(|b| b.get("biped_flags")).and_then(|f| num(f, "value")).unwrap_or(0.0) as u32;
+    // Oblivion BMDT stores 16 biped body slots (bits 0..=15); higher bits hold
+    // Hide Rings/Amulets, Non-Playable, Heavy Armor, and uninitialized CS padding bytes.
+    let slots = if tes4 { raw_slots & 0x0000_FFFF } else { raw_slots };
     let power_armor = bmdt.and_then(|b| b.get("general_flags")).is_some_and(|f| has_flag(f, "Power Armor"));
     let dnam = first(d, b"DNAM");
     Armor {
@@ -1008,5 +1075,28 @@ mod tests {
         assert_eq!(held(None, Some(r"weapons\hand2hand\powerfistworldobject.nif")), None);
         assert_eq!(held(Some(r"w\a.nif"), Some(r"W\A.NIF")), None);
         assert_eq!(held(Some("a.nif"), None), None);
+    }
+
+    #[test]
+    fn tes4_armor_masks_bmdt_to_16_body_slots() {
+        use serde_json::json;
+        let sub = |sig: &[u8; 4], value: Value| Decoded { sig: *sig, status: fnv_esm::decode::SubStatus::Ok, value: Some(value) };
+        // MythicDawnRobe carries CS byte-3 0x45 and Hide Amulets 0x00020000.
+        let robe = vec![sub(b"BMDT", json!({"biped_flags": {"value": 0x4502_003Cu32}}))];
+        assert_eq!(armor(&robe, true).slots, 0x003C);
+        assert_eq!(armor(&robe, false).slots, 0x4502_003C);
+    }
+
+    #[test]
+    fn tes4_body_mesh_maps_male_and_female_indices() {
+        assert_eq!(tes4_body_mesh(false, 0), Some(r"characters\_male\upperbody.nif"));
+        assert_eq!(tes4_body_mesh(false, 1), Some(r"characters\_male\lowerbody.nif"));
+        assert_eq!(tes4_body_mesh(false, 2), Some(r"characters\_male\hand.nif"));
+        assert_eq!(tes4_body_mesh(false, 3), Some(r"characters\_male\foot.nif"));
+        assert_eq!(tes4_body_mesh(true, 0), Some(r"characters\_male\femaleupperbody.nif"));
+        assert_eq!(tes4_body_mesh(true, 1), Some(r"characters\_male\femalelowerbody.nif"));
+        assert_eq!(tes4_body_mesh(true, 2), Some(r"characters\_male\femalehand.nif"));
+        assert_eq!(tes4_body_mesh(true, 3), Some(r"characters\_male\femalefoot.nif"));
+        assert_eq!(tes4_body_mesh(false, 4), None);
     }
 }

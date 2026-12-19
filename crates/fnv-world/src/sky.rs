@@ -853,6 +853,7 @@ pub struct Water {
 pub fn water(lo: &LoadOrder, schema: &Schema, fid: u32) -> Option<Water> {
     let (pi, r) = winner(lo, fid)?;
     let f = Fields::new(r, pi, schema).ok()?;
+    let is_oblivion = lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4);
     let mut w = Water {
         form_id: fid,
         edid: f.string(b"EDID"),
@@ -893,8 +894,107 @@ pub fn water(lo: &LoadOrder, schema: &Schema, fid: u32) -> Option<Water> {
                 amplitude: n(&format!("noise_layer{k}_amplitude")),
             };
         }
+    } else if is_oblivion {
+        if w.noise_texture.is_none() {
+            w.noise_texture = f
+                .string(b"TNAM")
+                .or_else(|| {
+                    f.raw(b"TNAM").map(|s| {
+                        let end = s.data.iter().position(|&b| b == 0).unwrap_or(s.data.len());
+                        String::from_utf8_lossy(&s.data[..end]).into_owned()
+                    })
+                })
+                .filter(|s| !s.is_empty());
+        }
+        if let Some(raw) = f.raw(b"DATA") {
+            apply_tes4_water_data(&mut w, &raw.data);
+        }
     }
     Some(w)
+}
+
+fn read_f32_le(data: &[u8], off: usize) -> f32 {
+    let v = data
+        .get(off..off + 4)
+        .and_then(|s| <[u8; 4]>::try_from(s).ok())
+        .map(f32::from_le_bytes)
+        .unwrap_or(0.0);
+    if v.is_finite() { v } else { 0.0 }
+}
+
+fn read_rgb(data: &[u8], off: usize) -> [u8; 3] {
+    match data.get(off..off + 3) {
+        Some(s) => [s[0], s[1], s[2]],
+        None => [0, 0, 0],
+    }
+}
+
+/// Populate `w` from a TES4 (Oblivion) `WATR` `DATA` subrecord (102, 86, 62, 42, or 2 bytes).
+/// Short 2-byte records only hold lava damage and leave colors at their defaults.
+fn apply_tes4_water_data(w: &mut Water, data: &[u8]) {
+    if data.len() < 42 {
+        return;
+    }
+    let wind_velocity = read_f32_le(data, 0);
+    let wind_direction = read_f32_le(data, 4);
+    let wave_amplitude = read_f32_le(data, 8);
+    let sun_power = read_f32_le(data, 16);
+    let reflectivity = read_f32_le(data, 20);
+    let fresnel = read_f32_le(data, 24);
+    w.sun_power = sun_power;
+    w.shininess = sun_power.max(1.0);
+    w.reflectivity = reflectivity.clamp(0.0, 1.0);
+    w.fresnel = fresnel.clamp(0.0, 1.0);
+
+    let (fog_near, fog_far, scroll_x, scroll_y) = if data.len() >= 56 {
+        let sx = read_f32_le(data, 28);
+        let sy = read_f32_le(data, 32);
+        let near = read_f32_le(data, 36);
+        let far = read_f32_le(data, 40);
+        w.shallow = read_rgb(data, 44);
+        w.deep = read_rgb(data, 48);
+        w.reflection = read_rgb(data, 52);
+        if data.len() >= 80 {
+            w.rain = RippleParams {
+                force: read_f32_le(data, 60),
+                velocity: read_f32_le(data, 64),
+                falloff: read_f32_le(data, 68),
+                dampner: read_f32_le(data, 72),
+                starting_size: read_f32_le(data, 76),
+            };
+        }
+        if data.len() >= 100 {
+            w.displacement = RippleParams {
+                force: read_f32_le(data, 80),
+                velocity: read_f32_le(data, 84),
+                falloff: read_f32_le(data, 88),
+                dampner: read_f32_le(data, 92),
+                starting_size: read_f32_le(data, 96),
+            };
+        }
+        (near, far, sx, sy)
+    } else {
+        // Legacy 42-byte layout (e.g. Blood, CamoranLava02): RGB colors at 28..40.
+        w.shallow = read_rgb(data, 28);
+        w.deep = read_rgb(data, 32);
+        w.reflection = read_rgb(data, 36);
+        (0.0, 256.0, 0.0, 0.0)
+    };
+    let opacity = f32::from(w.opacity) / 255.0;
+    w.above_fog = [fog_near, fog_far, opacity];
+    w.under_fog = [fog_near.max(0.0), fog_far.max(1.0), 0.8];
+    if w.noise_texture.is_some() {
+        let speed = (scroll_x * scroll_x + scroll_y * scroll_y).sqrt() * 20.0;
+        let wind_speed = if speed > 0.0 { speed } else { (wind_velocity * 0.005).max(0.0) };
+        w.noise_normals_scale = wave_amplitude.clamp(0.0, 2.0);
+        w.noise_normals_uv_scale = 256.0;
+        w.noise_layers[0] = NoiseLayer {
+            wind_direction,
+            wind_speed,
+            uv_scale: 256.0,
+            amplitude: 0.5,
+        };
+    }
 }
 
 impl Water {
@@ -1262,5 +1362,89 @@ mod tests {
         w.colors[ColorType::Unused as usize].clear();
         let lower = w.cloud_color(&c, 0, 12.0);
         assert!(lower[0] > 0.3 && lower[1] > 0.6 && lower[2] > 0.5, "got {lower:?}");
+    }
+
+    #[test]
+    fn tes4_water_data_decodes_all_oblivion_layouts() {
+        // 102-byte DefaultWater-style payload.
+        let mut d102 = [0u8; 102];
+        let wf = |buf: &mut [u8], off: usize, v: f32| buf[off..off + 4].copy_from_slice(&v.to_le_bytes());
+        wf(&mut d102, 0, 5.0);
+        wf(&mut d102, 4, 100.0);
+        wf(&mut d102, 8, 0.15);
+        wf(&mut d102, 16, 15.0);
+        wf(&mut d102, 20, 0.9);
+        wf(&mut d102, 24, 0.15);
+        wf(&mut d102, 28, 0.0011);
+        wf(&mut d102, 32, 0.0011);
+        wf(&mut d102, 36, -8192.0);
+        wf(&mut d102, 40, 1024.0);
+        d102[44..47].copy_from_slice(&[2, 21, 30]);
+        d102[48..51].copy_from_slice(&[32, 46, 53]);
+        d102[52..55].copy_from_slice(&[31, 68, 75]);
+        wf(&mut d102, 60, 1.5);
+        wf(&mut d102, 76, 3.0);
+        wf(&mut d102, 80, 2.5);
+        wf(&mut d102, 96, 4.0);
+
+        let mut w = Water { opacity: 100, reflective: true, ..Default::default() };
+        apply_tes4_water_data(&mut w, &d102);
+        assert_eq!(w.shallow, [2, 21, 30]);
+        assert_eq!(w.deep, [32, 46, 53]);
+        assert_eq!(w.reflection, [31, 68, 75]);
+        assert!((w.reflectivity - 0.9).abs() < 1e-6);
+        assert!((w.fresnel - 0.15).abs() < 1e-6);
+        assert!((w.shininess - 15.0).abs() < 1e-6);
+        assert_eq!(w.above_fog[0], -8192.0);
+        assert_eq!(w.above_fog[1], 1024.0);
+        assert!((w.rain.force - 1.5).abs() < 1e-6);
+        assert!((w.rain.starting_size - 3.0).abs() < 1e-6);
+        assert!((w.displacement.force - 2.5).abs() < 1e-6);
+        assert!((w.displacement.starting_size - 4.0).abs() < 1e-6);
+        assert_eq!(w.noise_normals_scale, 0.0);
+
+        // 86-byte layout populates colors and rain ripple, leaves displacement default.
+        let mut w86 = Water { opacity: 100, noise_texture: Some("Water\\OblivionLava06.dds".into()), ..Default::default() };
+        apply_tes4_water_data(&mut w86, &d102[..86]);
+        assert_eq!(w86.deep, [32, 46, 53]);
+        assert!((w86.rain.force - 1.5).abs() < 1e-6);
+        assert_eq!(w86.displacement.force, 0.0);
+        assert!((w86.noise_normals_scale - 0.15).abs() < 1e-6);
+        assert!(w86.noise_layers[0].wind_speed > 0.0);
+
+        // 62-byte layout populates colors without ripples.
+        let mut w62 = Water::default();
+        apply_tes4_water_data(&mut w62, &d102[..62]);
+        assert_eq!(w62.shallow, [2, 21, 30]);
+        assert_eq!(w62.rain.force, 0.0);
+
+        // 42-byte legacy layout (Blood): colors at 28..40.
+        let mut d42 = [0u8; 42];
+        wf(&mut d42, 16, 0.0);
+        wf(&mut d42, 20, 0.0);
+        wf(&mut d42, 24, 0.025);
+        d42[28..31].copy_from_slice(&[60, 0, 0]);
+        d42[32..35].copy_from_slice(&[150, 0, 0]);
+        d42[36..39].copy_from_slice(&[255, 102, 102]);
+        let mut w42 = Water::default();
+        apply_tes4_water_data(&mut w42, &d42);
+        assert_eq!(w42.shallow, [60, 0, 0]);
+        assert_eq!(w42.deep, [150, 0, 0]);
+        assert_eq!(w42.reflection, [255, 102, 102]);
+        assert_eq!(w42.shininess, 1.0);
+
+        // 2-byte layout leaves defaults intact.
+        let mut w2 = Water::default();
+        apply_tes4_water_data(&mut w2, &[50, 0]);
+        assert_eq!(w2, Water::default());
+
+        // Non-finite values are clamped to 0.
+        let mut bad = d102;
+        wf(&mut bad, 20, f32::NAN);
+        wf(&mut bad, 36, f32::INFINITY);
+        let mut wb = Water::default();
+        apply_tes4_water_data(&mut wb, &bad);
+        assert_eq!(wb.reflectivity, 0.0);
+        assert_eq!(wb.above_fog[0], 0.0);
     }
 }

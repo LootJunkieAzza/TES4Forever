@@ -46,7 +46,7 @@ impl ItemKind {
     pub fn from_sig(sig: &[u8; 4]) -> Option<ItemKind> {
         Some(match sig {
             b"WEAP" => ItemKind::Weapon,
-            b"ARMO" => ItemKind::Armor,
+            b"ARMO" | b"CLOT" => ItemKind::Armor,
             b"AMMO" => ItemKind::Ammo,
             b"ALCH" => ItemKind::Aid,
             b"BOOK" => ItemKind::Book,
@@ -453,7 +453,7 @@ pub struct ZoneDef {
 
 /// Record types interpreted as base forms.
 pub const BASE_SIGS: &[&[u8; 4]] = &[
-    b"WEAP", b"ARMO", b"AMMO", b"ALCH", b"BOOK", b"KEYM", b"MISC", b"NOTE", b"LIGH", b"IMOD", b"CHIP", b"CCRD",
+    b"WEAP", b"ARMO", b"CLOT", b"AMMO", b"ALCH", b"BOOK", b"KEYM", b"MISC", b"NOTE", b"LIGH", b"IMOD", b"CHIP", b"CCRD",
     b"CMNY", b"CONT", b"DOOR", b"ACTI", b"TACT", b"FURN", b"NPC_", b"CREA", b"LVLI", b"PROJ", b"TERM",
 ];
 
