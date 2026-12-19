@@ -569,6 +569,32 @@
         {"name": "transform", "type": "mat44"}
       ]
     },
+    "bhkConvexSweepShape": {
+      "inherit": "bhkShape",
+      "note": "Verified on Oblivion 10.0.1.0 oar01.nif.",
+      "fields": [
+        {"name": "shape", "type": "ref"},
+        {"name": "material", "type": "HavokMaterial"},
+        {"name": "radius", "type": "f32"},
+        {"name": "unknown_int", "type": "u32"},
+        {"name": "unknown_float_1", "type": "f32"},
+        {"name": "unknown_float_2", "type": "f32"}
+      ]
+    },
+    "bhkMeshShape": {
+      "inherit": "bhkShape",
+      "note": "nif.xml <niobject name=\"bhkMeshShape\">; legacy 10.0.1.0 block (single ungrdltraphingedoor.nif mesh, not yet byte-verified).",
+      "fields": [
+        {"name": "unknown", "type": "bytes", "length": 8},
+        {"name": "radius", "type": "f32"},
+        {"name": "unused_01", "type": "bytes", "length": 8},
+        {"name": "scale", "type": "vec4"},
+        {"name": "num_shape_properties", "type": "u32"},
+        {"name": "shape_properties", "type": "bhkWorldObjCInfoProperty", "length": "num_shape_properties"},
+        {"name": "num_strips_data", "type": "u32"},
+        {"name": "strips_data", "type": "ref", "length": "num_strips_data"}
+      ]
+    },
     "bhkMultiSphereShape": {
       "inherit": "bhkSphereRepShape",
       "note": "nif.xml <niobject name=\"bhkMultiSphereShape\">.",
@@ -647,7 +673,7 @@
         {"name": "radius", "type": "f32"},
         {"name": "unused_01", "type": "bytes", "length": 20},
         {"name": "grow_by", "type": "u32"},
-        {"name": "scale", "type": "vec4"},
+        {"name": "scale", "type": "vec4", "since": "10.1.0.0"},
         {"name": "num_strips_data", "type": "u32"},
         {"name": "strips_data", "type": "ref", "length": "num_strips_data"},
         {"name": "num_filters", "type": "u32"},

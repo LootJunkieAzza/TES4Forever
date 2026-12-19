@@ -87,7 +87,8 @@
       "fields": [
         {"name": "translation", "type": "vec3"},
         {"name": "rotation", "type": "quat"},
-        {"name": "scale", "type": "f32"}
+        {"name": "scale", "type": "f32"},
+        {"name": "trs_valid", "type": "bool", "length": 3, "until": "10.1.0.109"}
       ]
     },
     "ControlledBlock": {
@@ -115,7 +116,8 @@
         {"name": "interpolator", "type": "ref"},
         {"name": "weight", "type": "f32"},
         {"name": "normalized_weight", "type": "f32"},
-        {"name": "priority", "type": "u8"},
+        {"name": "priority", "type": "i32", "until": "10.1.0.109"},
+        {"name": "priority", "type": "u8", "since": "10.1.0.110"},
         {"name": "ease_spinner", "type": "f32"}
       ]
     },
@@ -372,6 +374,13 @@
         {"name": "value", "type": "vec3"}
       ]
     },
+    "NiBlendTransformInterpolator": {
+      "inherit": "NiBlendInterpolator",
+      "note": "nif.xml <niobject name=\"NiBlendTransformInterpolator\">; stores value only up to 10.1.0.109.",
+      "fields": [
+        {"name": "value", "type": "NiQuatTransform", "until": "10.1.0.109"}
+      ]
+    },
 
     "NiBSplineInterpolator": {
       "abstract": true,
@@ -459,6 +468,17 @@
         {"name": "shader_map", "type": "bool"},
         {"name": "texture_slot", "type": "TexType"},
         {"name": "operation", "type": "TransformMember"}
+      ]
+    },
+    "NiFlipController": {
+      "inherit": "NiFloatInterpController",
+      "note": "nif.xml <niobject name=\"NiFlipController\">; accum_time/delta exist only up to 10.1.0.103.",
+      "fields": [
+        {"name": "texture_slot", "type": "TexType"},
+        {"name": "accum_time", "type": "f32", "until": "10.1.0.103"},
+        {"name": "delta", "type": "f32", "until": "10.1.0.103"},
+        {"name": "num_sources", "type": "u32"},
+        {"name": "sources", "type": "ref", "length": "num_sources"}
       ]
     },
     "NiMaterialColorController": {
@@ -562,6 +582,7 @@
         {"name": "text_keys", "type": "ref"},
         {"name": "cycle_type", "type": "CycleType"},
         {"name": "frequency", "type": "f32"},
+        {"name": "phase", "type": "f32", "since": "10.1.0.106", "until": "10.2.0.0"},
         {"name": "start_time", "type": "f32"},
         {"name": "stop_time", "type": "f32"},
         {"name": "manager", "type": "ptr"},
