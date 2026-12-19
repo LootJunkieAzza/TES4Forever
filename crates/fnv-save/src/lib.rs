@@ -20,6 +20,7 @@
 //! The body is JSON for now (inspectable, what the snapshots' tests already use); the
 //! container version is bumped if it changes encoding.
 
+pub mod ess;
 pub mod fos;
 pub mod nvse;
 
@@ -65,6 +66,50 @@ pub enum SaveError {
     BadName(String),
     #[error("bad save name {0:?}: that is a rolling slot's name")]
     SlotName(String),
+}
+
+/// Which game an NVForever native save file belongs to.
+///
+/// Defaults to [`SaveGameKind::Fnv`] and is omitted from serialized JSON when it is
+/// FNV so existing FNV saves remain byte-for-byte identical.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SaveGameKind {
+    #[default]
+    Fnv,
+    Oblivion,
+}
+
+impl SaveGameKind {
+    pub const fn is_fnv(self) -> bool {
+        matches!(self, SaveGameKind::Fnv)
+    }
+
+    pub const fn is_oblivion(self) -> bool {
+        matches!(self, SaveGameKind::Oblivion)
+    }
+
+    fn is_default_ref(&self) -> bool {
+        self.is_fnv()
+    }
+}
+
+impl From<fnv_install::GameKind> for SaveGameKind {
+    fn from(kind: fnv_install::GameKind) -> Self {
+        match kind {
+            fnv_install::GameKind::FalloutNV => SaveGameKind::Fnv,
+            fnv_install::GameKind::Oblivion => SaveGameKind::Oblivion,
+        }
+    }
+}
+
+impl From<SaveGameKind> for fnv_install::GameKind {
+    fn from(kind: SaveGameKind) -> Self {
+        match kind {
+            SaveGameKind::Fnv => fnv_install::GameKind::FalloutNV,
+            SaveGameKind::Oblivion => fnv_install::GameKind::Oblivion,
+        }
+    }
 }
 
 /// How a save was made.
@@ -151,6 +196,10 @@ pub struct SaveHeader {
     /// Players 2–4 of a co-op save; empty (and not written) for one player.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub coop: Vec<CoopEntry>,
+    /// Which game this save belongs to. Absent (and not written) for Fallout: New Vegas
+    /// so existing FNV save headers remain byte-for-byte identical.
+    #[serde(default, skip_serializing_if = "SaveGameKind::is_default_ref")]
+    pub game_kind: SaveGameKind,
 }
 
 impl SaveHeader {
@@ -175,7 +224,14 @@ impl SaveHeader {
             plugins: Vec::new(),
             codemods: Vec::new(),
             coop: Vec::new(),
+            game_kind: SaveGameKind::Fnv,
         }
+    }
+
+    /// Sets [`SaveHeader::game_kind`] and returns `self`.
+    pub fn with_game_kind(mut self, game_kind: SaveGameKind) -> Self {
+        self.game_kind = game_kind;
+        self
     }
 
     /// The build that made the save: its `build` field read back, or, from a stable build
@@ -323,6 +379,10 @@ pub struct CodeModSaveState {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SaveBody<G> {
     pub format: String,
+    /// Which game this save body belongs to. Absent (and not written) for
+    /// Fallout: New Vegas so existing FNV saves remain byte-for-byte identical.
+    #[serde(default, skip_serializing_if = "SaveGameKind::is_default_ref")]
+    pub game_kind: SaveGameKind,
     pub game: G,
     pub engine: EngineSnapshot,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "codemod_limits::records")]
@@ -339,6 +399,7 @@ impl<G> SaveBody<G> {
     pub fn new(game: G, engine: EngineSnapshot) -> Self {
         Self {
             format: BODY_FORMAT.into(),
+            game_kind: SaveGameKind::Fnv,
             game,
             engine,
             codemods: BTreeMap::new(),
@@ -346,6 +407,12 @@ impl<G> SaveBody<G> {
             codemod_world_v1: None,
             codemod_vehicles_v1: None,
         }
+    }
+
+    /// Sets [`SaveBody::game_kind`] and returns `self`.
+    pub fn with_game_kind(mut self, game_kind: SaveGameKind) -> Self {
+        self.game_kind = game_kind;
+        self
     }
 }
 
@@ -356,6 +423,8 @@ impl<G> SaveBody<G> {
 #[derive(Debug, Deserialize)]
 pub struct RemappableSaveBody {
     pub format: String,
+    #[serde(default)]
+    pub game_kind: SaveGameKind,
     pub game: serde_json::Value,
     pub engine: serde_json::Value,
     #[serde(default, deserialize_with = "codemod_limits::records")]
