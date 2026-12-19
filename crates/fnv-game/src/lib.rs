@@ -257,6 +257,7 @@ pub mod needs;
 pub mod npc_doors;
 pub mod npc_stimpaks;
 pub mod oblivion_combat;
+pub mod oblivion_living_world;
 pub mod oblivion_magic;
 pub mod oblivion_rpg;
 pub mod oblivion_scripts;
