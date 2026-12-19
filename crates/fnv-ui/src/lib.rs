@@ -18,6 +18,7 @@
 pub mod expr;
 pub mod index;
 pub mod input;
+pub mod oblivion_xml;
 pub mod strings;
 pub mod tree;
 pub mod uio;

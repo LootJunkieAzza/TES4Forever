@@ -21,6 +21,8 @@ pub mod index;
 pub mod length;
 pub mod lip;
 pub mod lip_coverage;
+pub mod oblivion_lip;
+pub mod oblivion_sound_catalog;
 pub mod path;
 
 pub use bank::VoiceBank;
