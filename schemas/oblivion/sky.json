@@ -755,20 +755,20 @@
           "type": {
             "array": "WeatherType"
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CLMT record"
+          "confidence": "observed",
+          "note": "TES4 CLMT.WLST (18 occurrences across official Oblivion plugins, 8..=56 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
           "name": "Sun Texture",
           "type": "zstring",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CLMT record"
+          "confidence": "observed",
+          "note": "TES4 CLMT.FNAM (17 occurrences across official Oblivion plugins, 12..=13 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "GNAM": {
           "name": "Sun Glare Texture",
           "type": "zstring",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CLMT record"
+          "confidence": "observed",
+          "note": "TES4 CLMT.GNAM (17 occurrences across official Oblivion plugins, 17..=18 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TNAM": {
           "name": "Timing",
@@ -785,32 +785,32 @@
         "DNAM": {
           "name": "Cloud Texture Layer 0",
           "type": "zstring",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWeatherCloudTextures (FO3/FNV form)"
+          "confidence": "observed",
+          "note": "TES4 WTHR.DNAM (38 occurrences across official Oblivion plugins, 17..=30 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CNAM": {
           "name": "Cloud Texture Layer 1",
           "type": "zstring",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWeatherCloudTextures (FO3/FNV form)"
+          "confidence": "observed",
+          "note": "TES4 WTHR.CNAM (39 occurrences across official Oblivion plugins, 16..=35 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ANAM": {
           "name": "Cloud Texture Layer 2",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWeatherCloudTextures (FO3/FNV form)"
+          "note": "TES4 WTHR.ANAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "BNAM": {
           "name": "Cloud Texture Layer 3",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWeatherCloudTextures (FO3/FNV form)"
+          "note": "TES4 WTHR.BNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "LNAM": {
           "name": "Max Cloud Layers",
           "type": "u32",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR record"
+          "note": "TES4 WTHR.LNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ONAM": {
           "name": "Cloud Speeds",
@@ -819,7 +819,7 @@
             "count": 4
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWeatherCloudSpeed (FO3/FNV form)"
+          "note": "TES4 WTHR.ONAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "PNAM": {
           "name": "Cloud Colors",
@@ -840,20 +840,20 @@
         "FNAM": {
           "name": "Fog Distance",
           "type": "WeatherFog",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWeatherFogDistance (FNV: six floats)"
+          "confidence": "observed",
+          "note": "TES4 Oblivion WeatherFog (16 bytes: four floats day_near/day_far/night_near/night_far; 40 occurrences across official Oblivion plugins)"
         },
         "INAM": {
           "name": "Unused",
           "type": "bytes",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR record wbUnused(INAM, 304)"
+          "note": "TES4 WTHR.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
           "type": "WeatherData",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR record"
+          "confidence": "observed",
+          "note": "TES4 WTHR.DATA (40 occurrences across official Oblivion plugins, 15 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SNAM": {
           "name": "Sound",
@@ -884,37 +884,37 @@
           "name": "Sunrise Image Space Adapter",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR wbFormIDCk(_00_IAD, IMAD)"
+          "note": "TES4 WTHR.\u0000IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0001IAD": {
           "name": "Day Image Space Adapter",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR wbFormIDCk(_01_IAD, IMAD)"
+          "note": "TES4 WTHR.\u0001IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0002IAD": {
           "name": "Sunset Image Space Adapter",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR wbFormIDCk(_02_IAD, IMAD)"
+          "note": "TES4 WTHR.\u0002IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0003IAD": {
           "name": "Night Image Space Adapter",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR wbFormIDCk(_03_IAD, IMAD)"
+          "note": "TES4 WTHR.\u0003IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0004IAD": {
           "name": "High Noon Image Space Adapter",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR wbFormIDCk(_04_IAD, IMAD)"
+          "note": "TES4 WTHR.\u0004IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0005IAD": {
           "name": "Midnight Image Space Adapter",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WTHR wbFormIDCk(_05_IAD, IMAD)"
+          "note": "TES4 WTHR.\u0005IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "HNAM": {
           "name": "HDR Data",
@@ -934,13 +934,13 @@
           "name": "Noise Map",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WATR record"
+          "note": "TES4 WATR.NNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
           "name": "Opacity",
           "type": "u8",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WATR record"
+          "confidence": "observed",
+          "note": "TES4 WATR.ANAM (24 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
           "name": "Flags",
@@ -951,26 +951,26 @@
               "1": "Reflective"
             }
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WATR record"
+          "confidence": "observed",
+          "note": "TES4 WATR.FNAM (24 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "MNAM": {
           "name": "Material ID",
           "type": "zstring",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WATR record"
+          "confidence": "observed",
+          "note": "TES4 WATR.MNAM (21 occurrences across official Oblivion plugins, 1..=5 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WATR record"
+          "confidence": "observed",
+          "note": "TES4 WATR.SNAM (19 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "XNAM": {
           "name": "Actor Effect",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WATR record"
+          "note": "TES4 WATR.XNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Damage / Visual Data (TES4)",
@@ -1006,14 +1006,14 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WATR record"
+          "confidence": "observed",
+          "note": "TES4 WATR.GNAM (17 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "DNAM": {
           "name": "Visual Data",
           "type": "WaterVisual",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WATR record (optional from field 46)"
+          "note": "TES4 WATR.DNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TNAM": {
           "name": "Noise/Texture Name",
@@ -1030,7 +1030,7 @@
           "name": "Lighting",
           "type": "LightingData",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas LGTM record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of LGTM across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -1042,7 +1042,7 @@
           "name": "Data",
           "type": "ImageSpaceData",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMGS DNAM: 14 HDR floats, then (form version 10+) skin dimmer, then bloom (3), get hit (3), night eye (tint RGB, brightness), cinematic (saturation, contrast avg lum, contrast, brightness, tint RGB, tint value), 4 unknown bytes, (version 10+) 12 unused, (version 13+) a flags byte and 3 unused. Observed sizes 152 (69 records), 148 (12), 132 (11, no skin dimmer); the version-dependent part stays in rest and fnv_world::imagespace reads it by form version"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMGS across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -1054,7 +1054,7 @@
           "name": "Data",
           "type": "ImageSpaceAdapterHeader",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD DNAM: animatable, duration, then per-parameter mult/add key counts and effect settings (kept as rest)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "TNAM": {
           "name": "Tint Color",
@@ -1062,7 +1062,7 @@
             "array": "ColorKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD TNAM wbColorInterpolator: time, RGBA"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM3": {
           "name": "Fade Color",
@@ -1070,7 +1070,7 @@
             "array": "ColorKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD NAM3"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0000IAD": {
           "name": "Eye Adapt Speed Mult",
@@ -1078,7 +1078,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_00_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "@IAD": {
           "name": "Eye Adapt Speed Add",
@@ -1086,7 +1086,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_40_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0001IAD": {
           "name": "Blur Radius Mult",
@@ -1094,7 +1094,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_01_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "AIAD": {
           "name": "Blur Radius Add",
@@ -1102,7 +1102,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_41_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0002IAD": {
           "name": "Skin Dimmer Mult",
@@ -1110,7 +1110,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_02_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "BIAD": {
           "name": "Skin Dimmer Add",
@@ -1118,7 +1118,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_42_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0003IAD": {
           "name": "Emissive Mult Mult",
@@ -1126,7 +1126,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_03_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "CIAD": {
           "name": "Emissive Mult Add",
@@ -1134,7 +1134,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_43_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0004IAD": {
           "name": "Target LUM Mult",
@@ -1142,7 +1142,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_04_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "DIAD": {
           "name": "Target LUM Add",
@@ -1150,7 +1150,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_44_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0005IAD": {
           "name": "Upper LUM Clamp Mult",
@@ -1158,7 +1158,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_05_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "EIAD": {
           "name": "Upper LUM Clamp Add",
@@ -1166,7 +1166,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_45_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0006IAD": {
           "name": "Bright Scale Mult",
@@ -1174,7 +1174,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_06_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "FIAD": {
           "name": "Bright Scale Add",
@@ -1182,7 +1182,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_46_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0007IAD": {
           "name": "Bright Clamp Mult",
@@ -1190,7 +1190,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_07_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "GIAD": {
           "name": "Bright Clamp Add",
@@ -1198,7 +1198,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_47_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\bIAD": {
           "name": "LUM Ramp No Tex Mult",
@@ -1206,7 +1206,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_08_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "HIAD": {
           "name": "LUM Ramp No Tex Add",
@@ -1214,7 +1214,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_48_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\tIAD": {
           "name": "LUM Ramp Min Mult",
@@ -1222,7 +1222,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_09_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "IIAD": {
           "name": "LUM Ramp Min Add",
@@ -1230,7 +1230,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_49_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\nIAD": {
           "name": "LUM Ramp Max Mult",
@@ -1238,7 +1238,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_0A_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "JIAD": {
           "name": "LUM Ramp Max Add",
@@ -1246,7 +1246,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_4A_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u000bIAD": {
           "name": "Sunlight Dimmer Mult",
@@ -1254,7 +1254,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_0B_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "KIAD": {
           "name": "Sunlight Dimmer Add",
@@ -1262,7 +1262,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_4B_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\fIAD": {
           "name": "Grass Dimmer Mult",
@@ -1270,7 +1270,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_0C_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "LIAD": {
           "name": "Grass Dimmer Add",
@@ -1278,7 +1278,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_4C_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\rIAD": {
           "name": "Tree Dimmer Mult",
@@ -1286,7 +1286,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_0D_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "MIAD": {
           "name": "Tree Dimmer Add",
@@ -1294,7 +1294,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_4D_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u000eIAD": {
           "name": "Bloom Blur Radius Mult",
@@ -1302,7 +1302,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_0E_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NIAD": {
           "name": "Bloom Blur Radius Add",
@@ -1310,7 +1310,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_4E_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u000fIAD": {
           "name": "Bloom Alpha Mult Interior Mult",
@@ -1318,7 +1318,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_0F_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "OIAD": {
           "name": "Bloom Alpha Mult Interior Add",
@@ -1326,7 +1326,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_4F_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0010IAD": {
           "name": "Bloom Alpha Mult Exterior Mult",
@@ -1334,7 +1334,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_10_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "PIAD": {
           "name": "Bloom Alpha Mult Exterior Add",
@@ -1342,7 +1342,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_50_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0011IAD": {
           "name": "Cinematic Saturation Mult",
@@ -1350,7 +1350,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_11_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "QIAD": {
           "name": "Cinematic Saturation Add",
@@ -1358,7 +1358,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_51_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0012IAD": {
           "name": "Cinematic Contrast Mult",
@@ -1366,7 +1366,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_12_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "RIAD": {
           "name": "Cinematic Contrast Add",
@@ -1374,7 +1374,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_52_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0013IAD": {
           "name": "Cinematic Contrast Avg Lum Mult",
@@ -1382,7 +1382,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_13_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "SIAD": {
           "name": "Cinematic Contrast Avg Lum Add",
@@ -1390,7 +1390,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_53_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0014IAD": {
           "name": "Cinematic Brightness Mult",
@@ -1398,7 +1398,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_14_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "TIAD": {
           "name": "Cinematic Brightness Add",
@@ -1406,7 +1406,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolatorsMultAdd(_54_IAD): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "BNAM": {
           "name": "Blur Radius",
@@ -1414,7 +1414,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(BNAM): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "VNAM": {
           "name": "Double Vision Strength",
@@ -1422,7 +1422,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(VNAM): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "RNAM": {
           "name": "Radial Blur Strength",
@@ -1430,7 +1430,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(RNAM): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Radial Blur Ramp Up",
@@ -1438,7 +1438,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(SNAM): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "UNAM": {
           "name": "Radial Blur Start",
@@ -1446,7 +1446,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(UNAM): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM1": {
           "name": "Radial Blur Ramp Down",
@@ -1454,7 +1454,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(NAM1): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM2": {
           "name": "Radial Blur Down Start",
@@ -1462,7 +1462,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(NAM2): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "WNAM": {
           "name": "Depth of Field Strength",
@@ -1470,7 +1470,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(WNAM): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "XNAM": {
           "name": "Depth of Field Distance",
@@ -1478,7 +1478,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(XNAM): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "YNAM": {
           "name": "Depth of Field Range",
@@ -1486,7 +1486,7 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(YNAM): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM4": {
           "name": "Motion Blur Strength",
@@ -1494,19 +1494,19 @@
             "array": "TimeKey"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD wbTimeInterpolators(NAM4): time, value"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "RDSD": {
           "name": "Sound - Intro",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD: wbFormIDCk(RDSD, 'Sound - Intro', [SOUN]); 20 records in the masters set it"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "RDSI": {
           "name": "Sound - Outro",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMAD: wbFormIDCk(RDSI, 'Sound - Outro', [SOUN]); one record in the masters (NVDLC03BattleBrewDrinkISFX) sets it"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -1517,20 +1517,20 @@
         "RCLR": {
           "name": "Map Color",
           "type": "ByteColor",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas REGN record"
+          "confidence": "observed",
+          "note": "TES4 REGN.RCLR (226 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "WNAM": {
           "name": "Worldspace",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas REGN record (WNAM, WRLD)"
+          "confidence": "observed",
+          "note": "TES4 REGN.WNAM (225 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RPLI": {
           "name": "Edge Fall-off",
           "type": "u32",
           "confidence": "observed",
-          "note": "Starts each region area, before its RPLD points (xEdit wbRegionAreas, not read here). Observed: u32 1024 in VMapGoodspringsRegion; the name is xEdit's [hypothesis: not checked against the source]"
+          "note": "TES4 REGN.RPLI (403 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RPLD": {
           "name": "Region Points",
@@ -1549,45 +1549,45 @@
             }
           },
           "confidence": "observed",
-          "note": "One area's polygon in worldspace units: x, y pairs [documented: xEdit wbRPLDAfterLoad reads each entry's two elements as numbers; observed: VMapGoodspringsRegion's six points span x -76216..-67372, y -6064..10250, around Goodsprings]"
+          "note": "TES4 REGN.RPLD (403 occurrences across official Oblivion plugins, 24..=3272 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDAT": {
           "name": "Data Header",
           "type": "RegionDataHeader",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas REGN wbRegionDataEntries: type (2 objects, 3 weather, 4 map, 5 land, 6 grass, 7 sound, 8 imposter), flags, priority; repeated, each followed by that type's data"
+          "confidence": "observed",
+          "note": "TES4 REGN.RDAT (404 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDWT": {
           "name": "Weather Types",
           "type": {
             "array": "WeatherType"
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas REGN RDWT: weather, chance, global (as CLMT WLST)"
+          "confidence": "observed",
+          "note": "TES4 REGN.RDWT (69 occurrences across official Oblivion plugins, 8..=48 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDMP": {
           "name": "Map Name",
           "type": "zstring",
           "confidence": "observed",
-          "note": "FalloutNV.esm VMapGoodspringsRegion: RDMP follows an RDAT of type 4 and holds \"Goodsprings\" with its terminating zero (fnvtool esm decode, 2026-11-08); GECK wiki GetRegionMapName, SetRegionMapName (the Map data's name)"
+          "note": "TES4 REGN.RDMP (117 occurrences across official Oblivion plugins, 5..=28 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDMO": {
           "name": "Music",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas REGN sound data entry (RDMO, MUSC)"
+          "note": "TES4 REGN.RDMO (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RDSI": {
           "name": "Incidental MediaSet",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas REGN sound data entry (RDSI, MSET)"
+          "note": "TES4 REGN.RDSI (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RDSB": {
           "name": "Battle MediaSet",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas REGN sound data entry (repeated RDSB 'Battle MediaSets', MSET)"
+          "note": "TES4 REGN.RDSB (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RDID": {
           "name": "Imposters",
@@ -1595,15 +1595,15 @@
             "array": "formid"
           },
           "confidence": "observed",
-          "note": "The region's imposter list: the references with the REFR XSRF Imposter flag that are drawn always while the player is in the region [documented: GECK wiki 'Reference', owner's export]. Observed in FalloutNV.esm: present only after an RDAT of type 8, in 18 regions (StripImposter lists 222 references, StripImposterClose 10), each entry a REFR FormID; the subrecord name is not checked against xEdit"
+          "note": "TES4 REGN.RDID (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RDSD": {
           "name": "Sounds",
           "type": {
             "array": "RegionSound"
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbRegionSounds (RDSD for FNV): sound, weather flags, chance stored \u00d710,000 (wbScaledInt4)"
+          "confidence": "observed",
+          "note": "TES4 REGN.RDSD (142 occurrences across official Oblivion plugins, 0..=384 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDGS": {
           "name": "Grasses",

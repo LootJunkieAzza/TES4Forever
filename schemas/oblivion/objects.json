@@ -497,7 +497,7 @@
           "25": "Obstacle"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(STAT) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Only the bit NVForever reads is listed. Obstacle: 'the object will dynamically cut the navmesh in game preventing actors from walking into it' [GECK wiki Activator, Flags; owner export 2026-10-07]."
+        "note": "TES4 STAT header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "BRUS": {
@@ -520,13 +520,13 @@
             }
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas STAT record"
+          "note": "TES4 STAT.BRUS (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RNAM": {
           "name": "Sound - Looping/Random",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas STAT record"
+          "note": "TES4 STAT.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
@@ -538,38 +538,38 @@
           "25": "Obstacle"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(ACTI) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Only the bit NVForever reads is listed. Obstacle: 'the object will dynamically cut the navmesh in game preventing actors from walking into it' [GECK wiki Activator, Flags; owner export 2026-10-07]."
+        "note": "TES4 ACTI header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "SNAM": {
           "name": "Sound - Looping",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ACTI record"
+          "confidence": "observed",
+          "note": "TES4 ACTI.SNAM (57 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "VNAM": {
           "name": "Sound - Activation",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ACTI record"
+          "note": "TES4 ACTI.VNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "INAM": {
           "name": "Radio Template",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ACTI record"
+          "note": "TES4 ACTI.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RNAM": {
           "name": "Radio Station",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ACTI record"
+          "note": "TES4 ACTI.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNAM": {
           "name": "Water Type",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ACTI record"
+          "note": "TES4 ACTI.WNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
@@ -580,20 +580,20 @@
         "SNAM": {
           "name": "Sound - Open",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas DOOR record"
+          "confidence": "observed",
+          "note": "TES4 DOOR.SNAM (450 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ANAM": {
           "name": "Sound - Close",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas DOOR record"
+          "confidence": "observed",
+          "note": "TES4 DOOR.ANAM (440 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "BNAM": {
           "name": "Sound - Looping",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas DOOR record"
+          "confidence": "observed",
+          "note": "TES4 DOOR.BNAM (20 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
           "name": "Flags",
@@ -606,8 +606,8 @@
               "4": "Sliding Door"
             }
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas DOOR record"
+          "confidence": "observed",
+          "note": "TES4 DOOR.FNAM (537 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TNAM": {
           "name": "Random Teleport Destination",
@@ -624,7 +624,7 @@
           "25": "Obstacle"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(CONT) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Only the bit NVForever reads is listed. Obstacle: 'the object will dynamically cut the navmesh in game preventing actors from walking into it' [GECK wiki Activator, Flags; owner export 2026-10-07]."
+        "note": "TES4 CONT header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "DATA": {
@@ -646,26 +646,26 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CONT record"
+          "confidence": "observed",
+          "note": "TES4 CONT.DATA (956 occurrences across official Oblivion plugins, 5 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SNAM": {
           "name": "Sound - Open",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CONT record"
+          "confidence": "observed",
+          "note": "TES4 CONT.SNAM (949 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "QNAM": {
           "name": "Sound - Close",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CONT record"
+          "confidence": "observed",
+          "note": "TES4 CONT.QNAM (948 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Sound - Random/Looping",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CONT record"
+          "note": "TES4 CONT.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
@@ -677,32 +677,32 @@
           "10": "Quest Item"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(MISC) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Bit 10 (0x400) is also 'Quest item' in the GECK wiki GetFormFlag bit table [owner export 2026-10-07]."
+        "note": "TES4 MISC header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas MISC record (wbYNAM)"
+          "note": "TES4 MISC.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas MISC record (wbZNAM)"
+          "note": "TES4 MISC.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
           "type": "ValueWeight",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas MISC record"
+          "confidence": "observed",
+          "note": "TES4 MISC.DATA (427 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Sound - Random/Looping",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas MISC record"
+          "note": "TES4 MISC.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
@@ -714,32 +714,32 @@
           "10": "Quest Item"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(KEYM) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Bit 10 (0x400) is also 'Quest item' in the GECK wiki GetFormFlag bit table [owner export 2026-10-07]."
+        "note": "TES4 KEYM header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas KEYM record (wbYNAM)"
+          "note": "TES4 KEYM.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas KEYM record (wbZNAM)"
+          "note": "TES4 KEYM.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
           "type": "ValueWeight",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas KEYM record"
+          "confidence": "observed",
+          "note": "TES4 KEYM.DATA (473 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Sound - Random/Looping",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas KEYM record"
+          "note": "TES4 KEYM.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
@@ -753,7 +753,7 @@
           "25": "Obstacle"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(LIGH) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Bit 10 (0x400) is also 'Quest item' in the GECK wiki GetFormFlag bit table [owner export 2026-10-07]."
+        "note": "TES4 LIGH header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "DATA": {
@@ -816,14 +816,14 @@
         "FNAM": {
           "name": "Fade value",
           "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas LIGH record"
+          "confidence": "observed",
+          "note": "TES4 LIGH.FNAM (1645 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas LIGH record"
+          "confidence": "observed",
+          "note": "TES4 LIGH.SNAM (81 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
@@ -834,8 +834,8 @@
         "MNAM": {
           "name": "Marker Flags",
           "type": "bytes",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas FURN record; wbByteArray(MNAM, 'Marker Flags') with no fixed size"
+          "confidence": "observed",
+          "note": "TES4 FURN.MNAM (188 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
@@ -847,224 +847,224 @@
           "10": "Quest Item"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(WEAP) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Bit 10 (0x400) is also 'Quest item' in the GECK wiki GetFormFlag bit table [owner export 2026-10-07]."
+        "note": "TES4 WEAP header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "EAMT": {
           "name": "Enchantment Capacity",
           "type": "u16",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbEnchantment(True) via xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.EAMT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM0": {
           "name": "Ammo",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.NAM0 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record (wbYNAM)"
+          "note": "TES4 WEAP.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record (wbZNAM)"
+          "note": "TES4 WEAP.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "EFSD": {
           "name": "Scope Effect",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.EFSD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD1": {
           "name": "Model - Mod 1",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.MWD1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD2": {
           "name": "Model - Mod 2",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.MWD2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD3": {
           "name": "Model - Mod 1 and 2",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.MWD3 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD4": {
           "name": "Model - Mod 3",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.MWD4 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD5": {
           "name": "Model - Mod 1 and 3",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.MWD5 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD6": {
           "name": "Model - Mod 2 and 3",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.MWD6 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD7": {
           "name": "Model - Mod 1, 2 and 3",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.MWD7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "VANM": {
           "name": "VATS Attack Name",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.VANM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NNAM": {
           "name": "Embedded Weapon Node",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.NNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "INAM": {
           "name": "Impact DataSet",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNAM": {
           "name": "1st Person Model",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM1": {
           "name": "1st Person Model - Mod 1",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WNM1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM2": {
           "name": "1st Person Model - Mod 2",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WNM2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM3": {
           "name": "1st Person Model - Mod 1 and 2",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WNM3 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM4": {
           "name": "1st Person Model - Mod 3",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WNM4 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM5": {
           "name": "1st Person Model - Mod 1 and 3",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WNM5 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM6": {
           "name": "1st Person Model - Mod 2 and 3",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WNM6 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM7": {
           "name": "1st Person Model - Mod 1, 2 and 3",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WNM7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMI1": {
           "name": "Weapon Mod 1",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WMI1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMI2": {
           "name": "Weapon Mod 2",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WMI2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMI3": {
           "name": "Weapon Mod 3",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WMI3 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "SNAM": {
           "name": "Sound - Gun - Shoot 3D / Shoot Dist",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record; appears twice in sequence (Shoot 3D, then Shoot Dist); both FormIDs"
+          "note": "TES4 WEAP.SNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "XNAM": {
           "name": "Sound - Gun - Shoot 2D",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.XNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM7": {
           "name": "Sound - Gun - Shoot 3D Looping",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.NAM7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TNAM": {
           "name": "Sound - Melee - Swing / Gun - No Ammo",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.TNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM6": {
           "name": "Sound - Block",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.NAM6 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "UNAM": {
           "name": "Sound - Idle",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.UNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM9": {
           "name": "Sound - Equip",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.NAM9 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM8": {
           "name": "Sound - Unequip",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.NAM8 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMS1": {
           "name": "Sound - Mod 1 - Shoot 3D / Shoot Dist",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record; appears twice in sequence; both FormIDs"
+          "note": "TES4 WEAP.WMS1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMS2": {
           "name": "Sound - Mod 1 - Shoot 2D",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.WMS2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
@@ -1125,7 +1125,7 @@
           "name": "Weapon Data",
           "type": "WeaponDNAM",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record; SetOptionalFrom(36); one unnamed wbFloat (xEdit default name 'Unknown') after Semi-Automatic Fire Delay Max"
+          "note": "TES4 WEAP.DNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "CRDT": {
           "name": "Critical Data",
@@ -1169,7 +1169,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.CRDT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "VATS": {
           "name": "VATS",
@@ -1212,13 +1212,13 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record; SetOptionalFrom(4)"
+          "note": "TES4 WEAP.VATS (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "VNAM": {
           "name": "Sound Level",
           "type": "SoundLevel",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas WEAP record"
+          "note": "TES4 WEAP.VNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
           "name": "Enchantment Points",
@@ -1294,7 +1294,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMA record (wbBMDT, the same helper as ARMO)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of ARMA across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Data",
@@ -1315,7 +1315,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMA record (the same Data struct as ARMO)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of ARMA across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
           "name": "Armor Data",
@@ -1358,7 +1358,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMA record (the same Armor Data struct as ARMO); DR is stored x100"
+          "note": "Unused in TES4 Oblivion (0 occurrences of ARMA across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -1371,7 +1371,7 @@
           "19": "Has Platform Specific Textures"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(ARMO) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Bit 10 (0x400) is also 'Quest item' in the GECK wiki GetFormFlag bit table [owner export 2026-10-07]."
+        "note": "TES4 ARMO header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "BMDT": {
@@ -1414,19 +1414,19 @@
           "name": "Ragdoll Constraint Template",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMO record"
+          "note": "TES4 ARMO.BMCT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMO record (wbYNAM)"
+          "note": "TES4 ARMO.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMO record (wbZNAM)"
+          "note": "TES4 ARMO.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
@@ -1493,13 +1493,13 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMO record; SetOptionalFrom(2); DR is stored x100 (wbDiv(100))"
+          "note": "TES4 ARMO.DNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "BNAM": {
           "name": "Overrides Animation Sounds",
           "type": "BoolU32",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMO record"
+          "note": "TES4 ARMO.BNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "SNAM": {
           "name": "Animation Sound",
@@ -1537,13 +1537,13 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMO record"
+          "note": "TES4 ARMO.SNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TNAM": {
           "name": "Animation Sounds Template",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ARMO record"
+          "note": "TES4 ARMO.TNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
           "name": "Enchantment Points",
@@ -1572,13 +1572,13 @@
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas AMMO record (wbYNAM)"
+          "note": "TES4 AMMO.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas AMMO record (wbZNAM)"
+          "note": "TES4 AMMO.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
@@ -1649,25 +1649,25 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas AMMO record; SetOptionalFrom(3)"
+          "note": "TES4 AMMO.DAT2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ONAM": {
           "name": "Short Name",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas AMMO record"
+          "note": "TES4 AMMO.ONAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "QNAM": {
           "name": "Abbrev.",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas AMMO record"
+          "note": "TES4 AMMO.QNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RCIL": {
           "name": "Ammo Effect",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas AMMO record"
+          "note": "TES4 AMMO.RCIL (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
           "name": "Enchantment Points",
@@ -1689,26 +1689,26 @@
           "10": "Quest Item"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(ALCH) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Bit 10 (0x400) is also 'Quest item' in the GECK wiki GetFormFlag bit table [owner export 2026-10-07]."
+        "note": "TES4 ALCH header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ALCH record (wbYNAM)"
+          "note": "TES4 ALCH.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ALCH record (wbZNAM)"
+          "note": "TES4 ALCH.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Weight",
           "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ALCH record"
+          "confidence": "observed",
+          "note": "TES4 ALCH.DATA (269 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ENIT": {
           "name": "Effect Data",
@@ -1754,20 +1754,20 @@
           "10": "Quest Item"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(BOOK) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Bit 10 (0x400) is also 'Quest item' in the GECK wiki GetFormFlag bit table [owner export 2026-10-07]."
+        "note": "TES4 BOOK header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas BOOK record (wbYNAM)"
+          "note": "TES4 BOOK.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas BOOK record (wbZNAM)"
+          "note": "TES4 BOOK.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
@@ -1797,8 +1797,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas BOOK record; skill enum from wbSkillEnum"
+          "confidence": "observed",
+          "note": "TES4 BOOK.DATA (1249 occurrences across official Oblivion plugins, 10 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ANAM": {
           "name": "Enchantment Points",
@@ -1820,13 +1820,13 @@
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas NOTE record (wbYNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas NOTE record (wbZNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Type",
@@ -1840,31 +1840,31 @@
             }
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas NOTE record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "ONAM": {
           "name": "Quest",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas NOTE record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "XNAM": {
           "name": "Texture",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas NOTE record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "TNAM": {
           "name": "Text / Topic",
           "type": "bytes",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas NOTE record; xEdit union by note type: the note's text (a string, Text notes) or a topic (DIAL FormID, Voice notes); kept as bytes and read by type in fnv-game"
+          "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Sound / NPC",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas NOTE record; xEdit union of two FormID alternatives (SOUN or NPC_/CREA by note type); always a FormID"
+          "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -1876,37 +1876,37 @@
           "name": "Base Image / Transparency",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TXST record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX01": {
           "name": "Normal Map / Specular",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TXST record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX02": {
           "name": "Environment Map Mask / ?",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TXST record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX03": {
           "name": "Glow Map / Unused",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TXST record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX04": {
           "name": "Parallax Map / Unused",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TXST record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX05": {
           "name": "Environment Map / Unused",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TXST record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
           "name": "Flags",
@@ -1917,7 +1917,7 @@
             }
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TXST record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -1928,14 +1928,14 @@
         "FNAM": {
           "name": "Sound FileName",
           "type": "zstring",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas SOUN record"
+          "confidence": "observed",
+          "note": "TES4 SOUN.FNAM (1191 occurrences across official Oblivion plugins, 13..=80 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Random Chance %",
           "type": "u8",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas SOUN record"
+          "note": "TES4 SOUN.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "SNDD": {
           "name": "Sound Data (Legacy 8B)",
@@ -2001,8 +2001,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas SOUN record"
+          "confidence": "observed",
+          "note": "TES4 SOUN.SNDX (1189 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ANAM": {
           "name": "Attenuation Curve",
@@ -2011,19 +2011,19 @@
             "count": 5
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas SOUN record"
+          "note": "TES4 SOUN.ANAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "GNAM": {
           "name": "Reverb Attenuation Control",
           "type": "i16",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas SOUN record"
+          "note": "TES4 SOUN.GNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "HNAM": {
           "name": "Priority",
           "type": "i32",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas SOUN record"
+          "note": "TES4 SOUN.HNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
@@ -2078,13 +2078,13 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CSNO record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CSNO across official Oblivion plugins; retained from shared base schema)"
         },
         "MODT": {
           "name": "BlackJack Table Model related",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CSNO record; CSNO uses MODT as a string, overriding the common model-info layout"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CSNO across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -2096,14 +2096,14 @@
           "25": "Obstacle"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(SCOL) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Only the bit NVForever reads is listed. Obstacle: 'the object will dynamically cut the navmesh in game preventing actors from walking into it' [GECK wiki Activator, Flags; owner export 2026-10-07]."
+        "note": "Unused in TES4 Oblivion (0 occurrences of SCOL across official Oblivion plugins; retained from shared base schema)"
       },
       "subrecords": {
         "ONAM": {
           "name": "Static",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas SCOL record (wbStaticPart) and wbDefinitionsCommon.pas wbStaticPartPlacements; each ONAM is followed by its DATA"
+          "note": "Unused in TES4 Oblivion (0 occurrences of SCOL across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Placements",
@@ -2111,7 +2111,7 @@
             "array": "StaticPlacement"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas SCOL record (wbStaticPart) and wbDefinitionsCommon.pas wbStaticPartPlacements"
+          "note": "Unused in TES4 Oblivion (0 occurrences of SCOL across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -2124,8 +2124,8 @@
           "type": {
             "array": "u32"
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TREE record"
+          "confidence": "observed",
+          "note": "TES4 TREE.SNAM (140 occurrences across official Oblivion plugins, 4..=28 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CNAM": {
           "name": "Tree Data",
@@ -2165,8 +2165,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TREE record"
+          "confidence": "observed",
+          "note": "TES4 TREE.CNAM (142 occurrences across official Oblivion plugins, 32 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "BNAM": {
           "name": "Billboard Dimensions",
@@ -2182,8 +2182,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TREE record"
+          "confidence": "observed",
+          "note": "TES4 TREE.BNAM (142 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
@@ -2202,13 +2202,13 @@
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMOD record (wbYNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMOD across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMOD record (wbZNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMOD across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Data",
@@ -2225,7 +2225,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IMOD record: wbStruct(DATA) Value itU32, Weight float"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IMOD across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -2237,13 +2237,13 @@
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CHIP record (wbYNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CHIP across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CHIP record (wbZNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CHIP across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -2255,37 +2255,37 @@
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CCRD record (wbYNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CCRD record (wbZNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "TX00": {
           "name": "High Res Image - Face",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CCRD record (wbRStruct 'High Res Image')"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "TX01": {
           "name": "High Res Image - Back",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CCRD record (wbRStruct 'High Res Image')"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "INTV": {
           "name": "Card - Suit / Value",
           "type": "u32",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CCRD record: wbRStruct 'Card' holds two INTV u32 subrecords, the first the suit (enum 1 Hearts, 2 Spades, 3 Diamonds, 4 Clubs, 5 Joker), the second the value (enum 1 Ace, 2-10, 12 Jack, 13 Queen, 14 King, 15 Joker); schema v1 keys subrecords by signature only, so both decode as plain u32"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Value",
           "type": "u32",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CCRD record: wbInteger(DATA, 'Value', itU32)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -2297,19 +2297,19 @@
           "name": "Sound - Pick Up",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CMNY record (wbYNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CMNY across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CMNY record (wbZNAM)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CMNY across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Absolute Value",
           "type": "u32",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CMNY record: wbInteger(DATA, 'Absolute Value', itU32)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CMNY across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -2322,20 +2322,20 @@
           "16": "Random Anim Start"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(TERM) flag list"
+        "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
       },
       "subrecords": {
         "SNAM": {
           "name": "Sound - Looping",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TERM record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "PNAM": {
           "name": "Password Note",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TERM record: a NOTE"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
           "name": "Data",
@@ -2379,19 +2379,19 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TERM record DNAM; server_type 0-9 is '-Server 1-' to '-Server 10-'. 342 of 344 DNAM in FalloutNV.esm are 4 bytes, 2 are 3 bytes without the unused byte [observed: fnvtool esm survey]"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "ITXT": {
           "name": "Item Text",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TERM record: starts a menu item"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "RNAM": {
           "name": "Result Text",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TERM record menu item"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "ANAM": {
           "name": "Flags",
@@ -2403,19 +2403,19 @@
             }
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TERM record menu item"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "INAM": {
           "name": "Display Note",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TERM record menu item: a NOTE"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "TNAM": {
           "name": "Sub Menu",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TERM record menu item: a TERM"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },

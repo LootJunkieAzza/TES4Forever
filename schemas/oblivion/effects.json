@@ -125,20 +125,20 @@
         "ICON": {
           "name": "Fill Texture",
           "type": "zstring",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas EFSH record"
+          "confidence": "observed",
+          "note": "TES4 EFSH.ICON (106 occurrences across official Oblivion plugins, 1..=58 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ICO2": {
           "name": "Particle Shader Texture",
           "type": "zstring",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas EFSH record"
+          "confidence": "observed",
+          "note": "TES4 EFSH.ICO2 (106 occurrences across official Oblivion plugins, 1..=58 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM7": {
           "name": "Holes Texture",
           "type": "zstring",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas EFSH record"
+          "note": "TES4 EFSH.NAM7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
@@ -517,13 +517,13 @@
           "name": "Data",
           "type": "CameraShotData",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CAMS record: the last three fields may be absent (7 required)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CAMS across official Oblivion plugins; retained from shared base schema)"
         },
         "MNAM": {
           "name": "Image Space Modifier",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CAMS record: IMAD"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CAMS across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -538,7 +538,7 @@
             "count": 2
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CPTH record: parent, previous sibling (CPTH or null)"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Camera Zoom",
@@ -551,13 +551,13 @@
             }
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CPTH record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Camera Shot",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CPTH record: repeated, each a CAMS"
+          "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
         }
       }
     }

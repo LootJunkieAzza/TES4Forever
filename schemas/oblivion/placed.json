@@ -190,20 +190,20 @@
           "25": "Obstacle"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas (dev-4.1.6), wbRecord(MSTT) flag list; bit index = bit number (wbInterface.pas wbFlagsList). Only the bit NVForever reads is listed. Obstacle: 'the object will dynamically cut the navmesh in game preventing actors from walking into it' [GECK wiki Activator, Flags; owner export 2026-10-07]."
+        "note": "Unused in TES4 Oblivion (0 occurrences of MSTT across official Oblivion plugins; retained from shared base schema)"
       },
       "subrecords": {
         "DATA": {
           "name": "On Local Map",
           "type": "BoolU8",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas MSTT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of MSTT across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas MSTT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of MSTT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -214,8 +214,8 @@
         "DATA": {
           "name": "Data",
           "type": "GrassData",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas GRAS record"
+          "confidence": "observed",
+          "note": "TES4 GRAS.DATA (108 occurrences across official Oblivion plugins, 32 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
@@ -260,7 +260,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas PWAT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of PWAT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -272,13 +272,13 @@
           "name": "Node Index",
           "type": "i32",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ADDN record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of ADDN across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ADDN record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of ADDN across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
           "name": "Data",
@@ -298,7 +298,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ADDN record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of ADDN across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -309,8 +309,8 @@
         "DATA": {
           "name": "Animation",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas ANIO record"
+          "confidence": "observed",
+          "note": "TES4 ANIO.DATA (34 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
@@ -322,25 +322,25 @@
           "name": "Data",
           "type": "ImpactData",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IPCT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IPCT across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
           "name": "Texture Set",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IPCT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IPCT across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Sound 1",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IPCT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IPCT across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM1": {
           "name": "Sound 2",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IPCT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IPCT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -352,7 +352,7 @@
           "name": "Impacts",
           "type": "ImpactDataSet",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas IPDS record; optional from the 10th entry (SetOptionalFrom(9)); sizes 48/40/36 observed"
+          "note": "Unused in TES4 Oblivion (0 occurrences of IPDS across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
@@ -364,19 +364,19 @@
           "name": "Looping Sound",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TACT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TACT across official Oblivion plugins; retained from shared base schema)"
         },
         "VNAM": {
           "name": "Voice Type",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TACT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TACT across official Oblivion plugins; retained from shared base schema)"
         },
         "INAM": {
           "name": "Radio Template",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas TACT record"
+          "note": "Unused in TES4 Oblivion (0 occurrences of TACT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     }

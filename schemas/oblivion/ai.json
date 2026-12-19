@@ -83,7 +83,7 @@
           "27": "Unknown 27"
         },
         "confidence": "documented",
-        "note": "xEdit wbDefinitionsFNV.pas PACK record"
+        "note": "TES4 PACK header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "PKDT": {
@@ -144,8 +144,8 @@
         "PLDT": {
           "name": "Location 1",
           "type": "PackageLocation",
-          "confidence": "documented",
-          "note": "xEdit PACK PLDT; the location field is a union decided by the type (wbPxDTLocationDecider): 0 reference FormID, 1 cell FormID, 4 base object FormID, 5 object type (wbObjectTypeEnum), otherwise unused. Kept as u32; fnv-ai maps FormIDs by type."
+          "confidence": "observed",
+          "note": "TES4 PACK.PLDT (7040 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "PLD2": {
           "name": "Location 2",
@@ -195,8 +195,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit PACK PSDT: month -1 Any, 0-11 January-December, 12-15 Spring/Summer/Autumn/Winter (records of form version below 122 store it zero-based; FNV records are version 15); date 0 Any, else day of month; time -1 Any, else 0-23 hour"
+          "confidence": "observed",
+          "note": "TES4 PACK.PSDT (7716 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "PTDT": {
           "name": "Target 1",
@@ -220,7 +220,7 @@
             }
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbIdleAnimation (FO3/FNV names)"
+          "note": "TES4 PACK.IDLF (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "IDLC": {
           "name": "Idle Count",
@@ -594,8 +594,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CSTY record (dev-4.1.6); meanings: GECK wiki Combat Style"
+          "confidence": "observed",
+          "note": "TES4 CSTY.CSAD (71 occurrences across official Oblivion plugins, 84 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CSSD": {
           "name": "Simple",
@@ -678,7 +678,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsFNV.pas CSTY record (dev-4.1.6); meanings: GECK wiki Combat Style"
+          "note": "TES4 CSTY.CSSD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     }
