@@ -3801,14 +3801,20 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                         }
                     }
                     b"QSTA" => {
+                        let t = v.as_ref().and_then(|v| v.get("target")).and_then(hexid).and_then(map).map(FormId);
+                        let ignores_locks = flag_bits(v.as_ref().and_then(|v| v.get("flags"))) & 1 != 0;
+                        let target = Target { target: t, ignores_locks, conditions: Vec::new() };
                         if let Some(o) = objective.and_then(|i| q.objectives.get_mut(&i)) {
-                            let t = v.as_ref().and_then(|v| v.get("target")).and_then(hexid).and_then(map).map(FormId);
-                            let ignores_locks = flag_bits(v.as_ref().and_then(|v| v.get("flags"))) & 1 != 0;
-                            o.targets.push(Target { target: t, ignores_locks, conditions: Vec::new() });
+                            o.targets.push(target);
+                            at = At::Target;
+                        } else {
+                            // TES4 Oblivion `QUST` records have no `QOBJ` wrapper; every `QSTA`
+                            // sits directly on the quest with optional following `CTDA`/`CTDT`.
+                            q.targets.push(target);
                             at = At::Target;
                         }
                     }
-                    b"CTDA" => {
+                    b"CTDA" | b"CTDT" => {
                         let Some(c) = cond(v, &mut out.issues) else { continue };
                         match at {
                             At::Quest => q.conditions.push(c),
@@ -3818,8 +3824,10 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                                 }
                             }
                             At::Target => {
-                                if let Some(t) =
-                                    objective.and_then(|i| q.objectives.get_mut(&i)).and_then(|o| o.targets.last_mut())
+                                if let Some(t) = objective
+                                    .and_then(|i| q.objectives.get_mut(&i))
+                                    .and_then(|o| o.targets.last_mut())
+                                    .or_else(|| q.targets.last_mut())
                                 {
                                     t.conditions.push(c);
                                 }
@@ -4240,7 +4248,7 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
         }
         b"PACK" => {
             let code = |sub: &[u8; 4], field: &str, v: &Json| field_code(schema, &sig, sub, Some(field), v);
-            let ctx = crate::package::ReadCtx { code: &code, map: &map };
+            let ctx = crate::package::ReadCtx { code: &code, map: &map, format: lo.plugins[pi].format };
             let mut issues = Issues::default();
             out.package = Some(crate::package::read(&decoded, &ctx, &mut |v| cond(v, &mut issues)));
             out.issues.merge(issues);
@@ -4341,10 +4349,21 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
             }
         }
         b"ALCH" | b"SPEL" | b"ENCH" | b"INGR" => {
+            let is_tes4 = lo.plugins[pi].format == fnv_esm::raw::HeaderFormat::Tes4;
             let mut list: Vec<EffectItem> = Vec::new();
             for (s, v) in &decoded {
                 match *s {
-                    b"EFID" => list.extend(fid(v).map(|effect| EffectItem { effect, magnitude: 0, area: 0, duration: 0, actor_value: None, conditions: Vec::new() })),
+                    b"EFID" => {
+                        let effect = if is_tes4 {
+                            // TES4 Oblivion encodes `EFID` as a 4-byte ASCII `MGEF` FourCC
+                            // (e.g. `FIDG`, `FRDG`, `STRP`), never a plugin FormID, so do NOT
+                            // pass it through `lo.to_global` (which would strip the top byte!).
+                            v.as_ref().and_then(hexid).map(FormId)
+                        } else {
+                            fid(v)
+                        };
+                        list.extend(effect.map(|effect| EffectItem { effect, magnitude: 0, area: 0, duration: 0, actor_value: None, conditions: Vec::new() }));
+                    }
                     b"EFIT" => {
                         if let (Some(e), Some(v)) = (list.last_mut(), v.as_ref()) {
                             let n = |k: &str| v.get(k).and_then(Json::as_u64).unwrap_or(0) as u32;
@@ -4375,7 +4394,7 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                         out.spell_type = v.as_ref().and_then(|v| v.get("type")).and_then(|t| field_code(schema, &sig, b"SPIT", Some("type"), t));
                         out.spell_flags = v.as_ref().map(|v| flag_bits(v.get("flags")) as u8);
                     }
-                    b"CTDA" => {
+                    b"CTDA" | b"CTDT" => {
                         if let Some(c) = cond(v, &mut out.issues) {
                             if let Some(e) = list.last_mut() {
                                 e.conditions.push(c);
@@ -4534,7 +4553,7 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
         }
         b"IDLM" => {
             let code = |sub: &[u8; 4], field: &str, v: &Json| field_code(schema, &sig, sub, Some(field), v);
-            let ctx = crate::package::ReadCtx { code: &code, map: &map };
+            let ctx = crate::package::ReadCtx { code: &code, map: &map, format: lo.plugins[pi].format };
             out.idle_marker = Some(crate::package::read(&decoded, &ctx, &mut |_| None).idles.unwrap_or_default());
         }
         b"WEAP" => {

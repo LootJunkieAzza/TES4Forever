@@ -260,9 +260,7 @@ pub fn enter_oblivion_gate(
         pos: player.pos,
         rot_z: player.rot[2],
     };
-    player.cell = entry_cell;
-    player.pos = entry_pos;
-    game.moved.insert(FormId::PLAYER_REF);
+    crate::functions::refs::put_ref(game, FormId::PLAYER_REF, entry_cell, entry_pos, None);
     state.active_gate_ref = Some(gate_ref);
     state.active_world = Some(target_world);
     state.return_anchor = Some(anchor);
@@ -319,12 +317,13 @@ pub fn activate_sigil_stone(
     let _ = game.world.set_enabled(gate_ref, false);
 
     if let Some(anchor) = return_anchor {
-        if let Ok(player) = game.world.get(FormId::PLAYER_REF) {
-            player.cell = anchor.cell;
-            player.pos = anchor.pos;
-            player.rot[2] = anchor.rot_z;
-            game.moved.insert(FormId::PLAYER_REF);
-        }
+        crate::functions::refs::put_ref(
+            game,
+            FormId::PLAYER_REF,
+            anchor.cell,
+            anchor.pos,
+            Some([0.0, 0.0, anchor.rot_z]),
+        );
     }
 
     SigilCollapseOutcome::Collapsed {
@@ -336,6 +335,32 @@ pub fn activate_sigil_stone(
         return_anchor,
         total_closed: game.oblivion_scripts.current_gate_closed_count,
     }
+}
+
+/// Canonical `Game`-attached Oblivion Gate entry operating on `game.oblivion_world.gates`.
+pub fn enter_oblivion_gate_on_game(
+    game: &mut Game<'_>,
+    gate_ref: FormId,
+    target_world: FormId,
+    entry_cell: Option<FormId>,
+    entry_pos: [f32; 3],
+) -> bool {
+    let mut gates = std::mem::take(&mut game.oblivion_world.gates);
+    let ok = enter_oblivion_gate(game, &mut gates, gate_ref, target_world, entry_cell, entry_pos);
+    game.oblivion_world.gates = gates;
+    ok
+}
+
+/// Canonical `Game`-attached Sigil Stone activation operating on `game.oblivion_world.gates`.
+pub fn activate_sigil_stone_on_game(
+    game: &mut Game<'_>,
+    sigil_activator_base: FormId,
+    awarded_stone: Option<FormId>,
+) -> SigilCollapseOutcome {
+    let mut gates = std::mem::take(&mut game.oblivion_world.gates);
+    let outcome = activate_sigil_stone(game, &mut gates, sigil_activator_base, awarded_stone);
+    game.oblivion_world.gates = gates;
+    outcome
 }
 
 /// Force-closes all known open Oblivion Gates once `MQ16` reaches stage `>= 100`

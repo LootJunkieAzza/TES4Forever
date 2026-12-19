@@ -506,6 +506,7 @@ pub fn pray_wayshrine(
     }
 
     state.prayed_wayshrines.insert(deity);
+    game.oblivion_world.wayshrines.visit(deity.into());
     let total_prayed = state.prayed_wayshrines.len();
     let completed = total_prayed == WayshrineDeity::ALL.len();
     if completed {
@@ -520,6 +521,19 @@ pub fn pray_wayshrine(
         total_prayed,
         pilgrimage_completed: completed,
     }
+}
+
+/// Canonical Knights of the Nine / wilderness Wayshrine prayer operating directly on
+/// `game.oblivion_world` (syncing both `dlc.knights` and `wayshrines`).
+pub fn pray_wayshrine_on_game(game: &mut Game<'_>, deity: WayshrineDeity) -> WayshrineOutcome {
+    if !game.is_oblivion() {
+        return WayshrineOutcome::NotOblivion;
+    }
+    let mut knights = std::mem::take(&mut game.oblivion_world.dlc.knights);
+    let gray_cowl = game.oblivion_world.gray_cowl.clone();
+    let outcome = pray_wayshrine(game, &mut knights, &gray_cowl, deity);
+    game.oblivion_world.dlc.knights = knights;
+    outcome
 }
 
 /// Enforces `ND00` (`0x01002D42`) Crusader Relic infamy guard: if player infamy `>= 1`,
@@ -827,25 +841,28 @@ pub fn use_font_of_renewal(
     state: &mut VileLairState,
     salts_item: FormId,
 ) -> bool {
-    if !game.is_oblivion() || !game.oblivion_scripts.is_vampire {
+    let is_vamp = game.oblivion_scripts.is_vampire
+        || game.oblivion_world.vampirism.stage != crate::oblivion_living_world::VampirismStage::None;
+    if !game.is_oblivion() || !is_vamp {
         return false;
     }
     if game.world.item_count(FormId::PLAYER_REF, salts_item).unwrap_or(0) < 1 {
         return false;
     }
     let _ = game.world.remove_item(FormId::PLAYER_REF, salts_item, 1);
-    game.oblivion_scripts.is_vampire = false;
+    let _ = crate::oblivion_living_world::cure_vampirism_on_game(game);
     state.vampirism_cured_count = state.vampirism_cured_count.saturating_add(1);
     true
 }
 
 /// Feeds on the unconscious Vile Lair cattle prisoner (`0x01000DB1`) [observed: DLCVileLair.esp].
 pub fn feed_on_vampire_cattle(game: &mut Game<'_>, state: &mut VileLairState) -> bool {
-    if !game.is_oblivion() || !game.oblivion_scripts.is_vampire {
+    let is_vamp = game.oblivion_scripts.is_vampire
+        || game.oblivion_world.vampirism.stage != crate::oblivion_living_world::VampirismStage::None;
+    if !game.is_oblivion() || !is_vamp {
         return false;
     }
-    game.oblivion_scripts.vampire_feed_count =
-        game.oblivion_scripts.vampire_feed_count.saturating_add(1);
+    let _ = crate::oblivion_living_world::feed_vampire_on_game(game);
     state.cattle_feed_count = state.cattle_feed_count.saturating_add(1);
     true
 }
@@ -1299,6 +1316,18 @@ pub fn apply_horse_armor(
     }
     let replacement = resolve_dlc_form_id(slot.armored_form_id(kind), horse_armor_mod_index);
     state.equipped_armor.insert(slot, kind);
+    game.oblivion_world.dlc.horse_armor.equipped_armor.insert(slot, kind);
+    let lw_kind = match kind {
+        HorseArmorKind::Steel => crate::oblivion_living_world::HorseArmorKind::Steel,
+        HorseArmorKind::Elven => crate::oblivion_living_world::HorseArmorKind::Elven,
+    };
+    if let Some(prev_id) = game.oblivion_scripts.last_ridden_horse {
+        if let Some(mut horse) = game.oblivion_world.horses.remove(&prev_id) {
+            horse.form_id = replacement;
+            crate::oblivion_living_world::equip_horse_armor(&mut horse, lw_kind);
+            game.oblivion_world.horses.insert(replacement, horse);
+        }
+    }
     game.oblivion_scripts.last_ridden_horse = Some(replacement);
     game.oblivion_scripts.owned_horses.insert(replacement);
     Some((replacement, kind.damage_mult()))

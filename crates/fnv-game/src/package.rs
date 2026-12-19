@@ -25,6 +25,8 @@ pub enum PackageType {
     UseItemAt,
     Ambush,
     FleeNotCombat,
+    /// TES4 Oblivion `PKDT` type `11` (`CastMagic`) [documented: UESP Tes4Mod:Mod_File_Format/PACK].
+    CastMagic,
     Sandbox,
     Patrol,
     Guard,
@@ -71,8 +73,19 @@ impl PackageType {
                 | PackageType::Find
                 | PackageType::Escort
                 | PackageType::Ambush
+                | PackageType::CastMagic
                 | PackageType::UseWeapon
         )
+    }
+
+    /// Decodes a `PKDT` type byte for a specific ESM `HeaderFormat`: in TES4 Oblivion,
+    /// code `11` is [`PackageType::CastMagic`]; in Fallout: New Vegas, code `11` stays
+    /// [`PackageType::Other(11)`] (while FNV `Sandbox` is `12`).
+    pub fn from_code_for_format(c: u8, format: fnv_esm::raw::HeaderFormat) -> PackageType {
+        if format == fnv_esm::raw::HeaderFormat::Tes4 && c == 11 {
+            return PackageType::CastMagic;
+        }
+        Self::from_code(c)
     }
 
     pub fn from_code(c: u8) -> PackageType {
@@ -111,6 +124,7 @@ impl PackageType {
             PackageType::UseItemAt => 8,
             PackageType::Ambush => 9,
             PackageType::FleeNotCombat => 10,
+            PackageType::CastMagic => 11,
             PackageType::Sandbox => 12,
             PackageType::Patrol => 13,
             PackageType::Guard => 14,
@@ -133,6 +147,7 @@ impl PackageType {
             PackageType::UseItemAt => "Use Item At",
             PackageType::Ambush => "Ambush",
             PackageType::FleeNotCombat => "Flee Not Combat",
+            PackageType::CastMagic => "Cast Magic",
             PackageType::Sandbox => "Sandbox",
             PackageType::Patrol => "Patrol",
             PackageType::Guard => "Guard",
@@ -161,6 +176,7 @@ impl PackageType {
             PackageType::UseItemAt => 16,
             PackageType::Ambush => 17,
             PackageType::FleeNotCombat => 18,
+            PackageType::CastMagic => 11,
             PackageType::UseWeapon => 33,
             PackageType::Dialogue => 34,
             PackageType::Guard => 35,
@@ -682,6 +698,9 @@ pub(crate) struct ReadCtx<'a> {
     pub code: CodeOf<'a>,
     /// A plugin-local FormID in the load order.
     pub map: &'a dyn Fn(u32) -> Option<u32>,
+    /// Plugin header format so TES4 `PKDT` type `11` decodes as `CastMagic` without
+    /// altering FNV/TTW package decoding.
+    pub format: fnv_esm::raw::HeaderFormat,
 }
 
 fn int(v: &Json, k: &str) -> i64 {
@@ -783,7 +802,7 @@ pub(crate) fn read(
             b"PKDT" => {
                 p.flags = bits(v.get("general_flags"));
                 let code = v.get("type").and_then(|t| (ctx.code)(sig, "type", t)).unwrap_or(-1);
-                p.ty = PackageType::from_code(code.clamp(0, 255) as u8);
+                p.ty = PackageType::from_code_for_format(code.clamp(0, 255) as u8, ctx.format);
                 p.fallout_flags = bits(v.get("fallout_behavior_flags")) as u16;
                 p.type_flags = int(v, "type_specific_flags_raw") as u16;
             }

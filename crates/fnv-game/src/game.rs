@@ -65,6 +65,9 @@ pub mod event {
     pub const ON_HIT_WITH: u16 = 0x09;
     pub const ON_DEATH: u16 = 0x0A;
     pub const ON_COMBAT_END: u16 = 0x0C;
+    /// Oblivion `Begin OnAlarm` (`0x000D`) — strictly gated on `Game::is_oblivion()`
+    /// since FNV/xNVSE uses `0x000D` for `Begin Function`.
+    pub const ON_ALARM: u16 = fnv_script::oblivion::ON_ALARM_BLOCK;
     pub const ON_PACKAGE_START: u16 = 0x0F;
     pub const ON_PACKAGE_DONE: u16 = 0x10;
     pub const ON_PACKAGE_CHANGE: u16 = 0x14;
@@ -2416,6 +2419,9 @@ pub struct Game<'a> {
     /// Runtime state for Oblivion-only OBScript commands (`crate::oblivion_scripts`).
     /// Always empty for Fallout: New Vegas / TTW.
     pub oblivion_scripts: crate::oblivion_scripts::OblivionScriptState,
+    /// Canonical persistent Oblivion world/DLC/guild/vampirism/flora/crime/horse state.
+    /// Always default/empty for Fallout: New Vegas / TTW.
+    pub oblivion_world: OblivionWorldState,
     /// The settings row "Light campfires" (`crate::campfire`): while it is off,
     /// [`Game::light_campfire`] does nothing. Off by default; the engine sets it.
     pub light_campfires: bool,
@@ -3587,6 +3593,49 @@ pub struct GameSnapshot {
     /// Omitted on FNV/TTW saves when empty.
     #[serde(default, skip_serializing_if = "crate::oblivion_scripts::OblivionScriptState::is_empty")]
     pub oblivion_scripts: crate::oblivion_scripts::OblivionScriptState,
+    /// Canonical persistent Oblivion world/DLC/guild/vampirism/flora/crime/horse state.
+    /// Omitted on FNV/TTW saves when empty (`is_empty()` == true).
+    #[serde(default, skip_serializing_if = "OblivionWorldState::is_empty")]
+    pub oblivion_world: OblivionWorldState,
+}
+
+/// Canonical persistent Oblivion world, DLC, guild, housing, vampirism, flora, crime,
+/// horse, and shrine runtime state stored on [`Game`] and persisted in [`GameSnapshot`]
+/// with zero serialized footprint on FNV/TTW saves.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OblivionWorldState {
+    #[serde(default)]
+    pub dlc: crate::oblivion_dlc::OblivionDlcState,
+    #[serde(default)]
+    pub gates: crate::oblivion_gates::OblivionGateState,
+    #[serde(default)]
+    pub arena: crate::oblivion_gates::ArenaState,
+    #[serde(default)]
+    pub housing: crate::oblivion_gates::PlayerHousingState,
+    #[serde(default)]
+    pub dark_brotherhood: crate::oblivion_gates::DarkBrotherhoodState,
+    #[serde(default)]
+    pub gray_cowl: crate::oblivion_gates::GrayCowlState,
+    #[serde(default)]
+    pub vampirism: crate::oblivion_living_world::VampireDiseaseState,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub flora: BTreeMap<FormId, crate::oblivion_living_world::FloraNode>,
+    #[serde(default)]
+    pub stolen_inventory: crate::oblivion_living_world::StolenInventory,
+    #[serde(default)]
+    pub evidence_chest: crate::oblivion_living_world::EvidenceChest,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub horses: BTreeMap<FormId, crate::oblivion_living_world::HorseState>,
+    #[serde(default)]
+    pub chapel_altar: crate::oblivion_living_world::ChapelAltarState,
+    #[serde(default)]
+    pub wayshrines: crate::oblivion_living_world::WayshrineTracker,
+}
+
+impl OblivionWorldState {
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
 }
 
 /// The sections of `listed` that did not load: unknown, or `held` says empty or unreadable.
@@ -4285,6 +4334,7 @@ impl<'a> Game<'a> {
             difficulty_request: None,
             tweaks,
             oblivion_scripts: Default::default(),
+            oblivion_world: Default::default(),
             light_campfires: false,
             combat_requests: Vec::new(),
             pending_scripted_kills: Vec::new(),
@@ -4846,6 +4896,38 @@ impl<'a> Game<'a> {
         self.jip_event("queststage", None, vec![fnv_script::vm::XVal::Ref(q.0), fnv_script::vm::XVal::Num(f64::from(stage))]);
         for i in ran {
             let e = &entries[i];
+            if self.is_oblivion() && !self.ui.quest_messages_off {
+                if let Some(log) = e.log.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    let title = def.name.as_deref().map(str::trim).unwrap_or("");
+                    let banner = if !title.is_empty() {
+                        format!("Quest Updated: {title}\n{log}")
+                    } else {
+                        format!("Quest Updated: {log}")
+                    };
+                    self.oblivion_scripts.quest_updates.push(
+                        crate::oblivion_scripts::OblivionQuestUpdate {
+                            quest: q,
+                            stage,
+                            title: title.to_string(),
+                            log: log.to_string(),
+                        },
+                    );
+                    self.oblivion_scripts.messages.push(
+                        crate::oblivion_scripts::OblivionMessage {
+                            text: banner.clone(),
+                            buttons: Vec::new(),
+                            is_box: false,
+                            owner: format!("quest:{q}"),
+                        },
+                    );
+                    self.queue_corner_message(&banner, "", 5.0);
+                    self.emit(EventKind::NoteShown {
+                        text: banner,
+                        icon: None,
+                        seconds: 5.0,
+                    });
+                }
+            }
             if let Some(u) = e.unit.filter(|_| !skip) {
                 // Its hand-outs name this stage: a guest that did it keeps its own
                 // (`crate::coop_rewards::Gift`).
@@ -6919,6 +7001,30 @@ impl<'a> Game<'a> {
             Arg::Int(i) => Value::Num(*i as f64),
             Arg::Float(f) => Value::Num(*f),
             Arg::Enum(c) => Value::Num(*c as f64),
+            Arg::String(s) if self.is_oblivion() && block.event == event::ON_MAGIC_EFFECT_HIT => {
+                let bytes = s.as_bytes();
+                if bytes.len() == 4 {
+                    Value::Ref(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                } else {
+                    return false;
+                }
+            }
+            Arg::Raw(raw) if self.is_oblivion() && block.event == event::ON_MAGIC_EFFECT_HIT => {
+                // TES4 compiled `Begin OnMagicEffectHit <4CC>` may carry 4 raw ASCII bytes
+                // (or a 2-byte param count prefix followed by the 4-byte MGEF code).
+                let fourcc = if raw.len() == 4 {
+                    Some([raw[0], raw[1], raw[2], raw[3]])
+                } else if raw.len() >= 6 {
+                    let tail = &raw[raw.len() - 4..];
+                    Some([tail[0], tail[1], tail[2], tail[3]])
+                } else {
+                    None
+                };
+                match fourcc {
+                    Some(b) => Value::Ref(u32::from_le_bytes(b)),
+                    None => return false,
+                }
+            }
             Arg::Ref(r) => {
                 let mut ex = Exec::new(self, unit, Locals::Instance(key), RunCtx::default(), None);
                 match ex.ref_value(*r) {
@@ -6928,6 +7034,13 @@ impl<'a> Game<'a> {
             }
             _ => return true,
         };
+        if self.is_oblivion() && block.event == event::ON_MAGIC_EFFECT_HIT {
+            if let Some(subj_id) = subject.as_form() {
+                if let Arg::Int(i) = params[0] {
+                    return i as u32 == subj_id;
+                }
+            }
+        }
         // `Begin MenuMode 1` runs for any of the Pip-Boy's menus (`menus::answers`).
         if block.event == event::MENU_MODE && !matches!(params[0], Arg::Ref(_)) {
             // Group 4 belongs to startup, not every pause page sharing code 1013
@@ -7261,6 +7374,64 @@ impl<'a> Game<'a> {
             ran |= self.ref_event(target, event::ON_MAGIC_EFFECT_HIT, Some(Value::Ref(e.0)), caster);
         }
         ran
+    }
+
+    /// Dispatches `Begin OnMagicEffectHit` on `target` for all effects carried by `spell`
+    /// (plus direct fallback to `spell` as an effect code when `spell` is not in
+    /// `effect_items`, e.g. synthetic or direct 4CC MGEF hits). Returns whether a block ran.
+    pub fn on_magic_effect_hit(&mut self, target: FormId, spell: FormId, caster: Option<FormId>) -> bool {
+        if self.data.effect_items.contains_key(&spell) {
+            self.magic_effect_hits(target, &[spell], caster)
+        } else {
+            self.on_magic_effect_hit_code(target, spell, caster)
+        }
+    }
+
+    /// Dispatches `Begin OnMagicEffectHit` on `target` for a single base effect `FormId`
+    /// or TES4 4-byte ASCII `MGEF` FourCC packed as `FormId(u32::from_le_bytes(*b"FIDG"))`.
+    pub fn on_magic_effect_hit_code(&mut self, target: FormId, effect: FormId, caster: Option<FormId>) -> bool {
+        let has_block = self.ref_script(target).is_some_and(|s| {
+            self.data.enabled_script(s).is_some_and(|u| u.has_block(event::ON_MAGIC_EFFECT_HIT))
+        });
+        if !has_block && self.handlers.is_empty() {
+            return false;
+        }
+        self.ref_event(target, event::ON_MAGIC_EFFECT_HIT, Some(Value::Ref(effect.0)), caster)
+    }
+
+    /// Dispatches Oblivion `Begin OnAlarm` (`0x000D`) on `witness` for `(crime_type, criminal)`,
+    /// recording the witnessed crime in `oblivion_scripts.known_crimes`.
+    /// Strictly gated on `self.is_oblivion()` (no-op on FNV/TTW where `0x000D` is `Begin Function`).
+    pub fn dispatch_on_alarm(&mut self, witness: FormId, crime_type: i32, criminal: FormId) -> bool {
+        if !self.is_oblivion() {
+            return false;
+        }
+        self.oblivion_scripts.known_crimes.insert((crime_type, criminal, witness));
+        let has_block = self.ref_script(witness).is_some_and(|s| {
+            self.data.enabled_script(s).is_some_and(|u| u.has_block(event::ON_ALARM))
+        });
+        if !has_block {
+            return false;
+        }
+        self.ref_event(witness, event::ON_ALARM, Some(Value::Num(f64::from(crime_type))), Some(criminal))
+    }
+
+    /// Marks `actor` as currently yielding (Oblivion Block+Activate yield state read by
+    /// `CTDA_IS_YIELDING` `104` and `OP_IS_YIELDING` `0x1068`).
+    pub fn set_actor_yielding(&mut self, actor: FormId, yielding: bool) {
+        if !self.is_oblivion() {
+            return;
+        }
+        if yielding {
+            self.oblivion_scripts.yielding_actors.insert(actor);
+        } else {
+            self.oblivion_scripts.yielding_actors.remove(&actor);
+        }
+    }
+
+    /// Returns whether `actor` is currently yielding in Oblivion.
+    pub fn is_actor_yielding(&self, actor: FormId) -> bool {
+        self.is_oblivion() && self.oblivion_scripts.yielding_actors.contains(&actor)
     }
 
     /// An actor equipped `item`: OnActorEquip on the actor's own script, then, unless the
@@ -8166,7 +8337,7 @@ impl<'a> Game<'a> {
         }
     }
 
-    fn enqueue_box(&mut self, message: FormId, buttons: usize, formless: Option<FormlessBox>, callback: Option<fnv_script::vm::XVal>) {
+    pub(crate) fn enqueue_box(&mut self, message: FormId, buttons: usize, formless: Option<FormlessBox>, callback: Option<fnv_script::vm::XVal>) {
         self.align_queued();
         let mut entry = self.next_queued(Some(buttons));
         entry.formless = formless;
@@ -11159,6 +11330,7 @@ impl<'a> Game<'a> {
             coop_checkpoint_gear: self.coop_checkpoint_gear.clone(),
             corpses_laid_out: self.corpses_laid_out.clone(),
             oblivion_scripts: self.oblivion_scripts.clone(),
+            oblivion_world: self.oblivion_world.clone(),
         };
         snap.mark_extender_saved();
         snap
@@ -11218,6 +11390,7 @@ impl<'a> Game<'a> {
         g.stand_everyone_up();
         g.player = s.player.clone();
         g.oblivion_scripts = s.oblivion_scripts.clone();
+        g.oblivion_world = s.oblivion_world.clone();
         g.story_locked = g.player.reconcile_restored_controls();
         // The world does not save the level it rolls at.
         g.sync_player_level();

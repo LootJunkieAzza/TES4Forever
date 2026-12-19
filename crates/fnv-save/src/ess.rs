@@ -1882,3 +1882,114 @@ pub fn load_ess(path: &Path, installed_plugins: &[&str]) -> Result<EssLoadedSave
     let filename = path.file_name().and_then(|n| n.to_str());
     parse_ess_save(&bytes, filename, installed_plugins)
 }
+
+/// Minimal pure-Rust CRC-32 (IEEE 802.3) used to frame PNG chunks for `.ess` thumbnails.
+fn crc32_ieee(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in bytes {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+/// Minimal Adler-32 checksum for zlib-framed stored PNG scanline data.
+fn adler32(bytes: &[u8]) -> u32 {
+    const MOD: u32 = 65521;
+    let mut a = 1u32;
+    let mut b = 0u32;
+    for &byte in bytes {
+        a = (a + u32::from(byte)) % MOD;
+        b = (b + a) % MOD;
+    }
+    (b << 16) | a
+}
+
+fn push_png_chunk(out: &mut Vec<u8>, tag: &[u8; 4], payload: &[u8]) {
+    out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    let start = out.len();
+    out.extend_from_slice(tag);
+    out.extend_from_slice(payload);
+    let crc = crc32_ieee(&out[start..]);
+    out.extend_from_slice(&crc.to_be_bytes());
+}
+
+/// Encodes an `.ess` uncompressed 24-bit RGB screenshot buffer into a valid PNG thumbnail.
+/// Returns `None` if dimensions are zero, exceed [`MAX_SCREENSHOT_DIM`], or do not match
+/// `rgb.len()`.
+pub fn encode_rgb_png(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>> {
+    if width == 0 || height == 0 || width > MAX_SCREENSHOT_DIM || height > MAX_SCREENSHOT_DIM {
+        return None;
+    }
+    let row_bytes = (width as usize).checked_mul(3)?;
+    let expected = row_bytes.checked_mul(height as usize)?;
+    if rgb.len() != expected || expected > MAX_SCREENSHOT_BYTES {
+        return None;
+    }
+    let raw_len = (row_bytes + 1).checked_mul(height as usize)?;
+    let mut raw = Vec::with_capacity(raw_len);
+    for row in rgb.chunks_exact(row_bytes) {
+        raw.push(0u8); // PNG filter type 0 (None)
+        raw.extend_from_slice(row);
+    }
+
+    // Zlib header (CMF=0x78, FLG=0x01) + stored deflate blocks (max 65535 bytes each) + Adler32.
+    let mut zlib = Vec::with_capacity(raw.len() + (raw.len() / 65535 + 1) * 5 + 6);
+    zlib.push(0x78);
+    zlib.push(0x01);
+    let mut offset = 0usize;
+    while offset < raw.len() {
+        let remain = raw.len() - offset;
+        let block = remain.min(65535);
+        let is_last = offset + block == raw.len();
+        zlib.push(if is_last { 0x01 } else { 0x00 });
+        let len = block as u16;
+        zlib.extend_from_slice(&len.to_le_bytes());
+        zlib.extend_from_slice(&(!len).to_le_bytes());
+        zlib.extend_from_slice(&raw[offset..offset + block]);
+        offset += block;
+    }
+    zlib.extend_from_slice(&adler32(&raw).to_be_bytes());
+
+    let mut png = Vec::with_capacity(zlib.len() + 64);
+    png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    let mut ihdr = [0u8; 13];
+    ihdr[0..4].copy_from_slice(&width.to_be_bytes());
+    ihdr[4..8].copy_from_slice(&height.to_be_bytes());
+    ihdr[8] = 8; // bit depth
+    ihdr[9] = 2; // color type: Truecolor RGB
+    ihdr[10] = 0; // compression
+    ihdr[11] = 0; // filter
+    ihdr[12] = 0; // interlace
+    push_png_chunk(&mut png, b"IHDR", &ihdr);
+    push_png_chunk(&mut png, b"IDAT", &zlib);
+    push_png_chunk(&mut png, b"IEND", &[]);
+    Some(png)
+}
+
+/// Reads an `.ess` file's summary into a [`SaveHeader`] (with `SaveKind` detected from the
+/// filename and `saved_unix` populated from filesystem mtime) plus optional PNG thumbnail bytes.
+pub fn read_ess_save_header(path: &Path) -> Result<(SaveHeader, Vec<u8>), EssError> {
+    let summary = read_ess_summary(path)?;
+    let mut header = summary.to_save_header();
+    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        header.kind = detect_ess_save_kind(name);
+    }
+    if let Ok(meta) = fs::metadata(path) {
+        if let Ok(mtime) = meta.modified() {
+            if let Ok(dur) = mtime.duration_since(std::time::UNIX_EPOCH) {
+                header.saved_unix = dur.as_secs();
+            }
+        }
+    }
+    let shot = encode_rgb_png(
+        summary.header.screenshot_width,
+        summary.header.screenshot_height,
+        &summary.header.screenshot_rgb,
+    )
+    .unwrap_or_default();
+    Ok((header, shot))
+}

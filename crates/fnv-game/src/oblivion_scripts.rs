@@ -7,8 +7,9 @@
 
 use crate::cond::Condition;
 use crate::functions::{Args, Ctx};
-use crate::game::{Game, MessageBox};
+use crate::game::{FormlessBox, Game, MessageBox};
 use crate::oblivion_rpg::{OblivionSkill, BASE_SKILL_MAX, CLASS_FLAG_GUARD};
+use crate::trace::EventKind;
 use fnv_script::oblivion as op;
 use fnv_script::vm::{ArgValue, Value};
 use fnv_sim::FormId;
@@ -17,6 +18,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Oblivion `Gold001` base item FormID (shared with FNV `Caps001`).
 pub const GOLD_001: FormId = FormId(0x0000_000F);
+
+/// Default radius (game units) within which the player counts as "near" for
+/// `IsContinuingPackagePCNear` when `fAIPackageContinueIfPCNearRadius` is absent.
+const DEFAULT_CONTINUE_PC_NEAR_RADIUS: f32 = 512.0;
+
+/// A structured Oblivion `"Quest Updated"` banner emitted when `SetStage` executes a
+/// stage entry with non-empty `CNAM` log text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OblivionQuestUpdate {
+    pub quest: FormId,
+    pub stage: i32,
+    pub title: String,
+    pub log: String,
+}
 
 /// A message emitted by Oblivion `MessageBox` (`0x1000`), `Message` (`0x1059`),
 /// or `EssentialDeathReload` (`0x114D`).
@@ -118,6 +133,12 @@ pub struct OblivionScriptState {
     pub last_persuasion_delta: i32,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub service_refusal_reason: i32,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub yielding_actors: BTreeSet<FormId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quest_updates: Vec<OblivionQuestUpdate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jail_cell_override: Option<FormId>,
 }
 
 fn is_zero_u8(v: &u8) -> bool {
@@ -183,6 +204,9 @@ impl OblivionScriptState {
             && self.last_bribe_amount == 0
             && self.last_persuasion_delta == 0
             && self.service_refusal_reason == 0
+            && self.yielding_actors.is_empty()
+            && self.quest_updates.is_empty()
+            && self.jail_cell_override.is_none()
     }
 
     pub fn rigid_body_mass(&self, reference: FormId) -> Option<f32> {
@@ -416,6 +440,77 @@ fn faction_attack_of(g: &Game, faction: Option<FormId>) -> f64 {
     f64::from(g.oblivion_scripts.faction_attack.get(&f).copied().unwrap_or(0))
 }
 
+fn is_yielding(g: &Game, on: Option<FormId>) -> f64 {
+    let who = on.unwrap_or(FormId::PLAYER_REF);
+    if g.is_actor_yielding(who) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn is_continuing_package_pc_near(g: &Game, on: Option<FormId>) -> f64 {
+    let Some(who) = on else { return 0.0 };
+    let Some(pkg_id) = g.extra.get(&who).and_then(|e| e.current_package) else {
+        return 0.0;
+    };
+    let Some(def) = g.package_def(&pkg_id) else {
+        return 0.0;
+    };
+    if def.flags & crate::package::flags::CONTINUE_IF_PC_NEAR == 0 {
+        return 0.0;
+    }
+    let (Some(actor_state), Some(pc_state)) = (g.world.peek(who), g.world.peek(FormId::PLAYER_REF)) else {
+        return 0.0;
+    };
+    let same_place = match (actor_state.cell, pc_state.cell) {
+        (Some(a), Some(b)) if a == b => true,
+        (Some(_), Some(_)) => {
+            let aw = g.world.worldspace_of(who);
+            aw.is_some() && aw == g.world.worldspace_of(FormId::PLAYER_REF)
+        }
+        _ => false,
+    };
+    if !same_place {
+        return 0.0;
+    }
+    let radius = g
+        .world
+        .setting_f32("fAIPackageContinueIfPCNearRadius")
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .unwrap_or(DEFAULT_CONTINUE_PC_NEAR_RADIUS);
+    let dx = actor_state.pos[0] - pc_state.pos[0];
+    let dy = actor_state.pos[1] - pc_state.pos[1];
+    let dz = actor_state.pos[2] - pc_state.pos[2];
+    if (dx * dx + dy * dy + dz * dz).sqrt() <= radius {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn is_se_worldspace(world: FormId) -> bool {
+    matches!(
+        world,
+        crate::oblivion_dlc::WRLD_SE_WORLD
+            | crate::oblivion_dlc::WRLD_SE_THE_FRINGE
+            | crate::oblivion_dlc::WRLD_SE_THE_FRINGE_ORDERED
+            | crate::oblivion_dlc::WRLD_SE_BLISS
+            | crate::oblivion_dlc::WRLD_SE_CRUCIBLE
+            | crate::oblivion_dlc::WRLD_SE_PALACE
+    )
+}
+
+fn resolve_world_cell(g: &Game, world: FormId, pos: [f32; 3]) -> Option<FormId> {
+    g.world.placed.world_cell_at(world, pos).or_else(|| {
+        g.world
+            .placed
+            .cell_world
+            .iter()
+            .find_map(|(&cell, &w)| (w == world).then_some(cell))
+    })
+}
+
 fn pay_fine(g: &mut Game, thief: bool) {
     let owed = g.oblivion_scripts.crime_gold.max(0);
     if owed > 0 {
@@ -424,6 +519,9 @@ fn pay_fine(g: &mut Game, thief: bool) {
         if take > 0 {
             let _ = g.world.remove_item(FormId::PLAYER_REF, GOLD_001, take);
         }
+    }
+    if !thief {
+        let _ = crate::oblivion_systems::confiscate_stolen_to_evidence(g);
     }
     g.oblivion_scripts.crime_gold = 0;
     if thief {
@@ -447,7 +545,7 @@ pub(crate) fn condition_value(g: &mut Game, c: &Condition, on: Option<FormId>, _
         op::CTDA_GET_GOLD => Some(f64::from(gold_count(g, on))),
         op::CTDA_IS_TORCH_OUT => Some(is_torch_out(g, on)),
         op::CTDA_IS_SHIELD_OUT => Some(is_shield_out(g, on)),
-        op::CTDA_IS_YIELDING => Some(0.0),
+        op::CTDA_IS_YIELDING => Some(is_yielding(g, on)),
         op::CTDA_GET_CRIME => Some(get_crime(g, arg_form(&c.params, 0), arg_i32(&c.params, 1))),
         op::CTDA_IS_GUARD => Some(is_guard(g, on)),
         op::CTDA_GET_PC_IS_CLASS => Some(is_class(g, Some(FormId::PLAYER_REF), arg_form(&c.params, 0))),
@@ -464,7 +562,7 @@ pub(crate) fn condition_value(g: &mut Game, c: &Condition, on: Option<FormId>, _
         op::CTDA_GET_PC_INFAMY => Some(f64::from(g.oblivion_scripts.infamy)),
         op::CTDA_GET_INVESTMENT_GOLD => Some(f64::from(g.oblivion_scripts.investment_gold)),
         op::CTDA_GET_LAST_PERSUASION => Some(f64::from(g.oblivion_scripts.last_persuasion_delta)),
-        op::CTDA_IS_CONTINUING_PACKAGE_PC_NEAR => Some(0.0),
+        op::CTDA_IS_CONTINUING_PACKAGE_PC_NEAR => Some(is_continuing_package_pc_near(g, on)),
         op::CTDA_GET_SERVICE_REFUSAL => Some(f64::from(g.oblivion_scripts.service_refusal_reason)),
         op::CTDA_IS_RIDING_HORSE => Some(is_riding_horse(g, on)),
         op::CTDA_CAN_PAY_CRIME_GOLD => Some(can_pay_crime_gold(g)),
@@ -495,32 +593,69 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
                 })
                 .collect();
             let owner = MessageBox::owner_of(ctx.inst, &ctx.unit);
-            let button_count = buttons.len();
             g.oblivion_scripts.messages.push(OblivionMessage {
-                text,
-                buttons,
+                text: text.clone(),
+                buttons: buttons.clone(),
                 is_box: true,
                 owner: owner.clone(),
             });
-            // Headless mode: pre-select button 0 so `GetButtonPressed` returns 0 once, then -1.
-            g.message_box = Some(MessageBox {
+            // Oblivion `MessageBox "text"` with no explicit buttons still shows a single
+            // "OK" popup; multi-button boxes MUST wait for player choice (`pressed: None`).
+            let labels = if buttons.is_empty() {
+                vec!["OK".to_string()]
+            } else {
+                buttons
+            };
+            let button_count = labels.len();
+            g.emit(EventKind::MessageShown {
                 message: FormId(0),
-                buttons: button_count,
-                pressed: Some(0),
-                owner: Some(owner),
+                text: Some(text),
+                buttons: labels.clone(),
                 hidden: Vec::new(),
             });
+            let mut state = MessageBox {
+                message: FormId(0),
+                buttons: button_count,
+                pressed: None,
+                owner: Some(owner),
+                hidden: Vec::new(),
+            };
+            if !g.cfg.modal_message_boxes {
+                // Explicit non-modal headless runner mode: pre-select button 0 so
+                // headless scripts that cannot drive UI do not hang forever.
+                state.pressed = Some(0);
+                g.message_box = Some(state);
+            } else if g.cfg.answer_ok_boxes && button_count <= 1 {
+                g.message_box = Some(state);
+                g.answer_ok_box(FormId(0), button_count);
+            } else {
+                // Live interactive mode: open a real modal choice prompt (`pressed: None`).
+                g.enqueue_box(
+                    FormId(0),
+                    button_count,
+                    Some(FormlessBox { state, labels }),
+                    None,
+                );
+            }
             Some(Ok(Value::ZERO))
         }
         op::OP_MESSAGE | op::OP_ESSENTIAL_DEATH_RELOAD => {
             let text = arg_str(args, 0);
             let owner = MessageBox::owner_of(ctx.inst, &ctx.unit);
             g.oblivion_scripts.messages.push(OblivionMessage {
-                text,
+                text: text.clone(),
                 buttons: Vec::new(),
                 is_box: false,
                 owner,
             });
+            if !text.trim().is_empty() {
+                g.queue_corner_message(&text, "", crate::nvse_hud::CORNER_SECONDS);
+                g.emit(EventKind::NoteShown {
+                    text,
+                    icon: None,
+                    seconds: crate::nvse_hud::CORNER_SECONDS as f32,
+                });
+            }
             Some(Ok(Value::ZERO))
         }
         op::OP_SHOW_CLASS_MENU => {
@@ -559,7 +694,7 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         op::OP_GET_DISEASE => Some(Ok(Value::Num(is_diseased(g, subject)))),
         op::OP_GET_VAMPIRE => Some(Ok(Value::Num(if g.oblivion_scripts.is_vampire { 1.0 } else { 0.0 }))),
         op::OP_VAMPIRE_FEED => {
-            g.oblivion_scripts.vampire_feed_count = g.oblivion_scripts.vampire_feed_count.saturating_add(1);
+            let _ = crate::oblivion_living_world::feed_vampire_on_game(g);
             Some(Ok(Value::ZERO))
         }
         op::OP_GET_CLOTHING_VALUE => Some(Ok(Value::Num(clothing_value(g, subject)))),
@@ -568,7 +703,8 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         op::OP_GET_GOLD => Some(Ok(Value::Num(f64::from(gold_count(g, subject))))),
         op::OP_IS_TORCH_OUT | op::OP_IS_ACTOR_USING_A_TORCH => Some(Ok(Value::Num(is_torch_out(g, subject)))),
         op::OP_IS_SHIELD_OUT => Some(Ok(Value::Num(is_shield_out(g, subject)))),
-        op::OP_IS_YIELDING | op::OP_IS_CONTINUING_PACKAGE_PC_NEAR => Some(Ok(Value::ZERO)),
+        op::OP_IS_YIELDING => Some(Ok(Value::Num(is_yielding(g, subject)))),
+        op::OP_IS_CONTINUING_PACKAGE_PC_NEAR => Some(Ok(Value::Num(is_continuing_package_pc_near(g, subject)))),
         op::OP_SET_CRIME_GOLD => {
             g.oblivion_scripts.crime_gold = arg_i32(args, 0).max(0);
             Some(Ok(Value::ZERO))
@@ -590,34 +726,51 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         }
         op::OP_CAN_PAY_CRIME_GOLD => Some(Ok(Value::Num(can_pay_crime_gold(g)))),
         op::OP_GOTO_JAIL => {
-            g.oblivion_scripts.crime_gold = 0;
-            g.oblivion_scripts.jailed_count = g.oblivion_scripts.jailed_count.saturating_add(1);
+            let _ = crate::oblivion_systems::send_player_to_jail(g, 0);
             Some(Ok(Value::ZERO))
         }
         op::OP_POS_WORLD => {
             let who = subject.unwrap_or(FormId::PLAYER_REF);
             let pos = [arg_f64(args, 0) as f32, arg_f64(args, 1) as f32, arg_f64(args, 2) as f32];
             let angle_rad = (arg_f64(args, 3) as f32).to_radians();
-            if let Ok(state) = g.world.get(who) {
-                state.pos = pos;
-                state.rot[2] = angle_rad;
-                g.moved.insert(who);
+            let world = arg_form(args, 4);
+            let dest_cell = world
+                .and_then(|w| resolve_world_cell(g, w, pos))
+                .or_else(|| g.world.peek(who).and_then(|s| s.cell));
+            if let Some(w) = world {
+                g.oblivion_scripts.pos_world_targets.insert(who, w);
+                if who == FormId::PLAYER_REF {
+                    g.oblivion_scripts.in_se_world = is_se_worldspace(w);
+                }
             }
-            if let Some(world) = arg_form(args, 4) {
-                g.oblivion_scripts.pos_world_targets.insert(who, world);
-            }
+            crate::functions::refs::put_ref(g, who, dest_cell, pos, Some([0.0, 0.0, angle_rad]));
             Some(Ok(Value::ZERO))
         }
         op::OP_CLOSE_CURRENT_OBLIVION_GATE => {
             g.oblivion_scripts.current_gate_closed_count = g.oblivion_scripts.current_gate_closed_count.saturating_add(1);
-            if let Some(r) = subject {
+            let active_gate = subject.or(g.oblivion_world.gates.active_gate_ref.take());
+            if let Some(r) = active_gate {
                 g.oblivion_scripts.closed_gates.insert(r);
+                g.oblivion_world.gates.closed_gates.insert(r);
+                let _ = g.world.set_enabled(r, false);
+            }
+            g.oblivion_world.gates.active_world = None;
+            if let Some(anchor) = g.oblivion_world.gates.return_anchor.take() {
+                crate::functions::refs::put_ref(
+                    g,
+                    FormId::PLAYER_REF,
+                    anchor.cell,
+                    anchor.pos,
+                    Some([0.0, 0.0, anchor.rot_z]),
+                );
             }
             Some(Ok(Value::ZERO))
         }
         op::OP_CLOSE_OBLIVION_GATE | op::OP_FORCE_CLOSE_OBLIVION_GATE => {
             if let Some(r) = subject {
                 g.oblivion_scripts.closed_gates.insert(r);
+                g.oblivion_world.gates.closed_gates.insert(r);
+                let _ = g.world.set_enabled(r, false);
             }
             Some(Ok(Value::ZERO))
         }
@@ -820,11 +973,44 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             }
             Some(Ok(Value::ZERO))
         }
-        // Safe NoOps / visual stubs in headless runtime.
-        op::OP_PURGE_CELL_BUFFERS
-        | op::OP_RESET_FALL_DAMAGE_TIMER
-        | op::OP_CAST
-        | op::OP_PUSH_ACTOR_AWAY => Some(Ok(Value::ZERO)),
+        op::OP_CAST => {
+            let Some(spell) = arg_form(args, 0) else {
+                return Some(Ok(Value::ZERO));
+            };
+            let Some(target) = arg_form(args, 1) else {
+                return Some(Ok(Value::ZERO));
+            };
+            let _ran = g.on_magic_effect_hit(target, spell, subject);
+            Some(Ok(Value::Num(1.0)))
+        }
+        op::OP_PUSH_ACTOR_AWAY => {
+            if let Some(target) = arg_form(args, 0) {
+                let force = (arg_f64(args, 1) as f32).clamp(-32.0, 32.0);
+                let caster_pos = subject.and_then(|c| g.world.peek(c)).map(|s| s.pos);
+                if let Ok(state) = g.world.get(target) {
+                    let (dx, dy) = match caster_pos {
+                        Some(cp) => {
+                            let vx = state.pos[0] - cp[0];
+                            let vy = state.pos[1] - cp[1];
+                            let len = (vx * vx + vy * vy).sqrt();
+                            if len > 1e-3 {
+                                (vx / len, vy / len)
+                            } else {
+                                (1.0, 0.0)
+                            }
+                        }
+                        None => (1.0, 0.0),
+                    };
+                    let dist = (force * 16.0).clamp(-512.0, 512.0);
+                    state.pos[0] += dx * dist;
+                    state.pos[1] += dy * dist;
+                    g.moved.insert(target);
+                }
+            }
+            Some(Ok(Value::ZERO))
+        }
+        // Safe engine-buffer / fall-timer resets in headless runtime.
+        op::OP_PURGE_CELL_BUFFERS | op::OP_RESET_FALL_DAMAGE_TIMER => Some(Ok(Value::ZERO)),
         _ => None,
     }
 }

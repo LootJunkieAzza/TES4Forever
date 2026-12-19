@@ -93,7 +93,8 @@ fn oblivion_messagebox_message_menus_and_ctda_224_228_229() {
     };
     g.player.oblivion = Some(obl_state);
 
-    // 0x1000 MessageBox records text + buttons & queues GetButtonPressed == 0 once.
+    // 0x1000 MessageBox opens a real interactive modal choice prompt (`pressed: None`)
+    // instead of auto-clicking button 0; GetButtonPressed returns -1 until the player picks.
     let mb_args = vec![
         ArgValue::Str("Revise your character?".into()),
         ArgValue::Vars(vec![]),
@@ -105,7 +106,11 @@ fn oblivion_messagebox_message_menus_and_ctda_224_228_229() {
     assert_eq!(g.oblivion_scripts.messages[0].text, "Revise your character?");
     assert_eq!(g.oblivion_scripts.messages[0].buttons, vec!["Edit Race", "Exit Sewers"]);
     assert!(g.oblivion_scripts.messages[0].is_box);
-    assert_eq!(g.call_function(&test_ctx(0x101F), &[]), Value::Num(0.0), "first GetButtonPressed returns 0");
+    assert!(g.front_box_state().is_some_and(|b| b.waiting()), "interactive MessageBox must wait for player choice");
+    assert_eq!(g.call_function(&test_ctx(0x101F), &[]), Value::Num(-1.0), "GetButtonPressed returns -1 while waiting");
+    g.set_front_box_button(1).expect("select button 1");
+    g.close_menu();
+    assert_eq!(g.call_function(&test_ctx(0x101F), &[]), Value::Num(1.0), "first GetButtonPressed returns chosen button 1");
     assert_eq!(g.call_function(&test_ctx(0x101F), &[]), Value::Num(-1.0), "second GetButtonPressed returns -1");
 
     // 0x1059 Message records text cleanly with no MESG FormID lookup.

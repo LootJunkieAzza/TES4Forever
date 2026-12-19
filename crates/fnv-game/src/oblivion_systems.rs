@@ -214,6 +214,19 @@ impl CrimeKind {
             Self::Jailbreak => BOUNTY_JAILBREAK,
         }
     }
+
+    /// TES4 Oblivion `Begin OnAlarm` crime-type integer code
+    /// `[documented: UESP CS OnAlarm]` (`0` Steal, `1` Pickpocket, `2` Trespass,
+    /// `3` Attack, `4` Murder).
+    pub const fn alarm_code(self) -> i32 {
+        match self {
+            Self::Theft | Self::HorseTheft => 0,
+            Self::Pickpocket => 1,
+            Self::Trespass | Self::Jailbreak => 2,
+            Self::Assault => 3,
+            Self::Murder => 4,
+        }
+    }
 }
 
 /// Guard arrest dialog response options.
@@ -271,14 +284,15 @@ pub fn is_guard_actor(game: &Game<'_>, actor: FormId) -> bool {
     flags & CLASS_FLAG_GUARD != 0
 }
 
-/// Tracks a stolen item count on `OblivionScriptState` so arrest confiscation can
-/// strip stolen goods while leaving legitimate player items intact.
+/// Tracks a stolen item count on canonical `Game` crime state (`oblivion_scripts.stolen_items`
+/// and `oblivion_world.stolen_inventory`) so arrest confiscation strips stolen goods cleanly.
 pub fn record_stolen_item(game: &mut Game<'_>, item: FormId, count: i32) {
     if !game.is_oblivion() || count <= 0 {
         return;
     }
     let entry = game.oblivion_scripts.stolen_items.entry(item).or_insert(0);
     *entry = entry.saturating_add(count);
+    game.oblivion_world.stolen_inventory.add(item, count as u32);
 }
 
 /// Witnesses a crime, updates `crime_gold` and faction crime counters, and returns
@@ -314,6 +328,27 @@ pub fn report_crime(
     game.oblivion_scripts.crime_gold
 }
 
+/// Canonical crime reporting with `Begin OnAlarm` (`0x000D`) witness dispatch.
+/// Updates bounty/faction counters and fires `Game::dispatch_on_alarm` for every witness.
+pub fn report_crime_with_alarm(
+    game: &mut Game<'_>,
+    kind: CrimeKind,
+    criminal: FormId,
+    item_value: i32,
+    faction: Option<FormId>,
+    witnesses: &[FormId],
+) -> i32 {
+    let total = report_crime(game, kind, item_value, faction);
+    if !game.is_oblivion() {
+        return 0;
+    }
+    let code = kind.alarm_code();
+    for &witness in witnesses {
+        let _ = game.dispatch_on_alarm(witness, code, criminal);
+    }
+    total
+}
+
 /// Computes the probability (`0.0..=1.0`) that a guard accepts the player's Yield
 /// (Block + Activate), scaled by guard disposition and bounty severity.
 pub fn yield_chance(disposition: u8, bounty: i32, fame: i32, infamy: i32) -> f32 {
@@ -335,24 +370,125 @@ fn next_lcg(state: &mut u64) -> u64 {
     *state
 }
 
-fn confiscate_stolen_items(game: &mut Game<'_>) -> usize {
-    let stolen = std::mem::take(&mut game.oblivion_scripts.stolen_items);
+/// Imperial City Prison interior `CELL` FormID `[observed: Oblivion.esm]`.
+pub const CELL_IC_PRISON: FormId = FormId(0x0003_8EE7);
+
+/// Confiscates all tracked stolen items from `FormId::PLAYER_REF` into the canonical
+/// `game.oblivion_world.evidence_chest`, returning the number of confiscated item stacks.
+pub fn confiscate_stolen_to_evidence(game: &mut Game<'_>) -> usize {
+    let mut merged: std::collections::BTreeMap<FormId, i32> =
+        std::mem::take(&mut game.oblivion_scripts.stolen_items);
+    for (item, cnt) in game.oblivion_world.stolen_inventory.take_all() {
+        let entry = merged.entry(item).or_insert(0);
+        *entry = (*entry).max(i32::try_from(cnt).unwrap_or(i32::MAX));
+    }
+    let mut confiscated = std::collections::BTreeMap::new();
     let mut removed_stacks = 0usize;
-    for (item, count) in stolen {
+    for (item, count) in merged {
         if count > 0 {
             let have = game.world.item_count(FormId::PLAYER_REF, item).unwrap_or(0);
             let take = count.min(have.max(0));
             if take > 0 {
                 let _ = game.world.remove_item(FormId::PLAYER_REF, item, take);
+                confiscated.insert(item, take as u32);
             }
             removed_stacks = removed_stacks.saturating_add(1);
         }
     }
+    if !confiscated.is_empty() {
+        game.oblivion_world.evidence_chest.store(confiscated);
+    }
     removed_stacks
 }
 
-/// Resolves an Oblivion guard arrest dialog choice against `game.oblivion_scripts`
-/// and `game.player.oblivion`.
+/// Resolves the destination `(cell, pos, rot_z)` for `GoToJail` / `OP_GOTO_JAIL`:
+/// 1. Explicit `game.oblivion_scripts.jail_cell_override`
+/// 2. Placed `"PrisonMarker"` / `"ICPrisonMarker"` reference in the loaded data
+/// 3. `CELL_IC_PRISON` (`0x00038EE7`) if present in `world.placed`
+pub fn resolve_jail_destination(game: &Game<'_>) -> Option<(FormId, [f32; 3], f32)> {
+    if let Some(cell) = game.oblivion_scripts.jail_cell_override {
+        return Some((cell, [0.0, 0.0, 0.0], 0.0));
+    }
+    for edid in ["ICPrisonMarker", "PrisonMarker", "ICPrisonPlayerMarker"] {
+        if let Some(marker) = game.data.by_edid(edid) {
+            if let Some(placed) = game.world.placed.get(marker) {
+                if let Some(cell) = placed.cell {
+                    return Some((cell, placed.pos, placed.rot[2]));
+                }
+            }
+        }
+    }
+    if game.world.placed.by_cell.contains_key(&CELL_IC_PRISON) {
+        return Some((CELL_IC_PRISON, [0.0, 0.0, 0.0], 0.0));
+    }
+    None
+}
+
+/// Canonical Oblivion jail entry point shared by `OP_GOTO_JAIL` (`0x107E`) and
+/// `resolve_arrest(..., ArrestChoice::GoToJail, ...)`.
+/// Sets `player_in_jail = true`, clears `crime_gold`, confiscates stolen items into
+/// `game.oblivion_world.evidence_chest`, teleports player to prison when a jail cell is
+/// resolved, advances `GameDaysPassed`, and applies jail skill loss.
+pub fn send_player_to_jail(game: &mut Game<'_>, rng_seed: u64) -> ArrestOutcome {
+    if !game.is_oblivion() {
+        return ArrestOutcome::NotOblivion;
+    }
+    let bounty = game.oblivion_scripts.crime_gold.max(0);
+    let days_served = ((bounty.max(1) as u32).saturating_add(99)) / 100;
+    let days_served = days_served.max(1);
+    let stolen_confiscated = confiscate_stolen_to_evidence(game);
+    game.oblivion_scripts.crime_gold = 0;
+    game.oblivion_scripts.player_in_jail = true;
+    game.oblivion_scripts.jailed_count = game.oblivion_scripts.jailed_count.saturating_add(1);
+    game.set_actor_yielding(FormId::PLAYER_REF, false);
+
+    if let Some((cell, pos, rot_z)) = resolve_jail_destination(game) {
+        crate::functions::refs::put_ref(
+            game,
+            FormId::PLAYER_REF,
+            Some(cell),
+            pos,
+            Some([0.0, 0.0, rot_z]),
+        );
+    }
+
+    // Advance GameDaysPassed if calendar globals exist in the load order.
+    if let Some((days_id, _)) = game.world.forms.global_by_edid("GameDaysPassed") {
+        if let Ok(days) = game.world.global(days_id) {
+            let _ = game.world.set_global(days_id, days + f32::from(days_served as u16));
+        }
+    }
+
+    let mut skills_lost = Vec::new();
+    if let Some(obl) = game.player.oblivion.as_mut() {
+        let losses = (1 + days_served / 3).min(10) as usize;
+        let mut seed = rng_seed;
+        let eligible: Vec<OblivionSkill> = OblivionSkill::ALL
+            .into_iter()
+            .filter(|&s| is_jail_loss_eligible(s) && obl.skill(s) > 5)
+            .collect();
+        if !eligible.is_empty() {
+            for _ in 0..losses {
+                let pick = (next_lcg(&mut seed) as usize) % eligible.len();
+                let skill = eligible[pick];
+                let idx = skill.index();
+                if obl.skills[idx] > 5 {
+                    obl.skills[idx] -= 1;
+                    skills_lost.push((skill, 1));
+                }
+            }
+        }
+    }
+    ArrestOutcome::WentToJail {
+        days_served,
+        bounty_cleared: bounty,
+        skills_lost,
+        stolen_confiscated,
+    }
+}
+
+/// Resolves an Oblivion guard arrest dialog choice against canonical `game.oblivion_scripts`,
+/// `game.oblivion_world`, and `game.player.oblivion`.
 pub fn resolve_arrest(
     game: &mut Game<'_>,
     guard: FormId,
@@ -375,7 +511,7 @@ pub fn resolve_arrest(
             if bounty > 0 {
                 let _ = game.world.remove_item(FormId::PLAYER_REF, GOLD_001, bounty);
             }
-            let stolen_confiscated = confiscate_stolen_items(game);
+            let stolen_confiscated = confiscate_stolen_to_evidence(game);
             game.oblivion_scripts.crime_gold = 0;
             game.oblivion_scripts.fines_paid = game.oblivion_scripts.fines_paid.saturating_add(1);
             game.oblivion_scripts.hostile_guards.remove(&guard);
@@ -405,48 +541,11 @@ pub fn resolve_arrest(
             }
         }
         ArrestChoice::GoToJail => {
-            let days_served = ((bounty.max(1) as u32).saturating_add(99)) / 100;
-            let days_served = days_served.max(1);
-            let stolen_confiscated = confiscate_stolen_items(game);
-            game.oblivion_scripts.crime_gold = 0;
-            game.oblivion_scripts.jailed_count = game.oblivion_scripts.jailed_count.saturating_add(1);
             game.oblivion_scripts.hostile_guards.remove(&guard);
-
-            // Advance GameDaysPassed if calendar globals exist in the load order.
-            if let Some((days_id, _)) = game.world.forms.global_by_edid("GameDaysPassed") {
-                if let Ok(days) = game.world.global(days_id) {
-                    let _ = game.world.set_global(days_id, days + f32::from(days_served as u16));
-                }
-            }
-
-            let mut skills_lost = Vec::new();
-            if let Some(obl) = game.player.oblivion.as_mut() {
-                let losses = (1 + days_served / 3).min(10) as usize;
-                let mut seed = rng_seed ^ u64::from(guard.0);
-                let eligible: Vec<OblivionSkill> = OblivionSkill::ALL
-                    .into_iter()
-                    .filter(|&s| is_jail_loss_eligible(s) && obl.skill(s) > 5)
-                    .collect();
-                if !eligible.is_empty() {
-                    for _ in 0..losses {
-                        let pick = (next_lcg(&mut seed) as usize) % eligible.len();
-                        let skill = eligible[pick];
-                        let idx = skill.index();
-                        if obl.skills[idx] > 5 {
-                            obl.skills[idx] -= 1;
-                            skills_lost.push((skill, 1));
-                        }
-                    }
-                }
-            }
-            ArrestOutcome::WentToJail {
-                days_served,
-                bounty_cleared: bounty,
-                skills_lost,
-                stolen_confiscated,
-            }
+            send_player_to_jail(game, rng_seed ^ u64::from(guard.0))
         }
         ArrestChoice::ResistArrest => {
+            game.set_actor_yielding(FormId::PLAYER_REF, false);
             let mut hostile = Vec::with_capacity(guards_nearby.len() + 1);
             game.oblivion_scripts.hostile_guards.insert(guard);
             hostile.push(guard);
@@ -459,6 +558,14 @@ pub fn resolve_arrest(
             ArrestOutcome::ResistedArrest { hostile_guards: hostile }
         }
         ArrestChoice::Yield => {
+            // Stage 4 (100%) Vampires are refused Yield by guards [documented: UESP Oblivion:Vampirism].
+            if game.oblivion_world.vampirism.stage
+                == crate::oblivion_living_world::VampirismStage::Stage4_100
+            {
+                game.set_actor_yielding(FormId::PLAYER_REF, false);
+                game.oblivion_scripts.hostile_guards.insert(guard);
+                return ArrestOutcome::YieldRefused { guard };
+            }
             let chance = yield_chance(
                 disposition,
                 bounty,
@@ -468,9 +575,11 @@ pub fn resolve_arrest(
             let mut seed = rng_seed ^ 0x5A5A_1234;
             let roll = ((next_lcg(&mut seed) >> 32) as f32) / (u32::MAX as f32);
             if roll <= chance {
+                game.set_actor_yielding(FormId::PLAYER_REF, true);
                 game.oblivion_scripts.hostile_guards.remove(&guard);
                 ArrestOutcome::YieldSucceeded { guard }
             } else {
+                game.set_actor_yielding(FormId::PLAYER_REF, false);
                 game.oblivion_scripts.hostile_guards.insert(guard);
                 ArrestOutcome::YieldRefused { guard }
             }
@@ -1254,17 +1363,23 @@ pub struct HorseDef {
     pub speed_mult: f32,
 }
 
-/// Grants ownership of a horse to the player.
+/// Grants ownership of a horse to the player in canonical `Game` state.
 pub fn own_horse(game: &mut Game<'_>, horse: FormId) {
     if game.is_oblivion() {
         game.oblivion_scripts.owned_horses.insert(horse);
+        if let Some(state) = game.oblivion_world.horses.get_mut(&horse) {
+            state.owned = true;
+        }
     }
 }
 
-/// Mounts `horse`, updating `OblivionScriptState::riding_horse` and `last_ridden_horse`.
+/// Mounts `horse`, updating canonical `OblivionScriptState` and `OblivionWorldState::horses`.
 pub fn mount_horse(game: &mut Game<'_>, horse: FormId) -> bool {
     if !game.is_oblivion() {
         return false;
+    }
+    for (id, st) in &mut game.oblivion_world.horses {
+        st.mounted = *id == horse;
     }
     game.oblivion_scripts.riding_horse = true;
     game.oblivion_scripts.last_ridden_horse = Some(horse);
@@ -1275,6 +1390,9 @@ pub fn mount_horse(game: &mut Game<'_>, horse: FormId) -> bool {
 pub fn dismount_horse(game: &mut Game<'_>) -> bool {
     if !game.is_oblivion() || !game.oblivion_scripts.riding_horse {
         return false;
+    }
+    for st in game.oblivion_world.horses.values_mut() {
+        st.mounted = false;
     }
     game.oblivion_scripts.riding_horse = false;
     true

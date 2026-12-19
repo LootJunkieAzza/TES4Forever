@@ -90,6 +90,7 @@ pub fn package_code(t: PackageType) -> i32 {
         PackageType::UseItemAt => 16,
         PackageType::Ambush => 17,
         PackageType::FleeNotCombat => 18,
+        PackageType::CastMagic => 11,
         PackageType::UseWeapon => 33,
         PackageType::Dialogue => 34,
         PackageType::Guard => 35,
@@ -340,6 +341,7 @@ pub fn procedure_code(t: PackageType) -> i32 {
         PackageType::UseWeapon => 42,
         PackageType::Guard => 44,
         PackageType::Sandbox => 45,
+        PackageType::CastMagic => -1,
         PackageType::Other(_) => -1,
     }
 }

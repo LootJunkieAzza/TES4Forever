@@ -1355,18 +1355,37 @@ pub fn read_body<T: serde::de::DeserializeOwned>(path: &Path) -> Result<(SaveHea
     Ok((f.header, f.shot, body))
 }
 
+fn is_ess_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|x| x.to_str())
+        .is_some_and(|x| x.eq_ignore_ascii_case(ess::ESS_EXTENSION))
+}
+
 /// Read only the header and thumbnail (the body is not read from disk).
+/// Supports both native `.nvfsave` containers and classic TES4 Oblivion `.ess` saves.
 pub fn read_header(path: &Path) -> Result<SaveFile, SaveError> {
+    if is_ess_path(path) {
+        let (header, shot) = ess::read_ess_save_header(path).map_err(|e| match e {
+            ess::EssError::Io(io_err) => SaveError::Io(path.to_path_buf(), io_err),
+            _ => SaveError::NotASave(path.to_path_buf()),
+        })?;
+        return Ok(SaveFile {
+            header,
+            shot,
+            body: Vec::new(),
+        });
+    }
     read_file(path, false)
 }
 
-/// The saves in `dir`, newest first (files that are not saves are left out).
+/// The saves in `dir`, newest first (includes native `.nvfsave` and classic Oblivion `.ess`
+/// files; other files are left out).
 pub fn list(dir: &Path) -> Vec<(PathBuf, SaveHeader)> {
     let Ok(rd) = fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<(PathBuf, SaveHeader)> = rd
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == EXTENSION))
+        .filter(|p| p.extension().is_some_and(|x| x == EXTENSION) || is_ess_path(p))
         .filter_map(|p| read_header(&p).ok().map(|s| (p, s.header)))
         .collect();
     v.sort_by(|a, b| b.1.saved_unix.cmp(&a.1.saved_unix).then_with(|| a.0.cmp(&b.0)));

@@ -1496,16 +1496,34 @@ impl HorseState {
     }
 }
 
-/// Equips Steel or Elven Horse Armor DLC barding, doubling `max_health` and restoring HP
-/// [documented: UESP Oblivion:Horse_Armor_Pack].
+/// Maximum armored horse HP in Original 2006 Oblivion `[documented: UESP Oblivion:Horse Armor Pack]`.
+pub const HORSE_ARMOR_MAX_HEALTH_CAP: f32 = 750.0;
+
+/// Equips Steel or Elven Horse Armor DLC barding, doubling `max_health` capped at `750.0`
+/// and restoring HP `[documented: UESP Oblivion:Horse_Armor_Pack]`.
 pub fn equip_horse_armor(horse: &mut HorseState, armor: HorseArmorKind) {
     horse.armor = armor;
-    let new_max = (horse.base_health * armor.health_multiplier()).max(1.0);
+    let new_max = (horse.base_health * armor.health_multiplier()).clamp(1.0, HORSE_ARMOR_MAX_HEALTH_CAP);
     horse.max_health = new_max;
     horse.health = new_max;
 }
 
-/// Mounts `horse` inside an Oblivion game session, reusing `oblivion_systems::mount_horse`.
+/// Registers a horse in canonical `game.oblivion_world.horses` (and marks ownership if owned).
+pub fn register_horse_on_game(game: &mut Game<'_>, horse: HorseState) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    let id = horse.form_id;
+    let owned = horse.owned;
+    game.oblivion_world.horses.insert(id, horse);
+    if owned {
+        own_horse(game, id);
+    }
+    true
+}
+
+/// Mounts `horse` inside an Oblivion game session, reusing `oblivion_systems::mount_horse`
+/// and keeping canonical `game.oblivion_world.horses` in sync.
 pub fn try_mount_horse(game: &mut Game<'_>, horse: &mut HorseState) -> bool {
     if !game.is_oblivion() {
         return false;
@@ -1515,19 +1533,24 @@ pub fn try_mount_horse(game: &mut Game<'_>, horse: &mut HorseState) -> bool {
     }
     if mount_horse(game, horse.form_id) {
         horse.mounted = true;
+        game.oblivion_world.horses.insert(horse.form_id, horse.clone());
         true
     } else {
         false
     }
 }
 
-/// Dismounts `horse` inside an Oblivion game session, reusing `oblivion_systems::dismount_horse`.
+/// Dismounts `horse` inside an Oblivion game session, reusing `oblivion_systems::dismount_horse`
+/// and keeping canonical `game.oblivion_world.horses` in sync.
 pub fn try_dismount_horse(game: &mut Game<'_>, horse: &mut HorseState) -> bool {
     if !game.is_oblivion() {
         return false;
     }
     if dismount_horse(game) {
         horse.mounted = false;
+        if let Some(stored) = game.oblivion_world.horses.get_mut(&horse.form_id) {
+            stored.mounted = false;
+        }
         true
     } else {
         false
@@ -1949,12 +1972,16 @@ pub struct VampireDiseaseState {
     pub diseases: Vec<ActiveDisease>,
     pub stage: VampirismStage,
     pub hours_since_feed: f32,
+    /// Permanent cure lock (`PCVampire = -1`) once cured via Vampire Cure quest or
+    /// Vile Lair Font of Renewal `[documented: UESP Oblivion:Vampirism]`.
+    #[serde(default)]
+    pub permanently_cured: bool,
 }
 
 /// Advances disease incubation hours. When Porphyric Hemophilia (`0x0003DB3D`) reaches
-/// `72.0` hours and `slept` is `true`, transitions to [`VampirismStage::Stage1_25`].
-/// Active vampires advance through stages 1–4 every 24 hours without feeding
-/// [documented: UESP Oblivion:Vampirism].
+/// `72.0` hours and `slept` is `true` (and not `permanently_cured`), transitions to
+/// [`VampirismStage::Stage1_25`]. Active vampires advance through stages 1–4 every
+/// 24 hours without feeding `[documented: UESP Oblivion:Vampirism]`.
 pub fn advance_disease_hours(state: &mut VampireDiseaseState, hours: f32, slept: bool) {
     if hours <= 0.0 || !hours.is_finite() {
         return;
@@ -1965,7 +1992,8 @@ pub fn advance_disease_hours(state: &mut VampireDiseaseState, hours: f32, slept:
     }
 
     if state.stage == VampirismStage::None {
-        let turns_vampire = slept
+        let turns_vampire = !state.permanently_cured
+            && slept
             && state
                 .diseases
                 .iter()
@@ -1989,6 +2017,66 @@ pub fn feed_on_sleeping_npc(state: &mut VampireDiseaseState) -> bool {
     state.stage = VampirismStage::Stage1_25;
     state.hours_since_feed = 0.0;
     true
+}
+
+/// Canonical vampire feeding on `Game`, shared by `OP_VAMPIRE_FEED`, sleeping-NPC feeding,
+/// and Vile Lair cattle feeding. Resets `game.oblivion_world.vampirism` to `Stage1_25` and
+/// increments `game.oblivion_scripts.vampire_feed_count`.
+pub fn feed_vampire_on_game(game: &mut Game<'_>) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    if game.oblivion_world.vampirism.stage == VampirismStage::None && game.oblivion_scripts.is_vampire {
+        game.oblivion_world.vampirism.stage = VampirismStage::Stage1_25;
+    }
+    if game.oblivion_world.vampirism.stage != VampirismStage::None {
+        feed_on_sleeping_npc(&mut game.oblivion_world.vampirism);
+        game.oblivion_scripts.is_vampire = true;
+        game.oblivion_scripts.vampire_feed_count =
+            game.oblivion_scripts.vampire_feed_count.saturating_add(1);
+        true
+    } else {
+        // Still bump script counter if a script explicitly invoked VampireFeed while non-vampire.
+        game.oblivion_scripts.vampire_feed_count =
+            game.oblivion_scripts.vampire_feed_count.saturating_add(1);
+        false
+    }
+}
+
+/// Permanently cures vampirism on `Game` (`PCVampire = -1`), clearing active stage and
+/// blocking re-infection `[documented: UESP Oblivion:Vampirism]`.
+pub fn cure_vampirism_on_game(game: &mut Game<'_>) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    let was_vampire = game.oblivion_scripts.is_vampire
+        || game.oblivion_world.vampirism.stage != VampirismStage::None;
+    game.oblivion_scripts.is_vampire = false;
+    game.oblivion_world.vampirism.stage = VampirismStage::None;
+    game.oblivion_world.vampirism.hours_since_feed = 0.0;
+    game.oblivion_world.vampirism.permanently_cured = true;
+    was_vampire
+}
+
+/// Canonical Chapel Altar prayer on `Game`: blocks when `infamy > fame` OR `crime_gold > 0`
+/// `[documented: UESP Oblivion:Chapels]`, cures all standard diseases, and restores pools.
+pub fn pray_at_chapel_altar_on_game(game: &mut Game<'_>) -> Option<ChapelPrayerOutcome> {
+    if !game.is_oblivion() {
+        return None;
+    }
+    let infamy = game.oblivion_scripts.infamy;
+    let fame = game.oblivion_scripts.fame;
+    if game.oblivion_scripts.crime_gold > 0 {
+        return Some(ChapelPrayerOutcome::BlockedByInfamy { infamy, fame });
+    }
+    let obl = game.player.oblivion.as_mut()?;
+    Some(pray_at_chapel_altar(
+        &mut game.oblivion_world.chapel_altar,
+        infamy,
+        fame,
+        obl,
+        &mut game.oblivion_world.vampirism,
+    ))
 }
 
 /// Cures all standard diseases (including unincubated Porphyric Hemophilia), leaving
@@ -2068,6 +2156,40 @@ impl NineDivine {
         Self::Talos,
         Self::Zenithar,
     ];
+}
+
+impl From<crate::oblivion_dlc::WayshrineDeity> for NineDivine {
+    fn from(d: crate::oblivion_dlc::WayshrineDeity) -> Self {
+        use crate::oblivion_dlc::WayshrineDeity as W;
+        match d {
+            W::Akatosh => Self::Akatosh,
+            W::Arkay => Self::Arkay,
+            W::Dibella => Self::Dibella,
+            W::Julianos => Self::Julianos,
+            W::Kynareth => Self::Kynareth,
+            W::Mara => Self::Mara,
+            W::Stendarr => Self::Stendarr,
+            W::TiberSeptim => Self::Talos,
+            W::Zenithar => Self::Zenithar,
+        }
+    }
+}
+
+impl From<NineDivine> for crate::oblivion_dlc::WayshrineDeity {
+    fn from(d: NineDivine) -> Self {
+        use crate::oblivion_dlc::WayshrineDeity as W;
+        match d {
+            NineDivine::Akatosh => W::Akatosh,
+            NineDivine::Arkay => W::Arkay,
+            NineDivine::Dibella => W::Dibella,
+            NineDivine::Julianos => W::Julianos,
+            NineDivine::Kynareth => W::Kynareth,
+            NineDivine::Mara => W::Mara,
+            NineDivine::Stendarr => W::Stendarr,
+            NineDivine::Talos => W::TiberSeptim,
+            NineDivine::Zenithar => W::Zenithar,
+        }
+    }
 }
 
 /// Tracks which of the Nine Divines wayshrines the player has visited.
@@ -2616,7 +2738,7 @@ mod tests {
         };
         let mut horse = HorseState::from_def(&def, 500.0, true, true);
         equip_horse_armor(&mut horse, HorseArmorKind::Elven);
-        assert_eq!(horse.max_health, 1000.0);
+        assert_eq!(horse.max_health, 750.0);
         assert_eq!(horse.armor.mesh_path(), Some(HORSE_ARMOR_ELVEN_NIF));
         assert!(horse_effective_speed(&horse, 50) > 1.8);
         assert_eq!(
