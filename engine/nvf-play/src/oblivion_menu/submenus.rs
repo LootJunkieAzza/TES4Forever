@@ -1860,7 +1860,7 @@ fn spawn_alchemy_inner(
         bg(root, paths::ALCHEMY_BG);
         spawn_title(root, kit, "Alchemy Apparatus", 22.0, INK_DARK);
         root.spawn(body_text(
-            format!("Mortar & Pestle: {}  •  Alembic  •  Calcinator  •  Retort", view.mortar_tier),
+            format!("Mortar & Pestle: {}  |  Alembic  |  Calcinator  |  Retort", view.mortar_tier),
             13.0,
             INK_MUTED,
         ));
@@ -1897,7 +1897,7 @@ fn spawn_alchemy_inner(
             .unwrap_or("Combine 2–4 matching ingredients");
         root.spawn(body_text(format!("Potion Preview: {preview}"), 15.0, MAGICKA_BLUE));
         for eff in &view.result_effects {
-            root.spawn(body_text(format!("• {eff}"), 13.0, INK_BODY));
+            root.spawn(body_text(format!("- {eff}"), 13.0, INK_BODY));
         }
         root.spawn(Node {
             width: Val::Percent(100.0),
@@ -2321,7 +2321,7 @@ fn spawn_repair_inner(
         spawn_title(root, kit, "Repair Equipment", 22.0, INK_DARK);
         root.spawn(body_text(
             format!(
-                "Repair Hammers: {}  •  Armorer Skill: {}",
+                "Repair Hammers: {}  |  Armorer Skill: {}",
                 view.hammer_count, view.armorer_skill
             ),
             13.5,
@@ -2407,7 +2407,7 @@ pub fn spawn_recharge_panel_bsa(
         spawn_bsa_bg_or_load(root, bsa, paths::RECHARGE_BG, Color::WHITE);
         spawn_title(root, kit, "Recharge Items", 22.0, INK_DARK);
         root.spawn(body_text(
-            format!("{}  •  Charge: {}", view.soul_gem_name, view.soul_charge),
+            format!("{}  |  Charge: {}", view.soul_gem_name, view.soul_charge),
             13.5,
             MAGICKA_BLUE,
         ));

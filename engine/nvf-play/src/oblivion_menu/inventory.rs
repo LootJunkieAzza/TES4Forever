@@ -734,7 +734,7 @@ pub fn draw_item_popup(
             .with_children(|t| {
                 t.spawn(body_text(&item.name, 15.0, INK_ROYAL_BLUE));
                 let tag = if item.equipped {
-                    format!("{} • Equipped", item.kind_label())
+                    format!("{} | Equipped", item.kind_label())
                 } else {
                     item.kind_label().to_string()
                 };
@@ -776,7 +776,7 @@ pub fn draw_item_popup(
 
         spawn_bsa_popup_divider(pop, bsa);
         pop.spawn(body_text(
-            "Enter: Equip/Use  •  X: Drop  •  H: Hotkeys",
+            "Enter: Equip/Use  |  X: Drop  |  H: Hotkeys",
             11.0,
             INK_MUTED,
         ));

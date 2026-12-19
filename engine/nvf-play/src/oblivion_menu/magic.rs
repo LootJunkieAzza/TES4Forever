@@ -662,12 +662,12 @@ pub fn draw_spell_popup(
         })
         .with_children(|meta| {
             meta.spawn(body_text(
-                format!("{} • {}", spell.school.name(), spell.mastery.name()),
+                format!("{} | {}", spell.school.name(), spell.mastery.name()),
                 12.0,
                 MAGICKA_BLUE,
             ));
             meta.spawn(body_text(
-                format!("{} MP • {}", spell.cost, spell.range_label()),
+                format!("{} MP | {}", spell.cost, spell.range_label()),
                 12.0,
                 INK_ROYAL_BLUE,
             ));
@@ -686,9 +686,9 @@ pub fn draw_spell_popup(
         }
 
         let status = if is_active {
-            "Active Spell  •  H: Hotkeys"
+            "Active Spell  |  H: Hotkeys"
         } else {
-            "Enter / Click: Set Active  •  H: Hotkeys"
+            "Enter / Click: Set Active  |  H: Hotkeys"
         };
         pop.spawn(body_text(status, 11.0, INK_MUTED));
     });

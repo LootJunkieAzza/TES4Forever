@@ -188,13 +188,14 @@ pub fn draw_hotkey_wheel(
             if let Some(paper) = bsa.peek(paths::WHEEL_PAPER) {
                 spawn_bsa_bg_layer(disc, paper, Color::WHITE);
             }
-            // 2. Ornate brass spoked metal wheel.
-            if let Some(metal) = bsa.peek(paths::WHEEL_METAL) {
-                spawn_bsa_bg_layer(disc, metal, Color::WHITE);
-            }
-            // 3. Numbered 1–8 brass clock bezel.
+            // 2. Numbered 1–8 bezel placed underneath the brass wheel so `WHEEL_METAL`'s
+            //    inner spokes and circular slot rings are never occluded by opaque cream.
             if let Some(nums) = bsa.peek(paths::WHEEL_NUMBERS) {
                 spawn_bsa_bg_layer(disc, nums, Color::WHITE);
+            }
+            // 3. Ornate brass spoked metal wheel with 8 slot pockets.
+            if let Some(metal) = bsa.peek(paths::WHEEL_METAL) {
+                spawn_bsa_bg_layer(disc, metal, Color::WHITE);
             }
             // 4. Rotatable brass/crimson selector ring rotated to selected slot.
             // `quick-keys\selector.dds` bakes its ring at Slot 2 (1:30 / +45° from 12 o'clock),

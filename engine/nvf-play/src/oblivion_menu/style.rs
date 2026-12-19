@@ -1008,9 +1008,9 @@ pub fn spawn_bsa_hud_dock(
         .with_children(|compass| {
             if let Some(face) = bsa.peek(paths::HUD_COMPASS_FACE) {
                 // `hud_compass_face.dds` is 2048x64 wrapping heading linearly across 360 deg.
-                // Using two tiled 300% strips keeps ~120 deg visible with crisp cardinal legibility.
+                // Using two tiled 420% strips keeps ~85 deg visible with crisp cardinal spacing.
                 let norm = heading_rad.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
-                const STRIP_PCT: f32 = 300.0;
+                const STRIP_PCT: f32 = 420.0;
                 let mut left_pct = 50.0 - norm * STRIP_PCT;
                 while left_pct > 0.0 {
                     left_pct -= STRIP_PCT;

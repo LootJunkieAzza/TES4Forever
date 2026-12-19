@@ -1017,7 +1017,7 @@ fn draw_bsa_map_viewport(
                     .with_children(|tag| {
                         tag.spawn(body_text(
                             format!(
-                                "{realm}  •  {} markers  •  Click discovered pin to Fast Travel",
+                                "{realm}  |  {} markers  |  Click discovered pin to Fast Travel",
                                 snap.markers.len()
                             ),
                             11.5,
@@ -1212,7 +1212,7 @@ fn draw_bsa_quest_spread(
                                     "Current"
                                 };
                                 txt.spawn(body_text(
-                                    format!("{status}  •  Stage {}", q.stage),
+                                    format!("{status}  |  Stage {}", q.stage),
                                     11.5,
                                     INK_MUTED,
                                 ));

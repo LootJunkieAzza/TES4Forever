@@ -117,9 +117,9 @@ const COMPASS_HEIGHT: f32 = 52.0;
 const COMPASS_VIEW_WIDTH: f32 = 106.0;
 const COMPASS_VIEW_HEIGHT: f32 = 30.0;
 /// Virtual width of one full 360-degree wrap of `HUD_COMPASS_FACE` (2048x64).
-/// With `COMPASS_VIEW_WIDTH` (~106u) showing ~120°, one full 360° cycle is ~318u.
-const COMPASS_STRIP_360: f32 = COMPASS_VIEW_WIDTH * 3.0;
-const COMPASS_HALF_FOV_DEG: f32 = 60.0;
+/// With `COMPASS_VIEW_WIDTH` (~106u) showing ~90°, one full 360° cycle is ~424u.
+const COMPASS_STRIP_360: f32 = COMPASS_VIEW_WIDTH * 4.0;
+const COMPASS_HALF_FOV_DEG: f32 = 45.0;
 const MAX_COMPASS_MARKERS: usize = 24;
 
 const RETICLE_SIZE: f32 = 26.0;
@@ -376,7 +376,7 @@ fn format_quest_notice(n: &QuestNotice) -> Option<(Option<String>, String)> {
             if lines.is_empty() {
                 None
             } else {
-                Some((None, lines.join("  •  ")))
+                Some((None, lines.join("  |  ")))
             }
         }
     }
@@ -882,9 +882,9 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                             Node {
                                 position_type: PositionType::Absolute,
                                 left: u(0.0),
-                                top: u(0.0),
+                                top: u(-2.0),
                                 width: u(COMPASS_STRIP_360 * 2.0),
-                                height: u(COMPASS_VIEW_HEIGHT),
+                                height: u(COMPASS_VIEW_HEIGHT - 3.0),
                                 flex_direction: FlexDirection::Row,
                                 ..default()
                             },
@@ -910,15 +910,16 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                         });
                 }
 
-                // Dynamic non-quest marker pips.
+                // Dynamic non-quest marker pips offset along the lower tick rail so they
+                // never occlude cardinal letters.
                 for slot in 0..MAX_COMPASS_MARKERS {
                     viewport.spawn((
                         CompassMarkerSlot(slot),
                         Node {
                             position_type: PositionType::Absolute,
-                            bottom: u(3.0),
-                            width: u(7.0),
-                            height: u(7.0),
+                            bottom: u(1.0),
+                            width: u(5.5),
+                            height: u(5.5),
                             ..default()
                         },
                         UiTransform {
