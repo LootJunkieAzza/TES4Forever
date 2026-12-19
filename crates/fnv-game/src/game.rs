@@ -1468,6 +1468,10 @@ pub struct PlayerState {
     /// Fallout: New Vegas so existing FNV saves and rules are untouched.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub oblivion: Option<crate::oblivion_rpg::OblivionCharacterState>,
+    /// Oblivion magic runtime state (`crate::oblivion_magic`). Always `None` for
+    /// Fallout: New Vegas so existing FNV saves and rules are untouched.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub oblivion_magic: Option<crate::oblivion_magic::OblivionMagicState>,
 }
 
 /// A jump of the clock a script made ([`Game::hour_jump`]): GameHour before the first
