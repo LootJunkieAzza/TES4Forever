@@ -614,7 +614,11 @@ pub fn part_uses(a: &Appearance, world: &ActorWorld, ctx: &mut ActorCtx, stats: 
         drop(skin_span);
         if p.role == "hair" || p.role == "head_part" {
             if let Some([r, g, b]) = a.hair_color {
-                let tint = Color::srgb(2.0 * f32::from(r) / 255.0, 2.0 * f32::from(g) / 255.0, 2.0 * f32::from(b) / 255.0).to_linear();
+                let [tr, tg, tb] = fnv_actor::oblivion_facegen::hair_tint_rgb_linear(
+                    [r, g, b],
+                    nvf_assets::data::oblivion_game(),
+                );
+                let tint = LinearRgba::new(tr, tg, tb, 1.0);
                 for (i, s) in part.shapes.iter().enumerate() {
                     if s.cap || (p.role == "head_part" && !s.is_hair()) {
                         continue;

@@ -512,6 +512,8 @@ struct GatherExtra<'w> {
     breath: Option<Res<'w, PlayerBreath>>,
     target: Option<Res<'w, HudTarget>>,
     ui_settings: Option<Res<'w, OblivionUiSettings>>,
+    obl_combat: Option<Res<'w, crate::oblivion_combat::OblivionCombatState>>,
+    obl_magic_rt: Option<Res<'w, crate::oblivion_magic::OblivionMagicRuntime>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -555,7 +557,15 @@ fn gather(
         .and_then(|b| breath_ratio(b.under(), b.share()));
 
     // Active weapon name, dynamic record ICON DDS path, condition, and enchantment charge.
-    let weapon_id = combat.as_deref().and_then(Combat::player_weapon);
+    let weapon_id = combat
+        .as_deref()
+        .and_then(Combat::player_weapon)
+        .or_else(|| {
+            extra
+                .obl_combat
+                .as_deref()
+                .and_then(|c| c.weapon.as_ref().map(|w| w.form_id))
+        });
     let raw_weapon_name = weapon_id
         .and_then(|id| sim.as_deref()?.forms.get(id))
         .and_then(|b| b.name.clone());
@@ -564,10 +574,25 @@ fn gather(
         .and_then(|it| it.icon.clone())
         .filter(|s| !s.trim().is_empty())
         .map(|s| normalize_icon_path(&s));
-    let weapon_charge = weapon_id.and_then(|id| {
-        let ench = extra.menu_cache.as_deref()?.magic.enchantments.get(&id)?;
-        (ench.charge_amount > 0).then_some(1.0)
-    });
+    let weapon_condition = extra
+        .obl_combat
+        .as_deref()
+        .and_then(|c| c.weapon.as_ref())
+        .filter(|w| Some(w.form_id) == weapon_id)
+        .map(|w| clamp_ratio(w.condition))
+        .or_else(|| view.weapon.condition.map(clamp_ratio));
+    let weapon_charge = extra
+        .obl_magic_rt
+        .as_deref()
+        .and_then(|rt| rt.equipped_weapon_enchant.as_ref())
+        .filter(|e| Some(e.form_id) == weapon_id && e.max_charge.is_finite() && e.max_charge > 0.0)
+        .map(|e| clamp_ratio(e.current_charge / e.max_charge))
+        .or_else(|| {
+            weapon_id.and_then(|id| {
+                let ench = extra.menu_cache.as_deref()?.magic.enchantments.get(&id)?;
+                (ench.charge_amount > 0).then_some(1.0)
+            })
+        });
     let weapon_label = match raw_weapon_name.as_deref() {
         Some(n) if !n.trim().is_empty() => compact_label(n, 9),
         _ => "Fists".to_string(),
@@ -575,7 +600,14 @@ fn gather(
 
     // Active spell: prefer player's explicitly selected spell in OblivionMenuState,
     // falling back to first known spell; resolve real effect DDS via magic_effect_icon_path.
-    let active_effects = obl_magic.map_or(0, |m| m.active_effects.len());
+    let active_effects = obl_magic
+        .map_or(0, |m| m.active_effects.len())
+        .max(
+            extra
+                .obl_magic_rt
+                .as_deref()
+                .map_or(0, |rt| rt.state.active_effects.len()),
+        );
     let selected_spell_id = extra
         .menu_state
         .as_deref()
@@ -602,12 +634,25 @@ fn gather(
             });
             let school = first_effect
                 .map(|e| e.school)
-                .or_else(|| obl_magic.and_then(|m| m.active_effects.last().map(|e| e.school)));
+                .or_else(|| obl_magic.and_then(|m| m.active_effects.last().map(|e| e.school)))
+                .or_else(|| {
+                    extra
+                        .obl_magic_rt
+                        .as_deref()
+                        .and_then(|rt| rt.state.active_effects.last().map(|e| e.school))
+                });
             let icon = first_effect.map(|e| magic_effect_icon_path(&e.name, e.school).to_string());
             (icon, school, name)
         }
         None => {
-            let last_eff = obl_magic.and_then(|m| m.active_effects.last());
+            let last_eff = obl_magic
+                .and_then(|m| m.active_effects.last())
+                .or_else(|| {
+                    extra
+                        .obl_magic_rt
+                        .as_deref()
+                        .and_then(|rt| rt.state.active_effects.last())
+                });
             let school = last_eff.map(|e| e.school);
             (None, school, None)
         }
@@ -671,7 +716,7 @@ fn gather(
         heading_deg: view.heading,
         weapon_icon_path,
         weapon_label,
-        weapon_condition: view.weapon.condition.map(clamp_ratio),
+        weapon_condition,
         weapon_charge,
         spell_icon_path,
         spell_school,

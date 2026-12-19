@@ -3421,6 +3421,13 @@ fn run_line(rt: &mut Runtime, call: &ConsoleCall) -> Result<ConsoleReply, String
     };
     let g = &mut rt.game;
     let console_ctx = ConsoleCtx { on, active_quest: call.active_quest.map(FormId) };
+    if nvf_assets::data::oblivion_game() {
+        if let Some(result) = fnv_game::functions::console::oblivion_console(g, line) {
+            let requests = std::mem::take(&mut g.console_requests);
+            let lines = result?;
+            return Ok(ConsoleReply { lines, requests, ..Default::default() });
+        }
+    }
     // `AdvancePCLevel` (`AdvLevel`): the catalogue gives it neither an opcode nor the
     // console category, so the console knows it by name; the console closes so the
     // level-up menu it opens is on top [design].
