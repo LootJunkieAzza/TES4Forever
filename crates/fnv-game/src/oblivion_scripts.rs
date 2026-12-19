@@ -104,6 +104,20 @@ pub struct OblivionScriptState {
     pub owned_horses: BTreeSet<FormId>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub completed_daily_packages: BTreeSet<FormId>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub actor_class_overrides: BTreeMap<FormId, FormId>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub known_crimes: BTreeSet<(i32, FormId, FormId)>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub diseased_actors: BTreeSet<FormId>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub player_in_jail: bool,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub last_bribe_amount: i32,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub last_persuasion_delta: i32,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub service_refusal_reason: i32,
 }
 
 fn is_zero_u8(v: &u8) -> bool {
@@ -162,6 +176,13 @@ impl OblivionScriptState {
             && self.training_sessions_this_level == 0
             && self.owned_horses.is_empty()
             && self.completed_daily_packages.is_empty()
+            && self.actor_class_overrides.is_empty()
+            && self.known_crimes.is_empty()
+            && self.diseased_actors.is_empty()
+            && !self.player_in_jail
+            && self.last_bribe_amount == 0
+            && self.last_persuasion_delta == 0
+            && self.service_refusal_reason == 0
     }
 
     pub fn rigid_body_mass(&self, reference: FormId) -> Option<f32> {
@@ -223,9 +244,64 @@ fn is_birthsign(g: &Game, form: Option<FormId>) -> f64 {
     }
 }
 
-fn is_class(g: &Game, form: Option<FormId>) -> f64 {
+fn is_class(g: &Game, on: Option<FormId>, form: Option<FormId>) -> f64 {
     let Some(want) = form else { return 0.0 };
-    if g.player.oblivion.as_ref().and_then(|o| o.class) == Some(want) {
+    let who = on.unwrap_or(FormId::PLAYER_REF);
+    if let Some(&override_class) = g.oblivion_scripts.actor_class_overrides.get(&who) {
+        return if override_class == want { 1.0 } else { 0.0 };
+    }
+    if who == FormId::PLAYER_REF && g.player.oblivion.as_ref().and_then(|o| o.class) == Some(want) {
+        return 1.0;
+    }
+    if g.traits_class(who) == Some(want) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn is_shield_out(g: &Game, on: Option<FormId>) -> f64 {
+    const TES4_SHIELD_BIPED_BIT: u32 = 1 << 13;
+    let who = on.unwrap_or(FormId::PLAYER_REF);
+    let Ok(inv) = g.world.inspect_inventory(who) else {
+        return 0.0;
+    };
+    let equipped = inv.equipped_iter().any(|item| {
+        g.world.forms.sig(item).as_ref() == Some(b"ARMO")
+            && g.world.forms.item(item).and_then(|d| d.slots).is_some_and(|s| s & TES4_SHIELD_BIPED_BIT != 0)
+    });
+    if equipped {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn is_diseased(g: &Game, on: Option<FormId>) -> f64 {
+    let who = on.unwrap_or(FormId::PLAYER_REF);
+    if g.oblivion_scripts.diseased_actors.contains(&who) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn get_crime_known(g: &Game, crime_type: i32, criminal: Option<FormId>, victim: Option<FormId>) -> f64 {
+    let who = criminal.unwrap_or(FormId::PLAYER_REF);
+    let found = match victim {
+        Some(v) => g.oblivion_scripts.known_crimes.contains(&(crime_type, who, v)),
+        None => g.oblivion_scripts.known_crimes.iter().any(|&(t, c, _)| t == crime_type && c == who),
+    };
+    if found {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn get_crime(g: &Game, criminal: Option<FormId>, crime_type: i32) -> f64 {
+    let who = criminal.unwrap_or(FormId::PLAYER_REF);
+    if g.oblivion_scripts.known_crimes.iter().any(|&(t, c, _)| c == who && t == crime_type) {
         1.0
     } else {
         0.0
@@ -330,6 +406,11 @@ fn faction_murder_of(g: &Game, faction: Option<FormId>) -> f64 {
     f64::from(g.oblivion_scripts.faction_murder.get(&f).copied().unwrap_or(0))
 }
 
+fn faction_steal_of(g: &Game, faction: Option<FormId>) -> f64 {
+    let Some(f) = faction else { return 0.0 };
+    f64::from(g.oblivion_scripts.faction_steal.get(&f).copied().unwrap_or(0))
+}
+
 fn faction_attack_of(g: &Game, faction: Option<FormId>) -> f64 {
     let Some(f) = faction else { return 0.0 };
     f64::from(g.oblivion_scripts.faction_attack.get(&f).copied().unwrap_or(0))
@@ -360,23 +441,35 @@ pub(crate) fn condition_value(g: &mut Game, c: &Condition, on: Option<FormId>, _
         return None;
     }
     match c.function {
+        op::CTDA_GET_DISEASE => Some(is_diseased(g, on)),
         op::CTDA_GET_CLOTHING_VALUE => Some(clothing_value(g, on)),
         op::CTDA_SAME_RACE => Some(same_race(g, on, arg_form(&c.params, 0))),
         op::CTDA_GET_GOLD => Some(f64::from(gold_count(g, on))),
         op::CTDA_IS_TORCH_OUT => Some(is_torch_out(g, on)),
+        op::CTDA_IS_SHIELD_OUT => Some(is_shield_out(g, on)),
+        op::CTDA_IS_YIELDING => Some(0.0),
+        op::CTDA_GET_CRIME => Some(get_crime(g, arg_form(&c.params, 0), arg_i32(&c.params, 1))),
         op::CTDA_IS_GUARD => Some(is_guard(g, on)),
-        op::CTDA_GET_PC_IS_CLASS => Some(is_class(g, arg_form(&c.params, 0))),
+        op::CTDA_GET_PC_IS_CLASS => Some(is_class(g, Some(FormId::PLAYER_REF), arg_form(&c.params, 0))),
         op::CTDA_SAME_RACE_AS_PC => Some(same_race(g, on, Some(FormId::PLAYER_REF))),
+        op::CTDA_IS_PLAYER_IN_JAIL => Some(if g.oblivion_scripts.player_in_jail { 1.0 } else { 0.0 }),
         op::CTDA_GET_AMOUNT_SOLD_STOLEN => Some(f64::from(g.oblivion_scripts.amount_sold_stolen)),
         op::CTDA_GET_PC_FACTION_MURDER => Some(faction_murder_of(g, arg_form(&c.params, 0))),
+        op::CTDA_GET_PC_FACTION_STEAL => Some(faction_steal_of(g, arg_form(&c.params, 0))),
         op::CTDA_GET_IS_BIRTHSIGN => Some(is_birthsign(g, arg_form(&c.params, 0))),
-        op::CTDA_GET_IS_CLASS => Some(is_class(g, arg_form(&c.params, 0))),
+        op::CTDA_GET_BRIBE_AMOUNT => Some(f64::from(g.oblivion_scripts.last_bribe_amount)),
+        op::CTDA_GET_IS_CLASS => Some(is_class(g, on, arg_form(&c.params, 0))),
         op::CTDA_GET_PC_IS_CLASS_SPEC => Some(class_specialization(g)),
         op::CTDA_GET_PC_FAME => Some(f64::from(g.oblivion_scripts.fame)),
         op::CTDA_GET_PC_INFAMY => Some(f64::from(g.oblivion_scripts.infamy)),
+        op::CTDA_GET_INVESTMENT_GOLD => Some(f64::from(g.oblivion_scripts.investment_gold)),
+        op::CTDA_GET_LAST_PERSUASION => Some(f64::from(g.oblivion_scripts.last_persuasion_delta)),
+        op::CTDA_IS_CONTINUING_PACKAGE_PC_NEAR => Some(0.0),
+        op::CTDA_GET_SERVICE_REFUSAL => Some(f64::from(g.oblivion_scripts.service_refusal_reason)),
         op::CTDA_IS_RIDING_HORSE => Some(is_riding_horse(g, on)),
         op::CTDA_CAN_PAY_CRIME_GOLD => Some(can_pay_crime_gold(g)),
         op::CTDA_IS_PLAYERS_LAST_RIDDEN_HORSE => Some(is_players_last_ridden_horse(g, on)),
+        op::CTDA_GET_PLAYER_IN_SE_WORLD => Some(if g.oblivion_scripts.in_se_world { 1.0 } else { 0.0 }),
         _ => None,
     }
 }
@@ -447,8 +540,23 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             Some(Ok(Value::ZERO))
         }
         op::OP_GET_IS_BIRTHSIGN => Some(Ok(Value::Num(is_birthsign(g, arg_form(args, 0))))),
-        op::OP_GET_IS_CLASS | op::OP_GET_PC_IS_CLASS => Some(Ok(Value::Num(is_class(g, arg_form(args, 0))))),
+        op::OP_GET_BRIBE_AMOUNT => Some(Ok(Value::Num(f64::from(g.oblivion_scripts.last_bribe_amount)))),
+        op::OP_GET_IS_CLASS => Some(Ok(Value::Num(is_class(g, subject, arg_form(args, 0))))),
+        op::OP_GET_PC_IS_CLASS => Some(Ok(Value::Num(is_class(g, Some(FormId::PLAYER_REF), arg_form(args, 0))))),
+        op::OP_SET_CLASS => {
+            if let Some(class) = arg_form(args, 0) {
+                let who = subject.unwrap_or(FormId::PLAYER_REF);
+                g.oblivion_scripts.actor_class_overrides.insert(who, class);
+                if who == FormId::PLAYER_REF {
+                    if let Some(obl) = g.player.oblivion.as_mut() {
+                        obl.class = Some(class);
+                    }
+                }
+            }
+            Some(Ok(Value::ZERO))
+        }
         op::OP_GET_PC_IS_CLASS_SPEC => Some(Ok(Value::Num(class_specialization(g)))),
+        op::OP_GET_DISEASE => Some(Ok(Value::Num(is_diseased(g, subject)))),
         op::OP_GET_VAMPIRE => Some(Ok(Value::Num(if g.oblivion_scripts.is_vampire { 1.0 } else { 0.0 }))),
         op::OP_VAMPIRE_FEED => {
             g.oblivion_scripts.vampire_feed_count = g.oblivion_scripts.vampire_feed_count.saturating_add(1);
@@ -458,7 +566,9 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         op::OP_SAME_RACE => Some(Ok(Value::Num(same_race(g, subject, arg_form(args, 0))))),
         op::OP_SAME_RACE_AS_PC => Some(Ok(Value::Num(same_race(g, subject, Some(FormId::PLAYER_REF))))),
         op::OP_GET_GOLD => Some(Ok(Value::Num(f64::from(gold_count(g, subject))))),
-        op::OP_IS_TORCH_OUT => Some(Ok(Value::Num(is_torch_out(g, subject)))),
+        op::OP_IS_TORCH_OUT | op::OP_IS_ACTOR_USING_A_TORCH => Some(Ok(Value::Num(is_torch_out(g, subject)))),
+        op::OP_IS_SHIELD_OUT => Some(Ok(Value::Num(is_shield_out(g, subject)))),
+        op::OP_IS_YIELDING | op::OP_IS_CONTINUING_PACKAGE_PC_NEAR => Some(Ok(Value::ZERO)),
         op::OP_SET_CRIME_GOLD => {
             g.oblivion_scripts.crime_gold = arg_i32(args, 0).max(0);
             Some(Ok(Value::ZERO))
@@ -467,6 +577,9 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             g.oblivion_scripts.crime_gold = g.oblivion_scripts.crime_gold.saturating_add(arg_i32(args, 0)).max(0);
             Some(Ok(Value::ZERO))
         }
+        op::OP_GET_CRIME_KNOWN => Some(Ok(Value::Num(get_crime_known(g, arg_i32(args, 0), arg_form(args, 1), arg_form(args, 2))))),
+        op::OP_GET_CRIME => Some(Ok(Value::Num(get_crime(g, arg_form(args, 0), arg_i32(args, 1))))),
+        op::OP_IS_PLAYER_IN_JAIL => Some(Ok(Value::Num(if g.oblivion_scripts.player_in_jail { 1.0 } else { 0.0 }))),
         op::OP_PAY_FINE => {
             pay_fine(g, false);
             Some(Ok(Value::ZERO))
@@ -561,10 +674,14 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             g.oblivion_scripts.investment_gold = arg_i32(args, 0).max(0);
             Some(Ok(Value::ZERO))
         }
+        op::OP_GET_INVESTMENT_GOLD => Some(Ok(Value::Num(f64::from(g.oblivion_scripts.investment_gold)))),
+        op::OP_GET_LAST_PERSUASION => Some(Ok(Value::Num(f64::from(g.oblivion_scripts.last_persuasion_delta)))),
+        op::OP_GET_SERVICE_REFUSAL => Some(Ok(Value::Num(f64::from(g.oblivion_scripts.service_refusal_reason)))),
         op::OP_SET_PLAYER_IN_SE_WORLD => {
             g.oblivion_scripts.in_se_world = arg_i32(args, 0) != 0;
             Some(Ok(Value::ZERO))
         }
+        op::OP_GET_PLAYER_IN_SE_WORLD => Some(Ok(Value::Num(if g.oblivion_scripts.in_se_world { 1.0 } else { 0.0 }))),
         op::OP_SET_PC_EXPELLED => {
             if let Some(f) = arg_form(args, 0) {
                 if arg_i32(args, 1) != 0 {
@@ -582,6 +699,7 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             }
             Some(Ok(Value::ZERO))
         }
+        op::OP_GET_PC_FACTION_STEAL => Some(Ok(Value::Num(faction_steal_of(g, arg_form(args, 0))))),
         op::OP_SET_PC_FACTION_STEAL => {
             if let Some(f) = arg_form(args, 0) {
                 g.oblivion_scripts.faction_steal.insert(f, arg_i32(args, 1));

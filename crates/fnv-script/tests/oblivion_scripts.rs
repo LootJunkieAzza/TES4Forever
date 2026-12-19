@@ -59,6 +59,45 @@ fn fnv_builtin_table_has_zero_oblivion_collisions() {
     assert_eq!(ov.get(obl::OP_SET_PC_FAME).unwrap().name, "SetPCFame");
     assert_eq!(ov.get(obl::OP_GET_PC_INFAMY).unwrap().name, "GetPCInfamy");
     assert_eq!(ov.get(obl::OP_SET_PC_INFAMY).unwrap().name, "SetPCInfamy");
+
+    // W3.3 hidden collisions & P2 opcodes keep FNV table untouched.
+    assert_eq!(fnv.get(0x1068).unwrap().name, "CreateDetectionEvent");
+    assert_eq!(fnv.get(0x10AB).unwrap().name, "IgnoreCrime");
+    assert_eq!(fnv.get(0x10C5).unwrap().name, "GetPCEnemyOfFaction");
+    assert_eq!(fnv.get(0x116D).unwrap().name, "IsChild");
+    assert!(fnv.get(0x1077).is_none(), "FNV must not define 0x1077");
+    assert!(fnv.get(0x10F0).is_none(), "FNV must not define 0x10F0");
+    assert!(fnv.get(0x1132).is_none(), "FNV must not define 0x1132");
+
+    assert_eq!(ov.get(obl::OP_GET_PC_FACTION_STEAL).unwrap().name, "GetPCFactionSteal");
+    assert_eq!(ov.get(obl::OP_GET_PC_FACTION_STEAL).unwrap().condition_index, Some(obl::CTDA_GET_PC_FACTION_STEAL));
+    assert_eq!(ov.get(obl::OP_GET_CRIME_KNOWN).unwrap().name, "GetCrimeKnown");
+    assert_eq!(ov.get(obl::OP_IS_ACTOR_USING_A_TORCH).unwrap().name, "IsActorUsingATorch");
+    assert_eq!(ov.get(obl::OP_SET_CLASS).unwrap().name, "SetClass");
+    assert_eq!(ov.get(obl::OP_IS_PLAYER_IN_JAIL).unwrap().name, "IsPlayerInJail");
+    assert_eq!(ov.get(obl::OP_IS_PLAYER_IN_JAIL).unwrap().condition_index, Some(obl::CTDA_IS_PLAYER_IN_JAIL));
+    assert_eq!(ov.get(obl::OP_GET_PLAYER_IN_SE_WORLD).unwrap().name, "GetPlayerInSEWorld");
+    assert_eq!(ov.get(obl::OP_GET_PLAYER_IN_SE_WORLD).unwrap().condition_index, Some(obl::CTDA_GET_PLAYER_IN_SE_WORLD));
+    assert_eq!(ov.get(obl::OP_GET_DISEASE).unwrap().name, "GetDisease");
+    assert_eq!(ov.get(obl::OP_IS_SHIELD_OUT).unwrap().name, "IsShieldOut");
+    assert_eq!(ov.get(obl::OP_IS_YIELDING).unwrap().name, "IsYielding");
+    assert_eq!(ov.get(obl::OP_GET_CRIME).unwrap().name, "GetCrime");
+    assert_eq!(ov.get(obl::OP_GET_BRIBE_AMOUNT).unwrap().name, "GetBribeAmount");
+    assert_eq!(ov.get(obl::OP_GET_INVESTMENT_GOLD).unwrap().name, "GetInvestmentGold");
+    assert_eq!(ov.get(obl::OP_GET_LAST_PERSUASION).unwrap().name, "GetLastPersuasion");
+    assert_eq!(ov.get(obl::OP_IS_CONTINUING_PACKAGE_PC_NEAR).unwrap().name, "IsContinuingPackagePCNear");
+    assert_eq!(ov.get(obl::OP_GET_SERVICE_REFUSAL).unwrap().name, "GetServiceRefusal");
+
+    // 1-for-1 JSON / Rust override parity check.
+    let doc: serde_json::Value = serde_json::from_str(obl::OVERRIDES_JSON).expect("parse overrides json");
+    let funcs = doc.get("functions").and_then(serde_json::Value::as_array).expect("functions array");
+    for f in funcs {
+        let raw = f.get("opcode").and_then(serde_json::Value::as_str).expect("opcode str");
+        let code = u16::from_str_radix(raw.strip_prefix("0x").unwrap_or(raw), 16).expect("hex opcode");
+        assert!(obl::is_override_opcode(code), "is_override_opcode missing JSON opcode 0x{code:04X}");
+    }
+    let rust_count = (0x1000u16..=0x1200).filter(|&op| obl::is_override_opcode(op)).count();
+    assert_eq!(rust_count, funcs.len(), "Rust is_override_opcode count must match oblivion_overrides.json");
 }
 
 #[test]

@@ -449,3 +449,126 @@ fn fnv_mode_keeps_all_14_collision_opcodes_unmodified() {
     let _ = g.call_function(&test_ctx(0x116C), &[ArgValue::Value(Value::Num(1.0))]);
     assert!(g.oblivion_scripts.is_empty(), "FNV mode must not mutate OblivionScriptState!");
 }
+
+#[test]
+fn oblivion_w3_3_p2_opcodes_hidden_collisions_and_ctdas() {
+    let (data, forms, refs) = synthetic_game_data(true);
+    assert!(data.is_oblivion());
+
+    let world = World::new(&forms, &refs, SimConfig::default());
+    let mut g = Game::new(&data, world, GameConfig::default());
+    g.player.oblivion = Some(OblivionCharacterState {
+        class: Some(FormId(0x0002_37A8)),
+        ..Default::default()
+    });
+
+    let faction = FormId(0x0002_228F);
+    let victim = FormId(0x0001_0100);
+    let npc = FormId(0x0001_0200);
+    let warrior_class = FormId(0x0002_3784);
+
+    let cond = |func, params, cmp, rhs| Condition {
+        cmp,
+        or: false,
+        run_on: RunOn::Subject,
+        function: func,
+        params,
+        rhs: Operand::Value(rhs),
+    };
+
+    // 0x10C5 GetPCFactionSteal <-> 0x10C6 SetPCFactionSteal
+    let _ = g.call_function(&test_ctx(obl::OP_SET_PC_FACTION_STEAL), &[ArgValue::Value(Value::Ref(faction.0)), ArgValue::Value(Value::Num(1.0))]);
+    assert_eq!(g.call_function(&test_ctx(obl::OP_GET_PC_FACTION_STEAL), &[ArgValue::Value(Value::Ref(faction.0))]), Value::Num(1.0));
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_PC_FACTION_STEAL, vec![ArgValue::Value(Value::Ref(faction.0))], Cmp::Eq, 1.0), "steal"));
+
+    // 0x1077 GetCrimeKnown & 0x107A GetCrime
+    assert_eq!(
+        g.call_function(&test_ctx(obl::OP_GET_CRIME_KNOWN), &[ArgValue::Value(Value::Num(2.0)), ArgValue::Value(Value::Ref(FormId::PLAYER_REF.0)), ArgValue::Value(Value::Ref(victim.0))]),
+        Value::Num(0.0)
+    );
+    g.oblivion_scripts.known_crimes.insert((2, FormId::PLAYER_REF, victim));
+    assert_eq!(
+        g.call_function(&test_ctx(obl::OP_GET_CRIME_KNOWN), &[ArgValue::Value(Value::Num(2.0)), ArgValue::Value(Value::Ref(FormId::PLAYER_REF.0)), ArgValue::Value(Value::Ref(victim.0))]),
+        Value::Num(1.0)
+    );
+    assert!(eval_one(
+        &mut g,
+        cond(obl::CTDA_GET_CRIME, vec![ArgValue::Value(Value::Ref(FormId::PLAYER_REF.0)), ArgValue::Value(Value::Num(2.0))], Cmp::Eq, 1.0),
+        "trespass"
+    ));
+
+    // 0x1132 IsActorUsingATorch (0.0 when no LIGH equipped)
+    assert_eq!(g.call_function(&test_ctx(obl::OP_IS_ACTOR_USING_A_TORCH), &[]), Value::Num(0.0));
+
+    // 0x10F0 SetClass per-actor override read by GetIsClass / GetPCIsClass
+    let mut set_cls_ctx = test_ctx(obl::OP_SET_CLASS);
+    set_cls_ctx.on = Some(npc);
+    let _ = g.call_function(&set_cls_ctx, &[ArgValue::Value(Value::Ref(warrior_class.0))]);
+    assert_eq!(g.oblivion_scripts.actor_class_overrides.get(&npc), Some(&warrior_class));
+    let mut get_cls_ctx = test_ctx(obl::OP_GET_IS_CLASS);
+    get_cls_ctx.on = Some(npc);
+    assert_eq!(g.call_function(&get_cls_ctx, &[ArgValue::Value(Value::Ref(warrior_class.0))]), Value::Num(1.0));
+    assert_eq!(g.call_function(&test_ctx(obl::OP_GET_PC_IS_CLASS), &[ArgValue::Value(Value::Ref(warrior_class.0))]), Value::Num(0.0));
+
+    // 0x10AB IsPlayerInJail & 0x116D GetPlayerInSEWorld
+    assert_eq!(g.call_function(&test_ctx(obl::OP_IS_PLAYER_IN_JAIL), &[]), Value::Num(0.0));
+    g.oblivion_scripts.player_in_jail = true;
+    assert!(eval_one(&mut g, cond(obl::CTDA_IS_PLAYER_IN_JAIL, vec![], Cmp::Eq, 1.0), "jail"));
+    let _ = g.call_function(&test_ctx(obl::OP_SET_PLAYER_IN_SE_WORLD), &[ArgValue::Value(Value::Num(1.0))]);
+    assert_eq!(g.call_function(&test_ctx(obl::OP_GET_PLAYER_IN_SE_WORLD), &[]), Value::Num(1.0));
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_PLAYER_IN_SE_WORLD, vec![], Cmp::Eq, 1.0), "seworld"));
+
+    // Remaining CTDA conditions: 39 GetDisease, 103 IsShieldOut, 104 IsYielding, 225 GetBribeAmount,
+    // 305 GetInvestmentGold, 315 GetLastPersuasion, 318 IsContinuingPackagePCNear, 323 GetServiceRefusal.
+    assert!(!eval_one(&mut g, cond(obl::CTDA_GET_DISEASE, vec![], Cmp::Eq, 1.0), "healthy"));
+    g.oblivion_scripts.diseased_actors.insert(FormId::PLAYER_REF);
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_DISEASE, vec![], Cmp::Eq, 1.0), "diseased"));
+    assert_eq!(g.call_function(&test_ctx(obl::OP_IS_SHIELD_OUT), &[]), Value::Num(0.0));
+    assert_eq!(g.call_function(&test_ctx(obl::OP_IS_YIELDING), &[]), Value::Num(0.0));
+    assert_eq!(g.call_function(&test_ctx(obl::OP_IS_CONTINUING_PACKAGE_PC_NEAR), &[]), Value::Num(0.0));
+
+    let _ = g.call_function(&test_ctx(obl::OP_SET_INVESTMENT_GOLD), &[ArgValue::Value(Value::Num(500.0))]);
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_INVESTMENT_GOLD, vec![], Cmp::Eq, 500.0), "invest"));
+    g.oblivion_scripts.last_bribe_amount = 10;
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_BRIBE_AMOUNT, vec![], Cmp::Le, 10.0), "bribe"));
+    g.oblivion_scripts.last_persuasion_delta = -3;
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_LAST_PERSUASION, vec![], Cmp::Lt, 0.0), "persuasion"));
+    g.oblivion_scripts.service_refusal_reason = 2;
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_SERVICE_REFUSAL, vec![], Cmp::Eq, 2.0), "refusal"));
+
+    // GameSnapshot JSON round-trip preserves OblivionScriptState.
+    g.oblivion_scripts.closed_gates.insert(FormId(0x0003_C099));
+    let json = serde_json::to_vec(&g.checked_snapshot().expect("snapshot")).expect("serialize");
+    let snap: fnv_game::game::GameSnapshot = serde_json::from_slice(&json).expect("deserialize");
+    let restored_world = World::new(&forms, &refs, SimConfig::default());
+    let g2 = Game::restore(&data, restored_world, GameConfig::default(), &snap).expect("restore");
+    assert!(g2.oblivion_scripts.closed_gates.contains(&FormId(0x0003_C099)));
+    assert_eq!(g2.oblivion_scripts.faction_steal.get(&faction), Some(&1));
+    assert_eq!(g2.oblivion_scripts.actor_class_overrides.get(&npc), Some(&warrior_class));
+    assert_eq!(g2.oblivion_scripts.investment_gold, 500);
+    assert!(g2.oblivion_scripts.in_se_world);
+    assert!(g2.oblivion_scripts.player_in_jail);
+    assert!(g2.oblivion_scripts.diseased_actors.contains(&FormId::PLAYER_REF));
+    assert!(g2.oblivion_scripts.known_crimes.contains(&(2, FormId::PLAYER_REF, victim)));
+}
+
+#[test]
+fn fnv_mode_keeps_w3_3_collisions_unmodified() {
+    let (data, forms, refs) = synthetic_game_data(false);
+    assert!(!data.is_oblivion());
+    for (code, name) in [
+        (0x1068, "CreateDetectionEvent"),
+        (0x10AB, "IgnoreCrime"),
+        (0x10C5, "GetPCEnemyOfFaction"),
+        (0x116D, "IsChild"),
+    ] {
+        assert_eq!(data.table.get(code).unwrap().name, name, "FNV opcode 0x{code:04X} was modified!");
+    }
+    let world = World::new(&forms, &refs, SimConfig::default());
+    let mut g = Game::new(&data, world, GameConfig::default());
+    let _ = g.call_function(&test_ctx(0x10C5), &[ArgValue::Value(Value::Ref(0x1234))]);
+    let _ = g.call_function(&test_ctx(0x10AB), &[]);
+    let _ = g.call_function(&test_ctx(0x116D), &[]);
+    let _ = g.call_function(&test_ctx(0x10F0), &[ArgValue::Value(Value::Ref(0x5678))]);
+    assert!(g.oblivion_scripts.is_empty(), "FNV mode must not mutate OblivionScriptState!");
+}

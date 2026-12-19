@@ -16,15 +16,20 @@ pub const ON_ALARM_BLOCK: u16 = 0x000D;
 // Key empirically verified Oblivion opcodes.
 pub const OP_MESSAGE_BOX: u16 = 0x1000;
 pub const OP_CAST: u16 = 0x101E;
+pub const OP_GET_DISEASE: u16 = 0x1027;
 pub const OP_GET_VAMPIRE: u16 = 0x1028;
 pub const OP_GET_CLOTHING_VALUE: u16 = 0x1029;
 pub const OP_SAME_RACE: u16 = 0x102B;
 pub const OP_GET_GOLD: u16 = 0x1030;
 pub const OP_MESSAGE: u16 = 0x1059;
 pub const OP_IS_TORCH_OUT: u16 = 0x1066;
+pub const OP_IS_SHIELD_OUT: u16 = 0x1067;
+pub const OP_IS_YIELDING: u16 = 0x1068;
 pub const OP_SET_CRIME_GOLD: u16 = 0x1075;
 pub const OP_MOD_CRIME_GOLD: u16 = 0x1076;
+pub const OP_GET_CRIME_KNOWN: u16 = 0x1077;
 pub const OP_POS_WORLD: u16 = 0x1078;
+pub const OP_GET_CRIME: u16 = 0x107A;
 pub const OP_PAY_FINE: u16 = 0x107B;
 pub const OP_PAY_FINE_THIEF: u16 = 0x107C;
 pub const OP_IS_GUARD: u16 = 0x107D;
@@ -32,6 +37,7 @@ pub const OP_GOTO_JAIL: u16 = 0x107E;
 pub const OP_GET_PC_IS_CLASS: u16 = 0x1081;
 pub const OP_SAME_RACE_AS_PC: u16 = 0x1086;
 pub const OP_MOD_FACTION_REACTION: u16 = 0x10A9;
+pub const OP_IS_PLAYER_IN_JAIL: u16 = 0x10AB;
 pub const OP_IS_ACTOR_DETECTED: u16 = 0x10B5;
 pub const OP_GET_AMOUNT_SOLD_STOLEN: u16 = 0x10BE;
 pub const OP_MOD_AMOUNT_SOLD_STOLEN: u16 = 0x10BF;
@@ -39,6 +45,7 @@ pub const OP_CLOSE_CURRENT_OBLIVION_GATE: u16 = 0x10C0;
 pub const OP_SET_PC_EXPELLED: u16 = 0x10C2;
 pub const OP_GET_PC_FACTION_MURDER: u16 = 0x10C3;
 pub const OP_SET_PC_FACTION_MURDER: u16 = 0x10C4;
+pub const OP_GET_PC_FACTION_STEAL: u16 = 0x10C5;
 pub const OP_SET_PC_FACTION_STEAL: u16 = 0x10C6;
 pub const OP_GET_PC_FACTION_ATTACK: u16 = 0x10C7;
 pub const OP_SET_PC_FACTION_ATTACK: u16 = 0x10C8;
@@ -48,11 +55,13 @@ pub const OP_SHOW_CLASS_MENU: u16 = 0x10D9;
 pub const OP_SHOW_BIRTHSIGN_MENU: u16 = 0x10DB;
 pub const OP_CLOSE_OBLIVION_GATE: u16 = 0x10DE;
 pub const OP_GET_IS_BIRTHSIGN: u16 = 0x10E0;
+pub const OP_GET_BRIBE_AMOUNT: u16 = 0x10E1;
 pub const OP_VAMPIRE_FEED: u16 = 0x10E2;
 pub const OP_GET_IS_CLASS: u16 = 0x10E4;
 pub const OP_GET_PC_IS_CLASS_SPEC: u16 = 0x10E5;
 pub const OP_SHOW_SPELLMAKING: u16 = 0x10EA;
 pub const OP_SHOW_ENCHANTMENT: u16 = 0x10EB;
+pub const OP_SET_CLASS: u16 = 0x10F0;
 pub const OP_MOD_PC_FAME: u16 = 0x10F8;
 pub const OP_GET_PC_FAME: u16 = 0x10F9;
 pub const OP_MOD_PC_INFAMY: u16 = 0x10FA;
@@ -65,8 +74,13 @@ pub const OP_STOP_MAGIC_SHADER_VISUALS: u16 = 0x1126;
 pub const OP_ENABLE_LINKED_PATH_POINTS: u16 = 0x112A;
 pub const OP_DISABLE_LINKED_PATH_POINTS: u16 = 0x112B;
 pub const OP_SET_INVESTMENT_GOLD: u16 = 0x1130;
+pub const OP_GET_INVESTMENT_GOLD: u16 = 0x1131;
+pub const OP_IS_ACTOR_USING_A_TORCH: u16 = 0x1132;
 pub const OP_RESET_FALL_DAMAGE_TIMER: u16 = 0x1134;
+pub const OP_GET_LAST_PERSUASION: u16 = 0x113B;
+pub const OP_IS_CONTINUING_PACKAGE_PC_NEAR: u16 = 0x113E;
 pub const OP_SET_NO_RUMORS: u16 = 0x1141;
+pub const OP_GET_SERVICE_REFUSAL: u16 = 0x1143;
 pub const OP_REFRESH_TOPIC_LIST: u16 = 0x1145;
 pub const OP_IS_RIDING_HORSE: u16 = 0x1147;
 pub const OP_CAN_PAY_CRIME_GOLD: u16 = 0x1149;
@@ -81,28 +95,41 @@ pub const OP_CREATE_FULL_ACTOR_COPY: u16 = 0x1167;
 pub const OP_DELETE_FULL_ACTOR_COPY: u16 = 0x1168;
 pub const OP_PURGE_CELL_BUFFERS: u16 = 0x116B;
 pub const OP_SET_PLAYER_IN_SE_WORLD: u16 = 0x116C;
+pub const OP_GET_PLAYER_IN_SE_WORLD: u16 = 0x116D;
 pub const OP_PUSH_ACTOR_AWAY: u16 = 0x116E;
 pub const OP_SET_ACTORS_AI: u16 = 0x116F;
 pub const OP_CLEAR_OWNERSHIP: u16 = 0x1170;
 
 // Key empirically verified Oblivion CTDA function indices (opcode - 0x1000).
+pub const CTDA_GET_DISEASE: u16 = 39;
 pub const CTDA_GET_CLOTHING_VALUE: u16 = 41;
 pub const CTDA_SAME_RACE: u16 = 43;
 pub const CTDA_GET_GOLD: u16 = 48;
 pub const CTDA_IS_TORCH_OUT: u16 = 102;
+pub const CTDA_IS_SHIELD_OUT: u16 = 103;
+pub const CTDA_IS_YIELDING: u16 = 104;
+pub const CTDA_GET_CRIME: u16 = 122;
 pub const CTDA_IS_GUARD: u16 = 125;
 pub const CTDA_GET_PC_IS_CLASS: u16 = 129;
 pub const CTDA_SAME_RACE_AS_PC: u16 = 134;
+pub const CTDA_IS_PLAYER_IN_JAIL: u16 = 171;
 pub const CTDA_GET_AMOUNT_SOLD_STOLEN: u16 = 190;
 pub const CTDA_GET_PC_FACTION_MURDER: u16 = 195;
+pub const CTDA_GET_PC_FACTION_STEAL: u16 = 197;
 pub const CTDA_GET_IS_BIRTHSIGN: u16 = 224;
+pub const CTDA_GET_BRIBE_AMOUNT: u16 = 225;
 pub const CTDA_GET_IS_CLASS: u16 = 228;
 pub const CTDA_GET_PC_IS_CLASS_SPEC: u16 = 229;
 pub const CTDA_GET_PC_FAME: u16 = 249;
 pub const CTDA_GET_PC_INFAMY: u16 = 251;
+pub const CTDA_GET_INVESTMENT_GOLD: u16 = 305;
+pub const CTDA_GET_LAST_PERSUASION: u16 = 315;
+pub const CTDA_IS_CONTINUING_PACKAGE_PC_NEAR: u16 = 318;
+pub const CTDA_GET_SERVICE_REFUSAL: u16 = 323;
 pub const CTDA_IS_RIDING_HORSE: u16 = 327;
 pub const CTDA_CAN_PAY_CRIME_GOLD: u16 = 329;
 pub const CTDA_IS_PLAYERS_LAST_RIDDEN_HORSE: u16 = 339;
+pub const CTDA_GET_PLAYER_IN_SE_WORLD: u16 = 365;
 
 fn parse_hex16(s: &str) -> Option<u16> {
     u16::from_str_radix(s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s), 16).ok()
@@ -226,15 +253,20 @@ pub fn is_override_opcode(opcode: u16) -> bool {
         opcode,
         OP_MESSAGE_BOX
             | OP_CAST
+            | OP_GET_DISEASE
             | OP_GET_VAMPIRE
             | OP_GET_CLOTHING_VALUE
             | OP_SAME_RACE
             | OP_GET_GOLD
             | OP_MESSAGE
             | OP_IS_TORCH_OUT
+            | OP_IS_SHIELD_OUT
+            | OP_IS_YIELDING
             | OP_SET_CRIME_GOLD
             | OP_MOD_CRIME_GOLD
+            | OP_GET_CRIME_KNOWN
             | OP_POS_WORLD
+            | OP_GET_CRIME
             | OP_PAY_FINE
             | OP_PAY_FINE_THIEF
             | OP_IS_GUARD
@@ -242,6 +274,7 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_GET_PC_IS_CLASS
             | OP_SAME_RACE_AS_PC
             | OP_MOD_FACTION_REACTION
+            | OP_IS_PLAYER_IN_JAIL
             | OP_IS_ACTOR_DETECTED
             | OP_GET_AMOUNT_SOLD_STOLEN
             | OP_MOD_AMOUNT_SOLD_STOLEN
@@ -249,6 +282,7 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_SET_PC_EXPELLED
             | OP_GET_PC_FACTION_MURDER
             | OP_SET_PC_FACTION_MURDER
+            | OP_GET_PC_FACTION_STEAL
             | OP_SET_PC_FACTION_STEAL
             | OP_GET_PC_FACTION_ATTACK
             | OP_SET_PC_FACTION_ATTACK
@@ -258,11 +292,13 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_SHOW_BIRTHSIGN_MENU
             | OP_CLOSE_OBLIVION_GATE
             | OP_GET_IS_BIRTHSIGN
+            | OP_GET_BRIBE_AMOUNT
             | OP_VAMPIRE_FEED
             | OP_GET_IS_CLASS
             | OP_GET_PC_IS_CLASS_SPEC
             | OP_SHOW_SPELLMAKING
             | OP_SHOW_ENCHANTMENT
+            | OP_SET_CLASS
             | OP_MOD_PC_FAME
             | OP_GET_PC_FAME
             | OP_MOD_PC_INFAMY
@@ -275,8 +311,13 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_ENABLE_LINKED_PATH_POINTS
             | OP_DISABLE_LINKED_PATH_POINTS
             | OP_SET_INVESTMENT_GOLD
+            | OP_GET_INVESTMENT_GOLD
+            | OP_IS_ACTOR_USING_A_TORCH
             | OP_RESET_FALL_DAMAGE_TIMER
+            | OP_GET_LAST_PERSUASION
+            | OP_IS_CONTINUING_PACKAGE_PC_NEAR
             | OP_SET_NO_RUMORS
+            | OP_GET_SERVICE_REFUSAL
             | OP_REFRESH_TOPIC_LIST
             | OP_IS_RIDING_HORSE
             | OP_CAN_PAY_CRIME_GOLD
@@ -291,6 +332,7 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_DELETE_FULL_ACTOR_COPY
             | OP_PURGE_CELL_BUFFERS
             | OP_SET_PLAYER_IN_SE_WORLD
+            | OP_GET_PLAYER_IN_SE_WORLD
             | OP_PUSH_ACTOR_AWAY
             | OP_SET_ACTORS_AI
             | OP_CLEAR_OWNERSHIP

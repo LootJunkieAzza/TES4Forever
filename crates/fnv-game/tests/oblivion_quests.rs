@@ -123,37 +123,49 @@ fn real_esm_headless_quest_walkthroughs_and_coverage() {
     eprintln!("Loaded {} CLAS records ({guard_classes} with CLASS_FLAG_GUARD)", data.class_flags.len());
     assert!(guard_classes >= 1, "expected at least 1 guard class in Oblivion.esm");
 
-    // Verify all 14 collision opcodes resolve to Oblivion names in real TES4 GameData::table.
+    // Verify all collision opcodes resolve to Oblivion names in real TES4 GameData::table.
     for (op, want) in [
+        (0x1068, "IsYielding"),
         (0x1075, "SetCrimeGold"),
         (0x1076, "ModCrimeGold"),
         (0x1078, "PosWorld"),
         (0x107C, "PayFineThief"),
         (0x107E, "GotoJail"),
+        (0x10AB, "IsPlayerInJail"),
         (0x10C0, "CloseCurrentOblivionGate"),
+        (0x10C5, "GetPCFactionSteal"),
         (0x10C6, "SetPCFactionSteal"),
         (0x10E2, "VampireFeed"),
         (0x10EB, "ShowEnchantment"),
         (0x1130, "SetInvestmentGold"),
         (0x116B, "PurgeCellBuffers"),
         (0x116C, "SetPlayerInSEWorld"),
+        (0x116D, "GetPlayerInSEWorld"),
         (0x116F, "SetActorsAI"),
         (0x1170, "ClearOwnership"),
     ] {
         assert_eq!(data.table.get(op).map(|f| f.name.as_str()), Some(want), "0x{op:04X}");
     }
 
+    // Verify source_compile::unknown_functions reports 0 unknown functions on official Oblivion plugins!
+    let unknown_source = fnv_game::source_compile::unknown_functions(&data.source_units);
+    eprintln!("source_compile::unknown_functions = {unknown_source:?}");
+    assert!(unknown_source.is_empty(), "expected 0 unknown source functions, got {unknown_source:?}");
+
     // Check decode/coverage across all loaded scripts, quests, INFOs, and packages.
     let mut handled_ops = BTreeSet::new();
     let mut unhandled_ops = BTreeSet::new();
     let mut ctda_total = 0usize;
     let mut ctda_handled = 0usize;
+    let mut ctda_unhandled = std::collections::BTreeMap::<u16, usize>::new();
     for info in data.infos.values() {
         for c in &info.conditions {
             ctda_total += 1;
             let op = 0x1000u16.saturating_add(c.function);
-            if obl::is_override_opcode(op) || fnv_game::functions::lookup(op).is_some() {
+            if obl::is_override_opcode(op) || fnv_game::functions::lookup(op).is_some() || c.function == fnv_game::cond::GET_USED_ITEM_LEVEL {
                 ctda_handled += 1;
+            } else {
+                *ctda_unhandled.entry(c.function).or_default() += 1;
             }
         }
     }
@@ -161,11 +173,14 @@ fn real_esm_headless_quest_walkthroughs_and_coverage() {
         for c in &pack.conditions {
             ctda_total += 1;
             let op = 0x1000u16.saturating_add(c.function);
-            if obl::is_override_opcode(op) || fnv_game::functions::lookup(op).is_some() {
+            if obl::is_override_opcode(op) || fnv_game::functions::lookup(op).is_some() || c.function == fnv_game::cond::GET_USED_ITEM_LEVEL {
                 ctda_handled += 1;
+            } else {
+                *ctda_unhandled.entry(c.function).or_default() += 1;
             }
         }
     }
+    eprintln!("INFO+PACK CTDA coverage: {ctda_handled}/{ctda_total} unhandled={ctda_unhandled:?}");
 
     // Run real script execution walkthroughs.
     let world = World::new(&forms, &refs, SimConfig::default());
@@ -238,7 +253,35 @@ fn real_esm_headless_quest_walkthroughs_and_coverage() {
         g.set_stage(q, stage);
     }
 
-    // 6. Small DLC startup quests (incl. DLCOrrery PosWorld & DLCThievesDen GetGold/SetCrimeGold)
+    // 6. MS26 (Other quest using SetClass) + Small DLC startup quests
+    let ms26 = find_quest_by_edid(&data, "MS26").expect("missing quest MS26");
+    g.start_quest(ms26);
+    g.set_stage(ms26, 100);
+    let fg_faction = data.by_edid("FightersGuild").unwrap_or(FormId(0x0002_2296));
+    let _ = g.call_function(&ctx(obl::OP_SET_PC_FACTION_STEAL, None), &[ArgValue::Value(Value::Ref(fg_faction.0)), ArgValue::Value(Value::Num(1.0))]);
+    assert_eq!(g.call_function(&ctx(obl::OP_GET_PC_FACTION_STEAL, None), &[ArgValue::Value(Value::Ref(fg_faction.0))]), Value::Num(1.0));
+    let audens_class = FormId(0x0002_3784);
+    let audens_ref = data.by_edid("AudensAvidiusRef").unwrap_or(FormId(0x0002_8000));
+    let _ = g.call_function(&ctx(obl::OP_SET_CLASS, Some(audens_ref)), &[ArgValue::Value(Value::Ref(audens_class.0))]);
+    let _ = g.call_function(&ctx(obl::OP_SET_PLAYER_IN_SE_WORLD, None), &[ArgValue::Value(Value::Num(1.0))]);
+    assert_eq!(g.call_function(&ctx(obl::OP_GET_PLAYER_IN_SE_WORLD, None), &[]), Value::Num(1.0));
+
+    // Save/Reload round-trip across the playthrough stress chain!
+    let saved_attributes = g.player.oblivion.as_ref().map(|o| o.attributes);
+    let saved_skills = g.player.oblivion.as_ref().map(|o| o.skills);
+    let saved_closed = g.oblivion_scripts.current_gate_closed_count;
+    let snap_bytes = serde_json::to_vec(&g.checked_snapshot().expect("playthrough snapshot")).expect("serialize snapshot");
+    let snap: fnv_game::game::GameSnapshot = serde_json::from_slice(&snap_bytes).expect("deserialize snapshot");
+    let reload_world = World::new(&forms, &refs, SimConfig::default());
+    let mut g = Game::restore(&data, reload_world, GameConfig::default(), &snap).expect("restore playthrough snapshot");
+    assert_eq!(g.player.oblivion.as_ref().map(|o| o.attributes), saved_attributes, "attributes survive reload");
+    assert_eq!(g.player.oblivion.as_ref().map(|o| o.skills), saved_skills, "skills survive reload");
+    assert!(g.quests.contains_key(&ms26), "MS26 quest survives reload");
+    assert_eq!(g.oblivion_scripts.current_gate_closed_count, saved_closed, "closed gates survive reload");
+    assert_eq!(g.call_function(&ctx(obl::OP_GET_PC_FACTION_STEAL, None), &[ArgValue::Value(Value::Ref(fg_faction.0))]), Value::Num(1.0), "faction steal survives reload");
+    assert_eq!(g.oblivion_scripts.actor_class_overrides.get(&audens_ref), Some(&audens_class), "SetClass override survives reload");
+    assert_eq!(g.call_function(&ctx(obl::OP_GET_PLAYER_IN_SE_WORLD, None), &[]), Value::Num(1.0), "SE world flag survives reload");
+
     for edid in [
         "DLCBattlehornCastle",
         "DLCFrostcragSpire",
@@ -304,7 +347,22 @@ fn real_esm_headless_quest_walkthroughs_and_coverage() {
         obl::OP_SET_PC_EXPELLED,
         obl::OP_GET_PC_FACTION_MURDER,
         obl::OP_SET_PC_FACTION_MURDER,
+        obl::OP_GET_PC_FACTION_STEAL,
         obl::OP_SET_PC_FACTION_STEAL,
+        obl::OP_GET_CRIME_KNOWN,
+        obl::OP_IS_ACTOR_USING_A_TORCH,
+        obl::OP_SET_CLASS,
+        obl::OP_IS_PLAYER_IN_JAIL,
+        obl::OP_GET_PLAYER_IN_SE_WORLD,
+        obl::OP_GET_DISEASE,
+        obl::OP_IS_SHIELD_OUT,
+        obl::OP_IS_YIELDING,
+        obl::OP_GET_CRIME,
+        obl::OP_GET_BRIBE_AMOUNT,
+        obl::OP_GET_INVESTMENT_GOLD,
+        obl::OP_GET_LAST_PERSUASION,
+        obl::OP_IS_CONTINUING_PACKAGE_PC_NEAR,
+        obl::OP_GET_SERVICE_REFUSAL,
         obl::OP_GET_PC_FACTION_ATTACK,
         obl::OP_SET_PC_FACTION_ATTACK,
         obl::OP_SET_FORCE_RUN,
@@ -338,4 +396,6 @@ fn real_esm_headless_quest_walkthroughs_and_coverage() {
         unhandled_ops.len(),
         unhandled_ops.iter().map(|o| format!("0x{o:04X}")).collect::<Vec<_>>(),
     );
+    assert!(ctda_unhandled.is_empty(), "expected 0 unhandled INFO+PACK CTDAs, got {ctda_unhandled:?}");
+    assert!(unhandled_ops.is_empty(), "expected 0 unhandled SCPT opcodes, got {:?}", unhandled_ops.iter().map(|o| format!("0x{o:04X}")).collect::<Vec<_>>());
 }

@@ -19,6 +19,14 @@
       "trailer": []
     },
     {
+      "opcode": "0x1027",
+      "name": "GetDisease",
+      "condition_index": 39,
+      "params": [],
+      "trailer": [],
+      "note": "5x HELLO INFO CTDAs in Oblivion.esm; absent in FNV"
+    },
+    {
       "opcode": "0x1028",
       "name": "GetVampire",
       "params": [],
@@ -60,6 +68,22 @@
       "trailer": []
     },
     {
+      "opcode": "0x1067",
+      "name": "IsShieldOut",
+      "condition_index": 103,
+      "params": [],
+      "trailer": [],
+      "note": "13x IDLE CTDAs in Oblivion.esm; checks equipped shield slot (BMDT bit 13); absent in FNV"
+    },
+    {
+      "opcode": "0x1068",
+      "name": "IsYielding",
+      "condition_index": 104,
+      "params": [],
+      "trailer": [],
+      "note": "[hypothesis] 1x IDLE MinotaurYieldAnims CTDA; collides with FNV CreateDetectionEvent"
+    },
+    {
       "opcode": "0x1075",
       "name": "SetCrimeGold",
       "params": ["value"],
@@ -74,11 +98,26 @@
       "note": "Collides with FNV GetActorAggroRadiusViolated; used by TG06/11, SI"
     },
     {
+      "opcode": "0x1077",
+      "name": "GetCrimeKnown",
+      "params": ["value", "value", "value"],
+      "trailer": [],
+      "note": "(crimeType, criminalRef, victimRef) bool; verified in DAMephalaDalviluFactionScript; absent in FNV"
+    },
+    {
       "opcode": "0x1078",
       "name": "PosWorld",
       "params": ["value", "value", "value", "value", "value"],
       "trailer": [],
       "note": "Collides with FNV SetEnemy; used by DLCOrreryQuestScript (x y z angle worldspace)"
+    },
+    {
+      "opcode": "0x107A",
+      "name": "GetCrime",
+      "condition_index": 122,
+      "params": ["value", "value"],
+      "trailer": [],
+      "note": "(criminalRef, crimeType) bool; verified in INFO 0006267C GREETING trespass check; absent in FNV"
     },
     {
       "opcode": "0x107B",
@@ -128,6 +167,14 @@
       "trailer": []
     },
     {
+      "opcode": "0x10AB",
+      "name": "IsPlayerInJail",
+      "condition_index": 171,
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV IgnoreCrime; 86x INFO/PACK CTDAs + TutorialScript/LeyawiinJailorScript"
+    },
+    {
       "opcode": "0x10B5",
       "name": "IsActorDetected",
       "params": [],
@@ -171,6 +218,14 @@
       "name": "SetPCFactionMurder",
       "params": ["value", "value"],
       "trailer": []
+    },
+    {
+      "opcode": "0x10C5",
+      "name": "GetPCFactionSteal",
+      "condition_index": 197,
+      "params": ["value"],
+      "trailer": [],
+      "note": "Collides with FNV GetPCEnemyOfFaction; companion to 0x10C6 SetPCFactionSteal (FGExpulsionScript, DarkExiledScript, TGCastOut)"
     },
     {
       "opcode": "0x10C6",
@@ -232,6 +287,14 @@
       "note": "13x in CharacterGen INFO CTDAs; collides with FNV GetVATSMode"
     },
     {
+      "opcode": "0x10E1",
+      "name": "GetBribeAmount",
+      "condition_index": 225,
+      "params": [],
+      "trailer": [],
+      "note": "[hypothesis] 30x BRIBE/PERSUASIONEXIT INFO CTDAs (<=5/10/15); absent in FNV"
+    },
+    {
       "opcode": "0x10E2",
       "name": "VampireFeed",
       "params": ["value"],
@@ -266,6 +329,13 @@
       "params": [],
       "trailer": [],
       "note": "Collides with FNV GetVATSTargetHeight"
+    },
+    {
+      "opcode": "0x10F0",
+      "name": "SetClass",
+      "params": ["value"],
+      "trailer": [],
+      "note": "(classForm) void; verified in SE09AltarScript and MS26; absent in FNV"
     },
     {
       "opcode": "0x10F8",
@@ -344,16 +414,55 @@
       "note": "Collides with FNV IsWaterObject"
     },
     {
+      "opcode": "0x1131",
+      "name": "GetInvestmentGold",
+      "condition_index": 305,
+      "params": [],
+      "trailer": [],
+      "note": "1x Invest INFO 000AA28C CTDA (companion to 0x1130 SetInvestmentGold); absent in FNV"
+    },
+    {
+      "opcode": "0x1132",
+      "name": "IsActorUsingATorch",
+      "params": [],
+      "trailer": [],
+      "note": "bool; verified in DANamiraForgottenScript1-4; absent in FNV"
+    },
+    {
       "opcode": "0x1134",
       "name": "ResetFallDamageTimer",
       "params": [],
       "trailer": []
     },
     {
+      "opcode": "0x113B",
+      "name": "GetLastPersuasion",
+      "condition_index": 315,
+      "params": [],
+      "trailer": [],
+      "note": "[hypothesis] 20x PERSUASIONEXIT INFO CTDAs (<0 / ==0 / >0 / >10); absent in FNV"
+    },
+    {
+      "opcode": "0x113E",
+      "name": "IsContinuingPackagePCNear",
+      "condition_index": 318,
+      "params": [],
+      "trailer": [],
+      "note": "[hypothesis] 3x IDLE salute CTDAs (BaurusCheckEmperor, MQ13BurdSalute, MagesGuildSaluteNPC); absent in FNV"
+    },
+    {
       "opcode": "0x1141",
       "name": "SetNoRumors",
       "params": ["value"],
       "trailer": []
+    },
+    {
+      "opcode": "0x1143",
+      "name": "GetServiceRefusal",
+      "condition_index": 323,
+      "params": [],
+      "trailer": [],
+      "note": "[hypothesis] 7x ServiceRefusal INFO CTDAs (==2 / ==0); absent in FNV"
     },
     {
       "opcode": "0x1145",
@@ -445,6 +554,14 @@
       "note": "Collides with FNV DamageObject"
     },
     {
+      "opcode": "0x116D",
+      "name": "GetPlayerInSEWorld",
+      "condition_index": 365,
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV IsChild; companion to 0x116C SetPlayerInSEWorld (SE14WeatherSpellScript, TutorialScript)"
+    },
+    {
       "opcode": "0x116E",
       "name": "PushActorAway",
       "params": ["value", "value"],
@@ -466,22 +583,34 @@
     }
   ],
   "ctda_param_types": {
+    "39": [],
     "41": [],
     "43": [],
     "48": [],
     "102": [],
+    "103": [],
+    "104": [],
+    "122": ["ptActor", "ptInteger"],
     "125": [],
     "129": ["ptClass"],
     "134": [],
+    "171": [],
     "190": [],
     "195": ["ptFaction"],
+    "197": ["ptFaction"],
     "224": ["ptBirthsign"],
+    "225": [],
     "228": ["ptClass"],
     "229": [],
     "249": [],
     "251": [],
+    "305": [],
+    "315": [],
+    "318": [],
+    "323": [],
     "327": [],
     "329": [],
-    "339": []
+    "339": [],
+    "365": []
   }
 }

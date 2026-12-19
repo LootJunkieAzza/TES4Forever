@@ -3583,6 +3583,10 @@ pub struct GameSnapshot {
     /// corpses are known by their `extra` entries.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub corpses_laid_out: BTreeSet<FormId>,
+    /// Runtime state for Oblivion-only OBScript commands (`crate::oblivion_scripts`).
+    /// Omitted on FNV/TTW saves when empty.
+    #[serde(default, skip_serializing_if = "crate::oblivion_scripts::OblivionScriptState::is_empty")]
+    pub oblivion_scripts: crate::oblivion_scripts::OblivionScriptState,
 }
 
 /// The sections of `listed` that did not load: unknown, or `held` says empty or unreadable.
@@ -11154,6 +11158,7 @@ impl<'a> Game<'a> {
             coop_party: self.coop_party.clone(),
             coop_checkpoint_gear: self.coop_checkpoint_gear.clone(),
             corpses_laid_out: self.corpses_laid_out.clone(),
+            oblivion_scripts: self.oblivion_scripts.clone(),
         };
         snap.mark_extender_saved();
         snap
@@ -11212,6 +11217,7 @@ impl<'a> Game<'a> {
         }
         g.stand_everyone_up();
         g.player = s.player.clone();
+        g.oblivion_scripts = s.oblivion_scripts.clone();
         g.story_locked = g.player.reconcile_restored_controls();
         // The world does not save the level it rolls at.
         g.sync_player_level();
