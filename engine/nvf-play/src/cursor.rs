@@ -19,6 +19,11 @@ use bevy::window::{CursorIcon, CustomCursor, CustomCursorImage, PrimaryWindow};
 use nvf_assets::GameData;
 
 const POINTER: &str = "textures\\interface\\icons\\misc\\cursor.dds";
+const OBLIVION_POINTER: &str = "textures\\menus\\misc\\cursor.dds";
+
+fn pointer_path(oblivion: bool) -> &'static str {
+    if oblivion { OBLIVION_POINTER } else { POINTER }
+}
 /// Texels fainter than this are cut away round the arrow.
 const CUT_ALPHA: u8 = 8;
 /// The tip is the first texel at least this solid.
@@ -113,7 +118,8 @@ fn set_pointer(mut commands: Commands, data: Option<Res<GameData>>, window: Quer
     let matching = fnv_game::yui_ini::YuiConfig::load_with(|p| data.read(p)).is_some_and(|c| c.matching_cursor);
     let hud_rgb = crate::interface::hud_rgb();
     let tint = pointer_tint_for(matching, hud_rgb);
-    let decoded = data.read(POINTER).ok_or_else(|| "not in the game's files".to_string()).and_then(|bytes| {
+    let pointer = pointer_path(nvf_assets::data::oblivion_game());
+    let decoded = data.read(pointer).ok_or_else(|| "not in the game's files".to_string()).and_then(|bytes| {
         let bytes = fnv_dds::normalize_dds(&bytes).map_err(|e| e.to_string())?;
         let dds = fnv_dds::Dds::parse(&bytes).map_err(|e| e.to_string())?;
         let (w, h) = (dds.header.width as usize, dds.header.height as usize);
@@ -130,9 +136,9 @@ fn set_pointer(mut commands: Commands, data: Option<Res<GameData>>, window: Quer
             let image = Image::new(Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 }, TextureDimension::D2, px, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD);
             let handle = images.add(image);
             commands.entity(window).insert(CursorIcon::Custom(CustomCursor::Image(CustomCursorImage { handle, texture_atlas: None, flip_x: false, flip_y: false, rect: None, hotspot })));
-            info!("pointer: the game's arrow {POINTER} ({w}x{h}, tip at {hotspot:?}, matching_cursor={matching})");
+            info!("pointer: the game's arrow {pointer} ({w}x{h}, tip at {hotspot:?}, matching_cursor={matching})");
         }
-        Err(e) => warn!("pointer: {POINTER}: {e}; the system's pointer stays"),
+        Err(e) => warn!("pointer: {pointer}: {e}; the system's pointer stays"),
     }
 }
 
@@ -263,5 +269,11 @@ mod tests {
         let px = [255, 255, 255, 255];
         let out = arrow(&px, 1, 1, tint).unwrap().pixels;
         assert_eq!(&out[..3], &blue_hud);
+    }
+
+    #[test]
+    fn pointer_path_selects_oblivion_cursor_only_for_oblivion() {
+        assert_eq!(pointer_path(false), POINTER);
+        assert_eq!(pointer_path(true), OBLIVION_POINTER);
     }
 }

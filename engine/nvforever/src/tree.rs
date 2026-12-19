@@ -436,7 +436,12 @@ fn build(
         let mut mesh = Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::RENDER_WORLD);
         let aabb = bounds(g.positions.iter().copied(), sway);
         if let Some(d) = rec.branch_dimming {
-            let c: Vec<[f32; 4]> = g.positions.iter().map(|p| dim_colour(g.brightness(d, p[2]))).collect();
+            let oblivion = nvf_assets::data::oblivion_game();
+            let c: Vec<[f32; 4]> = g
+                .positions
+                .iter()
+                .map(|p| dim_colour(bark_brightness(g.brightness(d, p[2]), oblivion)))
+                .collect();
             mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, c);
         }
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, g.positions.clone());
@@ -624,6 +629,12 @@ fn dim_colour(brightness: f32) -> [f32; 4] {
     [l, l, l, 1.0]
 }
 
+/// Soften SpeedTree branch dimming on Oblivion because trunks already receive real-time
+/// canopy shadow maps; FNV/TTW keeps the authored brightness unchanged.
+fn bark_brightness(raw: f32, oblivion: bool) -> f32 {
+    if oblivion { 0.85 + 0.15 * raw } else { raw }
+}
+
 /// `textures\trees\branches\<file name of the authored bark path, .dds>` (speedtree.md §6).
 fn bark_texture(authored: &str) -> Option<String> {
     let name = authored.rsplit(['\\', '/']).next()?.trim();
@@ -723,5 +734,16 @@ mod tests {
             Some("textures\\trees\\branches\\wastelandshrub01bark.dds")
         );
         assert_eq!(super::bark_texture(""), None);
+    }
+
+    #[test]
+    fn oblivion_bark_dimming_is_softened_without_changing_fnv() {
+        assert!((super::bark_brightness(0.2, false) - 0.2).abs() < 1e-6);
+        assert!((super::bark_brightness(0.5, false) - 0.5).abs() < 1e-6);
+        assert!((super::bark_brightness(1.0, false) - 1.0).abs() < 1e-6);
+        let obl_low = super::dim_colour(super::bark_brightness(0.2, true))[0];
+        let fnv_low = super::dim_colour(super::bark_brightness(0.2, false))[0];
+        assert!(obl_low > 0.7 && fnv_low < 0.05, "obl={obl_low} fnv={fnv_low}");
+        assert!((super::bark_brightness(1.0, true) - 1.0).abs() < 1e-6);
     }
 }

@@ -1382,15 +1382,31 @@ pub(crate) struct WeatherFog {
     pub strength: f32,
 }
 
+fn oblivion_tamriel_climate(world: &WorldData) -> Option<u32> {
+    if !nvf_assets::data::oblivion_game() {
+        return None;
+    }
+    const TAMRIEL_CLIMATE: u32 = 0x0006_88E2;
+    climate(world.lo, world.schema, TAMRIEL_CLIMATE)
+        .filter(|c| c.edid.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("TamrielClimate")))
+        .map(|c| c.form_id)
+}
+
 impl SkyState {
     /// The worldspace's climate (or its parent's) and the weather: `pinned` (`--weather`)
     /// for good, else `start` (a loaded game's) or the climate's most likely, followed by
     /// the rolls from the first frame on ([`weather_region`]).
     pub fn new(world: &WorldData, pinned: Option<&str>, start: Option<&str>, hour: f32, seed: u64) -> Result<SkyState, String> {
+        const TAMRIEL_WORLD: u32 = 0x0000_003C;
         let ws = world.index.worldspaces.get(&world.world).ok_or("worldspace not in the world index")?;
         let clim_id = ws
             .climate
             .or_else(|| ws.parent.and_then(|p| world.index.worldspaces.get(&p)).and_then(|p| p.climate))
+            .or_else(|| {
+                (world.world == TAMRIEL_WORLD).then(|| oblivion_tamriel_climate(world)).flatten().inspect(|id| {
+                    info!("sky: Tamriel ({TAMRIEL_WORLD:08X}) has no climate; using Oblivion TamrielClimate ({id:08X})");
+                })
+            })
             .ok_or("worldspace has no climate")?;
         SkyState::with_climate(world, clim_id, pinned, start, hour, seed)
     }
@@ -1401,15 +1417,10 @@ impl SkyState {
     /// climate of another worldspace stands in: WastelandNV's, else the first (by FormID)
     /// that works [hypothesis: our fallback, not the original's behaviour].
     pub fn fallback(world: &WorldData, pinned: Option<&str>, start: Option<&str>, hour: f32, seed: u64) -> Result<SkyState, String> {
-        if nvf_assets::data::oblivion_game() {
-            const TAMRIEL_CLIMATE: u32 = 0x0006_88E2;
-            if let Some(clim) = climate(world.lo, world.schema, TAMRIEL_CLIMATE)
-                .filter(|c| c.edid.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("TamrielClimate")))
-            {
-                if let Ok(s) = SkyState::with_climate(world, clim.form_id, pinned, start, hour, seed) {
-                    info!("sky: the start uses Oblivion TamrielClimate ({:08X})", clim.form_id);
-                    return Ok(s);
-                }
+        if let Some(clim_id) = oblivion_tamriel_climate(world) {
+            if let Ok(s) = SkyState::with_climate(world, clim_id, pinned, start, hour, seed) {
+                info!("sky: the start uses Oblivion TamrielClimate ({clim_id:08X})");
+                return Ok(s);
             }
         }
         let mut spaces: Vec<_> = world.index.worldspaces.values().filter_map(|w| Some((w.form_id, w.climate?, w.edid.as_deref()))).collect();

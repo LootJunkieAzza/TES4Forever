@@ -1237,7 +1237,7 @@ pub fn sync_alpha_heights(mut sync: ResMut<AlphaHeightSync>, mut tm: TerrainMate
 pub fn ground_pack_diffuses(plugins: &[fnv_esm::Plugin], schema_dir: &std::path::Path) -> Result<Vec<String>, String> {
     let schema = EsmSchema::load_dir(schema_dir).map_err(|e| format!("{}: {e}", schema_dir.display()))?;
     let lo = LoadOrder::new(plugins).map_err(|e| e.to_string())?;
-    Ok(ground_pack_list(fnv_world::land::ltex_diffuses(&lo, &schema).into_iter()))
+    Ok(ground_pack_list(fnv_world::land::ltex_diffuses(&lo, &schema).into_iter(), default_ground_diffuse()))
 }
 
 /// [`ground_pack_diffuses`]' list from the LTEX records' diffuses (`None`: no texture set or
@@ -1260,8 +1260,8 @@ fn default_ground_normal() -> &'static str {
     }
 }
 
-fn ground_pack_list(diffuses: impl Iterator<Item = Option<String>>) -> Vec<String> {
-    let mut list: Vec<String> = diffuses.flatten().chain([DEFAULT_DIFFUSE.to_string()]).collect();
+fn ground_pack_list(diffuses: impl Iterator<Item = Option<String>>, default: &str) -> Vec<String> {
+    let mut list: Vec<String> = diffuses.flatten().chain([default.to_string()]).collect();
     list.sort();
     list.dedup();
     list
@@ -3921,11 +3921,19 @@ mod tests {
 
     #[test]
     fn the_ground_pack_covers_every_named_texture_and_the_default_once() {
-        let list = ground_pack_list([Some(r"Landscape\Dirt02.dds".to_string()), None, Some(r"Landscape\Dirt02.dds".to_string()), Some(r"landscape\rocks01.dds".to_string())].into_iter());
+        let list = ground_pack_list(
+            [Some(r"Landscape\Dirt02.dds".to_string()), None, Some(r"Landscape\Dirt02.dds".to_string()), Some(r"landscape\rocks01.dds".to_string())].into_iter(),
+            DEFAULT_DIFFUSE,
+        );
         let mut want = vec![DEFAULT_DIFFUSE.to_string(), r"Landscape\Dirt02.dds".to_string(), r"landscape\rocks01.dds".to_string()];
         want.sort();
         assert_eq!(list, want, "each named texture once, a record without one left out, the default added");
-        assert_eq!(ground_pack_list(std::iter::empty()), [DEFAULT_DIFFUSE.to_string()], "a load order without LTEX still covers the default ground");
+        assert_eq!(ground_pack_list(std::iter::empty(), DEFAULT_DIFFUSE), [DEFAULT_DIFFUSE.to_string()], "a load order without LTEX still covers the default ground");
+        assert_eq!(
+            ground_pack_list(std::iter::empty(), fnv_world::land::OBLIVION_DEFAULT_DIFFUSE),
+            [fnv_world::land::OBLIVION_DEFAULT_DIFFUSE.to_string()],
+            "Oblivion load order uses Oblivion's default ground texture"
+        );
     }
 
     #[test]

@@ -994,6 +994,33 @@ fn apply_tes4_water_data(w: &mut Water, data: &[u8]) {
             uv_scale: 256.0,
             amplitude: 0.5,
         };
+    } else if w.reflective {
+        // Reflective TES4 WATR records (e.g. DefaultWater, SEDefaultWater) leave TNAM
+        // empty; populate gentle cross-scrolling wave layers so the engine's synthesized
+        // noise breaks up flat half-resolution reflections without touching lava planes.
+        let base_speed = (wind_velocity * 0.005).clamp(0.01, 0.06);
+        w.noise_normals_scale = wave_amplitude.clamp(0.08, 0.35);
+        w.noise_normals_uv_scale = 256.0;
+        w.noise_layers = [
+            NoiseLayer {
+                wind_direction,
+                wind_speed: base_speed,
+                uv_scale: 256.0,
+                amplitude: 0.45,
+            },
+            NoiseLayer {
+                wind_direction: wind_direction + 47.0,
+                wind_speed: (base_speed * 1.15).clamp(0.01, 0.06),
+                uv_scale: 160.0,
+                amplitude: 0.30,
+            },
+            NoiseLayer {
+                wind_direction: wind_direction - 73.0,
+                wind_speed: (base_speed * 1.35).clamp(0.01, 0.06),
+                uv_scale: 96.0,
+                amplitude: 0.20,
+            },
+        ];
     }
 }
 
@@ -1401,7 +1428,37 @@ mod tests {
         assert!((w.rain.starting_size - 3.0).abs() < 1e-6);
         assert!((w.displacement.force - 2.5).abs() < 1e-6);
         assert!((w.displacement.starting_size - 4.0).abs() < 1e-6);
-        assert_eq!(w.noise_normals_scale, 0.0);
+        assert!((w.noise_normals_scale - 0.15).abs() < 1e-6);
+        assert!((w.noise_normals_uv_scale - 256.0).abs() < 1e-6);
+        assert!((w.noise_layers[0].wind_direction - 100.0).abs() < 1e-6);
+        assert!((w.noise_layers[1].wind_direction - 147.0).abs() < 1e-6);
+        assert!((w.noise_layers[2].wind_direction - 27.0).abs() < 1e-6);
+        assert!((w.noise_layers[0].uv_scale - 256.0).abs() < 1e-6);
+        assert!((w.noise_layers[1].uv_scale - 160.0).abs() < 1e-6);
+        assert!((w.noise_layers[2].uv_scale - 96.0).abs() < 1e-6);
+        assert!((w.noise_layers[0].amplitude - 0.45).abs() < 1e-6);
+        assert!((w.noise_layers[1].amplitude - 0.30).abs() < 1e-6);
+        assert!((w.noise_layers[2].amplitude - 0.20).abs() < 1e-6);
+        for layer in &w.noise_layers {
+            assert!((0.01..=0.06).contains(&layer.wind_speed));
+        }
+
+        // Reflective water with extreme wave amplitude clamps cleanly.
+        let mut d_hi = d102;
+        wf(&mut d_hi, 0, 500.0);
+        wf(&mut d_hi, 8, 5.0);
+        let mut w_hi = Water { opacity: 120, reflective: true, ..Default::default() };
+        apply_tes4_water_data(&mut w_hi, &d_hi);
+        assert!((w_hi.noise_normals_scale - 0.35).abs() < 1e-6);
+        for layer in &w_hi.noise_layers {
+            assert!((layer.wind_speed - 0.06).abs() < 1e-6);
+        }
+
+        // Non-reflective water with empty TNAM (e.g. lava plane) stays unperturbed.
+        let mut w_lava = Water { opacity: 255, reflective: false, ..Default::default() };
+        apply_tes4_water_data(&mut w_lava, &d102);
+        assert_eq!(w_lava.noise_normals_scale, 0.0);
+        assert_eq!(w_lava.noise_layers, [NoiseLayer::default(); 3]);
 
         // 86-byte layout populates colors and rain ripple, leaves displacement default.
         let mut w86 = Water { opacity: 100, noise_texture: Some("Water\\OblivionLava06.dds".into()), ..Default::default() };
