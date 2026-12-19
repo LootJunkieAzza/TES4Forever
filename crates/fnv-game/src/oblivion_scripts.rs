@@ -91,8 +91,12 @@ pub struct OblivionScriptState {
     pub active_magic_shaders: BTreeMap<FormId, FormId>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_vampire: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub vampire_has_fed: bool,
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub vampire_feed_count: u32,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub vampire_actors: BTreeSet<FormId>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub show_quest_items: bool,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -127,6 +131,8 @@ pub struct OblivionScriptState {
     pub diseased_actors: BTreeSet<FormId>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub player_in_jail: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub turn_arrest: bool,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub last_bribe_amount: i32,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
@@ -183,7 +189,9 @@ impl OblivionScriptState {
             && self.door_default_open.is_empty()
             && self.active_magic_shaders.is_empty()
             && !self.is_vampire
+            && !self.vampire_has_fed
             && self.vampire_feed_count == 0
+            && self.vampire_actors.is_empty()
             && !self.show_quest_items
             && !self.show_dialog_subtitles
             && self.no_rumors_actors.is_empty()
@@ -201,6 +209,7 @@ impl OblivionScriptState {
             && self.known_crimes.is_empty()
             && self.diseased_actors.is_empty()
             && !self.player_in_jail
+            && !self.turn_arrest
             && self.last_bribe_amount == 0
             && self.last_persuasion_delta == 0
             && self.service_refusal_reason == 0
@@ -416,13 +425,66 @@ fn is_players_last_ridden_horse(g: &Game, on: Option<FormId>) -> f64 {
     }
 }
 
+/// Bounty ceiling above which Oblivion guards refuse "Pay Gold" (`>= 5000g`)
+/// [documented: UESP Oblivion:Crime].
+pub const MAX_PAYABLE_CRIME_GOLD: i32 = 5000;
+
 fn can_pay_crime_gold(g: &mut Game) -> f64 {
+    let bounty = g.oblivion_scripts.crime_gold;
+    if bounty >= MAX_PAYABLE_CRIME_GOLD {
+        return 0.0;
+    }
     let gold = gold_count(g, Some(FormId::PLAYER_REF));
-    if gold >= g.oblivion_scripts.crime_gold {
+    if gold >= bounty {
         1.0
     } else {
         0.0
     }
+}
+
+fn is_turn_arrest(g: &Game) -> f64 {
+    if g.oblivion_scripts.turn_arrest || g.is_actor_yielding(FormId::PLAYER_REF) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+fn is_vampire_actor(g: &Game, on: Option<FormId>) -> f64 {
+    let who = on.unwrap_or(FormId::PLAYER_REF);
+    if who == FormId::PLAYER_REF {
+        let active = g.oblivion_scripts.is_vampire
+            || g.oblivion_world.vampirism.stage != crate::oblivion_living_world::VampirismStage::None;
+        if active { 1.0 } else { 0.0 }
+    } else if g.oblivion_scripts.vampire_actors.contains(&who) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// TES4 `HasVampireFed` (`0x10E3`): returns 1 if the player's vampire-fed flag is set
+/// and clears it atomically; returns 0 for non-player actors
+/// [documented: UESP CS HasVampireFed].
+fn take_has_vampire_fed(g: &mut Game, on: Option<FormId>) -> f64 {
+    if on.is_some_and(|r| r != FormId::PLAYER_REF) {
+        return 0.0;
+    }
+    if std::mem::take(&mut g.oblivion_scripts.vampire_has_fed) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// TES4 `GetWeaponAnimType` (`0x106D` / `CI 109`): 0=H2H/Staff, 1=1H, 2=2H, 3=Bow
+/// [documented: UESP CS GetWeaponAnimType].
+fn get_weapon_anim_type(g: &mut Game, on: Option<FormId>) -> f64 {
+    let who = on.unwrap_or(FormId::PLAYER_REF);
+    let Some(weapon) = crate::functions::items::equipped_weapon(g, who) else {
+        return 0.0;
+    };
+    g.data.weapon_anim_types.get(&weapon).copied().unwrap_or(0) as f64
 }
 
 fn faction_murder_of(g: &Game, faction: Option<FormId>) -> f64 {
@@ -540,14 +602,18 @@ pub(crate) fn condition_value(g: &mut Game, c: &Condition, on: Option<FormId>, _
     }
     match c.function {
         op::CTDA_GET_DISEASE => Some(is_diseased(g, on)),
+        op::CTDA_GET_VAMPIRE => Some(is_vampire_actor(g, on)),
         op::CTDA_GET_CLOTHING_VALUE => Some(clothing_value(g, on)),
         op::CTDA_SAME_RACE => Some(same_race(g, on, arg_form(&c.params, 0))),
         op::CTDA_GET_GOLD => Some(f64::from(gold_count(g, on))),
         op::CTDA_IS_TORCH_OUT => Some(is_torch_out(g, on)),
         op::CTDA_IS_SHIELD_OUT => Some(is_shield_out(g, on)),
         op::CTDA_IS_YIELDING => Some(is_yielding(g, on)),
+        op::CTDA_GET_WEAPON_ANIM_TYPE => Some(get_weapon_anim_type(g, on)),
+        op::CTDA_GET_CRIME_GOLD => Some(f64::from(g.oblivion_scripts.crime_gold)),
         op::CTDA_GET_CRIME => Some(get_crime(g, arg_form(&c.params, 0), arg_i32(&c.params, 1))),
         op::CTDA_IS_GUARD => Some(is_guard(g, on)),
+        op::CTDA_CAN_PAY_CRIME_GOLD => Some(can_pay_crime_gold(g)),
         op::CTDA_GET_PC_IS_CLASS => Some(is_class(g, Some(FormId::PLAYER_REF), arg_form(&c.params, 0))),
         op::CTDA_SAME_RACE_AS_PC => Some(same_race(g, on, Some(FormId::PLAYER_REF))),
         op::CTDA_IS_PLAYER_IN_JAIL => Some(if g.oblivion_scripts.player_in_jail { 1.0 } else { 0.0 }),
@@ -565,7 +631,7 @@ pub(crate) fn condition_value(g: &mut Game, c: &Condition, on: Option<FormId>, _
         op::CTDA_IS_CONTINUING_PACKAGE_PC_NEAR => Some(is_continuing_package_pc_near(g, on)),
         op::CTDA_GET_SERVICE_REFUSAL => Some(f64::from(g.oblivion_scripts.service_refusal_reason)),
         op::CTDA_IS_RIDING_HORSE => Some(is_riding_horse(g, on)),
-        op::CTDA_CAN_PAY_CRIME_GOLD => Some(can_pay_crime_gold(g)),
+        op::CTDA_IS_TURN_ARREST => Some(is_turn_arrest(g)),
         op::CTDA_IS_PLAYERS_LAST_RIDDEN_HORSE => Some(is_players_last_ridden_horse(g, on)),
         op::CTDA_GET_PLAYER_IN_SE_WORLD => Some(if g.oblivion_scripts.in_se_world { 1.0 } else { 0.0 }),
         _ => None,
@@ -692,11 +758,12 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         }
         op::OP_GET_PC_IS_CLASS_SPEC => Some(Ok(Value::Num(class_specialization(g)))),
         op::OP_GET_DISEASE => Some(Ok(Value::Num(is_diseased(g, subject)))),
-        op::OP_GET_VAMPIRE => Some(Ok(Value::Num(if g.oblivion_scripts.is_vampire { 1.0 } else { 0.0 }))),
+        op::OP_GET_VAMPIRE => Some(Ok(Value::Num(is_vampire_actor(g, subject)))),
         op::OP_VAMPIRE_FEED => {
             let _ = crate::oblivion_living_world::feed_vampire_on_game(g);
             Some(Ok(Value::ZERO))
         }
+        op::OP_HAS_VAMPIRE_FED => Some(Ok(Value::Num(take_has_vampire_fed(g, subject)))),
         op::OP_GET_CLOTHING_VALUE => Some(Ok(Value::Num(clothing_value(g, subject)))),
         op::OP_SAME_RACE => Some(Ok(Value::Num(same_race(g, subject, arg_form(args, 0))))),
         op::OP_SAME_RACE_AS_PC => Some(Ok(Value::Num(same_race(g, subject, Some(FormId::PLAYER_REF))))),
@@ -704,7 +771,9 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         op::OP_IS_TORCH_OUT | op::OP_IS_ACTOR_USING_A_TORCH => Some(Ok(Value::Num(is_torch_out(g, subject)))),
         op::OP_IS_SHIELD_OUT => Some(Ok(Value::Num(is_shield_out(g, subject)))),
         op::OP_IS_YIELDING => Some(Ok(Value::Num(is_yielding(g, subject)))),
+        op::OP_GET_WEAPON_ANIM_TYPE => Some(Ok(Value::Num(get_weapon_anim_type(g, subject)))),
         op::OP_IS_CONTINUING_PACKAGE_PC_NEAR => Some(Ok(Value::Num(is_continuing_package_pc_near(g, subject)))),
+        op::OP_GET_CRIME_GOLD => Some(Ok(Value::Num(f64::from(g.oblivion_scripts.crime_gold)))),
         op::OP_SET_CRIME_GOLD => {
             g.oblivion_scripts.crime_gold = arg_i32(args, 0).max(0);
             Some(Ok(Value::ZERO))
@@ -725,6 +794,7 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             Some(Ok(Value::ZERO))
         }
         op::OP_CAN_PAY_CRIME_GOLD => Some(Ok(Value::Num(can_pay_crime_gold(g)))),
+        op::OP_IS_TURN_ARREST => Some(Ok(Value::Num(is_turn_arrest(g)))),
         op::OP_GOTO_JAIL => {
             let _ = crate::oblivion_systems::send_player_to_jail(g, 0);
             Some(Ok(Value::ZERO))
@@ -980,7 +1050,13 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             let Some(target) = arg_form(args, 1) else {
                 return Some(Ok(Value::ZERO));
             };
-            let _ran = g.on_magic_effect_hit(target, spell, subject);
+            if g.data.effect_items.contains_key(&spell) {
+                // Executes both TES4 `SCIT` (`SEFF` `Begin ScriptEffectStart`/`Finish`)
+                // and `Begin OnMagicEffectHit` on `target` in one canonical pass.
+                let _ = g.apply_magic_item(target, spell, subject, false);
+            } else {
+                let _ran = g.on_magic_effect_hit_code(target, spell, subject);
+            }
             Some(Ok(Value::Num(1.0)))
         }
         op::OP_PUSH_ACTOR_AWAY => {

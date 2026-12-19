@@ -1005,6 +1005,17 @@ pub struct EffectItem {
     pub conditions: Vec<Condition>,
 }
 
+/// TES4 Oblivion `SCIT` (Script Effect Data) attached to a scripted magic effect (`SEFF`)
+/// on `SPEL`, `ENCH`, `ALCH`, `INGR`, or `SGST` records (`161` across official plugins)
+/// [documented: UESP TES4 Mod File Format; schema `common.json` `Tes4ScriptEffectData`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScriptEffectData {
+    pub script: FormId,
+    pub school: u32,
+    pub visual_effect: [u8; 4],
+    pub flags: u8,
+}
+
 /// Destructible object data (DEST, then DSTD per stage) [documented: xEdit wbDEST].
 #[derive(Debug, Clone, Default)]
 pub struct DestructionDef {
@@ -1190,8 +1201,14 @@ pub struct GameData {
     pub challenge_defs: HashMap<FormId, crate::challenges::ChallengeDef>,
     pub regions: HashMap<FormId, RegionDef>,
     pub magic_effects: HashMap<FormId, MagicEffectDef>,
-    /// The effects of every ALCH, SPEL, ENCH and INGR, in record order.
+    /// TES4 Oblivion 4-byte ASCII `MGEF` FourCC (uppercase, e.g. `*b"FIDG"`, `*b"SEFF"`)
+    /// -> `MGEF` `FormId`. Empty for FNV/TTW load orders.
+    pub mgef_by_fourcc: HashMap<[u8; 4], FormId>,
+    /// The effects of every ALCH, SPEL, ENCH, INGR (and TES4 SGST), in record order.
     pub effect_items: HashMap<FormId, Vec<EffectItem>>,
+    /// TES4 Oblivion `SCIT` scripted magic effect payloads keyed by `(source_form_id, effect_index)`.
+    /// Empty for FNV/TTW load orders.
+    pub script_effects: HashMap<(FormId, usize), ScriptEffectData>,
     /// ALCH: what using the item needs besides its effects ([`IngestibleDef`]).
     pub ingestibles: HashMap<FormId, IngestibleDef>,
     /// SPEL SPIT type (0 Actor Effect, 1 Disease, 2 Power, 3 Lesser Power, 4 Ability,
@@ -1726,6 +1743,7 @@ struct Read {
     region: Option<RegionDef>,
     magic_effect: Option<MagicEffectDef>,
     effects: Option<Vec<EffectItem>>,
+    script_effects: Vec<(usize, ScriptEffectData)>,
     ingestible: Option<IngestibleDef>,
     spell_type: Option<i64>,
     spell_flags: Option<u8>,
@@ -2288,7 +2306,9 @@ impl GameData {
             challenge_defs: HashMap::new(),
             regions: HashMap::new(),
             magic_effects: HashMap::new(),
+            mgef_by_fourcc: HashMap::new(),
             effect_items: HashMap::new(),
+            script_effects: HashMap::new(),
             ingestibles: HashMap::new(),
             spell_types: HashMap::new(),
             spell_flags: HashMap::new(),
@@ -2537,6 +2557,9 @@ impl GameData {
                 if let Some(v) = r.effects {
                     d.effect_items.insert(id, v);
                 }
+                for (idx, sc) in r.script_effects {
+                    d.script_effects.insert((id, idx), sc);
+                }
                 if let Some(v) = r.ingestible {
                     d.ingestibles.insert(id, v);
                 }
@@ -2696,6 +2719,40 @@ impl GameData {
             clock.lap("waited for the source compile");
             recompiled
         });
+        if d.is_oblivion() {
+            for (&mgef_id, &sig) in &d.sigs {
+                if &sig == b"MGEF" {
+                    if let Some(edid) = d.edid_of.get(&mgef_id) {
+                        let bytes = edid.as_bytes();
+                        if bytes.len() == 4 {
+                            let key = [
+                                bytes[0].to_ascii_uppercase(),
+                                bytes[1].to_ascii_uppercase(),
+                                bytes[2].to_ascii_uppercase(),
+                                bytes[3].to_ascii_uppercase(),
+                            ];
+                            d.mgef_by_fourcc.insert(key, mgef_id);
+                        }
+                    }
+                }
+            }
+            if !d.mgef_by_fourcc.is_empty() {
+                for items in d.effect_items.values_mut() {
+                    for item in items.iter_mut() {
+                        let raw = item.effect.0.to_le_bytes();
+                        let key = [
+                            raw[0].to_ascii_uppercase(),
+                            raw[1].to_ascii_uppercase(),
+                            raw[2].to_ascii_uppercase(),
+                            raw[3].to_ascii_uppercase(),
+                        ];
+                        if let Some(&mgef_id) = d.mgef_by_fourcc.get(&key) {
+                            item.effect = mgef_id;
+                        }
+                    }
+                }
+            }
+        }
         d.table = table;
         d.source_units.extend(crate::source_compile::apply(&mut units, recompiled, &mut d.issues));
         for (u, c) in units.iter_mut().enumerate() {
@@ -4348,16 +4405,21 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                 });
             }
         }
-        b"ALCH" | b"SPEL" | b"ENCH" | b"INGR" => {
+        b"ALCH" | b"SPEL" | b"ENCH" | b"INGR" | b"SGST" => {
             let is_tes4 = lo.plugins[pi].format == fnv_esm::raw::HeaderFormat::Tes4;
+            if &sig == b"SGST" && !is_tes4 {
+                return out;
+            }
             let mut list: Vec<EffectItem> = Vec::new();
             for (s, v) in &decoded {
                 match *s {
                     b"EFID" => {
                         let effect = if is_tes4 {
                             // TES4 Oblivion encodes `EFID` as a 4-byte ASCII `MGEF` FourCC
-                            // (e.g. `FIDG`, `FRDG`, `STRP`), never a plugin FormID, so do NOT
+                            // (e.g. `FIDG`, `FRDG`, `STRP`, `SEFF`), never a plugin FormID, so do NOT
                             // pass it through `lo.to_global` (which would strip the top byte!).
+                            // `GameData::build` resolves these FourCCs to their canonical `MGEF`
+                            // `FormId`s once all `MGEF` `EDID`s are indexed.
                             v.as_ref().and_then(hexid).map(FormId)
                         } else {
                             fid(v)
@@ -4374,6 +4436,21 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                                 .get("actor_value")
                                 .and_then(|t| field_code(schema, &sig, b"EFIT", Some("actor_value"), t))
                                 .and_then(|c| u16::try_from(c).ok());
+                        }
+                    }
+                    b"SCIT" if is_tes4 => {
+                        if let (Some(v), Some(idx)) = (v.as_ref(), list.len().checked_sub(1)) {
+                            if let Some(script) = v.get("script").and_then(hexid).filter(|&x| x != 0).and_then(map).map(FormId) {
+                                let school = v.get("school").and_then(Json::as_u64).unwrap_or(0) as u32;
+                                let mut visual_effect = [0u8; 4];
+                                if let Some(arr) = v.get("visual_effect").and_then(Json::as_array) {
+                                    for (dst, item) in visual_effect.iter_mut().zip(arr.iter()) {
+                                        *dst = item.as_u64().unwrap_or(0) as u8;
+                                    }
+                                }
+                                let flags = flag_bits(v.get("flags")) as u8;
+                                out.script_effects.push((idx, ScriptEffectData { script, school, visual_effect, flags }));
+                            }
                         }
                     }
                     b"ENIT" if &sig == b"ALCH" => {
@@ -4567,6 +4644,14 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                 out.weapon_skill = wtype
                     .and_then(crate::oblivion_combat::skill_for_tes4_weapon_type)
                     .map(|s| i64::from(s.as_av()));
+                // TES4 `GetWeaponAnimType` (`0x106D` / `CI 109`): 0=H2H/Staff, 1=1H, 2=2H, 3=Bow
+                // [documented: UESP CS GetWeaponAnimType].
+                out.weapon_anim_type = wtype.map(|wt| match wt {
+                    0 | 2 => 1,
+                    1 | 3 => 2,
+                    5 => 3,
+                    _ => 0,
+                });
             } else {
                 let dnam = decoded.iter().find(|(s, _)| *s == b"DNAM").and_then(|(_, v)| v.as_ref());
                 let code = |field: &str| dnam?.get(field).and_then(|t| field_code(schema, &sig, b"DNAM", Some(field), t));

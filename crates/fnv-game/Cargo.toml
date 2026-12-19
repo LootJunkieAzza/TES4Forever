@@ -222,3 +222,7 @@ path = "tests/oblivion_gates_dlc.rs"
 [[test]]
 name = "oblivion_parity_fixes"
 path = "tests/oblivion_parity_fixes.rs"
+
+[[test]]
+name = "oblivion_parity_271"
+path = "tests/oblivion_parity_271.rs"

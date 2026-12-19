@@ -7037,7 +7037,10 @@ impl<'a> Game<'a> {
         if self.is_oblivion() && block.event == event::ON_MAGIC_EFFECT_HIT {
             if let Some(subj_id) = subject.as_form() {
                 if let Arg::Int(i) = params[0] {
-                    return i as u32 == subj_id;
+                    return self.tes4_effect_matches(i as u32, subj_id);
+                }
+                if let Some(want_id) = want.as_form() {
+                    return self.tes4_effect_matches(want_id, subj_id);
                 }
             }
         }
@@ -7058,6 +7061,26 @@ impl<'a> Game<'a> {
             (Some(a), Some(b)) => a == b || crate::functions::refs::list_members(self, FormId(a)).contains(&FormId(b)),
             _ => want.num() == subject.num(),
         }
+    }
+
+    /// Compares two TES4 magic-effect identifiers where either side may be a canonical
+    /// `MGEF` `FormId` (e.g. `0x00001872` for `FIDG`) or a raw 4-byte ASCII FourCC
+    /// packed little-endian (e.g. `u32::from_le_bytes(*b"FIDG")`).
+    fn tes4_effect_matches(&self, a: u32, b: u32) -> bool {
+        if a == b {
+            return true;
+        }
+        let resolve = |id: u32| -> u32 {
+            let raw = id.to_le_bytes();
+            let key = [
+                raw[0].to_ascii_uppercase(),
+                raw[1].to_ascii_uppercase(),
+                raw[2].to_ascii_uppercase(),
+                raw[3].to_ascii_uppercase(),
+            ];
+            self.data.mgef_by_fourcc.get(&key).map_or(id, |m| m.0)
+        };
+        resolve(a) == resolve(b)
     }
 
     /// Run every block of `event` in the instance's script that accepts `subject`.
@@ -10508,7 +10531,14 @@ impl<'a> Game<'a> {
             }
             let id = self.next_effect;
             self.next_effect += 1;
-            let script = mgef.as_ref().and_then(|m| m.script).filter(|s| data.enabled_script(*s).is_some());
+            let scit_script = if self.is_oblivion() {
+                data.script_effects.get(&(self.unclone(source), index)).map(|sc| sc.script)
+            } else {
+                None
+            };
+            let script = scit_script
+                .or_else(|| mgef.as_ref().and_then(|m| m.script))
+                .filter(|s| data.enabled_script(*s).is_some());
             let resisted = if mods.hit { self.resisted(target, mgef.as_ref()) } else { 0.0 };
             if resisted >= 1.0 {
                 continue;

@@ -2032,11 +2032,13 @@ pub fn feed_vampire_on_game(game: &mut Game<'_>) -> bool {
     if game.oblivion_world.vampirism.stage != VampirismStage::None {
         feed_on_sleeping_npc(&mut game.oblivion_world.vampirism);
         game.oblivion_scripts.is_vampire = true;
+        game.oblivion_scripts.vampire_has_fed = true;
         game.oblivion_scripts.vampire_feed_count =
             game.oblivion_scripts.vampire_feed_count.saturating_add(1);
         true
     } else {
         // Still bump script counter if a script explicitly invoked VampireFeed while non-vampire.
+        game.oblivion_scripts.vampire_has_fed = true;
         game.oblivion_scripts.vampire_feed_count =
             game.oblivion_scripts.vampire_feed_count.saturating_add(1);
         false
@@ -2052,6 +2054,7 @@ pub fn cure_vampirism_on_game(game: &mut Game<'_>) -> bool {
     let was_vampire = game.oblivion_scripts.is_vampire
         || game.oblivion_world.vampirism.stage != VampirismStage::None;
     game.oblivion_scripts.is_vampire = false;
+    game.oblivion_scripts.vampire_has_fed = false;
     game.oblivion_world.vampirism.stage = VampirismStage::None;
     game.oblivion_world.vampirism.hours_since_feed = 0.0;
     game.oblivion_world.vampirism.permanently_cured = true;

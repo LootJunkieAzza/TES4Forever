@@ -23,8 +23,77 @@ use fnv_sim::FormId;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Replaces the high byte of a plugin-local DLC FormID (`0x01xxxxxx`) with its actual
-/// runtime load-order index. `Oblivion.esm` (`0x00xxxxxx`) IDs are returned unchanged.
+/// Official non-SI Oblivion DLC plugin filenames (case-insensitive load-order lookup).
+pub const PLUGIN_KNIGHTS: &str = "Knights.esp";
+pub const PLUGIN_FROSTCRAG: &str = "DLCFrostcrag.esp";
+pub const PLUGIN_BATTLEHORN: &str = "DLCBattlehornCastle.esp";
+pub const PLUGIN_VILE_LAIR: &str = "DLCVileLair.esp";
+pub const PLUGIN_THIEVES_DEN: &str = "DLCThievesDen.esp";
+pub const PLUGIN_ORRERY: &str = "DLCOrrery.esp";
+pub const PLUGIN_MEHRUNES_RAZOR: &str = "DLCMehrunesRazor.esp";
+pub const PLUGIN_SPELL_TOMES: &str = "DLCSpellTomes.esp";
+pub const PLUGIN_HORSE_ARMOR: &str = "DLCHorseArmor.esp";
+
+/// A plugin-relative 24-bit local FormID belonging to one of the 9 non-SI official
+/// Oblivion DLC `.esp` plugins, resolved dynamically against the plugin's actual
+/// runtime load-order index so all 10 official DLCs load simultaneously with zero
+/// `0x01xxxxxx` FormID collisions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DlcFormId {
+    pub plugin: &'static str,
+    pub local_id: u32,
+}
+
+impl DlcFormId {
+    pub const fn new(plugin: &'static str, local_id: u32) -> Self {
+        Self {
+            plugin,
+            local_id: local_id & 0x00FF_FFFF,
+        }
+    }
+
+    /// Resolves this plugin-local ID to a global `FormId` using `mod_index`.
+    pub const fn with_mod_index(self, mod_index: u8) -> FormId {
+        FormId(((mod_index as u32) << 24) | (self.local_id & 0x00FF_FFFF))
+    }
+
+    /// Resolves this plugin-local ID against `data.load_order` (case-insensitive).
+    /// Returns `None` if the owning DLC `.esp` is not present in `data.load_order`.
+    pub fn resolve_in(self, data: &crate::data::GameData) -> Option<FormId> {
+        dlc_mod_index(data, self.plugin).map(|idx| self.with_mod_index(idx))
+    }
+
+    /// Resolves against `data.load_order`, falling back to mod index `1` only when
+    /// the plugin is absent from a minimal synthetic test load order.
+    pub fn resolve_or_default(self, data: &crate::data::GameData) -> FormId {
+        self.resolve_in(data).unwrap_or_else(|| self.with_mod_index(1))
+    }
+
+    /// Returns `true` if `form` matches this DLC record's 24-bit local ID and belongs
+    /// to this DLC plugin in `data.load_order` (or has high byte `>= 1` when the
+    /// plugin is absent in a minimal synthetic unit test).
+    pub fn matches(self, data: &crate::data::GameData, form: FormId) -> bool {
+        if (form.0 & 0x00FF_FFFF) != self.local_id {
+            return false;
+        }
+        match dlc_mod_index(data, self.plugin) {
+            Some(idx) => (form.0 >> 24) == u32::from(idx),
+            None => (form.0 >> 24) != 0,
+        }
+    }
+}
+
+/// Looks up the runtime load-order mod index (`0..=254`) for a plugin filename
+/// (case-insensitive match against `data.load_order`).
+pub fn dlc_mod_index(data: &crate::data::GameData, plugin_name: &str) -> Option<u8> {
+    data.load_order
+        .iter()
+        .position(|p| p.eq_ignore_ascii_case(plugin_name))
+        .and_then(|i| u8::try_from(i).ok())
+}
+
+/// Replaces the high byte of a plugin-local FormID with its actual runtime load-order
+/// index. `Oblivion.esm` (`0x00xxxxxx`) IDs are returned unchanged.
 pub const fn resolve_dlc_form_id(base: FormId, mod_index: u8) -> FormId {
     if (base.0 >> 24) == 0 {
         base
@@ -377,10 +446,10 @@ pub fn tick_felldew(si: &mut ShiveringIslesState, dt_secs: f32) -> FelldewPhase 
 // 2. Knights of the Nine (`Knights.esp`)
 // ============================================================================
 
-pub const QUST_ND_PILGRIM: FormId = FormId(0x0100_2D41);
-pub const QUST_ND00_RELIC_GUARD: FormId = FormId(0x0100_2D42);
-pub const GLOB_ND_PC_INFAMY: FormId = FormId(0x0100_0CE7);
-pub const FACT_ND_KNIGHTS_OF_THE_NINE: FormId = FormId(0x0100_0CEE);
+pub const QUST_ND_PILGRIM: DlcFormId = DlcFormId::new(PLUGIN_KNIGHTS, 0x00_2D41);
+pub const QUST_ND00_RELIC_GUARD: DlcFormId = DlcFormId::new(PLUGIN_KNIGHTS, 0x00_2D42);
+pub const GLOB_ND_PC_INFAMY: DlcFormId = DlcFormId::new(PLUGIN_KNIGHTS, 0x00_0CE7);
+pub const FACT_ND_KNIGHTS_OF_THE_NINE: DlcFormId = DlcFormId::new(PLUGIN_KNIGHTS, 0x00_0CEE);
 
 /// All 9 pilgrimage Wayshrines [observed: Oblivion.esm; Tiber Septim overridden by Knights.esp].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -514,7 +583,8 @@ pub fn pray_wayshrine(
         state.pilgrims_grace_granted = true;
         // Clear shrine set so repeat penance after earning new infamy requires all 9 again.
         state.prayed_wayshrines.clear();
-        advance_quest_stage(game, QUST_ND_PILGRIM, 200);
+        let pilgrim_quest = QUST_ND_PILGRIM.resolve_or_default(game.data);
+        advance_quest_stage(game, pilgrim_quest, 200);
     }
     WayshrineOutcome::Prayed {
         deity,
@@ -536,8 +606,10 @@ pub fn pray_wayshrine_on_game(game: &mut Game<'_>, deity: WayshrineDeity) -> Way
     outcome
 }
 
-/// Enforces `ND00` (`0x01002D42`) Crusader Relic infamy guard: if player infamy `>= 1`,
-/// refuses/unequips all equipped Crusader Relics and returns the list of unequipped items.
+/// Enforces `ND00` (`Knights.esp` local `0x002D42`) Crusader Relic infamy guard: if player
+/// infamy `>= 1`, refuses/unequips all equipped Crusader Relics and returns the list of
+/// unequipped items. Resolves `Knights.esp`'s runtime load-order index from `game.data`
+/// when loaded, falling back to `knights_mod_index` for minimal synthetic tests.
 pub fn enforce_crusader_relic_infamy(
     game: &mut Game<'_>,
     state: &mut KnightsOfTheNineState,
@@ -546,12 +618,13 @@ pub fn enforce_crusader_relic_infamy(
     if !game.is_oblivion() || game.oblivion_scripts.infamy < 1 {
         return Vec::new();
     }
+    let resolved_idx = dlc_mod_index(game.data, PLUGIN_KNIGHTS).unwrap_or(knights_mod_index);
     let equipped: Vec<FormId> = game
         .world
         .inspect_inventory(FormId::PLAYER_REF)
         .map(|inv| {
             inv.equipped_iter()
-                .filter(|&item| is_crusader_relic(item, knights_mod_index))
+                .filter(|&item| is_crusader_relic(item, resolved_idx))
                 .collect()
         })
         .unwrap_or_default();
@@ -567,35 +640,33 @@ pub fn can_equip_crusader_relic(game: &Game<'_>, item: FormId, knights_mod_index
     if !game.is_oblivion() {
         return true;
     }
-    if is_crusader_relic(item, knights_mod_index) && game.oblivion_scripts.infamy >= 1 {
-        return false;
-    }
-    true
+    let resolved_idx = dlc_mod_index(game.data, PLUGIN_KNIGHTS).unwrap_or(knights_mod_index);
+    !(is_crusader_relic(item, resolved_idx) && game.oblivion_scripts.infamy >= 1)
 }
 
 // ============================================================================
 // 3. Frostcrag Spire (`DLCFrostcrag.esp`)
 // ============================================================================
 
-pub const QUST_FROSTCRAG: FormId = FormId(0x0100_0D53);
-pub const ACTI_FROSTCRAG_ATRONACH_ALTAR: FormId = FormId(0x0100_0D18);
-pub const ITEM_FROSTCRAG_MAGETALLOW_CANDLE: FormId = FormId(0x0100_0D44);
-pub const ACTI_FROSTCRAG_ALCHEMY_STATION: FormId = FormId(0x0100_858B);
-pub const SPEL_FROSTCRAG_ALCHEMY_BUFF: FormId = FormId(0x0101_3131);
-pub const NPC_AURELINWAE: FormId = FormId(0x0100_1246);
-pub const CONT_FROSTCRAG_ADDONS: FormId = FormId(0x0100_124E);
-pub const DOOR_FROSTCRAG_TELEPAD_TOWER: FormId = FormId(0x0100_AE35);
-pub const DOOR_FROSTCRAG_TELEPAD_BRUMA: FormId = FormId(0x0100_BD27);
-pub const DOOR_FROSTCRAG_TELEPAD_KVATCH: FormId = FormId(0x0100_8012);
+pub const QUST_FROSTCRAG: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D53);
+pub const ACTI_FROSTCRAG_ATRONACH_ALTAR: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D18);
+pub const ITEM_FROSTCRAG_MAGETALLOW_CANDLE: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D44);
+pub const ACTI_FROSTCRAG_ALCHEMY_STATION: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_858B);
+pub const SPEL_FROSTCRAG_ALCHEMY_BUFF: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x01_3131);
+pub const NPC_AURELINWAE: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_1246);
+pub const CONT_FROSTCRAG_ADDONS: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_124E);
+pub const DOOR_FROSTCRAG_TELEPAD_TOWER: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_AE35);
+pub const DOOR_FROSTCRAG_TELEPAD_BRUMA: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_BD27);
+pub const DOOR_FROSTCRAG_TELEPAD_KVATCH: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_8012);
 
-pub const FROSTCRAG_RECEIPT_BEDROOM: FormId = FormId(0x0100_0D5A);
-pub const FROSTCRAG_RECEIPT_VAULT: FormId = FormId(0x0100_0D5D);
-pub const FROSTCRAG_RECEIPT_LIBRARY: FormId = FormId(0x0100_0D5E);
-pub const FROSTCRAG_RECEIPT_APPARATUS: FormId = FormId(0x0100_0D5F);
+pub const FROSTCRAG_RECEIPT_BEDROOM: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D5A);
+pub const FROSTCRAG_RECEIPT_VAULT: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D5D);
+pub const FROSTCRAG_RECEIPT_LIBRARY: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D5E);
+pub const FROSTCRAG_RECEIPT_APPARATUS: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D5F);
 
-pub const CREA_FROSTCRAG_ATRONACH_FLAME: FormId = FormId(0x0100_1254);
-pub const CREA_FROSTCRAG_ATRONACH_FROST: FormId = FormId(0x0100_0D26);
-pub const CREA_FROSTCRAG_ATRONACH_STORM: FormId = FormId(0x0100_0D27);
+pub const CREA_FROSTCRAG_ATRONACH_FLAME: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_1254);
+pub const CREA_FROSTCRAG_ATRONACH_FROST: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D26);
+pub const CREA_FROSTCRAG_ATRONACH_STORM: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D27);
 
 pub const FROSTCRAG_ALCHEMY_BUFF_AMOUNT: i32 = 15;
 pub const FROSTCRAG_ATRONACH_SALT_COST: i32 = 3;
@@ -608,7 +679,7 @@ pub enum AtronachKind {
 }
 
 impl AtronachKind {
-    pub const fn creature_form_id(self) -> FormId {
+    pub const fn creature_form_id(self) -> DlcFormId {
         match self {
             Self::Flame => CREA_FROSTCRAG_ATRONACH_FLAME,
             Self::Frost => CREA_FROSTCRAG_ATRONACH_FROST,
@@ -709,28 +780,28 @@ pub fn check_frostcrag_bruma_telepad(state: &mut FrostcragState, mg14_plot_stage
 // 4. Battlehorn Castle (`DLCBattlehornCastle.esp`)
 // ============================================================================
 
-pub const QUST_BATTLEHORN: FormId = FormId(0x0100_B089);
-pub const ACTI_BATTLEHORN_DWEMER_FORGE: FormId = FormId(0x0100_A69F);
-pub const SPEL_BATTLEHORN_ARMORER_BUFF: FormId = FormId(0x0100_C512);
+pub const QUST_BATTLEHORN: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B089);
+pub const ACTI_BATTLEHORN_DWEMER_FORGE: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_A69F);
+pub const SPEL_BATTLEHORN_ARMORER_BUFF: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_C512);
 pub const BATTLEHORN_ARMORER_BUFF_AMOUNT: i32 = 15;
 pub const BATTLEHORN_UPGRADES_FOR_COMPLETION: usize = 9;
 
 /// Verified Battlehorn upgrade receipt IDs [observed: DLCBattlehornCastle.esp].
-pub const BATTLEHORN_RECEIPT_BEDROOM: FormId = FormId(0x0100_B097);
-pub const BATTLEHORN_RECEIPT_LIBRARY: FormId = FormId(0x0100_B098);
-pub const BATTLEHORN_RECEIPT_DINING: FormId = FormId(0x0100_B099);
-pub const BATTLEHORN_RECEIPT_KITCHEN: FormId = FormId(0x0100_B09A);
-pub const BATTLEHORN_RECEIPT_WINE_CELLAR: FormId = FormId(0x0100_B09C);
-pub const BATTLEHORN_RECEIPT_TRAINING_ROOM: FormId = FormId(0x0100_B09D);
-pub const BATTLEHORN_RECEIPT_TROPHY_HALL: FormId = FormId(0x0100_B0A1);
-pub const BATTLEHORN_RECEIPT_FORGE: FormId = FormId(0x0100_B0AC);
-pub const BATTLEHORN_RECEIPT_MEN_AT_ARMS: FormId = FormId(0x0100_D42B);
-pub const BATTLEHORN_RECEIPT_CAPTAIN: FormId = FormId(0x0100_D42E);
+pub const BATTLEHORN_RECEIPT_BEDROOM: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B097);
+pub const BATTLEHORN_RECEIPT_LIBRARY: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B098);
+pub const BATTLEHORN_RECEIPT_DINING: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B099);
+pub const BATTLEHORN_RECEIPT_KITCHEN: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B09A);
+pub const BATTLEHORN_RECEIPT_WINE_CELLAR: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B09C);
+pub const BATTLEHORN_RECEIPT_TRAINING_ROOM: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B09D);
+pub const BATTLEHORN_RECEIPT_TROPHY_HALL: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B0A1);
+pub const BATTLEHORN_RECEIPT_FORGE: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_B0AC);
+pub const BATTLEHORN_RECEIPT_MEN_AT_ARMS: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_D42B);
+pub const BATTLEHORN_RECEIPT_CAPTAIN: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_D42E);
 
 /// Sample custom wine dispensables from Wine Cellar barrels [observed: DLCBattlehornCastle.esp].
-pub const ALCH_FROSTDEW_BLANC: FormId = FormId(0x0100_A6A2);
-pub const ALCH_COLOVIAN_BATTLE_CRY: FormId = FormId(0x0100_A6A5);
-pub const ALCH_ARGONIAN_BLOODWINE: FormId = FormId(0x0100_A6A8);
+pub const ALCH_FROSTDEW_BLANC: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_A6A2);
+pub const ALCH_COLOVIAN_BATTLE_CRY: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_A6A5);
+pub const ALCH_ARGONIAN_BLOODWINE: DlcFormId = DlcFormId::new(PLUGIN_BATTLEHORN, 0x00_A6A8);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattlehornState {
@@ -750,13 +821,14 @@ pub fn buy_battlehorn_upgrade(
     if !game.is_oblivion() || !state.purchased_upgrades.insert(receipt) {
         return false;
     }
-    if receipt == BATTLEHORN_RECEIPT_FORGE {
-        advance_quest_stage(game, QUST_BATTLEHORN, 45);
-    } else if receipt == BATTLEHORN_RECEIPT_WINE_CELLAR {
-        advance_quest_stage(game, QUST_BATTLEHORN, 81);
+    let bh_quest = QUST_BATTLEHORN.resolve_or_default(game.data);
+    if BATTLEHORN_RECEIPT_FORGE.matches(game.data, receipt) {
+        advance_quest_stage(game, bh_quest, 45);
+    } else if BATTLEHORN_RECEIPT_WINE_CELLAR.matches(game.data, receipt) {
+        advance_quest_stage(game, bh_quest, 81);
     }
     if state.purchased_upgrades.len() >= BATTLEHORN_UPGRADES_FOR_COMPLETION {
-        advance_quest_stage(game, QUST_BATTLEHORN, 100);
+        advance_quest_stage(game, bh_quest, 100);
     }
     true
 }
@@ -800,30 +872,30 @@ pub fn mount_battlehorn_trophy(state: &mut BattlehornState, trophy_id: FormId) -
 // 5. Vile Lair / Deepscorn Hollow (`DLCVileLair.esp`)
 // ============================================================================
 
-pub const QUST_VILE_LAIR: FormId = FormId(0x0100_41C4);
-pub const ACTI_FONT_OF_RENEWAL: FormId = FormId(0x0100_30E7);
-pub const INGR_PURGEBLOOD_SALTS: FormId = FormId(0x0100_1372);
-pub const ACTI_SHRINE_OF_SITHIS: FormId = FormId(0x0100_1378);
-pub const MISC_ICHOR_OF_SITHIS: FormId = FormId(0x0100_4B9B);
-pub const NPC_VILE_LAIR_PRISONER: FormId = FormId(0x0100_0DB1);
-pub const INGR_CHOKEBERRY: FormId = FormId(0x0100_9BFE);
-pub const SPEL_CHOKEBERRY: FormId = FormId(0x0100_9BFF);
+pub const QUST_VILE_LAIR: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_41C4);
+pub const ACTI_FONT_OF_RENEWAL: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_30E7);
+pub const INGR_PURGEBLOOD_SALTS: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_1372);
+pub const ACTI_SHRINE_OF_SITHIS: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_1378);
+pub const MISC_ICHOR_OF_SITHIS: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_4B9B);
+pub const NPC_VILE_LAIR_PRISONER: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_0DB1);
+pub const INGR_CHOKEBERRY: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_9BFE);
+pub const SPEL_CHOKEBERRY: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_9BFF);
 
 /// Shrine of Sithis tiered daily blessings scaled by Infamy (`<=20 / <=50 / <=90 / >90`)
 /// [observed: DLCVileLair.esp].
-pub const SPEL_SITHIS_BLESSING_0: FormId = FormId(0x0100_1379);
-pub const SPEL_SITHIS_BLESSING_1: FormId = FormId(0x0100_A5D6);
-pub const SPEL_SITHIS_BLESSING_2: FormId = FormId(0x0100_A5D4);
-pub const SPEL_SITHIS_BLESSING_3: FormId = FormId(0x0100_A5D0);
+pub const SPEL_SITHIS_BLESSING_0: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_1379);
+pub const SPEL_SITHIS_BLESSING_1: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_A5D6);
+pub const SPEL_SITHIS_BLESSING_2: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_A5D4);
+pub const SPEL_SITHIS_BLESSING_3: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_A5D0);
 
 /// Vile Lair upgrade receipts [observed: DLCVileLair.esp].
-pub const VILE_LAIR_RECEIPT_BEDROOM: FormId = FormId(0x0100_46AE);
-pub const VILE_LAIR_RECEIPT_DINING: FormId = FormId(0x0100_46AF);
-pub const VILE_LAIR_RECEIPT_STUDY: FormId = FormId(0x0100_46B0);
-pub const VILE_LAIR_RECEIPT_STORAGE: FormId = FormId(0x0100_46B1);
-pub const VILE_LAIR_RECEIPT_MINION: FormId = FormId(0x0100_46B2);
-pub const VILE_LAIR_RECEIPT_CELL: FormId = FormId(0x0100_46B3);
-pub const VILE_LAIR_RECEIPT_VENOMGROWTH: FormId = FormId(0x0100_4B9C);
+pub const VILE_LAIR_RECEIPT_BEDROOM: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_46AE);
+pub const VILE_LAIR_RECEIPT_DINING: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_46AF);
+pub const VILE_LAIR_RECEIPT_STUDY: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_46B0);
+pub const VILE_LAIR_RECEIPT_STORAGE: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_46B1);
+pub const VILE_LAIR_RECEIPT_MINION: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_46B2);
+pub const VILE_LAIR_RECEIPT_CELL: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_46B3);
+pub const VILE_LAIR_RECEIPT_VENOMGROWTH: DlcFormId = DlcFormId::new(PLUGIN_VILE_LAIR, 0x00_4B9C);
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct VileLairState {
@@ -869,7 +941,7 @@ pub fn feed_on_vampire_cattle(game: &mut Game<'_>, state: &mut VileLairState) ->
 
 /// Selects the Shrine of Sithis blessing tier by infamy (`<=20 / <=50 / <=90 / >90`)
 /// [observed: DLCVileLair.esp].
-pub const fn sithis_blessing_for_infamy(infamy: i32) -> FormId {
+pub const fn sithis_blessing_for_infamy(infamy: i32) -> DlcFormId {
     match infamy {
         ..=20 => SPEL_SITHIS_BLESSING_0,
         21..=50 => SPEL_SITHIS_BLESSING_1,
@@ -905,7 +977,7 @@ pub fn pray_shrine_of_sithis(
         }
     }
     state.last_sithis_blessing_day = Some(game_day);
-    Some(sithis_blessing_for_infamy(game.oblivion_scripts.infamy))
+    Some(sithis_blessing_for_infamy(game.oblivion_scripts.infamy).resolve_or_default(game.data))
 }
 
 // ============================================================================
@@ -914,16 +986,16 @@ pub fn pray_shrine_of_sithis(
 
 /// Note: `DLCThievesDen.esp` also overrides `0x0002991F Arena` and `0x0002A86B DispositionBlockers`
 /// [observed: DLCThievesDen.esp].
-pub const QUST_THIEVES_DEN: FormId = FormId(0x0100_3E84);
+pub const QUST_THIEVES_DEN: DlcFormId = DlcFormId::new(PLUGIN_THIEVES_DEN, 0x00_3E84);
 pub const THIEVES_DEN_SKELETON_CLEAR_TARGET: u32 = 7;
 pub const THIEVES_DEN_PLUNDER_INTERVAL_DAYS: f32 = 7.0;
 
-pub const THIEVES_DEN_UPGRADE_FLETCHER: FormId = FormId(0x0100_6FDF);
-pub const THIEVES_DEN_UPGRADE_STEALTH: FormId = FormId(0x0100_6FE0);
-pub const THIEVES_DEN_UPGRADE_SECURITY: FormId = FormId(0x0100_6FE1);
-pub const THIEVES_DEN_UPGRADE_FENCE: FormId = FormId(0x0100_6FE2);
-pub const THIEVES_DEN_UPGRADE_SUPPLIER: FormId = FormId(0x0100_6FE3);
-pub const THIEVES_DEN_UPGRADE_CAPTAINS_QUARTERS: FormId = FormId(0x0100_BF4F);
+pub const THIEVES_DEN_UPGRADE_FLETCHER: DlcFormId = DlcFormId::new(PLUGIN_THIEVES_DEN, 0x00_6FDF);
+pub const THIEVES_DEN_UPGRADE_STEALTH: DlcFormId = DlcFormId::new(PLUGIN_THIEVES_DEN, 0x00_6FE0);
+pub const THIEVES_DEN_UPGRADE_SECURITY: DlcFormId = DlcFormId::new(PLUGIN_THIEVES_DEN, 0x00_6FE1);
+pub const THIEVES_DEN_UPGRADE_FENCE: DlcFormId = DlcFormId::new(PLUGIN_THIEVES_DEN, 0x00_6FE2);
+pub const THIEVES_DEN_UPGRADE_SUPPLIER: DlcFormId = DlcFormId::new(PLUGIN_THIEVES_DEN, 0x00_6FE3);
+pub const THIEVES_DEN_UPGRADE_CAPTAINS_QUARTERS: DlcFormId = DlcFormId::new(PLUGIN_THIEVES_DEN, 0x00_BF4F);
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ThievesDenState {
@@ -957,7 +1029,8 @@ pub fn record_thieves_den_skeleton_kill(game: &mut Game<'_>, state: &mut Thieves
     state.skeletons_killed = state.skeletons_killed.saturating_add(1);
     if !state.cave_cleared && state.skeletons_killed >= THIEVES_DEN_SKELETON_CLEAR_TARGET {
         state.cave_cleared = true;
-        advance_quest_stage(game, QUST_THIEVES_DEN, 18);
+        let td_quest = QUST_THIEVES_DEN.resolve_or_default(game.data);
+        advance_quest_stage(game, td_quest, 18);
         return true;
     }
     false
@@ -1008,29 +1081,29 @@ pub fn collect_pirate_plunder(
 // 7. Orrery (`DLCOrrery.esp`)
 // ============================================================================
 
-pub const QUST_ORRERY: FormId = FormId(0x0111_B9FB);
+pub const QUST_ORRERY: DlcFormId = DlcFormId::new(PLUGIN_ORRERY, 0x11_B9FB);
 pub const CELL_IMPERIAL_ORRERY: FormId = FormId(0x0002_C173);
 pub const NPC_BOTHIEL: FormId = FormId(0x0003_4EB7);
 
 /// 5 Dwarven parts required to repair the Imperial Orrery [observed: DLCOrrery.esp].
-pub const ORRERY_PARTS: [FormId; 5] = [
-    FormId(0x0111_BEE5), // Coherer
-    FormId(0x0111_BEE6), // Tube
-    FormId(0x0111_BEE7), // Cylinder
-    FormId(0x0111_BEE8), // Cog1
-    FormId(0x0111_BEE9), // Cog2
+pub const ORRERY_PARTS: [DlcFormId; 5] = [
+    DlcFormId::new(PLUGIN_ORRERY, 0x11_BEE5), // Coherer
+    DlcFormId::new(PLUGIN_ORRERY, 0x11_BEE6), // Tube
+    DlcFormId::new(PLUGIN_ORRERY, 0x11_BEE7), // Cylinder
+    DlcFormId::new(PLUGIN_ORRERY, 0x11_BEE8), // Cog1
+    DlcFormId::new(PLUGIN_ORRERY, 0x11_BEE9), // Cog2
 ];
 
 /// All 8 moon-phase Greater Powers (`DLCOrreryPower1..8`) [observed: DLCOrrery.esp].
-pub const ORRERY_MOON_POWERS: [(FormId, &str); 8] = [
-    (FormId(0x0111_DC5F), "Masser's Might"),
-    (FormId(0x0111_DC60), "Masser's Grace"),
-    (FormId(0x0111_DC62), "Secunda's Will"),
-    (FormId(0x0111_DC64), "Secunda's Opportunity"),
-    (FormId(0x0111_DC66), "Masser's Alacrity"),
-    (FormId(0x0111_DC68), "Secunda's Magnetism"),
-    (FormId(0x0111_DC6A), "Secunda's Brilliance"),
-    (FormId(0x0111_DC6C), "Masser's Courage"),
+pub const ORRERY_MOON_POWERS: [(DlcFormId, &str); 8] = [
+    (DlcFormId::new(PLUGIN_ORRERY, 0x11_DC5F), "Masser's Might"),
+    (DlcFormId::new(PLUGIN_ORRERY, 0x11_DC60), "Masser's Grace"),
+    (DlcFormId::new(PLUGIN_ORRERY, 0x11_DC62), "Secunda's Will"),
+    (DlcFormId::new(PLUGIN_ORRERY, 0x11_DC64), "Secunda's Opportunity"),
+    (DlcFormId::new(PLUGIN_ORRERY, 0x11_DC66), "Masser's Alacrity"),
+    (DlcFormId::new(PLUGIN_ORRERY, 0x11_DC68), "Secunda's Magnetism"),
+    (DlcFormId::new(PLUGIN_ORRERY, 0x11_DC6A), "Secunda's Brilliance"),
+    (DlcFormId::new(PLUGIN_ORRERY, 0x11_DC6C), "Masser's Courage"),
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1041,36 +1114,38 @@ pub struct OrreryState {
 }
 
 /// Computes the Orrery moon-phase index `0..=7`: `(GameDaysPassed % 24.0) / 3.0`
-/// [observed: DLCOrrery.esp `DLCOrreryConsoleScript 0x0111D290`].
+/// [observed: DLCOrrery.esp `DLCOrreryConsoleScript`].
 pub fn orrery_moon_phase(game_days_passed: f32) -> usize {
     let wrapped = game_days_passed.rem_euclid(24.0);
     let idx = (wrapped / 3.0).floor() as usize;
     idx.min(7)
 }
 
-/// Returns the `(FormId, Name)` Greater Power for `game_days_passed`.
-pub fn orrery_power_for_day(game_days_passed: f32) -> (FormId, &'static str) {
+/// Returns the `(DlcFormId, Name)` Greater Power for `game_days_passed`.
+pub fn orrery_power_for_day(game_days_passed: f32) -> (DlcFormId, &'static str) {
     ORRERY_MOON_POWERS[orrery_moon_phase(game_days_passed)]
 }
 
 /// Delivers one Dwarven Orrery part; completes repair (`stage 100`) when all 5 are delivered.
 pub fn deliver_orrery_part(game: &mut Game<'_>, state: &mut OrreryState, part: FormId) -> bool {
-    if !game.is_oblivion() || !ORRERY_PARTS.contains(&part) {
+    if !game.is_oblivion() || !ORRERY_PARTS.iter().any(|p| p.matches(game.data, part)) {
         return false;
     }
     if !state.delivered_parts.insert(part) {
         return false;
     }
+    let orrery_quest = QUST_ORRERY.resolve_or_default(game.data);
     if state.delivered_parts.len() == ORRERY_PARTS.len() {
         state.repaired = true;
-        advance_quest_stage(game, QUST_ORRERY, 100);
+        advance_quest_stage(game, orrery_quest, 100);
     } else {
-        advance_quest_stage(game, QUST_ORRERY, 30);
+        advance_quest_stage(game, orrery_quest, 30);
     }
     true
 }
 
-/// Activates the Imperial Orrery console, granting the current moon-phase Greater Power.
+/// Activates the Imperial Orrery console, granting the current moon-phase Greater Power
+/// resolved against `DLCOrrery.esp`'s runtime mod index.
 pub fn activate_orrery_console(
     game: &mut Game<'_>,
     state: &mut OrreryState,
@@ -1079,25 +1154,26 @@ pub fn activate_orrery_console(
     if !game.is_oblivion() || !state.repaired {
         return None;
     }
-    let power = orrery_power_for_day(game_days_passed);
-    state.active_power = Some(power.0);
+    let (local_power, name) = orrery_power_for_day(game_days_passed);
+    let power_id = local_power.resolve_or_default(game.data);
+    state.active_power = Some(power_id);
     if let Some(obl) = game.player.oblivion.as_mut() {
-        if !obl.known_spells.contains(&power.0) {
-            obl.known_spells.push(power.0);
+        if !obl.known_spells.contains(&power_id) {
+            obl.known_spells.push(power_id);
         }
     }
-    Some(power)
+    Some((power_id, name))
 }
 
 // ============================================================================
 // 8. Mehrunes' Razor (`DLCMehrunesRazor.esp`)
 // ============================================================================
 
-pub const QUST_MEHRUNES_RAZOR: FormId = FormId(0x0100_0ED9);
-pub const WEAP_MEHRUNES_RAZOR_01: FormId = FormId(0x0100_1AB0);
-pub const MISC_DL9_BEZOAR_01: FormId = FormId(0x0100_1A16);
-pub const ACTI_DL9_PEDESTAL_A: FormId = FormId(0x0100_2037);
-pub const ACTI_DL9_PEDESTAL_B: FormId = FormId(0x0100_253F);
+pub const QUST_MEHRUNES_RAZOR: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZOR, 0x00_0ED9);
+pub const WEAP_MEHRUNES_RAZOR_01: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZOR, 0x00_1AB0);
+pub const MISC_DL9_BEZOAR_01: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZOR, 0x00_1A16);
+pub const ACTI_DL9_PEDESTAL_A: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZOR, 0x00_2037);
+pub const ACTI_DL9_PEDESTAL_B: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZOR, 0x00_253F);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MehrunesRazorState {
@@ -1208,7 +1284,7 @@ pub fn read_spell_tome(
 // 10. Horse Armor (`DLCHorseArmor.esp`)
 // ============================================================================
 
-pub const QUST_HORSE_ARMOR: FormId = FormId(0x0100_0CEC);
+pub const QUST_HORSE_ARMOR: DlcFormId = DlcFormId::new(PLUGIN_HORSE_ARMOR, 0x00_0CEC);
 pub const NPC_SNAK_GRA_BURA: FormId = FormId(0x0006_B32B);
 pub const CELL_IC_CHESTNUT_HANDY_STABLES: FormId = FormId(0x0006_7A36);
 
@@ -1257,39 +1333,41 @@ impl ArmoredHorseSlot {
         Self::OldNag,
     ];
 
-    /// Exact verified Steel armored replacement `CREA` FormID [observed: DLCHorseArmor.esp].
-    pub const fn steel_form_id(self) -> FormId {
-        match self {
-            Self::BayBravil => FormId(0x0100_0CE5),
-            Self::Shadowmere => FormId(0x0100_0CE6),
-            Self::BlackCheydinhal => FormId(0x0100_0CE7),
-            Self::ChestnutChorrol => FormId(0x0100_0CE8),
-            Self::PaintBruma => FormId(0x0100_0CE9),
-            Self::WhiteAnvil => FormId(0x0100_0CEA),
-            Self::PaintWeynon => FormId(0x0100_0CEB),
-            Self::BaySkingrad => FormId(0x0100_1BAE),
-            Self::PaintLeyawiin => FormId(0x0100_1BAF),
-            Self::OldNag => FormId(0x0100_34CA),
-        }
+    /// Exact verified Steel armored replacement `CREA` local FormID [observed: DLCHorseArmor.esp].
+    pub const fn steel_form_id(self) -> DlcFormId {
+        let local = match self {
+            Self::BayBravil => 0x00_0CE5,
+            Self::Shadowmere => 0x00_0CE6,
+            Self::BlackCheydinhal => 0x00_0CE7,
+            Self::ChestnutChorrol => 0x00_0CE8,
+            Self::PaintBruma => 0x00_0CE9,
+            Self::WhiteAnvil => 0x00_0CEA,
+            Self::PaintWeynon => 0x00_0CEB,
+            Self::BaySkingrad => 0x00_1BAE,
+            Self::PaintLeyawiin => 0x00_1BAF,
+            Self::OldNag => 0x00_34CA,
+        };
+        DlcFormId::new(PLUGIN_HORSE_ARMOR, local)
     }
 
-    /// Exact verified Elven armored replacement `CREA` FormID [observed: DLCHorseArmor.esp].
-    pub const fn elven_form_id(self) -> FormId {
-        match self {
-            Self::BayBravil => FormId(0x0100_210F),
-            Self::BaySkingrad => FormId(0x0100_2110),
-            Self::BlackCheydinhal => FormId(0x0100_2111),
-            Self::ChestnutChorrol => FormId(0x0100_2112),
-            Self::PaintBruma => FormId(0x0100_2113),
-            Self::PaintLeyawiin => FormId(0x0100_2114),
-            Self::PaintWeynon => FormId(0x0100_2115),
-            Self::Shadowmere => FormId(0x0100_2116),
-            Self::WhiteAnvil => FormId(0x0100_2117),
-            Self::OldNag => FormId(0x0100_34CC),
-        }
+    /// Exact verified Elven armored replacement `CREA` local FormID [observed: DLCHorseArmor.esp].
+    pub const fn elven_form_id(self) -> DlcFormId {
+        let local = match self {
+            Self::BayBravil => 0x00_210F,
+            Self::BaySkingrad => 0x00_2110,
+            Self::BlackCheydinhal => 0x00_2111,
+            Self::ChestnutChorrol => 0x00_2112,
+            Self::PaintBruma => 0x00_2113,
+            Self::PaintLeyawiin => 0x00_2114,
+            Self::PaintWeynon => 0x00_2115,
+            Self::Shadowmere => 0x00_2116,
+            Self::WhiteAnvil => 0x00_2117,
+            Self::OldNag => 0x00_34CC,
+        };
+        DlcFormId::new(PLUGIN_HORSE_ARMOR, local)
     }
 
-    pub const fn armored_form_id(self, kind: HorseArmorKind) -> FormId {
+    pub const fn armored_form_id(self, kind: HorseArmorKind) -> DlcFormId {
         match kind {
             HorseArmorKind::Steel => self.steel_form_id(),
             HorseArmorKind::Elven => self.elven_form_id(),
@@ -1303,7 +1381,8 @@ pub struct HorseArmorState {
 }
 
 /// Applies Steel or Elven Horse Armor to `slot`, updating `game.oblivion_scripts.last_ridden_horse`
-/// and returning `(replacement_crea_id, incoming_damage_mult)`.
+/// and returning `(replacement_crea_id, incoming_damage_mult)`. Resolves `DLCHorseArmor.esp`'s
+/// runtime load-order index from `game.data` when loaded, falling back to `horse_armor_mod_index`.
 pub fn apply_horse_armor(
     game: &mut Game<'_>,
     state: &mut HorseArmorState,
@@ -1314,7 +1393,8 @@ pub fn apply_horse_armor(
     if !game.is_oblivion() {
         return None;
     }
-    let replacement = resolve_dlc_form_id(slot.armored_form_id(kind), horse_armor_mod_index);
+    let resolved_idx = dlc_mod_index(game.data, PLUGIN_HORSE_ARMOR).unwrap_or(horse_armor_mod_index);
+    let replacement = slot.armored_form_id(kind).with_mod_index(resolved_idx);
     state.equipped_armor.insert(slot, kind);
     game.oblivion_world.dlc.horse_armor.equipped_armor.insert(slot, kind);
     let lw_kind = match kind {

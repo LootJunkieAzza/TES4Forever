@@ -25,6 +25,8 @@ pub const OP_MESSAGE: u16 = 0x1059;
 pub const OP_IS_TORCH_OUT: u16 = 0x1066;
 pub const OP_IS_SHIELD_OUT: u16 = 0x1067;
 pub const OP_IS_YIELDING: u16 = 0x1068;
+pub const OP_GET_WEAPON_ANIM_TYPE: u16 = 0x106D;
+pub const OP_GET_CRIME_GOLD: u16 = 0x1074;
 pub const OP_SET_CRIME_GOLD: u16 = 0x1075;
 pub const OP_MOD_CRIME_GOLD: u16 = 0x1076;
 pub const OP_GET_CRIME_KNOWN: u16 = 0x1077;
@@ -34,6 +36,7 @@ pub const OP_PAY_FINE: u16 = 0x107B;
 pub const OP_PAY_FINE_THIEF: u16 = 0x107C;
 pub const OP_IS_GUARD: u16 = 0x107D;
 pub const OP_GOTO_JAIL: u16 = 0x107E;
+pub const OP_CAN_PAY_CRIME_GOLD: u16 = 0x107F;
 pub const OP_GET_PC_IS_CLASS: u16 = 0x1081;
 pub const OP_SAME_RACE_AS_PC: u16 = 0x1086;
 pub const OP_MOD_FACTION_REACTION: u16 = 0x10A9;
@@ -57,6 +60,7 @@ pub const OP_CLOSE_OBLIVION_GATE: u16 = 0x10DE;
 pub const OP_GET_IS_BIRTHSIGN: u16 = 0x10E0;
 pub const OP_GET_BRIBE_AMOUNT: u16 = 0x10E1;
 pub const OP_VAMPIRE_FEED: u16 = 0x10E2;
+pub const OP_HAS_VAMPIRE_FED: u16 = 0x10E3;
 pub const OP_GET_IS_CLASS: u16 = 0x10E4;
 pub const OP_GET_PC_IS_CLASS_SPEC: u16 = 0x10E5;
 pub const OP_SHOW_SPELLMAKING: u16 = 0x10EA;
@@ -83,7 +87,7 @@ pub const OP_SET_NO_RUMORS: u16 = 0x1141;
 pub const OP_GET_SERVICE_REFUSAL: u16 = 0x1143;
 pub const OP_REFRESH_TOPIC_LIST: u16 = 0x1145;
 pub const OP_IS_RIDING_HORSE: u16 = 0x1147;
-pub const OP_CAN_PAY_CRIME_GOLD: u16 = 0x1149;
+pub const OP_IS_TURN_ARREST: u16 = 0x1149;
 pub const OP_ESSENTIAL_DEATH_RELOAD: u16 = 0x114D;
 pub const OP_SET_SHOW_QUEST_ITEMS: u16 = 0x114E;
 pub const OP_IS_PLAYERS_LAST_RIDDEN_HORSE: u16 = 0x1153;
@@ -102,14 +106,18 @@ pub const OP_CLEAR_OWNERSHIP: u16 = 0x1170;
 
 // Key empirically verified Oblivion CTDA function indices (opcode - 0x1000).
 pub const CTDA_GET_DISEASE: u16 = 39;
+pub const CTDA_GET_VAMPIRE: u16 = 40;
 pub const CTDA_GET_CLOTHING_VALUE: u16 = 41;
 pub const CTDA_SAME_RACE: u16 = 43;
 pub const CTDA_GET_GOLD: u16 = 48;
 pub const CTDA_IS_TORCH_OUT: u16 = 102;
 pub const CTDA_IS_SHIELD_OUT: u16 = 103;
 pub const CTDA_IS_YIELDING: u16 = 104;
+pub const CTDA_GET_WEAPON_ANIM_TYPE: u16 = 109;
+pub const CTDA_GET_CRIME_GOLD: u16 = 116;
 pub const CTDA_GET_CRIME: u16 = 122;
 pub const CTDA_IS_GUARD: u16 = 125;
+pub const CTDA_CAN_PAY_CRIME_GOLD: u16 = 127;
 pub const CTDA_GET_PC_IS_CLASS: u16 = 129;
 pub const CTDA_SAME_RACE_AS_PC: u16 = 134;
 pub const CTDA_IS_PLAYER_IN_JAIL: u16 = 171;
@@ -127,7 +135,7 @@ pub const CTDA_GET_LAST_PERSUASION: u16 = 315;
 pub const CTDA_IS_CONTINUING_PACKAGE_PC_NEAR: u16 = 318;
 pub const CTDA_GET_SERVICE_REFUSAL: u16 = 323;
 pub const CTDA_IS_RIDING_HORSE: u16 = 327;
-pub const CTDA_CAN_PAY_CRIME_GOLD: u16 = 329;
+pub const CTDA_IS_TURN_ARREST: u16 = 329;
 pub const CTDA_IS_PLAYERS_LAST_RIDDEN_HORSE: u16 = 339;
 pub const CTDA_GET_PLAYER_IN_SE_WORLD: u16 = 365;
 
@@ -262,6 +270,8 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_IS_TORCH_OUT
             | OP_IS_SHIELD_OUT
             | OP_IS_YIELDING
+            | OP_GET_WEAPON_ANIM_TYPE
+            | OP_GET_CRIME_GOLD
             | OP_SET_CRIME_GOLD
             | OP_MOD_CRIME_GOLD
             | OP_GET_CRIME_KNOWN
@@ -271,6 +281,7 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_PAY_FINE_THIEF
             | OP_IS_GUARD
             | OP_GOTO_JAIL
+            | OP_CAN_PAY_CRIME_GOLD
             | OP_GET_PC_IS_CLASS
             | OP_SAME_RACE_AS_PC
             | OP_MOD_FACTION_REACTION
@@ -294,6 +305,7 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_GET_IS_BIRTHSIGN
             | OP_GET_BRIBE_AMOUNT
             | OP_VAMPIRE_FEED
+            | OP_HAS_VAMPIRE_FED
             | OP_GET_IS_CLASS
             | OP_GET_PC_IS_CLASS_SPEC
             | OP_SHOW_SPELLMAKING
@@ -320,7 +332,7 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_GET_SERVICE_REFUSAL
             | OP_REFRESH_TOPIC_LIST
             | OP_IS_RIDING_HORSE
-            | OP_CAN_PAY_CRIME_GOLD
+            | OP_IS_TURN_ARREST
             | OP_ESSENTIAL_DEATH_RELOAD
             | OP_SET_SHOW_QUEST_ITEMS
             | OP_IS_PLAYERS_LAST_RIDDEN_HORSE

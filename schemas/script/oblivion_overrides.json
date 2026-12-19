@@ -29,8 +29,10 @@
     {
       "opcode": "0x1028",
       "name": "GetVampire",
+      "condition_index": 40,
       "params": [],
-      "trailer": []
+      "trailer": [],
+      "note": "23x Vampire/DarkVamp/HouseServant INFO CTDAs in Oblivion.esm; FNV 0x1028 is NoOp"
     },
     {
       "opcode": "0x1029",
@@ -82,6 +84,22 @@
       "params": [],
       "trailer": [],
       "note": "[hypothesis] 1x IDLE MinotaurYieldAnims CTDA; collides with FNV CreateDetectionEvent"
+    },
+    {
+      "opcode": "0x106D",
+      "name": "GetWeaponAnimType",
+      "condition_index": 109,
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV IsWeaponSkillType; 4x creature IDLE CTDAs + AndragilScript/HelviusCeciaScript (0=H2H/Staff, 1=1H, 2=2H, 3=Bow)"
+    },
+    {
+      "opcode": "0x1074",
+      "name": "GetCrimeGold",
+      "condition_index": 116,
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV GetMinorCrimeCount; 48 script calls + 49 dialogue/quest CTDAs across Oblivion.esm and DLCs"
     },
     {
       "opcode": "0x1075",
@@ -145,6 +163,14 @@
       "params": [],
       "trailer": [],
       "note": "Collides with FNV StartCannibal; used by SECrime"
+    },
+    {
+      "opcode": "0x107F",
+      "name": "CanPayCrimeGold",
+      "condition_index": 127,
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV HasBeenEaten; 23x guard arrest CTDAs in Oblivion.esm (SECrime/Crime)"
     },
     {
       "opcode": "0x1081",
@@ -300,6 +326,13 @@
       "params": ["value"],
       "trailer": [],
       "note": "Collides with FNV GetSandman"
+    },
+    {
+      "opcode": "0x10E3",
+      "name": "HasVampireFed",
+      "params": [],
+      "trailer": [],
+      "note": "Collides with FNV GetCannibal; used by Oblivion.esm VampireScript (returns 1 and clears fed flag for player)"
     },
     {
       "opcode": "0x10E4",
@@ -479,10 +512,11 @@
     },
     {
       "opcode": "0x1149",
-      "name": "CanPayCrimeGold",
+      "name": "IsTurnArrest",
       "condition_index": 329,
       "params": [],
-      "trailer": []
+      "trailer": [],
+      "note": "True when the player speaks to / yields to a guard with a bounty (SECrime/Crime INFOs)"
     },
     {
       "opcode": "0x114D",
@@ -584,14 +618,18 @@
   ],
   "ctda_param_types": {
     "39": [],
+    "40": [],
     "41": [],
     "43": [],
     "48": [],
     "102": [],
     "103": [],
     "104": [],
+    "109": [],
+    "116": [],
     "122": ["ptActor", "ptInteger"],
     "125": [],
+    "127": [],
     "129": ["ptClass"],
     "134": [],
     "171": [],

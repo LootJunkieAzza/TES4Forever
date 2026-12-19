@@ -151,7 +151,7 @@ fn synthetic_plugin_bytes(tes4: bool) -> Vec<u8> {
     push_misc(&mut misc_body, TEST_AMBER_CUIRASS.0, tes4, b"SEAmberCuirass\0");
     push_misc(&mut misc_body, INGR_SE_KNIGHT_HEART.0, tes4, b"SEKnightHeart\0");
     push_misc(&mut misc_body, TEST_FIRE_SALTS.0, tes4, b"FireSalts\0");
-    push_misc(&mut misc_body, ALCH_FROSTDEW_BLANC.0, tes4, b"DrinkFrostdewBlanc\0");
+    push_misc(&mut misc_body, ALCH_FROSTDEW_BLANC.with_mod_index(1).0, tes4, b"DrinkFrostdewBlanc\0");
     push_grup(&mut out, b"MISC", 0, tes4, &misc_body);
 
     // CLOT: Gray Cowl (head slot bit 0).
@@ -584,7 +584,7 @@ fn knights_of_the_nine_wayshrines_and_crusader_relics() {
     }
     assert_eq!(g.oblivion_scripts.infamy, 0);
     assert!(knights.pilgrims_grace_granted);
-    assert!(g.quests.get(&QUST_ND_PILGRIM).unwrap().stages_done.contains(&200));
+    assert!(g.quests.get(&QUST_ND_PILGRIM.with_mod_index(1)).unwrap().stages_done.contains(&200));
 
     // Equip relic with infamy 0 -> allowed; raise infamy >= 1 -> auto-unequipped.
     g.world.add_item(FormId::PLAYER_REF, TEST_CRUSADER_BOOTS_HEAVY_1, 1).unwrap();
@@ -616,7 +616,7 @@ fn frostcrag_battlehorn_vile_lair_and_thieves_den() {
     // Battlehorn Castle
     let mut bh = BattlehornState::default();
     assert_eq!(update_battlehorn_forge_buff(&g, &mut bh, 250.0), BATTLEHORN_ARMORER_BUFF_AMOUNT);
-    assert!(dispense_battlehorn_wine(&mut g, &mut bh, ALCH_FROSTDEW_BLANC));
+    assert!(dispense_battlehorn_wine(&mut g, &mut bh, ALCH_FROSTDEW_BLANC.with_mod_index(1)));
     assert!(mount_battlehorn_trophy(&mut bh, FormId(0x0100_9999)));
     for r in [
         BATTLEHORN_RECEIPT_BEDROOM,
@@ -629,9 +629,9 @@ fn frostcrag_battlehorn_vile_lair_and_thieves_den() {
         BATTLEHORN_RECEIPT_FORGE,
         BATTLEHORN_RECEIPT_MEN_AT_ARMS,
     ] {
-        assert!(buy_battlehorn_upgrade(&mut g, &mut bh, r));
+        assert!(buy_battlehorn_upgrade(&mut g, &mut bh, r.with_mod_index(1)));
     }
-    assert!(g.quests.get(&QUST_BATTLEHORN).unwrap().stages_done.contains(&100));
+    assert!(g.quests.get(&QUST_BATTLEHORN.with_mod_index(1)).unwrap().stages_done.contains(&100));
 
     // Vile Lair
     let mut vl = VileLairState::default();
@@ -648,7 +648,7 @@ fn frostcrag_battlehorn_vile_lair_and_thieves_den() {
     g.world.add_item(FormId::PLAYER_REF, TEST_ICHOR_OF_SITHIS, 1).unwrap();
     g.oblivion_scripts.fame = 2;
     g.oblivion_scripts.infamy = 55;
-    assert_eq!(pray_shrine_of_sithis(&mut g, &mut vl, TEST_ICHOR_OF_SITHIS, 10.0), Some(SPEL_SITHIS_BLESSING_2));
+    assert_eq!(pray_shrine_of_sithis(&mut g, &mut vl, TEST_ICHOR_OF_SITHIS, 10.0), Some(SPEL_SITHIS_BLESSING_2.with_mod_index(1)));
     assert_eq!(pray_shrine_of_sithis(&mut g, &mut vl, TEST_ICHOR_OF_SITHIS, 10.5), None);
 
     // Thieves Den
@@ -657,15 +657,15 @@ fn frostcrag_battlehorn_vile_lair_and_thieves_den() {
         record_thieves_den_skeleton_kill(&mut g, &mut td);
     }
     assert!(td.cave_cleared);
-    assert!(g.quests.get(&QUST_THIEVES_DEN).unwrap().stages_done.contains(&18));
-    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_FLETCHER);
-    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_STEALTH);
+    assert!(g.quests.get(&QUST_THIEVES_DEN.with_mod_index(1)).unwrap().stages_done.contains(&18));
+    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_FLETCHER.with_mod_index(1));
+    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_STEALTH.with_mod_index(1));
     assert_eq!(td.unlocked_pirate_count(), 1);
-    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_SECURITY);
-    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_FENCE);
+    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_SECURITY.with_mod_index(1));
+    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_FENCE.with_mod_index(1));
     assert_eq!(td.unlocked_pirate_count(), 2);
-    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_SUPPLIER);
-    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_CAPTAINS_QUARTERS);
+    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_SUPPLIER.with_mod_index(1));
+    td.purchased_upgrades.insert(THIEVES_DEN_UPGRADE_CAPTAINS_QUARTERS.with_mod_index(1));
     assert_eq!(td.unlocked_pirate_count(), 3);
     assert!(dispatch_pirate_plunder(&g, &mut td, 5.0));
     assert_eq!(collect_pirate_plunder(&mut g, &mut td, 10.0), 0);
@@ -696,11 +696,14 @@ fn orrery_mehrunes_razor_spell_tomes_and_horse_armor() {
     // Orrery
     let mut orrery = OrreryState::default();
     for part in ORRERY_PARTS {
-        assert!(deliver_orrery_part(&mut g, &mut orrery, part));
+        assert!(deliver_orrery_part(&mut g, &mut orrery, part.with_mod_index(1)));
     }
     assert!(orrery.repaired);
-    assert!(g.quests.get(&QUST_ORRERY).unwrap().stages_done.contains(&100));
-    assert_eq!(activate_orrery_console(&mut g, &mut orrery, 9.0), Some(ORRERY_MOON_POWERS[3]));
+    assert!(g.quests.get(&QUST_ORRERY.with_mod_index(1)).unwrap().stages_done.contains(&100));
+    assert_eq!(
+        activate_orrery_console(&mut g, &mut orrery, 9.0),
+        Some((ORRERY_MOON_POWERS[3].0.with_mod_index(1), ORRERY_MOON_POWERS[3].1))
+    );
 
     // Mehrunes' Razor
     let mut razor = MehrunesRazorState::default();

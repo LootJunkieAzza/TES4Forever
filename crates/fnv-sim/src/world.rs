@@ -2282,13 +2282,18 @@ impl<'a> World<'a> {
         });
     }
 
-    /// An actor value: S.P.E.C.I.A.L. from the base NPC_ record unless changed at run
+    /// An actor value: S.P.E.C.I.A.L. (or TES4 Oblivion 8 attributes when present on
+    /// `FormStore::oblivion_attributes`) from the base NPC_ record unless changed at run
     /// time. (Template NPCs take stats from their template: not followed yet.)
     /// Reading never materialises the reference, so it rolls no leveled list and leaves
     /// the random number stream where it was (#1083).
     pub fn actor_value(&self, actor: FormId, name: &str) -> Result<f32, SimError> {
         let key = name.to_ascii_lowercase();
-        let idx = SPECIAL.iter().position(|n| *n == key).ok_or_else(|| SimError::UnknownActorValue(name.into()))?;
+        let special_idx = SPECIAL.iter().position(|n| *n == key);
+        let tes4_idx = crate::forms::TES4_ATTRIBUTES.iter().position(|n| *n == key);
+        if special_idx.is_none() && tes4_idx.is_none() {
+            return Err(SimError::UnknownActorValue(name.into()));
+        }
         let base = match self.peek(actor) {
             Some(s) => {
                 if let Some(v) = s.actor_values.get(&key) {
@@ -2298,6 +2303,12 @@ impl<'a> World<'a> {
             }
             None => self.initial_base(actor)?,
         };
+        if let Some(ti) = tes4_idx {
+            if let Some(attrs) = self.forms.oblivion_attributes.get(&base) {
+                return Ok(attrs[ti] as f32);
+            }
+        }
+        let idx = special_idx.ok_or_else(|| SimError::UnknownActorValue(name.into()))?;
         match self.forms.get(base).as_deref().map(|b| &b.data) {
             Some(BaseData::Actor(a)) => a.attributes.map(|a| a[idx] as f32).ok_or(SimError::NoActorValues(actor)),
             _ => Err(SimError::NoActorValues(actor)),
