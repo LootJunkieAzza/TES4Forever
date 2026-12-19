@@ -1392,20 +1392,42 @@ fn oblivion_tamriel_climate(world: &WorldData) -> Option<u32> {
         .map(|c| c.form_id)
 }
 
+fn oblivion_is_tamriel_descendant(world: &WorldData, mut id: u32) -> bool {
+    const TAMRIEL_WORLD: u32 = 0x0000_003C;
+    if !nvf_assets::data::oblivion_game() {
+        return false;
+    }
+    for _ in 0..16 {
+        if id == TAMRIEL_WORLD {
+            return true;
+        }
+        let Some(parent) = world.index.worldspaces.get(&id).and_then(|w| w.parent) else {
+            return false;
+        };
+        if parent == id {
+            return false;
+        }
+        id = parent;
+    }
+    false
+}
+
 impl SkyState {
     /// The worldspace's climate (or its parent's) and the weather: `pinned` (`--weather`)
     /// for good, else `start` (a loaded game's) or the climate's most likely, followed by
     /// the rolls from the first frame on ([`weather_region`]).
     pub fn new(world: &WorldData, pinned: Option<&str>, start: Option<&str>, hour: f32, seed: u64) -> Result<SkyState, String> {
-        const TAMRIEL_WORLD: u32 = 0x0000_003C;
         let ws = world.index.worldspaces.get(&world.world).ok_or("worldspace not in the world index")?;
         let clim_id = ws
             .climate
             .or_else(|| ws.parent.and_then(|p| world.index.worldspaces.get(&p)).and_then(|p| p.climate))
             .or_else(|| {
-                (world.world == TAMRIEL_WORLD).then(|| oblivion_tamriel_climate(world)).flatten().inspect(|id| {
-                    info!("sky: Tamriel ({TAMRIEL_WORLD:08X}) has no climate; using Oblivion TamrielClimate ({id:08X})");
-                })
+                oblivion_is_tamriel_descendant(world, world.world)
+                    .then(|| oblivion_tamriel_climate(world))
+                    .flatten()
+                    .inspect(|id| {
+                        info!("sky: worldspace {:08X} has no climate; using Oblivion TamrielClimate ({id:08X})", world.world);
+                    })
             })
             .ok_or("worldspace has no climate")?;
         SkyState::with_climate(world, clim_id, pinned, start, hour, seed)

@@ -631,6 +631,7 @@
         {"name": "num_sub_shapes", "type": "u32"},
         {"name": "sub_shapes", "type": "ref", "length": "num_sub_shapes"},
         {"name": "material", "type": "HavokMaterial"},
+        {"name": "legacy_unused", "type": "u32", "until": "10.0.1.0", "note": "4 zero bytes observed between material and child_shape_property in both 10.0.1.0 Oblivion bhkListShape meshes (oar01.nif, handscythe01.nif); absent in 10.2.0.0 and 20.0.0.4."},
         {"name": "child_shape_property", "type": "bhkWorldObjCInfoProperty"},
         {"name": "child_filter_property", "type": "bhkWorldObjCInfoProperty"},
         {"name": "num_filters", "type": "u32"},

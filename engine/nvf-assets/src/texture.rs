@@ -548,10 +548,23 @@ fn oblivion_texture_alias(path: &str, exists: impl Fn(&str) -> bool) -> Option<S
     // `textures\characters\imperial\earshuman.dds`.
     // `meshes\plants\bwcattail03.nif` shares the exact strip geometry of `bwcattail01/02.nif`
     // but references non-existent `BWCatTail02.dds`; the BSA ships only `bwcattail01.dds`.
+    // `meshes\characters\hair\khajiit{mane,dreds,headband}.nif` reference `Grey_Mane.dds`,
+    // while `Oblivion.esm` and the BSA ship `textures\characters\hair\mane.dds`.
     let real = match path {
         r"textures\facegen\ears\human\earshuman.dds" => r"textures\characters\imperial\earshuman.dds",
         r"textures\plants\bwcattail02.dds" => r"textures\plants\bwcattail01.dds",
-        _ => return None,
+        r"textures\characters\hair\grey_mane.dds" => r"textures\characters\hair\mane.dds",
+        _ => {
+            // `terrainwetsand02_dark.dds` has no `_dark_n.dds` twin; resolve before missing-file WARNs.
+            let suffix = "_dark_n.dds";
+            if path.len() > suffix.len() && path[path.len() - suffix.len()..].eq_ignore_ascii_case(suffix) {
+                let base = format!("{}_n.dds", &path[..path.len() - suffix.len()]);
+                if exists(&base) {
+                    return Some(base);
+                }
+            }
+            return None;
+        }
     };
     exists(real).then(|| real.to_string())
 }
@@ -4654,6 +4667,8 @@ mod kept_level_tests {
         let real = [
             r"textures\characters\imperial\earshuman.dds",
             r"textures\plants\bwcattail01.dds",
+            r"textures\characters\hair\mane.dds",
+            r"textures\landscape\terrainwetsand02_n.dds",
         ];
         assert_eq!(
             oblivion_texture_alias(r"textures\facegen\ears\human\earshuman.dds", |p| real.contains(&p)).as_deref(),
@@ -4662,6 +4677,14 @@ mod kept_level_tests {
         assert_eq!(
             oblivion_texture_alias(r"textures\plants\bwcattail02.dds", |p| real.contains(&p)).as_deref(),
             Some(r"textures\plants\bwcattail01.dds")
+        );
+        assert_eq!(
+            oblivion_texture_alias(r"textures\characters\hair\grey_mane.dds", |p| real.contains(&p)).as_deref(),
+            Some(r"textures\characters\hair\mane.dds")
+        );
+        assert_eq!(
+            oblivion_texture_alias(r"textures\landscape\terrainwetsand02_dark_n.dds", |p| real.contains(&p)).as_deref(),
+            Some(r"textures\landscape\terrainwetsand02_n.dds")
         );
         assert_eq!(oblivion_texture_alias(r"textures\plants\bwcattail02.dds", |_| false), None);
         assert_eq!(oblivion_texture_alias(r"textures\other\missing.dds", |p| real.contains(&p)), None);

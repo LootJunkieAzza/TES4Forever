@@ -181,6 +181,9 @@ pub fn play(
                 }
                 out.write(PlaySound { sound, at: None });
             }
+            None if nvf_assets::data::oblivion_game() && name == "UIPipBoyStatic" => {
+                debug!("pipboy sound: {name} absent on Oblivion");
+            }
             None => warn!("pipboy sound: no SOUN {name}"),
         }
     }

@@ -248,7 +248,7 @@ impl Page {
                 label("sInventoryApparel", "Apparel"),
                 label("sInventoryAid", "Aid"),
                 label("sInventoryMisc", "Misc"),
-                label("sInventoryAmmo", "Ammo"),
+                if nvf_assets::data::oblivion_game() { "Arrows" } else { label("sInventoryAmmo", "Ammo") },
             ],
             Page::Data => [
                 label("sLocalMapTabText", "Local Map"),

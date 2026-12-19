@@ -519,3 +519,24 @@ fn oblivion_10_0_1_0_directional_light_omits_affected_nodes_and_10_1_0_106_inter
     let parsed_ctlr = NifFile::parse(&f106.0, Some(&s)).expect("parse 10.1.0.106 NiTransformController");
     assert_eq!(parsed_ctlr.reencode_block(&s, &f106.0, 0), Ok(true));
 }
+
+#[test]
+fn oblivion_10_0_1_0_bhk_list_shape_reads_legacy_unused_word() {
+    let s = schema();
+    let mut blk = W::default();
+    blk.u32(0); // NiObject.legacy_group
+    blk.u32(2).i32(-1).i32(-1); // num_sub_shapes, sub_shapes
+    blk.u32(0); // material
+    blk.u32(0); // legacy_unused (10.0.1.0 only)
+    blk.u32(0).u32(0).u32(0x8000_0000); // child_shape_property
+    blk.u32(0).u32(0).u32(0x8000_0000); // child_filter_property
+    blk.u32(2).u32(4).u32(4); // num_filters, filters
+    let mut f = W::default();
+    f.0.extend_from_slice(b"NetImmerse File Format, Version 10.0.1.0\n");
+    f.u32(0x0A00_0100).u32(1);
+    f.u16(1).sized("bhkListShape").u16(0).u32(0);
+    f.0.extend_from_slice(&blk.0);
+    f.u32(1).i32(0);
+    let parsed = NifFile::parse(&f.0, Some(&s)).expect("parse 10.0.1.0 bhkListShape");
+    assert_eq!(parsed.reencode_block(&s, &f.0, 0), Ok(true));
+}

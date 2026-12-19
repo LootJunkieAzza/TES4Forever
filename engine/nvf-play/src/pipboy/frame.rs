@@ -164,10 +164,27 @@ pub struct Kit {
     pub screen: bool,
 }
 
+/// Resolve Pip-Boy font slot (`0..FONTS.len()`). On Oblivion, avoid letting slot 4
+/// (`HEADER_FONT`) map to `daedric_font.fnt`, and use `tahoma_bold_small.fnt` for body/cards/tabs
+/// so metrics fit without overlapping the hand-drawn card boxes.
+pub(crate) fn pipboy_font_path(index: usize, oblivion: bool) -> &'static str {
+    if !oblivion {
+        return FONTS[index.min(FONTS.len() - 1)];
+    }
+    match index {
+        0 => "fonts\\kingthings_regular.fnt",
+        3 => "fonts\\kingthings_shadowed.fnt",
+        _ => "fonts\\tahoma_bold_small.fnt",
+    }
+}
+
 impl Kit {
     fn load(&mut self, data: Option<&GameData>, images: &mut Assets<Image>, bc: bool) {
         if self.faces.is_empty() {
-            self.faces = FONTS.iter().map(|f| face(f, plain_font(31.0, 13.0), data, images, bc)).collect();
+            let obl = nvf_assets::data::oblivion_game();
+            self.faces = (0..FONTS.len())
+                .map(|i| face(pipboy_font_path(i, obl), plain_font(31.0, 13.0), data, images, bc))
+                .collect();
             self.pictures = Some(Pictures::load(data));
         }
     }
@@ -670,7 +687,14 @@ pub fn draw(
     let mut c = Ctx::new(&mut kit, data.as_deref(), &mut images, formats.as_deref(), &glyphs);
     c.kit.screen = !device;
     let root = Node { overflow: Overflow::clip(), ..at(0.0, 0.0, CANVAS.x, CANVAS.y) };
+    let obl = nvf_assets::data::oblivion_game();
     commands.spawn((PipBoyRoot, root, UiTargetCamera(screen.camera), Name::new("Pip-Boy menus"))).with_children(|r| {
+        if obl {
+            // Subtle dark parchment/charcoal backing behind the Oblivion fallback menu.
+            let pad = 24.0;
+            let panel = Rect::new(MAIN.min.x - pad, MAIN.min.y - pad, MAIN.max.x + pad, MAIN.max.y + pad);
+            c.boxed(r, panel, amber(LINE).with_alpha(0.35), Some(Color::srgba(0.06, 0.045, 0.03, 0.88)));
+        }
         // The shell every view of a page keeps: the screen menu's header.
         if !device {
             header(r, &mut c, page, lifted);
@@ -991,5 +1015,14 @@ mod tests {
         // Tabs too wide for the line touch.
         let (_, gap) = tab_boxes(&[300.0; 5]);
         assert_eq!(gap, 0.0);
+    }
+
+    #[test]
+    fn oblivion_pipboy_fonts_avoid_daedric_slot() {
+        assert_eq!(pipboy_font_path(3, false), FONTS[3]);
+        assert_eq!(pipboy_font_path(0, true), "fonts\\kingthings_regular.fnt");
+        assert_eq!(pipboy_font_path(1, true), "fonts\\tahoma_bold_small.fnt");
+        assert_eq!(pipboy_font_path(3, true), "fonts\\kingthings_shadowed.fnt");
+        assert!(!(0..FONTS.len()).any(|i| pipboy_font_path(i, true).contains("daedric")));
     }
 }

@@ -1551,9 +1551,11 @@ fn oblivion_dark_normal_candidate(path: &str, exists: impl Fn(&str) -> bool) -> 
 /// Oblivion's `terrainwetsand02_dark.dds` has no `_dark_n.dds` twin; fall back to
 /// `terrainwetsand02_n.dds` when `oblivion_game()` is active and the exact path is absent.
 fn oblivion_terrain_normal_fallback(path: &str, vfs: &fnv_vfs::Vfs) -> Option<String> {
-    nvf_assets::data::oblivion_game()
-        .then(|| oblivion_dark_normal_candidate(path, |p| vfs.exists(p)))
-        .flatten()
+    if !nvf_assets::data::oblivion_game() {
+        return None;
+    }
+    let norm = fnv_vfs::texture_path(path);
+    oblivion_dark_normal_candidate(&norm, |p| vfs.exists(p))
 }
 
 /// Terrain state plus the shared asset context, for one spawn.
