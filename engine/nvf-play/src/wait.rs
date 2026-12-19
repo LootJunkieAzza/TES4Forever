@@ -261,7 +261,16 @@ impl Plugin for WaitPlugin {
                     run_aid,
                     script_requests,
                     open,
-                    (keys, mouse, apply, draw, set_glyphs).chain().run_if(in_state(PlayState::Menu)),
+                    (
+                        keys,
+                        mouse,
+                        apply,
+                        (draw, set_glyphs).chain().run_if(|| !nvf_assets::data::oblivion_game()),
+                        draw_oblivion.run_if(nvf_assets::data::oblivion_game),
+                    )
+                        .chain()
+                        .run_if(in_state(PlayState::Menu)),
+                    oblivion_sleep_levelup_check.run_if(nvf_assets::data::oblivion_game),
                 )
                     .chain()
                     .after(crate::menu::open_menus)
@@ -1142,6 +1151,116 @@ fn spawn_menu(commands: &mut Commands, images: &mut Assets<Image>) {
             }
         });
     });
+}
+
+/// Trigger Oblivion's Level-Up screen upon completing a Bed sleep when the player has
+/// reached `>= 10` Major skill increases (`MAJOR_SKILL_UPS_PER_LEVEL`).
+fn oblivion_sleep_levelup_check(
+    mut ended: MessageReader<RestEnded>,
+    mut script: Option<ResMut<ScriptState>>,
+) {
+    let slept = ended.read().any(|e| e.sleep && e.hours > 0);
+    if !slept {
+        return;
+    }
+    if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+        let ready = rt.game.player.oblivion.as_ref().is_some_and(|o| {
+            o.major_skill_ups_since_level >= fnv_game::oblivion_rpg::MAJOR_SKILL_UPS_PER_LEVEL
+        });
+        if ready && rt.game.menu.is_none() {
+            rt.game.open_menu(fnv_game::game::menus::LEVEL_UP);
+            info!("oblivion sleep: 10+ Major skill-ups reached; opening Level-Up screen");
+        }
+    }
+}
+
+/// Oblivion-mode BSA Sleep / Wait parchment drawer (leaves FNV `draw` untouched).
+#[allow(clippy::too_many_arguments)]
+fn draw_oblivion(
+    mut commands: Commands,
+    menu: Res<WaitMenu>,
+    roots: Query<Entity, With<WaitRoot>>,
+    data: Option<Res<nvf_assets::GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<bevy::image::CompressedImageFormatSupport>>,
+    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
+    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
+    mut last_key: Local<Option<(bool, u32, bool)>>,
+) {
+    use crate::pipboy::oblivion_menu::assets::paths;
+    use crate::pipboy::oblivion_menu::style::{body_text, BACKDROP_SCRIM, INK_DARK};
+    use crate::pipboy::oblivion_menu::submenus::{
+        spawn_bsa_bg_or_load, spawn_sleep_wait_panel_bsa, SleepWaitView,
+    };
+
+    let key = menu.0.as_ref().map(|m| (m.sleep, m.hours, m.passing.is_some()));
+    if key == *last_key && (!roots.is_empty() || key.is_none()) {
+        return;
+    }
+    *last_key = key;
+    for e in &roots {
+        commands.entity(e).despawn();
+    }
+    let Some(m) = menu.0.as_ref() else { return };
+    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
+    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
+    let view = SleepWaitView {
+        is_sleep: m.sleep,
+        hours: m.hours.clamp(1, MAX_HOURS) as u8,
+    };
+    let kit_ref = &*kit;
+    let bsa_ref = &*bsa;
+
+    commands
+        .spawn((
+            WaitRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(8.0),
+                ..default()
+            },
+            BackgroundColor(BACKDROP_SCRIM),
+            GlobalZIndex(102),
+            Name::new("Oblivion real-BSA sleep/wait"),
+        ))
+        .with_children(|root| {
+            spawn_sleep_wait_panel_bsa(root, kit_ref, bsa_ref, &view);
+            root.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|bar| {
+                for (label, cmd) in [
+                    ("-1h (A)", Command::Step(-1)),
+                    ("+1h (D)", Command::Step(1)),
+                    (if m.sleep { "Sleep (E)" } else { "Wait (E)" }, Command::Accept),
+                    ("Cancel (Esc)", Command::Cancel),
+                ] {
+                    bar.spawn((
+                        Button,
+                        WaitButton(cmd),
+                        Node {
+                            height: Val::Px(32.0),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                            position_type: PositionType::Relative,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|b| {
+                        spawn_bsa_bg_or_load(b, bsa_ref, paths::BUTTON_SHORT_OFF, Color::WHITE);
+                        b.spawn(body_text(label, 12.5, INK_DARK));
+                    });
+                }
+            });
+        });
 }
 
 /// Draw the menu when it opens; after that only what changes: the texts, the marker's

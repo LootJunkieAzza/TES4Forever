@@ -862,5 +862,29 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let foam = pbr_functions::main_pass_post_lighting_processing(pbr, vec4(diffuse * shore_tint, 1.0));
         result = mix(result, foam.rgb, shore_foam);
     }
+    // Oblivion Plane molten lava (`water.edge.w > 0.5`, strictly gated on Oblivion lava WATR):
+    // dual-scrolling emissive caustics over glowing magma crust (`caustics_001.dds`).
+    if water.edge.w > 0.5 {
+        let t = globals.time;
+        let gpos = vec2(pos.x, -pos.z);
+        let uv_a = gpos * 0.0024 + vec2(t * 0.032, t * 0.019);
+        let uv_b = gpos * 0.0041 + vec2(-t * 0.024, t * 0.029);
+        let c_a = textureSampleLevel(noise_texture, noise_sampler, uv_a, 0.0).rgb;
+        let c_b = textureSampleLevel(noise_texture, noise_sampler, uv_b, 0.0).rgb;
+        let luma_a = dot(c_a, vec3(0.299, 0.587, 0.114));
+        let luma_b = dot(c_b, vec3(0.299, 0.587, 0.114));
+        let pulse = 0.88 + 0.12 * sin(t * 1.9 + gpos.x * 0.004 + gpos.y * 0.003);
+        let veins = smoothstep(0.22, 0.78, (luma_a * 0.62 + luma_b * 0.58) * pulse);
+        let hot_core = smoothstep(0.58, 0.94, luma_a * luma_b * 2.4 * pulse);
+        let dark_crust = vec3(0.14, 0.025, 0.008);
+        let molten_red = vec3(1.15, 0.24, 0.02);
+        let incandescent = vec3(2.45, 1.05, 0.18);
+        var lava_hdr = mix(dark_crust, molten_red, veins) + incandescent * hot_core;
+        lava_hdr *= 0.85 + 0.30 * (c_a * 0.5 + c_b * 0.5);
+        var lava_out = vec4(lava_hdr, 1.0);
+        pbr.material.flags = pbr_types::STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;
+        lava_out = pbr_functions::main_pass_post_lighting_processing(pbr, lava_out);
+        result = mix(result, lava_out.rgb, clamp(edge * 1.15, 0.0, 1.0));
+    }
     return vec4(result, 1.0);
 }

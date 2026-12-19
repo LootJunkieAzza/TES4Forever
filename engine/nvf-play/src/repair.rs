@@ -138,7 +138,21 @@ impl Plugin for RepairPlugin {
         app.init_resource::<RepairServices>()
             .add_message::<RepairServicesInput>()
             .insert_resource(RepairAid(aid))
-            .add_systems(Update, (scripts_open, (keys.in_set(NormalInput), draw).chain().run_if(in_state(PlayState::Menu))).chain().in_set(PlaySet::Ui))
+            .add_systems(
+                Update,
+                (
+                    scripts_open,
+                    (
+                        keys.in_set(NormalInput),
+                        draw.run_if(|| !nvf_assets::data::oblivion_game()),
+                        draw_oblivion.run_if(nvf_assets::data::oblivion_game),
+                    )
+                        .chain()
+                        .run_if(in_state(PlayState::Menu)),
+                )
+                    .chain()
+                    .in_set(PlaySet::Ui),
+            )
             .add_systems(OnExit(PlayState::Menu), close);
     }
 }
@@ -925,6 +939,120 @@ fn spawn(commands: &mut Commands, look: &mut RepairLook, presentation:(&View,cra
             }
         });
     });
+}
+
+/// Oblivion-mode BSA Repair parchment drawer (leaves FNV `draw` untouched).
+#[allow(clippy::too_many_arguments)]
+fn draw_oblivion(
+    mut commands: Commands,
+    mut menu: ResMut<RepairServices>,
+    script: Option<ResMut<ScriptState>>,
+    mut sim: ResMut<SimState>,
+    combat: Option<Res<crate::combat::Combat>>,
+    roots: Query<Entity, With<RepairRoot>>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
+    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
+) {
+    use crate::pipboy::oblivion_menu::assets::paths;
+    use crate::pipboy::oblivion_menu::style::{body_text, BACKDROP_SCRIM, INK_DARK};
+    use crate::pipboy::oblivion_menu::submenus::{
+        spawn_bsa_bg_or_load, spawn_repair_panel_bsa, RepairView,
+    };
+
+    let Some(open) = menu.0.as_mut() else {
+        for e in &roots {
+            commands.entity(e).despawn();
+        }
+        return;
+    };
+    let Some(rt) = script.and_then(|s| s.into_inner().rt.as_mut()) else {
+        return;
+    };
+    let v = view(rt, &mut sim, combat.as_deref(), open);
+    if open.drawn.as_ref() == Some(&v) && !roots.is_empty() {
+        return;
+    }
+    for e in &roots {
+        commands.entity(e).despawn();
+    }
+    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
+    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
+    for tex in [
+        paths::REPAIR_BG,
+        paths::RIBBON_EMPTY_1,
+        paths::RIBBON_FULL_GREEN,
+        paths::BUTTON_LONG_OFF,
+        paths::BUTTON_SHORT_OFF,
+    ] {
+        let _ = bsa.get(tex, data.as_deref(), &mut images, formats.as_deref());
+    }
+
+    let repair_view = RepairView {
+        hammer_count: 1,
+        armorer_skill: v.skill.clamp(0, 100) as u8,
+        items: v
+            .rows
+            .iter()
+            .map(|r| (r.name.clone(), r.condition))
+            .collect(),
+    };
+    let total_cost = v.total;
+    let kit_ref = &*kit;
+    let bsa_ref = &*bsa;
+
+    commands
+        .spawn((
+            RepairRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(8.0),
+                ..default()
+            },
+            BackgroundColor(BACKDROP_SCRIM),
+            GlobalZIndex(crate::interface::TOP_MENU_Z),
+            Name::new("Oblivion real-BSA repair"),
+        ))
+        .with_children(|root| {
+            spawn_repair_panel_bsa(root, kit_ref, bsa_ref, &repair_view);
+            root.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: Val::Px(10.0),
+                ..default()
+            })
+            .with_children(|bar| {
+                for (label, btn) in [
+                    (format!("Repair All ({total_cost}g) (A)"), RepairButton::All),
+                    ("Done (E/Esc)".to_string(), RepairButton::Done),
+                ] {
+                    bar.spawn((
+                        Button,
+                        btn,
+                        Node {
+                            height: Val::Px(32.0),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                            position_type: PositionType::Relative,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                    ))
+                    .with_children(|b| {
+                        spawn_bsa_bg_or_load(b, bsa_ref, paths::BUTTON_LONG_OFF, Color::WHITE);
+                        b.spawn(body_text(label, 12.5, INK_DARK));
+                    });
+                }
+            });
+        });
+
+    open.drawn = Some(v);
 }
 
 /// Draw the menu again when what it shows changed.

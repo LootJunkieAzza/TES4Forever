@@ -248,7 +248,8 @@ impl Plugin for MenuPlugin {
                     sync_jip_barter_overrides,
                     (sync_script_item_filter_steps, quantity_keys, menu_keys, menu_mouse, quantity_mouse, apply_input).chain().run_if(menu_open),
                     publish_jip_menus,
-                    draw,
+                    draw.run_if(|| !nvf_assets::data::oblivion_game()),
+                    draw_oblivion_container_barter.run_if(nvf_assets::data::oblivion_game),
                 )
                     .chain()
                     .in_set(PlaySet::Ui)
@@ -1802,6 +1803,250 @@ type DrawSources<'w> = (Option<Res<'w, crate::combat::Combat>>, Option<Res<'w, c
 /// [design] The item drawing reads the switch, its previous drawing choice and both
 /// item adapters' tile state.
 type DrawTiles<'w, 's> = (Option<Res<'w, crate::tiles::vanilla::TileMenus>>, Local<'s, (bool, bool)>, Option<Res<'w, crate::tiles::container_menu::ContainerTiles>>, Option<Res<'w, crate::tiles::barter_menu::BarterTiles>>, Option<Res<'w, crate::tiles::inventory_menu::InventoryTiles>>);
+
+#[derive(Component)]
+struct OblivionContainerBarterRoot;
+
+#[derive(Component, Clone, Copy)]
+struct OblivionMenuCmdBtn(Command);
+
+fn on_oblivion_menu_cmd_click(
+    click: On<PointerClick>,
+    btns: Query<&OblivionMenuCmdBtn>,
+    mut out: MessageWriter<MenuInput>,
+) {
+    if let Ok(btn) = btns.get(click.entity) {
+        out.write(MenuInput(btn.0));
+    }
+}
+
+type OblivionMenuDrawKey = (usize, usize, usize, usize, i64, bool);
+
+/// Oblivion-mode BSA Container / Corpse Loot & Barter parchment drawer
+/// (leaves FNV `draw` completely untouched; Inventory is handled by `oblivion_menu::draw_journal`).
+#[allow(clippy::too_many_arguments)]
+fn draw_oblivion_container_barter(
+    mut commands: Commands,
+    active: Res<ActiveMenu>,
+    roots: Query<Entity, With<OblivionContainerBarterRoot>>,
+    sim: Res<SimState>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
+    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
+    mut last_key: Local<Option<OblivionMenuDrawKey>>,
+) {
+    use crate::pipboy::oblivion_menu::assets::paths;
+    use crate::pipboy::oblivion_menu::style::{body_text, BACKDROP_SCRIM, INK_DARK};
+    use crate::pipboy::oblivion_menu::submenus::{
+        spawn_barter_menu_bsa, spawn_bsa_bg_or_load, spawn_container_menu_bsa, BarterMenuView,
+        ContainerItemRow, ContainerMenuView, ContainerSection,
+    };
+
+    let Some(m) = active
+        .0
+        .as_ref()
+        .filter(|m| matches!(m.mode, Mode::Container(_) | Mode::Barter(_)))
+    else {
+        if !roots.is_empty() {
+            for e in &roots {
+                commands.entity(e).despawn();
+            }
+            *last_key = None;
+        }
+        return;
+    };
+
+    let side_idx = m.focus as usize;
+    let active_list = m.list(m.focus);
+    let sel = m.selected[side_idx].min(active_list.rows.len().saturating_sub(1));
+    let is_barter = matches!(m.mode, Mode::Barter(_));
+    let other_side = if m.focus == Side::Container {
+        Side::Player
+    } else {
+        Side::Container
+    };
+    let key = (
+        side_idx,
+        sel,
+        active_list.rows.len(),
+        m.navigated as usize,
+        m.list(Side::Player).rows.len() as i64,
+        is_barter,
+    );
+    if *last_key == Some(key) && !roots.is_empty() {
+        return;
+    }
+    *last_key = Some(key);
+    for e in &roots {
+        commands.entity(e).despawn();
+    }
+
+    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
+    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
+    for tex in [
+        paths::CONT_BG,
+        paths::CONT_BOX_BG_1,
+        paths::CONT_BTN_SHORT_OFF,
+        paths::CONT_ICON_CONT_ON,
+        paths::CONT_ICON_CONT_OFF,
+        paths::CONT_ICON_INV_ON,
+        paths::CONT_ICON_INV_OFF,
+        paths::CONT_SELECT_FRAME,
+        paths::BUTTON_SHORT_OFF,
+    ] {
+        let _ = bsa.get(tex, data.as_deref(), &mut images, formats.as_deref());
+    }
+
+    let items: Vec<ContainerItemRow> = active_list
+        .rows
+        .iter()
+        .map(|row| {
+            let section = match row.kind {
+                Some(fnv_sim::forms::ItemKind::Weapon | fnv_sim::forms::ItemKind::Ammo) => {
+                    ContainerSection::Weapons
+                }
+                Some(fnv_sim::forms::ItemKind::Armor) => ContainerSection::Armor,
+                Some(fnv_sim::forms::ItemKind::Aid) => ContainerSection::Alchemy,
+                _ => ContainerSection::Misc,
+            };
+            let icon_raw = row.icon.clone().or_else(|| {
+                sim.forms.get(row.item).and_then(|b| match &b.data {
+                    fnv_sim::forms::BaseData::Item(it) => it.icon.clone(),
+                    _ => None,
+                })
+            });
+            ContainerItemRow {
+                name: row.name.clone(),
+                count: row.count.max(1) as u32,
+                value: row.value.unwrap_or(0),
+                weight: row.weight.unwrap_or(0.0),
+                power: None,
+                condition: row.condition.map(|c| (c * 100.0).round() as u32),
+                section,
+                icon_raw,
+            }
+        })
+        .collect();
+
+    let player_gold = sim
+        .world
+        .peek(FormId::PLAYER_REF)
+        .and_then(|r| r.inventory.as_ref())
+        .and_then(|inv| {
+            inv.iter()
+                .find(|(id, _)| *id == fnv_game::oblivion_scripts::GOLD_001)
+                .map(|(_, c)| c)
+        })
+        .unwrap_or(0)
+        .max(0) as u32;
+    let carry_weight = m.list(Side::Player).weight as f32;
+    let max_weight = 200.0;
+    let title = match m.mode {
+        Mode::Container(id) | Mode::Barter(id) => sim
+            .base_of(id.0)
+            .and_then(|b| sim.name(b))
+            .map(|n| n.into_owned())
+            .unwrap_or_else(|| {
+                if is_barter {
+                    "Merchant".to_string()
+                } else {
+                    "Container".to_string()
+                }
+            }),
+        Mode::Inventory => "Inventory".to_string(),
+    };
+    let showing_container = m.focus == Side::Container;
+    let merchant_gold = 800u32;
+    let kit_ref = &*kit;
+    let bsa_ref = &*bsa;
+
+    commands
+        .spawn((
+            OblivionContainerBarterRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(8.0),
+                ..default()
+            },
+            BackgroundColor(BACKDROP_SCRIM),
+            GlobalZIndex(98),
+            Name::new("Oblivion real-BSA container/barter"),
+        ))
+        .with_children(|root| {
+            if is_barter {
+                let view = BarterMenuView {
+                    merchant_name: title,
+                    merchant_gold,
+                    player_gold,
+                    buy_tab: showing_container,
+                    haggle_pct: 0,
+                    selected: sel,
+                    items,
+                };
+                spawn_barter_menu_bsa(root, kit_ref, bsa_ref, &view);
+            } else {
+                let view = ContainerMenuView {
+                    title,
+                    showing_container,
+                    player_gold,
+                    carry_weight,
+                    max_weight,
+                    selected: sel,
+                    items,
+                };
+                spawn_container_menu_bsa(root, kit_ref, bsa_ref, &view);
+            }
+            // Live clickable controls wired directly into `MenuInput`.
+            root.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|bar| {
+                let actions: [(&str, Command); 4] = if is_barter {
+                    [
+                        ("Queue Item (E)", Command::One),
+                        ("Switch Side (A/D)", Command::Focus(other_side)),
+                        ("Accept Trade (F)", Command::Accept),
+                        ("Exit (Esc)", Command::Close),
+                    ]
+                } else {
+                    [
+                        ("Take / Store (E)", Command::One),
+                        ("Take All (A)", Command::TakeAll),
+                        ("Switch Side (Tab)", Command::Focus(other_side)),
+                        ("Exit (Esc)", Command::Close),
+                    ]
+                };
+                for (label, cmd) in actions {
+                    bar.spawn((
+                        Node {
+                            height: Val::Px(32.0),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                            position_type: PositionType::Relative,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        OblivionMenuCmdBtn(cmd),
+                        Pickable::default(),
+                    ))
+                    .with_children(|b| {
+                        spawn_bsa_bg_or_load(b, bsa_ref, paths::BUTTON_SHORT_OFF, Color::WHITE);
+                        b.spawn(body_text(label, 12.5, INK_DARK));
+                    })
+                    .observe(on_oblivion_menu_cmd_click);
+                }
+            });
+        });
+}
 
 /// Rebuild the container or barter menu's UI when the model changed (the inventory is
 /// the Pip-Boy's).

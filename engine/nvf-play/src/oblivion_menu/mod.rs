@@ -18,6 +18,7 @@ pub mod assets;
 pub mod hotkey_wheel;
 pub mod inventory;
 pub mod journal_map;
+pub mod live_submenus;
 pub mod magic;
 pub mod remastered;
 pub mod stats;
@@ -204,6 +205,7 @@ pub fn is_oblivion() -> bool {
 
 /// Register Oblivion journal resources and systems onto `PipBoyPlugin`'s `App`.
 pub fn install(app: &mut App) {
+    live_submenus::install(app);
     app.init_resource::<OblivionMenuState>()
         .init_resource::<OblivionMenuCache>()
         .init_resource::<OblivionUiKit>()
@@ -211,6 +213,7 @@ pub fn install(app: &mut App) {
         .init_resource::<OblivionUiSettings>()
         .init_resource::<HotkeyWheelState>()
         .init_resource::<PortraitOwner>()
+        .init_resource::<journal_map::OblivionLocalMapCache>()
         .add_observer(journal_map::on_journal_sub_tab_click)
         .add_observer(journal_map::on_fast_travel_pin_click)
         .add_systems(
@@ -278,6 +281,7 @@ fn journal_keys(
     mut wheel: ResMut<HotkeyWheelState>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut menu_out: MessageWriter<MenuInput>,
+    mut open_sub: MessageWriter<live_submenus::OpenOblivionSubmenu>,
 ) {
     let is_open = active.0.as_ref().is_some_and(|m| m.mode == Mode::Inventory);
     if !is_open {
@@ -444,17 +448,56 @@ fn journal_keys(
                 if let (Some(item_id), Some(sim_state)) =
                     (state.selected_item_id, sim.as_deref_mut())
                 {
-                    let player = FormId::PLAYER_REF;
-                    let worn = sim_state
-                        .world
-                        .peek(player)
-                        .and_then(|r| r.inventory.as_ref())
-                        .is_some_and(|inv| inv.equipped().contains(&item_id));
-                    let _ = if worn {
-                        sim_state.world.unequip(player, item_id)
+                    // Dispatch Oblivion special utility items (Mortar & Pestle, Repair Hammer,
+                    // Soul Gem, Sigil Stone) directly to their live BSA submenus.
+                    let item_name_low = sim_state
+                        .name(item_id)
+                        .map(|n| n.to_ascii_lowercase())
+                        .unwrap_or_default();
+                    if item_name_low.contains("mortar")
+                        || item_name_low.contains("alembic")
+                        || item_name_low.contains("calcinator")
+                        || item_name_low.contains("retort")
+                    {
+                        let tier = sim_state
+                            .name(item_id)
+                            .map(|n| n.into_owned())
+                            .unwrap_or_else(|| "Novice Mortar & Pestle".to_string());
+                        open_sub.write(live_submenus::OpenOblivionSubmenu::Alchemy {
+                            mortar_tier: tier,
+                        });
+                    } else if item_name_low.contains("repair hammer") {
+                        open_sub.write(live_submenus::OpenOblivionSubmenu::Repair {
+                            actor: None,
+                            name: "Repair Hammer".to_string(),
+                        });
+                    } else if item_name_low.contains("sigil stone") {
+                        open_sub.write(live_submenus::OpenOblivionSubmenu::Enchanting {
+                            sigil_stone: Some(item_id),
+                        });
+                    } else if item_name_low.contains("soul gem") || item_name_low.contains("azura's star") {
+                        let name = sim_state
+                            .name(item_id)
+                            .map(|n| n.into_owned())
+                            .unwrap_or_else(|| "Soul Gem".to_string());
+                        open_sub.write(live_submenus::OpenOblivionSubmenu::Recharge {
+                            actor: None,
+                            soul_gem: Some(item_id),
+                            name,
+                        });
                     } else {
-                        sim_state.world.equip(player, item_id).map(|_| true)
-                    };
+                        let player = FormId::PLAYER_REF;
+                        let worn = sim_state
+                            .world
+                            .peek(player)
+                            .and_then(|r| r.inventory.as_ref())
+                            .is_some_and(|inv| inv.equipped().contains(&item_id));
+                        let _ = if worn {
+                            sim_state.world.unequip(player, item_id)
+                        } else {
+                            sim_state.world.equip(player, item_id).map(|_| true)
+                        };
+                    }
                     state.bump();
                 }
             }
@@ -484,6 +527,7 @@ type DrawKey = (
     usize,
     StatsSubTab,
     usize,
+    u64,
 );
 
 /// Primary draw system for the Oblivion journal overlay (Classic left-book + optional Remastered).
@@ -497,10 +541,11 @@ fn draw_journal(
         ResMut<OblivionUiKit>,
         ResMut<OblivionBsaAssets>,
     ),
-    (mut ui_settings, wheel, mut portrait_owner): (
+    (mut ui_settings, wheel, mut portrait_owner, mut local_map): (
         ResMut<OblivionUiSettings>,
         ResMut<HotkeyWheelState>,
         ResMut<PortraitOwner>,
+        ResMut<journal_map::OblivionLocalMapCache>,
     ),
     mut control: Option<ResMut<PlayerControl>>,
     roots: Query<Entity, With<OblivionJournalRoot>>,
@@ -513,10 +558,11 @@ fn draw_journal(
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut script: Option<ResMut<crate::script::ScriptState>>,
     combat: Option<Res<crate::combat::Combat>>,
-    (location, player, data_state): (
+    (location, player, data_state, mut phys): (
         Option<Res<crate::Location>>,
         Option<Res<crate::player::Player>>,
         Option<Res<crate::pipboy::data::DataState>>,
+        Option<ResMut<crate::phys::PhysState>>,
     ),
     (mut last_key, mut book_preloaded): (Local<Option<DrawKey>>, Local<bool>),
 ) {
@@ -541,6 +587,20 @@ fn draw_journal(
         return;
     }
 
+    // Advance raycasted Local Map outline when viewing the Map & Quests tab.
+    if state.tab == OblivionTab::JournalMap
+        && (state.map_mode == MapMode::Local
+            || journal_map::current_journal_sub_tab() == journal_map::JournalSubTab::LocalMap)
+    {
+        local_map.advance(
+            location.as_deref(),
+            player.as_deref(),
+            phys.as_deref_mut(),
+            play.as_deref(),
+            &mut images,
+        );
+    }
+
     cache.ensure_loaded(play.as_deref());
     kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
     bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
@@ -562,6 +622,7 @@ fn draw_journal(
         wheel.selected_slot,
         state.stats_subtab,
         state.stats_skill_scroll,
+        local_map.revision,
     );
     if *last_key == Some(draw_key) && !roots.is_empty() {
         return;
@@ -577,6 +638,7 @@ fn draw_journal(
         let state_ref = &*state;
         let cache_ref = &*cache;
         let kit_ref = &*kit;
+        let local_ref = &*local_map;
         commands
             .spawn((
                 OblivionJournalRoot,
@@ -603,6 +665,10 @@ fn draw_journal(
                     combat.as_deref(),
                     script.as_deref(),
                     play.as_deref(),
+                    location.as_deref(),
+                    player.as_deref(),
+                    data_state.as_deref(),
+                    Some(local_ref),
                 );
             });
         return;
@@ -678,7 +744,7 @@ fn draw_journal(
     }
 
     let journal_snap = (state.tab == OblivionTab::JournalMap).then(|| {
-        journal_map::read_snapshot(
+        journal_map::read_snapshot_with_local(
             script.as_deref(),
             sim.as_deref(),
             play.as_deref(),
@@ -686,6 +752,7 @@ fn draw_journal(
             player.as_deref(),
             data_state.as_deref(),
             state.active_quest,
+            Some(&*local_map),
         )
     });
 

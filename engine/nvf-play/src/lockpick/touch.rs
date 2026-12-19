@@ -675,6 +675,7 @@ mod tests {
             practice: true,
             name: "Authored lock".into(),
             game: Picking::new(Level::VeryEasy, 100.0, 2, 0.5, Rules::default()),
+            oblivion: None,
             status: None,
             opened: 1.0,
             pin_clip: PinClip::In,

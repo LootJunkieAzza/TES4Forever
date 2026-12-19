@@ -1045,6 +1045,112 @@ fn spawn_panel(p: &mut ChildSpawnerCommands, laid: &Laid, faces: &Fonts, crime: 
     }
 }
 
+#[derive(Component)]
+struct OblivionQuickLootRoot;
+
+/// Oblivion-mode parchment Quick Loot overlay (leaves FNV amber `draw` untouched).
+#[allow(clippy::too_many_arguments)]
+fn draw_oblivion(
+    mut commands: Commands,
+    state: Res<State<PlayState>>,
+    ql: Res<QuickLoot>,
+    hidden: Option<Res<crate::hud::HudHidden>>,
+    roots: Query<Entity, With<OblivionQuickLootRoot>>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
+    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
+    mut last_key: Local<Option<(u32, usize, usize, bool)>>,
+) {
+    use crate::pipboy::oblivion_menu::assets::paths;
+    use crate::pipboy::oblivion_menu::style::{body_text, spawn_rule, spawn_title, CRIMSON, INK_DARK, INK_MUTED};
+    use crate::pipboy::oblivion_menu::submenus::spawn_bsa_bg_or_load;
+
+    let playing = *state.get() == PlayState::Playing;
+    let shown = ql.shown.as_ref().filter(|_| playing && !hidden.is_some_and(|h| h.on));
+    let key = shown.map(|s| (s.target, s.selected(), s.rows().len(), s.crime));
+    if key == *last_key {
+        return;
+    }
+    *last_key = key;
+    for e in &roots {
+        commands.entity(e).despawn();
+    }
+    let Some(s) = shown else { return };
+    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
+    let _ = bsa.get(paths::CONT_BOX_BG_1, data.as_deref(), &mut images, formats.as_deref());
+    let _ = bsa.get(paths::CONT_SELECT_FRAME, data.as_deref(), &mut images, formats.as_deref());
+
+    let sel = s.selected();
+    let first = s.first();
+    let kit_ref = &*kit;
+    let bsa_ref = &*bsa;
+
+    commands
+        .spawn((
+            OblivionQuickLootRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(56.0),
+                top: Val::Percent(42.0),
+                width: Val::Px(300.0),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::all(Val::Px(14.0)),
+                row_gap: Val::Px(4.0),
+                ..default()
+            },
+            GlobalZIndex(70),
+            Pickable::IGNORE,
+            Name::new("Oblivion parchment quick loot"),
+        ))
+        .with_children(|card| {
+            spawn_bsa_bg_or_load(card, bsa_ref, paths::CONT_BOX_BG_1, Color::WHITE.with_alpha(0.95));
+            spawn_title(
+                card,
+                kit_ref,
+                &s.title,
+                16.5,
+                if s.crime { CRIMSON } else { INK_DARK },
+            );
+            spawn_rule(card);
+            if s.rows().is_empty() {
+                card.spawn(body_text("Empty", 13.0, INK_MUTED));
+            } else {
+                for (idx, row) in s.rows().iter().enumerate().skip(first).take(VISIBLE) {
+                    let is_sel = idx == sel;
+                    card.spawn(Node {
+                        width: Val::Percent(100.0),
+                        position_type: PositionType::Relative,
+                        justify_content: JustifyContent::SpaceBetween,
+                        padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                        ..default()
+                    })
+                    .with_children(|r| {
+                        if is_sel {
+                            spawn_bsa_bg_or_load(r, bsa_ref, paths::CONT_SELECT_FRAME, Color::WHITE);
+                        }
+                        let label = if row.count > 1 {
+                            format!("{} ({})", row.name, row.count)
+                        } else {
+                            row.name.clone()
+                        };
+                        r.spawn(body_text(label, 13.0, if s.crime { CRIMSON } else { INK_DARK }));
+                        if let Some(v) = row.value {
+                            r.spawn(body_text(format!("{v}g"), 12.0, INK_MUTED));
+                        }
+                    });
+                }
+            }
+            spawn_rule(card);
+            card.spawn(body_text(
+                if s.crime { "E: Steal  |  R: Open" } else { "E: Take  |  R: Open" },
+                11.5,
+                INK_MUTED,
+            ));
+        });
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn draw(
     mut commands: Commands,
@@ -1245,7 +1351,14 @@ impl Plugin for QuickLootPlugin {
         );
         app.init_resource::<QuickLoot>()
             .add_systems(OnExit(PlayState::Playing), leave_play)
-            .add_systems(Update, draw.in_set(crate::PlaySet::Ui));
+            .add_systems(
+                Update,
+                (
+                    draw.run_if(|| !nvf_assets::data::oblivion_game()),
+                    draw_oblivion.run_if(nvf_assets::data::oblivion_game),
+                )
+                    .in_set(crate::PlaySet::Ui),
+            );
     }
 }
 

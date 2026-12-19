@@ -277,7 +277,18 @@ impl Plugin for ChargenPlugin {
         app.init_resource::<ChargenMenus>()
             .insert_resource(ChargenAid(aid))
             .add_plugins(vigor::VigorPlugin)
-            .add_systems(Update, (sync, input, draw_menus).chain().in_set(ChargenSet).in_set(PlaySet::Ui));
+            .add_systems(
+                Update,
+                (
+                    sync,
+                    input,
+                    draw_menus.run_if(|| !nvf_assets::data::oblivion_game()),
+                    draw_oblivion_chargen.run_if(nvf_assets::data::oblivion_game),
+                )
+                    .chain()
+                    .in_set(ChargenSet)
+                    .in_set(PlaySet::Ui),
+            );
     }
 }
 
@@ -774,6 +785,114 @@ enum View {
 /// the units' scale and the view's pixels (`crate::interface::view_px`); the level-up menu's
 /// too.
 pub(crate) type FrameKey = (Vec2, crate::touch_safe_area::SafeInsets, f32, (f32, f32));
+
+/// Oblivion-mode BSA Chargen & TextInput parchment drawer (leaves FNV `draw_menus` untouched).
+#[allow(clippy::too_many_arguments)]
+fn draw_oblivion_chargen(
+    mut commands: Commands,
+    mut st: ResMut<ChargenMenus>,
+    roots: Query<Entity, With<ChargenRoot>>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
+    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
+) {
+    use crate::pipboy::oblivion_menu::style::BACKDROP_SCRIM;
+    use crate::pipboy::oblivion_menu::submenus::{
+        spawn_chargen_panel_bsa, spawn_text_input_bsa, ChargenCardView, TextInputView,
+    };
+
+    if !st.dirty && (!roots.is_empty() || st.open.is_none()) {
+        return;
+    }
+    st.dirty = false;
+    for e in &roots {
+        commands.entity(e).despawn();
+    }
+    let Some(open) = st.open.as_ref().filter(|_| !st.answered) else {
+        return;
+    };
+
+    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
+    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
+    let kit_ref = &*kit;
+    let bsa_ref = &*bsa;
+
+    match open {
+        OpenMenu::Name(n) => {
+            let view = TextInputView {
+                prompt: n.prompt.clone(),
+                value: n.text.clone(),
+            };
+            commands
+                .spawn((
+                    ChargenRoot,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(BACKDROP_SCRIM),
+                    GlobalZIndex(crate::interface::TOP_MENU_Z),
+                    Name::new("Oblivion real-BSA name input"),
+                ))
+                .with_children(|r| {
+                    spawn_text_input_bsa(r, kit_ref, bsa_ref, &view);
+                });
+        }
+        _ => {
+            let view = ChargenCardView {
+                races: vec![
+                    "Imperial", "Breton", "Redguard", "Nord", "Dark Elf", "High Elf", "Wood Elf",
+                    "Orc", "Khajiit", "Argonian",
+                ]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+                classes: vec![
+                    "Warrior", "Mage", "Thief", "Assassin", "Battlemage", "Knight", "Scout",
+                    "Spellsword", "Crusader", "Healer",
+                ]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+                birthsigns: vec![
+                    "The Warrior", "The Mage", "The Thief", "The Steed", "The Lady", "The Lord",
+                    "The Lover", "The Apprentice", "The Atronach", "The Ritual", "The Serpent",
+                    "The Shadow", "The Tower",
+                ]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+                selected_race: 0,
+                selected_class: 0,
+                selected_birthsign: 0,
+            };
+            commands
+                .spawn((
+                    ChargenRoot,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(BACKDROP_SCRIM),
+                    GlobalZIndex(crate::interface::TOP_MENU_Z),
+                    Name::new("Oblivion real-BSA chargen"),
+                ))
+                .with_children(|r| {
+                    spawn_chargen_panel_bsa(r, kit_ref, bsa_ref, &view);
+                });
+        }
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 fn draw_menus(

@@ -284,6 +284,41 @@ pub enum Choice {
 /// The caps item [observed: MISC 0x0000000F `Caps001`, "Bottle Cap"].
 pub const CAPS: FormId = crate::menu::model::CAPS;
 
+/// Verified `Oblivion - Sounds.bsa` parchment, book, gold, and lockpick UI WAV paths
+/// used strictly when `nvf_assets::data::oblivion_game()` is true (FNV/TTW keeps `sound_for`).
+pub fn oblivion_ui_sound_path(menu: UiMenu, event: UiEvent) -> Option<&'static str> {
+    use UiEvent::*;
+    use UiMenu::*;
+    match (menu, event) {
+        (Inventory, Opened) => Some("sound\\fx\\ui\\inventory\\open\\ui_inventory_open_01.wav"),
+        (Inventory, Closed) => Some("sound\\fx\\ui\\inventory\\close\\ui_inventory_close_01.wav"),
+        (Inventory, Switch) | (Container, Switch) | (Barter, Switch) => {
+            Some("sound\\fx\\ui\\menu\\tabs\\ui_menu_tab_01.wav")
+        }
+        (Lockpick, PinMoved) => Some("sound\\fx\\ui\\lock\\ui_lock_tumblernudge.wav"),
+        (Lockpick, Turning) => Some("sound\\fx\\ui\\lock\\ui_lock_tumblerlock.wav"),
+        (Lockpick, Stopped) => Some("sound\\fx\\ui\\lock\\ui_lock_tumblerfall.wav"),
+        (Lockpick, PinBroke) | (Lockpick, ForceFailed) => {
+            Some("sound\\fx\\ui\\lock\\ui_lock_pickbreak.wav")
+        }
+        (Lockpick, Unlocked) => Some("sound\\fx\\ui\\lock\\ui_lock_success.wav"),
+        (Barter, Traded { caps }) => Some(if caps >= 0 {
+            "sound\\fx\\itm\\itm_gold_up.wav"
+        } else {
+            "sound\\fx\\itm\\itm_gold_down.wav"
+        }),
+        (Repair, Picked) | (Repair, Accepted) => Some("sound\\fx\\ui\\ui_armorweapon_repair.wav"),
+        (LevelUp, Accepted) => Some("sound\\fx\\ui\\ui_stats_skillup.wav"),
+        (_, Focus) => Some("sound\\fx\\ui\\menu\\focus\\ui_menu_focus_01.wav"),
+        (_, Slider) | (_, Value { .. }) => Some("sound\\fx\\ui\\menu\\ui_menu_prevnext.wav"),
+        (_, Back) | (_, Closed) => Some("sound\\fx\\ui\\menu\\ui_menu_cancel.wav"),
+        (_, Picked) | (_, Accepted) | (_, Answered) | (_, Opened) | (_, TakeAll) | (_, Flipped) => {
+            Some("sound\\fx\\ui\\menu\\ui_menu_ok.wav")
+        }
+        _ => None,
+    }
+}
+
 /// Which sound an event in a menu makes. Tags: see audio.md §12.2, where this table is
 /// written out with its sources.
 pub fn sound_for(menu: UiMenu, event: UiEvent) -> Choice {
@@ -687,7 +722,10 @@ fn play(
     sfx: Option<Res<Sfx>>,
     mut world: Option<ResMut<WorldSounds>>,
     (real, mut gap): (Option<Res<Time<Real>>>, Option<ResMut<HoverSoundGap>>),
+    obl_menu: Option<Res<crate::pipboy::oblivion_menu::OblivionMenuState>>,
+    mut last_obl_tab: Local<Option<crate::pipboy::oblivion_menu::OblivionTab>>,
     mut out: MessageWriter<PlaySound>,
+    mut paths_out: Option<ResMut<bevy::ecs::message::Messages<crate::sfx::PlaySoundPath>>>,
     mut loops: MessageWriter<crate::sfx::LoopSound>,
 ) {
     let ui = &mut *ui;
@@ -709,9 +747,41 @@ fn play(
     events.extend(sent.read().copied());
     let hidden = pip.is_some_and(|p| p.frame == crate::pipboy::Frame::Device && (p.warming.is_some() || p.pose_hidden));
     inventory_access(&mut events, &mut ui.pending_inventory_open, ui.seen.menu == Some(Mode::Inventory), hidden);
+    // Oblivion parchment journal tab flip SFX (`ui_menu_tab_01.wav`).
+    if nvf_assets::data::oblivion_game() {
+        if let Some(om) = obl_menu.as_deref() {
+            if ui.seen.menu == Some(Mode::Inventory) {
+                if let Some(prev) = *last_obl_tab {
+                    if prev != om.tab {
+                        events.push(UiSound { menu: UiMenu::Inventory, event: UiEvent::Switch });
+                    }
+                }
+                *last_obl_tab = Some(om.tab);
+            } else {
+                *last_obl_tab = None;
+            }
+        }
+    }
     let Some(sfx) = sfx.as_deref() else { return };
     for UiSound { menu, event } in events {
         *ui.stats.by_menu.entry(menu).or_default() += 1;
+        // Oblivion mode: route UI events directly to verified `Oblivion - Sounds.bsa` parchment/lockpick WAVs.
+        if nvf_assets::data::oblivion_game() {
+            if let Some(path) = oblivion_ui_sound_path(menu, event) {
+                if event == UiEvent::Focus {
+                    if let (Some(real), Some(gap)) = (real.as_deref(), gap.as_deref_mut()) {
+                        if !gap.allow(real.elapsed()) {
+                            continue;
+                        }
+                    }
+                }
+                *ui.stats.played.entry(path.to_string()).or_default() += 1;
+                if let Some(ref mut po) = paths_out {
+                    po.write(crate::sfx::PlaySoundPath { path: path.to_string(), at: None });
+                }
+                continue;
+            }
+        }
         let choice = sound_for(menu, event);
         let sound = match choice {
             Choice::Named(e) | Choice::Loop(e, _) => ui.by_edid.get_or_insert_with(|| by_edid(sfx)).get(e).copied(),

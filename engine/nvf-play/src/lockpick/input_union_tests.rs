@@ -25,6 +25,7 @@ fn input_union_scene(moving:bool)->(App,Entity,Entity) {
     app.insert_resource(LockpickScreen(Some(Session {
         reference:FormId(7),practice:true,name:"Authored input lock".into(),
         game:Picking::new(rules::Level::VeryEasy,100.0,2,0.5,Settings::default()),
+        oblivion:None,
         status:None,opened:1.0,pin_clip:PinClip::In,pin_since:1.0,ended:None,help:None,
         words:Words {skill:"Skill".into(),picks:"Pins".into(),level:"Level".into(),exit:"Leave".into(),force_hint:"F".into(),exit_hint:"E".into()},
         leaving:None,moved:0.0,aid_torque_until:None,

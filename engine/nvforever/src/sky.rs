@@ -8535,21 +8535,21 @@ mod tests {
     fn oblivion_interior_ambient_lifts_dark_tes4_without_touching_fnv() {
         // FNV/TTW exact identity.
         assert_eq!(oblivion_interior_ambient([21, 22, 23], [0, 0, 0], false), [21.0 / 255.0, 22.0 / 255.0, 23.0 / 255.0]);
-        // TES4 without directional light (e.g. ImperialDungeon01/02).
+        // TES4 without directional light (e.g. ImperialDungeon01/02): balanced lift without floor blowout.
         let lifted = oblivion_interior_ambient([21, 22, 23], [0, 0, 0], true);
-        assert!(lifted[0] > 0.24 && lifted[0] < 0.25);
-        assert!(lifted[2] > 0.25 && lifted[2] < 0.26);
+        assert!(lifted[0] > 0.18 && lifted[0] < 0.19);
+        assert!(lifted[2] > 0.19 && lifted[2] < 0.20);
         // TES4 with directional light (e.g. AnvilMagesGuild).
         let dir_lifted = oblivion_interior_ambient([26, 27, 40], [80, 70, 60], true);
-        assert!(dir_lifted[0] > 0.18 && dir_lifted[0] < 0.20);
-        assert!(dir_lifted[2] > 0.25 && dir_lifted[2] < 0.26);
-        // Clamps high values at 0.65.
-        assert_eq!(oblivion_interior_ambient([255, 255, 255], [0, 0, 0], true), [0.65, 0.65, 0.65]);
+        assert!(dir_lifted[0] > 0.16 && dir_lifted[0] < 0.18);
+        assert!(dir_lifted[2] > 0.22 && dir_lifted[2] < 0.24);
+        // Clamps high values at 0.55.
+        assert_eq!(oblivion_interior_ambient([255, 255, 255], [0, 0, 0], true), [0.55, 0.55, 0.55]);
     }
 }
 
 /// Lift very dark TES4 interior `XCLL` ambient bytes into a readable display-value
-/// floor (matching typical FNV interior lighting when `directional == [0; 3]`).
+/// floor without blowing out stone floors under wall sconces.
 /// Leaves FNV/TTW (`oblivion == false`) byte-identical.
 fn oblivion_interior_ambient(ambient: [u8; 3], directional: [u8; 3], oblivion: bool) -> [f32; 3] {
     if !oblivion {
@@ -8558,6 +8558,6 @@ fn oblivion_interior_ambient(ambient: [u8; 3], directional: [u8; 3], oblivion: b
     let has_dir = directional != [0; 3];
     ambient.map(|b| {
         let v = b as f32 / 255.0;
-        if has_dir { (v * 1.25 + 0.06).min(0.65) } else { (v * 1.5 + 0.12).min(0.65) }
+        if has_dir { (v * 1.15 + 0.05).min(0.55) } else { (v * 1.25 + 0.08).min(0.55) }
     })
 }

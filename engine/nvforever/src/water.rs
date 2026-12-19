@@ -635,6 +635,28 @@ impl WaterCtx<'_> {
 /// amount (`above_fog.w` = 1); cell and distant water stay opaque beyond the far plane,
 /// as the cap left the lake bed showing far out in Lake Mead [design, until a far-out
 /// Lake Mead comparison is made, world.md §6].
+/// Detect TES4 Oblivion Plane lava `WATR` records (EDID or noise texture contains `"lava"`,
+/// or red-dominant glowing molten shallow/deep colours) strictly gated on `oblivion_game()`.
+fn is_oblivion_lava(w: &Water) -> bool {
+    if !nvf_assets::data::oblivion_game() {
+        return false;
+    }
+    if w.edid
+        .as_deref()
+        .is_some_and(|e| e.to_ascii_lowercase().contains("lava"))
+    {
+        return true;
+    }
+    if w.noise_texture
+        .as_deref()
+        .is_some_and(|t| t.to_ascii_lowercase().contains("lava"))
+    {
+        return true;
+    }
+    // Red-dominant glowing lava pools in OblivionWorld when EDID is generic.
+    w.shallow[0] >= 120 && w.shallow[0] > w.shallow[2].saturating_mul(2) && w.shallow[2] < 45
+}
+
 pub fn water_material(world: &WorldData, wid: u32, reflects: bool, placed: bool, exterior_position: Option<Vec3>, models: &mut ModelCtx, water: &mut WaterCtx) -> Option<Handle<WaterMaterial>> {
     let wid = water.remaps.as_ref().map_or(wid, |r| r.resolve(wid));
     // A worldspace missing from the index (not expected) flows as one without a name.
@@ -646,24 +668,52 @@ pub fn water_material(world: &WorldData, wid: u32, reflects: bool, placed: bool,
         return Some(m.clone());
     }
     let w = fnv_world::sky::water(world.lo, world.schema, wid)?;
-    // Linear: the channels are heights, not colours.
-    let noise = w
-        .noise_texture
-        .as_deref()
-        .and_then(|t| {
-            let a = &mut *models;
-            a.textures.get(t, false, &a.data, &mut a.images, a.formats.as_deref())
-        })
-        .or_else(|| {
-            (w.reflective && nvf_assets::data::oblivion_game()).then(|| {
-                let images = &mut models.images;
-                water
-                    .cache
-                    .default_noise
-                    .get_or_insert_with(|| images.add(synthesize_water_noise(128)))
-                    .clone()
+    let is_lava = is_oblivion_lava(&w);
+    // Linear: the channels are heights (or lava caustics emissive pattern for TES4 lava).
+    let noise = if is_lava {
+        let a = &mut *models;
+        a.textures
+            .get(
+                crate::oblivion_world::LAVA_CAUSTICS_TEXTURE,
+                true,
+                &a.data,
+                &mut a.images,
+                a.formats.as_deref(),
+            )
+            .or_else(|| {
+                w.noise_texture.as_deref().and_then(|t| {
+                    a.textures
+                        .get(t, false, &a.data, &mut a.images, a.formats.as_deref())
+                })
             })
-        });
+            .or_else(|| {
+                let images = &mut a.images;
+                Some(
+                    water
+                        .cache
+                        .default_noise
+                        .get_or_insert_with(|| images.add(synthesize_water_noise(128)))
+                        .clone(),
+                )
+            })
+    } else {
+        w.noise_texture
+            .as_deref()
+            .and_then(|t| {
+                let a = &mut *models;
+                a.textures.get(t, false, &a.data, &mut a.images, a.formats.as_deref())
+            })
+            .or_else(|| {
+                (w.reflective && nvf_assets::data::oblivion_game()).then(|| {
+                    let images = &mut models.images;
+                    water
+                        .cache
+                        .default_noise
+                        .get_or_insert_with(|| images.add(synthesize_water_noise(128)))
+                        .clone()
+                })
+            })
+    };
     let reflection = water.reflection.as_ref().map(|r| r.image.clone());
     let ripples = water.ripples.as_ref().map(|r| r.image.clone());
     let buffers = &mut water.buffers;
@@ -682,6 +732,10 @@ pub fn water_material(world: &WorldData, wid: u32, reflects: bool, placed: bool,
     }
     if placed {
         params.above_fog.w = 1.0;
+    }
+    if is_lava {
+        // Signal `water.wesl` to render scrolling emissive molten lava caustics.
+        params.edge.w = 1.0;
     }
     let wind_layers = params.layers;
     let current_layers = current_layers(wind_layers, direction.velocity());

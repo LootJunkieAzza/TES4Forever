@@ -7,6 +7,7 @@
 //! in `bevy_pbr::lighting`) with the game's, and [`spawn_light`] sets intensities in
 //! display units.
 
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::shader::Shader;
 use fnv_world::lighting::{light_data, light_flags, placed_light_radius, ref_xrds};
@@ -191,6 +192,7 @@ impl Plugin for LightsPlugin {
                     animate_lights.run_if(nvf_play::photo_mode::view_live),
                     bind_model_lights,
                     animate_model_lights.run_if(nvf_play::photo_mode::view_live),
+                    update_oblivion_interior_shadows.run_if(nvf_assets::data::oblivion_game),
                 )
                     .chain()
                     .after(nvf_play::PlaySet::Sync),
@@ -622,12 +624,105 @@ struct LightValues {
 }
 
 /// Oblivion point/spot light tuning, strictly gated on `nvf_assets::data::oblivion_game()`.
-/// TES4 interiors average far lower ambient fill (`max(amb)` median 30/255, 92.8% with zero
-/// directional light) than FNV/TTW, so lifting fade and reach keeps warm torch, candle, and
-/// dungeon lamp pools readable without altering FNV/TTW lighting.
-const OBLIVION_LIGHT_FADE_SCALE: f32 = 1.45;
-const OBLIVION_LIGHT_RADIUS_SCALE: f32 = 1.35;
-const OBLIVION_FLAME_RADIUS_SCALE: f32 = 1.15;
+/// Balanced to keep dungeon torches/sconces warm and readable without blowing out stone
+/// floors into clipped yellow-white patches while hero interior lights cast real shadows.
+const OBLIVION_LIGHT_FADE_SCALE: f32 = 1.05;
+const OBLIVION_LIGHT_RADIUS_SCALE: f32 = 1.15;
+const OBLIVION_FLAME_RADIUS_SCALE: f32 = 1.05;
+
+/// Maximum number of nearest interior hero lights casting real shadow maps in Oblivion
+/// interiors (guards, pillars, stairs cast shadows while keeping GPU shadow cost bounded).
+const MAX_OBLIVION_INTERIOR_SHADOW_LIGHTS: usize = 4;
+const OBLIVION_SHADOW_LIGHT_MAX_DIST: f32 = 2200.0;
+
+/// Enable real shadow maps + `SHADOW_LAYER`/`BODY_LAYER` on the nearest hero interior
+/// lights in Oblivion interiors so NPCs, guards, pillars, and stone stairs cast shadows.
+/// Strictly gated on `nvf_assets::data::oblivion_game()` — zero change to FNV/TTW.
+#[allow(clippy::type_complexity)]
+fn update_oblivion_interior_shadows(
+    mut commands: Commands,
+    streamer: Option<Res<crate::world::Streamer>>,
+    cameras: Query<&GlobalTransform, crate::particles::WorldCamera>,
+    mut point_lights: Query<
+        (Entity, &GlobalTransform, &mut PointLight, Option<&MovingLight>, Option<&RenderLayers>),
+        With<SessionLight>,
+    >,
+    mut spot_lights: Query<
+        (Entity, &GlobalTransform, &mut SpotLight, Option<&MovingLight>, Option<&RenderLayers>),
+        With<SessionLight>,
+    >,
+) {
+    let in_interior = streamer.as_deref().is_some_and(|s| s.interior.is_some());
+    let cam_pos = cameras.iter().next().map(|t| t.translation());
+
+    if !in_interior || cam_pos.is_none() {
+        for (_, _, mut pl, _, _) in &mut point_lights {
+            if pl.shadow_maps_enabled {
+                pl.shadow_maps_enabled = false;
+            }
+        }
+        for (_, _, mut sl, _, _) in &mut spot_lights {
+            if sl.shadow_maps_enabled {
+                sl.shadow_maps_enabled = false;
+            }
+        }
+        return;
+    }
+    let Some(cam_pos) = cam_pos else { return };
+    let shadow_layers = RenderLayers::layer(0)
+        .with(crate::sky::SHADOW_LAYER)
+        .with(crate::sky::BODY_LAYER);
+
+    // Score candidate lights: prefer flickering wall torches/sconces and bright nearby hero lights.
+    let mut candidates: Vec<(Entity, f32)> = Vec::new();
+    for (e, gt, pl, moving, _) in &point_lights {
+        let dist = gt.translation().distance(cam_pos);
+        if dist <= OBLIVION_SHADOW_LIGHT_MAX_DIST && pl.range >= 180.0 && pl.intensity > 0.0 {
+            let bonus = if moving.is_some() { 0.72 } else { 1.0 };
+            candidates.push((e, dist * bonus));
+        }
+    }
+    for (e, gt, sl, moving, _) in &spot_lights {
+        let dist = gt.translation().distance(cam_pos);
+        if dist <= OBLIVION_SHADOW_LIGHT_MAX_DIST && sl.range >= 180.0 && sl.intensity > 0.0 {
+            let bonus = if moving.is_some() { 0.72 } else { 1.0 };
+            candidates.push((e, dist * bonus));
+        }
+    }
+    candidates.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let winners: Vec<Entity> = candidates
+        .into_iter()
+        .take(MAX_OBLIVION_INTERIOR_SHADOW_LIGHTS)
+        .map(|(e, _)| e)
+        .collect();
+
+    for (e, _, mut pl, _, layers) in &mut point_lights {
+        let want = winners.contains(&e);
+        if pl.shadow_maps_enabled != want {
+            pl.shadow_maps_enabled = want;
+            if want {
+                pl.shadow_depth_bias = 0.14;
+                pl.shadow_normal_bias = 0.9;
+            }
+        }
+        if want && layers.is_none_or(|l| *l != shadow_layers) {
+            commands.entity(e).insert(shadow_layers.clone());
+        }
+    }
+    for (e, _, mut sl, _, layers) in &mut spot_lights {
+        let want = winners.contains(&e);
+        if sl.shadow_maps_enabled != want {
+            sl.shadow_maps_enabled = want;
+            if want {
+                sl.shadow_depth_bias = 0.14;
+                sl.shadow_normal_bias = 0.9;
+            }
+        }
+        if want && layers.is_none_or(|l| *l != shadow_layers) {
+            commands.entity(e).insert(shadow_layers.clone());
+        }
+    }
+}
 
 fn effective_light_params(fade: f32, radius: f32, flags: u32, oblivion: bool) -> (f32, f32) {
     let fade = fade.max(0.0);

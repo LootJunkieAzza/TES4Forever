@@ -108,18 +108,75 @@ pub const HAVOK_MATERIALS: [&str; 32] = [
     "RUBBER_BALL",
 ];
 
-/// The name of a Havok material code.
-pub fn havok_name(code: u32) -> &'static str {
-    HAVOK_MATERIALS[(code % 32) as usize]
+/// The 32 Oblivion Havok materials (`nif.xml` `OblivionHavokMaterial`), where codes 14
+/// (`SNOW`) and 15–29 (`*_STAIRS`) differ from Fallout 3 / FNV clutter materials.
+pub const OBLIVION_HAVOK_MATERIALS: [&str; 32] = [
+    "STONE",
+    "CLOTH",
+    "DIRT",
+    "GLASS",
+    "GRASS",
+    "METAL",
+    "ORGANIC",
+    "SKIN",
+    "WATER",
+    "WOOD",
+    "HEAVY_STONE",
+    "HEAVY_METAL",
+    "HEAVY_WOOD",
+    "CHAIN",
+    "SNOW",
+    "STONE_STAIRS",
+    "CLOTH_STAIRS",
+    "DIRT_STAIRS",
+    "GLASS_STAIRS",
+    "GRASS_STAIRS",
+    "METAL_STAIRS",
+    "ORGANIC_STAIRS",
+    "SKIN_STAIRS",
+    "WATER_STAIRS",
+    "WOOD_STAIRS",
+    "HEAVY_STONE_STAIRS",
+    "HEAVY_METAL_STAIRS",
+    "HEAVY_WOOD_STAIRS",
+    "CHAIN_STAIRS",
+    "SNOW_STAIRS",
+    "ELEVATOR",
+    "RUBBER",
+];
+
+/// Pure material name lookup parameterized by `oblivion` (TES4 vs Fallout 3/NV Havok table).
+pub fn havok_name_for(code: u32, oblivion: bool) -> &'static str {
+    let idx = (code % 32) as usize;
+    if oblivion {
+        OBLIVION_HAVOK_MATERIALS[idx]
+    } else {
+        HAVOK_MATERIALS[idx]
+    }
 }
 
-/// The SOUN (Editor ID) a loose body of Havok material `code` plays when it knocks, hard
-/// or light [hypothesis: by the names, `PHY<material>H` / `…L`, and `CWood…` whose files
-/// are `fx\phy\wood\crate_*`; observed in FalloutNV.esm]. Where a family comes in sizes
-/// rather than H and L, a hard knock takes the larger [design]. `None`: no sound for
-/// that material (dirt, grass, water, sand).
-pub fn phy_sound(code: u32, hard: bool) -> Option<&'static str> {
-    let (h, l) = match code % 32 {
+/// The name of a Havok material code.
+pub fn havok_name(code: u32) -> &'static str {
+    havok_name_for(code, nvf_assets::data::oblivion_game())
+}
+
+/// Pure PHY knock sound lookup parameterized by `oblivion`.
+/// For Oblivion stairs (`15..=29`), normalizes to the base surface (`code - 15`) so stone,
+/// wood, and metal stairs never mis-map to Fallout's `SodaCan` / `ShoppingCart`.
+pub fn phy_sound_for(code: u32, hard: bool, oblivion: bool) -> Option<&'static str> {
+    let raw = code % 32;
+    let normalized = if oblivion {
+        match raw {
+            15..=29 => raw - 15,
+            14 => return None, // SNOW
+            30 => 11,          // ELEVATOR -> HEAVY_METAL
+            31 => 31,          // RUBBER
+            _ => raw,
+        }
+    } else {
+        raw
+    };
+    let (h, l) = match normalized {
         0 | 10 => ("PHYGenericConcMediumH", "PHYGenericConcMediumL"),
         1 => ("PHYGenericClothH", "PHYGenericClothL"),
         3 | 24 => ("PHYBottleH", "PHYBottleL"),
@@ -147,6 +204,15 @@ pub fn phy_sound(code: u32, hard: bool) -> Option<&'static str> {
         _ => return None,
     };
     Some(if hard { h } else { l })
+}
+
+/// The SOUN (Editor ID) a loose body of Havok material `code` plays when it knocks, hard
+/// or light [hypothesis: by the names, `PHY<material>H` / `…L`, and `CWood…` whose files
+/// are `fx\phy\wood\crate_*`; observed in FalloutNV.esm]. Where a family comes in sizes
+/// rather than H and L, a hard knock takes the larger [design]. `None`: no sound for
+/// that material (dirt, grass, water, sand).
+pub fn phy_sound(code: u32, hard: bool) -> Option<&'static str> {
+    phy_sound_for(code, hard, nvf_assets::data::oblivion_game())
 }
 
 /// How hard a body was knocked between two velocities: the speed it lost along the way

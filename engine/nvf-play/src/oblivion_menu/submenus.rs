@@ -916,6 +916,93 @@ pub fn spawn_book_reader_bsa(
 #[derive(Component)]
 pub struct OblivionDialogueRoot;
 
+/// Service icon actions along the bottom bar of Oblivion's Dialogue menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OblivionServiceKind {
+    Persuade,
+    Barter,
+    SpellMerchant,
+    Recharge,
+    Repair,
+    Train,
+    Goodbye,
+}
+
+/// Live NPC dialogue service availability (derived from TES4 `NPC_.AIDT.services`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct OblivionDialogServices {
+    pub actor: fnv_sim::FormId,
+    pub offers_persuade: bool,
+    pub offers_barter: bool,
+    pub offers_spells: bool,
+    pub offers_recharge: bool,
+    pub offers_repair: bool,
+    pub offers_training: bool,
+}
+
+impl Default for OblivionDialogServices {
+    fn default() -> Self {
+        Self {
+            actor: fnv_sim::FormId(0),
+            offers_persuade: false,
+            offers_barter: false,
+            offers_spells: false,
+            offers_recharge: false,
+            offers_repair: false,
+            offers_training: false,
+        }
+    }
+}
+
+impl OblivionDialogServices {
+    /// TES4 `AIDT` service bit for Spell Merchant (`0x0000_8000`).
+    pub const TES4_SPELLS: u32 = 1 << 15;
+    /// Combined buy/sell item category bits in TES4 `AIDT.services`.
+    pub const TES4_BARTER_MASK: u32 = 0x0000_3FFF;
+
+    /// Compute live service availability from an NPC's `AIDT.services` mask and record kind.
+    pub fn from_mask(actor: fnv_sim::FormId, mask: u32, is_npc: bool) -> Self {
+        Self {
+            actor,
+            offers_persuade: is_npc,
+            offers_barter: (mask & Self::TES4_BARTER_MASK) != 0,
+            offers_spells: (mask & Self::TES4_SPELLS) != 0,
+            offers_recharge: (mask & fnv_game::services::RECHARGE) != 0,
+            offers_repair: (mask & fnv_game::services::REPAIR) != 0,
+            offers_training: (mask & fnv_game::services::TRAINING) != 0,
+        }
+    }
+
+    pub const fn offers(&self, kind: OblivionServiceKind) -> bool {
+        match kind {
+            OblivionServiceKind::Persuade => self.offers_persuade,
+            OblivionServiceKind::Barter => self.offers_barter,
+            OblivionServiceKind::SpellMerchant => self.offers_spells,
+            OblivionServiceKind::Recharge => self.offers_recharge,
+            OblivionServiceKind::Repair => self.offers_repair,
+            OblivionServiceKind::Train => self.offers_training,
+            OblivionServiceKind::Goodbye => true,
+        }
+    }
+
+    pub const fn bitmask(&self) -> u8 {
+        (self.offers_persuade as u8)
+            | ((self.offers_barter as u8) << 1)
+            | ((self.offers_spells as u8) << 2)
+            | ((self.offers_recharge as u8) << 3)
+            | ((self.offers_repair as u8) << 4)
+            | ((self.offers_training as u8) << 5)
+    }
+}
+
+/// Clickable button component on each Oblivion dialogue service icon & Goodbye button.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct OblivionDialogServiceButton {
+    pub kind: OblivionServiceKind,
+    pub actor: fnv_sim::FormId,
+    pub enabled: bool,
+}
+
 /// Pure view model for Oblivion dialog service icons and disposition header.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OblivionDialogView {
@@ -944,6 +1031,36 @@ pub fn spawn_dialogue_parchment(
     list_id: Option<&crate::dialogue::ListId>,
     disposition: u8,
 ) {
+    let default_services = OblivionDialogServices {
+        actor: fnv_sim::FormId(0),
+        offers_persuade: true,
+        ..Default::default()
+    };
+    spawn_dialogue_parchment_services_bsa(
+        commands,
+        kit,
+        None,
+        view,
+        selected,
+        list_id,
+        disposition,
+        default_services,
+    );
+}
+
+/// Live Oblivion dialogue spawner with preloaded `OblivionBsaAssets` and real NPC
+/// `AIDT.services` flags wiring all 6 service icons + Goodbye as clickable buttons.
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_dialogue_parchment_services_bsa(
+    commands: &mut Commands,
+    kit: &OblivionUiKit,
+    bsa: Option<&OblivionBsaAssets>,
+    view: &crate::dialogue_menu::MenuView,
+    selected: usize,
+    list_id: Option<&crate::dialogue::ListId>,
+    disposition: u8,
+    services: OblivionDialogServices,
+) {
     commands
         .spawn((
             OblivionDialogueRoot,
@@ -961,7 +1078,16 @@ pub fn spawn_dialogue_parchment(
             Name::new("Oblivion real-BSA dialogue"),
         ))
         .with_children(|root| {
-            spawn_dialogue_parchment_inner(root, kit, None, view, selected, list_id, disposition);
+            spawn_dialogue_parchment_inner(
+                root,
+                kit,
+                bsa,
+                view,
+                selected,
+                list_id,
+                disposition,
+                services,
+            );
         });
 }
 
@@ -976,7 +1102,21 @@ pub fn spawn_dialogue_parchment_bsa(
     list_id: Option<&crate::dialogue::ListId>,
     disposition: u8,
 ) {
-    spawn_dialogue_parchment_inner(p, kit, Some(bsa), view, selected, list_id, disposition);
+    let default_services = OblivionDialogServices {
+        actor: fnv_sim::FormId(0),
+        offers_persuade: true,
+        ..Default::default()
+    };
+    spawn_dialogue_parchment_inner(
+        p,
+        kit,
+        Some(bsa),
+        view,
+        selected,
+        list_id,
+        disposition,
+        default_services,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -988,12 +1128,13 @@ fn spawn_dialogue_parchment_inner(
     selected: usize,
     list_id: Option<&crate::dialogue::ListId>,
     disposition: u8,
+    services: OblivionDialogServices,
 ) {
-    let img = |parent: &mut ChildSpawnerCommands, path: &str, w: Val, h: Val| {
+    let img_tinted = |parent: &mut ChildSpawnerCommands, path: &str, w: Val, h: Val, tint: Color| {
         if let Some(cache) = bsa {
-            spawn_bsa_img_or_load(parent, cache, path, w, h, Color::WHITE);
+            spawn_bsa_img_or_load(parent, cache, path, w, h, tint);
         } else {
-            queue_bsa_img(parent, path, w, h, Color::WHITE);
+            queue_bsa_img(parent, path, w, h, tint);
         }
     };
     let bg = |parent: &mut ChildSpawnerCommands, path: &str, tint: Color| {
@@ -1103,7 +1244,7 @@ fn spawn_dialogue_parchment_inner(
                         });
                 }
 
-                // Bottom row: all 6 real Oblivion dialogue service icons + Goodbye (`_HIT` when active).
+                // Bottom row: all 6 real clickable Oblivion dialogue service icons + Goodbye (`_HIT` when offered).
                 inner
                     .spawn(Node {
                         width: Val::Percent(100.0),
@@ -1119,27 +1260,60 @@ fn spawn_dialogue_parchment_inner(
                             ..default()
                         })
                         .with_children(|svcs| {
-                            for (normal, hit, active) in [
-                                (paths::DLG_PERSUASION, paths::DLG_PERSUASION_HIT, false),
-                                (paths::DLG_BARTER, paths::DLG_BARTER_HIT, false),
-                                (paths::DLG_SPELL_BARTER, paths::DLG_SPELL_BARTER_HIT, false),
-                                (paths::DLG_RECHARGING, paths::DLG_RECHARGING_HIT, false),
-                                (paths::DLG_REPAIRING, paths::DLG_REPAIRING_HIT, false),
-                                (paths::DLG_TRAINING, paths::DLG_TRAINING_HIT, false),
+                            for (kind, normal, hit) in [
+                                (OblivionServiceKind::Persuade, paths::DLG_PERSUASION, paths::DLG_PERSUASION_HIT),
+                                (OblivionServiceKind::Barter, paths::DLG_BARTER, paths::DLG_BARTER_HIT),
+                                (OblivionServiceKind::SpellMerchant, paths::DLG_SPELL_BARTER, paths::DLG_SPELL_BARTER_HIT),
+                                (OblivionServiceKind::Recharge, paths::DLG_RECHARGING, paths::DLG_RECHARGING_HIT),
+                                (OblivionServiceKind::Repair, paths::DLG_REPAIRING, paths::DLG_REPAIRING_HIT),
+                                (OblivionServiceKind::Train, paths::DLG_TRAINING, paths::DLG_TRAINING_HIT),
                             ] {
-                                img(svcs, if active { hit } else { normal }, Val::Px(32.0), Val::Px(32.0));
+                                let offered = services.offers(kind);
+                                let tex = if offered { hit } else { normal };
+                                let tint = if offered {
+                                    Color::WHITE
+                                } else {
+                                    Color::srgba(0.65, 0.62, 0.56, 0.42)
+                                };
+                                svcs.spawn((
+                                    Node {
+                                        width: Val::Px(34.0),
+                                        height: Val::Px(34.0),
+                                        align_items: AlignItems::Center,
+                                        justify_content: JustifyContent::Center,
+                                        ..default()
+                                    },
+                                    OblivionDialogServiceButton {
+                                        kind,
+                                        actor: services.actor,
+                                        enabled: offered,
+                                    },
+                                    Pickable::default(),
+                                ))
+                                .with_children(|b| {
+                                    img_tinted(b, tex, Val::Px(32.0), Val::Px(32.0), tint);
+                                });
                             }
                         });
-                        bar.spawn(Node {
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(6.0),
-                            ..default()
-                        })
+                        bar.spawn((
+                            Node {
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(6.0),
+                                padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
+                                ..default()
+                            },
+                            OblivionDialogServiceButton {
+                                kind: OblivionServiceKind::Goodbye,
+                                actor: services.actor,
+                                enabled: true,
+                            },
+                            Pickable::default(),
+                        ))
                         .with_children(|bye| {
                             if view.goodbye {
                                 bye.spawn(body_text("[Tab]", 12.0, INK_MUTED));
                             }
-                            img(
+                            img_tinted(
                                 bye,
                                 if view.goodbye {
                                     paths::DLG_GOODBYE_HIT
@@ -1148,6 +1322,7 @@ fn spawn_dialogue_parchment_inner(
                                 },
                                 Val::Px(32.0),
                                 Val::Px(32.0),
+                                Color::WHITE,
                             );
                         });
                     });
@@ -1465,6 +1640,9 @@ pub struct TumblerLockView {
     pub security_skill: u32,
     pub lockpicks: u32,
     pub pins: [TumblerPinGeometry; 5],
+    pub selected_pin: usize,
+    pub active_count: usize,
+    pub has_skeleton_key: bool,
     pub status: Option<String>,
     pub auto_chance: f32,
 }
@@ -1473,8 +1651,8 @@ pub struct TumblerLockView {
 #[derive(Component)]
 pub struct OblivionLockpickRoot;
 
-/// Live Bevy UI system rendering Oblivion's real-BSA 5-pin tumbler lockpicking mechanism
-/// when `oblivion_game()` is true (hooked in `lockpick.rs`).
+/// Live Bevy UI system rendering Oblivion's real-BSA 1–5 pin tumbler lockpicking mechanism
+/// backed by real [`crate::lockpick::OblivionTumblerState`] spring physics (hooked in `lockpick.rs`).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_lockpick(
     mut commands: Commands,
@@ -1488,14 +1666,34 @@ pub fn draw_lockpick(
     mut last_key: Local<Option<String>>,
 ) {
     let key = screen.0.as_ref().map(|s| {
-        format!(
-            "{}:{}:{:.0}:{}:{:?}",
-            s.name,
-            s.game.pins,
-            s.game.force_chance(),
-            s.game.skill,
-            s.status
-        )
+        if let Some(obl) = s.oblivion.as_ref() {
+            let heights: [i32; 5] = std::array::from_fn(|i| (obl.pins[i].height * 40.0).round() as i32);
+            let set_mask: u8 = obl
+                .session
+                .tumblers_set
+                .iter()
+                .enumerate()
+                .fold(0u8, |acc, (i, &v)| acc | ((v as u8) << i));
+            format!(
+                "{}:{}:{}:{:?}:{}:{}:{:?}",
+                s.name,
+                obl.session.picks_remaining,
+                obl.selected,
+                heights,
+                set_mask,
+                obl.security,
+                s.status
+            )
+        } else {
+            format!(
+                "{}:{}:{:.0}:{}:{:?}",
+                s.name,
+                s.game.pins,
+                s.game.force_chance(),
+                s.game.skill,
+                s.status
+            )
+        }
     });
     if key == *last_key {
         return;
@@ -1515,6 +1713,7 @@ pub fn draw_lockpick(
         paths::LOCK_TUMBLER,
         paths::LOCK_SPRING,
         paths::LOCK_PICK,
+        paths::LOCK_SKELETON_KEY,
         paths::LOCK_WINDOW,
         paths::BUTTON_LONG_OFF,
         paths::BUTTON_SHORT_OFF,
@@ -1522,16 +1721,52 @@ pub fn draw_lockpick(
         let _ = bsa.get(tex, data.as_deref(), &mut images, formats.as_deref());
     }
 
-    let set_count = ((s.game.pin / 36.0).floor() as usize).min(5);
-    let flags: Vec<bool> = (0..5).map(|i| i < set_count).collect();
-    let view = TumblerLockView {
-        lock_name: s.name.clone(),
-        tier_label: format!("{:?}", s.game.level),
-        security_skill: s.game.skill.max(0.0).round() as u32,
-        lockpicks: s.game.pins.max(0) as u32,
-        pins: tumbler_pin_geometry(LockTier::VeryHard, &flags),
-        status: s.status.clone(),
-        auto_chance: s.game.force_chance(),
+    let view = if let Some(obl) = s.oblivion.as_ref() {
+        let active_count = obl.active_count();
+        let pins: [TumblerPinGeometry; 5] = std::array::from_fn(|i| {
+            let is_set = i >= active_count || obl.session.tumblers_set.get(i).copied().unwrap_or(false);
+            let height_frac = if is_set {
+                1.0
+            } else {
+                obl.pins[i].height.clamp(0.0, 1.0)
+            };
+            TumblerPinGeometry {
+                index: i,
+                is_set,
+                height_frac,
+            }
+        });
+        TumblerLockView {
+            lock_name: s.name.clone(),
+            tier_label: format!("{:?}", obl.session.tier),
+            security_skill: u32::from(
+                fnv_game::oblivion_systems::LockpickSession::effective_security(
+                    obl.security,
+                    obl.session.has_skeleton_key,
+                ),
+            ),
+            lockpicks: obl.session.picks_remaining,
+            pins,
+            selected_pin: obl.selected,
+            active_count,
+            has_skeleton_key: obl.session.has_skeleton_key,
+            status: s.status.clone(),
+            auto_chance: obl.auto_chance(),
+        }
+    } else {
+        let tier = crate::lockpick::OblivionTumblerState::tier_from_level(s.game.level);
+        TumblerLockView {
+            lock_name: s.name.clone(),
+            tier_label: format!("{tier:?}"),
+            security_skill: s.game.skill.max(0.0).round() as u32,
+            lockpicks: s.game.pins.max(0) as u32,
+            pins: tumbler_pin_geometry(tier, &[]),
+            selected_pin: 0,
+            active_count: tier.tumbler_count(),
+            has_skeleton_key: false,
+            status: s.status.clone(),
+            auto_chance: s.game.force_chance(),
+        }
     };
 
     commands
@@ -1696,7 +1931,7 @@ fn spawn_lockpick_inner(
                 ))
                 .with_children(|m| bg(m, paths::LOCK_MECH, Color::WHITE));
 
-            // 5 real brass tumbler + spring columns.
+            // 5 real brass tumbler + spring columns driven by live spring height_frac.
             chamber
                 .spawn(Node {
                     width: Val::Px(340.0),
@@ -1708,41 +1943,63 @@ fn spawn_lockpick_inner(
                 })
                 .with_children(|pins| {
                     for pin in view.pins {
-                        pins.spawn(Node {
-                            width: Val::Px(46.0),
-                            height: Val::Percent(100.0),
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::FlexStart,
-                            ..default()
-                        })
+                        let active = pin.index < view.active_count;
+                        let is_selected = active && pin.index == view.selected_pin;
+                        // Spring compresses from 96px (bottom) down to 22px (shear line at height_frac=1.0).
+                        let spring_h = (96.0 - pin.height_frac.clamp(0.0, 1.0) * 74.0).clamp(22.0, 96.0);
+                        pins.spawn((
+                            crate::ui_pointer::Button,
+                            crate::lockpick::screen::LockButton(
+                                crate::lockpick::LockpickInput::OblivionSelect(pin.index),
+                            ),
+                            Node {
+                                width: Val::Px(52.0),
+                                height: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::FlexStart,
+                                border: UiRect::all(Val::Px(if is_selected { 1.5 } else { 0.0 })),
+                                ..default()
+                            },
+                            BorderColor::all(if is_selected {
+                                Color::srgba(0.95, 0.78, 0.32, 0.85)
+                            } else {
+                                Color::NONE
+                            }),
+                        ))
                         .with_children(|slot| {
-                            let spring_h = if pin.is_set { 32.0 } else { 78.0 };
                             img(slot, paths::LOCK_SPRING, Val::Px(30.0), Val::Px(spring_h));
                             img(slot, paths::LOCK_TUMBLER, Val::Px(36.0), Val::Px(74.0));
                         });
                     }
                 });
 
-            // Horizontal pick blade along lower keyway.
+            // Horizontal pick blade positioned under the currently selected tumbler column.
+            let pick_left = -210.0 + (view.selected_pin.min(4) as f32) * 68.0;
+            let pick_tex = if view.has_skeleton_key {
+                paths::LOCK_SKELETON_KEY
+            } else {
+                paths::LOCK_PICK
+            };
             chamber
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(0.0),
-                        bottom: Val::Px(26.0),
+                        left: Val::Px(pick_left),
+                        bottom: Val::Px(22.0),
                         width: Val::Px(430.0),
                         height: Val::Px(32.0),
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
-                .with_children(|pick| bg(pick, paths::LOCK_PICK, Color::WHITE));
+                .with_children(|pick| bg(pick, pick_tex, Color::WHITE));
         });
 
-        if let Some(status) = &view.status {
-            root.spawn(body_text(status, 14.0, BADGE_TEXT));
-        }
+        let hint = view.status.as_deref().unwrap_or(
+            "A/D: Move Pick   |   W / Right-Click: Push Tumbler   |   Space / Left-Click: Pin at Top",
+        );
+        root.spawn(body_text(hint, 13.5, BADGE_TEXT));
 
         // Footer stats & real BSA Auto-Attempt / Exit buttons.
         root.spawn(Node {
@@ -1752,10 +2009,15 @@ fn spawn_lockpick_inner(
             ..default()
         })
         .with_children(|foot| {
+            let pick_label = if view.has_skeleton_key {
+                "Skeleton Key (Unbreakable)".to_string()
+            } else {
+                format!("Lockpicks: {}", view.lockpicks)
+            };
             foot.spawn(body_text(
                 format!(
-                    "Security: {}   |   Lockpicks: {}",
-                    view.security_skill, view.lockpicks
+                    "Security: {}   |   {pick_label}",
+                    view.security_skill
                 ),
                 14.5,
                 BADGE_TEXT,

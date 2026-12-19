@@ -180,6 +180,9 @@ pub mod paths {
     pub const MAP_MAIN_PAGE: &str = "textures\\menus\\map\\main_page.dds";
     pub const MAP_LOCAL_PAGE: &str = "textures\\menus\\map\\local_page.dds";
     pub const MAP_LOCAL_PAPER: &str = "textures\\menus\\map\\local\\mappaper01.dds";
+    pub const MAP_LOCAL_DOOR: &str = "textures\\menus\\map\\local\\local_map_icon_door_inactive.dds";
+    pub const MAP_WORLD_DOOR: &str = "textures\\menus\\map\\world\\world_map_icon_door.dds";
+    pub const MAP_OBLIVION_GATE: &str = "textures\\menus\\icons\\quest\\icon_oblivion_gate.dds";
     pub const MAP_BORDER_TOP: &str = "textures\\menus\\map\\map_border_top.dds";
     pub const MAP_BORDER_BOTTOM: &str = "textures\\menus\\map\\map_border_bottom.dds";
     pub const MAP_BORDER_LEFT: &str = "textures\\menus\\map\\map_border_left.dds";
@@ -189,7 +192,7 @@ pub mod paths {
     pub const MAP_TAB_ACTIVE_Q: &str = "textures\\menus\\map\\map_icon_tab_active_quests.dds";
     pub const MAP_TAB_CURRENT_Q: &str = "textures\\menus\\map\\map_icon_tab_current_quest.dds";
     pub const MAP_TAB_ALL_Q: &str = "textures\\menus\\map\\map_icon_tab_all_quests.dds";
-    pub const MAP_PLAYER_ARROW: &str = "textures\\menus\\map\\world_map_arrow_icon.dds";
+    pub const MAP_PLAYER_ARROW: &str = "textures\\menus\\map\\world\\world_map_arrow_icon.dds";
     pub const MAP_FLAG_GREEN: &str = "textures\\menus\\map\\world\\world_map_marker_green_flag.dds";
     pub const MAP_FLAG_RED: &str = "textures\\menus\\map\\world\\world_map_marker_red_flag.dds";
     pub const MAP_YOU_ARE_HERE: &str = "textures\\menus\\map\\world\\world_map_marker_you_are_here.dds";
@@ -250,6 +253,7 @@ pub mod paths {
     pub const LOCK_TUMBLER: &str = "textures\\menus\\lockpicking\\tumbler.dds";
     pub const LOCK_SPRING: &str = "textures\\menus\\lockpicking\\spring.dds";
     pub const LOCK_PICK: &str = "textures\\menus\\lockpicking\\pick.dds";
+    pub const LOCK_SKELETON_KEY: &str = "textures\\menus\\lockpicking\\skeletonkeypickb.dds";
     pub const LOCK_WINDOW: &str = "textures\\menus\\lockpicking\\window.dds";
 
     // ---- Altars, Crafting, Books, Level-Up, Messages ------------------------
@@ -808,21 +812,46 @@ pub fn quest_fallback_icon_path(title: &str) -> &'static str {
     }
 }
 
-/// Verified world map marker icon DDS.
+/// Verified world map marker icon DDS from TES4 `REFR.TNAM` marker type byte
+/// (`1=Camp`, `2=Cave`, `3=City`, `4=Elven Ruin`, `5=Fort Ruin`, `6=Mine`, `7=Landmark`,
+/// `8=Tavern`, `9=Settlement`, `10=Daedric Shrine`, `11=Oblivion Gate`) with fallback to
+/// [`map_marker_icon_path`] only when `kind == 0` (None/unspecified).
+pub fn map_marker_icon_path_for_tnam(kind: u8, name_fallback: &str, discovered: bool) -> &'static str {
+    match kind {
+        1 => if discovered { "textures\\menus\\map\\world\\world_map_icon_camp.dds" } else { "textures\\menus\\map\\world\\world_map_icon_camp_inactive.dds" },
+        2 => if discovered { "textures\\menus\\map\\world\\world_map_icon_cave.dds" } else { "textures\\menus\\map\\world\\world_map_icon_cave_inactive.dds" },
+        3 => if discovered { "textures\\menus\\map\\world\\world_map_icon_city.dds" } else { "textures\\menus\\map\\world\\world_map_icon_city_inactive.dds" },
+        4 => if discovered { "textures\\menus\\map\\world\\world_map_icon_elven_ruin.dds" } else { "textures\\menus\\map\\world\\world_map_icon_elven_ruin_inactive.dds" },
+        5 => if discovered { "textures\\menus\\map\\world\\world_map_icon_fort_ruin.dds" } else { "textures\\menus\\map\\world\\world_map_icon_fort_ruin_inactive.dds" },
+        6 => if discovered { "textures\\menus\\map\\world\\world_map_icon_mine.dds" } else { "textures\\menus\\map\\world\\world_map_icon_mine_inactive.dds" },
+        7 => if discovered { "textures\\menus\\map\\world\\world_map_icon_mountain_peak.dds" } else { "textures\\menus\\map\\world\\world_map_icon_mountain_peak_inactive.dds" },
+        8 => if discovered { "textures\\menus\\map\\world\\world_map_icon_tavern.dds" } else { "textures\\menus\\map\\world\\world_map_icon_tavern_inactive.dds" },
+        9 => if discovered { "textures\\menus\\map\\world\\world_map_icon_settlement.dds" } else { "textures\\menus\\map\\world\\world_map_icon_settlement_inactive.dds" },
+        10 => if discovered { "textures\\menus\\map\\world\\world_map_icon_daedric_shrine.dds" } else { "textures\\menus\\map\\world\\world_map_icon_daedric_shrine_inactive.dds" },
+        11 => paths::MAP_OBLIVION_GATE,
+        _ => map_marker_icon_path(name_fallback, discovered),
+    }
+}
+
+/// Verified world map marker icon DDS (name-hint fallback when `REFR.TNAM` is absent/0).
 pub fn map_marker_icon_path(kind_hint: &str, discovered: bool) -> &'static str {
     let k = kind_hint.to_ascii_lowercase();
-    if k.contains("city") || k.contains("imperial") || k.contains("bruma") || k.contains("anvil") || k.contains("chorrol") || k.contains("skingrad") || k.contains("cheydinhal") || k.contains("bravil") || k.contains("leyawiin") || k.contains("kvatch") {
+    if k.contains("oblivion gate") || (k.contains("gate") && k.contains("oblivion")) {
+        paths::MAP_OBLIVION_GATE
+    } else if k.contains("city") || k.contains("imperial") || k.contains("bruma") || k.contains("anvil") || k.contains("chorrol") || k.contains("skingrad") || k.contains("cheydinhal") || k.contains("bravil") || k.contains("leyawiin") || k.contains("kvatch") {
         if discovered { "textures\\menus\\map\\world\\world_map_icon_city.dds" } else { "textures\\menus\\map\\world\\world_map_icon_city_inactive.dds" }
     } else if k.contains("cave") || k.contains("grotto") {
         if discovered { "textures\\menus\\map\\world\\world_map_icon_cave.dds" } else { "textures\\menus\\map\\world\\world_map_icon_cave_inactive.dds" }
     } else if k.contains("fort") {
         if discovered { "textures\\menus\\map\\world\\world_map_icon_fort_ruin.dds" } else { "textures\\menus\\map\\world\\world_map_icon_fort_ruin_inactive.dds" }
-    } else if k.contains("ruin") || k.contains("ayleid") || k.contains("welkynd") {
+    } else if k.contains("ruin") || k.contains("ayleid") || k.contains("welkynd") || k.contains("vilverin") {
         if discovered { "textures\\menus\\map\\world\\world_map_icon_elven_ruin.dds" } else { "textures\\menus\\map\\world\\world_map_icon_elven_ruin_inactive.dds" }
     } else if k.contains("shrine") || k.contains("daedr") {
         if discovered { "textures\\menus\\map\\world\\world_map_icon_daedric_shrine.dds" } else { "textures\\menus\\map\\world\\world_map_icon_daedric_shrine_inactive.dds" }
     } else if k.contains("mine") {
         if discovered { "textures\\menus\\map\\world\\world_map_icon_mine.dds" } else { "textures\\menus\\map\\world\\world_map_icon_mine_inactive.dds" }
+    } else if k.contains("peak") || k.contains("mountain") || k.contains("rock") || k.contains("landmark") {
+        if discovered { "textures\\menus\\map\\world\\world_map_icon_mountain_peak.dds" } else { "textures\\menus\\map\\world\\world_map_icon_mountain_peak_inactive.dds" }
     } else if k.contains("inn") || k.contains("tavern") {
         if discovered { "textures\\menus\\map\\world\\world_map_icon_tavern.dds" } else { "textures\\menus\\map\\world\\world_map_icon_tavern_inactive.dds" }
     } else if k.contains("camp") {

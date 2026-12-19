@@ -352,6 +352,10 @@ fn journal_quest_filters_and_map_mode_toggle() {
                 title: "Deliver the Amulet".into(),
                 stage: 20,
                 log_text: "Speak to Jauffre.".into(),
+                history: vec![
+                    (20, "Speak to Jauffre.".into()),
+                    (10, "Escape the Imperial Prison.".into()),
+                ],
                 is_active: true,
                 completed: false,
                 failed: false,
@@ -361,6 +365,7 @@ fn journal_quest_filters_and_map_mode_toggle() {
                 title: "Tutorial".into(),
                 stage: 100,
                 log_text: "Escaped the sewers.".into(),
+                history: vec![(100, "Escaped the sewers.".into())],
                 is_active: false,
                 completed: true,
                 failed: false,
@@ -395,4 +400,102 @@ fn w10_2_compass_arc_periodicity_and_bsa_uv_crop_bounds() {
     for f in [GEN_EDGE_TOP_V, GEN_EDGE_BOTTOM_V, GEN_EDGE_LEFT_U, GEN_EDGE_RIGHT_U] {
         assert!(f > 0.0 && f <= 1.0);
     }
+}
+
+#[test]
+fn tnam_map_marker_icons_and_oblivion_gate_resolve_without_name_guessing() {
+    use super::assets::{map_marker_icon_path_for_tnam, paths};
+    // "Vilverin" has no English keyword, yet TNAM=4 (Elven Ruin) gives the exact Elven Ruin icon!
+    assert_eq!(
+        map_marker_icon_path_for_tnam(4, "Vilverin", true),
+        "textures\\menus\\map\\world\\world_map_icon_elven_ruin.dds"
+    );
+    assert_eq!(
+        map_marker_icon_path_for_tnam(4, "Vilverin", false),
+        "textures\\menus\\map\\world\\world_map_icon_elven_ruin_inactive.dds"
+    );
+    // TNAM=11 (Oblivion Gate) resolves to verified Oblivion Gate icon.
+    assert_eq!(
+        map_marker_icon_path_for_tnam(11, "Oblivion Gate", true),
+        paths::MAP_OBLIVION_GATE
+    );
+    // TNAM=7 (Landmark) resolves to mountain peak icon.
+    assert_eq!(
+        map_marker_icon_path_for_tnam(7, "Dive Rock", true),
+        "textures\\menus\\map\\world\\world_map_icon_mountain_peak.dds"
+    );
+    // Verified world player arrow path includes `\world\`.
+    assert_eq!(
+        paths::MAP_PLAYER_ARROW,
+        "textures\\menus\\map\\world\\world_map_arrow_icon.dds"
+    );
+}
+
+#[test]
+fn tumbler_physics_pin_counts_and_uesp_speed_persistence() {
+    use crate::lockpick::{OblivionTumblerState, TumblerPhase};
+    use fnv_game::lockpick::Level;
+    // Pin counts match 1..=5 per lock tier.
+    assert_eq!(OblivionTumblerState::new(Level::VeryEasy, 25, 50, 5, false, 1).active_count(), 1);
+    assert_eq!(OblivionTumblerState::new(Level::Easy, 25, 50, 5, false, 1).active_count(), 2);
+    assert_eq!(OblivionTumblerState::new(Level::Average, 25, 50, 5, false, 1).active_count(), 3);
+    assert_eq!(OblivionTumblerState::new(Level::Hard, 25, 50, 5, false, 1).active_count(), 4);
+    assert_eq!(OblivionTumblerState::new(Level::VeryHard, 25, 50, 5, false, 1).active_count(), 5);
+
+    // UESP speed-persistence rule: re-pushing before touching bottom preserves exact speed.
+    let mut st = OblivionTumblerState::new(Level::Hard, 40, 50, 10, false, 42);
+    assert!(st.push_selected());
+    let first_speed = st.pins[0].speed;
+    assert!(!st.pins[0].touched_bottom);
+    st.step_physics(0.1);
+    assert!(st.pins[0].height > 0.0);
+    // Re-push while still airborne -> speed MUST remain identical!
+    assert!(st.push_selected());
+    assert_eq!(st.pins[0].speed, first_speed);
+    assert_eq!(st.pins[0].phase, TumblerPhase::Rising);
+}
+
+#[test]
+fn oblivion_havok_stairs_do_not_map_to_fnv_clutter() {
+    use crate::world_sounds::{havok_name_for, phy_sound_for};
+    // Code 15: Oblivion STONE_STAIRS vs FNV ELEVATOR.
+    assert_eq!(havok_name_for(15, true), "STONE_STAIRS");
+    assert_eq!(havok_name_for(15, false), "ELEVATOR");
+    assert_eq!(phy_sound_for(15, true, true), Some("PHYGenericConcMediumH"));
+    // Code 24: Oblivion WOOD_STAIRS vs FNV BOTTLE.
+    assert_eq!(havok_name_for(24, true), "WOOD_STAIRS");
+    assert_eq!(havok_name_for(24, false), "BOTTLE");
+    assert_eq!(phy_sound_for(24, false, true), Some("CWoodSmall"));
+    // Code 25: Oblivion HEAVY_STONE_STAIRS vs FNV SODA_CAN.
+    assert_eq!(havok_name_for(25, true), "HEAVY_STONE_STAIRS");
+    assert_eq!(havok_name_for(25, false), "SODA_CAN");
+    // Code 28: Oblivion CHAIN_STAIRS vs FNV SHOPPING_CART.
+    assert_eq!(havok_name_for(28, true), "CHAIN_STAIRS");
+    assert_eq!(havok_name_for(28, false), "SHOPPING_CART");
+}
+
+#[test]
+fn dialogue_service_flags_and_parchment_ui_sounds() {
+    use super::submenus::{OblivionDialogServices, OblivionServiceKind};
+    use crate::ui_sounds::{oblivion_ui_sound_path, UiEvent, UiMenu};
+    let mask = fnv_game::services::WEAPONS
+        | fnv_game::services::REPAIR
+        | fnv_game::services::TRAINING
+        | OblivionDialogServices::TES4_SPELLS;
+    let svc = OblivionDialogServices::from_mask(FormId(0x1234), mask, true);
+    assert!(svc.offers(OblivionServiceKind::Persuade));
+    assert!(svc.offers(OblivionServiceKind::Barter));
+    assert!(svc.offers(OblivionServiceKind::SpellMerchant));
+    assert!(svc.offers(OblivionServiceKind::Repair));
+    assert!(svc.offers(OblivionServiceKind::Train));
+    assert!(!svc.offers(OblivionServiceKind::Recharge));
+    assert!(svc.offers(OblivionServiceKind::Goodbye));
+    assert_eq!(
+        oblivion_ui_sound_path(UiMenu::Inventory, UiEvent::Switch),
+        Some("sound\\fx\\ui\\menu\\tabs\\ui_menu_tab_01.wav")
+    );
+    assert_eq!(
+        oblivion_ui_sound_path(UiMenu::Lockpick, UiEvent::Unlocked),
+        Some("sound\\fx\\ui\\lock\\ui_lock_success.wav")
+    );
 }
