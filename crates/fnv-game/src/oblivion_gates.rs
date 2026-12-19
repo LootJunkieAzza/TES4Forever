@@ -251,21 +251,21 @@ pub fn enter_oblivion_gate(
         return false;
     }
     let prev_world = game.world.worldspace_of(FormId::PLAYER_REF);
-    let anchor = game.world.get(FormId::PLAYER_REF).ok().map(|p| {
-        let out = GateReturnAnchor {
-            world: prev_world,
-            cell: p.cell,
-            pos: p.pos,
-            rot_z: p.rot[2],
-        };
-        p.cell = entry_cell;
-        p.pos = entry_pos;
-        game.moved.insert(FormId::PLAYER_REF);
-        out
-    });
+    let Ok(player) = game.world.get(FormId::PLAYER_REF) else {
+        return false;
+    };
+    let anchor = GateReturnAnchor {
+        world: prev_world,
+        cell: player.cell,
+        pos: player.pos,
+        rot_z: player.rot[2],
+    };
+    player.cell = entry_cell;
+    player.pos = entry_pos;
+    game.moved.insert(FormId::PLAYER_REF);
     state.active_gate_ref = Some(gate_ref);
     state.active_world = Some(target_world);
-    state.return_anchor = anchor;
+    state.return_anchor = Some(anchor);
     true
 }
 

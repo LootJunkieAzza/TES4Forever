@@ -610,7 +610,7 @@ pub fn perform_barter(
         return BarterServiceOutcome::HaggleRejected { quote };
     }
 
-    if is_buy {
+    let (moved_qty, actual_gold) = if is_buy {
         let player_gold = game.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0).max(0);
         if player_gold < quote.total_price {
             return BarterServiceOutcome::InsufficientPlayerGold {
@@ -625,8 +625,26 @@ pub fn perform_barter(
                 available: merchant_stock,
             };
         }
-        let _ = game.world.transfer(merchant, FormId::PLAYER_REF, item, quantity);
-        let _ = game.world.transfer(FormId::PLAYER_REF, merchant, GOLD_001, quote.total_price);
+        let moved = game.world.transfer(merchant, FormId::PLAYER_REF, item, quantity).unwrap_or(0);
+        if moved <= 0 {
+            return BarterServiceOutcome::InsufficientStock {
+                requested: quantity,
+                available: 0,
+            };
+        }
+        let owed = if moved == quantity {
+            quote.total_price
+        } else {
+            quote.unit_price.saturating_mul(moved)
+        };
+        if game.world.transfer(FormId::PLAYER_REF, merchant, GOLD_001, owed).unwrap_or(0) < owed {
+            let _ = game.world.transfer(FormId::PLAYER_REF, merchant, item, moved);
+            return BarterServiceOutcome::InsufficientPlayerGold {
+                owed,
+                available: player_gold,
+            };
+        }
+        (moved, owed)
     } else {
         let player_stock = game.world.item_count(FormId::PLAYER_REF, item).unwrap_or(0).max(0);
         if player_stock < quantity {
@@ -642,9 +660,27 @@ pub fn perform_barter(
                 available: merchant_gold,
             };
         }
-        let _ = game.world.transfer(FormId::PLAYER_REF, merchant, item, quantity);
-        let _ = game.world.transfer(merchant, FormId::PLAYER_REF, GOLD_001, quote.total_price);
-    }
+        let moved = game.world.transfer(FormId::PLAYER_REF, merchant, item, quantity).unwrap_or(0);
+        if moved <= 0 {
+            return BarterServiceOutcome::InsufficientStock {
+                requested: quantity,
+                available: 0,
+            };
+        }
+        let owed = if moved == quantity {
+            quote.total_price
+        } else {
+            quote.unit_price.saturating_mul(moved)
+        };
+        if game.world.transfer(merchant, FormId::PLAYER_REF, GOLD_001, owed).unwrap_or(0) < owed {
+            let _ = game.world.transfer(merchant, FormId::PLAYER_REF, item, moved);
+            return BarterServiceOutcome::InsufficientMerchantGold {
+                owed,
+                available: merchant_gold,
+            };
+        }
+        (moved, owed)
+    };
 
     let mercantile_levels_gained = game
         .player
@@ -655,8 +691,8 @@ pub fn perform_barter(
     BarterServiceOutcome::Completed {
         quote,
         item,
-        quantity,
-        gold_transferred: quote.total_price,
+        quantity: moved_qty,
+        gold_transferred: actual_gold,
         mercantile_levels_gained,
     }
 }

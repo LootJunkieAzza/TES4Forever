@@ -511,6 +511,8 @@ pub fn pray_wayshrine(
     if completed {
         game.oblivion_scripts.infamy = 0;
         state.pilgrims_grace_granted = true;
+        // Clear shrine set so repeat penance after earning new infamy requires all 9 again.
+        state.prayed_wayshrines.clear();
         advance_quest_stage(game, QUST_ND_PILGRIM, 200);
     }
     WayshrineOutcome::Prayed {

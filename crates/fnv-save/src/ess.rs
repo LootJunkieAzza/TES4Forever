@@ -1761,13 +1761,15 @@ pub fn parse_ess_save(
     let mut ref_changes = Vec::new();
 
     for record in &change_records {
-        let resolved = resolve_ref_warn(
+        let Some(effective_id) = resolve_ref_warn(
             record.form_id,
             &form_ids,
             record.form_type.tag(),
             &mut warnings,
-        );
-        let effective_id = resolved.unwrap_or(record.form_id);
+        ) else {
+            // Quarantine unresolved references rather than aliasing low irefs to 0x07/0x14.
+            continue;
+        };
 
         match record.form_type {
             EssFormType::Glob => {
