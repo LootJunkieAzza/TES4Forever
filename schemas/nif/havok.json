@@ -319,10 +319,12 @@
     "bhkCollisionObject": {"inherit": "bhkNiCollisionObject", "note": "nif.xml <niobject name=\"bhkCollisionObject\">; no fields of its own."},
     "bhkBlendCollisionObject": {
       "inherit": "bhkCollisionObject",
-      "note": "nif.xml <niobject name=\"bhkBlendCollisionObject\">; its two extra floats exist only for bs_version < 9.",
+      "note": "nif.xml <niobject name=\"bhkBlendCollisionObject\">; bs_version <= 6 carries two additional floats.",
       "fields": [
         {"name": "heir_gain", "type": "f32"},
-        {"name": "vel_gain", "type": "f32"}
+        {"name": "vel_gain", "type": "f32"},
+        {"name": "unknown_float_1", "type": "f32", "cond": "bs_version <= 6"},
+        {"name": "unknown_float_2", "type": "f32", "cond": "bs_version <= 6"}
       ]
     },
     "bhkPCollisionObject": {"inherit": "bhkNiCollisionObject", "note": "nif.xml <niobject name=\"bhkPCollisionObject\">; collision object for phantoms."},
