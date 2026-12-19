@@ -259,6 +259,8 @@
 //! `release` (the left mouse button) [design: #1953].
 
 mod codemod_settings;
+#[path = "oblivion_pause.rs"]
+pub mod oblivion_pause;
 mod touch;
 pub use touch::SettingsTouch;
 
@@ -2405,11 +2407,20 @@ impl Plugin for PausePlugin {
                 // Over a conversation, a barter menu takes Esc for itself (`crate::menu`).
                 (
                     open.run_if(in_state(PlayState::Playing).or_else(in_state(PlayState::Dialogue)).and_then(crate::menu::no_menu)),
-                    (crate::settings_view::update_hidden_rows, choose.run_if(no_form), finish_resume, show_status, draw).chain().run_if(in_state(PlayState::Menu)),
+                    (
+                        crate::settings_view::update_hidden_rows.run_if(oblivion_pause::not_oblivion),
+                        choose.run_if(no_form).run_if(oblivion_pause::not_oblivion),
+                        finish_resume,
+                        show_status,
+                        draw.run_if(oblivion_pause::not_oblivion),
+                    )
+                        .chain()
+                        .run_if(in_state(PlayState::Menu)),
                 )
                     .in_set(PlaySet::Ui),
             )
             .add_systems(OnExit(PlayState::Menu), close);
+        oblivion_pause::install(app);
         restart_prompt::add(app);
         add_setting(
             app,

@@ -1,183 +1,145 @@
-//! Authentic TES IV: Oblivion gameplay HUD rendered in Bevy UI.
+//! Authentic TES IV: Oblivion gameplay HUD rendered in Bevy UI using real BSA DDS textures.
 //!
 //! Activated strictly when [`nvf_assets::data::oblivion_game`] is true; Fallout:
 //! New Vegas and TTW leave every system in this module idle and spawn zero nodes.
 //!
-//! Elements:
-//! 1. Bottom-left bronze/gold filigree status cluster:
-//!    - Health (crimson), Magicka (sapphire), and Fatigue (emerald) jewel bars
-//!    - Active Weapon square card (category silhouette + condition % bar)
-//!    - Active Spell square card (school-tinted arcane sigil + active-effect badge)
-//! 2. Bottom-center aged-parchment compass ribbon:
-//!    - Scrolling cardinal labels (`N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`) and
-//!      minor 15-degree tick marks driven by live player camera yaw
-//!    - Live quest, landmark, actor, hostile, door, and custom map markers from
-//!      [`crate::compass::CompassView`]
-//! 3. Center-screen subtle ivory/gold crosshair + Stealth Eye indicator while sneaking
-//! 4. Top-left parchment/gold notification banner fed from [`crate::quest_messages::QuestMessages`]
-//!    and [`crate::corner_messages::CornerMessages`], using Oblivion's bitmap font
-//!    (`fonts\kingthings_regular.fnt`) with graceful fallback to Bevy text.
+//! Elements (100% runtime VFS textures from `crate::pipboy::oblivion_menu::assets::paths`):
+//! 1. Bottom-left ornate dock (`HUD_BACK`, `HUD_FRAME`, `HUD_BRACKET_1`, `HUD_BRACKET_2`):
+//!    - Health / Magicka / Fatigue ribbons (`HUD_RIBBON_{HP,MP,FP}_EMPTY` + clipped `_FULL`)
+//!    - Equipped Weapon card (`HUD_DEFAULT_WEAPON` or live `sim.forms.item(id).icon` DDS)
+//!      with condition % bar and enchanted weapon charge bar
+//!    - Active Spell card (`HUD_DEFAULT_MAGIC` or live `magic_effect_icon_path` DDS)
+//!      with active-effect count badge
+//!    - Scrolling Compass (`HUD_COMPASS_FRAME` + tiled `HUD_COMPASS_FACE` 2048x64 +
+//!      `HUD_COMPASS_GOAL` quest marker + live markers from [`crate::compass::CompassView`])
+//!      — sits inside the dock in `Classic (2006)` layout and moves cleanly to top-center
+//!      in `Remastered` layout.
+//! 2. Center crosshair (`HUD_RETICLE`) + Stealth Eye (`STEALTH_EYE` with state tint/alpha)
+//! 3. Breath Meter underwater (`BREATH_EMPTY` + clipped `BREATH_FILL`)
+//! 4. Enemy Health Bar when targeting an actor (`HUD_ENEMY_HEALTH`)
+//! 5. Top-left notification banner (`MSG_BG` + `MSG_FRAME_TOP` + `MSG_FRAME_BOTTOM`)
+//!    using Oblivion's bitmap font (`fonts\kingthings_regular.fnt`) with graceful fallback.
 
 use super::{HudSet, HudView, Sneak, STRIP};
 use crate::combat::Combat;
 use crate::compass::{CompassView, Mark};
 use crate::corner_messages::CornerMessages;
-use crate::interface::{bc_supported, face, font_units, plain_font, set_scaled_bitmap_line, u, Face, Kept};
+use crate::drowning::PlayerBreath;
+use crate::hud_target::HudTarget;
+use crate::interface::{
+    bc_supported, face, font_units, plain_font, set_scaled_bitmap_line, u, Face, Kept,
+};
+use crate::pipboy::oblivion_menu::assets::{
+    current_ui_layout, magic_effect_icon_path, normalize_icon_path, paths, spawn_bsa_bg_layer,
+    OblivionBsaAssets, OblivionUiLayout, OblivionUiSettings,
+};
+use crate::pipboy::oblivion_menu::{OblivionMenuCache, OblivionMenuState};
 use crate::quest_messages::{self, QuestMessages};
 use crate::script::ScriptState;
 use crate::script_events::QuestNotice;
 use crate::sim::SimState;
 use crate::PlaySet;
+use bevy::ecs::system::SystemParam;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::MagicSchool;
 use nvf_assets::GameData;
 
-// ---- Oblivion authentic color palette --------------------------------------------------
+// ---- Verified Oblivion HUD BSA texture list (Gate 2 & Gate 4) ------------------------
 
-const BRONZE_OUTER: Color = Color::srgba(0.28, 0.20, 0.11, 0.96);
+const HUD_BSA_PATHS: &[&str] = &[
+    paths::HUD_BACK,
+    paths::HUD_FRAME,
+    paths::HUD_BRACKET_1,
+    paths::HUD_BRACKET_2,
+    paths::HUD_RIBBON_HP_EMPTY,
+    paths::HUD_RIBBON_HP_FULL,
+    paths::HUD_RIBBON_MP_EMPTY,
+    paths::HUD_RIBBON_MP_FULL,
+    paths::HUD_RIBBON_FP_EMPTY,
+    paths::HUD_RIBBON_FP_FULL,
+    paths::HUD_DEFAULT_WEAPON,
+    paths::HUD_DEFAULT_MAGIC,
+    paths::HUD_COMPASS_FRAME,
+    paths::HUD_COMPASS_FACE,
+    paths::HUD_COMPASS_GOAL,
+    paths::STEALTH_EYE,
+    paths::BREATH_EMPTY,
+    paths::BREATH_FILL,
+    paths::HUD_ENEMY_HEALTH,
+    paths::HUD_RETICLE,
+    paths::MSG_BG,
+    paths::MSG_FRAME_TOP,
+    paths::MSG_FRAME_BOTTOM,
+];
+
+// ---- Color palette (tints & text only; no fake structural boxes) ---------------------
+
+const GOLD_BRIGHT: Color = Color::srgba(0.95, 0.84, 0.52, 0.98);
 const BRONZE_DARK: Color = Color::srgba(0.16, 0.11, 0.06, 0.96);
-const GOLD_TRIM: Color = Color::srgba(0.76, 0.60, 0.28, 0.95);
-const GOLD_BRIGHT: Color = Color::srgba(0.93, 0.80, 0.46, 0.98);
-const INK_TROUGH: Color = Color::srgba(0.11, 0.08, 0.05, 0.92);
-const PANEL_BACK: Color = Color::srgba(0.10, 0.07, 0.04, 0.68);
-const PARCHMENT_RIBBON: Color = Color::srgba(0.84, 0.76, 0.58, 0.91);
-const PARCHMENT_SHADE: Color = Color::srgba(0.64, 0.53, 0.34, 0.55);
-const PARCHMENT_LIGHT: Color = Color::srgba(0.95, 0.90, 0.76, 0.42);
-const PARCHMENT_INK: Color = Color::srgba(0.16, 0.11, 0.06, 0.98);
-const PARCHMENT_TEXT: Color = Color::srgba(0.95, 0.89, 0.74, 0.98);
-const NOTIFY_BACK: Color = Color::srgba(0.12, 0.09, 0.05, 0.78);
-const CROSSHAIR_IVORY: Color = Color::srgba(0.96, 0.90, 0.72, 0.88);
-const CROSSHAIR_SHADOW: Color = Color::srgba(0.08, 0.05, 0.03, 0.72);
+const PARCHMENT_TEXT: Color = Color::srgba(0.96, 0.91, 0.78, 0.98);
+const CHARGE_BLUE: Color = Color::srgba(0.32, 0.68, 0.98, 0.98);
+const ENEMY_HOSTILE: Color = Color::srgba(0.86, 0.18, 0.16, 0.95);
+const ENEMY_NEUTRAL: Color = Color::srgba(0.88, 0.72, 0.34, 0.92);
+const CND_GOOD: Color = Color::srgba(0.34, 0.80, 0.40, 0.98);
+const CND_WARN: Color = Color::srgba(0.90, 0.70, 0.24, 0.98);
+const CND_LOW: Color = Color::srgba(0.86, 0.22, 0.18, 0.98);
 
-// Status bar jewel tones: (base, sheen, shade)
-const HP_COLORS: (Color, Color, Color) = (
-    Color::srgba(0.722, 0.161, 0.141, 0.98), // #B82924
-    Color::srgba(0.878, 0.290, 0.247, 0.90), // #E04A3F
-    Color::srgba(0.450, 0.085, 0.075, 0.92),
-);
-const MAGICKA_COLORS: (Color, Color, Color) = (
-    Color::srgba(0.141, 0.349, 0.722, 0.98), // #2459B8
-    Color::srgba(0.290, 0.545, 0.878, 0.90), // #4A8BE0
-    Color::srgba(0.080, 0.205, 0.460, 0.92),
-);
-const FATIGUE_COLORS: (Color, Color, Color) = (
-    Color::srgba(0.184, 0.561, 0.239, 0.98), // #2F8F3D
-    Color::srgba(0.322, 0.769, 0.384, 0.90), // #52C462
-    Color::srgba(0.105, 0.335, 0.140, 0.92),
-);
-
-const CND_GOOD: Color = Color::srgba(0.32, 0.78, 0.38, 0.98);
-const CND_WARN: Color = Color::srgba(0.88, 0.68, 0.24, 0.98);
-const CND_LOW: Color = Color::srgba(0.84, 0.22, 0.18, 0.98);
-
-const COMPASS_MARKER_QUEST: Color = Color::srgba(0.92, 0.74, 0.18, 0.98);
+const COMPASS_MARKER_QUEST: Color = Color::srgba(0.96, 0.80, 0.24, 0.98);
 const COMPASS_MARKER_PLAYER: Color = Color::srgba(0.96, 0.94, 0.86, 0.98);
-const COMPASS_MARKER_FOUND: Color = Color::srgba(0.24, 0.60, 0.28, 0.96);
-const COMPASS_MARKER_PLACE: Color = Color::srgba(0.86, 0.76, 0.52, 0.92);
-const COMPASS_MARKER_HOSTILE: Color = Color::srgba(0.84, 0.18, 0.16, 0.98);
+const COMPASS_MARKER_FOUND: Color = Color::srgba(0.24, 0.64, 0.30, 0.96);
+const COMPASS_MARKER_PLACE: Color = Color::srgba(0.88, 0.78, 0.54, 0.92);
+const COMPASS_MARKER_HOSTILE: Color = Color::srgba(0.88, 0.18, 0.16, 0.98);
 const COMPASS_MARKER_COMPANION: Color = Color::srgba(0.20, 0.76, 0.62, 0.96);
-const COMPASS_MARKER_ACTOR: Color = Color::srgba(0.56, 0.38, 0.18, 0.92);
-const COMPASS_MARKER_DOOR: Color = Color::srgba(0.42, 0.29, 0.15, 0.92);
+const COMPASS_MARKER_ACTOR: Color = Color::srgba(0.62, 0.42, 0.20, 0.92);
+const COMPASS_MARKER_DOOR: Color = Color::srgba(0.46, 0.32, 0.18, 0.92);
 
 const OBLIVION_FONT_TITLE: &str = "fonts\\kingthings_regular.fnt";
 const OBLIVION_FONT_SMALL: &str = "fonts\\tahoma_bold_small.fnt";
 
 // ---- Layout constants (960-unit virtual screen height) -------------------------------
 
-const CLUSTER_LEFT: f32 = 28.0;
-const CLUSTER_BOTTOM: f32 = 24.0;
-const BAR_WIDTH: f32 = 152.0;
-const BAR_HEIGHT: f32 = 14.0;
-const BAR_GAP: f32 = 5.5;
-const CARD_SIZE: f32 = 44.0;
+const CLUSTER_LEFT: f32 = 24.0;
+const CLUSTER_BOTTOM: f32 = 22.0;
+const DOCK_HEIGHT: f32 = 76.0;
+const DOCK_WIDTH_CLASSIC: f32 = 592.0;
+const DOCK_WIDTH_REMASTERED: f32 = 304.0;
+
+const BAR_WIDTH: f32 = 98.0;
+const BAR_HEIGHT: f32 = 10.5;
+const BAR_GAP: f32 = 3.0;
+const CARD_SIZE: f32 = 36.0;
+const CARD_ICON_SIZE: f32 = 28.0;
 const CARD_GAP: f32 = 6.0;
 
-const COMPASS_WIDTH: f32 = 360.0;
-const COMPASS_HEIGHT: f32 = 34.0;
-const COMPASS_BOTTOM: f32 = 24.0;
-/// Half the angular span shown across the parchment ribbon (180 degrees total).
-const COMPASS_HALF_FOV_DEG: f32 = 90.0;
+const COMPASS_WIDTH: f32 = 186.0;
+const COMPASS_HEIGHT: f32 = 52.0;
+const COMPASS_VIEW_WIDTH: f32 = 106.0;
+const COMPASS_VIEW_HEIGHT: f32 = 30.0;
+/// Virtual width of one full 360-degree wrap of `HUD_COMPASS_FACE` (2048x64).
+/// With `COMPASS_VIEW_WIDTH` (~106u) showing ~120°, one full 360° cycle is ~318u.
+const COMPASS_STRIP_360: f32 = COMPASS_VIEW_WIDTH * 3.0;
+const COMPASS_HALF_FOV_DEG: f32 = 60.0;
 const MAX_COMPASS_MARKERS: usize = 24;
 
-const CARDINALS: [(&str, f32, bool); 8] = [
-    ("N", 0.0, true),
-    ("NE", 45.0, false),
-    ("E", 90.0, true),
-    ("SE", 135.0, false),
-    ("S", 180.0, true),
-    ("SW", 225.0, false),
-    ("W", 270.0, true),
-    ("NW", 315.0, false),
-];
+const RETICLE_SIZE: f32 = 26.0;
+const EYE_SIZE: f32 = 34.0;
 
-const MINOR_TICK_COUNT: usize = 24; // Every 15 degrees
+const BREATH_TOP: f32 = 72.0;
+const BREATH_WIDTH: f32 = 256.0;
+const BREATH_HEIGHT: f32 = 32.0;
+
+const ENEMY_TOP_CLASSIC: f32 = 28.0;
+const ENEMY_TOP_REMASTERED: f32 = 78.0;
+const ENEMY_BAR_WIDTH: f32 = 188.0;
+const ENEMY_BAR_HEIGHT: f32 = 12.0;
 
 const NOTIFY_LEFT: f32 = 28.0;
 const NOTIFY_TOP: f32 = 30.0;
 const NOTIFY_MAX_WIDTH: f32 = 460.0;
+const NOTIFY_FRAME_H: f32 = 16.0;
 
-// ---- State & classification helpers --------------------------------------------------
-
-/// Weapon category used to pick the silhouette rendered inside the Active Weapon card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub(crate) enum WeaponGlyph {
-    #[default]
-    Fist,
-    Blade,
-    Blunt,
-    Bow,
-    Staff,
-}
-
-impl WeaponGlyph {
-    pub(crate) fn from_hints(name: Option<&str>, skill: Option<&str>, anim_type: Option<&str>) -> Self {
-        let lower_skill = skill.unwrap_or("").to_ascii_lowercase();
-        let lower_anim = anim_type.unwrap_or("").to_ascii_lowercase();
-        let lower_name = name.unwrap_or("").to_ascii_lowercase();
-        if lower_name.contains("staff") || lower_anim.contains("staff") {
-            return Self::Staff;
-        }
-        if lower_skill.contains("marksman")
-            || lower_skill.contains("guns")
-            || lower_anim.contains("bow")
-            || lower_name.contains("bow")
-        {
-            return Self::Bow;
-        }
-        if lower_skill.contains("blunt")
-            || lower_name.contains("mace")
-            || lower_name.contains("hammer")
-            || lower_name.contains("axe")
-            || lower_name.contains("club")
-        {
-            return Self::Blunt;
-        }
-        if lower_skill.contains("blade")
-            || lower_skill.contains("melee")
-            || lower_anim.contains("1hm")
-            || lower_anim.contains("2hm")
-            || lower_name.contains("sword")
-            || lower_name.contains("dagger")
-            || lower_name.contains("claymore")
-            || lower_name.contains("katana")
-            || lower_name.contains("blade")
-        {
-            return Self::Blade;
-        }
-        Self::Fist
-    }
-
-    pub(crate) fn short_label(self) -> &'static str {
-        match self {
-            Self::Fist => "FISTS",
-            Self::Blade => "BLADE",
-            Self::Blunt => "BLUNT",
-            Self::Bow => "BOW",
-            Self::Staff => "STAFF",
-        }
-    }
-}
+// ---- State & pure helpers ------------------------------------------------------------
 
 /// Snapshot of the active Oblivion notification message.
 #[derive(Clone, Debug, PartialEq)]
@@ -187,21 +149,34 @@ pub(crate) struct NoticeSnapshot {
     pub alpha: f32,
 }
 
+/// Snapshot of an active targeted actor's health bar.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct EnemySnapshot {
+    pub name: String,
+    pub health: f32,
+    pub hostile: bool,
+}
+
 /// Snapshot of everything the authentic Oblivion HUD renders each frame.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub(crate) struct OblivionHudState {
     pub shown: bool,
+    pub layout: OblivionUiLayout,
     pub health: f32,
     pub magicka: f32,
     pub fatigue: f32,
+    pub breath: Option<f32>,
     pub heading_deg: f32,
-    pub weapon_glyph: WeaponGlyph,
+    pub weapon_icon_path: Option<String>,
     pub weapon_label: String,
     pub weapon_condition: Option<f32>,
+    pub weapon_charge: Option<f32>,
+    pub spell_icon_path: Option<String>,
     pub spell_school: Option<MagicSchool>,
     pub spell_label: String,
     pub active_effects: usize,
     pub sneak: Option<Sneak>,
+    pub enemy: Option<EnemySnapshot>,
     pub notice: Option<NoticeSnapshot>,
 }
 
@@ -209,17 +184,22 @@ impl Default for OblivionHudState {
     fn default() -> Self {
         Self {
             shown: false,
+            layout: OblivionUiLayout::Classic,
             health: 1.0,
             magicka: 1.0,
             fatigue: 1.0,
+            breath: None,
             heading_deg: 0.0,
-            weapon_glyph: WeaponGlyph::Fist,
+            weapon_icon_path: None,
             weapon_label: "Fists".into(),
             weapon_condition: None,
+            weapon_charge: None,
+            spell_icon_path: None,
             spell_school: None,
             spell_label: "Magic".into(),
             active_effects: 0,
             sneak: None,
+            enemy: None,
             notice: None,
         }
     }
@@ -244,6 +224,16 @@ pub(crate) fn pool_ratio(current: f32, max: f32, fallback: f32) -> f32 {
     }
 }
 
+/// Returns the visible breath fill ratio when underwater or regenerating breath.
+pub(crate) fn breath_ratio(under: bool, share: f32) -> Option<f32> {
+    let clamped = clamp_ratio(share);
+    if under || clamped < 0.999 {
+        Some(clamped)
+    } else {
+        None
+    }
+}
+
 /// Picks the Oblivion condition bar color for a weapon condition in `[0.0, 1.0]`.
 pub(crate) fn condition_color(condition: f32) -> Color {
     let c = clamp_ratio(condition);
@@ -256,20 +246,36 @@ pub(crate) fn condition_color(condition: f32) -> Color {
     }
 }
 
-/// Accent color for an Oblivion magic school emblem.
-pub(crate) fn school_color(school: Option<MagicSchool>) -> Color {
-    match school {
-        Some(MagicSchool::Destruction) => Color::srgba(0.92, 0.34, 0.22, 0.98),
-        Some(MagicSchool::Restoration) => Color::srgba(0.95, 0.84, 0.42, 0.98),
-        Some(MagicSchool::Alteration) => Color::srgba(0.32, 0.82, 0.48, 0.98),
-        Some(MagicSchool::Conjuration) => Color::srgba(0.72, 0.44, 0.92, 0.98),
-        Some(MagicSchool::Illusion) => Color::srgba(0.38, 0.84, 0.90, 0.98),
-        Some(MagicSchool::Mysticism) => Color::srgba(0.56, 0.62, 0.96, 0.98),
-        None => Color::srgba(0.34, 0.60, 0.96, 0.98),
+/// Picks the tint color for the enemy health bar (`healthbar3dbw.dds`).
+pub(crate) fn enemy_bar_color(hostile: bool) -> Color {
+    if hostile {
+        ENEMY_HOSTILE
+    } else {
+        ENEMY_NEUTRAL
     }
 }
 
+/// Computes the horizontal offset `left` for the first of two tiled `HUD_COMPASS_FACE`
+/// strips (`width = strip_360` each) so `heading_deg` sits dead-center in `view_width`
+/// and wraps seamlessly across 0/360 degrees.
+pub(crate) fn compass_face_offset(heading_deg: f32, strip_360: f32, view_width: f32) -> f32 {
+    if !heading_deg.is_finite() || !strip_360.is_finite() || strip_360 <= 0.0 {
+        return 0.0;
+    }
+    let norm = heading_deg.rem_euclid(360.0) / 360.0;
+    let center_x = norm * strip_360;
+    let mut left = view_width * 0.5 - center_x;
+    while left > 0.0 {
+        left -= strip_360;
+    }
+    while left <= -strip_360 {
+        left += strip_360;
+    }
+    left
+}
+
 /// Shortest signed angular delta `(bearing - heading)` wrapped to `[-180.0, 180.0)`.
+#[cfg(test)]
 pub(crate) fn signed_angle_delta(heading_deg: f32, bearing_deg: f32) -> f32 {
     if !heading_deg.is_finite() || !bearing_deg.is_finite() {
         return 0.0;
@@ -278,7 +284,7 @@ pub(crate) fn signed_angle_delta(heading_deg: f32, bearing_deg: f32) -> f32 {
 }
 
 /// Projects a world bearing onto the compass ribbon as a normalized fraction `[0.0, 1.0]`.
-/// Returns `None` when outside `[-half_fov_deg, +half_fov_deg]`.
+#[cfg(test)]
 pub(crate) fn compass_fraction(heading_deg: f32, bearing_deg: f32, half_fov_deg: f32) -> Option<f32> {
     if !half_fov_deg.is_finite() || half_fov_deg <= 0.0 {
         return None;
@@ -292,7 +298,7 @@ pub(crate) fn compass_fraction(heading_deg: f32, bearing_deg: f32, half_fov_deg:
 
 /// Projects a `CompassView` offset (`compass.rs`, scaled to `STRIP.x = 1024` per 360°)
 /// onto the Oblivion compass ribbon `[0.0, 1.0]`. Quest and Player markers clamp cleanly
-/// to the ribbon edges `[0.03, 0.97]`.
+/// to the ribbon edges `[0.04, 0.96]`.
 pub(crate) fn compass_marker_fraction(mark: Mark, strip_offset: f32, half_fov_deg: f32) -> Option<f32> {
     if !strip_offset.is_finite() || !half_fov_deg.is_finite() || half_fov_deg <= 0.0 {
         return None;
@@ -300,19 +306,19 @@ pub(crate) fn compass_marker_fraction(mark: Mark, strip_offset: f32, half_fov_de
     let deg = strip_offset * 360.0 / STRIP.x;
     let raw = 0.5 + deg / (2.0 * half_fov_deg);
     match mark {
-        Mark::Quest | Mark::Player => Some(raw.clamp(0.03, 0.97)),
-        _ if deg.abs() <= half_fov_deg => Some(raw.clamp(0.02, 0.98)),
+        Mark::Quest | Mark::Player => Some(raw.clamp(0.04, 0.96)),
+        _ if deg.abs() <= half_fov_deg => Some(raw.clamp(0.03, 0.97)),
         _ => None,
     }
 }
 
-/// Color & square diamond size (in interface units) for a compass marker kind.
+/// Color & size (in interface units) for a compass marker kind.
 fn compass_marker_style(mark: Mark) -> (Color, f32, bool) {
     match mark {
-        Mark::Quest => (COMPASS_MARKER_QUEST, 9.0, true),
+        Mark::Quest => (COMPASS_MARKER_QUEST, 14.0, false),
         Mark::Player => (COMPASS_MARKER_PLAYER, 8.5, true),
-        Mark::Found => (COMPASS_MARKER_FOUND, 7.5, true),
-        Mark::Place => (COMPASS_MARKER_PLACE, 7.5, true),
+        Mark::Found => (COMPASS_MARKER_FOUND, 7.0, true),
+        Mark::Place => (COMPASS_MARKER_PLACE, 7.0, true),
         Mark::Hostile => (COMPASS_MARKER_HOSTILE, 6.5, true),
         Mark::Companion => (COMPASS_MARKER_COMPANION, 6.0, false),
         Mark::Actor => (COMPASS_MARKER_ACTOR, 5.5, false),
@@ -337,33 +343,13 @@ pub(crate) fn compact_label(raw: &str, max_chars: usize) -> String {
     out
 }
 
-/// Computes stealth eye visual properties: `(iris_visible, iris_color, lid_color, label)`.
-pub(crate) fn stealth_eye_look(sneak: Sneak) -> (bool, Color, Color, &'static str) {
+/// Computes stealth eye visual properties: `(tint, label)`.
+pub(crate) fn stealth_eye_look(sneak: Sneak) -> (Color, &'static str) {
     match sneak {
-        Sneak::Hidden => (
-            false,
-            Color::NONE,
-            Color::srgba(0.76, 0.62, 0.34, 0.72),
-            "HIDDEN",
-        ),
-        Sneak::Detected => (
-            true,
-            Color::srgba(0.95, 0.78, 0.28, 0.96),
-            Color::srgba(0.96, 0.84, 0.46, 0.96),
-            "DETECTED",
-        ),
-        Sneak::Caution => (
-            true,
-            Color::srgba(0.96, 0.56, 0.16, 0.96),
-            Color::srgba(0.98, 0.68, 0.26, 0.96),
-            "CAUTION",
-        ),
-        Sneak::Danger => (
-            true,
-            Color::srgba(0.92, 0.20, 0.18, 0.98),
-            Color::srgba(0.96, 0.34, 0.26, 0.98),
-            "DANGER",
-        ),
+        Sneak::Hidden => (Color::srgba(0.76, 0.62, 0.34, 0.32), "HIDDEN"),
+        Sneak::Detected => (Color::srgba(0.96, 0.82, 0.36, 0.90), "DETECTED"),
+        Sneak::Caution => (Color::srgba(0.98, 0.56, 0.16, 0.95), "CAUTION"),
+        Sneak::Danger => (Color::srgba(0.94, 0.22, 0.18, 1.00), "DANGER"),
     }
 }
 
@@ -412,22 +398,25 @@ enum PoolBar {
 struct PoolFill(PoolBar);
 
 #[derive(Component)]
-struct WeaponCardIcon;
-
-#[derive(Component)]
-struct WeaponCardCndFill;
+struct WeaponCardImage;
 
 #[derive(Component)]
 struct WeaponCardCndTrough;
 
 #[derive(Component)]
+struct WeaponCardCndFill;
+
+#[derive(Component)]
+struct WeaponCardChargeTrough;
+
+#[derive(Component)]
+struct WeaponCardChargeFill;
+
+#[derive(Component)]
 struct WeaponCardLabel;
 
 #[derive(Component)]
-struct SpellCardGlow;
-
-#[derive(Component)]
-struct SpellCardDot;
+struct SpellCardImage;
 
 #[derive(Component)]
 struct SpellCardBadge;
@@ -436,35 +425,37 @@ struct SpellCardBadge;
 struct SpellCardLabel;
 
 #[derive(Component)]
-struct CompassCardinal {
-    bearing_deg: f32,
-}
-
-#[derive(Component)]
-struct CompassMinorTick {
-    bearing_deg: f32,
-}
+struct CompassFaceStrip;
 
 #[derive(Component)]
 struct CompassMarkerSlot(usize);
 
 #[derive(Component)]
+struct CompassGoalSlot(usize);
+
+#[derive(Component)]
 struct StealthEyeRoot;
 
 #[derive(Component)]
-struct StealthEyeOuter;
-
-#[derive(Component)]
-struct StealthEyeSlit;
-
-#[derive(Component)]
-struct StealthEyeIris;
-
-#[derive(Component)]
-struct StealthEyePupil;
+struct StealthEyeImage;
 
 #[derive(Component)]
 struct StealthEyeLabel;
+
+#[derive(Component)]
+struct BreathMeterRoot;
+
+#[derive(Component)]
+struct BreathMeterFill;
+
+#[derive(Component)]
+struct EnemyBarRoot;
+
+#[derive(Component)]
+struct EnemyBarFill;
+
+#[derive(Component)]
+struct EnemyBarLabel;
 
 #[derive(Component)]
 struct NotifyBanner;
@@ -472,10 +463,21 @@ struct NotifyBanner;
 #[derive(Component)]
 struct NotifyTextHolder;
 
+/// Tracks one-time Gate 4 HUD BSA texture load confirmation.
+#[derive(Resource, Default)]
+struct HudBsaLogged {
+    done: bool,
+    loaded: usize,
+    missing: usize,
+}
+
 /// Registers the authentic Oblivion HUD systems. Safe to call unconditionally: every
 /// system checks [`nvf_assets::data::oblivion_game`] and is a zero-allocation no-op on FNV/TTW.
 pub(super) fn add_systems(app: &mut App) {
     app.init_resource::<OblivionHudState>()
+        .init_resource::<OblivionBsaAssets>()
+        .init_resource::<OblivionUiSettings>()
+        .init_resource::<HudBsaLogged>()
         .add_systems(
             Update,
             (
@@ -484,6 +486,8 @@ pub(super) fn add_systems(app: &mut App) {
                 draw_bars_and_cards,
                 draw_compass,
                 draw_crosshair_and_eye,
+                draw_breath_meter,
+                draw_enemy_health,
                 draw_notifications,
             )
                 .chain()
@@ -501,6 +505,15 @@ pub(super) fn add_systems(app: &mut App) {
 
 // ---- Gathering live session state ----------------------------------------------------
 
+#[derive(SystemParam)]
+struct GatherExtra<'w> {
+    menu_state: Option<Res<'w, OblivionMenuState>>,
+    menu_cache: Option<Res<'w, OblivionMenuCache>>,
+    breath: Option<Res<'w, PlayerBreath>>,
+    target: Option<Res<'w, HudTarget>>,
+    ui_settings: Option<Res<'w, OblivionUiSettings>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn gather(
     view: Res<HudView>,
@@ -509,11 +522,17 @@ fn gather(
     script: Option<Res<ScriptState>>,
     quest: Option<Res<QuestMessages>>,
     corner: Option<Res<CornerMessages>>,
+    extra: GatherExtra,
     mut state: ResMut<OblivionHudState>,
 ) {
     if !nvf_assets::data::oblivion_game() {
         return;
     }
+
+    let layout = extra
+        .ui_settings
+        .as_deref()
+        .map_or_else(current_ui_layout, |s| s.layout);
 
     let game = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
     let obl = game.and_then(|g| g.player.oblivion.as_ref());
@@ -529,45 +548,103 @@ fn gather(
         .map(|o| pool_ratio(o.fatigue, o.max_fatigue(), view.action_points))
         .unwrap_or_else(|| clamp_ratio(view.action_points));
 
-    // Active weapon name, category silhouette, and condition.
-    let weapon_id = combat.as_deref().and_then(Combat::player_weapon);
-    let sim_base = weapon_id.and_then(|id| sim.as_deref()?.forms.get(id));
-    let weapon_stats = weapon_id.and_then(|id| combat.as_deref()?.forms.weapons.get(&id));
-    let raw_weapon_name = sim_base.and_then(|b| b.name.clone());
-    let weapon_glyph = WeaponGlyph::from_hints(
-        raw_weapon_name.as_deref(),
-        weapon_stats.and_then(|w| w.skill.as_deref()),
-        weapon_stats.and_then(|w| w.anim_type.as_deref()),
-    );
-    let weapon_label = match raw_weapon_name.as_deref() {
-        Some(n) if !n.trim().is_empty() => compact_label(n, 9),
-        _ => weapon_glyph.short_label().to_string(),
-    };
+    // Breath meter (only while submerged or refilling).
+    let breath = extra
+        .breath
+        .as_deref()
+        .and_then(|b| breath_ratio(b.under(), b.share()));
 
-    // Active spell name, school tint, and active-effect count.
-    let active_effects = obl_magic.map_or(0, |m| m.active_effects.len());
-    let effect_school = obl_magic.and_then(|m| m.active_effects.last().map(|e| e.school));
-    let known_spell = obl.and_then(|o| o.known_spells.first().copied());
-    let spell_name = known_spell
+    // Active weapon name, dynamic record ICON DDS path, condition, and enchantment charge.
+    let weapon_id = combat.as_deref().and_then(Combat::player_weapon);
+    let raw_weapon_name = weapon_id
         .and_then(|id| sim.as_deref()?.forms.get(id))
         .and_then(|b| b.name.clone());
-    let spell_name = spell_name.as_deref().filter(|n| !n.trim().is_empty());
-    let spell_school = effect_school;
-    let spell_label = match spell_name {
-        Some(n) => compact_label(n, 9),
-        None => spell_school.map_or("Magic", MagicSchool::name).chars().take(9).collect(),
+    let weapon_icon_path = weapon_id
+        .and_then(|id| sim.as_deref()?.forms.item(id))
+        .and_then(|it| it.icon.clone())
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| normalize_icon_path(&s));
+    let weapon_charge = weapon_id.and_then(|id| {
+        let ench = extra.menu_cache.as_deref()?.magic.enchantments.get(&id)?;
+        (ench.charge_amount > 0).then_some(1.0)
+    });
+    let weapon_label = match raw_weapon_name.as_deref() {
+        Some(n) if !n.trim().is_empty() => compact_label(n, 9),
+        _ => "Fists".to_string(),
     };
+
+    // Active spell: prefer player's explicitly selected spell in OblivionMenuState,
+    // falling back to first known spell; resolve real effect DDS via magic_effect_icon_path.
+    let active_effects = obl_magic.map_or(0, |m| m.active_effects.len());
+    let selected_spell_id = extra
+        .menu_state
+        .as_deref()
+        .and_then(|m| m.active_spell)
+        .or_else(|| obl.and_then(|o| o.known_spells.first().copied()));
+
+    let (spell_icon_path, spell_school, spell_name) = match selected_spell_id {
+        Some(id) => {
+            let name = sim
+                .as_deref()
+                .and_then(|s| s.forms.get(id))
+                .and_then(|b| b.name.clone())
+                .or_else(|| {
+                    extra
+                        .menu_cache
+                        .as_deref()
+                        .and_then(|c| c.magic.spells.get(&id))
+                        .map(|sp| sp.name.clone())
+                });
+            let first_effect = extra.menu_cache.as_deref().and_then(|cache| {
+                let sp = cache.magic.spells.get(&id)?;
+                let eff_item = sp.effects.first()?;
+                cache.magic.effect_by_sig(eff_item.effect_sig)
+            });
+            let school = first_effect
+                .map(|e| e.school)
+                .or_else(|| obl_magic.and_then(|m| m.active_effects.last().map(|e| e.school)));
+            let icon = first_effect.map(|e| magic_effect_icon_path(&e.name, e.school).to_string());
+            (icon, school, name)
+        }
+        None => {
+            let last_eff = obl_magic.and_then(|m| m.active_effects.last());
+            let school = last_eff.map(|e| e.school);
+            (None, school, None)
+        }
+    };
+    let spell_label = match spell_name.as_deref().filter(|n| !n.trim().is_empty()) {
+        Some(n) => compact_label(n, 9),
+        None => spell_school
+            .map_or("Magic", MagicSchool::name)
+            .chars()
+            .take(9)
+            .collect(),
+    };
+
+    // Targeted actor health bar.
+    let enemy = extra
+        .target
+        .as_deref()
+        .and_then(|t| t.0.as_ref())
+        .filter(|th| !th.name.trim().is_empty() && th.health.is_finite())
+        .map(|th| EnemySnapshot {
+            name: compact_label(&th.name, 28),
+            health: clamp_ratio(th.health),
+            hostile: th.hostile,
+        });
 
     // Active notification banner (quest notices take priority over corner notices).
     let notice = if !view.shown {
         None
     } else if let Some((q, Some(n))) = quest.as_deref().map(|q| (q, q.showing())) {
         let alpha = q.strength(0.0).clamp(0.0, 1.0);
-        format_quest_notice(n).filter(|_| alpha > 0.01).map(|(heading, body)| NoticeSnapshot {
-            heading,
-            body,
-            alpha,
-        })
+        format_quest_notice(n)
+            .filter(|_| alpha > 0.01)
+            .map(|(heading, body)| NoticeSnapshot {
+                heading,
+                body,
+                alpha,
+            })
     } else if let Some((c, Some(n))) = corner.as_deref().map(|c| (c, c.showing())) {
         let alpha = c.strength().clamp(0.0, 1.0);
         let body = n.text.trim();
@@ -586,17 +663,22 @@ fn gather(
 
     let next = OblivionHudState {
         shown: view.shown,
+        layout,
         health,
         magicka,
         fatigue,
+        breath,
         heading_deg: view.heading,
-        weapon_glyph,
+        weapon_icon_path,
         weapon_label,
         weapon_condition: view.weapon.condition.map(clamp_ratio),
+        weapon_charge,
+        spell_icon_path,
         spell_school,
         spell_label,
         active_effects,
         sneak: view.sneak,
+        enemy,
         notice,
     };
     state.set_if_neq(next);
@@ -612,6 +694,7 @@ fn hide_fnv_hud(
             With<super::HpPiece>,
             With<super::ApPiece>,
             With<super::SneakText>,
+            With<crate::reticle::Root>,
             With<crate::tiles::vanilla::EnemyPiece>,
             With<crate::tiles::vanilla::WordsRoot>,
             With<crate::tiles::vanilla::LimbRoot>,
@@ -690,693 +773,553 @@ fn spawn_obl_text(
     }
 }
 
-fn spawn_rivet(p: &mut ChildSpawnerCommands, left: Option<f32>, right: Option<f32>, top: Option<f32>, bottom: Option<f32>) {
-    let mut node = Node {
-        position_type: PositionType::Absolute,
-        width: u(3.5),
-        height: u(3.5),
-        border_radius: BorderRadius::MAX,
-        ..default()
-    };
-    if let Some(l) = left { node.left = u(l); }
-    if let Some(r) = right { node.right = u(r); }
-    if let Some(t) = top { node.top = u(t); }
-    if let Some(b) = bottom { node.bottom = u(b); }
-    p.spawn((node, BackgroundColor(GOLD_BRIGHT), Pickable::IGNORE));
-}
-
-fn spawn_status_bar(
+fn spawn_ribbon_bar(
     p: &mut ChildSpawnerCommands,
+    bsa: &OblivionBsaAssets,
     bar: PoolBar,
-    colors: (Color, Color, Color),
+    empty_path: &str,
+    full_path: &str,
 ) {
-    let (base, sheen, shade) = colors;
     p.spawn((
         Node {
-            width: u(BAR_WIDTH),
+            position_type: PositionType::Relative,
+            width: Val::Percent(100.0),
             height: u(BAR_HEIGHT),
-            border: UiRect::all(u(1.5)),
-            border_radius: BorderRadius::all(u(2.0)),
             overflow: Overflow::clip(),
             ..default()
         },
-        BackgroundColor(INK_TROUGH),
-        BorderColor::all(BRONZE_OUTER),
         Pickable::IGNORE,
     ))
-    .with_children(|trough| {
-        // Subtle inner gold bezel line along top/bottom of trough.
-        trough.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: u(0.0),
-                right: u(0.0),
-                top: u(0.0),
-                height: u(1.0),
-                ..default()
-            },
-            BackgroundColor(GOLD_TRIM.with_alpha(0.35)),
-            Pickable::IGNORE,
-        ));
-        trough.spawn((
-            PoolFill(bar),
-            Node {
-                position_type: PositionType::Absolute,
-                left: u(0.0),
-                top: u(0.0),
-                bottom: u(0.0),
-                width: Val::Percent(100.0),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            BackgroundColor(base),
-            Pickable::IGNORE,
-        ))
-        .with_children(|fill| {
-            // Upper glass specular sheen strip.
-            fill.spawn((
+    .with_children(|track| {
+        if let Some(empty) = bsa.peek(empty_path) {
+            spawn_bsa_bg_layer(track, empty, Color::WHITE);
+        }
+        // Clipping wrapper whose width follows fill ratio [0%, 100%].
+        // Inner ImageNode stays at full `BAR_WIDTH` so the texture clips cleanly.
+        track
+            .spawn((
+                PoolFill(bar),
                 Node {
                     position_type: PositionType::Absolute,
                     left: u(0.0),
-                    right: u(0.0),
                     top: u(0.0),
-                    height: Val::Percent(36.0),
-                    ..default()
-                },
-                BackgroundColor(sheen),
-                Pickable::IGNORE,
-            ));
-            // Lower depth shadow strip.
-            fill.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(0.0),
-                    right: u(0.0),
                     bottom: u(0.0),
-                    height: Val::Percent(22.0),
-                    ..default()
-                },
-                BackgroundColor(shade),
-                Pickable::IGNORE,
-            ));
-        });
-    });
-}
-
-fn spawn_weapon_silhouette(p: &mut ChildSpawnerCommands, glyph: WeaponGlyph) {
-    let steel = Color::srgba(0.86, 0.84, 0.78, 0.96);
-    let gold = GOLD_TRIM;
-    let wood = Color::srgba(0.56, 0.36, 0.18, 0.96);
-    match glyph {
-        WeaponGlyph::Blade => {
-            // Connected diagonal broadsword (blade + crossguard + grip).
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(22.0),
-                    top: u(6.0),
-                    width: u(4.0),
-                    height: u(22.0),
-                    ..default()
-                },
-                UiTransform { rotation: Rot2::radians(0.68), ..UiTransform::IDENTITY },
-                BackgroundColor(steel),
-                Pickable::IGNORE,
-            ));
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(10.6),
-                    top: u(24.1),
-                    width: u(13.0),
-                    height: u(3.0),
-                    ..default()
-                },
-                UiTransform { rotation: Rot2::radians(0.68), ..UiTransform::IDENTITY },
-                BackgroundColor(gold),
-                Pickable::IGNORE,
-            ));
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(12.8),
-                    top: u(24.7),
-                    width: u(3.6),
-                    height: u(8.0),
-                    ..default()
-                },
-                UiTransform { rotation: Rot2::radians(0.68), ..UiTransform::IDENTITY },
-                BackgroundColor(wood),
-                Pickable::IGNORE,
-            ));
-        }
-        WeaponGlyph::Blunt => {
-            // Flanged mace/hammer head + shaft.
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(16.0),
-                    top: u(6.0),
-                    width: u(12.0),
-                    height: u(9.0),
-                    border_radius: BorderRadius::all(u(2.0)),
-                    ..default()
-                },
-                BackgroundColor(steel),
-                Pickable::IGNORE,
-            ));
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(20.0),
-                    top: u(14.0),
-                    width: u(4.0),
-                    height: u(19.0),
-                    ..default()
-                },
-                BackgroundColor(wood),
-                Pickable::IGNORE,
-            ));
-        }
-        WeaponGlyph::Bow => {
-            // Curved bow arc + vertical bowstring.
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(13.0),
-                    top: u(6.0),
-                    width: u(16.0),
-                    height: u(27.0),
-                    border: UiRect {
-                        left: u(3.0),
-                        top: u(2.0),
-                        bottom: u(2.0),
-                        right: u(0.0),
-                    },
-                    border_radius: BorderRadius::all(u(12.0)),
-                    ..default()
-                },
-                BorderColor::all(wood),
-                Pickable::IGNORE,
-            ));
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(27.5),
-                    top: u(7.0),
-                    width: u(1.2),
-                    height: u(25.0),
-                    ..default()
-                },
-                BackgroundColor(steel),
-                Pickable::IGNORE,
-            ));
-        }
-        WeaponGlyph::Staff => {
-            // Arcane staff shaft + glowing tip gem.
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(20.5),
-                    top: u(12.0),
-                    width: u(3.0),
-                    height: u(21.0),
-                    ..default()
-                },
-                BackgroundColor(wood),
-                Pickable::IGNORE,
-            ));
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(17.5),
-                    top: u(6.0),
-                    width: u(9.0),
-                    height: u(9.0),
-                    border_radius: BorderRadius::MAX,
-                    border: UiRect::all(u(1.5)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.38, 0.72, 0.98, 0.95)),
-                BorderColor::all(gold),
-                Pickable::IGNORE,
-            ));
-        }
-        WeaponGlyph::Fist => {
-            // Simple gauntleted fist emblem.
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(13.0),
-                    top: u(11.0),
-                    width: u(18.0),
-                    height: u(14.0),
-                    border_radius: BorderRadius::all(u(3.0)),
-                    border: UiRect::all(u(1.5)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.66, 0.56, 0.42, 0.92)),
-                BorderColor::all(BRONZE_DARK),
-                Pickable::IGNORE,
-            ));
-            p.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(15.0),
-                    top: u(24.0),
-                    width: u(14.0),
-                    height: u(8.0),
-                    border_radius: BorderRadius::all(u(1.5)),
-                    ..default()
-                },
-                BackgroundColor(gold.with_alpha(0.75)),
-                Pickable::IGNORE,
-            ));
-        }
-    }
-}
-
-fn spawn_oblivion_hud(commands: &mut Commands, fonts: &OblFonts) {
-    let screen = Node {
-        position_type: PositionType::Absolute,
-        width: Val::Percent(100.0),
-        height: Val::Percent(100.0),
-        ..default()
-    };
-
-    commands
-        .spawn((
-            OblivionHudRoot,
-            screen,
-            Visibility::Hidden,
-            GlobalZIndex(25),
-            Pickable::IGNORE,
-        ))
-        .with_children(|root| {
-            // ---- 1. Bottom-Left Status Cluster ---------------------------------------
-            root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: u(CLUSTER_LEFT),
-                    bottom: u(CLUSTER_BOTTOM),
-                    padding: UiRect::all(u(6.0)),
-                    column_gap: u(8.0),
-                    align_items: AlignItems::Center,
-                    border: UiRect::all(u(2.0)),
-                    border_radius: BorderRadius::all(u(3.0)),
-                    ..default()
-                },
-                BackgroundColor(PANEL_BACK),
-                BorderColor::all(BRONZE_OUTER),
-                Pickable::IGNORE,
-            ))
-            .with_children(|cluster| {
-                // Inner filigree gold trim frame.
-                cluster.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: u(1.5),
-                        right: u(1.5),
-                        top: u(1.5),
-                        bottom: u(1.5),
-                        border: UiRect::all(u(1.0)),
-                        border_radius: BorderRadius::all(u(2.0)),
-                        ..default()
-                    },
-                    BorderColor::all(GOLD_TRIM.with_alpha(0.60)),
-                    Pickable::IGNORE,
-                ));
-                spawn_rivet(cluster, Some(2.0), None, Some(2.0), None);
-                spawn_rivet(cluster, None, Some(2.0), Some(2.0), None);
-                spawn_rivet(cluster, Some(2.0), None, None, Some(2.0));
-                spawn_rivet(cluster, None, Some(2.0), None, Some(2.0));
-
-                // Stacked jewel bars: Health, Magicka, Fatigue.
-                cluster
-                    .spawn((
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: u(BAR_GAP),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|bars| {
-                        spawn_status_bar(bars, PoolBar::Health, HP_COLORS);
-                        spawn_status_bar(bars, PoolBar::Magicka, MAGICKA_COLORS);
-                        spawn_status_bar(bars, PoolBar::Fatigue, FATIGUE_COLORS);
-                    });
-
-                // Active Weapon + Active Spell bronze square cards.
-                cluster
-                    .spawn((
-                        Node {
-                            column_gap: u(CARD_GAP),
-                            align_items: AlignItems::FlexStart,
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|cards| {
-                        // Active Weapon card.
-                        cards
-                            .spawn((
-                                Node {
-                                    flex_direction: FlexDirection::Column,
-                                    align_items: AlignItems::Center,
-                                    row_gap: u(2.0),
-                                    ..default()
-                                },
-                                Pickable::IGNORE,
-                            ))
-                            .with_children(|col| {
-                                col.spawn((
-                                    Node {
-                                        width: u(CARD_SIZE),
-                                        height: u(CARD_SIZE),
-                                        border: UiRect::all(u(2.0)),
-                                        border_radius: BorderRadius::all(u(3.0)),
-                                        overflow: Overflow::clip(),
-                                        ..default()
-                                    },
-                                    BackgroundColor(INK_TROUGH),
-                                    BorderColor::all(GOLD_TRIM),
-                                    Pickable::IGNORE,
-                                ))
-                                .with_children(|sq| {
-                                    sq.spawn((
-                                        WeaponCardIcon,
-                                        Node {
-                                            position_type: PositionType::Absolute,
-                                            left: u(0.0),
-                                            top: u(0.0),
-                                            width: u(CARD_SIZE),
-                                            height: u(CARD_SIZE),
-                                            ..default()
-                                        },
-                                        Pickable::IGNORE,
-                                    ))
-                                    .with_children(|icon| {
-                                        spawn_weapon_silhouette(icon, WeaponGlyph::Fist);
-                                    });
-                                    // Condition bar trough along bottom edge.
-                                    sq.spawn((
-                                        WeaponCardCndTrough,
-                                        Node {
-                                            position_type: PositionType::Absolute,
-                                            left: u(3.0),
-                                            right: u(3.0),
-                                            bottom: u(3.0),
-                                            height: u(4.0),
-                                            border_radius: BorderRadius::all(u(1.0)),
-                                            overflow: Overflow::clip(),
-                                            ..default()
-                                        },
-                                        BackgroundColor(Color::srgba(0.05, 0.04, 0.02, 0.90)),
-                                        Visibility::Hidden,
-                                        Pickable::IGNORE,
-                                    ))
-                                    .with_children(|cnd| {
-                                        cnd.spawn((
-                                            WeaponCardCndFill,
-                                            Node {
-                                                position_type: PositionType::Absolute,
-                                                left: u(0.0),
-                                                top: u(0.0),
-                                                bottom: u(0.0),
-                                                width: Val::Percent(100.0),
-                                                ..default()
-                                            },
-                                            BackgroundColor(CND_GOOD),
-                                            Pickable::IGNORE,
-                                        ));
-                                    });
-                                });
-                                col.spawn((
-                                    WeaponCardLabel,
-                                    Node {
-                                        width: u(CARD_SIZE + 4.0),
-                                        height: u(10.0),
-                                        ..default()
-                                    },
-                                    Pickable::IGNORE,
-                                ));
-                            });
-
-                        // Active Spell card.
-                        cards
-                            .spawn((
-                                Node {
-                                    flex_direction: FlexDirection::Column,
-                                    align_items: AlignItems::Center,
-                                    row_gap: u(2.0),
-                                    ..default()
-                                },
-                                Pickable::IGNORE,
-                            ))
-                            .with_children(|col| {
-                                col.spawn((
-                                    Node {
-                                        width: u(CARD_SIZE),
-                                        height: u(CARD_SIZE),
-                                        border: UiRect::all(u(2.0)),
-                                        border_radius: BorderRadius::all(u(3.0)),
-                                        align_items: AlignItems::Center,
-                                        justify_content: JustifyContent::Center,
-                                        overflow: Overflow::clip(),
-                                        ..default()
-                                    },
-                                    BackgroundColor(INK_TROUGH),
-                                    BorderColor::all(GOLD_TRIM),
-                                    Pickable::IGNORE,
-                                ))
-                                .with_children(|sq| {
-                                    // Outer arcane glow ring.
-                                    sq.spawn((
-                                        SpellCardGlow,
-                                        Node {
-                                            width: u(24.0),
-                                            height: u(24.0),
-                                            border_radius: BorderRadius::MAX,
-                                            align_items: AlignItems::Center,
-                                            justify_content: JustifyContent::Center,
-                                            border: UiRect::all(u(1.5)),
-                                            ..default()
-                                        },
-                                        BackgroundColor(school_color(None).with_alpha(0.24)),
-                                        BorderColor::all(school_color(None).with_alpha(0.75)),
-                                        Pickable::IGNORE,
-                                    ))
-                                    .with_children(|ring| {
-                                        // Inner rotated diamond sigil.
-                                        ring.spawn((
-                                            SpellCardDot,
-                                            Node {
-                                                width: u(11.0),
-                                                height: u(11.0),
-                                                border_radius: BorderRadius::all(u(1.5)),
-                                                ..default()
-                                            },
-                                            UiTransform {
-                                                rotation: Rot2::radians(std::f32::consts::FRAC_PI_4),
-                                                ..UiTransform::IDENTITY
-                                            },
-                                            BackgroundColor(school_color(None)),
-                                            Pickable::IGNORE,
-                                        ));
-                                    });
-                                    // Active magic effect count badge (top-right corner).
-                                    sq.spawn((
-                                        SpellCardBadge,
-                                        Node {
-                                            position_type: PositionType::Absolute,
-                                            right: u(2.5),
-                                            top: u(2.5),
-                                            padding: UiRect::axes(u(3.0), u(0.5)),
-                                            border_radius: BorderRadius::all(u(3.0)),
-                                            ..default()
-                                        },
-                                        BackgroundColor(GOLD_TRIM.with_alpha(0.92)),
-                                        Visibility::Hidden,
-                                        Pickable::IGNORE,
-                                    ));
-                                });
-                                col.spawn((
-                                    SpellCardLabel,
-                                    Node {
-                                        width: u(CARD_SIZE + 4.0),
-                                        height: u(10.0),
-                                        ..default()
-                                    },
-                                    Pickable::IGNORE,
-                                ));
-                            });
-                    });
-            });
-
-            // ---- 2. Bottom-Center Aged-Parchment Compass -----------------------------
-            root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Percent(50.0),
-                    margin: UiRect::left(u(-COMPASS_WIDTH * 0.5)),
-                    bottom: u(COMPASS_BOTTOM),
-                    width: u(COMPASS_WIDTH),
-                    height: u(COMPASS_HEIGHT),
-                    border: UiRect::all(u(2.5)),
-                    border_radius: BorderRadius::all(u(3.0)),
+                    width: Val::Percent(100.0),
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(PARCHMENT_RIBBON),
-                BorderColor::all(BRONZE_OUTER),
                 Pickable::IGNORE,
             ))
-            .with_children(|rib| {
-                // Upper & lower warm parchment shading bands.
-                rib.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: u(0.0),
-                        right: u(0.0),
-                        top: u(0.0),
-                        height: u(4.0),
-                        ..default()
-                    },
-                    BackgroundColor(PARCHMENT_LIGHT),
-                    Pickable::IGNORE,
-                ));
-                rib.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: u(0.0),
-                        right: u(0.0),
-                        bottom: u(0.0),
-                        height: u(5.0),
-                        ..default()
-                    },
-                    BackgroundColor(PARCHMENT_SHADE),
-                    Pickable::IGNORE,
-                ));
-                // Inner gold trim border.
-                rib.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: u(0.0),
-                        right: u(0.0),
-                        top: u(0.0),
-                        bottom: u(0.0),
-                        border: UiRect::all(u(1.0)),
-                        ..default()
-                    },
-                    BorderColor::all(GOLD_TRIM.with_alpha(0.70)),
-                    Pickable::IGNORE,
-                ));
-                // Minor 15-degree tick marks.
-                for i in 0..MINOR_TICK_COUNT {
-                    let bearing_deg = i as f32 * (360.0 / MINOR_TICK_COUNT as f32);
-                    let major = i % 3 == 0;
-                    rib.spawn((
-                        CompassMinorTick { bearing_deg },
+            .with_children(|clip| {
+                if let Some(full) = bsa.peek(full_path) {
+                    clip.spawn((
                         Node {
                             position_type: PositionType::Absolute,
+                            left: u(0.0),
                             top: u(0.0),
-                            width: u(if major { 1.8 } else { 1.0 }),
-                            height: u(if major { 6.5 } else { 4.0 }),
+                            width: u(BAR_WIDTH),
+                            height: u(BAR_HEIGHT),
                             ..default()
                         },
-                        BackgroundColor(PARCHMENT_INK.with_alpha(if major { 0.72 } else { 0.42 })),
-                        Visibility::Hidden,
+                        ImageNode {
+                            color: Color::WHITE,
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(full)
+                        },
                         Pickable::IGNORE,
                     ));
                 }
-                // Cardinal & intercardinal labels.
-                for (name, bearing_deg, major) in CARDINALS {
-                    let h = if major { 15.0 } else { 11.0 };
-                    rib.spawn((
-                        CompassCardinal { bearing_deg },
-                        Node {
-                            position_type: PositionType::Absolute,
-                            top: u(if major { 6.0 } else { 8.5 }),
-                            width: u(24.0),
-                            height: u(16.0),
-                            ..default()
-                        },
-                        Visibility::Hidden,
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|holder| {
-                        spawn_obl_text(
-                            holder,
-                            &fonts.title,
-                            name,
-                            0.0,
-                            h * 0.85,
-                            h,
-                            PARCHMENT_INK.with_alpha(if major { 0.96 } else { 0.72 }),
-                            Some(24.0),
-                        );
-                    });
+            });
+    });
+}
+
+fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, layout: OblivionUiLayout) {
+    let container_node = match layout {
+        // Classic compass sits directly inside `hud_frame.dds`'s built-in right bay
+        // (`x = 48.6%..66.6%`, `y = 12.5%..60.5%`), so no second overlapping frame is drawn.
+        OblivionUiLayout::Classic => Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent(48.6),
+            top: Val::Percent(13.0),
+            width: u(COMPASS_VIEW_WIDTH),
+            height: u(COMPASS_VIEW_HEIGHT),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        OblivionUiLayout::Remastered => Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent(50.0),
+            margin: UiRect::left(u(-COMPASS_WIDTH * 0.5)),
+            top: u(18.0),
+            width: u(COMPASS_WIDTH),
+            height: u(COMPASS_HEIGHT),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+    };
+
+    p.spawn((container_node, Pickable::IGNORE)).with_children(|box_node| {
+        // Clipped scrolling compass face (`HUD_COMPASS_FACE` 2048x64, two tiled strips).
+        box_node
+            .spawn((
+                Node {
+                    position_type: PositionType::Relative,
+                    width: u(COMPASS_VIEW_WIDTH),
+                    height: u(COMPASS_VIEW_HEIGHT),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|viewport| {
+                if let Some(face_tex) = bsa.peek(paths::HUD_COMPASS_FACE) {
+                    viewport
+                        .spawn((
+                            CompassFaceStrip,
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: u(0.0),
+                                top: u(0.0),
+                                width: u(COMPASS_STRIP_360 * 2.0),
+                                height: u(COMPASS_VIEW_HEIGHT),
+                                flex_direction: FlexDirection::Row,
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|strip| {
+                            for _ in 0..2 {
+                                strip.spawn((
+                                    Node {
+                                        width: u(COMPASS_STRIP_360),
+                                        height: u(COMPASS_VIEW_HEIGHT),
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    },
+                                    ImageNode {
+                                        color: Color::WHITE,
+                                        image_mode: NodeImageMode::Stretch,
+                                        ..ImageNode::new(face_tex.clone())
+                                    },
+                                    Pickable::IGNORE,
+                                ));
+                            }
+                        });
                 }
-                // Reusable dynamic marker slots driven from CompassView.
+
+                // Dynamic non-quest marker pips.
                 for slot in 0..MAX_COMPASS_MARKERS {
-                    rib.spawn((
+                    viewport.spawn((
                         CompassMarkerSlot(slot),
                         Node {
                             position_type: PositionType::Absolute,
-                            bottom: u(4.5),
-                            width: u(8.0),
-                            height: u(8.0),
-                            border: UiRect::all(u(1.0)),
+                            bottom: u(3.0),
+                            width: u(7.0),
+                            height: u(7.0),
                             ..default()
                         },
                         UiTransform {
                             rotation: Rot2::radians(std::f32::consts::FRAC_PI_4),
                             ..UiTransform::IDENTITY
                         },
-                        BackgroundColor(COMPASS_MARKER_QUEST),
-                        BorderColor::all(BRONZE_DARK),
+                        BackgroundColor(COMPASS_MARKER_FOUND),
                         Visibility::Hidden,
                         Pickable::IGNORE,
                     ));
                 }
-                // Central heading diamond needle (top edge).
-                rib.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent(50.0),
-                        margin: UiRect::left(u(-3.5)),
-                        top: u(-3.5),
-                        width: u(7.0),
-                        height: u(7.0),
-                        border: UiRect::all(u(1.0)),
-                        ..default()
-                    },
-                    UiTransform {
-                        rotation: Rot2::radians(std::f32::consts::FRAC_PI_4),
-                        ..UiTransform::IDENTITY
-                    },
-                    BackgroundColor(GOLD_BRIGHT),
-                    BorderColor::all(BRONZE_DARK),
-                    ZIndex(5),
-                    Pickable::IGNORE,
-                ));
-                // Subtle bronze end caps.
-                for (left, right) in [(Some(0.0), None), (None, Some(0.0))] {
-                    let mut n = Node {
-                        position_type: PositionType::Absolute,
-                        top: u(0.0),
-                        bottom: u(0.0),
-                        width: u(5.0),
-                        ..default()
-                    };
-                    if let Some(l) = left { n.left = u(l); }
-                    if let Some(r) = right { n.right = u(r); }
-                    rib.spawn((n, BackgroundColor(BRONZE_OUTER.with_alpha(0.75)), ZIndex(4), Pickable::IGNORE));
+
+                // Dynamic quest marker slots using real `HUD_COMPASS_GOAL` (32x64).
+                if let Some(goal_tex) = bsa.peek(paths::HUD_COMPASS_GOAL) {
+                    for slot in 0..4 {
+                        viewport.spawn((
+                            CompassGoalSlot(slot),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                bottom: u(1.0),
+                                width: u(11.0),
+                                height: u(22.0),
+                                ..default()
+                            },
+                            ImageNode {
+                                color: Color::WHITE,
+                                image_mode: NodeImageMode::Stretch,
+                                ..ImageNode::new(goal_tex.clone())
+                            },
+                            Visibility::Hidden,
+                            Pickable::IGNORE,
+                        ));
+                    }
                 }
             });
 
-            // ---- 3. Center Crosshair & Stealth Eye -----------------------------------
+        // Ornate bronze frame overlaid only for the standalone Remastered top-center compass;
+        // Classic compass reuses `hud_frame.dds`'s built-in right bay so endcaps never collide.
+        if layout == OblivionUiLayout::Remastered {
+            if let Some(frame_tex) = bsa.peek(paths::HUD_COMPASS_FRAME) {
+                box_node.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(0.0),
+                        top: Val::Px(0.0),
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    ImageNode {
+                        color: Color::WHITE,
+                        image_mode: NodeImageMode::Stretch,
+                        ..ImageNode::new(frame_tex)
+                    },
+                    ZIndex(4),
+                    Pickable::IGNORE,
+                ));
+            }
+        }
+    });
+}
+
+fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: OblivionUiLayout) {
+    let dock_w = match layout {
+        OblivionUiLayout::Classic => DOCK_WIDTH_CLASSIC,
+        OblivionUiLayout::Remastered => DOCK_WIDTH_REMASTERED,
+    };
+
+    commands
+        .spawn((
+            OblivionHudRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                ..default()
+            },
+            Visibility::Hidden,
+            GlobalZIndex(25),
+            Pickable::IGNORE,
+        ))
+        .with_children(|root| {
+            // ---- 1. Bottom-Left Authentic BSA Dock -----------------------------------
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: u(CLUSTER_LEFT),
+                    bottom: u(CLUSTER_BOTTOM),
+                    width: u(dock_w),
+                    height: u(DOCK_HEIGHT),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|dock| {
+                // Real BSA backing (`HUD_BACK`) clipped inside the bronze rails so nothing
+                // peeks left of the brass rivet cap.
+                if let Some(back) = bsa.peek(paths::HUD_BACK) {
+                    dock.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent(6.0),
+                            top: Val::Percent(10.0),
+                            width: Val::Percent(61.0),
+                            height: Val::Percent(55.0),
+                            ..default()
+                        },
+                        ImageNode {
+                            color: Color::srgba(1.0, 1.0, 1.0, 0.90),
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(back)
+                        },
+                        Pickable::IGNORE,
+                    ));
+                }
+                if let Some(frame) = bsa.peek(paths::HUD_FRAME) {
+                    dock.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        ImageNode {
+                            color: Color::WHITE,
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(frame)
+                        },
+                        ZIndex(3),
+                        Pickable::IGNORE,
+                    ));
+                }
+
+                // Stacked Health / Magicka / Fatigue real BSA ribbons aligned inside
+                // `hud_frame.dds`'s left bar bay (`x = 7.8%..24.3%`, `y = 12.5%..60.5%`).
+                let bars_node = if layout == OblivionUiLayout::Classic {
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(7.8),
+                        top: Val::Percent(12.5),
+                        width: Val::Percent(16.5),
+                        height: Val::Percent(48.0),
+                        flex_direction: FlexDirection::Column,
+                        justify_content: JustifyContent::SpaceBetween,
+                        ..default()
+                    }
+                } else {
+                    Node {
+                        position_type: PositionType::Relative,
+                        margin: UiRect::left(u(14.0)),
+                        width: u(BAR_WIDTH),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: u(BAR_GAP),
+                        ..default()
+                    }
+                };
+                dock.spawn((bars_node, ZIndex(1), Pickable::IGNORE))
+                    .with_children(|bars| {
+                        spawn_ribbon_bar(bars, bsa, PoolBar::Health, paths::HUD_RIBBON_HP_EMPTY, paths::HUD_RIBBON_HP_FULL);
+                        spawn_ribbon_bar(bars, bsa, PoolBar::Magicka, paths::HUD_RIBBON_MP_EMPTY, paths::HUD_RIBBON_MP_FULL);
+                        spawn_ribbon_bar(bars, bsa, PoolBar::Fatigue, paths::HUD_RIBBON_FP_EMPTY, paths::HUD_RIBBON_FP_FULL);
+                    });
+
+                // Weapon + Spell cards centered inside `hud_frame.dds`'s sculpted bronze
+                // circular sockets (`x = 33.0%` and `x = 41.4%`, `y = 36.0%`).
+                let weapon_node = if layout == OblivionUiLayout::Classic {
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(33.0),
+                        top: Val::Percent(36.0),
+                        margin: UiRect::new(u(-CARD_SIZE * 0.5), Val::Auto, u(-CARD_SIZE * 0.5), Val::Auto),
+                        width: u(CARD_SIZE),
+                        height: u(CARD_SIZE),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    }
+                } else {
+                    Node {
+                        position_type: PositionType::Relative,
+                        margin: UiRect::left(u(12.0)),
+                        width: u(CARD_SIZE),
+                        height: u(CARD_SIZE),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    }
+                };
+                let spell_node = if layout == OblivionUiLayout::Classic {
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(41.4),
+                        top: Val::Percent(36.0),
+                        margin: UiRect::new(u(-CARD_SIZE * 0.5), Val::Auto, u(-CARD_SIZE * 0.5), Val::Auto),
+                        width: u(CARD_SIZE),
+                        height: u(CARD_SIZE),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    }
+                } else {
+                    Node {
+                        position_type: PositionType::Relative,
+                        margin: UiRect::left(u(CARD_GAP)),
+                        width: u(CARD_SIZE),
+                        height: u(CARD_SIZE),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    }
+                };
+
+                // Equipped Weapon Card.
+                dock.spawn((weapon_node, ZIndex(2), Pickable::IGNORE))
+                    .with_children(|sq| {
+                            if let Some(def_w) = bsa.peek(paths::HUD_DEFAULT_WEAPON) {
+                                sq.spawn((
+                                    WeaponCardImage,
+                                    Node {
+                                        width: u(CARD_ICON_SIZE),
+                                        height: u(CARD_ICON_SIZE),
+                                        ..default()
+                                    },
+                                    ImageNode {
+                                        color: Color::WHITE,
+                                        image_mode: NodeImageMode::Stretch,
+                                        ..ImageNode::new(def_w)
+                                    },
+                                    Pickable::IGNORE,
+                                ));
+                            } else {
+                                sq.spawn((
+                                    WeaponCardImage,
+                                    Node {
+                                        width: u(CARD_ICON_SIZE),
+                                        height: u(CARD_ICON_SIZE),
+                                        ..default()
+                                    },
+                                    ImageNode::default(),
+                                    Pickable::IGNORE,
+                                ));
+                            }
+                            if layout == OblivionUiLayout::Remastered {
+                                if let Some(b1) = bsa.peek(paths::HUD_BRACKET_1) {
+                                    spawn_bsa_bg_layer(sq, b1, Color::WHITE);
+                                }
+                            }
+                            // Enchanted weapon charge bar.
+                            sq.spawn((
+                                WeaponCardChargeTrough,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: u(4.0),
+                                    right: u(4.0),
+                                    bottom: u(6.0),
+                                    height: u(2.5),
+                                    overflow: Overflow::clip(),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.05, 0.05, 0.08, 0.80)),
+                                Visibility::Hidden,
+                                Pickable::IGNORE,
+                            ))
+                            .with_children(|ch| {
+                                ch.spawn((
+                                    WeaponCardChargeFill,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: u(0.0),
+                                        top: u(0.0),
+                                        bottom: u(0.0),
+                                        width: Val::Percent(100.0),
+                                        ..default()
+                                    },
+                                    BackgroundColor(CHARGE_BLUE),
+                                    Pickable::IGNORE,
+                                ));
+                            });
+                            // Condition bar along bottom edge.
+                            sq.spawn((
+                                WeaponCardCndTrough,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: u(4.0),
+                                    right: u(4.0),
+                                    bottom: u(2.5),
+                                    height: u(3.0),
+                                    overflow: Overflow::clip(),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgba(0.05, 0.04, 0.02, 0.84)),
+                                Visibility::Hidden,
+                                Pickable::IGNORE,
+                            ))
+                            .with_children(|cnd| {
+                                cnd.spawn((
+                                    WeaponCardCndFill,
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: u(0.0),
+                                        top: u(0.0),
+                                        bottom: u(0.0),
+                                        width: Val::Percent(100.0),
+                                        ..default()
+                                    },
+                                    BackgroundColor(CND_GOOD),
+                                    Pickable::IGNORE,
+                                ));
+                            });
+                            sq.spawn((
+                                WeaponCardLabel,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: u(-6.0),
+                                    top: u(CARD_SIZE + 12.0),
+                                    width: u(CARD_SIZE + 12.0),
+                                    height: u(10.0),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ));
+                        });
+
+                // Active Spell Card.
+                dock.spawn((spell_node, ZIndex(2), Pickable::IGNORE))
+                    .with_children(|sq| {
+                            if let Some(def_m) = bsa.peek(paths::HUD_DEFAULT_MAGIC) {
+                                sq.spawn((
+                                    SpellCardImage,
+                                    Node {
+                                        width: u(CARD_ICON_SIZE),
+                                        height: u(CARD_ICON_SIZE),
+                                        ..default()
+                                    },
+                                    ImageNode {
+                                        color: Color::WHITE,
+                                        image_mode: NodeImageMode::Stretch,
+                                        ..ImageNode::new(def_m)
+                                    },
+                                    Pickable::IGNORE,
+                                ));
+                            } else {
+                                sq.spawn((
+                                    SpellCardImage,
+                                    Node {
+                                        width: u(CARD_ICON_SIZE),
+                                        height: u(CARD_ICON_SIZE),
+                                        ..default()
+                                    },
+                                    ImageNode::default(),
+                                    Pickable::IGNORE,
+                                ));
+                            }
+                            if layout == OblivionUiLayout::Remastered {
+                                if let Some(b2) = bsa.peek(paths::HUD_BRACKET_2) {
+                                    spawn_bsa_bg_layer(sq, b2, Color::WHITE);
+                                }
+                            }
+                            sq.spawn((
+                                SpellCardBadge,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    right: u(2.0),
+                                    top: u(2.0),
+                                    padding: UiRect::axes(u(3.0), u(0.5)),
+                                    border_radius: BorderRadius::all(u(2.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(GOLD_BRIGHT.with_alpha(0.92)),
+                                Visibility::Hidden,
+                                Pickable::IGNORE,
+                            ));
+                            sq.spawn((
+                                SpellCardLabel,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: u(-6.0),
+                                    top: u(CARD_SIZE + 12.0),
+                                    width: u(CARD_SIZE + 12.0),
+                                    height: u(10.0),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ));
+                        });
+
+                // Classic compass inside bottom-left dock's built-in right bay.
+                if layout == OblivionUiLayout::Classic {
+                    spawn_compass_widget(dock, bsa, layout);
+                }
+            });
+
+            // Remastered compass positioned cleanly at top-center.
+            if layout == OblivionUiLayout::Remastered {
+                spawn_compass_widget(root, bsa, layout);
+            }
+
+            // ---- 2. Center Reticle (`HUD_RETICLE`) & Stealth Eye (`STEALTH_EYE`) -----
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
@@ -1389,139 +1332,63 @@ fn spawn_oblivion_hud(commands: &mut Commands, fonts: &OblFonts) {
                 Pickable::IGNORE,
             ))
             .with_children(|mid| {
-                // Four thin ivory/gold crosshair ticks with subtle dark shadow edges.
-                for (x, y, w, h) in [
-                    (-11.0, -0.75, 6.0, 1.5),
-                    (5.0, -0.75, 6.0, 1.5),
-                    (-0.75, -11.0, 1.5, 6.0),
-                    (-0.75, 5.0, 1.5, 6.0),
-                ] {
+                if let Some(reticle_tex) = bsa.peek(paths::HUD_RETICLE) {
                     mid.spawn((
                         Node {
                             position_type: PositionType::Absolute,
-                            left: u(x - 0.5),
-                            top: u(y - 0.5),
-                            width: u(w + 1.0),
-                            height: u(h + 1.0),
+                            left: u(-RETICLE_SIZE * 0.5),
+                            top: u(-RETICLE_SIZE * 0.5),
+                            width: u(RETICLE_SIZE),
+                            height: u(RETICLE_SIZE),
                             ..default()
                         },
-                        BackgroundColor(CROSSHAIR_SHADOW),
-                        Pickable::IGNORE,
-                    ));
-                    mid.spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: u(x),
-                            top: u(y),
-                            width: u(w),
-                            height: u(h),
-                            ..default()
+                        ImageNode {
+                            color: Color::srgba(1.0, 0.96, 0.86, 0.88),
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(reticle_tex)
                         },
-                        BackgroundColor(CROSSHAIR_IVORY),
                         Pickable::IGNORE,
                     ));
                 }
-                // Center ivory diamond dot.
-                mid.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: u(-1.5),
-                        top: u(-1.5),
-                        width: u(3.0),
-                        height: u(3.0),
-                        ..default()
-                    },
-                    UiTransform {
-                        rotation: Rot2::radians(std::f32::consts::FRAC_PI_4),
-                        ..UiTransform::IDENTITY
-                    },
-                    BackgroundColor(CROSSHAIR_IVORY),
-                    Pickable::IGNORE,
-                ));
 
-                // Stealth Eye directly below crosshair when sneaking.
                 mid.spawn((
                     StealthEyeRoot,
                     Node {
                         position_type: PositionType::Absolute,
                         left: u(-36.0),
-                        top: u(20.0),
+                        top: u(18.0),
                         width: u(72.0),
-                        height: u(30.0),
+                        height: u(46.0),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
-                        row_gap: u(2.0),
+                        row_gap: u(1.0),
                         ..default()
                     },
                     Visibility::Hidden,
                     Pickable::IGNORE,
                 ))
                 .with_children(|eye_col| {
-                    // Almond eye frame.
-                    eye_col
-                        .spawn((
-                            StealthEyeOuter,
+                    if let Some(eye_tex) = bsa.peek(paths::STEALTH_EYE) {
+                        eye_col.spawn((
+                            StealthEyeImage,
                             Node {
-                                width: u(32.0),
-                                height: u(15.0),
-                                border: UiRect::all(u(1.6)),
-                                border_radius: BorderRadius::MAX,
-                                align_items: AlignItems::Center,
-                                justify_content: JustifyContent::Center,
+                                width: u(EYE_SIZE),
+                                height: u(EYE_SIZE),
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(0.08, 0.06, 0.04, 0.52)),
-                            BorderColor::all(GOLD_TRIM),
+                            ImageNode {
+                                color: Color::srgba(0.76, 0.62, 0.34, 0.32),
+                                image_mode: NodeImageMode::Stretch,
+                                ..ImageNode::new(eye_tex)
+                            },
                             Pickable::IGNORE,
-                        ))
-                        .with_children(|eye| {
-                            // Closed eye horizontal slit (shown when Hidden).
-                            eye.spawn((
-                                StealthEyeSlit,
-                                Node {
-                                    width: u(20.0),
-                                    height: u(1.8),
-                                    border_radius: BorderRadius::MAX,
-                                    ..default()
-                                },
-                                BackgroundColor(GOLD_TRIM),
-                                Pickable::IGNORE,
-                            ));
-                            // Open eye iris & vertical pupil (shown when Detected / Caution / Danger).
-                            eye.spawn((
-                                StealthEyeIris,
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    width: u(10.0),
-                                    height: u(10.0),
-                                    border_radius: BorderRadius::MAX,
-                                    align_items: AlignItems::Center,
-                                    justify_content: JustifyContent::Center,
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgba(0.95, 0.78, 0.28, 0.96)),
-                                Visibility::Hidden,
-                                Pickable::IGNORE,
-                            ))
-                            .with_children(|iris| {
-                                iris.spawn((
-                                    StealthEyePupil,
-                                    Node {
-                                        width: u(2.8),
-                                        height: u(7.0),
-                                        border_radius: BorderRadius::MAX,
-                                        ..default()
-                                    },
-                                    BackgroundColor(BRONZE_DARK),
-                                    Pickable::IGNORE,
-                                ));
-                            });
-                        });
+                        ));
+                    }
                     eye_col.spawn((
                         StealthEyeLabel,
                         Node {
                             width: u(72.0),
-                            height: u(11.0),
+                            height: u(10.0),
                             ..default()
                         },
                         Pickable::IGNORE,
@@ -1529,7 +1396,141 @@ fn spawn_oblivion_hud(commands: &mut Commands, fonts: &OblFonts) {
                 });
             });
 
-            // ---- 4. Top-Left Oblivion Notification Banner ----------------------------
+            // ---- 3. Breath Meter (underwater only) -----------------------------------
+            root.spawn((
+                BreathMeterRoot,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(50.0),
+                    margin: UiRect::left(u(-BREATH_WIDTH * 0.5)),
+                    top: u(BREATH_TOP),
+                    width: u(BREATH_WIDTH),
+                    height: u(BREATH_HEIGHT),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                Visibility::Hidden,
+                Pickable::IGNORE,
+            ))
+            .with_children(|bm| {
+                if let Some(empty) = bsa.peek(paths::BREATH_EMPTY) {
+                    spawn_bsa_bg_layer(bm, empty, Color::WHITE);
+                }
+                bm.spawn((
+                    BreathMeterFill,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: u(0.0),
+                        top: u(0.0),
+                        bottom: u(0.0),
+                        width: Val::Percent(100.0),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|clip| {
+                    if let Some(fill) = bsa.peek(paths::BREATH_FILL) {
+                        clip.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: u(0.0),
+                                top: u(0.0),
+                                width: u(BREATH_WIDTH),
+                                height: u(BREATH_HEIGHT),
+                                ..default()
+                            },
+                            ImageNode {
+                                color: Color::WHITE,
+                                image_mode: NodeImageMode::Stretch,
+                                ..ImageNode::new(fill)
+                            },
+                            Pickable::IGNORE,
+                        ));
+                    }
+                });
+            });
+
+            // ---- 4. Targeted Enemy Health Bar (`HUD_ENEMY_HEALTH`) -------------------
+            let enemy_top = match layout {
+                OblivionUiLayout::Classic => ENEMY_TOP_CLASSIC,
+                OblivionUiLayout::Remastered => ENEMY_TOP_REMASTERED,
+            };
+            root.spawn((
+                EnemyBarRoot,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(50.0),
+                    margin: UiRect::left(u(-ENEMY_BAR_WIDTH * 0.5)),
+                    top: u(enemy_top),
+                    width: u(ENEMY_BAR_WIDTH),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: u(3.0),
+                    ..default()
+                },
+                Visibility::Hidden,
+                Pickable::IGNORE,
+            ))
+            .with_children(|eb| {
+                eb.spawn((
+                    Node {
+                        position_type: PositionType::Relative,
+                        width: u(ENEMY_BAR_WIDTH),
+                        height: u(ENEMY_BAR_HEIGHT),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.08, 0.06, 0.04, 0.65)),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|track| {
+                    if let Some(hp_tex) = bsa.peek(paths::HUD_ENEMY_HEALTH) {
+                        track.spawn((
+                            EnemyBarFill,
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: u(0.0),
+                                top: u(0.0),
+                                bottom: u(0.0),
+                                width: Val::Percent(100.0),
+                                ..default()
+                            },
+                            ImageNode {
+                                color: ENEMY_HOSTILE,
+                                image_mode: NodeImageMode::Stretch,
+                                ..ImageNode::new(hp_tex)
+                            },
+                            Pickable::IGNORE,
+                        ));
+                    } else {
+                        track.spawn((
+                            EnemyBarFill,
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: u(0.0),
+                                top: u(0.0),
+                                bottom: u(0.0),
+                                width: Val::Percent(100.0),
+                                ..default()
+                            },
+                            ImageNode::default(),
+                            Pickable::IGNORE,
+                        ));
+                    }
+                });
+                eb.spawn((
+                    EnemyBarLabel,
+                    Node {
+                        width: u(ENEMY_BAR_WIDTH + 60.0),
+                        height: u(14.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            });
+
+            // ---- 5. Top-Left BSA Notification Banner (`MSG_BG` + `MSG_FRAME_*`) ------
             root.spawn((
                 NotifyBanner,
                 Node {
@@ -1538,40 +1539,118 @@ fn spawn_oblivion_hud(commands: &mut Commands, fonts: &OblFonts) {
                     top: u(NOTIFY_TOP),
                     max_width: u(NOTIFY_MAX_WIDTH),
                     padding: UiRect {
-                        left: u(12.0),
-                        right: u(14.0),
-                        top: u(7.0),
-                        bottom: u(8.0),
+                        left: u(16.0),
+                        right: u(16.0),
+                        top: u(NOTIFY_FRAME_H),
+                        bottom: u(NOTIFY_FRAME_H),
                     },
-                    border: UiRect {
-                        left: u(3.5),
-                        top: u(1.2),
-                        right: u(1.2),
-                        bottom: u(1.2),
-                    },
-                    border_radius: BorderRadius::all(u(2.0)),
+                    overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(NOTIFY_BACK),
-                BorderColor::all(GOLD_TRIM.with_alpha(0.85)),
                 Visibility::Hidden,
                 Pickable::IGNORE,
             ))
             .with_children(|banner| {
+                if let Some(bg) = bsa.peek(paths::MSG_BG) {
+                    banner.spawn((
+                        NotifyTintLayer,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        ImageNode {
+                            color: Color::WHITE,
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(bg)
+                        },
+                        Pickable::IGNORE,
+                    ));
+                }
+                if let Some(top_f) = bsa.peek(paths::MSG_FRAME_TOP) {
+                    banner.spawn((
+                        NotifyTintLayer,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            right: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            height: u(NOTIFY_FRAME_H),
+                            ..default()
+                        },
+                        ImageNode {
+                            color: Color::WHITE,
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(top_f)
+                        },
+                        Pickable::IGNORE,
+                    ));
+                }
+                if let Some(bot_f) = bsa.peek(paths::MSG_FRAME_BOTTOM) {
+                    banner.spawn((
+                        NotifyTintLayer,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            right: Val::Px(0.0),
+                            bottom: Val::Px(0.0),
+                            height: u(NOTIFY_FRAME_H),
+                            ..default()
+                        },
+                        ImageNode {
+                            color: Color::WHITE,
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(bot_f)
+                        },
+                        Pickable::IGNORE,
+                    ));
+                }
                 banner.spawn((
                     NotifyTextHolder,
                     Node {
-                        min_width: u(140.0),
+                        min_width: u(160.0),
                         min_height: u(18.0),
                         ..default()
                     },
+                    ZIndex(1),
                     Pickable::IGNORE,
                 ));
             });
         });
 }
 
+#[derive(Component)]
+struct NotifyTintLayer;
+
 // ---- Per-frame update systems --------------------------------------------------------
+
+fn preload_hud_bsa(
+    bsa: &mut OblivionBsaAssets,
+    logged: &mut HudBsaLogged,
+    data: Option<&GameData>,
+    images: &mut Assets<Image>,
+    formats: Option<&CompressedImageFormatSupport>,
+) {
+    if logged.done || data.is_none() {
+        return;
+    }
+    let mut loaded = 0usize;
+    let mut missing = 0usize;
+    for p in HUD_BSA_PATHS {
+        if bsa.get(p, data, images, formats).is_some() {
+            loaded += 1;
+        } else {
+            missing += 1;
+        }
+    }
+    logged.done = true;
+    logged.loaded = loaded;
+    logged.missing = missing;
+    info!("oblivion hud: loaded {loaded} real BSA textures ({missing} missing)");
+}
 
 #[allow(clippy::too_many_arguments)]
 fn sync_root(
@@ -1580,7 +1659,9 @@ fn sync_root(
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
-    mut fonts: Local<Kept<OblFonts>>,
+    mut bsa: ResMut<OblivionBsaAssets>,
+    mut logged: ResMut<HudBsaLogged>,
+    mut last_layout: Local<Option<OblivionUiLayout>>,
     mut roots: Query<(Entity, &mut Visibility), With<OblivionHudRoot>>,
     mut rebuild: crate::interface::HudRebuild,
 ) {
@@ -1588,17 +1669,24 @@ fn sync_root(
         return;
     }
     let _hud = crate::interface::hud_units();
-    if rebuild.stale() {
+    if rebuild.stale() || (*last_layout != Some(state.layout) && !roots.is_empty()) {
         for (e, _) in &roots {
             commands.entity(e).try_despawn();
         }
+        *last_layout = None;
         return;
     }
     if roots.is_empty() {
         if state.shown {
-            let bc = bc_supported(formats.as_deref());
-            let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
-            spawn_oblivion_hud(&mut commands, loaded);
+            preload_hud_bsa(
+                &mut bsa,
+                &mut logged,
+                data.as_deref(),
+                &mut images,
+                formats.as_deref(),
+            );
+            spawn_oblivion_hud(&mut commands, &bsa, state.layout);
+            *last_layout = Some(state.layout);
         }
         return;
     }
@@ -1614,39 +1702,42 @@ fn sync_root(
 
 #[derive(Default)]
 struct LastCards {
-    weapon_glyph: Option<WeaponGlyph>,
+    weapon_icon: Option<Option<String>>,
     weapon_label: Option<String>,
+    spell_icon: Option<Option<String>>,
     spell_label: Option<String>,
     effect_count: Option<usize>,
 }
 
-#[derive(bevy::ecs::system::SystemParam)]
+#[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
-struct CardSpellQueries<'w, 's> {
-    spell_glow: Query<'w, 's, (&'static mut BackgroundColor, &'static mut BorderColor), (With<SpellCardGlow>, Without<SpellCardDot>, Without<WeaponCardCndFill>)>,
-    spell_dot: Query<'w, 's, &'static mut BackgroundColor, (With<SpellCardDot>, Without<SpellCardGlow>, Without<WeaponCardCndFill>)>,
-    spell_badge: Query<'w, 's, (Entity, &'static mut Visibility), (With<SpellCardBadge>, Without<WeaponCardCndTrough>)>,
-    spell_label: Query<'w, 's, Entity, With<SpellCardLabel>>,
+struct CardQueries<'w, 's> {
+    fills: Query<'w, 's, (&'static PoolFill, &'static mut Node), (Without<WeaponCardCndFill>, Without<WeaponCardChargeFill>)>,
+    cnd_trough: Query<'w, 's, &'static mut Visibility, (With<WeaponCardCndTrough>, Without<WeaponCardChargeTrough>, Without<SpellCardBadge>)>,
+    cnd_fill: Query<'w, 's, (&'static mut Node, &'static mut BackgroundColor), (With<WeaponCardCndFill>, Without<PoolFill>, Without<WeaponCardChargeFill>)>,
+    charge_trough: Query<'w, 's, &'static mut Visibility, (With<WeaponCardChargeTrough>, Without<WeaponCardCndTrough>, Without<SpellCardBadge>)>,
+    charge_fill: Query<'w, 's, &'static mut Node, (With<WeaponCardChargeFill>, Without<PoolFill>, Without<WeaponCardCndFill>)>,
+    weapon_img: Query<'w, 's, &'static mut ImageNode, (With<WeaponCardImage>, Without<SpellCardImage>)>,
+    spell_img: Query<'w, 's, &'static mut ImageNode, (With<SpellCardImage>, Without<WeaponCardImage>)>,
+    weapon_label: Query<'w, 's, Entity, (With<WeaponCardLabel>, Without<SpellCardLabel>)>,
+    spell_label: Query<'w, 's, Entity, (With<SpellCardLabel>, Without<WeaponCardLabel>)>,
+    spell_badge: Query<'w, 's, (Entity, &'static mut Visibility), (With<SpellCardBadge>, Without<WeaponCardCndTrough>, Without<WeaponCardChargeTrough>)>,
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 fn draw_bars_and_cards(
     mut commands: Commands,
     state: Res<OblivionHudState>,
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
+    mut bsa: ResMut<OblivionBsaAssets>,
     mut fonts: Local<Kept<OblFonts>>,
     mut last: Local<LastCards>,
     respawned: Query<(), Added<OblivionHudRoot>>,
-    mut fills: Query<(&PoolFill, &mut Node), (Without<WeaponCardCndFill>, Without<SpellCardGlow>)>,
-    mut cnd_trough: Query<&mut Visibility, With<WeaponCardCndTrough>>,
-    mut cnd_fill: Query<(&mut Node, &mut BackgroundColor), (With<WeaponCardCndFill>, Without<PoolFill>)>,
-    weapon_icon: Query<Entity, With<WeaponCardIcon>>,
-    weapon_label: Query<Entity, With<WeaponCardLabel>>,
-    mut spell: CardSpellQueries,
+    mut q: CardQueries,
 ) {
-    if !nvf_assets::data::oblivion_game() || !state.shown || fills.is_empty() {
+    if !nvf_assets::data::oblivion_game() || !state.shown || q.fills.is_empty() {
         return;
     }
     if !respawned.is_empty() {
@@ -1654,7 +1745,7 @@ fn draw_bars_and_cards(
     }
     let _hud = crate::interface::hud_units();
 
-    for (fill, mut node) in &mut fills {
+    for (fill, mut node) in &mut q.fills {
         let ratio = match fill.0 {
             PoolBar::Health => state.health,
             PoolBar::Magicka => state.magicka,
@@ -1666,26 +1757,45 @@ fn draw_bars_and_cards(
         }
     }
 
-    // Weapon silhouette update when category changes.
-    if last.weapon_glyph != Some(state.weapon_glyph) {
-        if let Ok(entity) = weapon_icon.single() {
-            commands
-                .entity(entity)
-                .despawn_related::<Children>()
-                .with_children(|p| spawn_weapon_silhouette(p, state.weapon_glyph));
-            last.weapon_glyph = Some(state.weapon_glyph);
+    // Dynamic weapon icon DDS (fallback: `HUD_DEFAULT_WEAPON`).
+    if last.weapon_icon.as_ref() != Some(&state.weapon_icon_path) {
+        let handle = state
+            .weapon_icon_path
+            .as_deref()
+            .and_then(|p| bsa.get(p, data.as_deref(), &mut images, formats.as_deref()))
+            .or_else(|| bsa.get(paths::HUD_DEFAULT_WEAPON, data.as_deref(), &mut images, formats.as_deref()));
+        if let Some(h) = handle {
+            for mut img in &mut q.weapon_img {
+                img.image = h.clone();
+            }
         }
+        last.weapon_icon = Some(state.weapon_icon_path.clone());
+    }
+
+    // Dynamic spell icon DDS (fallback: `HUD_DEFAULT_MAGIC`).
+    if last.spell_icon.as_ref() != Some(&state.spell_icon_path) {
+        let handle = state
+            .spell_icon_path
+            .as_deref()
+            .and_then(|p| bsa.get(p, data.as_deref(), &mut images, formats.as_deref()))
+            .or_else(|| bsa.get(paths::HUD_DEFAULT_MAGIC, data.as_deref(), &mut images, formats.as_deref()));
+        if let Some(h) = handle {
+            for mut img in &mut q.spell_img {
+                img.image = h.clone();
+            }
+        }
+        last.spell_icon = Some(state.spell_icon_path.clone());
     }
 
     // Weapon condition bar.
     let show_cnd = state.weapon_condition.is_some();
-    for mut v in &mut cnd_trough {
+    for mut v in &mut q.cnd_trough {
         v.set_if_neq(if show_cnd { Visibility::Inherited } else { Visibility::Hidden });
     }
     if let Some(cnd) = state.weapon_condition {
         let want_w = Val::Percent(clamp_ratio(cnd) * 100.0);
         let want_col = condition_color(cnd);
-        for (mut node, mut bg) in &mut cnd_fill {
+        for (mut node, mut bg) in &mut q.cnd_fill {
             if node.width != want_w {
                 node.width = want_w;
             }
@@ -1695,38 +1805,35 @@ fn draw_bars_and_cards(
         }
     }
 
-    // Spell school tint.
-    let col = school_color(state.spell_school);
-    for (mut bg, mut border) in &mut spell.spell_glow {
-        let want_bg = col.with_alpha(0.24);
-        let want_bd = col.with_alpha(0.78);
-        if bg.0 != want_bg {
-            bg.0 = want_bg;
-        }
-        *border = BorderColor::all(want_bd);
+    // Enchanted weapon charge bar.
+    let show_charge = state.weapon_charge.is_some();
+    for mut v in &mut q.charge_trough {
+        v.set_if_neq(if show_charge { Visibility::Inherited } else { Visibility::Hidden });
     }
-    for mut bg in &mut spell.spell_dot {
-        if bg.0 != col {
-            bg.0 = col;
+    if let Some(ch) = state.weapon_charge {
+        let want_w = Val::Percent(clamp_ratio(ch) * 100.0);
+        for mut node in &mut q.charge_fill {
+            if node.width != want_w {
+                node.width = want_w;
+            }
         }
     }
 
     let bc = bc_supported(formats.as_deref());
     let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
 
-    // Weapon & spell compact labels.
     if last.weapon_label.as_deref() != Some(state.weapon_label.as_str()) {
-        if let Ok(e) = weapon_label.single() {
+        if let Ok(e) = q.weapon_label.single() {
             commands.entity(e).despawn_related::<Children>().with_children(|p| {
                 spawn_obl_text(
                     p,
                     &loaded.small,
                     &state.weapon_label,
                     0.0,
+                    8.0,
                     8.5,
-                    9.0,
-                    PARCHMENT_TEXT.with_alpha(0.90),
-                    Some(CARD_SIZE + 4.0),
+                    PARCHMENT_TEXT.with_alpha(0.92),
+                    Some(CARD_SIZE + 8.0),
                 );
             });
             last.weapon_label = Some(state.weapon_label.clone());
@@ -1734,26 +1841,25 @@ fn draw_bars_and_cards(
     }
 
     if last.spell_label.as_deref() != Some(state.spell_label.as_str()) {
-        if let Ok(e) = spell.spell_label.single() {
+        if let Ok(e) = q.spell_label.single() {
             commands.entity(e).despawn_related::<Children>().with_children(|p| {
                 spawn_obl_text(
                     p,
                     &loaded.small,
                     &state.spell_label,
                     0.0,
+                    8.0,
                     8.5,
-                    9.0,
-                    PARCHMENT_TEXT.with_alpha(0.90),
-                    Some(CARD_SIZE + 4.0),
+                    PARCHMENT_TEXT.with_alpha(0.92),
+                    Some(CARD_SIZE + 8.0),
                 );
             });
             last.spell_label = Some(state.spell_label.clone());
         }
     }
 
-    // Active magic effects badge.
     if last.effect_count != Some(state.active_effects) {
-        for (e, mut v) in &mut spell.spell_badge {
+        for (e, mut v) in &mut q.spell_badge {
             if state.active_effects > 0 {
                 v.set_if_neq(Visibility::Inherited);
                 let text = state.active_effects.to_string();
@@ -1773,65 +1879,55 @@ fn draw_bars_and_cards(
 fn draw_compass(
     state: Res<OblivionHudState>,
     compass: Option<Res<CompassView>>,
-    mut cardinals: Query<(&CompassCardinal, &mut Node, &mut Visibility), (Without<CompassMinorTick>, Without<CompassMarkerSlot>)>,
-    mut ticks: Query<(&CompassMinorTick, &mut Node, &mut Visibility), (Without<CompassCardinal>, Without<CompassMarkerSlot>)>,
-    mut markers: Query<(&CompassMarkerSlot, &mut Node, &mut Visibility, &mut BackgroundColor, &mut UiTransform), (Without<CompassCardinal>, Without<CompassMinorTick>)>,
+    mut strip: Query<&mut Node, (With<CompassFaceStrip>, Without<CompassMarkerSlot>, Without<CompassGoalSlot>)>,
+    mut markers: Query<(&CompassMarkerSlot, &mut Node, &mut Visibility, &mut BackgroundColor, &mut UiTransform), (Without<CompassFaceStrip>, Without<CompassGoalSlot>)>,
+    mut goals: Query<(&CompassGoalSlot, &mut Node, &mut Visibility), (Without<CompassFaceStrip>, Without<CompassMarkerSlot>)>,
 ) {
     if !nvf_assets::data::oblivion_game() || !state.shown {
         return;
     }
     let _hud = crate::interface::hud_units();
-    let heading = state.heading_deg;
 
-    for (card, mut node, mut vis) in &mut cardinals {
-        match compass_fraction(heading, card.bearing_deg, COMPASS_HALF_FOV_DEG) {
-            Some(frac) => {
-                let left = u(frac * COMPASS_WIDTH - 12.0);
-                if node.left != left {
-                    node.left = left;
-                }
-                vis.set_if_neq(Visibility::Inherited);
-            }
-            None => {
-                vis.set_if_neq(Visibility::Hidden);
-            }
+    let offset = compass_face_offset(state.heading_deg, COMPASS_STRIP_360, COMPASS_VIEW_WIDTH);
+    let left_u = u(offset);
+    for mut node in &mut strip {
+        if node.left != left_u {
+            node.left = left_u;
         }
     }
 
-    for (tick, mut node, mut vis) in &mut ticks {
-        match compass_fraction(heading, tick.bearing_deg, COMPASS_HALF_FOV_DEG) {
-            Some(frac) => {
-                let left = u(frac * COMPASS_WIDTH - 0.75);
-                if node.left != left {
-                    node.left = left;
-                }
-                vis.set_if_neq(Visibility::Inherited);
-            }
-            None => {
-                vis.set_if_neq(Visibility::Hidden);
-            }
-        }
-    }
-
-    // Populate live markers from CompassView (prioritizing Quest/Player/Hostile/Found).
-    let mut visible_marks: Vec<(Mark, f32)> = Vec::new();
+    let mut quest_fracs: Vec<f32> = Vec::new();
+    let mut other_marks: Vec<(Mark, f32)> = Vec::new();
     if let Some(view) = compass.as_deref() {
         for &(mark, strip_off) in view.0.iter().rev() {
             if let Some(frac) = compass_marker_fraction(mark, strip_off, COMPASS_HALF_FOV_DEG) {
-                visible_marks.push((mark, frac));
-                if visible_marks.len() >= MAX_COMPASS_MARKERS {
-                    break;
+                if mark == Mark::Quest && quest_fracs.len() < 4 {
+                    quest_fracs.push(frac);
+                } else if other_marks.len() < MAX_COMPASS_MARKERS {
+                    other_marks.push((mark, frac));
                 }
             }
+        }
+    }
+
+    for (slot, mut node, mut vis) in &mut goals {
+        if let Some(&frac) = quest_fracs.get(slot.0) {
+            let left = u(frac * COMPASS_VIEW_WIDTH - 5.5);
+            if node.left != left {
+                node.left = left;
+            }
+            vis.set_if_neq(Visibility::Inherited);
+        } else {
+            vis.set_if_neq(Visibility::Hidden);
         }
     }
 
     for (slot, mut node, mut vis, mut bg, mut tf) in &mut markers {
-        if let Some(&(mark, frac)) = visible_marks.get(slot.0) {
+        if let Some(&(mark, frac)) = other_marks.get(slot.0) {
             let (color, size, diamond) = compass_marker_style(mark);
             let w = if diamond { size } else { (size * 0.55).max(3.0) };
             let h = if diamond { size } else { size + 2.0 };
-            let left = u(frac * COMPASS_WIDTH - w * 0.5);
+            let left = u(frac * COMPASS_VIEW_WIDTH - w * 0.5);
             let (wu, hu) = (u(w), u(h));
             if node.left != left {
                 node.left = left;
@@ -1855,7 +1951,7 @@ fn draw_compass(
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 fn draw_crosshair_and_eye(
     mut commands: Commands,
     state: Res<OblivionHudState>,
@@ -1865,10 +1961,8 @@ fn draw_crosshair_and_eye(
     mut fonts: Local<Kept<OblFonts>>,
     mut last_sneak: Local<Option<Sneak>>,
     respawned: Query<(), Added<OblivionHudRoot>>,
-    mut eye_root: Query<&mut Visibility, (With<StealthEyeRoot>, Without<StealthEyeSlit>, Without<StealthEyeIris>)>,
-    mut eye_outer: Query<&mut BorderColor, With<StealthEyeOuter>>,
-    mut eye_slit: Query<(&mut Visibility, &mut BackgroundColor), (With<StealthEyeSlit>, Without<StealthEyeRoot>, Without<StealthEyeIris>)>,
-    mut eye_iris: Query<(&mut Visibility, &mut BackgroundColor), (With<StealthEyeIris>, Without<StealthEyeRoot>, Without<StealthEyeSlit>)>,
+    mut eye_root: Query<&mut Visibility, With<StealthEyeRoot>>,
+    mut eye_img: Query<&mut ImageNode, With<StealthEyeImage>>,
     eye_label: Query<Entity, With<StealthEyeLabel>>,
 ) {
     if !nvf_assets::data::oblivion_game() || !state.shown {
@@ -1890,20 +1984,10 @@ fn draw_crosshair_and_eye(
     for mut v in &mut eye_root {
         v.set_if_neq(Visibility::Inherited);
     }
-    let (iris_on, iris_col, lid_col, label) = stealth_eye_look(sneak);
-    for mut bd in &mut eye_outer {
-        *bd = BorderColor::all(lid_col);
-    }
-    for (mut v, mut bg) in &mut eye_slit {
-        v.set_if_neq(if iris_on { Visibility::Hidden } else { Visibility::Inherited });
-        if bg.0 != lid_col {
-            bg.0 = lid_col;
-        }
-    }
-    for (mut v, mut bg) in &mut eye_iris {
-        v.set_if_neq(if iris_on { Visibility::Inherited } else { Visibility::Hidden });
-        if iris_on && bg.0 != iris_col {
-            bg.0 = iris_col;
+    let (tint, label) = stealth_eye_look(sneak);
+    for mut img in &mut eye_img {
+        if img.color != tint {
+            img.color = tint;
         }
     }
     if *last_sneak != Some(sneak) {
@@ -1911,9 +1995,105 @@ fn draw_crosshair_and_eye(
             let bc = bc_supported(formats.as_deref());
             let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
             commands.entity(e).despawn_related::<Children>().with_children(|p| {
-                spawn_obl_text(p, &loaded.small, label, 0.0, 9.0, 9.5, lid_col, Some(72.0));
+                spawn_obl_text(p, &loaded.small, label, 0.0, 8.5, 9.0, tint.with_alpha(tint.alpha().max(0.70)), Some(72.0));
             });
             *last_sneak = Some(sneak);
+        }
+    }
+}
+
+fn draw_breath_meter(
+    state: Res<OblivionHudState>,
+    mut root: Query<&mut Visibility, With<BreathMeterRoot>>,
+    mut fill: Query<&mut Node, With<BreathMeterFill>>,
+) {
+    if !nvf_assets::data::oblivion_game() || !state.shown {
+        for mut v in &mut root {
+            v.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    }
+    let _hud = crate::interface::hud_units();
+    let Some(ratio) = state.breath else {
+        for mut v in &mut root {
+            v.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    };
+    for mut v in &mut root {
+        v.set_if_neq(Visibility::Inherited);
+    }
+    let want_w = Val::Percent(clamp_ratio(ratio) * 100.0);
+    for mut node in &mut fill {
+        if node.width != want_w {
+            node.width = want_w;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_enemy_health(
+    mut commands: Commands,
+    state: Res<OblivionHudState>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+    mut fonts: Local<Kept<OblFonts>>,
+    mut last_name: Local<Option<(String, bool)>>,
+    respawned: Query<(), Added<OblivionHudRoot>>,
+    mut root: Query<&mut Visibility, With<EnemyBarRoot>>,
+    mut fill: Query<(&mut Node, &mut ImageNode), With<EnemyBarFill>>,
+    label: Query<Entity, With<EnemyBarLabel>>,
+) {
+    if !nvf_assets::data::oblivion_game() || !state.shown {
+        for mut v in &mut root {
+            v.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    }
+    if !respawned.is_empty() {
+        *last_name = None;
+    }
+    let _hud = crate::interface::hud_units();
+    let Some(enemy) = state.enemy.as_ref() else {
+        for mut v in &mut root {
+            v.set_if_neq(Visibility::Hidden);
+        }
+        *last_name = None;
+        return;
+    };
+
+    for mut v in &mut root {
+        v.set_if_neq(Visibility::Inherited);
+    }
+    let want_w = Val::Percent(clamp_ratio(enemy.health) * 100.0);
+    let col = enemy_bar_color(enemy.hostile);
+    for (mut node, mut img) in &mut fill {
+        if node.width != want_w {
+            node.width = want_w;
+        }
+        if img.color != col {
+            img.color = col;
+        }
+    }
+    let key = (enemy.name.clone(), enemy.hostile);
+    if *last_name != Some(key.clone()) {
+        if let Ok(e) = label.single() {
+            let bc = bc_supported(formats.as_deref());
+            let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
+            commands.entity(e).despawn_related::<Children>().with_children(|p| {
+                spawn_obl_text(
+                    p,
+                    &loaded.small,
+                    &enemy.name,
+                    0.0,
+                    11.0,
+                    11.5,
+                    if enemy.hostile { GOLD_BRIGHT } else { PARCHMENT_TEXT },
+                    Some(ENEMY_BAR_WIDTH + 60.0),
+                );
+            });
+            *last_name = Some(key);
         }
     }
 }
@@ -1928,13 +2108,14 @@ fn draw_notifications(
     mut fonts: Local<Kept<OblFonts>>,
     mut last_notice: Local<Option<(Option<String>, String)>>,
     respawned: Query<(), Added<OblivionHudRoot>>,
-    mut banner: Query<(&mut Visibility, &mut BackgroundColor, &mut BorderColor), With<NotifyBanner>>,
+    mut banner: Query<&mut Visibility, With<NotifyBanner>>,
+    mut tint_layers: Query<&mut ImageNode, With<NotifyTintLayer>>,
     mut holder: Query<(Entity, &mut Node), With<NotifyTextHolder>>,
     children: Query<&Children>,
-    mut glyph_tint: Query<(Option<&mut ImageNode>, Option<&mut TextColor>)>,
+    mut glyph_tint: Query<(Option<&mut ImageNode>, Option<&mut TextColor>), Without<NotifyTintLayer>>,
 ) {
     if !nvf_assets::data::oblivion_game() || !state.shown {
-        for (mut v, _, _) in &mut banner {
+        for mut v in &mut banner {
             v.set_if_neq(Visibility::Hidden);
         }
         return;
@@ -1945,7 +2126,7 @@ fn draw_notifications(
     let _hud = crate::interface::hud_units();
 
     let Some(notice) = state.notice.as_ref() else {
-        for (mut v, _, _) in &mut banner {
+        for mut v in &mut banner {
             v.set_if_neq(Visibility::Hidden);
         }
         *last_notice = None;
@@ -1953,14 +2134,20 @@ fn draw_notifications(
     };
 
     let alpha = notice.alpha.clamp(0.0, 1.0);
-    for (mut v, mut bg, mut bd) in &mut banner {
+    for mut v in &mut banner {
         v.set_if_neq(Visibility::Inherited);
-        bg.0 = NOTIFY_BACK.with_alpha(0.78 * alpha);
-        *bd = BorderColor::all(GOLD_TRIM.with_alpha(0.85 * alpha));
+    }
+    let bg_tint = Color::WHITE.with_alpha(alpha * 0.94);
+    for mut img in &mut tint_layers {
+        if (img.color.alpha() - bg_tint.alpha()).abs() > 0.01 {
+            img.color = bg_tint;
+        }
     }
 
     let key = (notice.heading.clone(), notice.body.clone());
-    let Ok((e, mut n)) = holder.single_mut() else { return };
+    let Ok((e, mut n)) = holder.single_mut() else {
+        return;
+    };
     if *last_notice != Some(key.clone()) {
         let bc = bc_supported(formats.as_deref());
         let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
@@ -1970,22 +2157,40 @@ fn draw_notifications(
         });
         let body_scale = (16.0 / loaded.title.font.size.max(1.0)).clamp(0.35, 2.0);
         let body_w = loaded.title.font.width(&notice.body) * body_scale;
-        let box_w = (head_w.max(body_w) + 6.0).clamp(140.0, NOTIFY_MAX_WIDTH - 30.0);
+        let box_w = (head_w.max(body_w) + 6.0).clamp(160.0, NOTIFY_MAX_WIDTH - 34.0);
         let box_h = if notice.heading.is_some() { 32.0 } else { 19.0 };
         n.width = u(box_w);
         n.height = u(box_h);
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
             let mut y = 0.0;
             if let Some(head) = notice.heading.as_deref() {
-                spawn_obl_text(p, &loaded.small, head, 0.0, 10.0, 10.5, GOLD_BRIGHT.with_alpha(alpha), None);
+                spawn_obl_text(
+                    p,
+                    &loaded.small,
+                    head,
+                    0.0,
+                    10.0,
+                    10.5,
+                    Color::srgba(0.50, 0.16, 0.08, alpha),
+                    None,
+                );
                 y = 14.0;
             }
-            spawn_obl_text(p, &loaded.title, &notice.body, 0.0, y + 14.5, 16.0, PARCHMENT_TEXT.with_alpha(alpha), None);
+            spawn_obl_text(
+                p,
+                &loaded.title,
+                &notice.body,
+                0.0,
+                y + 14.5,
+                16.0,
+                BRONZE_DARK.with_alpha(alpha),
+                None,
+            );
         });
         *last_notice = Some(key);
         return;
     }
-    // Keep fading notification glyphs in sync with the queue's fade envelope.
+
     for desc in children.iter_descendants(e) {
         if let Ok((image, text)) = glyph_tint.get_mut(desc) {
             if let Some(mut img) = image {
@@ -2022,62 +2227,76 @@ mod tests {
     }
 
     #[test]
-    fn condition_color_tracks_thresholds() {
+    fn breath_ratio_hides_when_full_above_water() {
+        assert_eq!(breath_ratio(false, 1.0), None);
+        assert_eq!(breath_ratio(true, 1.0), Some(1.0));
+        assert_eq!(breath_ratio(true, 0.42), Some(0.42));
+        assert_eq!(breath_ratio(false, 0.65), Some(0.65));
+        assert_eq!(breath_ratio(true, f32::NAN), Some(0.0));
+    }
+
+    #[test]
+    fn condition_and_enemy_colors_track_state() {
         assert_eq!(condition_color(1.0), CND_GOOD);
         assert_eq!(condition_color(0.75), CND_GOOD);
         assert_eq!(condition_color(0.74), CND_WARN);
         assert_eq!(condition_color(0.40), CND_WARN);
         assert_eq!(condition_color(0.39), CND_LOW);
         assert_eq!(condition_color(0.0), CND_LOW);
+        assert_eq!(enemy_bar_color(true), ENEMY_HOSTILE);
+        assert_eq!(enemy_bar_color(false), ENEMY_NEUTRAL);
+    }
+
+    #[test]
+    fn compass_face_offset_wraps_cleanly_in_strip_range() {
+        for deg in [-45.0, 0.0, 90.0, 180.0, 270.0, 359.5, 450.0] {
+            let off = compass_face_offset(deg, COMPASS_STRIP_360, COMPASS_VIEW_WIDTH);
+            assert!(off <= 0.0 && off > -COMPASS_STRIP_360, "deg={deg} off={off}");
+        }
+        assert_eq!(compass_face_offset(f32::NAN, COMPASS_STRIP_360, COMPASS_VIEW_WIDTH), 0.0);
     }
 
     #[test]
     fn compass_projection_wraps_and_clips() {
-        // Heading north (0): N centered, E at right edge (90°), W at left edge (-90°), S clipped.
         assert_eq!(compass_fraction(0.0, 0.0, 90.0), Some(0.5));
         assert_eq!(compass_fraction(0.0, 45.0, 90.0), Some(0.75));
         assert_eq!(compass_fraction(0.0, 90.0, 90.0), Some(1.0));
         assert_eq!(compass_fraction(0.0, 270.0, 90.0), Some(0.0));
         assert_eq!(compass_fraction(0.0, 180.0, 90.0), None);
-        // Wrapping across 360/0 seam.
-        assert!((compass_fraction(350.0, 10.0, 90.0).unwrap() - (0.5 + 20.0 / 180.0)).abs() < 1e-5);
-        assert!((compass_fraction(10.0, 350.0, 90.0).unwrap() - (0.5 - 20.0 / 180.0)).abs() < 1e-5);
-        // Degenerate FOV returns None.
+        assert!((compass_fraction(350.0, 10.0, 90.0).unwrap_or(0.0) - (0.5 + 20.0 / 180.0)).abs() < 1e-5);
+        assert!((compass_fraction(10.0, 350.0, 90.0).unwrap_or(0.0) - (0.5 - 20.0 / 180.0)).abs() < 1e-5);
         assert_eq!(compass_fraction(0.0, 0.0, 0.0), None);
     }
 
     #[test]
     fn compass_markers_pin_quest_and_player_only() {
-        // 256 strip units = 90° (1024 per 360°).
-        assert!((compass_marker_fraction(Mark::Found, 0.0, 90.0).unwrap() - 0.5).abs() < 1e-5);
+        assert!((compass_marker_fraction(Mark::Found, 0.0, 90.0).unwrap_or(0.0) - 0.5).abs() < 1e-5);
         assert_eq!(compass_marker_fraction(Mark::Found, 400.0, 90.0), None);
         assert_eq!(compass_marker_fraction(Mark::Actor, -400.0, 90.0), None);
-        assert_eq!(compass_marker_fraction(Mark::Quest, 400.0, 90.0), Some(0.97));
-        assert_eq!(compass_marker_fraction(Mark::Quest, -400.0, 90.0), Some(0.03));
-        assert_eq!(compass_marker_fraction(Mark::Player, 500.0, 90.0), Some(0.97));
+        assert_eq!(compass_marker_fraction(Mark::Quest, 400.0, 90.0), Some(0.96));
+        assert_eq!(compass_marker_fraction(Mark::Quest, -400.0, 90.0), Some(0.04));
+        assert_eq!(compass_marker_fraction(Mark::Player, 500.0, 90.0), Some(0.96));
     }
 
     #[test]
     fn stealth_eye_distinguishes_hidden_and_detected_states() {
-        let (h_iris, _, _, h_lbl) = stealth_eye_look(Sneak::Hidden);
-        let (d_iris, _, _, d_lbl) = stealth_eye_look(Sneak::Detected);
-        let (c_iris, _, _, c_lbl) = stealth_eye_look(Sneak::Caution);
-        let (x_iris, _, _, x_lbl) = stealth_eye_look(Sneak::Danger);
-        assert!(!h_iris && h_lbl == "HIDDEN");
-        assert!(d_iris && d_lbl == "DETECTED");
-        assert!(c_iris && c_lbl == "CAUTION");
-        assert!(x_iris && x_lbl == "DANGER");
+        let (h_tint, h_lbl) = stealth_eye_look(Sneak::Hidden);
+        let (d_tint, d_lbl) = stealth_eye_look(Sneak::Detected);
+        let (c_tint, c_lbl) = stealth_eye_look(Sneak::Caution);
+        let (x_tint, x_lbl) = stealth_eye_look(Sneak::Danger);
+        assert!(h_tint.alpha() < d_tint.alpha());
+        assert_eq!(h_lbl, "HIDDEN");
+        assert_eq!(d_lbl, "DETECTED");
+        assert_eq!(c_lbl, "CAUTION");
+        assert_eq!(x_lbl, "DANGER");
+        assert!(x_tint.alpha() >= c_tint.alpha());
     }
 
     #[test]
-    fn weapon_and_label_formatting_cover_oblivion_categories() {
-        assert_eq!(WeaponGlyph::from_hints(Some("Iron Longsword"), Some("Blade"), None), WeaponGlyph::Blade);
-        assert_eq!(WeaponGlyph::from_hints(Some("Steel Mace"), Some("Blunt"), None), WeaponGlyph::Blunt);
-        assert_eq!(WeaponGlyph::from_hints(Some("Fine Steel Bow"), Some("Marksman"), None), WeaponGlyph::Bow);
-        assert_eq!(WeaponGlyph::from_hints(Some("Staff of Fire"), None, None), WeaponGlyph::Staff);
-        assert_eq!(WeaponGlyph::from_hints(None, None, None), WeaponGlyph::Fist);
+    fn compact_label_truncates_cleanly() {
         assert_eq!(compact_label("Iron Sword", 10), "Iron Sword");
         assert_eq!(compact_label("Daedric Longsword", 9), "Daedric .");
         assert_eq!(compact_label("   ", 9), "");
+        assert_eq!(compact_label("Sword", 0), "");
     }
 }
