@@ -17,6 +17,9 @@
 //! - A bar's pips are set on whole pixels, all as wide as each other, whatever the
 //!   view's size (§4).
 
+#[path = "oblivion_hud.rs"]
+mod oblivion_hud;
+
 use crate::combat::{Combat, HudWeapon};
 use crate::compass_strip::{StripNode, StripTexels, StripWindow};
 use crate::control::ControlLocks;
@@ -758,6 +761,7 @@ impl Plugin for HudPlugin {
             .add_systems(PostUpdate, (crate::vector_hud::follow_decor, crate::vector_hud::follow_sharp_fills).before(bevy::ui::UiSystems::Layout))
             .add_systems(PostUpdate, crate::vector_hud::follow_sharp_parts.before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate))
             .add_systems(PostUpdate, hide_parts.before(crate::tiles::vanilla::hide_hand_built).before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate));
+        oblivion_hud::add_systems(app);
     }
 }
 
@@ -1613,6 +1617,11 @@ fn draw(
         return;
     }
     if art.is_none() {
+        // Oblivion uses its own authentic HUD (`oblivion_hud.rs`); skip spawning FNV's
+        // amber corner brackets and compass strip so zero FNV assets/nodes load.
+        if nvf_assets::data::oblivion_game() {
+            return;
+        }
         // The first frame the HUD is wanted: read the game's pictures and set it up.
         if view.shown {
             let mut loaded = load_art(data.as_deref(), &mut images, bc_supported(formats.as_deref()));
