@@ -766,7 +766,7 @@ pub(crate) fn read(
             b"POBA" => section = 1,
             b"POEA" => section = 2,
             b"POCA" => section = 3,
-            b"CTDA" if section == 0 => p.conditions.extend(conditions(value)),
+            b"CTDA" | b"CTDT" if section == 0 => p.conditions.extend(conditions(value)),
             _ => {}
         }
         let Some(v) = value else { continue };

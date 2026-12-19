@@ -3883,7 +3883,7 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                             v.as_ref().and_then(|t| field_code(schema, &sig, b"DNAM", None, t)).map(|c| c as u32);
                     }
                     b"NEXT" => after_next = true,
-                    b"CTDA" if !after_next => {
+                    b"CTDA" | b"CTDT" if !after_next => {
                         if let Some(c) = cond(v, &mut out.issues) {
                             info.conditions.push(c);
                         }

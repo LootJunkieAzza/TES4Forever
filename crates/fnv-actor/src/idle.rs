@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fnv_esm::{LoadOrder, Schema};
-use fnv_sim::extract::{self, all, first, global, int, local_fid, text, Decoded, Issues};
+use fnv_sim::extract::{self, first, global, int, local_fid, text, Decoded, Issues};
 use fnv_sim::FormId;
 use rayon::prelude::*;
 use serde::Serialize;
@@ -380,7 +380,8 @@ fn read_idle(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut 
     }
     let byte = |k: &str| data.and_then(|v| int(v, k)).map(|x| x as u8);
     let mut conditions = Vec::new();
-    for v in all(d, b"CTDA") {
+    for s in d.iter().filter(|s| matches!(&s.sig, b"CTDA" | b"CTDT")) {
+        let Some(v) = s.value.as_ref() else { continue };
         match Condition::from_value(v) {
             Some(c) => conditions.push(c),
             None => issues.note("CTDA does not decode", || format!("{id}")),
