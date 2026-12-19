@@ -260,6 +260,7 @@ pub mod oblivion_combat;
 pub mod oblivion_magic;
 pub mod oblivion_rpg;
 pub mod oblivion_scripts;
+pub mod oblivion_systems;
 pub mod rearm;
 pub mod package;
 pub mod perks;

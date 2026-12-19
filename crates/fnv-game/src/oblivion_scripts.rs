@@ -92,6 +92,22 @@ pub struct OblivionScriptState {
     pub refresh_topic_list_count: u32,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pos_world_targets: BTreeMap<FormId, FormId>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub linked_pathpoints_enabled: BTreeMap<FormId, bool>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stolen_items: BTreeMap<FormId, i32>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub hostile_guards: BTreeSet<FormId>,
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub training_sessions_this_level: u8,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub owned_horses: BTreeSet<FormId>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub completed_daily_packages: BTreeSet<FormId>,
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -140,6 +156,12 @@ impl OblivionScriptState {
             && self.actor_refraction_bits.is_empty()
             && self.refresh_topic_list_count == 0
             && self.pos_world_targets.is_empty()
+            && self.linked_pathpoints_enabled.is_empty()
+            && self.stolen_items.is_empty()
+            && self.hostile_guards.is_empty()
+            && self.training_sessions_this_level == 0
+            && self.owned_horses.is_empty()
+            && self.completed_daily_packages.is_empty()
     }
 
     pub fn rigid_body_mass(&self, reference: FormId) -> Option<f32> {
@@ -668,10 +690,20 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         op::OP_IS_GUARD => Some(Ok(Value::Num(is_guard(g, subject)))),
         op::OP_SET_ACTORS_AI => Some(crate::functions::ai_state::set_actors_ai(g, ctx, &Args(args))),
         op::OP_CLEAR_OWNERSHIP => Some(crate::functions::objects::clear_ownership(g, ctx, &Args(args))),
+        op::OP_ENABLE_LINKED_PATH_POINTS => {
+            if let Some(r) = subject {
+                g.oblivion_scripts.linked_pathpoints_enabled.insert(r, true);
+            }
+            Some(Ok(Value::ZERO))
+        }
+        op::OP_DISABLE_LINKED_PATH_POINTS => {
+            if let Some(r) = subject {
+                g.oblivion_scripts.linked_pathpoints_enabled.insert(r, false);
+            }
+            Some(Ok(Value::ZERO))
+        }
         // Safe NoOps / visual stubs in headless runtime.
         op::OP_PURGE_CELL_BUFFERS
-        | op::OP_ENABLE_LINKED_PATH_POINTS
-        | op::OP_DISABLE_LINKED_PATH_POINTS
         | op::OP_RESET_FALL_DAMAGE_TIMER
         | op::OP_CAST
         | op::OP_PUSH_ACTOR_AWAY => Some(Ok(Value::ZERO)),
