@@ -68,6 +68,11 @@ pub fn color(shade: Shade) -> Color {
     }
 }
 
+/// Higher-contrast disabled entry colour for Oblivion's parchment main menu backdrop.
+pub fn oblivion_dim_color() -> Color {
+    Color::srgba(0.76, 0.64, 0.42, 0.88)
+}
+
 /// The highlight box's lines and fill [documented: list_box.xml, box.xml, globals.xml].
 pub fn highlight_colors() -> (Color, Color) {
     (amber(200.0), amber(255.0).with_alpha(40.0 / 255.0))
@@ -155,5 +160,12 @@ mod tests {
         assert!((d.red / b.red - 127.0 / 255.0).abs() < 1e-3);
         // The sub-list's right edge: 225 units left of the column's.
         assert_eq!(SUB_RIGHT - RIGHT, 225.0);
+    }
+
+    #[test]
+    fn oblivion_dim_color_is_higher_contrast_than_fnv_dim() {
+        let obl = oblivion_dim_color().to_srgba();
+        let fnv = color(Shade::Dim).to_srgba();
+        assert!(obl.alpha > fnv.alpha && obl.alpha >= 0.85);
     }
 }

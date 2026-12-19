@@ -248,7 +248,8 @@ fn hp() -> &'static str {
     crate::pipboy::labels::word("sHitPointsShort", "HP")
 }
 fn ap() -> &'static str {
-    crate::pipboy::labels::word("sActionPointsShort", "AP")
+    let fallback = if nvf_assets::data::oblivion_game() { "FAT" } else { "AP" };
+    crate::pipboy::labels::word("sActionPointsShort", fallback)
 }
 fn cnd() -> &'static str {
     crate::pipboy::labels::word("sStatsCNDAbbrev", "CND")

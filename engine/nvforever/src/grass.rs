@@ -1331,6 +1331,15 @@ fn load_model(path: &str, models: &mut ModelCtx, sink: &mut ShapeSink) -> Result
                     _ if texture.is_none() && dec.is_a(r as usize, "BSShaderProperty") => {
                         texture = s.text("file_name").map(str::to_string).filter(|t| !t.trim().is_empty());
                     }
+                    "NiTexturingProperty" if texture.is_none() => {
+                        texture = s
+                            .strukt("base_texture")
+                            .and_then(|b| b.block_ref("source"))
+                            .and_then(|sr| dec.get(sr))
+                            .and_then(|t| t.text("file_name"))
+                            .map(str::to_string)
+                            .filter(|t| !t.trim().is_empty());
+                    }
                     _ => {}
                 }
             }

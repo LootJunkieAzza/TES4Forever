@@ -174,6 +174,18 @@ impl TileMenus {
         (menus, other)
     }
 
+    /// Oblivion-safe default tile menus (omits FNV-only `StartMenu` and `ItemModMenu`).
+    pub fn oblivion_default() -> TileMenus {
+        TileMenus {
+            stats: true,
+            inventory: true,
+            repair_menu: true,
+            map: true,
+            quantity: true,
+            ..TileMenus::default()
+        }
+    }
+
     /// The list for this run and where it was read: the test aid, else the INI's
     /// `[UI] TileMenus=`; `None` when neither gives one.
     pub fn list_for_run(aid: Option<String>, ini: &SettingsFile) -> Option<(String, String)> {
@@ -267,6 +279,9 @@ pub(crate) fn setup(app: &mut App) {
     let (menus, other) = TileMenus::for_run(list.as_ref().map(|(l, _)| l.as_str()));
     app.insert_resource(menus);
     app.add_systems(Startup, move |mut menus: ResMut<TileMenus>, data: Option<Res<nvf_assets::GameData>>| {
+        if list.is_none() && nvf_assets::data::oblivion_game() {
+            *menus = TileMenus::oblivion_default();
+        }
         if detect {
             if let Some(data) = data.as_deref() {
                 let overrides = TileMenus::detect_mod_xml_overrides(&data.vfs);
@@ -917,5 +932,12 @@ mod tests {
         let enabled_all = custom.auto_enable_mod_overrides(all);
         assert_eq!(enabled_all, vec!["HUDMainMenu", "DialogMenu", "InventoryMenu", "BarterMenu", "ContainerMenu"]);
         assert!(custom.hud && custom.dialog && custom.inventory && custom.barter && custom.container);
+    }
+
+    #[test]
+    fn oblivion_default_omits_fnv_only_menus() {
+        let m = TileMenus::oblivion_default();
+        assert!(!m.start && !m.item_mod);
+        assert!(m.stats && m.inventory && m.repair_menu && m.map && m.quantity);
     }
 }

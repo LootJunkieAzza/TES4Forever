@@ -1075,8 +1075,9 @@ pub(crate) fn own_texture_size(path: &str, data: &GameData, bc: bool) -> Option<
 /// same picture; modded bitmap fonts often ship `.fnt` + `.tex`/`.Tex` without a sibling
 /// `.dds` [design]. None, with a warning for a broken file, when there is none.
 pub fn font_tex(font: &Font, data: &GameData) -> Option<fnv_font::Tex> {
-    let path = font.tex_path();
-    match fnv_font::Tex::parse(&data.read(&path)?) {
+    let candidates = font.tex_path_candidates();
+    let (path, bytes) = candidates.iter().find_map(|p| data.read(p).map(|b| (p.as_str(), b)))?;
+    match fnv_font::Tex::parse(&bytes) {
         Ok(t) => Some(t),
         Err(e) => {
             if data.vfs.exists(&font.texture_path()) {

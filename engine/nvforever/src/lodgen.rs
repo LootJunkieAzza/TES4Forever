@@ -10,7 +10,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use fnv_dds::{to_rgba8, Dds, Format};
 use fnv_esm::{LoadOrder, Schema};
-use fnv_world::land::{land_texture, load_land, LandParts, DEFAULT_DIFFUSE, QUAD_SIDE, SIDE, SPACING};
+use fnv_world::land::{land_texture, load_land, LandParts, QUAD_SIDE, SIDE, SPACING};
 use fnv_world::{WorldIndex, CELL_SIZE};
 use nvf_assets::GameData;
 use std::collections::{HashMap, HashSet};
@@ -526,7 +526,7 @@ impl GenJob {
                 let mut tex = |id: Option<u32>| -> Option<Arc<Mip>> {
                     // No LTEX (no BTXT, or a null layer texture): the default, as terrain.rs.
                     let path = match id {
-                        None => DEFAULT_DIFFUSE.to_string(),
+                        None => fnv_world::land::default_diffuse(self.lo).to_string(),
                         Some(id) => ltex
                             .entry(id)
                             .or_insert_with(|| land_texture(self.lo, self.schema, id).and_then(|t| t.diffuse))

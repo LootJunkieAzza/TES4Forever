@@ -4575,8 +4575,12 @@ fn screenshot_and_exit(
     *elapsed += time.delta_secs();
     let side = (2 * streamer.radius + 1) as usize;
     let want = if streamer.interior.is_some() { 1 } else { side * side };
-    if ready_at.is_none() && streamer.loaded.len() >= want && lod.gen_pending() == 0 {
+    let lod_ready = lod.gen_pending() == 0 || (nvf_assets::data::oblivion_game() && *elapsed >= 5.0);
+    if ready_at.is_none() && streamer.loaded.len() >= want && lod_ready {
         *ready_at = Some(*elapsed);
+        if lod.gen_pending() > 0 {
+            info!("lod: proceeding with {} chunk(s) still baking in background", lod.gen_pending());
+        }
         let s = &streamer.stats;
         info!(
             "cells loaded in {:.2}s ({:.0} ms loading): refs drawn {} (animated {}, doors {}, with named sequences {}, posed {}), disabled {}, not drawn {} {:?}, no model {} (error markers {}), shapes {}",

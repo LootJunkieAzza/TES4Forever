@@ -1242,6 +1242,24 @@ pub fn ground_pack_diffuses(plugins: &[fnv_esm::Plugin], schema_dir: &std::path:
 
 /// [`ground_pack_diffuses`]' list from the LTEX records' diffuses (`None`: no texture set or
 /// no TX00): the default ground texture added, sorted, without repeats.
+/// Default landscape diffuse texture for the active game.
+fn default_ground_diffuse() -> &'static str {
+    if nvf_assets::data::oblivion_game() {
+        fnv_world::land::OBLIVION_DEFAULT_DIFFUSE
+    } else {
+        DEFAULT_DIFFUSE
+    }
+}
+
+/// Default landscape normal texture for the active game.
+fn default_ground_normal() -> &'static str {
+    if nvf_assets::data::oblivion_game() {
+        fnv_world::land::OBLIVION_DEFAULT_NORMAL
+    } else {
+        DEFAULT_NORMAL
+    }
+}
+
 fn ground_pack_list(diffuses: impl Iterator<Item = Option<String>>) -> Vec<String> {
     let mut list: Vec<String> = diffuses.flatten().chain([DEFAULT_DIFFUSE.to_string()]).collect();
     list.sort();
@@ -1343,7 +1361,7 @@ impl CellCover {
         // resolved, or an LTEX without a diffuse, which keeps a quadrant from folding).
         let name = |ltex: Option<u32>| -> Option<String> {
             match ltex {
-                None => Some(DEFAULT_DIFFUSE.to_string()),
+                None => Some(default_ground_diffuse().to_string()),
                 Some(id) => cache.textures.get(&id).cloned().flatten(),
             }
         };
@@ -1527,8 +1545,10 @@ impl TerrainCtx<'_, '_, '_> {
     fn texture_of(&mut self, world: &WorldData, ltex: Option<u32>) -> Option<String> {
         let cache = &mut *self.tm.cache;
         let Some(id) = ltex else {
-            cache.normals.entry(DEFAULT_DIFFUSE.to_string()).or_insert_with(|| DEFAULT_NORMAL.to_string());
-            return Some(DEFAULT_DIFFUSE.to_string());
+            let def_d = default_ground_diffuse();
+            let def_n = default_ground_normal();
+            cache.normals.entry(def_d.to_string()).or_insert_with(|| def_n.to_string());
+            return Some(def_d.to_string());
         };
         if let Some(diffuse) = cache.textures.get(&id) {
             return diffuse.clone();
@@ -2192,7 +2212,7 @@ impl TerrainPrep {
         drawn_texture_ids(&self.layers)
             .into_iter()
             .filter_map(|id| match id {
-                None => Some((DEFAULT_DIFFUSE.to_string(), Some(DEFAULT_NORMAL.to_string()))),
+                None => Some((default_ground_diffuse().to_string(), Some(default_ground_normal().to_string()))),
                 Some(id) => {
                     let t = land_texture(lo, schema, id)?;
                     Some((t.diffuse?, t.normal))

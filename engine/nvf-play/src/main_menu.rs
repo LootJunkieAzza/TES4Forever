@@ -378,8 +378,8 @@ fn open_at_start(
     menu.raster = Some(raster);
     let logo = data.as_deref().and_then(|d| {
         if oblivion {
-            crate::interface::texture(OBLIVION_LOGO_SE, d, &mut images, bc)
-                .or_else(|| crate::interface::texture(OBLIVION_LOGO, d, &mut images, bc))
+            crate::interface::texture(OBLIVION_LOGO, d, &mut images, bc)
+                .or_else(|| crate::interface::texture(OBLIVION_LOGO_SE, d, &mut images, bc))
         } else {
             crate::interface::texture(LOGO, d, &mut images, bc)
         }
@@ -950,7 +950,11 @@ fn show_entries(
         let entry = Entry::ALL[e.0];
         let shown = if *page == Page::Main && entry.shown(menu.coop) { Visibility::Inherited } else { Visibility::Hidden };
         vis.set_if_neq(shown);
-        let c = color(if entry.enabled(menu.saves, menu.coop) { Shade::Bright } else { Shade::Dim });
+        let c = if !entry.enabled(menu.saves, menu.coop) && nvf_assets::data::oblivion_game() {
+            crate::start_menu::oblivion_dim_color()
+        } else {
+            color(if entry.enabled(menu.saves, menu.coop) { Shade::Bright } else { Shade::Dim })
+        };
         let chosen = e.0 == menu.selected;
         let (mut ink, mut count) = (None, 0);
         // [design, #2247] set_line/set_marked put the coloured nodes below a line

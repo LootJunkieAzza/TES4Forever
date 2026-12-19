@@ -1401,8 +1401,28 @@ impl SkyState {
     /// climate of another worldspace stands in: WastelandNV's, else the first (by FormID)
     /// that works [hypothesis: our fallback, not the original's behaviour].
     pub fn fallback(world: &WorldData, pinned: Option<&str>, start: Option<&str>, hour: f32, seed: u64) -> Result<SkyState, String> {
+        if nvf_assets::data::oblivion_game() {
+            const TAMRIEL_CLIMATE: u32 = 0x0006_88E2;
+            if let Some(clim) = climate(world.lo, world.schema, TAMRIEL_CLIMATE)
+                .filter(|c| c.edid.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("TamrielClimate")))
+            {
+                if let Ok(s) = SkyState::with_climate(world, clim.form_id, pinned, start, hour, seed) {
+                    info!("sky: the start uses Oblivion TamrielClimate ({:08X})", clim.form_id);
+                    return Ok(s);
+                }
+            }
+        }
         let mut spaces: Vec<_> = world.index.worldspaces.values().filter_map(|w| Some((w.form_id, w.climate?, w.edid.as_deref()))).collect();
-        spaces.sort_by_key(|&(id, _, edid)| (!edid.is_some_and(|e| e.eq_ignore_ascii_case("WastelandNV")), id));
+        let is_obl = nvf_assets::data::oblivion_game();
+        spaces.sort_by_key(|&(id, _, edid)| {
+            if is_obl {
+                let is_tamriel = edid.is_some_and(|e| e.eq_ignore_ascii_case("Tamriel"));
+                let is_se = id == 0x0000_9F18 || edid.is_some_and(|e| e.eq_ignore_ascii_case("SEWorld"));
+                (!is_tamriel, is_se, id)
+            } else {
+                (!edid.is_some_and(|e| e.eq_ignore_ascii_case("WastelandNV")), false, id)
+            }
+        });
         for (id, clim, _) in spaces {
             if let Ok(s) = SkyState::with_climate(world, clim, pinned, start, hour, seed) {
                 info!("sky: the start uses worldspace {id:08X}'s climate");
@@ -1438,10 +1458,12 @@ impl SkyState {
         let (choices, regions) = if pinned.is_some() {
             (Vec::new(), Vec::new())
         } else {
+            let allow_non_override_oblivion = nvf_assets::data::oblivion_game()
+                && world.index.worldspaces.get(&world.world).is_some_and(|w| w.climate.is_none());
             let regions: Vec<RegionList> = world
                 .weather_regions
                 .iter()
-                .filter(|r| r.overrides() && r.world == Some(world.world))
+                .filter(|r| r.world == Some(world.world) && (r.overrides() || (allow_non_override_oblivion && !r.weathers.is_empty())))
                 .map(|r| RegionList { choices: load(&r.weathers), region: r.clone() })
                 .filter(|r| !r.choices.is_empty())
                 .collect();
@@ -3370,7 +3392,19 @@ fn read_sky_shapes(data: &GameData, bytes: &[u8]) -> Vec<SkyShape> {
             let uv = md.uv_sets.into_iter().next().filter(|u| u.len() == n).unwrap_or_else(|| vec![[0.0; 2]; n]);
             let indices = md.triangles.iter().filter(|t| t.iter().all(|&i| (i as usize) < n)).flatten().copied().collect();
             let props: Vec<_> = shape.refs("properties").unwrap_or_default().iter().filter_map(|&r| dec.get(r)).collect();
-            let texture = props.iter().find_map(|p| p.text("file_name").filter(|t| !t.is_empty()).map(str::to_string));
+            let texture = props
+                .iter()
+                .find_map(|p| p.text("file_name").filter(|t| !t.is_empty()).map(str::to_string))
+                .or_else(|| {
+                    props.iter().find_map(|p| {
+                        p.strukt("base_texture")
+                            .and_then(|b| b.block_ref("source"))
+                            .and_then(|r| dec.get(r))
+                            .and_then(|t| t.text("file_name"))
+                            .filter(|t| !t.is_empty())
+                            .map(str::to_string)
+                    })
+                });
             let alpha_texture = props.iter().filter_map(|p| p.int("shader_flags")).any(|f| f & ALPHA_TEXTURE != 0);
             Some(SkyShape { texture, alpha_texture, positions: md.positions, colors, uv, indices })
         })

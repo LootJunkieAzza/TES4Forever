@@ -1252,7 +1252,14 @@ fn play(
                         .and_then(|c| c.name.as_deref())
                         .is_some_and(|n| {
                             let l = n.to_ascii_lowercase();
-                            l.contains("inn") || l.contains("tavern") || l.contains("market") || l.contains("castle") || l.contains("shop")
+                            [
+                                "inn", "tavern", "market", "castle", "shop", "hall", "guild",
+                                "temple", "chapel", "palace", "imperial city", "chorrol",
+                                "skingrad", "anvil", "bruma", "bravil", "cheydinhal",
+                                "leyawiin", "kvatch",
+                            ]
+                            .iter()
+                            .any(|kw| l.contains(kw))
                         });
                     let folder = oblivion_folder_for_place(cues.combat, loc.interior.is_some(), is_public);
                     let picked = music.path(&data.vfs, folder)?;
