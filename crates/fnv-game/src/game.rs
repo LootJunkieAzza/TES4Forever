@@ -2409,6 +2409,9 @@ pub struct Game<'a> {
     pub difficulty_request: Option<crate::difficulty::Difficulty>,
     /// The player's tweaks (`crate::tweaks`): the engine sets them from its settings.
     pub tweaks: crate::tweaks::Tweaks,
+    /// Runtime state for Oblivion-only OBScript commands (`crate::oblivion_scripts`).
+    /// Always empty for Fallout: New Vegas / TTW.
+    pub oblivion_scripts: crate::oblivion_scripts::OblivionScriptState,
     /// The settings row "Light campfires" (`crate::campfire`): while it is off,
     /// [`Game::light_campfire`] does nothing. Off by default; the engine sets it.
     pub light_campfires: bool,
@@ -4273,6 +4276,7 @@ impl<'a> Game<'a> {
             difficulty_custom: Default::default(),
             difficulty_request: None,
             tweaks,
+            oblivion_scripts: Default::default(),
             light_campfires: false,
             combat_requests: Vec::new(),
             pending_scripted_kills: Vec::new(),
@@ -10805,6 +10809,10 @@ impl<'a> Game<'a> {
             inst: None,
             in_condition: true,
         };
+        // Oblivion (TES4) CTDA overrides (e.g. 224 GetIsBirthsign collides with FNV GetVATSMode).
+        if let Some(v) = crate::oblivion_scripts::condition_value(self, c, on, label) {
+            return v;
+        }
         // IsLastIdlePlayed has a condition index but no script opcode (`crate::idles`).
         if c.function == crate::idles::IS_LAST_IDLE_PLAYED {
             return crate::idles::is_last_idle_played(self, on, &c.params);
@@ -10885,6 +10893,11 @@ impl<'a> Game<'a> {
 
     /// Trace each call and return this invocation's own result to its caller.
     pub(crate) fn dispatch_function(&mut self, ctx: &Ctx, args: &[ArgValue], seconds: Option<f64>) -> Result<Value, String> {
+        // Oblivion (TES4) OBScript overrides (0x1000 MessageBox, 0x1059 Message,
+        // 0x10DB ShowBirthsignMenu, 0x10D9 ShowClassMenu, etc.).
+        if let Some(res) = crate::oblivion_scripts::dispatch_function(self, ctx, args) {
+            return res;
+        }
         let data = self.data;
         let name = || data.table.get(ctx.opcode).map(|f| f.name.clone()).unwrap_or_else(|| format!("0x{:04X}", ctx.opcode));
         // A console function (a number of ours, no opcode of the game's) by the function's catalogue name.

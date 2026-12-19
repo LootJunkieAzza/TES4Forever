@@ -1,0 +1,212 @@
+{
+  "schema": "fnv.script.oblivion_overrides/1",
+  "note": "Oblivion (TES4) OBScript opcode, Begin-block, and CTDA overlays kept separate from schemas/script/functions.json so FNV/TTW slots remain unchanged.",
+  "begin_blocks": [
+    { "code": "0x000D", "block": "OnAlarm", "note": "34 vanilla blocks; collides with xNVSE Begin Function" }
+  ],
+  "functions": [
+    {
+      "opcode": "0x1000",
+      "name": "MessageBox",
+      "params": ["string"],
+      "trailer": ["format_vars", "message_box_buttons"],
+      "note": "1,241 calls across official plugins (1,241/1,241 verified); absent in FNV"
+    },
+    {
+      "opcode": "0x101E",
+      "name": "Cast",
+      "params": ["value", "value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1059",
+      "name": "Message",
+      "params": ["string"],
+      "trailer": ["format_vars", "int32"],
+      "note": "492 calls across official plugins (492/492 verified); collides with FNV ShowMessage"
+    },
+    {
+      "opcode": "0x107D",
+      "name": "IsGuard",
+      "condition_index": 125,
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10C2",
+      "name": "SetPCExpelled",
+      "params": ["value", "value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10C3",
+      "name": "GetPCFactionMurder",
+      "condition_index": 195,
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10C4",
+      "name": "SetPCFactionMurder",
+      "params": ["value", "value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10C7",
+      "name": "GetPCFactionAttack",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10C8",
+      "name": "SetPCFactionAttack",
+      "params": ["value", "value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10D8",
+      "name": "SetDoorDefaultOpen",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10D9",
+      "name": "ShowClassMenu",
+      "params": [],
+      "trailer": [],
+      "note": "CharacterGen stage 87 and CGSewerExitScript; absent in FNV"
+    },
+    {
+      "opcode": "0x10DB",
+      "name": "ShowBirthsignMenu",
+      "params": [],
+      "trailer": [],
+      "note": "CharGenQuest line 155 and CGSewerExitScript; collides with FNV GetAnimAction"
+    },
+    {
+      "opcode": "0x10E0",
+      "name": "GetIsBirthsign",
+      "condition_index": 224,
+      "params": ["value"],
+      "trailer": [],
+      "note": "13x in CharacterGen INFO CTDAs; collides with FNV GetVATSMode"
+    },
+    {
+      "opcode": "0x10E4",
+      "name": "GetIsClass",
+      "condition_index": 228,
+      "params": ["value"],
+      "trailer": [],
+      "note": "20x in CharacterGen INFO CTDAs; absent in FNV"
+    },
+    {
+      "opcode": "0x10E5",
+      "name": "GetPCIsClassSpecialization",
+      "condition_index": 229,
+      "params": [],
+      "trailer": [],
+      "note": "3x in CharacterGen INFO CTDAs (0=Combat, 1=Magic, 2=Stealth); absent in FNV"
+    },
+    {
+      "opcode": "0x10EA",
+      "name": "ShowSpellmaking",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10F9",
+      "name": "GetPCFame",
+      "condition_index": 249,
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10FB",
+      "name": "GetPCInfamy",
+      "condition_index": 251,
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10FC",
+      "name": "SetPCFame",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x10FD",
+      "name": "SetPCInfamy",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1124",
+      "name": "PlayMagicShaderVisuals",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1126",
+      "name": "StopMagicShaderVisuals",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1141",
+      "name": "SetNoRumors",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1145",
+      "name": "RefreshTopicList",
+      "params": [],
+      "trailer": []
+    },
+    {
+      "opcode": "0x114D",
+      "name": "EssentialDeathReload",
+      "params": ["string"],
+      "trailer": ["format_vars", "int32"]
+    },
+    {
+      "opcode": "0x114E",
+      "name": "SetShowQuestItems",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1154",
+      "name": "SetActorRefraction",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1156",
+      "name": "SetRigidBodyMass",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x1164",
+      "name": "ShowDialogSubtitles",
+      "params": ["value"],
+      "trailer": []
+    },
+    {
+      "opcode": "0x116E",
+      "name": "PushActorAway",
+      "params": ["value", "value"],
+      "trailer": []
+    }
+  ],
+  "ctda_param_types": {
+    "125": [],
+    "195": ["ptFaction"],
+    "224": ["ptBirthsign"],
+    "228": ["ptClass"],
+    "229": [],
+    "249": [],
+    "251": []
+  }
+}

@@ -9,7 +9,7 @@ use fnv_esm::decode::{decode_sub, DecodeCtx};
 use fnv_esm::schema::TypeDef;
 use fnv_esm::{LoadOrder, Record, Schema};
 use fnv_script::unit::{read_record, ReadIssues, ScriptUnit, UnitOwner, VarType};
-use fnv_script::{decode_unit, FunctionTable, Program};
+use fnv_script::{decode_unit_with_dialect, FunctionTable, Program, ScriptDialect};
 use fnv_sim::extract::Issues;
 use fnv_sim::{FormId, RefTable};
 use rayon::prelude::*;
@@ -2135,10 +2135,20 @@ impl GameData {
         Self::build_with(lo, schema, table, functions, refs, true)
     }
 
-    fn build_with(lo: &LoadOrder, schema: &Schema, table: FunctionTable, functions: &Json, refs: &RefTable, long_way: bool) -> GameData {
+    fn build_with(lo: &LoadOrder, schema: &Schema, mut table: FunctionTable, functions: &Json, refs: &RefTable, long_way: bool) -> GameData {
         let build_start = std::time::Instant::now();
         let mut clock = StepClock::new();
-        let param_types = ParamTypes::from_catalogue(functions);
+        let header_format = lo.plugins.first().map(|p| p.format).unwrap_or(fnv_esm::raw::HeaderFormat::Fallout);
+        let is_oblivion = header_format == fnv_esm::raw::HeaderFormat::Tes4;
+        let mut param_types = ParamTypes::from_catalogue(functions);
+        if is_oblivion {
+            if let Err(e) = fnv_script::oblivion::apply_overrides(&mut table) {
+                tracing::warn!(error = %e, "failed to apply Oblivion script overrides");
+            }
+            for (ci, types) in fnv_script::oblivion::ctda_param_types() {
+                param_types.0.insert(ci, types);
+            }
+        }
         clock.lap("condition parameter types");
         let winners: Vec<(u32, usize, &Record)> = lo
             .index
@@ -2216,7 +2226,7 @@ impl GameData {
         clock.lap("radiation markers");
         let race_hair_eye = fnv_sim::race_merge::RaceHairEyeData::build(lo, schema);
         let mut d = GameData {
-            header_format: lo.plugins.first().map(|p| p.format).unwrap_or(fnv_esm::raw::HeaderFormat::Fallout),
+            header_format,
             table,
             param_types: param_types.clone(),
             itr_cover_source: crate::itr_cover::CoverMeshSource::default(),
@@ -2339,10 +2349,11 @@ impl GameData {
             all_units.append(&mut r.units);
         }
         let unit_count = all_units.len();
+        let dialect = if d.is_oblivion() { ScriptDialect::Oblivion } else { ScriptDialect::Fallout };
         let compiled: Vec<Compiled> = all_units
             .into_par_iter()
             .map(|unit| {
-                let dec = decode_unit(&unit, &d.table);
+                let dec = decode_unit_with_dialect(&unit, &d.table, dialect);
                 let raw = dec.report.raw_total();
                 Compiled::new(unit, dec.program, raw)
             })
@@ -2690,7 +2701,8 @@ impl GameData {
                 // `d.scripts` so `Call` and event handlers can invoke them, while marking
                 // `c.enabled` from `flags & 1 != 0` so `enabled_script` / `script_of_base` /
                 // `run_blocks` still require `flags & 1 != 0` for attached ticking.
-                c.enabled = c.unit.header.flags & 1 != 0;
+                // Oblivion (TES4) has an unused u32 at SCHR+0 (always 0), not FNV's Enabled bit.
+                c.enabled = d.is_oblivion() || c.unit.header.flags & 1 != 0;
                 if c.enabled || c.has_block(fnv_script::ir::FUNCTION_BLOCK) {
                     d.scripts.insert(FormId(form), u);
                 }

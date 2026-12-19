@@ -198,3 +198,7 @@ path = "tests/ui_hud_template_locus.rs"
 [[test]]
 name = "oblivion_rpg"
 path = "tests/oblivion_rpg.rs"
+
+[[test]]
+name = "oblivion_scripts"
+path = "tests/oblivion_scripts.rs"
