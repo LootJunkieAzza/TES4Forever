@@ -483,3 +483,39 @@ fn lighting30_shader_property_decodes_round_trips_and_inherits_pplt() {
     assert_eq!(blk.block_ref("texture_set"), Some(4));
     assert_eq!(blk.float("environment_map_scale"), Some(1.0));
 }
+
+#[test]
+fn oblivion_10_0_1_0_directional_light_omits_affected_nodes_and_10_1_0_106_interp_ctlr_has_manager_controlled() {
+    let s = schema();
+
+    // 10.0.1.0 NiDirectionalLight: no switch_state and no num_affected_nodes/affected_nodes.
+    let mut light = W::default();
+    light.u32(0); // NiObject.legacy_group
+    light.sized("Sun").u32(0).i32(-1); // NiObjectNET
+    light.u16(0x10).f(&[0.0, 0.0, 0.0]).f(&IDENTITY).f(&[1.0]).u32(0).i32(-1); // NiAVObject (bs_version == 0)
+    light.f(&[1.0]).f(&[0.0, 0.0, 0.0]).f(&[1.0, 1.0, 1.0]).f(&[1.0, 1.0, 1.0]); // NiLight
+    let mut f100 = W::default();
+    f100.0.extend_from_slice(b"Gamebryo File Format, Version 10.0.1.0\n");
+    f100.u32(0x0A00_0100).u32(1); // version, num_blocks (no endian/user_version in 10.0.1.0)
+    f100.u16(1).sized("NiDirectionalLight").u16(0).u32(0); // types, block_type_index, num_groups
+    f100.0.extend_from_slice(&light.0);
+    f100.u32(1).i32(0); // roots
+    let parsed_light = NifFile::parse(&f100.0, Some(&s)).expect("parse 10.0.1.0 NiDirectionalLight");
+    assert_eq!(parsed_light.reencode_block(&s, &f100.0, 0), Ok(true));
+
+    // 10.1.0.106 NiTransformController: includes 1-byte NiInterpController.manager_controlled.
+    let mut ctlr = W::default();
+    ctlr.u32(0); // NiObject.legacy_group
+    ctlr.i32(-1).u16(0x000C).f(&[1.0, 0.0, 0.0, 1.0]).i32(-1); // NiTimeController
+    ctlr.u8(0); // NiInterpController.manager_controlled (10.1.0.104..=10.1.0.108)
+    ctlr.i32(-1); // NiSingleInterpController.interpolator
+    let mut f106 = W::default();
+    f106.0.extend_from_slice(b"Gamebryo File Format, Version 10.1.0.106\n");
+    f106.u32(0x0A01_006A).u32(10).u32(1); // version, user_version, num_blocks
+    f106.u32(5).export("t").export("p").export("e"); // BSHeader (bs_version == 5)
+    f106.u16(1).sized("NiTransformController").u16(0).u32(0); // types, block_type_index, num_groups
+    f106.0.extend_from_slice(&ctlr.0);
+    f106.u32(1).i32(0); // roots
+    let parsed_ctlr = NifFile::parse(&f106.0, Some(&s)).expect("parse 10.1.0.106 NiTransformController");
+    assert_eq!(parsed_ctlr.reencode_block(&s, &f106.0, 0), Ok(true));
+}

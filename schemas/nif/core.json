@@ -254,7 +254,14 @@
         {"name": "target", "type": "ptr"}
       ]
     },
-    "NiInterpController": {"abstract": true, "inherit": "NiTimeController", "note": "nif.xml's only own field (manager controlled) exists only in 10.1.0.104-10.1.0.108."},
+    "NiInterpController": {
+      "abstract": true,
+      "inherit": "NiTimeController",
+      "fields": [
+        {"name": "manager_controlled", "type": "bool", "since": "10.1.0.104", "until": "10.1.0.108"}
+      ],
+      "note": "nif.xml's only own field (manager controlled) exists only in 10.1.0.104-10.1.0.108."
+    },
     "NiSingleInterpController": {
       "abstract": true,
       "inherit": "NiInterpController",
@@ -275,8 +282,8 @@
       "inherit": "NiAVObject",
       "fields": [
         {"name": "switch_state", "type": "bool", "since": "10.1.0.0"},
-        {"name": "num_affected_nodes", "type": "u32"},
-        {"name": "affected_nodes", "type": "ptr", "length": "num_affected_nodes"}
+        {"name": "num_affected_nodes", "type": "u32", "since": "10.1.0.0"},
+        {"name": "affected_nodes", "type": "ptr", "length": "num_affected_nodes", "since": "10.1.0.0"}
       ]
     },
     "NiLight": {
