@@ -341,6 +341,7 @@ fn pose_frame_with_pipboy_seek(
                 sway: SwayPose::NONE,
                 sights: None,
                 motion: None,
+                portrait_idle: false,
             },
             &mut ctx,
             (&mut transforms, &parents, &script_edited),

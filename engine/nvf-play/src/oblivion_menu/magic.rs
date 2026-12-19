@@ -632,7 +632,7 @@ pub fn draw_spell_popup(
     spell: &SpellRow,
     is_active: bool,
 ) {
-    spawn_bsa_popup_card(root, bsa, 280.0, Val::Percent(48.0), Val::Percent(4.0), |pop| {
+    spawn_bsa_popup_card(root, bsa, 296.0, Val::Percent(48.5), Val::Percent(4.0), |pop| {
         if spell.effect_lines.is_empty() {
             pop.spawn(body_text(&spell.summary, 13.0, INK_BODY));
         } else {
@@ -686,10 +686,10 @@ pub fn draw_spell_popup(
         }
 
         let status = if is_active {
-            "Active Spell  |  H: Hotkeys"
+            "Active Spell  |  H:\u{00A0}Hotkeys"
         } else {
-            "Enter / Click: Set Active  |  H: Hotkeys"
+            "Enter / Click:\u{00A0}Set Active  |  H:\u{00A0}Hotkeys"
         };
-        pop.spawn(body_text(status, 11.0, INK_MUTED));
+        pop.spawn(body_text(status, 10.5, INK_MUTED));
     });
 }

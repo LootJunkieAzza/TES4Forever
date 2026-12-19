@@ -31,7 +31,10 @@ use super::journal_map::{
 };
 use super::magic::{self, MagicFilter, MagicFilterButton, MagicSnapshot, SpellRowButton};
 use super::stats::{self, StatsSnapshot};
-use super::style::{body_text, spawn_title, OblivionUiKit, CRIMSON, FATIGUE_GREEN, MAGICKA_BLUE};
+use super::style::{
+    body_text, spawn_bsa_carved_frame_edges, spawn_bsa_cropped_layer, spawn_title, OblivionUiKit,
+    CRIMSON, FATIGUE_GREEN, MAGICKA_BLUE, MAIN_TOP_CLIP_UV,
+};
 use super::{JournalTabButton, OblivionMenuCache, OblivionMenuState, OblivionTab};
 use crate::menu::model::Command;
 use crate::menu::MenuInput;
@@ -60,8 +63,6 @@ const REM_NAV_ACTIVE: Color = Color::srgb(0.965, 0.935, 0.875);
 const REM_NAV_INACTIVE: Color = Color::srgb(0.690, 0.645, 0.575);
 /// Warm gold underline under active top navigation tab.
 const REM_GOLD_RULE: Color = Color::srgb(0.815, 0.655, 0.345);
-/// Outer wrought-iron shadow rim around the parchment panel.
-const REM_FRAME_SHADOW: Color = Color::srgb(0.035, 0.027, 0.022);
 /// Dark bronze-iron outer panel frame.
 const REM_FRAME_DARK: Color = Color::srgb(0.088, 0.072, 0.058);
 /// Fine inner brass hairline lining the parchment sheet.
@@ -624,6 +625,11 @@ pub fn draw_remastered_journal(
         ..default()
     })
     .with_children(|shell| {
+        // Subtle dark translucent character vignette framing the right-side 3D hero
+        // (matching `ref_02.jpg`: transparent behind the left parchment, softly
+        // darkening the far-right, top, and bottom dungeon edges).
+        spawn_character_vignette(shell);
+
         // 1. Sleek full-width dark top navigation bar.
         draw_top_nav_bar(shell, tab, journal_focus, overlay, bsa, data, images, formats);
 
@@ -649,7 +655,7 @@ pub fn draw_remastered_journal(
                     .get(paths::SHARED_PAPER_NO_TABS, data, images, formats)
                     .or_else(|| bsa.get(paths::MAIN_PAGE_1, data, images, formats));
                 let clip_tex = bsa.get(paths::MAIN_TOP_CLIP, data, images, formats);
-                spawn_remastered_panel(mid, paper_tex, clip_tex, panel_w, 92.0, |page| {
+                spawn_remastered_panel(mid, bsa, paper_tex, clip_tex, panel_w, 92.0, |page, bsa| {
                     match overlay {
                         TopOverlay::Help => {
                             draw_help_overlay(page, kit, bsa, data, images, formats);
@@ -1022,17 +1028,63 @@ fn spawn_prompt_chip(p: &mut ChildSpawnerCommands, icon: Option<Handle<Image>>, 
 // Outer Dark-Framed Parchment Panel + Top Ornamental Bronze Crest
 // =============================================================================
 
+/// Non-blocking subtle translucent vignette behind the right-side 3D character
+/// preview so the player pops cleanly against dungeon backgrounds (`ref_02.jpg`).
+fn spawn_character_vignette(p: &mut ChildSpawnerCommands) {
+    // Layered soft right-edge fade (leaves left ~55% completely clear for the parchment).
+    for (left_pct, width_pct, alpha) in [
+        (58.0, 14.0, 0.08),
+        (72.0, 12.0, 0.16),
+        (84.0, 9.0, 0.28),
+        (93.0, 7.0, 0.42),
+    ] {
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(left_pct),
+                width: Val::Percent(width_pct),
+                top: Val::Px(0.0),
+                bottom: Val::Px(0.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.015, 0.012, alpha)),
+            Pickable::IGNORE,
+        ));
+    }
+    // Soft top & bottom fade behind the right side.
+    for (top, bottom, alpha) in [
+        (Val::Px(0.0), Val::Auto, 0.24),
+        (Val::Auto, Val::Px(0.0), 0.28),
+    ] {
+        p.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(50.0),
+                right: Val::Px(0.0),
+                top,
+                bottom,
+                height: Val::Percent(18.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.015, 0.012, alpha)),
+            Pickable::IGNORE,
+        ));
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn_remastered_panel<F>(
     p: &mut ChildSpawnerCommands,
+    bsa: &mut OblivionBsaAssets,
     paper_tex: Option<Handle<Image>>,
     clip_tex: Option<Handle<Image>>,
     width_pct: f32,
     height_pct: f32,
     content: F,
 ) where
-    F: FnOnce(&mut ChildSpawnerCommands),
+    F: FnOnce(&mut ChildSpawnerCommands, &mut OblivionBsaAssets),
 {
+    const OUTER_FRAME: f32 = 10.0;
 
     // Non-clipping wrapper so the antique bronze crest slightly overlaps the top frame rim.
     p.spawn(Node {
@@ -1044,22 +1096,28 @@ fn spawn_remastered_panel<F>(
         ..default()
     })
     .with_children(|outer| {
-        // Dark wrought-iron outer frame.
+        // Beveled dark antique bronze/wood outer frame using real BSA 9-slice edges
+        // (replaces the harsh flat pure-black rectangle seen in `08`).
         outer
             .spawn((
                 Node {
                     width: Val::Percent(100.0),
                     height: Val::Percent(100.0),
-                    padding: UiRect::all(Val::Px(7.0)),
-                    border: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                    position_type: PositionType::Relative,
+                    padding: UiRect::all(Val::Px(OUTER_FRAME)),
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BorderColor::all(REM_FRAME_SHADOW),
                 BackgroundColor(REM_FRAME_DARK),
             ))
             .with_children(|frame| {
+                spawn_bsa_carved_frame_edges(
+                    frame,
+                    bsa,
+                    OUTER_FRAME,
+                    Color::srgb(0.56, 0.48, 0.39),
+                );
+
                 // Fine inner brass rim + bright warm parchment sheet.
                 frame
                     .spawn((
@@ -1080,28 +1138,28 @@ fn spawn_remastered_panel<F>(
                         if let Some(bg) = paper_tex {
                             spawn_bsa_bg_layer(page, bg, REM_PARCHMENT_TINT);
                         }
-                        content(page);
+                        content(page, bsa);
                     });
             });
 
-        // Antique bronze clasp bar mounted across the top center rim.
+        // Antique bronze clasp bar mounted strictly centered across the top rim (`ref_02.jpg`).
+        // Cropped to painted bbox `(0..588, 0..49)` inside `1024x64` so it is 100% symmetric.
         if let Some(clip) = clip_tex {
-            outer.spawn((
+            spawn_bsa_cropped_layer(
+                outer,
+                clip,
                 Node {
                     position_type: PositionType::Absolute,
-                    left: Val::Percent(14.0),
-                    width: Val::Percent(72.0),
+                    left: Val::Percent(20.0),
+                    width: Val::Percent(60.0),
                     top: Val::Px(-12.0),
                     height: Val::Px(24.0),
                     ..default()
                 },
-                ImageNode {
-                    color: Color::srgb(0.96, 0.90, 0.78),
-                    image_mode: NodeImageMode::Stretch,
-                    ..ImageNode::new(clip)
-                },
-                Pickable::IGNORE,
-            ));
+                MAIN_TOP_CLIP_UV.0,
+                MAIN_TOP_CLIP_UV.1,
+                Color::srgb(0.96, 0.90, 0.78),
+            );
         }
     });
 }

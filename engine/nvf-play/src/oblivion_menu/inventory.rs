@@ -12,7 +12,7 @@
 //!   Wave 4 `L1` (`"1 septim"` vs `"{v} septims"` singular/plural).
 
 use super::assets::{
-    normalize_icon_path, paths, spawn_bsa_bg_layer, spawn_bsa_image, OblivionBsaAssets,
+    normalize_icon_path, paths, spawn_bsa_image, OblivionBsaAssets,
 };
 use super::style::{
     body_text, septims_label, spawn_bsa_inv_header, spawn_bsa_popup_card,
@@ -562,7 +562,23 @@ pub fn draw_bsa(
                     ))
                     .with_children(|r| {
                         if let Some(bg) = eq_bg {
-                            spawn_bsa_bg_layer(r, bg, Color::WHITE);
+                            // `inv_hilite_equipped.dds` (1024×128) has painted pixels only inside
+                            // `[0..652, 1..63]`; crop so the metallic silver bar spans the full row.
+                            super::style::spawn_bsa_cropped_layer(
+                                r,
+                                bg,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    right: Val::Px(0.0),
+                                    top: Val::Px(0.0),
+                                    bottom: Val::Px(0.0),
+                                    ..default()
+                                },
+                                super::style::INV_HILITE_EQUIPPED_UV.0,
+                                super::style::INV_HILITE_EQUIPPED_UV.1,
+                                Color::WHITE,
+                            );
                         }
 
                         // Real per-item DDS icon + item name.
@@ -712,7 +728,7 @@ pub fn draw_item_popup(
     bsa: &OblivionBsaAssets,
     item: &InvItemRow,
 ) {
-    spawn_bsa_popup_card(root, bsa, 260.0, Val::Percent(48.0), Val::Percent(4.0), |pop| {
+    spawn_bsa_popup_card(root, bsa, 290.0, Val::Percent(48.5), Val::Percent(4.0), |pop| {
         pop.spawn(Node {
             align_items: AlignItems::Center,
             column_gap: Val::Px(8.0),
@@ -776,8 +792,8 @@ pub fn draw_item_popup(
 
         spawn_bsa_popup_divider(pop, bsa);
         pop.spawn(body_text(
-            "Enter: Equip/Use  |  X: Drop  |  H: Hotkeys",
-            11.0,
+            "Enter:\u{00A0}Equip  |  X:\u{00A0}Drop  |  H:\u{00A0}Hotkeys",
+            10.5,
             INK_MUTED,
         ));
     });

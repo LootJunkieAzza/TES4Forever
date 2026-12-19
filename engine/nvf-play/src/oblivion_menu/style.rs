@@ -383,12 +383,184 @@ pub fn spawn_parchment_shell<F>(
     });
 }
 
+/// Spawn a real BSA texture cropped to its painted top-left UV sub-rect
+/// `(0..u_frac, 0..v_frac)` so textures with power-of-2 transparent padding
+/// (e.g. `main_top_clip.dds`, `hud_frame.dds`, `edge_*.dds`, `*_corner.dds`)
+/// align and center with pixel precision inside `node`.
+pub fn spawn_bsa_cropped_layer(
+    p: &mut ChildSpawnerCommands,
+    handle: Handle<Image>,
+    node: Node,
+    u_frac: f32,
+    v_frac: f32,
+    tint: Color,
+) {
+    let u_pct = 100.0 / u_frac.max(0.05);
+    let v_pct = 100.0 / v_frac.max(0.05);
+    let mut wrapper = node;
+    wrapper.overflow = Overflow::clip();
+    p.spawn((wrapper, Pickable::IGNORE)).with_children(|clip| {
+        clip.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(u_pct),
+                height: Val::Percent(v_pct),
+                ..default()
+            },
+            ImageNode {
+                color: tint,
+                image_mode: NodeImageMode::Stretch,
+                ..ImageNode::new(handle)
+            },
+            Pickable::IGNORE,
+        ));
+    });
+}
+
+/// Exact painted alpha-bounds crop fractions verified from vanilla Oblivion BSAs.
+pub(crate) const MAIN_TOP_CLIP_UV: (f32, f32) = (588.0 / 1024.0, 49.0 / 64.0);
+pub(crate) const HUD_FRAME_UV: (f32, f32) = (760.0 / 1024.0, 86.0 / 128.0);
+pub(crate) const HUD_BACK_UV: (f32, f32) = (620.0 / 1024.0, 71.0 / 128.0);
+pub(crate) const INV_HILITE_EQUIPPED_UV: (f32, f32) = (652.0 / 1024.0, 64.0 / 128.0);
+pub(crate) const DECOR_FLOURISH_UV: (f32, f32) = (35.0 / 64.0, 17.0 / 32.0);
+pub(crate) const GEN_EDGE_TOP_V: f32 = 45.0 / 64.0;
+pub(crate) const GEN_EDGE_BOTTOM_V: f32 = 51.0 / 64.0;
+pub(crate) const GEN_EDGE_LEFT_U: f32 = 45.0 / 64.0;
+pub(crate) const GEN_EDGE_RIGHT_U: f32 = 50.0 / 64.0;
+
+/// Compute the horizontal percentage offset for `hud_compass_face.dds` (2048x64).
+///
+/// Vanilla `hud_main_menu.xml` proves `768 px = 360°` (so the 2048 px texture repeats
+/// `2.667` full cycles, with `N` at `x = 768`). Showing `~90°` (`192 px`) across the
+/// compass bay yields `STRIP_PCT = 2048 / 192 * 100 = 1066.67%`, spacing cardinal
+/// letters cleanly like `ref_01.jpg` instead of crowding `SE S SW W NE E`.
+pub fn compass_face_strip_left_pct(heading_rad: f32) -> (f32, f32) {
+    const TEX_W: f32 = 2048.0;
+    const CYCLE_PX: f32 = 768.0;
+    const VISIBLE_PX: f32 = 192.0; // 90 deg arc
+    const STRIP_PCT: f32 = (TEX_W / VISIBLE_PX) * 100.0;
+    let norm = if heading_rad.is_finite() {
+        heading_rad.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU
+    } else {
+        0.0
+    };
+    let tex_x = CYCLE_PX + norm * CYCLE_PX;
+    let left_pct = 50.0 - (tex_x / TEX_W) * STRIP_PCT;
+    (left_pct, STRIP_PCT)
+}
+
+/// Overlay a real BSA carved wood/bronze 9-slice outer frame (`GEN_EDGE_*` + `GEN_TL/TR/BL/BR`)
+/// cropped to each texture's exact painted alpha bounds around the parent container.
+pub(crate) fn spawn_bsa_carved_frame_edges(
+    p: &mut ChildSpawnerCommands,
+    bsa: &OblivionBsaAssets,
+    border_px: f32,
+    tint: Color,
+) {
+    if let Some(h) = bsa.peek(paths::GEN_EDGE_TOP) {
+        spawn_bsa_cropped_layer(
+            p,
+            h,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(border_px),
+                right: Val::Px(border_px),
+                top: Val::Px(0.0),
+                height: Val::Px(border_px),
+                ..default()
+            },
+            1.0,
+            GEN_EDGE_TOP_V,
+            tint,
+        );
+    }
+    if let Some(h) = bsa.peek(paths::GEN_EDGE_BOTTOM) {
+        spawn_bsa_cropped_layer(
+            p,
+            h,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(border_px),
+                right: Val::Px(border_px),
+                bottom: Val::Px(0.0),
+                height: Val::Px(border_px),
+                ..default()
+            },
+            1.0,
+            GEN_EDGE_BOTTOM_V,
+            tint,
+        );
+    }
+    if let Some(v) = bsa.peek(paths::GEN_EDGE_LEFT) {
+        spawn_bsa_cropped_layer(
+            p,
+            v,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(border_px),
+                bottom: Val::Px(border_px),
+                left: Val::Px(0.0),
+                width: Val::Px(border_px),
+                ..default()
+            },
+            GEN_EDGE_LEFT_U,
+            1.0,
+            tint,
+        );
+    }
+    if let Some(v) = bsa.peek(paths::GEN_EDGE_RIGHT) {
+        spawn_bsa_cropped_layer(
+            p,
+            v,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(border_px),
+                bottom: Val::Px(border_px),
+                right: Val::Px(0.0),
+                width: Val::Px(border_px),
+                ..default()
+            },
+            GEN_EDGE_RIGHT_U,
+            1.0,
+            tint,
+        );
+    }
+    for (path, u_frac, v_frac, l, r, t, b) in [
+        (paths::GEN_TL, GEN_EDGE_LEFT_U, GEN_EDGE_TOP_V, Val::Px(0.0), Val::Auto, Val::Px(0.0), Val::Auto),
+        (paths::GEN_TR, GEN_EDGE_RIGHT_U, GEN_EDGE_TOP_V, Val::Auto, Val::Px(0.0), Val::Px(0.0), Val::Auto),
+        (paths::GEN_BL, GEN_EDGE_LEFT_U, GEN_EDGE_BOTTOM_V, Val::Px(0.0), Val::Auto, Val::Auto, Val::Px(0.0)),
+        (paths::GEN_BR, GEN_EDGE_RIGHT_U, GEN_EDGE_BOTTOM_V, Val::Auto, Val::Px(0.0), Val::Auto, Val::Px(0.0)),
+    ] {
+        if let Some(c) = bsa.peek(path) {
+            spawn_bsa_cropped_layer(
+                p,
+                c,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: l,
+                    right: r,
+                    top: t,
+                    bottom: b,
+                    width: Val::Px(border_px),
+                    height: Val::Px(border_px),
+                    ..default()
+                },
+                u_frac,
+                v_frac,
+                tint,
+            );
+        }
+    }
+}
+
 /// Spawn an authentic **Classic 2006 Oblivion BSA left-book shell** matching
 /// `ref_01`, `ref_07`–`ref_12`, and `ref_16`–`ref_17`:
-/// - Real Oblivion BSA parchment sheet (`MAIN_PAGE_1..5.dds` / `SHARED_MAIN_BG_1.dds`)
-/// - Real ornamental top brass clip (`MAIN_TOP_CLIP.dds`)
-/// - Real horizontal & vertical bronze borders (`BORDER_H_1.dds`, `BORDER_V_1.dds`)
-/// - Zero solid-color fake boxes when BSAs are loaded!
+/// - Outer dark carved wood/bronze 9-slice frame (`GEN_EDGE_*` + `GEN_TL/TR/BL/BR`, ~12px visible)
+/// - Real Oblivion BSA parchment sheet (`SHARED_PAPER_NO_TABS` / `GEN_CENTER`)
+/// - Real centered ornamental top brass clasp (`MAIN_TOP_CLIP.dds`, cropped to painted bbox)
+/// - Real horizontal & vertical bronze ink rules (`BORDER_H_1.dds`, `BORDER_V_1.dds`)
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_bsa_book_shell<F>(
     p: &mut ChildSpawnerCommands,
@@ -410,120 +582,158 @@ pub fn spawn_bsa_book_shell<F>(
         .or_else(|| bsa.peek(paths::GEN_CENTER))
         .or_else(|| bsa.peek(paths::SHARED_MAIN_BG_1));
     let has_bsa_bg = bg_handle.is_some();
+    const OUTER_FRAME: f32 = 12.0;
 
-    p.spawn((
-        Node {
-            width,
-            height,
-            max_height: Val::Px(860.0),
-            margin,
-            position_type: PositionType::Relative,
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::SpaceBetween,
-            padding: UiRect::new(Val::Px(14.0), Val::Px(14.0), Val::Px(22.0), Val::Px(8.0)),
-            overflow: Overflow::clip(),
-            flex_shrink: 0.0,
-            ..default()
-        },
-        BackgroundColor(if has_bsa_bg { Color::NONE } else { PAGE_FILL }),
-    ))
-    .with_children(|book| {
-        // Real aged parchment page sheet.
-        if let Some(bg) = bg_handle {
-            spawn_bsa_bg_layer(book, bg, Color::WHITE);
-        }
-
-        // Subtle dark-wood edge frame around outer perimeter.
-        if let Some(h) = bsa.peek(paths::BORDER_H_1) {
-            // Top horizontal bronze border
-            book.spawn((
+    // Non-clipping outer wrapper so the top bronze clasp overlaps the carved wood rim.
+    p.spawn(Node {
+        width,
+        height,
+        max_height: Val::Px(860.0),
+        margin,
+        position_type: PositionType::Relative,
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|outer| {
+        // Carved dark wood/bronze outer book frame surrounding the parchment sheet.
+        outer
+            .spawn((
                 Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    top: Val::Px(0.0),
-                    height: Val::Px(8.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    position_type: PositionType::Relative,
+                    padding: UiRect::all(Val::Px(OUTER_FRAME)),
+                    overflow: Overflow::clip(),
                     ..default()
                 },
-                ImageNode {
-                    image_mode: NodeImageMode::Stretch,
-                    ..ImageNode::new(h.clone())
-                },
-                Pickable::IGNORE,
-            ));
-            // Bottom horizontal bronze border
-            book.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    bottom: Val::Px(0.0),
-                    height: Val::Px(8.0),
-                    ..default()
-                },
-                ImageNode {
-                    image_mode: NodeImageMode::Stretch,
-                    ..ImageNode::new(h)
-                },
-                Pickable::IGNORE,
-            ));
-        }
+                BackgroundColor(Color::srgb(0.18, 0.12, 0.065)),
+            ))
+            .with_children(|frame| {
+                spawn_bsa_carved_frame_edges(
+                    frame,
+                    bsa,
+                    OUTER_FRAME,
+                    Color::srgb(0.82, 0.70, 0.56),
+                );
 
-        if let Some(v) = bsa.peek(paths::BORDER_V_1) {
-            // Left vertical bronze border
-            book.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    top: Val::Px(0.0),
-                    bottom: Val::Px(0.0),
-                    width: Val::Px(8.0),
-                    ..default()
-                },
-                ImageNode {
-                    image_mode: NodeImageMode::Stretch,
-                    ..ImageNode::new(v.clone())
-                },
-                Pickable::IGNORE,
-            ));
-            // Right vertical bronze border
-            book.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    right: Val::Px(0.0),
-                    top: Val::Px(0.0),
-                    bottom: Val::Px(0.0),
-                    width: Val::Px(8.0),
-                    ..default()
-                },
-                ImageNode {
-                    image_mode: NodeImageMode::Stretch,
-                    ..ImageNode::new(v)
-                },
-                Pickable::IGNORE,
-            ));
-        }
+                // Inner aged parchment sheet with crisp ink borders.
+                frame
+                    .spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            position_type: PositionType::Relative,
+                            flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::SpaceBetween,
+                            padding: UiRect::new(
+                                Val::Px(10.0),
+                                Val::Px(10.0),
+                                Val::Px(16.0),
+                                Val::Px(4.0),
+                            ),
+                            border: UiRect::all(Val::Px(1.0)),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BorderColor::all(BORDER_WOOD),
+                        BackgroundColor(if has_bsa_bg { Color::NONE } else { PAGE_FILL }),
+                    ))
+                    .with_children(|book| {
+                        // Real aged parchment page sheet.
+                        if let Some(bg) = bg_handle {
+                            spawn_bsa_bg_layer(book, bg, Color::WHITE);
+                        }
 
-        // Authentic brass ornamental top clip bar (`ref_01`, `ref_07`–`ref_12`, `ref_16`).
+                        // Fine inner bronze horizontal & vertical ink borders.
+                        if let Some(h) = bsa.peek(paths::BORDER_H_1) {
+                            spawn_bsa_cropped_layer(
+                                book,
+                                h.clone(),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    right: Val::Px(0.0),
+                                    top: Val::Px(0.0),
+                                    height: Val::Px(4.0),
+                                    ..default()
+                                },
+                                0.635,
+                                0.5,
+                                Color::WHITE,
+                            );
+                            spawn_bsa_cropped_layer(
+                                book,
+                                h,
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    right: Val::Px(0.0),
+                                    bottom: Val::Px(0.0),
+                                    height: Val::Px(4.0),
+                                    ..default()
+                                },
+                                0.635,
+                                0.5,
+                                Color::WHITE,
+                            );
+                        }
+
+                        if let Some(v) = bsa.peek(paths::BORDER_V_1) {
+                            book.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    top: Val::Px(0.0),
+                                    bottom: Val::Px(0.0),
+                                    width: Val::Px(6.0),
+                                    ..default()
+                                },
+                                ImageNode {
+                                    image_mode: NodeImageMode::Stretch,
+                                    ..ImageNode::new(v.clone())
+                                },
+                                Pickable::IGNORE,
+                            ));
+                            book.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    right: Val::Px(0.0),
+                                    top: Val::Px(0.0),
+                                    bottom: Val::Px(0.0),
+                                    width: Val::Px(6.0),
+                                    ..default()
+                                },
+                                ImageNode {
+                                    image_mode: NodeImageMode::Stretch,
+                                    ..ImageNode::new(v)
+                                },
+                                Pickable::IGNORE,
+                            ));
+                        }
+
+                        content(book);
+                    });
+            });
+
+        // Authentic centered brass ornamental top clasp bar (`ref_01`, `ref_07`–`ref_12`, `ref_16`).
+        // Cropped strictly to painted bbox `(0..588, 0..49)` so its central boss sits dead-center.
         if let Some(clip) = bsa.peek(paths::MAIN_TOP_CLIP) {
-            book.spawn((
+            spawn_bsa_cropped_layer(
+                outer,
+                clip,
                 Node {
                     position_type: PositionType::Absolute,
-                    left: Val::Percent(4.0),
-                    width: Val::Percent(92.0),
-                    top: Val::Px(0.0),
-                    height: Val::Px(24.0),
+                    left: Val::Percent(14.0),
+                    width: Val::Percent(72.0),
+                    top: Val::Px(-8.0),
+                    height: Val::Px(26.0),
                     ..default()
                 },
-                ImageNode {
-                    image_mode: NodeImageMode::Stretch,
-                    ..ImageNode::new(clip)
-                },
-                Pickable::IGNORE,
-            ));
+                MAIN_TOP_CLIP_UV.0,
+                MAIN_TOP_CLIP_UV.1,
+                Color::WHITE,
+            );
         }
-
-        content(book);
     });
 }
 
@@ -732,8 +942,34 @@ pub fn spawn_bsa_popup_divider(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAs
     }
 }
 
-/// Spawn an authentic section title strip flanked by Oblivion's blue/gold flourishes
-/// (`STAT_TITLE_LEFT` / `STAT_TITLE_RIGHT`) or inventory category header texture.
+/// Spawn a small cropped blue/gold ornamental flourish (`DECOR_BLUE_*` or `STAT_TITLE_*`).
+fn spawn_cropped_flourish(
+    p: &mut ChildSpawnerCommands,
+    bsa: &OblivionBsaAssets,
+    primary_path: &str,
+    fallback_path: &str,
+    w_px: f32,
+    h_px: f32,
+) {
+    if let Some(tex) = bsa.peek(primary_path).or_else(|| bsa.peek(fallback_path)) {
+        spawn_bsa_cropped_layer(
+            p,
+            tex,
+            Node {
+                width: Val::Px(w_px),
+                height: Val::Px(h_px),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            DECOR_FLOURISH_UV.0,
+            DECOR_FLOURISH_UV.1,
+            Color::WHITE,
+        );
+    }
+}
+
+/// Spawn an authentic section title strip flanked by thin divider rules and cropped
+/// Oblivion blue/gold flourishes (`STAT_TITLE_LEFT` / `STAT_TITLE_RIGHT`).
 pub fn spawn_bsa_title_banner(
     p: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
@@ -745,36 +981,67 @@ pub fn spawn_bsa_title_banner(
         width: Val::Percent(100.0),
         justify_content: JustifyContent::Center,
         align_items: AlignItems::Center,
-        column_gap: Val::Px(8.0),
+        column_gap: Val::Px(6.0),
         flex_shrink: 0.0,
         ..default()
     })
     .with_children(|row| {
-        if let Some(l) = bsa.peek(paths::STAT_TITLE_LEFT) {
-            spawn_bsa_image(row, l, Val::Px(24.0), Val::Px(12.0), Color::WHITE);
-        }
+        row.spawn((
+            Node {
+                flex_grow: 1.0,
+                height: Val::Px(1.0),
+                min_width: Val::Px(12.0),
+                ..default()
+            },
+            BackgroundColor(INK_ROYAL_BLUE.with_alpha(0.35)),
+        ));
+        spawn_cropped_flourish(
+            row,
+            bsa,
+            paths::DECOR_BLUE_LEFT,
+            paths::STAT_TITLE_LEFT,
+            18.0,
+            10.0,
+        );
         spawn_title(row, kit, title, size_u, INK_ROYAL_BLUE);
-        if let Some(r) = bsa.peek(paths::STAT_TITLE_RIGHT) {
-            spawn_bsa_image(row, r, Val::Px(24.0), Val::Px(12.0), Color::WHITE);
-        }
+        spawn_cropped_flourish(
+            row,
+            bsa,
+            paths::DECOR_BLUE_RIGHT,
+            paths::STAT_TITLE_RIGHT,
+            18.0,
+            10.0,
+        );
+        row.spawn((
+            Node {
+                flex_grow: 1.0,
+                height: Val::Px(1.0),
+                min_width: Val::Px(12.0),
+                ..default()
+            },
+            BackgroundColor(INK_ROYAL_BLUE.with_alpha(0.35)),
+        ));
     });
 }
 
-/// Spawn an authentic inventory category header strip (`INV_HEADER_WEAPON` etc.) with
-/// aligned small column icons (`INV_SMALL_VALUE`, `INV_SMALL_WEIGHT`, ...).
+/// Spawn an authentic classic inventory section header strip matching `ref_01.jpg`:
+/// centered royal-blue ink title (`Apparel`, `Weapons`, `Alchemy`, `Misc`, `All`)
+/// flanked by thin horizontal rules and cropped blue flourishes (`DECOR_BLUE_LEFT` /
+/// `DECOR_BLUE_RIGHT`), with right-aligned small column sort icons.
 pub fn spawn_bsa_inv_header(
     p: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
-    header_tex_path: &str,
+    _header_tex_path: &str,
     label: &str,
     column_icons: &[&str],
 ) {
     p.spawn(Node {
         width: Val::Percent(100.0),
-        height: Val::Px(24.0),
+        height: Val::Px(26.0),
         justify_content: JustifyContent::SpaceBetween,
         align_items: AlignItems::Center,
         padding: UiRect::horizontal(Val::Px(6.0)),
+        column_gap: Val::Px(8.0),
         flex_shrink: 0.0,
         ..default()
     })
@@ -782,33 +1049,46 @@ pub fn spawn_bsa_inv_header(
         hdr.spawn(Node {
             flex_grow: 1.0,
             align_items: AlignItems::Center,
-            column_gap: Val::Px(6.0),
+            justify_content: JustifyContent::Center,
+            column_gap: Val::Px(5.0),
             ..default()
         })
-        .with_children(|left| {
-            if let Some(l) = bsa.peek(paths::STAT_TITLE_LEFT) {
-                spawn_bsa_image(left, l, Val::Px(18.0), Val::Px(9.0), Color::WHITE);
-            }
-            if let Some(tex) = bsa.peek(header_tex_path) {
-                left.spawn((
-                    Node {
-                        width: Val::Px(132.0),
-                        height: Val::Px(18.0),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    ImageNode {
-                        image_mode: NodeImageMode::Stretch,
-                        ..ImageNode::new(tex)
-                    },
-                    Pickable::IGNORE,
-                ));
-            } else {
-                left.spawn(body_text(label, 13.5, INK_ROYAL_BLUE));
-            }
-            if let Some(r) = bsa.peek(paths::STAT_TITLE_RIGHT) {
-                spawn_bsa_image(left, r, Val::Px(18.0), Val::Px(9.0), Color::WHITE);
-            }
+        .with_children(|center| {
+            center.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    height: Val::Px(1.0),
+                    min_width: Val::Px(10.0),
+                    ..default()
+                },
+                BackgroundColor(INK_ROYAL_BLUE.with_alpha(0.38)),
+            ));
+            spawn_cropped_flourish(
+                center,
+                bsa,
+                paths::DECOR_BLUE_LEFT,
+                paths::STAT_TITLE_LEFT,
+                16.0,
+                9.0,
+            );
+            center.spawn(body_text(label, 14.5, INK_ROYAL_BLUE));
+            spawn_cropped_flourish(
+                center,
+                bsa,
+                paths::DECOR_BLUE_RIGHT,
+                paths::STAT_TITLE_RIGHT,
+                16.0,
+                9.0,
+            );
+            center.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    height: Val::Px(1.0),
+                    min_width: Val::Px(10.0),
+                    ..default()
+                },
+                BackgroundColor(INK_ROYAL_BLUE.with_alpha(0.38)),
+            ));
         });
 
         hdr.spawn(Node {
@@ -886,12 +1166,13 @@ pub fn spawn_bsa_tab_icon_tile(
     on_click(&mut ec);
 }
 
-/// Integrated **Oblivion bottom HUD dock** inside the bottom edge of the left book
-/// (matching `ref_01`, `ref_07`–`ref_12`, `ref_16`–`ref_17`):
+/// Integrated **Oblivion bottom HUD dock** framed inside the real carved bronze
+/// `HUD_FRAME` bezel (matching `ref_01`, `ref_07`–`ref_12`, `ref_16`–`ref_17`):
+/// - Real cropped `HUD_FRAME` (`760x86` inside `1024x128`) with riveted brass end-caps
+/// - Cropped `HUD_BACK` backing behind the transparent bars, weapon, spell, and compass bays
 /// - Real `HUD_RIBBON_HP_{EMPTY,FULL}`, `HUD_RIBBON_MP_{EMPTY,FULL}`, `HUD_RIBBON_FP_{EMPTY,FULL}`
-/// - Equipped Weapon icon medallion (`HUD_DEFAULT_WEAPON` fallback)
-/// - Active Spell icon medallion (`HUD_DEFAULT_MAGIC` fallback)
-/// - Mini Compass strip (`HUD_COMPASS_FRAME` + `HUD_COMPASS_FACE` + cardinal letter)
+/// - Equipped Weapon & Active Spell medallions centered in the sculpted circular sockets
+/// - Widened `768 px = 360°` scrolling Compass strip inside the right bay
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_bsa_hud_dock(
     p: &mut ChildSpawnerCommands,
@@ -903,38 +1184,60 @@ pub fn spawn_bsa_hud_dock(
     spell_icon: Option<Handle<Image>>,
     heading_rad: f32,
 ) {
+    let has_frame = bsa.peek(paths::HUD_FRAME).is_some();
     let frame_bg = bsa.peek(paths::HUD_BACK);
-    let has_bg = frame_bg.is_some();
 
+    // Painted `hud_frame.dds` aspect is 760:86 (~8.84:1); 60px fills the ~530px book bottom crisply.
     p.spawn((
         Node {
             width: Val::Percent(100.0),
-            height: Val::Px(46.0),
+            height: Val::Px(60.0),
             position_type: PositionType::Relative,
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::SpaceBetween,
-            padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-            column_gap: Val::Px(8.0),
             flex_shrink: 0.0,
             overflow: Overflow::clip(),
             ..default()
         },
-        BackgroundColor(if has_bg { Color::NONE } else { PAGE_EDGE }),
+        BackgroundColor(if has_frame || frame_bg.is_some() {
+            Color::NONE
+        } else {
+            PAGE_EDGE
+        }),
     ))
     .with_children(|dock| {
+        // Cropped dark backing strictly behind the transparent bay openings.
         if let Some(bg) = frame_bg {
-            spawn_bsa_bg_layer(dock, bg, Color::WHITE);
+            spawn_bsa_cropped_layer(
+                dock,
+                bg,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(8.5),
+                    right: Val::Percent(8.5),
+                    top: Val::Percent(13.0),
+                    bottom: Val::Percent(13.0),
+                    ..default()
+                },
+                HUD_BACK_UV.0,
+                HUD_BACK_UV.1,
+                Color::srgba(1.0, 1.0, 1.0, 0.94),
+            );
         }
 
-        // Left: 3 stacked classic Oblivion HP / MP / FP ribbons.
-        dock.spawn(Node {
-            width: Val::Percent(36.0),
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(2.0),
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
+        // Left bay (`11.3%..32.9%`, `y=15.1%..84.9%`): 3 stacked classic HP / MP / FP ribbons.
+        dock.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(11.4),
+                width: Val::Percent(21.4),
+                top: Val::Percent(17.0),
+                height: Val::Percent(66.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            },
+            ZIndex(1),
+            Pickable::IGNORE,
+        ))
         .with_children(|bars| {
             spawn_bsa_ribbon_meter(
                 bars,
@@ -942,7 +1245,7 @@ pub fn spawn_bsa_hud_dock(
                 paths::HUD_RIBBON_HP_EMPTY,
                 paths::HUD_RIBBON_HP_FULL,
                 hp_frac,
-                9.5,
+                11.0,
             );
             spawn_bsa_ribbon_meter(
                 bars,
@@ -950,7 +1253,7 @@ pub fn spawn_bsa_hud_dock(
                 paths::HUD_RIBBON_MP_EMPTY,
                 paths::HUD_RIBBON_MP_FULL,
                 mp_frac,
-                9.5,
+                11.0,
             );
             spawn_bsa_ribbon_meter(
                 bars,
@@ -958,114 +1261,140 @@ pub fn spawn_bsa_hud_dock(
                 paths::HUD_RIBBON_FP_EMPTY,
                 paths::HUD_RIBBON_FP_FULL,
                 fp_frac,
-                9.5,
+                11.0,
             );
         });
 
-        // Center: Equipped Weapon + Active Spell icon medallions.
-        dock.spawn(Node {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(6.0),
-            flex_shrink: 0.0,
-            ..default()
-        })
-        .with_children(|meds| {
-            for (icon_opt, fallback) in [
-                (weapon_icon, paths::HUD_DEFAULT_WEAPON),
-                (spell_icon, paths::HUD_DEFAULT_MAGIC),
-            ] {
-                meds.spawn(Node {
-                    width: Val::Px(36.0),
-                    height: Val::Px(36.0),
-                    position_type: PositionType::Relative,
+        // Center circular sockets (`x=44.35%` Weapon, `x=55.95%` Active Spell).
+        for (center_x_pct, center_y_pct, icon_opt, fallback) in [
+            (44.35, 50.6, weapon_icon, paths::HUD_DEFAULT_WEAPON),
+            (55.95, 50.0, spell_icon, paths::HUD_DEFAULT_MAGIC),
+        ] {
+            const SOCKET_SZ: f32 = 34.0;
+            dock.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(center_x_pct),
+                    top: Val::Percent(center_y_pct),
+                    margin: UiRect::new(
+                        Val::Px(-SOCKET_SZ * 0.5),
+                        Val::Auto,
+                        Val::Px(-SOCKET_SZ * 0.5),
+                        Val::Auto,
+                    ),
+                    width: Val::Px(SOCKET_SZ),
+                    height: Val::Px(SOCKET_SZ),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     overflow: Overflow::clip(),
                     ..default()
-                })
-                .with_children(|slot| {
-                    if let Some(br) = bsa.peek(paths::HUD_BRACKET_1) {
-                        spawn_bsa_bg_layer(slot, br, Color::WHITE);
-                    }
-                    if let Some(h) = icon_opt.or_else(|| bsa.peek(fallback)) {
-                        spawn_bsa_image(slot, h, Val::Px(28.0), Val::Px(28.0), Color::WHITE);
-                    }
-                });
+                },
+                ZIndex(1),
+                Pickable::IGNORE,
+            ))
+            .with_children(|slot| {
+                if let Some(h) = icon_opt.or_else(|| bsa.peek(fallback)) {
+                    spawn_bsa_image(slot, h, Val::Px(28.0), Val::Px(28.0), Color::WHITE);
+                }
+            });
+        }
+
+        // Right bay (`67.5%..89.3%`, `y=15.1%..84.9%`): Calibrated Oblivion compass strip.
+        // Uses the exact `768 px = 360°` periodicity of `hud_compass_face.dds` so cardinal
+        // letters sit cleanly spaced (~90° arc) with zero crowding or overlapping ticks.
+        dock.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(67.6),
+                width: Val::Percent(21.6),
+                top: Val::Percent(15.5),
+                height: Val::Percent(69.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            ZIndex(1),
+            Pickable::IGNORE,
+        ))
+        .with_children(|compass| {
+            if let Some(face) = bsa.peek(paths::HUD_COMPASS_FACE) {
+                // Exact pixel sub-rect on `hud_compass_face.dds` (2048×64, `768 px = 360°`,
+                // `N` centered at `x = 768`). Using `ImageNode::rect` avoids extreme `%`
+                // overflow clipping quirks and renders `NW  N  NE` cleanly spaced.
+                const TEX_W: f32 = 2048.0;
+                const TEX_H: f32 = 64.0;
+                const CYCLE_PX: f32 = 768.0;
+                const VISIBLE_PX: f32 = 220.0; // ~103° arc
+                let norm = if heading_rad.is_finite() {
+                    heading_rad.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU
+                } else {
+                    0.0
+                };
+                let center_x = CYCLE_PX + norm * CYCLE_PX;
+                let x_min = (center_x - VISIBLE_PX * 0.5).clamp(0.0, TEX_W - VISIBLE_PX);
+                let x_max = (x_min + VISIBLE_PX).min(TEX_W);
+                compass.spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Px(34.0),
+                        align_self: AlignSelf::FlexEnd,
+                        ..default()
+                    },
+                    ImageNode {
+                        rect: Some(Rect::new(x_min, 0.0, x_max, TEX_H)),
+                        image_mode: NodeImageMode::Stretch,
+                        ..ImageNode::new(face)
+                    },
+                    Pickable::IGNORE,
+                ));
+            } else {
+                compass.spawn((
+                    Text::new(cardinal_label(heading_rad)),
+                    TextFont {
+                        font_size: font_units(12.5),
+                        ..default()
+                    },
+                    TextColor(INK_DARK),
+                    Pickable::IGNORE,
+                ));
             }
         });
 
-        // Right: Mini Oblivion Compass strip (`HUD_COMPASS_FRAME` + widened tiled `HUD_COMPASS_FACE`).
-        dock.spawn(Node {
-            width: Val::Percent(36.0),
-            height: Val::Px(32.0),
-            position_type: PositionType::Relative,
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            overflow: Overflow::clip(),
-            ..default()
-        })
-        .with_children(|compass| {
-            if let Some(face) = bsa.peek(paths::HUD_COMPASS_FACE) {
-                // `hud_compass_face.dds` is 2048x64 wrapping heading linearly across 360 deg.
-                // Using two tiled 420% strips keeps ~85 deg visible with crisp cardinal spacing.
-                let norm = heading_rad.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
-                const STRIP_PCT: f32 = 420.0;
-                let mut left_pct = 50.0 - norm * STRIP_PCT;
-                while left_pct > 0.0 {
-                    left_pct -= STRIP_PCT;
-                }
-                while left_pct <= -STRIP_PCT {
-                    left_pct += STRIP_PCT;
-                }
-                compass
-                    .spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: Val::Percent(left_pct),
-                            top: Val::Px(3.0),
-                            width: Val::Percent(STRIP_PCT * 2.0),
-                            height: Val::Px(26.0),
-                            flex_direction: FlexDirection::Row,
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|strip| {
-                        for _ in 0..2 {
-                            strip.spawn((
-                                Node {
-                                    width: Val::Percent(50.0),
-                                    height: Val::Percent(100.0),
-                                    flex_shrink: 0.0,
-                                    ..default()
-                                },
-                                ImageNode {
-                                    image_mode: NodeImageMode::Stretch,
-                                    ..ImageNode::new(face.clone())
-                                },
-                                Pickable::IGNORE,
-                            ));
-                        }
-                    });
-            }
-            if let Some(frame) = bsa.peek(paths::HUD_COMPASS_FRAME) {
-                spawn_bsa_bg_layer(compass, frame, Color::WHITE);
-            }
-            compass.spawn((
+        // Carved bronze bezel overlaid on top (`ZIndex(3)`) so riveted end-caps and
+        // circular socket rims frame every bay cleanly without clipping or peeking.
+        if let Some(frame) = bsa.peek(paths::HUD_FRAME) {
+            dock.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    bottom: Val::Px(2.0),
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    overflow: Overflow::clip(),
                     ..default()
                 },
-                Text::new(cardinal_label(heading_rad)),
-                TextFont {
-                    font_size: font_units(12.0),
-                    ..default()
-                },
-                TextColor(INK_DARK),
+                ZIndex(3),
                 Pickable::IGNORE,
-            ));
-        });
+            ))
+            .with_children(|clip| {
+                clip.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(0.0),
+                        top: Val::Px(0.0),
+                        width: Val::Percent(100.0 / HUD_FRAME_UV.0),
+                        height: Val::Percent(100.0 / HUD_FRAME_UV.1),
+                        ..default()
+                    },
+                    ImageNode {
+                        color: Color::WHITE,
+                        image_mode: NodeImageMode::Stretch,
+                        ..ImageNode::new(frame)
+                    },
+                    Pickable::IGNORE,
+                ));
+            });
+        }
     });
 }

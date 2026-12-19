@@ -34,8 +34,7 @@ use self::journal_map::{MapMode, MapModeButton, QuestFilter, QuestFilterButton, 
 use self::magic::{MagicFilter, MagicFilterButton, SpellRowButton};
 use self::stats::{StatsSubTab, StatsSubTabButton};
 use self::style::{
-    body_text, spawn_bsa_book_shell, spawn_bsa_hud_dock, OblivionUiKit, CRIMSON, GOLD_ACCENT,
-    INK_DARK, INK_MUTED, PAGE_FILL_INNER,
+    body_text, spawn_bsa_book_shell, spawn_bsa_hud_dock, OblivionUiKit, INK_MUTED,
 };
 use crate::control::PlayerControl;
 use crate::menu::model::{Command, Mode};
@@ -764,62 +763,19 @@ fn draw_journal(
                 book_margin,
                 tab.page_bg_path(),
                 |book| {
-                    // Compact top navigation bar for the 4 books + F9 layout switch hint.
+                    // Subtle right-aligned utility hint tucked below the top bronze clasp
+                    // with comfortable right margin (no non-classic [1] Stats [2] Inv debug tabs).
                     book.spawn(Node {
                         width: Val::Percent(100.0),
                         flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
-                        justify_content: JustifyContent::SpaceBetween,
-                        column_gap: Val::Px(4.0),
-                        padding: UiRect::horizontal(Val::Px(4.0)),
+                        justify_content: JustifyContent::FlexEnd,
+                        padding: UiRect::new(Val::Px(6.0), Val::Px(14.0), Val::Px(4.0), Val::Px(0.0)),
                         flex_shrink: 0.0,
                         ..default()
                     })
                     .with_children(|top| {
-                        top.spawn(Node {
-                            flex_direction: FlexDirection::Row,
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(4.0),
-                            ..default()
-                        })
-                        .with_children(|tabs| {
-                            for t in OblivionTab::ALL {
-                                let active = t == tab;
-                                tabs.spawn((
-                                    Node {
-                                        padding: UiRect::axes(Val::Px(9.0), Val::Px(2.5)),
-                                        border: UiRect::all(Val::Px(if active { 1.4 } else { 1.0 })),
-                                        border_radius: BorderRadius::all(Val::Px(2.0)),
-                                        ..default()
-                                    },
-                                    BorderColor::all(if active {
-                                        GOLD_ACCENT
-                                    } else {
-                                        Color::srgba(0.45, 0.32, 0.16, 0.55)
-                                    }),
-                                    BackgroundColor(if active {
-                                        CRIMSON
-                                    } else {
-                                        PAGE_FILL_INNER.with_alpha(0.75)
-                                    }),
-                                    JournalTabButton(t),
-                                    Pickable::default(),
-                                ))
-                                .with_children(|b| {
-                                    b.spawn(body_text(
-                                        format!("[{}] {}", t.hotkey_hint(), t.short_title()),
-                                        11.5,
-                                        if active {
-                                            style::BADGE_TEXT
-                                        } else {
-                                            INK_DARK
-                                        },
-                                    ));
-                                })
-                                .observe(on_tab_click);
-                            }
-                        });
-                        top.spawn(body_text("F9: Layout  Tab: Close", 10.5, INK_MUTED));
+                        top.spawn(body_text("F9:\u{00A0}Layout  |  Tab:\u{00A0}Close", 10.5, INK_MUTED));
                     });
 
                     // Active book content area.
@@ -893,14 +849,15 @@ fn draw_journal(
             );
 
             // Floating right-side tooltip popup OR 8-slot brass Hotkey Wheel (`ref_13`, `ref_17`).
+            // Wheel sits slightly left (43.0%) so it stays clear of the 3D character's face.
             if show_wheel {
                 hotkey_wheel::draw_hotkey_wheel(
                     root,
                     &bsa,
                     &wheel,
                     &wheel_icons,
-                    Val::Percent(48.5),
-                    Val::Percent(22.0),
+                    Val::Percent(43.0),
+                    Val::Percent(25.0),
                 );
             } else if tab == OblivionTab::Inventory {
                 if let Some((_, ref filtered)) = inv_data {
@@ -921,17 +878,7 @@ fn draw_journal(
         });
 }
 
-// ---- Pointer observers for tabs, sub-tabs, rows, actions & hotkey wheel -----
-
-fn on_tab_click(
-    click: On<PointerClick>,
-    btns: Query<&JournalTabButton>,
-    mut state: ResMut<OblivionMenuState>,
-) {
-    if let Ok(b) = btns.get(click.entity) {
-        state.set_tab(b.0);
-    }
-}
+// ---- Pointer observers for sub-tabs, rows, actions & hotkey wheel ----------
 
 pub(crate) fn on_stats_subtab_click(
     click: On<PointerClick>,
@@ -1077,6 +1024,8 @@ fn preload_book_assets(
     formats: Option<&CompressedImageFormatSupport>,
 ) {
     const BOOK_EXTRA: &[&str] = &[
+        paths::DECOR_BLUE_LEFT,
+        paths::DECOR_BLUE_RIGHT,
         paths::DEFAULT_ARMOR_ICON,
         paths::DEFAULT_CLUTTER_ICON,
         paths::DEFAULT_POTION_ICON,
@@ -1088,6 +1037,7 @@ fn preload_book_assets(
         paths::HUD_COMPASS_FRAME,
         paths::HUD_DEFAULT_MAGIC,
         paths::HUD_DEFAULT_WEAPON,
+        paths::HUD_FRAME,
         paths::HUD_RIBBON_FP_EMPTY,
         paths::HUD_RIBBON_FP_FULL,
         paths::HUD_RIBBON_HP_EMPTY,

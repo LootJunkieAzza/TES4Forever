@@ -1037,6 +1037,11 @@ fn load_one(lo: &LoadOrder, schema: &Schema, id: FormId, pi: usize, r: &Record, 
     let data = if let Some(kind) = ItemKind::from_sig(&sig) {
         match item(kind, &d) {
             Some(mut i) => {
+                if lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4) {
+                    // Oblivion BMDT stores 16 biped body slots (bits 0..=15); higher bits hold
+                    // Hide Rings/Amulets, Non-Playable, Heavy Armor, and uninitialized padding.
+                    i.slots = i.slots.map(|s| s & 0x0000_FFFF);
+                }
                 i.quest_item = quest_flag(schema, r);
                 if (i.value.is_none() || i.weight.is_none()) && kind_has_value_weight(kind) {
                     issues.note(&format!("{sig_s}: value/weight not decoded"), || format!("{id}"));

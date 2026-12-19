@@ -728,6 +728,128 @@ impl ClipKey {
     }
 }
 
+/// Maps player [`ClipKey`] requests to Oblivion's flat `.kf` filenames inside
+/// `meshes\characters\_male\` and `meshes\characters\_1stperson\`.
+/// Returns `None` for keys that keep the default lookup.
+/// [observed: `Oblivion - Meshes.bsa` / `obl-w7-asset-manifest.md`]
+fn oblivion_clip_candidates(key: ClipKey) -> Option<Vec<String>> {
+    use fnv_actor::weapon::oblivion_stance_prefix;
+    match key {
+        ClipKey::Idle(Stance::Stand, _, _) => Some(vec!["idle.kf".to_string()]),
+        ClipKey::Idle(Stance::Sneak, _, _) => Some(vec!["sneakidle.kf".to_string(), "idle.kf".to_string()]),
+        ClipKey::Idle(Stance::Swim, _, _) => Some(vec!["swimidle.kf".to_string(), "idle.kf".to_string()]),
+        ClipKey::Move(stance, _female, fast, dir, drawn, _, _) => {
+            let d = dir.name();
+            let f = if fast { "fast" } else { "" };
+            let mut out = Vec::with_capacity(3);
+            if let Some(obl) = drawn.and_then(oblivion_stance_prefix) {
+                match stance {
+                    Stance::Stand => out.push(format!("{obl}{f}{d}.kf")),
+                    Stance::Sneak => out.push(format!("sneak{obl}{f}{d}.kf")),
+                    Stance::Swim => out.push(format!("swim{obl}{f}{d}.kf")),
+                }
+            }
+            match stance {
+                Stance::Stand => out.push(format!("walk{f}{d}.kf")),
+                Stance::Sneak => {
+                    out.push(format!("sneak{f}{d}.kf"));
+                    out.push(format!("walk{f}{d}.kf"));
+                }
+                Stance::Swim => out.push(format!("swim{f}{d}.kf")),
+            }
+            Some(out)
+        }
+        ClipKey::Aim(stance, prefix, _aim, _sights) => {
+            let obl = oblivion_stance_prefix(prefix).unwrap_or("handtohand");
+            let out = match stance {
+                Stance::Stand => vec![format!("{obl}idle.kf"), "idle.kf".to_string()],
+                Stance::Sneak => vec![
+                    format!("sneak{obl}idle.kf"),
+                    format!("{obl}idle.kf"),
+                    "sneakidle.kf".to_string(),
+                    "idle.kf".to_string(),
+                ],
+                Stance::Swim => vec![
+                    format!("swim{obl}idle.kf"),
+                    format!("{obl}idle.kf"),
+                    "swimidle.kf".to_string(),
+                    "idle.kf".to_string(),
+                ],
+            };
+            Some(out)
+        }
+        ClipKey::Block(stance, prefix) => {
+            let obl = oblivion_stance_prefix(prefix).unwrap_or("handtohand");
+            let out = match stance {
+                Stance::Sneak => vec![
+                    format!("sneak{obl}blockidle.kf"),
+                    format!("{obl}blockidle.kf"),
+                    "blockidle.kf".to_string(),
+                ],
+                Stance::Stand | Stance::Swim => vec![format!("{obl}blockidle.kf"), "blockidle.kf".to_string()],
+            };
+            Some(out)
+        }
+        ClipKey::Equip(stance, prefix, equip) => {
+            let obl = oblivion_stance_prefix(prefix).unwrap_or("handtohand");
+            let stem = if equip { "equip" } else { "unequip" };
+            let out = match stance {
+                Stance::Sneak => vec![format!("sneak{obl}{stem}.kf"), format!("{obl}{stem}.kf")],
+                Stance::Stand | Stance::Swim => vec![format!("{obl}{stem}.kf")],
+            };
+            Some(out)
+        }
+        ClipKey::Holster(..) => Some(Vec::new()),
+        ClipKey::Jump(_stance, drawn, _dir, land) => {
+            let stem = if land { "jumpland" } else { "jumploop" };
+            let mut out = Vec::with_capacity(2);
+            if let Some(obl) = drawn.and_then(oblivion_stance_prefix) {
+                out.push(format!("{obl}{stem}.kf"));
+            }
+            out.push(format!("{stem}.kf"));
+            Some(out)
+        }
+        ClipKey::Turn(stance, drawn, left, _, _) => {
+            let side = if left { "left" } else { "right" };
+            let mut out = Vec::with_capacity(3);
+            if let Some(obl) = drawn.and_then(oblivion_stance_prefix) {
+                match stance {
+                    Stance::Stand => out.push(format!("{obl}turn{side}.kf")),
+                    Stance::Sneak => out.push(format!("sneak{obl}turn{side}.kf")),
+                    Stance::Swim => out.push(format!("swim{obl}turn{side}.kf")),
+                }
+            }
+            match stance {
+                Stance::Stand => out.push(format!("walkturn{side}.kf")),
+                Stance::Sneak => {
+                    out.push(format!("sneakturn{side}.kf"));
+                    out.push(format!("walkturn{side}.kf"));
+                }
+                Stance::Swim => out.push(format!("swimturn{side}.kf")),
+            }
+            Some(out)
+        }
+        ClipKey::Attack(stance, prefix, attack, _sights) => {
+            let obl = oblivion_stance_prefix(prefix).unwrap_or("handtohand");
+            let mut out = Vec::with_capacity(4);
+            if stance == Stance::Sneak {
+                out.push(format!("sneak{obl}{attack}.kf"));
+            }
+            out.push(format!("{obl}{attack}.kf"));
+            out.push(format!("{obl}attackright.kf"));
+            out.push(format!("{obl}attack.kf"));
+            Some(out)
+        }
+        ClipKey::MoveMirrored(..)
+        | ClipKey::Reload(..)
+        | ClipKey::ReloadOpen(..)
+        | ClipKey::PipBoy(..)
+        | ClipKey::PipBoyCheck
+        | ClipKey::Grip(..)
+        | ClipKey::WeaponParts(..) => None,
+    }
+}
+
 /// The way mirrored left for right: left for right and back, ahead and back as they are.
 fn other_side(d: Dir) -> Dir {
     match d {
@@ -1750,7 +1872,12 @@ impl Rig {
         // mtforward.kf`) beats one that only shares the file's name, so a folder with
         // `male` and `female` files gives each body its own; among equals the later file
         // (the stack's top) wins.
-        let replaced = key.candidates().into_iter().find_map(|c| {
+        let candidates = if nvf_assets::data::oblivion_game() {
+            oblivion_clip_candidates(key).unwrap_or_else(|| key.candidates())
+        } else {
+            key.candidates()
+        };
+        let replaced = candidates.iter().find_map(|c| {
             let c = c.to_ascii_lowercase();
             let name = c.rsplit('\\').next().unwrap_or(&c);
             let found = self.overrides.get(name)?;
@@ -1759,7 +1886,7 @@ impl Rig {
             let pick = found.iter().rev().find(|p| p.to_ascii_lowercase().ends_with(&tail)).or_else(|| found.iter().rev().find(|p| !p.to_ascii_lowercase().contains(other_sex)));
             pick.map(|p| format!("meshes\\{p}"))
         });
-        let mut path = replaced.filter(|p| ctx.models.data.vfs.exists(p)).or_else(|| key.candidates().into_iter().map(|c| format!("{}{c}", self.folder)).find(|p| ctx.models.data.vfs.exists(p)));
+        let mut path = replaced.filter(|p| ctx.models.data.vfs.exists(p)).or_else(|| candidates.iter().map(|c| format!("{}{c}", self.folder)).find(|p| ctx.models.data.vfs.exists(p)));
         // A grip clip may carry the weapon's name after its number
         // (`2hrhandgrip3_combatshotgun.kf`): the folder's one for that prefix and number.
         if let (None, ClipKey::Grip(p, n)) = (&path, key) {
@@ -2729,7 +2856,7 @@ impl Plugin for PlayerBodyPlugin {
             .add_systems(Update, oblivion_r_pov_toggle.in_set(nvf_play::PlaySet::Input).run_if(nvf_assets::data::oblivion_game))
             .add_systems(Update, (collect_blows, collect_footsteps).in_set(nvf_play::player::BodySet).before(drive_body))
             .init_resource::<crate::script_sequences::PlayerSequences>()
-            .add_systems(Update, (restore_warm_pose, crate::furniture::drive_player, ensure_body, crate::weapon_lower::sense, apply_anim_overrides, sync_runtime_extra, crate::script_sequences::prepare, sense_dialogue_zoom, drive_body, sync_third_layers, drive_weapon_emitters, shade_light, draw_warm_pose).chain().in_set(nvf_play::player::BodySet))
+            .add_systems(Update, (restore_warm_pose, crate::furniture::drive_player, oblivion_equip_starting_apparel, ensure_body, crate::weapon_lower::sense, apply_anim_overrides, sync_runtime_extra, crate::script_sequences::prepare, sense_dialogue_zoom, drive_body, sync_third_layers, drive_weapon_emitters, shade_light, draw_warm_pose).chain().in_set(nvf_play::player::BodySet))
             .add_systems(Update, toggle_iron_sights)
             .add_systems(PostUpdate, sync_dialogue_rig_visibility.before(VisibilitySystems::VisibilityPropagate))
             .add_systems(PostUpdate, sync_hidden_biped_slots.after(crate::nif_mirror::MirrorSystems).before(VisibilitySystems::VisibilityPropagate))
@@ -2934,6 +3061,83 @@ fn report(mut exit: MessageReader<AppExit>, body: Res<PlayerBody>) {
                 p.accel_frames, p.accel_ahead_deg, p.accel_back_deg, p.accel_side_deg, p.total_lean_deg
             );
         }
+    }
+}
+
+/// Picks the highest-DT/DR non-overlapping playable `CLOT`/`ARMO` items currently
+/// carried by the player in Oblivion (matching `World::default_choice` slot rules).
+fn oblivion_starting_apparel(sim: &SimState, world: &ActorWorld) -> Vec<FormId> {
+    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|s| s.inventory.as_ref()) else {
+        return Vec::new();
+    };
+    let mut ranked: Vec<(usize, FormId, f32, f32, u32)> = inv
+        .iter()
+        .enumerate()
+        .filter_map(|(order, (id, count))| {
+            if count <= 0 || !world.actors.armors.contains_key(&id) {
+                return None;
+            }
+            let item = sim.forms.item(id)?;
+            if item.non_playable || inv.condition_in_use(id).is_some_and(|c| c <= 0.0) {
+                return None;
+            }
+            let slots = sim.world.effective_slots(id).unwrap_or(0);
+            if slots == 0 {
+                return None;
+            }
+            Some((
+                order,
+                id,
+                sim.world.effective_armor_dt(id).unwrap_or(0.0),
+                sim.world.effective_armor_dr(id).unwrap_or(0.0),
+                slots,
+            ))
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.2.total_cmp(&a.2).then(b.3.total_cmp(&a.3)).then(a.0.cmp(&b.0)));
+    let mut used = 0u32;
+    let mut wear = Vec::new();
+    for (_, id, _, _, slots) in ranked {
+        if slots & used == 0 {
+            used |= slots;
+            wear.push(id);
+        }
+    }
+    wear
+}
+
+/// One-shot Oblivion startup apparel equip: equips the player's starting `CLOT`/`ARMO`
+/// items (e.g. Sack Cloth Shirt, Pants, Sandals, Wrist Irons) once `PLAYER_REF`'s
+/// inventory is populated and nothing is equipped yet. Leaves loaded saves and manual
+/// unequips untouched.
+fn oblivion_equip_starting_apparel(
+    mut done: Local<bool>,
+    sim: Option<ResMut<SimState>>,
+    world: Option<Res<ActorWorld>>,
+) {
+    if *done || !nvf_assets::data::oblivion_game() {
+        return;
+    }
+    let (Some(mut sim), Some(world)) = (sim, world) else { return };
+    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|s| s.inventory.as_ref()) else {
+        return;
+    };
+    if inv.iter().next().is_none() {
+        return;
+    }
+    *done = true;
+    if !inv.equipped().is_empty() {
+        return;
+    }
+    let to_equip = oblivion_starting_apparel(&sim, &world);
+    let mut equipped_ids = Vec::new();
+    for id in to_equip {
+        if sim.world.equip(FormId::PLAYER_REF, id).is_ok() {
+            equipped_ids.push(id);
+        }
+    }
+    if !equipped_ids.is_empty() {
+        info!("player body: Oblivion starting apparel equipped: {equipped_ids:?}");
     }
 }
 
@@ -4122,6 +4326,9 @@ struct Posed<'a> {
     /// down the sights it is held square to the view (0–1; [`turn_upper_body`]): the
     /// third-person rig in third person, while the motion shows.
     motion: Option<(ThirdMotionPose, f32)>,
+    /// Oblivion inventory/journal portrait: layer the unarmed `handtohandidle.kf` stance
+    /// over `idle.kf` and keep advancing the third-person idle even when world `dt` is 0.
+    portrait_idle: bool,
 }
 
 /// The hand grip clip (`<prefix>handgrip<n>[_<name>].kf`) a rig plays over the aim of a
@@ -4219,7 +4426,7 @@ fn back_share(dirs: Option<[(Dir, f32); 2]>) -> f32 {
 /// would do by itself [hypothesis: the clips of the opening share track priorities with
 /// the standing idle, so both cannot play; idles.md §4].
 fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &mut ActorCtx, (transforms, parents, script_edited): (&mut Query<&mut Transform>, &Query<&ChildOf>, &ScriptEditedQuery)) -> Option<(Vec3, Option<IdleView>)> {
-    let Posed { root, look_pitch, special, sequences, sequence_dt, pipboy_dt, pipboy, glance, pipboy_seek, check, sway, sights, motion } = posed;
+    let Posed { root, look_pitch, special, sequences, sequence_dt, pipboy_dt, pipboy, glance, pipboy_seek, check, sway, sights, motion, portrait_idle } = posed;
     let motion = motion.filter(|_| rig.view == View::Third);
     rig.carry = None;
     let pipboy = pipboy.filter(|_| rig.view == View::First).and_then(|t| Some((rig.clip(ctx, ClipKey::PipBoy(f.female))?, t)));
@@ -4419,6 +4626,12 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
             if let Some(c) = grip_clip(f.grip, f.prefix).and_then(|n| rig.clip(ctx, ClipKey::Grip(f.prefix, n))) {
                 want.push((c, TAG_GRIP, 1.0, Mode::Loop));
             }
+        }
+    } else if portrait_idle && rig.view == View::Third {
+        // Classic & Remastered Oblivion inventory portraits frame the character in the
+        // raised-fists hand-to-hand idle stance over `idle.kf`.
+        if let Some(c) = rig.clip(ctx, ClipKey::Aim(Stance::Stand, UNARMED, Aim::Level, false)) {
+            want.push((c, TAG_AIM, 1.0, Mode::Loop));
         }
     }
     // With movement inertia in first person the arms-down pose is under the put-away clip all
@@ -4746,7 +4959,8 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
     // player, actors.md §8.13; shots and reloads do not carry [design]).
     let carried = if matches!(f.prefix, "h2h" | "1hm" | "2hm") { a.layers.iter().rev().find(|l| l.tag == TAG_ATTACK && !l.finished()).map(|l| (l.clip.clone(), l.time)) } else { None };
     let carried = carried.filter(|(c, _)| c.root_reach() > nvf_assets::anim_play::CARRY_MIN);
-    a.advance(f.dt, rate);
+    let advance_dt = if portrait_idle && rig.view == View::Third && f.dt <= 0.0 { sequence_dt } else { f.dt };
+    a.advance(advance_dt, rate);
     // Marking in VATS mode the aim's cross-overs run on the real clock (`Frame::aim_dt`).
     let aim_extra = (f.aim_dt - f.dt).max(0.0);
     if aim_extra > 0.0 {
@@ -6580,7 +6794,9 @@ fn drive_body(
     // the feet, and its lag in the heading's frame.
     let heading_turn = Quat::from_rotation_z(-player.heading);
     let root = Transform { translation: Vec3::from_array(feet) - sink + heading_turn * body_motion.root_offset, rotation: heading_turn * lean * body_motion.root_rotation, scale: Vec3::splat(body.scale * script_scale) };
-    let third = Posed { root, look_pitch: player.pitch, special: &idles.third, sequences: &sequences.third, sequence_dt: dt, pipboy_dt: 0.0, pipboy: None, glance: false, pipboy_seek: None, check: Some((want, &mut check.0)), sway: SwayPose::NONE, sights: None, motion: (!body_motion.is_none()).then_some((body_motion, m.third_square)) };
+    let portrait_idle = nvf_assets::data::oblivion_game() && control.portrait.is_some();
+    let real_dt = real.as_ref().map_or(0.0, |r| r.delta_secs());
+    let third = Posed { root, look_pitch: player.pitch, special: &idles.third, sequences: &sequences.third, sequence_dt: if portrait_idle { dt.max(real_dt) } else { dt }, pipboy_dt: 0.0, pipboy: None, glance: false, pipboy_seek: None, check: Some((want, &mut check.0)), sway: SwayPose::NONE, sights: None, motion: (!body_motion.is_none()).then_some((body_motion, m.third_square)), portrait_idle };
     let third_eye = pose_rig(&mut body.third, &frame, &events, third, &mut ctx, (&mut transforms, &parents, &script_edited)).map(|(e, _)| e + eye_sink);
     // The third-person body's melee attack clip carries the player by its root's travel
     // (actors.md §8.13), turned by the heading and scaled with the body.
@@ -6848,7 +7064,7 @@ fn drive_body(
     let pipboy_seek = game.filter(|_| pip.phase == nvf_play::pipboy::Phase::Up && !pip.manual_pose())
         .and_then(fnv_game::Game::pipboy_sequence_seek);
     let full = pip.on_arm() && !pip.live;
-    let first = Posed { root: Transform { translation: Vec3::from_array(at), rotation: Quat::from_rotation_z(-held), ..root }, look_pitch: pitch, special: &idles.first, sequences: &sequences.first, sequence_dt: dt.max(sequences.first_menu_dt), pipboy_dt, pipboy, glance: !full, pipboy_seek, check: None, sway, sights, motion: None };
+    let first = Posed { root: Transform { translation: Vec3::from_array(at), rotation: Quat::from_rotation_z(-held), ..root }, look_pitch: pitch, special: &idles.first, sequences: &sequences.first, sequence_dt: dt.max(sequences.first_menu_dt), pipboy_dt, pipboy, glance: !full, pipboy_seek, check: None, sway, sights, motion: None, portrait_idle: false };
     // With movement inertia the arms' looping clips have their seams smoothed (the idle's
     // hand turned back in one frame at each loop; `nvf_assets::anim_blend` `Seams`).
     if let Some(f) = body.first.as_mut() {
@@ -7196,6 +7412,50 @@ mod tests {
     fn the_grip_clip_is_named_by_prefix_and_number() {
         assert_eq!(ClipKey::Grip("2hr", 3).candidates(), vec!["2hrhandgrip3.kf".to_string()]);
         assert_eq!(ClipKey::Grip("1lm", 1).candidates(), vec!["1lmhandgrip1.kf".to_string()]);
+    }
+
+    #[test]
+    fn oblivion_clip_candidates_resolve_flat_kf_names() {
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Idle(Stance::Stand, false, false)),
+            Some(vec!["idle.kf".to_string()])
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Idle(Stance::Sneak, false, false)),
+            Some(vec!["sneakidle.kf".to_string(), "idle.kf".to_string()])
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Idle(Stance::Swim, false, false)),
+            Some(vec!["swimidle.kf".to_string(), "idle.kf".to_string()])
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Aim(Stance::Stand, "h2h", Aim::Level, false)),
+            Some(vec!["handtohandidle.kf".to_string(), "idle.kf".to_string()])
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Move(Stance::Stand, false, false, Dir::Forward, None, false, false)),
+            Some(vec!["walkforward.kf".to_string()])
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Move(Stance::Stand, false, true, Dir::Forward, Some("1hm"), false, false)),
+            Some(vec!["onehandfastforward.kf".to_string(), "walkfastforward.kf".to_string()])
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Equip(Stance::Sneak, "h2h", true)),
+            Some(vec!["sneakhandtohandequip.kf".to_string(), "handtohandequip.kf".to_string()])
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Holster(Stance::Stand, "1hm")),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Jump(Stance::Stand, Some("h2h"), None, false)),
+            Some(vec!["handtohandjumploop.kf".to_string(), "jumploop.kf".to_string()])
+        );
+        assert_eq!(
+            oblivion_clip_candidates(ClipKey::Turn(Stance::Stand, None, true, false, false)),
+            Some(vec!["walkturnleft.kf".to_string()])
+        );
     }
 
     /// A kNVSE pack's `2hraimis.kf` is told from the stock clip of the same name (#6373).

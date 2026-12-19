@@ -126,11 +126,11 @@ pub fn draw_hotkey_wheel(
     left: Val,
     top: Val,
 ) {
-    const WHEEL_SIZE: f32 = 300.0;
+    const WHEEL_SIZE: f32 = 256.0;
     const HALF: f32 = WHEEL_SIZE * 0.5;
-    // Matched to the inner glowing circle center of `quick-keys\selector.dds` (~63px on 300px wheel).
-    const RING_RADIUS: f32 = 63.0;
-    const SLOT_SIZE: f32 = 56.0;
+    // Matched to the inner glowing circle center of `quick-keys\selector.dds` (~54px on 256px wheel).
+    const RING_RADIUS: f32 = 53.8;
+    const SLOT_SIZE: f32 = 48.0;
     const SLOT_HALF: f32 = SLOT_SIZE * 0.5;
 
     let active_idx = wheel.selected_slot % WHEEL_SLOTS;
@@ -142,13 +142,13 @@ pub fn draw_hotkey_wheel(
         .map(|e| e.name())
         .unwrap_or("Empty Slot");
 
-    // Floating anchor positioned next to the left parchment book.
+    // Floating anchor positioned next to the left parchment book, clear of character face.
     p.spawn((
         Node {
             position_type: PositionType::Absolute,
             left,
             top,
-            width: Val::Px(WHEEL_SIZE + 16.0),
+            width: Val::Px(WHEEL_SIZE + 56.0),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             row_gap: Val::Px(8.0),
@@ -271,7 +271,7 @@ pub fn draw_hotkey_wheel(
         let has_pop_bg = pop_bg.is_some();
         root.spawn((
             Node {
-                width: Val::Px(WHEEL_SIZE - 20.0),
+                width: Val::Px(WHEEL_SIZE + 44.0),
                 position_type: PositionType::Relative,
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
@@ -312,8 +312,8 @@ pub fn draw_hotkey_wheel(
                 INK_ROYAL_BLUE,
             ));
             info.spawn(body_text(
-                "Click slot or press 5-8 to assign  |  H: Close",
-                11.5,
+                "Click slot or 5-8 to assign  |  H:\u{00A0}Close",
+                10.5,
                 INK_MUTED,
             ));
         });

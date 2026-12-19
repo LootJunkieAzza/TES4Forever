@@ -9,7 +9,10 @@ use super::inventory::{InvCategory, InvItemRow, InventorySnapshot};
 use super::journal_map::{JournalMapSnapshot, MapMode, QuestFilter, QuestRow};
 use super::magic::{MagicFilter, MagicSnapshot, SpellRow};
 use super::stats::{grouped_skills, mastery_badge, StatsSnapshot, StatsSubTab};
-use super::style::septims_label;
+use super::style::{
+    compass_face_strip_left_pct, septims_label, DECOR_FLOURISH_UV, GEN_EDGE_BOTTOM_V,
+    GEN_EDGE_LEFT_U, GEN_EDGE_RIGHT_U, GEN_EDGE_TOP_V, HUD_BACK_UV, HUD_FRAME_UV, MAIN_TOP_CLIP_UV,
+};
 use super::submenus::{tumbler_pin_geometry, LevelUpView, PersuasionWheelView};
 use super::{tab_key_action, OblivionMenuState, OblivionTab};
 use bevy::prelude::KeyCode;
@@ -369,4 +372,27 @@ fn journal_quest_filters_and_map_mode_toggle() {
     assert_eq!(snap.filtered_quests(QuestFilter::Current).len(), 1);
     assert_eq!(snap.filtered_quests(QuestFilter::Completed).len(), 1);
     assert_eq!(MapMode::World.toggle(), MapMode::Local);
+}
+
+#[test]
+fn w10_2_compass_arc_periodicity_and_bsa_uv_crop_bounds() {
+    // 2048px compass face with 768px per 360 deg cycle => 90 deg (192px) visible => 1066.67%.
+    let (left0, strip_pct) = compass_face_strip_left_pct(0.0);
+    assert!((strip_pct - (2048.0 / 192.0 * 100.0)).abs() < 0.01);
+    let (left_tau, _) = compass_face_strip_left_pct(std::f32::consts::TAU);
+    assert!((left0 - left_tau).abs() < 0.01);
+    let (left_pi, _) = compass_face_strip_left_pct(std::f32::consts::PI);
+    // Half a turn shifts the strip by exactly half of one 768px cycle (384px = 200% of 192px bay).
+    assert!(((left0 - left_pi) - 200.0).abs() < 0.05);
+    let (left_nan, _) = compass_face_strip_left_pct(f32::NAN);
+    assert_eq!(left_nan, left0);
+
+    // Every verified BSA alpha-crop constant must stay strictly within (0, 1].
+    for (u, v) in [MAIN_TOP_CLIP_UV, HUD_FRAME_UV, HUD_BACK_UV, DECOR_FLOURISH_UV] {
+        assert!(u > 0.0 && u <= 1.0);
+        assert!(v > 0.0 && v <= 1.0);
+    }
+    for f in [GEN_EDGE_TOP_V, GEN_EDGE_BOTTOM_V, GEN_EDGE_LEFT_U, GEN_EDGE_RIGHT_U] {
+        assert!(f > 0.0 && f <= 1.0);
+    }
 }
