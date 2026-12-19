@@ -1464,6 +1464,10 @@ pub struct PlayerState {
     /// `22.0 × 128.9` × `SetScale`). Not kept in saves.
     #[serde(skip)]
     pub live_capsule: Option<[f32; 2]>,
+    /// Oblivion RPG character state (`crate::oblivion_rpg`). Always `None` for
+    /// Fallout: New Vegas so existing FNV saves and rules are untouched.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub oblivion: Option<crate::oblivion_rpg::OblivionCharacterState>,
 }
 
 /// A jump of the clock a script made ([`Game::hour_jump`]): GameHour before the first
@@ -4111,6 +4115,11 @@ fn canonical_save_event_name(name: &str) -> String {
 }
 
 impl<'a> Game<'a> {
+    /// True when running an Oblivion (TES4) load order.
+    pub fn is_oblivion(&self) -> bool {
+        self.data.is_oblivion()
+    }
+
     pub fn new(data: &'a GameData, mut world: World<'a>, cfg: GameConfig) -> Game<'a> {
         // GetTimePlayed counts from the first game the process makes (`nvse_jg5`).
         crate::nvse_jg5::mark_launch();

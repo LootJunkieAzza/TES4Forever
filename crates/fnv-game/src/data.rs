@@ -1057,6 +1057,7 @@ struct GameDataRuntimeOverlay {
 }
 
 pub struct GameData {
+    pub header_format: fnv_esm::raw::HeaderFormat,
     pub table: FunctionTable,
     pub param_types: ParamTypes,
     pub(crate) itr_cover_source: crate::itr_cover::CoverMeshSource,
@@ -2215,6 +2216,7 @@ impl GameData {
         clock.lap("radiation markers");
         let race_hair_eye = fnv_sim::race_merge::RaceHairEyeData::build(lo, schema);
         let mut d = GameData {
+            header_format: lo.plugins.first().map(|p| p.format).unwrap_or(fnv_esm::raw::HeaderFormat::Fallout),
             table,
             param_types: param_types.clone(),
             itr_cover_source: crate::itr_cover::CoverMeshSource::default(),
@@ -3175,6 +3177,11 @@ impl GameData {
 
     pub fn is_quest(&self, id: FormId) -> bool {
         self.quests.contains_key(&id)
+    }
+
+    /// True when the load order uses 20-byte TES4 headers (Oblivion).
+    pub fn is_oblivion(&self) -> bool {
+        self.header_format == fnv_esm::raw::HeaderFormat::Tes4
     }
 
     /// The AI package list of `reference`, placed with `base` (NPC_, CREA, or a leveled

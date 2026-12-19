@@ -256,6 +256,7 @@ pub mod misc_stats;
 pub mod needs;
 pub mod npc_doors;
 pub mod npc_stimpaks;
+pub mod oblivion_rpg;
 pub mod rearm;
 pub mod package;
 pub mod perks;
