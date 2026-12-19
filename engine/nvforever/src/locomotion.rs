@@ -273,10 +273,11 @@ impl ClipSet {
     pub fn load_stance(ctx: &mut impl ClipSource, skeleton: &str, skel: &PreparedSkeleton, body: Body, stance: &str) -> (ClipSet, String) {
         let s = fnv_vfs::normalize(skeleton);
         let folder = s.rfind('\\').map_or("", |i| &s[..i]).to_string();
-        let found = LocomotionSet::find(&folder, body, stance, |p| ctx.data().vfs.exists(p));
+        let oblivion = nvf_assets::data::oblivion_game();
+        let found = LocomotionSet::find_for(&folder, body, stance, oblivion, |p| ctx.data().vfs.exists(p));
         let (mut set, mut report) = ClipSet::bind_moves(ctx, skel, found);
         if stance == STANCE && !set.clips.contains_key(&Move::Idle) {
-            let present: Vec<String> = fnv_actor::locomotion::idle_fallbacks(&folder, body).into_iter().filter(|p| ctx.data().vfs.exists(p)).collect();
+            let present: Vec<String> = fnv_actor::locomotion::idle_fallbacks_for(&folder, body, oblivion).into_iter().filter(|p| ctx.data().vfs.exists(p)).collect();
             if let Some(path) = set.fill_missing_idle(ctx, skel, &present) {
                 report.push(format!("Idle stood in for by {path}"));
             }
@@ -458,8 +459,9 @@ impl WeaponMoves {
     pub fn load(ctx: &mut impl ClipSource, skeleton: &str, skel: &PreparedSkeleton, prefix: &str) -> (WeaponMoves, String) {
         let s = fnv_vfs::normalize(skeleton);
         let folder = s.rfind('\\').map_or("", |i| &s[..i]).to_string();
+        let oblivion = nvf_assets::data::oblivion_game();
         let mut find = |stance: &str| {
-            let found = fnv_actor::locomotion::weapon_moves(&folder, stance, |p| ctx.data().vfs.exists(p));
+            let found = fnv_actor::locomotion::weapon_moves_for(&folder, stance, oblivion, |p| ctx.data().vfs.exists(p));
             ClipSet::bind_moves(ctx, skel, found).0
         };
         let mut stand = find(prefix);

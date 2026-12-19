@@ -861,7 +861,7 @@ pub fn spawn_creature_body(
             stats.parts_missing += 1;
             continue;
         };
-        if plays_on_bone(&part, &skel) && !idle.get_or_insert_with(|| ctx.clip(&idle_path(&c.skeleton))).as_deref().is_some_and(|clip| drives_part(clip, &part)) {
+        if plays_on_bone(&part, &skel) && !idle.get_or_insert_with(|| ctx.clip(&idle_path_for(&c.skeleton, nvf_assets::data::oblivion_game()))).as_deref().is_some_and(|clip| drives_part(clip, &part)) {
             playing.push((p.model.clone(), part));
             continue;
         }
@@ -972,9 +972,19 @@ fn plays_on_bone(part: &nvf_assets::actor::PreparedPart, skel: &PreparedSkeleton
 }
 
 /// The creature's idle clip: `mtidle.kf` beside its skeleton (`locomotion::STANCE`).
+#[cfg(test)]
 fn idle_path(skeleton: &str) -> String {
+    idle_path_for(skeleton, false)
+}
+
+/// [`idle_path`] with Oblivion's flat `idle.kf` naming when `oblivion` is true.
+fn idle_path_for(skeleton: &str, oblivion: bool) -> String {
     let folder = skeleton.rfind(['\\', '/']).map_or("", |i| &skeleton[..i]);
-    format!("{folder}\\{}idle.kf", crate::locomotion::STANCE)
+    if oblivion {
+        format!("{folder}\\idle.kf")
+    } else {
+        format!("{folder}\\{}idle.kf", crate::locomotion::STANCE)
+    }
 }
 
 /// Whether `clip` drives a shape of `part` (a material track naming the shape) or moves

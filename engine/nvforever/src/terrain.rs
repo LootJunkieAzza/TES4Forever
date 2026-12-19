@@ -1534,6 +1534,28 @@ impl TerrainMaterials<'_> {
     }
 }
 
+/// Map Oblivion's missing `*_dark_n.dds` normal path to its sibling `*_n.dds` when present.
+fn oblivion_dark_normal_candidate(path: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
+    if exists(path) {
+        return None;
+    }
+    let suffix = "_dark_n.dds";
+    if path.len() < suffix.len() || !path[path.len() - suffix.len()..].eq_ignore_ascii_case(suffix) {
+        return None;
+    }
+    let stem = &path[..path.len() - suffix.len()];
+    let base = format!("{stem}_n.dds");
+    exists(&base).then_some(base)
+}
+
+/// Oblivion's `terrainwetsand02_dark.dds` has no `_dark_n.dds` twin; fall back to
+/// `terrainwetsand02_n.dds` when `oblivion_game()` is active and the exact path is absent.
+fn oblivion_terrain_normal_fallback(path: &str, vfs: &fnv_vfs::Vfs) -> Option<String> {
+    nvf_assets::data::oblivion_game()
+        .then(|| oblivion_dark_normal_candidate(path, |p| vfs.exists(p)))
+        .flatten()
+}
+
 /// Terrain state plus the shared asset context, for one spawn.
 pub struct TerrainCtx<'a, 'w1, 'w2> {
     pub tm: &'a mut TerrainMaterials<'w1>,
@@ -1556,6 +1578,7 @@ impl TerrainCtx<'_, '_, '_> {
         let tex = land_texture(world.lo, world.schema, id);
         let diffuse = tex.as_ref().and_then(|t| t.diffuse.clone());
         if let (Some(d), Some(n)) = (&diffuse, tex.and_then(|t| t.normal)) {
+            let n = oblivion_terrain_normal_fallback(&n, &self.assets.data.vfs).unwrap_or(n);
             cache.normals.entry(d.clone()).or_insert(n);
         }
         cache.textures.insert(id, diffuse.clone());
@@ -5832,5 +5855,15 @@ mod tests {
         // quadrant 2's base names none and quadrant 3 has none: the default ground, once.
         assert_eq!(drawn_texture_ids(&layers), vec![Some(0x11), Some(0x21), Some(0x20), None, Some(0x30)]);
         assert_eq!(drawn_texture_ids(&[]), vec![None], "no layers: every quadrant draws the default ground");
+    }
+
+    #[test]
+    fn oblivion_dark_normal_falls_back_to_base_normal_when_missing() {
+        let base = "landscape\\terrainwetsand02_n.dds";
+        let dark = "landscape\\terrainwetsand02_dark_n.dds";
+        assert_eq!(oblivion_dark_normal_candidate(dark, |p| p == base).as_deref(), Some(base));
+        assert_eq!(oblivion_dark_normal_candidate(dark, |p| p == dark || p == base), None);
+        assert_eq!(oblivion_dark_normal_candidate(dark, |_| false), None);
+        assert_eq!(oblivion_dark_normal_candidate("landscape\\other_n.dds", |_| true), None);
     }
 }

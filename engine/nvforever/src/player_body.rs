@@ -831,7 +831,7 @@ impl ClipMotion {
         if hands.is_empty() {
             return None;
         }
-        let camera = find("Camera1st");
+        let camera = find("Camera1st").or_else(|| nvf_assets::data::oblivion_game().then(|| find("Camera01")).flatten());
         let mut track = vec![None; skel.parents.len()];
         for (name, k) in &clip.tracks {
             if let Some(i) = find(name).filter(|&i| i < track.len()) {
@@ -3822,7 +3822,11 @@ fn build_rig(commands: &mut Commands, parent: Entity, world: &ActorWorld, ctx: &
     let weapon_node = node("Weapon");
     let weapon_parent = weapon_node.and_then(|w| skel.parents[w]);
     let (looking, camera, translate) = match view {
-        View::First => (node("Bip01 Looking"), node("Camera1st"), node("Bip01 Translate")),
+        View::First => (
+            node("Bip01 Looking"),
+            node("Camera1st").or_else(|| nvf_assets::data::oblivion_game().then(|| node("Camera01")).flatten()),
+            node("Bip01 Translate"),
+        ),
         View::Third => (None, None, None),
     };
     if view == View::First && camera.is_none() {

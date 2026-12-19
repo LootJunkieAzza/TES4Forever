@@ -92,13 +92,18 @@ impl Stance {
         };
         let s = fnv_vfs::normalize(skeleton);
         let folder = s.rfind('\\').map_or("", |i| &s[..i]).to_string();
+        let oblivion = nvf_assets::data::oblivion_game();
         let mut clips = BTreeMap::new();
         let mut facts = StanceFacts::new();
         for c in EquipClip::ALL {
             let path = clip_path(&folder, prefix, c);
             // A creature's stance may be in its `specialanims` folder (Mister Handy and
             // Gutsy, protectrons: `fnv_actor::anims::special_anims_path`).
-            if let Some(clip) = ctx.clip(&path).or_else(|| fnv_actor::anims::special_anims_path(&path).and_then(|p| ctx.clip(&p))) {
+            let loaded = ctx
+                .clip(&path)
+                .or_else(|| fnv_actor::anims::special_anims_path(&path).and_then(|p| ctx.clip(&p)))
+                .or_else(|| oblivion.then(|| fnv_actor::weapon::clip_path_oblivion(&folder, prefix, c)).flatten().and_then(|p| ctx.clip(&p)));
+            if let Some(clip) = loaded {
                 facts.insert(c, fnv_actor::weapon::ClipFacts::from_parts(clip.start, clip.stop, &clip.text_keys));
                 clips.insert(c, Arc::new(bind_clip(skel, clip)));
             }
@@ -109,8 +114,10 @@ impl Stance {
         let mut sneak = BTreeMap::new();
         let mut sneak_facts = facts.clone();
         for c in EquipClip::ALL {
-            let Some(path) = sneak_clip_path(&folder, prefix, c) else { continue };
-            if let Some(clip) = ctx.clip(&path) {
+            let loaded = sneak_clip_path(&folder, prefix, c)
+                .and_then(|p| ctx.clip(&p))
+                .or_else(|| oblivion.then(|| fnv_actor::weapon::sneak_clip_path_oblivion(&folder, prefix, c)).flatten().and_then(|p| ctx.clip(&p)));
+            if let Some(clip) = loaded {
                 sneak_facts.insert(c, fnv_actor::weapon::ClipFacts::from_parts(clip.start, clip.stop, &clip.text_keys));
                 sneak.insert(c, Arc::new(bind_clip(skel, clip)));
             }
@@ -176,10 +183,23 @@ impl Stance {
 
     /// The file clip `c` plays from, standing or crouched.
     pub fn path_for(&self, c: EquipClip, crouched: bool) -> String {
-        match sneak_clip_path(&self.folder, &self.prefix, c).filter(|_| crouched && self.sneak.contains_key(&c)) {
-            Some(p) => p,
-            None => clip_path(&self.folder, &self.prefix, c),
+        let obl = nvf_assets::data::oblivion_game();
+        if crouched && self.sneak.contains_key(&c) {
+            if obl {
+                if let Some(p) = fnv_actor::weapon::sneak_clip_path_oblivion(&self.folder, &self.prefix, c) {
+                    return p;
+                }
+            }
+            if let Some(p) = sneak_clip_path(&self.folder, &self.prefix, c) {
+                return p;
+            }
         }
+        if obl {
+            if let Some(p) = fnv_actor::weapon::clip_path_oblivion(&self.folder, &self.prefix, c) {
+                return p;
+            }
+        }
+        clip_path(&self.folder, &self.prefix, c)
     }
 }
 

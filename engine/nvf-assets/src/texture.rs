@@ -526,10 +526,34 @@ impl WorkerTextures {
 }
 
 /// The archive path a NIF texture path loads from: normalised, the PC's own form of it if
-/// any ([`pc_texture`]).
+/// any ([`pc_texture`]), or a known Oblivion stale-path alias when `oblivion_game()` is set.
 pub fn resolved_path(raw_path: &str, exists: impl Fn(&str) -> bool) -> String {
     let path = fnv_vfs::texture_path(raw_path);
-    pc_texture(&path, exists).unwrap_or(path)
+    if let Some(pc) = pc_texture(&path, &exists) {
+        return pc;
+    }
+    if crate::data::oblivion_game() && !exists(&path) {
+        if let Some(alias) = oblivion_texture_alias(&path, &exists) {
+            return alias;
+        }
+    }
+    path
+}
+
+/// Known stale authoring texture paths baked into official Oblivion NIFs where the real
+/// asset lives at a different archive path (never queried on FNV/TTW).
+fn oblivion_texture_alias(path: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
+    // `meshes\characters\imperial\earshuman.nif` carries the stale path
+    // `facegen\ears\human\EarsHuman.dds`, while `earshuman_50.nif` and the BSA ship
+    // `textures\characters\imperial\earshuman.dds`.
+    // `meshes\plants\bwcattail03.nif` shares the exact strip geometry of `bwcattail01/02.nif`
+    // but references non-existent `BWCatTail02.dds`; the BSA ships only `bwcattail01.dds`.
+    let real = match path {
+        r"textures\facegen\ears\human\earshuman.dds" => r"textures\characters\imperial\earshuman.dds",
+        r"textures\plants\bwcattail02.dds" => r"textures\plants\bwcattail01.dds",
+        _ => return None,
+    };
+    exists(real).then(|| real.to_string())
 }
 
 fn resolved_texture_key(raw_path: &str, exists: impl Fn(&str) -> bool) -> String {
@@ -4623,5 +4647,23 @@ mod kept_level_tests {
         assert!(done[0].result.is_err(), "{:?}", done[0].result);
         same(&cache, &images, "failed");
         assert_eq!(cache.view_swaps.take_asks(), vec![view_swap::Ask::Watch(wall.id()), view_swap::Ask::Unwatch(wall.id())]);
+    }
+
+    #[test]
+    fn oblivion_texture_aliases_resolve_only_when_missing() {
+        let real = [
+            r"textures\characters\imperial\earshuman.dds",
+            r"textures\plants\bwcattail01.dds",
+        ];
+        assert_eq!(
+            oblivion_texture_alias(r"textures\facegen\ears\human\earshuman.dds", |p| real.contains(&p)).as_deref(),
+            Some(r"textures\characters\imperial\earshuman.dds")
+        );
+        assert_eq!(
+            oblivion_texture_alias(r"textures\plants\bwcattail02.dds", |p| real.contains(&p)).as_deref(),
+            Some(r"textures\plants\bwcattail01.dds")
+        );
+        assert_eq!(oblivion_texture_alias(r"textures\plants\bwcattail02.dds", |_| false), None);
+        assert_eq!(oblivion_texture_alias(r"textures\other\missing.dds", |p| real.contains(&p)), None);
     }
 }
