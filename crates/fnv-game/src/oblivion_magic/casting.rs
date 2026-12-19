@@ -10,13 +10,13 @@ use super::{
     execute_effect, BirthsignKind, BoundSlot, CastDelivery, EffectActorSnapshot,
     EffectExecOutcome, EffectItemDef, EnchantmentDef, EnchantmentType, MagicSchool,
     OblivionMagicData, OblivionMagicEffectDef, PlayableRace, PotionDef, ResistKind, SpellDef,
-    SummonTargetKind, ARMOR_SPELL_EFFECTIVENESS_MAX, ARMOR_SPELL_EFFECTIVENESS_MIN,
+    SpellType, SummonTargetKind, ARMOR_SPELL_EFFECTIVENESS_MAX, ARMOR_SPELL_EFFECTIVENESS_MIN,
     DEFAULT_PROJECTILE_SPEED, DEFAULT_TOUCH_REACH, GREATER_POWER_COOLDOWN_SECS,
     MAX_ACTIVE_POTIONS, MGEF_FLAG_NO_AREA, MGEF_FLAG_NO_DURATION, MGEF_FLAG_NO_MAGNITUDE,
-    MIN_SPELL_COST_MULT, POISON_APPLY_SOUND_VFS, POTION_DRINK_SOUND_VFS, SPELL_COST_MULT_BASE,
-    SPELL_COST_MULT_PER_SKILL, UNITS_PER_FOOT,
+    MIN_SPELL_COST_MULT, POISON_APPLY_SOUND_VFS, POTION_DRINK_SOUND_VFS, SPELL_CAST_FATIGUE_COST,
+    SPELL_COST_MULT_BASE, SPELL_COST_MULT_PER_SKILL, UNITS_PER_FOOT,
 };
-use crate::oblivion_rpg::{MasteryTier, OblivionCharacterState};
+use crate::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill};
 
 // ---- 1. School Mastery, Cost Scaling & Armor Spell Effectiveness -------------
 
@@ -34,6 +34,17 @@ pub fn scaled_spell_cost(base_cost: f32, skill: u8) -> f32 {
         return 0.0;
     }
     base_cost * spell_cost_multiplier(skill)
+}
+
+/// Computes Luck-adjusted casting cost using `ModifiedSkill = clamp(skill + 0.4 * (luck - 50), 0, 100)`
+/// (`GAP-14`). `[documented: UESP Oblivion:Spell Making]`
+pub fn scaled_spell_cost_with_luck(base_cost: f32, skill: u8, luck: u8) -> f32 {
+    if !base_cost.is_finite() || base_cost <= 0.0 {
+        return 0.0;
+    }
+    let mod_skill = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);
+    let mult = (SPELL_COST_MULT_BASE - SPELL_COST_MULT_PER_SKILL * mod_skill).max(MIN_SPELL_COST_MULT);
+    base_cost * mult
 }
 
 /// Computes base Magicka cost for one `EFIT` effect entry
@@ -98,10 +109,10 @@ pub const fn can_cast_mastery(spell_mastery: MasteryTier, skill_level: u8) -> bo
     (tier as u8) >= (spell_mastery as u8)
 }
 
-/// Oblivion armor spell-effectiveness fraction `[documented: UESP Spell Effectiveness]`:
-/// - `1.0` (100%) when wearing no armor.
-/// - `0.85..=0.95` (85%–95%) when wearing Heavy/Light armor, scaling linearly
-///   with the relevant armor skill (or average when wearing both `[design]`).
+/// Oblivion armor spell-effectiveness fraction (`GAP-11`, `[documented: UESP Oblivion:Magic Overview]`):
+/// - `1.0` (100%) when wearing no armor (note: a Shield worn with 2H/Bow/Unarmed imposes 0% penalty!).
+/// - `0.80..=0.95` (80% at low armor skill, scaling linearly to the hard cap of 95% at armor skill 50–100).
+///   Never reaches `1.0` while wearing any armor piece (including Bound Armor).
 pub fn armor_spell_effectiveness(
     wears_heavy: bool,
     wears_light: bool,
@@ -119,17 +130,58 @@ pub fn armor_spell_effectiveness(
         }
         (false, false) => 100.0,
     };
-    let frac = (effective_skill / 100.0).clamp(0.0, 1.0);
+    // Vanilla reaches the 95% hard cap at Journeyman armor skill (50..=100).
+    let frac = (effective_skill / 50.0).clamp(0.0, 1.0);
     ARMOR_SPELL_EFFECTIVENESS_MIN
         + frac * (ARMOR_SPELL_EFFECTIVENESS_MAX - ARMOR_SPELL_EFFECTIVENESS_MIN)
 }
 
-/// Scales an effect's magnitude by armor spell-effectiveness (clamped `0.85..=1.0`).
+/// Scales an effect's magnitude by armor spell-effectiveness (clamped `0.80..=1.0`).
 pub fn apply_spell_effectiveness(magnitude: f32, effectiveness: f32) -> f32 {
     if !magnitude.is_finite() {
         return 0.0;
     }
     magnitude * effectiveness.clamp(ARMOR_SPELL_EFFECTIVENESS_MIN, 1.0)
+}
+
+/// Scales a duration-only effect's duration by armor spell-effectiveness via `floor()` (`GAP-11`).
+/// `[documented: UESP Oblivion:Magic Overview]`
+pub fn apply_duration_effectiveness(duration: f32, effectiveness: f32) -> f32 {
+    if !duration.is_finite() || duration <= 0.0 {
+        return 0.0;
+    }
+    let eff = effectiveness.clamp(ARMOR_SPELL_EFFECTIVENESS_MIN, 1.0);
+    if eff >= 1.0 - 1e-5 {
+        duration
+    } else {
+        (duration * eff).floor().max(1.0)
+    }
+}
+
+/// Converts raw magnitude + spell effectiveness to max affected actor level for level-based
+/// Illusion & Turn Undead spells (`Calm`, `Frenzy`, `Demoralize`, `Command`, `Turn Undead`) (`GAP-11`).
+///
+/// Hardcoded Oblivion rule: `Magnitude >= 100` (`Level 25`) affects **ALL** levels (`u32::MAX`)
+/// ONLY when `effectiveness >= 1.0` (`100%`). Wearing ANY armor drops `100 -> 95` (`floor(95/4) = 23`),
+/// breaking the infinite-level exception!
+/// `[documented: UESP Oblivion:Magic Overview, Oblivion:Magical Effects]`
+pub fn mind_control_max_level(raw_magnitude: u32, effectiveness: f32) -> u32 {
+    let eff = effectiveness.clamp(ARMOR_SPELL_EFFECTIVENESS_MIN, 1.0);
+    if raw_magnitude >= 100 && eff >= 1.0 - 1e-5 {
+        return u32::MAX;
+    }
+    let scaled = ((raw_magnitude as f32) * eff).floor();
+    (scaled / 4.0).floor().max(0.0) as u32
+}
+
+/// Computes effective `Feather` carry-weight reduction, capped at `current_carried_weight`
+/// so real encumbrance never drops below `0.0` (`GAP-18`).
+/// `[documented: UESP Oblivion:Feather]`
+pub fn apply_feather_capped(current_carried_weight: f32, magnitude: f32) -> f32 {
+    if !current_carried_weight.is_finite() || !magnitude.is_finite() {
+        return 0.0;
+    }
+    magnitude.max(0.0).min(current_carried_weight.max(0.0))
 }
 
 /// Errors returned when attempting to cast a spell, scroll, or staff.
@@ -169,15 +221,24 @@ pub fn cast_spell(
     if spell.effects.is_empty() {
         return Err(CastError::EmptySpell);
     }
+    let is_power = matches!(spell.spell_type, SpellType::Power | SpellType::LesserPower);
     let (school, base_cost) = spell_dominant_school_and_base_cost(spell, magic_data);
     let skill_level = state.skill(school.as_skill());
-    if !can_cast_mastery(spell.mastery, skill_level) {
+    // Greater & Lesser Powers ignore school mastery requirements, armor Spell Effectiveness,
+    // Magicka cost (for Greater Powers), and grant 0 magic XP (`GAP-14`).
+    if !is_power && !can_cast_mastery(spell.mastery, skill_level) {
         return Err(CastError::MasteryTooLow {
             required: spell.mastery,
             have: MasteryTier::from_skill_level(skill_level),
         });
     }
-    let cost = scaled_spell_cost(base_cost, skill_level);
+    let cost = if spell.spell_type == SpellType::Power {
+        0.0
+    } else if spell.spell_type == SpellType::LesserPower {
+        base_cost.max(0.0)
+    } else {
+        scaled_spell_cost_with_luck(base_cost, skill_level, state.attribute(OblivionAttribute::Luck))
+    };
     if state.magicka + 1e-4 < cost {
         return Err(CastError::InsufficientMagicka {
             needed: cost.ceil() as u32,
@@ -185,6 +246,8 @@ pub fn cast_spell(
         });
     }
     state.magicka = (state.magicka - cost).max(0.0);
+    // Flat 1 point Fatigue cost per cast (`fFatigueCastBase = 1.0`).
+    state.fatigue = (state.fatigue - SPELL_CAST_FATIGUE_COST).max(0.0);
 
     let delivery_specs: Vec<DeliverySpec> = spell
         .effects
@@ -193,7 +256,13 @@ pub fn cast_spell(
         .collect();
 
     let has_self = delivery_specs.iter().any(|d| d.delivery == CastDelivery::OnSelf);
-    let xp_awarded = if hit_valid_target || has_self { school.cast_xp() } else { 0.0 };
+    let xp_awarded = if is_power {
+        0.0
+    } else if hit_valid_target || has_self {
+        school.cast_xp()
+    } else {
+        0.0
+    };
     let skill_levels_gained = if xp_awarded > 0.0 {
         state.add_skill_xp(school.as_skill(), xp_awarded)
     } else {
@@ -203,7 +272,11 @@ pub fn cast_spell(
     Ok(CastOutcome {
         school,
         magicka_cost: cost,
-        effectiveness: effectiveness.clamp(ARMOR_SPELL_EFFECTIVENESS_MIN, 1.0),
+        effectiveness: if is_power {
+            1.0
+        } else {
+            effectiveness.clamp(ARMOR_SPELL_EFFECTIVENESS_MIN, 1.0)
+        },
         skill_levels_gained,
         xp_awarded,
         delivery_specs,
@@ -311,6 +384,59 @@ impl ResistProfile {
     }
 }
 
+/// Origin category of an active magic effect for Oblivion's `Dispel` exclusions (`GAP-15`).
+///
+/// Only `Spell` (Magicka-cast spells) can be dispelled; Abilities, Diseases, Poisons,
+/// Potions, Enchantments, Scrolls, and Lesser Powers are NEVER removed by `Dispel`.
+/// `[documented: UESP Oblivion:Dispel]`
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ActiveEffectSourceKind {
+    #[default]
+    Spell,
+    Potion,
+    Poison,
+    Enchantment,
+    Ability,
+    Disease,
+    Scroll,
+    Power,
+}
+
+/// Reversible temporary deltas recorded when a timed `OnSelf`/`OnTouch`/`OnTarget`
+/// effect is applied, so expiry restores every stat/flag/cap cleanly (`M6`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActiveEffectRevert {
+    pub max_health_delta: f32,
+    pub max_magicka_delta: f32,
+    pub max_fatigue_delta: f32,
+    pub temp_health_delta: f32,
+    pub temp_magicka_delta: f32,
+    pub temp_fatigue_delta: f32,
+    pub attribute_deltas: Vec<(OblivionAttribute, f32)>,
+    pub skill_deltas: Vec<(OblivionSkill, f32)>,
+    pub resist_updates: Vec<(ResistKind, f32)>,
+    pub weakness_updates: Vec<(ResistKind, f32)>,
+    pub resist_normal_weapons_delta: f32,
+    pub weakness_normal_weapons_delta: f32,
+    pub reflect_damage_delta: f32,
+    pub reflect_spell_delta: f32,
+    pub absorb_spell_delta: f32,
+    pub armor_rating_delta: f32,
+    pub encumbrance_bonus_delta: f32,
+    pub magicka_multiplier_delta: f32,
+    pub chameleon_delta: f32,
+    pub light_radius: f32,
+    pub detect_life_radius: f32,
+    pub telekinesis_range: f32,
+    pub sets_paralyzed: bool,
+    pub sets_silenced: bool,
+    pub sets_invisible: bool,
+    pub sets_water_breathing: bool,
+    pub sets_water_walking: bool,
+    pub sets_night_eye: bool,
+    pub sets_stunted_magicka: bool,
+}
+
 /// One active timed or permanent Oblivion magic effect on an actor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActiveMagicEffect {
@@ -323,6 +449,15 @@ pub struct ActiveMagicEffect {
     pub permanent: bool,
     pub is_hostile: bool,
     pub resist_value: i32,
+    /// Actual casting cost of the originating spell (`Dispel` checks `cost <= 5 * mag`, `GAP-15`).
+    #[serde(default)]
+    pub actual_cast_cost: f32,
+    /// Origin kind (`Dispel` removes only `ActiveEffectSourceKind::Spell`, `GAP-15`).
+    #[serde(default)]
+    pub source_kind: ActiveEffectSourceKind,
+    /// Reversible state deltas applied when this timed effect expires or is dispelled (`M6`).
+    #[serde(default)]
+    pub revert: ActiveEffectRevert,
 }
 
 /// Outcome of resolving an incoming magic effect against Reflect, Absorb, and Resist.
@@ -401,6 +536,8 @@ pub struct PoisonHitOutcome {
     pub outcomes: Vec<EffectExecOutcome>,
     pub resisted_all: bool,
     pub sound_path: String,
+    /// Oblivion poisons never attribute kills to the player (`0` murder bounty, `GAP-04`).
+    pub no_murder_bounty: bool,
 }
 
 /// Aggregated constant-effect bonuses contributed by currently worn enchanted apparel.
@@ -534,8 +671,41 @@ impl OblivionMagicState {
         source: FormId,
         effect: &EffectItemDef,
         mgef: Option<&OblivionMagicEffectDef>,
-        caster_magicka_cost: f32,
+        caster_base_magicka_cost: f32,
         disable_reflect_absorb: bool,
+        roll_reflect: f32,
+        roll_absorb: f32,
+    ) -> IncomingEffectOutcome {
+        self.apply_incoming_effect_with_reflection(
+            character,
+            source,
+            effect,
+            mgef,
+            caster_base_magicka_cost,
+            disable_reflect_absorb,
+            false,
+            roll_reflect,
+            roll_absorb,
+        )
+    }
+
+    /// Strict UESP defense order (`GAP-12`):
+    /// 1. `Reflect Spell` (checked FIRST; never reflects a second time if `already_reflected`).
+    /// 2. `Spell Absorption` (checked SECOND; works at `50%` chance against reflected spells;
+    ///    restores the spell's Base Magicka Cost).
+    /// 3. `Resist Magic` × `Resist Element` (checked LAST, accounting for Weaknesses).
+    ///
+    /// `[documented: UESP Oblivion:Reflect Spell, Oblivion:Spell Absorption, Oblivion:Magical Effects]`
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_incoming_effect_with_reflection(
+        &mut self,
+        character: Option<&mut OblivionCharacterState>,
+        source: FormId,
+        effect: &EffectItemDef,
+        mgef: Option<&OblivionMagicEffectDef>,
+        caster_base_magicka_cost: f32,
+        disable_reflect_absorb: bool,
+        already_reflected: bool,
         roll_reflect: f32,
         roll_absorb: f32,
     ) -> IncomingEffectOutcome {
@@ -544,16 +714,27 @@ impl OblivionMagicState {
         let resist_value = mgef.map_or(-1, |m| m.resist_value);
         let base_mag = effect.magnitude as f32;
 
-        if !disable_reflect_absorb && is_hostile {
+        // 1. Reflect Spell (single-reflect cap: never reflects an already-reflected spell).
+        if !disable_reflect_absorb && !already_reflected && is_hostile {
             let reflect = self.resists.reflect_pct();
             if reflect > 0.0 && roll_reflect * 100.0 < reflect {
                 return IncomingEffectOutcome::Reflected { reflected_magnitude: base_mag };
             }
         }
+        // 2. Spell Absorption (50% penalty on reflected spells -> 200% needed for full immunity).
         if !disable_reflect_absorb {
-            let absorb = self.resists.absorb_pct();
-            if absorb > 0.0 && roll_absorb * 100.0 < absorb {
-                let restored = caster_magicka_cost.max(0.0);
+            let raw_absorb = if self.resists.spell_absorb.is_finite() {
+                self.resists.spell_absorb.max(0.0)
+            } else {
+                0.0
+            };
+            let effective_absorb = if already_reflected {
+                (raw_absorb * 0.5).clamp(0.0, 100.0)
+            } else {
+                raw_absorb.clamp(0.0, 100.0)
+            };
+            if effective_absorb > 0.0 && roll_absorb * 100.0 < effective_absorb {
+                let restored = caster_base_magicka_cost.max(0.0);
                 if let Some(ch) = character {
                     let max_m = ch.max_magicka();
                     ch.magicka = (ch.magicka + restored).min(max_m);
@@ -562,7 +743,22 @@ impl OblivionMagicState {
             }
         }
 
-        let mult = if is_hostile { self.resists.damage_multiplier(resist_value) } else { 1.0 };
+        // 3. Resist Magic + Elemental Resist (accounting for Weaknesses).
+        let mult = if is_hostile {
+            let net_magic = (self.resists.get(ResistKind::Magic) - self.weaknesses.get(ResistKind::Magic))
+                .clamp(-200.0, 100.0);
+            let magic_mult = (1.0 - net_magic / 100.0).clamp(0.0, 3.0);
+            let specific_mult = match ResistKind::from_tes4_av(resist_value) {
+                Some(ResistKind::Magic) | None => 1.0,
+                Some(kind) => {
+                    let net = (self.resists.get(kind) - self.weaknesses.get(kind)).clamp(-200.0, 100.0);
+                    (1.0 - net / 100.0).clamp(0.0, 3.0)
+                }
+            };
+            (magic_mult * specific_mult).clamp(0.0, 9.0)
+        } else {
+            1.0
+        };
         let effective_magnitude = base_mag * mult;
         if is_hostile && mult <= 0.0 {
             return IncomingEffectOutcome::Resisted;
@@ -594,6 +790,38 @@ impl OblivionMagicState {
         is_hostile: bool,
         resist_value: i32,
     ) -> u64 {
+        self.add_or_refresh_effect_detailed(
+            source,
+            effect_sig,
+            school,
+            magnitude,
+            duration_secs,
+            permanent,
+            is_hostile,
+            resist_value,
+            0.0,
+            ActiveEffectSourceKind::Spell,
+            ActiveEffectRevert::default(),
+        )
+    }
+
+    /// Inserts or refreshes a timed effect carrying its exact `source_kind`,
+    /// `actual_cast_cost`, and `revert` deltas (`M6` + `GAP-15`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_or_refresh_effect_detailed(
+        &mut self,
+        source: FormId,
+        effect_sig: [u8; 4],
+        school: MagicSchool,
+        magnitude: f32,
+        duration_secs: f32,
+        permanent: bool,
+        is_hostile: bool,
+        resist_value: i32,
+        actual_cast_cost: f32,
+        source_kind: ActiveEffectSourceKind,
+        revert: ActiveEffectRevert,
+    ) -> u64 {
         if let Some(existing) = self
             .active_effects
             .iter_mut()
@@ -601,6 +829,9 @@ impl OblivionMagicState {
         {
             existing.magnitude = existing.magnitude.max(magnitude);
             existing.remaining_secs = existing.remaining_secs.max(duration_secs.max(0.0));
+            if actual_cast_cost > 0.0 {
+                existing.actual_cast_cost = actual_cast_cost;
+            }
             return existing.id;
         }
         let id = self.alloc_id();
@@ -614,26 +845,143 @@ impl OblivionMagicState {
             permanent,
             is_hostile,
             resist_value,
+            actual_cast_cost,
+            source_kind,
+            revert,
         });
         id
     }
 
-    /// Dispels non-permanent active effects up to `max_magnitude` (optionally
+    /// Dispels non-permanent Magicka-cast spell effects whose `actual_cast_cost <= 5 * max_magnitude`
+    /// (`GAP-15`; falls back to `magnitude <= max_magnitude` when `actual_cast_cost == 0`).
+    /// Never removes Abilities, Diseases, Poisons, Potions, Enchantments, Scrolls, or Powers.
+    /// Returns the removed effects so callers can revert their temporary state deltas.
+    pub fn dispel_returning(&mut self, max_magnitude: f32, target_source: Option<FormId>) -> Vec<ActiveMagicEffect> {
+        let mut removed = Vec::new();
+        let mut kept = Vec::with_capacity(self.active_effects.len());
+        let cost_cap = 5.0 * max_magnitude.max(0.0);
+        for eff in self.active_effects.drain(..) {
+            let matches_source = target_source.is_none_or(|src| eff.source == src);
+            let dispellable_kind = matches!(eff.source_kind, ActiveEffectSourceKind::Spell);
+            let under_cap = if eff.actual_cast_cost > 0.0 {
+                eff.actual_cast_cost <= cost_cap + 1e-4
+            } else {
+                eff.magnitude <= max_magnitude + 1e-4
+            };
+            if !eff.permanent && dispellable_kind && matches_source && under_cap {
+                removed.push(eff);
+            } else {
+                kept.push(eff);
+            }
+        }
+        self.active_effects = kept;
+        removed
+    }
+
+    /// Dispels non-permanent Magicka-cast spell effects up to `max_magnitude` (optionally
     /// restricted to `target_source`). Returns the number of effects removed.
     pub fn dispel(&mut self, max_magnitude: f32, target_source: Option<FormId>) -> usize {
-        let before = self.active_effects.len();
-        self.active_effects.retain(|e| {
-            if e.permanent {
-                return true;
+        self.dispel_returning(max_magnitude, target_source).len()
+    }
+
+    /// Breaks active `Invisibility` when performing an action (`M6` + `GAP-18`).
+    /// `Z`-key item grabbing (`is_z_grab == true`) explicitly does NOT break Invisibility.
+    /// `[documented: UESP Oblivion:Invisibility]`
+    pub fn break_invisibility_on_action(&mut self, is_z_grab: bool) -> bool {
+        if is_z_grab || !self.invisible {
+            return false;
+        }
+        self.invisible = false;
+        self.active_effects.retain(|e| e.effect_sig != *b"INVI");
+        true
+    }
+
+    /// Immediately terminates an active Bound Weapon when the player sheathes (`GAP-15`).
+    /// `[documented: UESP Oblivion:Bound Weapon]`
+    pub fn vanish_bound_weapon_on_sheathe(&mut self) -> Option<ActiveBoundItem> {
+        self.bound_items.remove(&BoundSlot::Weapon)
+    }
+
+    /// Reverts the temporary state deltas of an expired or dispelled `ActiveMagicEffect` (`M6`).
+    pub fn revert_expired_effect(
+        &mut self,
+        eff: &ActiveMagicEffect,
+        character: Option<&mut OblivionCharacterState>,
+    ) {
+        let r = &eff.revert;
+        if let Some(ch) = character {
+            if r.max_health_delta != 0.0 {
+                ch.max_health = (ch.max_health - r.max_health_delta).max(1.0);
+                ch.health = (ch.health - r.max_health_delta).clamp(0.0, ch.max_health);
+            } else if r.temp_health_delta != 0.0 {
+                ch.health = (ch.health - r.temp_health_delta).clamp(0.0, ch.max_health);
             }
-            if let Some(src) = target_source {
-                if e.source != src {
-                    return true;
+            if r.max_magicka_delta != 0.0 {
+                ch.magicka_bonus -= r.max_magicka_delta;
+                ch.magicka = (ch.magicka - r.max_magicka_delta).clamp(0.0, ch.max_magicka());
+            } else if r.temp_magicka_delta != 0.0 {
+                ch.magicka = (ch.magicka - r.temp_magicka_delta).clamp(0.0, ch.max_magicka());
+            }
+            if r.max_fatigue_delta != 0.0 {
+                ch.fatigue = (ch.fatigue - r.max_fatigue_delta).clamp(0.0, ch.max_fatigue());
+            } else if r.temp_fatigue_delta != 0.0 {
+                ch.fatigue = (ch.fatigue - r.temp_fatigue_delta).clamp(0.0, ch.max_fatigue());
+            }
+            for &(attr, delta) in &r.attribute_deltas {
+                let cur = f32::from(ch.attribute(attr));
+                ch.set_attribute(attr, (cur - delta).round().clamp(0.0, 255.0) as u8);
+            }
+            for &(skill, delta) in &r.skill_deltas {
+                if let Some(slot) = ch.skills.get_mut(skill.index()) {
+                    *slot = (f32::from(*slot) - delta).round().clamp(0.0, 100.0) as u8;
                 }
             }
-            e.magnitude > max_magnitude
-        });
-        before.saturating_sub(self.active_effects.len())
+        }
+        for &(rk, delta) in &r.resist_updates {
+            add_resist_field(&mut self.resists, rk, -delta);
+        }
+        for &(wk, delta) in &r.weakness_updates {
+            add_resist_field(&mut self.weaknesses, wk, -delta);
+        }
+        self.resist_normal_weapons -= r.resist_normal_weapons_delta;
+        self.weakness_normal_weapons -= r.weakness_normal_weapons_delta;
+        self.reflect_damage -= r.reflect_damage_delta;
+        self.resists.spell_reflect -= r.reflect_spell_delta;
+        self.resists.spell_absorb -= r.absorb_spell_delta;
+        self.armor_rating_bonus -= r.armor_rating_delta;
+        self.encumbrance_bonus -= r.encumbrance_bonus_delta;
+        self.magicka_multiplier_bonus -= r.magicka_multiplier_delta;
+        if r.chameleon_delta != 0.0 {
+            self.chameleon = (self.chameleon - r.chameleon_delta).clamp(0.0, 100.0);
+        }
+        if r.sets_paralyzed && !self.active_effects.iter().any(|e| e.revert.sets_paralyzed) {
+            self.paralyzed = false;
+        }
+        if r.sets_silenced && !self.active_effects.iter().any(|e| e.revert.sets_silenced) {
+            self.silenced = false;
+        }
+        if r.sets_invisible && !self.active_effects.iter().any(|e| e.revert.sets_invisible) {
+            self.invisible = false;
+        }
+        if r.sets_water_breathing {
+            self.water_breathing = self.innate_water_breathing
+                || self.apparel_summary.water_breathing
+                || self.active_effects.iter().any(|e| e.revert.sets_water_breathing || e.effect_sig == *b"WABR");
+        }
+        if r.sets_water_walking {
+            self.water_walking = self.innate_water_walking
+                || self.apparel_summary.water_walking
+                || self.active_effects.iter().any(|e| e.revert.sets_water_walking || e.effect_sig == *b"WAWA");
+        }
+        if r.sets_night_eye {
+            self.night_eye = self.innate_night_eye
+                || self.apparel_summary.night_eye
+                || self.active_effects.iter().any(|e| e.revert.sets_night_eye || e.effect_sig == *b"NEYE");
+        }
+        if r.sets_stunted_magicka {
+            self.stunted_magicka = self.applied_origin_bonus.stunted_magicka
+                || self.active_effects.iter().any(|e| e.revert.sets_stunted_magicka || e.effect_sig == *b"STMA");
+        }
     }
 
     /// Replaces the caster's active Conjuration summon slot, returning any prior summon.
@@ -691,7 +1039,7 @@ impl OblivionMagicState {
             let school = mgef.map_or(MagicSchool::Restoration, |m| m.school);
             let is_hostile = mgef.is_some_and(OblivionMagicEffectDef::is_harmful);
             let resist_value = mgef.map_or(-1, |m| m.resist_value);
-            immediate_effect_ids.push(self.add_or_refresh_effect(
+            immediate_effect_ids.push(self.add_or_refresh_effect_detailed(
                 potion.form_id,
                 eff.effect_sig,
                 school,
@@ -700,6 +1048,9 @@ impl OblivionMagicState {
                 false,
                 is_hostile,
                 resist_value,
+                0.0,
+                ActiveEffectSourceKind::Potion,
+                ActiveEffectRevert::default(),
             ));
         }
         self.active_potions.push(ActivePotion {
@@ -761,7 +1112,18 @@ impl OblivionMagicState {
         let mut outcomes = Vec::with_capacity(poison.effects.len());
         if poison_specific_mult > 0.0 {
             for eff in &poison.effects {
-                let mut res = execute_effect(eff, magic_data, caster, target, 1.0);
+                // GAP-12: `Resist Magic` reduces all poisons EXCEPT Elemental Damage
+                // (`FIDG`, `FRDG`, `SHDG`) and `Paralyze` (`PARA`) poisons!
+                let exempt_from_resist_magic = matches!(
+                    &eff.effect_sig,
+                    b"FIDG" | b"FRDG" | b"SHDG" | b"PARA"
+                );
+                let mut adjusted_target = target.clone();
+                if exempt_from_resist_magic {
+                    adjusted_target.resists.magic = 0.0;
+                    adjusted_target.weaknesses.magic = 0.0;
+                }
+                let mut res = execute_effect(eff, magic_data, caster, &adjusted_target, 1.0);
                 // Apply target's poison-specific resist/weakness only if execute_effect
                 // did not already apply AV_RESIST_POISON via the MGEF's resist_value.
                 let already_applied = magic_data
@@ -784,7 +1146,13 @@ impl OblivionMagicState {
         if poison.charges > 0 {
             self.active_poison = Some(poison);
         }
-        Some(PoisonHitOutcome { potion_id, outcomes, resisted_all, sound_path })
+        Some(PoisonHitOutcome {
+            potion_id,
+            outcomes,
+            resisted_all,
+            sound_path,
+            no_murder_bounty: true,
+        })
     }
 
     /// Recomputes constant-effect apparel enchantments cleanly without double-stacking
@@ -842,6 +1210,9 @@ impl OblivionMagicState {
                     permanent: true,
                     is_hostile,
                     resist_value,
+                    actual_cast_cost: 0.0,
+                    source_kind: ActiveEffectSourceKind::Enchantment,
+                    revert: ActiveEffectRevert::default(),
                 });
 
                 let res = execute_effect(eff, magic_data, &neutral, &neutral, 1.0);

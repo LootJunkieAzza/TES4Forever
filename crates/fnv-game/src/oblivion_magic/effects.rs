@@ -9,10 +9,10 @@ use fnv_sim::FormId;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    apply_spell_effectiveness, BoundSlot, EffectItemDef, MagicSchool, OblivionMagicData,
-    OblivionMagicEffectDef, ResistKind, ResistProfile, SpellCuePaths, SummonTargetKind,
-    AV_RESIST_DISEASE, AV_RESIST_FIRE, AV_RESIST_FROST, AV_RESIST_MAGIC, AV_RESIST_PARALYSIS,
-    AV_RESIST_SHOCK,
+    apply_duration_effectiveness, apply_spell_effectiveness, mind_control_max_level, BoundSlot,
+    EffectItemDef, MagicSchool, OblivionMagicData, OblivionMagicEffectDef, ResistKind,
+    ResistProfile, SpellCuePaths, SummonTargetKind, AV_RESIST_DISEASE, AV_RESIST_FIRE,
+    AV_RESIST_FROST, AV_RESIST_MAGIC, AV_RESIST_PARALYSIS, AV_RESIST_SHOCK,
 };
 use crate::oblivion_rpg::{OblivionAttribute, OblivionSkill};
 
@@ -948,14 +948,24 @@ pub struct EffectExecOutcome {
     pub sig: [u8; 4],
     pub effective_magnitude: f32,
     pub duration_secs: f32,
+    /// True for temporary modifiers (`Drain*`, `Fortify*`, `AbsorbAttribute`, `AbsorbSkill`)
+    /// that must revert cleanly on expiry rather than permanently mutating base pools (`M6`).
+    pub is_temporary_modifier: bool,
     pub target_health_delta: f32,
     pub target_magicka_delta: f32,
     pub target_fatigue_delta: f32,
+    /// Max pool cap raises for `FortifyHealth` / `FortifyMagicka` / `FortifyFatigue` (`M6`).
+    pub max_health_delta: f32,
+    pub max_magicka_delta: f32,
+    pub max_fatigue_delta: f32,
     pub caster_health_delta: f32,
     pub caster_magicka_delta: f32,
     pub caster_fatigue_delta: f32,
     pub attribute_deltas: Vec<(OblivionAttribute, f32)>,
     pub skill_deltas: Vec<(OblivionSkill, f32)>,
+    /// Positive caster buffs for `AbsorbAttribute` / `AbsorbSkill` (`M6`).
+    pub caster_attribute_deltas: Vec<(OblivionAttribute, f32)>,
+    pub caster_skill_deltas: Vec<(OblivionSkill, f32)>,
     pub resist_updates: Vec<(ResistKind, f32)>,
     pub weakness_updates: Vec<(ResistKind, f32)>,
     pub resist_normal_weapons_delta: f32,
@@ -968,6 +978,8 @@ pub struct EffectExecOutcome {
     pub magicka_multiplier_delta: f32,
     pub flags: EffectFlagUpdates,
     pub open_lock_power: Option<u32>,
+    /// `Open` spells are explicitly NOT a crime in Oblivion (`0` bounty, `GAP-18`).
+    pub open_lock_is_crime: bool,
     pub dispel_power: Option<f32>,
     pub soul_trap_duration: Option<f32>,
     pub summon_request: Option<SummonSpawnRequest>,
@@ -1116,11 +1128,14 @@ pub fn execute_effect(
         }
         MgefKind::Open => {
             out.open_lock_power = Some(item.magnitude);
+            out.open_lock_is_crime = false;
         }
         MgefKind::WaterBreathing => {
+            out.duration_secs = apply_duration_effectiveness(dur, spell_effectiveness);
             out.flags.water_breathing = Some(true);
         }
         MgefKind::WaterWalking => {
+            out.duration_secs = apply_duration_effectiveness(dur, spell_effectiveness);
             out.flags.water_walking = Some(true);
         }
         MgefKind::ScriptEffect => {
@@ -1168,11 +1183,13 @@ pub fn execute_effect(
             out.reanimate_level = Some(item.magnitude);
         }
         MgefKind::TurnUndead => {
+            // GAP-11 & GAP-13: Level-based Turn Undead uses mind_control_max_level
+            // (Mag 100 at 100% eff = all levels; unaffected by Weakness to Magic).
             if target.is_undead {
-                let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
-                out.effective_magnitude = mag;
+                let max_level = mind_control_max_level(item.magnitude, spell_effectiveness);
+                out.effective_magnitude = raw_mag;
                 out.ai_event = Some(MagicAiEvent::TurnUndead {
-                    max_level: mag.max(0.0) as u32,
+                    max_level,
                     duration_secs: dur,
                 });
             }
@@ -1237,29 +1254,54 @@ pub fn execute_effect(
             out.effective_magnitude = mag;
             out.target_health_delta = -mag;
         }
-        MgefKind::DamageHealth | MgefKind::DrainHealth => {
+        MgefKind::DamageHealth => {
             let mag = raw_mag * resist_mult(mgef_resist_av);
             out.effective_magnitude = mag;
             out.target_health_delta = -mag;
         }
-        MgefKind::DamageFatigue | MgefKind::DrainFatigue => {
+        MgefKind::DrainHealth => {
+            let mag = raw_mag * resist_mult(mgef_resist_av);
+            out.effective_magnitude = mag;
+            out.is_temporary_modifier = true;
+            out.target_health_delta = -mag;
+        }
+        MgefKind::DamageFatigue => {
             let mag = raw_mag * resist_mult(mgef_resist_av);
             out.effective_magnitude = mag;
             out.target_fatigue_delta = -mag;
         }
-        MgefKind::DamageMagicka | MgefKind::DrainMagicka => {
+        MgefKind::DrainFatigue => {
+            let mag = raw_mag * resist_mult(mgef_resist_av);
+            out.effective_magnitude = mag;
+            out.is_temporary_modifier = true;
+            out.target_fatigue_delta = -mag;
+        }
+        MgefKind::DamageMagicka => {
             let mag = raw_mag * resist_mult(mgef_resist_av);
             out.effective_magnitude = mag;
             out.target_magicka_delta = -mag;
         }
-        MgefKind::DamageAttribute | MgefKind::DrainAttribute => {
+        MgefKind::DrainMagicka => {
+            let mag = raw_mag * resist_mult(mgef_resist_av);
+            out.effective_magnitude = mag;
+            out.is_temporary_modifier = true;
+            out.target_magicka_delta = -mag;
+        }
+        MgefKind::DamageAttribute => {
             let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
             out.effective_magnitude = mag;
+            out.attribute_deltas.push((attribute_from_effect(item), -mag));
+        }
+        MgefKind::DrainAttribute => {
+            let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
+            out.effective_magnitude = mag;
+            out.is_temporary_modifier = true;
             out.attribute_deltas.push((attribute_from_effect(item), -mag));
         }
         MgefKind::DrainSkill => {
             let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
             out.effective_magnitude = mag;
+            out.is_temporary_modifier = true;
             out.skill_deltas.push((skill_from_effect(item), -mag));
         }
         MgefKind::DisintegrateArmor => {
@@ -1329,10 +1371,12 @@ pub fn execute_effect(
 
         // ---- Illusion (14) ----
         MgefKind::Calm => {
-            let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
-            out.effective_magnitude = mag;
+            // GAP-11 & GAP-13: Level-based Illusion uses mind_control_max_level (Mag 100 at 100% eff = ALL levels;
+            // unaffected by Weakness to Magic; broken when wearing any armor).
+            let max_level = mind_control_max_level(item.magnitude, spell_effectiveness);
+            out.effective_magnitude = raw_mag;
             out.ai_event = Some(MagicAiEvent::Calm {
-                max_level: mag.max(0.0) as u32,
+                max_level,
                 duration_secs: dur,
             });
         }
@@ -1347,16 +1391,18 @@ pub fn execute_effect(
         }
         MgefKind::CommandCreature => {
             if target.is_creature {
+                let max_level = mind_control_max_level(item.magnitude, spell_effectiveness);
                 out.ai_event = Some(MagicAiEvent::CommandCreature {
-                    max_level: item.magnitude,
+                    max_level,
                     duration_secs: dur,
                 });
             }
         }
         MgefKind::CommandHumanoid => {
             if !target.is_creature {
+                let max_level = mind_control_max_level(item.magnitude, spell_effectiveness);
                 out.ai_event = Some(MagicAiEvent::CommandHumanoid {
-                    max_level: item.magnitude,
+                    max_level,
                     duration_secs: dur,
                 });
             }
@@ -1365,36 +1411,42 @@ pub fn execute_effect(
             out.deprecated_noop = true;
         }
         MgefKind::Demoralize => {
-            let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
-            out.effective_magnitude = mag;
+            let max_level = mind_control_max_level(item.magnitude, spell_effectiveness);
+            out.effective_magnitude = raw_mag;
             out.ai_event = Some(MagicAiEvent::Demoralize {
-                max_level: mag.max(0.0) as u32,
+                max_level,
                 duration_secs: dur,
             });
         }
         MgefKind::Frenzy => {
-            let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
-            out.effective_magnitude = mag;
+            let max_level = mind_control_max_level(item.magnitude, spell_effectiveness);
+            out.effective_magnitude = raw_mag;
             out.ai_event = Some(MagicAiEvent::Frenzy {
-                max_level: mag.max(0.0) as u32,
+                max_level,
                 duration_secs: dur,
             });
         }
         MgefKind::Invisibility => {
+            out.duration_secs = apply_duration_effectiveness(dur, spell_effectiveness);
             out.flags.invisible = Some(true);
         }
         MgefKind::Light => {
             out.flags.light_radius = Some(raw_mag.max(0.0));
         }
         MgefKind::NightEye => {
+            out.duration_secs = apply_duration_effectiveness(dur, spell_effectiveness);
             out.flags.night_eye = Some(true);
         }
         MgefKind::Paralyze => {
+            // GAP-11 & GAP-13: Duration-only effect scales duration by Spell Effectiveness
+            // and Weakness/Resist Magic + Resist Paralysis!
             let mult = resist_mult(AV_RESIST_PARALYSIS);
             if mult > 0.0 {
+                out.duration_secs = apply_duration_effectiveness(dur, spell_effectiveness) * mult;
                 out.flags.paralyzed = Some(true);
             } else {
                 out.effective_magnitude = 0.0;
+                out.duration_secs = 0.0;
             }
         }
         MgefKind::Rally => {
@@ -1404,11 +1456,14 @@ pub fn execute_effect(
             });
         }
         MgefKind::Silence => {
+            // GAP-11 & GAP-13: Duration scales with Spell Effectiveness and Weakness/Resist Magic.
             let mult = resist_mult(AV_RESIST_MAGIC);
             if mult > 0.0 {
+                out.duration_secs = apply_duration_effectiveness(dur, spell_effectiveness) * mult;
                 out.flags.silenced = Some(true);
             } else {
                 out.effective_magnitude = 0.0;
+                out.duration_secs = 0.0;
             }
         }
 
@@ -1461,13 +1516,21 @@ pub fn execute_effect(
         }
         MgefKind::AbsorbAttribute => {
             let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
+            let attr = attribute_from_effect(item);
             out.effective_magnitude = mag;
-            out.attribute_deltas.push((attribute_from_effect(item), -mag));
+            out.is_temporary_modifier = true;
+            out.attribute_deltas.push((attr, -mag));
+            // M6 fix: AbsorbAttribute grants the absorbed attribute to the caster!
+            out.caster_attribute_deltas.push((attr, mag));
         }
         MgefKind::AbsorbSkill => {
             let mag = raw_mag * resist_mult(AV_RESIST_MAGIC);
+            let sk = skill_from_effect(item);
             out.effective_magnitude = mag;
-            out.skill_deltas.push((skill_from_effect(item), -mag));
+            out.is_temporary_modifier = true;
+            out.skill_deltas.push((sk, -mag));
+            // M6 fix: AbsorbSkill grants the absorbed skill to the caster!
+            out.caster_skill_deltas.push((sk, mag));
         }
         MgefKind::CureDisease => {
             out.cure_disease = true;
@@ -1480,18 +1543,26 @@ pub fn execute_effect(
             out.cure_poison = true;
         }
         MgefKind::FortifyAttribute => {
+            out.is_temporary_modifier = true;
             out.attribute_deltas.push((attribute_from_effect(item), raw_mag));
         }
         MgefKind::FortifySkill => {
+            out.is_temporary_modifier = true;
             out.skill_deltas.push((skill_from_effect(item), raw_mag));
         }
         MgefKind::FortifyFatigue => {
+            out.is_temporary_modifier = true;
+            out.max_fatigue_delta = raw_mag;
             out.target_fatigue_delta = raw_mag;
         }
         MgefKind::FortifyHealth => {
+            out.is_temporary_modifier = true;
+            out.max_health_delta = raw_mag;
             out.target_health_delta = raw_mag;
         }
         MgefKind::FortifyMagicka => {
+            out.is_temporary_modifier = true;
+            out.max_magicka_delta = raw_mag;
             out.target_magicka_delta = raw_mag;
         }
         MgefKind::FortifyMagickaMultiplier => {

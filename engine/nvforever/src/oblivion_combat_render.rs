@@ -1,4 +1,4 @@
-//! Native Oblivion (TES4) combat 3D & audio consumers (Wave 10.4).
+//! Native Oblivion (TES4) combat 3D & audio consumers (Wave 10.4 + C5 Live Wiring).
 //!
 //! Consumes the five runtime messages emitted by `nvf_play::oblivion_combat`:
 //! - [`OblivionArrowSpawnRequest`] — spawns a real `AMMO.MODL` NIF mesh under
@@ -10,7 +10,7 @@
 //! - [`OblivionShieldSparkRequest`] — spawns a brief golden-white metallic
 //!   [`PointLight`] spark flash decaying smoothly to zero (no synthetic geometry).
 //! - [`OblivionAnimRequest`] — queues manifest-verified `.kf` clip requests into
-//!   [`PendingOblivionCombatAnims`] for consumption by `player_body.rs`.
+//!   [`PendingOblivionCombatAnims`] for live consumption by `player_body.rs` (`C5` + `M6`).
 //! - [`OblivionCombatSfxRequest`] — forwards manifest-verified `sound\fx\...` paths
 //!   to [`PlaySoundPath`] when present in the VFS (safe no-op when unresolvable or
 //!   under `NVF_PLAY_TEST_MUTE=1`).
@@ -53,8 +53,7 @@ pub const MAX_PENDING_ANIMS: usize = 64;
 
 /// Marker component for the player's equipped left-hand shield hold so
 /// [`OblivionCombatState::blocking`] only raises/lowers the player's shield and
-/// never touches NPC shields.
-#[allow(dead_code)]
+/// never touches NPC shields (`C5`).
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct PlayerShield;
 
@@ -94,14 +93,13 @@ pub struct ShieldSparkLight {
     pub life_secs: f32,
 }
 
-/// Queue of pending Oblivion combat `.kf` animation requests for `player_body.rs`
-/// / `weapons.rs` to consume onto 1P/3P `ActorRig` skeletons.
+/// Queue of pending Oblivion combat & spellcast `.kf` animation requests consumed
+/// live by `player_body.rs` onto 1P/3P player rigs (`C5` + `M6`).
 #[derive(Resource, Debug, Default, Clone)]
 pub struct PendingOblivionCombatAnims {
     pub queue: VecDeque<OblivionAnimRequest>,
 }
 
-#[allow(dead_code)]
 impl PendingOblivionCombatAnims {
     /// Pushes a clip request, evicting the oldest entry if the queue is at capacity.
     pub fn push(&mut self, req: OblivionAnimRequest) {
@@ -111,27 +109,23 @@ impl PendingOblivionCombatAnims {
         self.queue.push_back(req);
     }
 
-    /// Pops the oldest pending combat `.kf` clip request.
+    /// Pops the oldest pending combat/spell `.kf` clip request.
     pub fn pop(&mut self) -> Option<OblivionAnimRequest> {
         self.queue.pop_front()
     }
 
-    /// Drains all pending requests in FIFO order.
-    pub fn drain_all(&mut self) -> Vec<OblivionAnimRequest> {
-        self.queue.drain(..).collect()
-    }
-
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.queue.len()
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.queue.is_empty()
     }
 }
 
-/// Convenience helper for `player_body.rs` to consume the next queued combat `.kf` clip.
-#[allow(dead_code)]
+/// Live consumer helper for `player_body.rs` to drain the next queued combat/cast `.kf` clip.
 pub fn take_pending_anim(anims: &mut PendingOblivionCombatAnims) -> Option<OblivionAnimRequest> {
     anims.pop()
 }
@@ -248,7 +242,7 @@ pub fn expire_stuck_arrows(
 }
 
 /// Returns `true` when `clip_path` references a `.kf` clip under one of the
-/// supported Oblivion combat animation families.
+/// supported Oblivion combat or spellcasting animation families.
 pub fn is_valid_oblivion_combat_clip(clip_path: &str) -> bool {
     let lower = clip_path.replace('/', "\\").to_ascii_lowercase();
     let Some(file) = lower.rsplit('\\').next() else {

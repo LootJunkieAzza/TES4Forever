@@ -8,7 +8,7 @@ use super::{
     IngredientDef, OblivionMagicData, OblivionMagicEffectDef, MGEF_FLAG_NO_DURATION,
     MGEF_FLAG_NO_MAGNITUDE, XP_ALCHEMY_BREW,
 };
-use crate::oblivion_rpg::{MasteryTier, OblivionCharacterState, OblivionSkill};
+use crate::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill};
 
 // ---- 5. Alchemy Potion & Poison Crafting (4-Apparatus System) ----------------
 
@@ -62,6 +62,9 @@ pub struct CraftedAlchemyItem {
     pub kind: CraftedKind,
     pub effects: Vec<CraftedAlchemyEffect>,
     pub value: i32,
+    /// Brewing with stolen ingredients produces a clean non-stolen potion/poison (`GAP-16`).
+    #[serde(default)]
+    pub stolen: bool,
     pub xp_awarded: f32,
     pub skill_levels_gained: u8,
 }
@@ -128,7 +131,11 @@ pub fn craft_alchemy(
         .all(|&sig| magic_data.effect_by_sig(sig).is_some_and(OblivionMagicEffectDef::is_harmful));
     let kind = if all_harmful { CraftedKind::Poison } else { CraftedKind::Potion };
 
-    let base_power = (f32::from(skill) + 50.0 * mortar_q).max(1.0);
+    // GAP-16: Effective_Alchemy = clamp(BaseAlchemy + 0.4 * (BaseLuck - 50), 0, 100);
+    // Calcinator + Retort synergy uses 1.4x Calcinator bonus on positive effects.
+    let luck = state.attribute(OblivionAttribute::Luck);
+    let eff_alchemy = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);
+    let base_power = (eff_alchemy + 25.0 * mortar_q).max(1.0);
     let mut crafted_effects = Vec::with_capacity(matched_sigs.len());
     let mut total_value = 0.0f32;
 
@@ -139,16 +146,22 @@ pub fn craft_alchemy(
         let no_mag = mgef.is_some_and(|m| m.has_flag(MGEF_FLAG_NO_MAGNITUDE));
         let no_dur = mgef.is_some_and(|m| m.has_flag(MGEF_FLAG_NO_DURATION));
 
-        let mut power = base_power * (1.0 + 0.35 * calc_q);
-        if !is_harmful {
-            power *= 1.0 + 0.35 * retort_q;
-        } else if kind == CraftedKind::Potion {
-            // Alembic reduces unwanted negative side-effects in potions, but keeps poisons clean.
-            power *= (1.0 - 0.5 * alembic_q).max(0.1);
-        }
+        let (mag_mult, dur_mult) = if !is_harmful {
+            if calc_q > 0.0 && retort_q > 0.0 {
+                (1.0 + 1.40 * calc_q + 0.50 * retort_q, 1.0 + 1.40 * calc_q + 1.0 * retort_q)
+            } else {
+                (1.0 + 0.35 * calc_q + 0.50 * retort_q, 1.0 + 0.35 * calc_q + 1.0 * retort_q)
+            }
+        } else if kind == CraftedKind::Potion && alembic_q > 0.0 {
+            let m = ((1.0 + 0.35 * calc_q) * (1.0 + 0.35 * calc_q - 2.0 * alembic_q)).max(0.1);
+            (m, m)
+        } else {
+            let m = 1.0 + 0.35 * calc_q;
+            (m, m)
+        };
 
-        let magnitude = if no_mag { 0.0 } else { (power / 10.0).max(1.0) };
-        let duration = if no_dur { 0.0 } else { (power / 3.0).max(1.0) };
+        let magnitude = if no_mag { 0.0 } else { (base_power * mag_mult / 10.0).max(1.0) };
+        let duration = if no_dur { 0.0 } else { (base_power * dur_mult / 3.0).max(1.0) };
         total_value += base_cost * magnitude.max(1.0) * duration.max(1.0) * 0.05;
         crafted_effects.push(CraftedAlchemyEffect { effect_sig: sig, magnitude, duration, is_harmful });
     }
@@ -158,6 +171,7 @@ pub fn craft_alchemy(
         kind,
         effects: crafted_effects,
         value: total_value.round().max(1.0) as i32,
+        stolen: false,
         xp_awarded: XP_ALCHEMY_BREW,
         skill_levels_gained,
     })

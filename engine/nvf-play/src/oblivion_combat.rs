@@ -19,22 +19,38 @@
 use bevy::prelude::*;
 use fnv_combat::melee::PowerDir;
 use fnv_combat::oblivion::{
-    apply_armor_rating, apply_resist_normal_weapons, armor_hit_sfx, arrow_launch_speed,
-    block_clang_sfx, bodyfall_sfx, bow_draw_sfx, bow_draw_tension, bow_impact_sfx,
-    bow_release_sfx, can_shield_bash, combat_anim_path, degrade_armor_on_hit,
-    degrade_weapon_on_hit, is_over_encumbered, is_verified_arrow_nif, poison_apply_sfx,
-    poison_hit_sfx, repair_hammer_sfx, repair_item_with_hammer, resolve_arrow_hit,
-    resolve_block, resolve_melee_attack, sheathe_plan, shield_block_anim_path, step_arrow_ballistics, total_armor_rating,
-    weapon_draw_sfx, weapon_hit_sfx, weapon_sheathe_sfx, weapon_swish_sfx, AnimPerspective,
-    ArmorPiece, ArrowHitInput, BlockInput, BlockKind, CombatAnimSlot, FatigueCollapseState,
-    MeleeAttackInput, OblivionWeaponKind, OblivionWeaponMaterial, RepairError, RepairResult,
-    WeaponPoisonCharge, ARROW_GRAVITY, BOW_FULL_DRAW_SECS, DEFAULT_ARROW_NIF,
+    apply_armor_rating, apply_reflect_damage, apply_resist_normal_weapons, armor_hit_sfx,
+    arrow_launch_speed, block_clang_sfx, bodyfall_sfx, bow_draw_sfx, bow_draw_tension,
+    bow_impact_sfx, bow_release_sfx, can_midair_attack, can_shield_bash, combat_anim_path,
+    degrade_armor_on_hit, degrade_armor_slot_roll, degrade_weapon_on_hit, difficulty_damage_mult,
+    is_over_encumbered, is_verified_arrow_nif, poison_apply_sfx, poison_hit_sfx,
+    repair_hammer_sfx, repair_item_with_hammer, resolve_arrow_hit, resolve_block,
+    resolve_melee_attack, shield_block_anim_path, shield_contributes_ar_and_block,
+    step_arrow_ballistics, total_armor_rating, weapon_draw_sfx, weapon_hit_sfx,
+    weapon_sheathe_sfx, weapon_swish_sfx, AnimPerspective, ArmorPiece, ArrowHitInput, BlockInput,
+    BlockKind, CombatAnimSlot, DamageSourceKind, FatigueCollapseState, MeleeAttackInput,
+    OblivionWeaponKind, OblivionWeaponMaterial, RepairError, RepairResult, WeaponPoisonCharge,
+    ARROW_GRAVITY, BOW_FULL_DRAW_SECS, DEFAULT_ARROW_NIF, MAX_ARMOR_RATING,
 };
+use fnv_game::oblivion_magic::{EffectActorSnapshot, SoulLevel};
+use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionSkill};
+use fnv_phys::{Filter, Owner};
 use fnv_sim::FormId;
 
+use crate::combat::{apply_hit, ActorHit, CombatStats, HitFeedback};
 use crate::control::{PlayerControl, Pov};
+use crate::hitvol::HitVolumes;
+use crate::activate::HudMessage;
+use crate::oblivion_magic::{
+    on_weapon_strike_magic, OblivionBoundExpireRequest, OblivionEfshVisualRequest,
+    OblivionMagicActorEffects, OblivionMagicRuntime, OblivionMagicSfxRequest,
+    OblivionStaffCastRequest,
+};
+use crate::phys::PhysState;
 use crate::player::{MoveIntent, Player};
-use crate::{PlaySet, PlayState};
+use crate::script::ScriptState;
+use crate::sim::SimState;
+use crate::{PlaySet, PlayState, PlayWorld};
 
 /// Base arrow launch speed in game units/sec at full bow draw tension.
 /// [design: pairs with `ARROW_GRAVITY = 686.7` units/sec^2]
@@ -63,7 +79,8 @@ impl Plugin for OblivionCombatPlugin {
             .add_message::<OblivionAnimRequest>()
             .add_systems(
                 Update,
-                sync_oblivion_encumbrance_and_fatigue
+                (sync_oblivion_combat_from_world, sync_oblivion_encumbrance_and_fatigue)
+                    .chain()
                     .in_set(PlaySet::Input)
                     .run_if(in_state(PlayState::Playing))
                     .run_if(nvf_assets::data::oblivion_game),
@@ -90,6 +107,8 @@ pub struct OblivionCombatSkills {
     pub heavy_armor: u8,
     pub light_armor: u8,
     pub armorer: u8,
+    pub sneak: u8,
+    pub acrobatics: u8,
 }
 
 impl Default for OblivionCombatSkills {
@@ -103,6 +122,8 @@ impl Default for OblivionCombatSkills {
             heavy_armor: 25,
             light_armor: 25,
             armorer: 25,
+            sneak: 25,
+            acrobatics: 25,
         }
     }
 }
@@ -153,6 +174,10 @@ pub struct EquippedOblivionAmmo {
     pub nif_path: String,
     pub base_damage: f32,
     pub count: u32,
+    /// True if the arrow ignores Resist Normal Weapons (Silver/Daedric/Enchanted).
+    pub bypasses_normal_resist: bool,
+    /// True if the arrow is enchanted (`GAP-06`: cannot be recovered).
+    pub enchanted: bool,
 }
 
 impl EquippedOblivionAmmo {
@@ -167,6 +192,8 @@ impl EquippedOblivionAmmo {
             nif_path: nif_path.replace('/', "\\").to_ascii_lowercase(),
             base_damage: base_damage.max(0.0),
             count,
+            bypasses_normal_resist: false,
+            enchanted: false,
         })
     }
 
@@ -177,6 +204,8 @@ impl EquippedOblivionAmmo {
             nif_path: DEFAULT_ARROW_NIF.to_string(),
             base_damage: 8.0,
             count,
+            bypasses_normal_resist: false,
+            enchanted: false,
         }
     }
 }
@@ -247,6 +276,7 @@ pub struct OblivionArrowFlight {
     pub tension: f32,
     pub sneak: bool,
     pub material: OblivionWeaponMaterial,
+    pub arrow_enchanted: bool,
     pub poison: Option<FormId>,
     pub age_secs: f32,
 }
@@ -258,10 +288,12 @@ pub struct OblivionActiveArrows {
 }
 
 /// Result of resolving an incoming hit against the player's Oblivion block,
-/// Armor Rating, and Resist Normal Weapons rules.
+/// Reflect Damage, Armor Rating, and Resist Normal Weapons rules.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OblivionIncomingHitResult {
     pub final_damage: f32,
+    /// Damage reflected back onto a melee attacker via `Reflect Damage` (`GAP-05`).
+    pub reflected_damage: f32,
     pub blocked: bool,
     pub resisted_normal: bool,
     pub attacker_recoils: bool,
@@ -307,11 +339,18 @@ pub struct OblivionCombatState {
     pub skills: OblivionCombatSkills,
     pub strength: u8,
     pub agility: u8,
+    pub luck: u8,
     pub fatigue: f32,
     pub max_fatigue: f32,
     pub carry_weight: f32,
     pub over_encumbered: bool,
     pub fatigue_collapse: FatigueCollapseState,
+    /// Active Shield/Elemental Shield magic bonus synced from `OblivionMagicRuntime`.
+    pub magic_armor_rating_bonus: f32,
+    /// Active `Reflect Damage` (`REDG`) percentage synced from `OblivionMagicRuntime`.
+    pub reflect_damage_pct: f32,
+    /// Weapon reach multiplier synced from TES4 `WEAP.DATA.reach` (default `1.0`).
+    pub weapon_reach_mult: f32,
     pub blocking: bool,
     pub bow_draw_secs: Option<f32>,
     pub attack_hold_secs: Option<f32>,
@@ -322,6 +361,8 @@ pub struct OblivionCombatState {
     /// Previous frame's attack trigger state for rising-edge gating (e.g. Shield Bash).
     pub was_trigger: bool,
     pub target_resist_normal: bool,
+    /// Cached equipment signature to avoid redundant inventory rescans when unchanged.
+    pub last_synced_equip_hash: u64,
 }
 
 impl Default for OblivionCombatState {
@@ -334,11 +375,15 @@ impl Default for OblivionCombatState {
             skills: OblivionCombatSkills::default(),
             strength: 40,
             agility: 40,
+            luck: 50,
             fatigue: 160.0,
             max_fatigue: 160.0,
             carry_weight: 0.0,
             over_encumbered: false,
             fatigue_collapse: FatigueCollapseState::default(),
+            magic_armor_rating_bonus: 0.0,
+            reflect_damage_pct: 0.0,
+            weapon_reach_mult: 1.0,
             blocking: false,
             bow_draw_secs: None,
             attack_hold_secs: None,
@@ -348,6 +393,7 @@ impl Default for OblivionCombatState {
             was_weapon_out: false,
             was_trigger: false,
             target_resist_normal: false,
+            last_synced_equip_hash: 0,
         }
     }
 }
@@ -358,24 +404,46 @@ impl OblivionCombatState {
         self.weapon.as_ref().map_or(OblivionWeaponKind::HandToHand, |w| w.kind)
     }
 
-    /// Equips `weapon`, clearing any poison on the old weapon and automatically
-    /// unequipping a left-hand shield when equipping a 2H weapon, Bow, or Staff.
-    /// Returns the auto-unequipped shield, if any.
+    /// True when the equipped shield is actively usable (1H Blade/Blunt equipped).
+    /// Per Original 2006 Oblivion (`GAP-01`): equipping a 2H weapon, Bow, Staff, or
+    /// going Unarmed hides the shield visually and disables its AR, blocking, and
+    /// Armor Spell Effectiveness penalty, while KEEPING the shield equipped in the
+    /// slot so its constant-effect enchantment stays active!
+    pub fn shield_is_active_for_combat(&self) -> bool {
+        self.shield.is_some() && shield_contributes_ar_and_block(self.active_weapon_kind())
+    }
+
+    /// Returns `(wears_heavy, wears_light)` for Armor Spell Effectiveness (`GAP-01` + `GAP-11`):
+    /// shields worn with 2H/Bow/Staff/Unarmed impose 0% Spell Effectiveness penalty!
+    pub fn armor_classes_for_spell_effectiveness(&self) -> (bool, bool) {
+        let mut heavy = self.armor.iter().any(|p| p.heavy);
+        let mut light = self.armor.iter().any(|p| !p.heavy);
+        if self.shield_is_active_for_combat() {
+            if let Some(sh) = &self.shield {
+                if sh.heavy {
+                    heavy = true;
+                } else {
+                    light = true;
+                }
+            }
+        }
+        (heavy, light)
+    }
+
+    /// Equips `weapon`, clearing any poison on the old weapon. Per `GAP-01` (Original
+    /// 2006 Oblivion), equipping a 2H weapon, Bow, or Staff does NOT unequip a worn
+    /// shield (its constant-effect enchantment stays active with 0 AR and 0% spell
+    /// penalty, while hiding visually); returns `None` to preserve the shield slot.
     pub fn equip_weapon(&mut self, weapon: EquippedOblivionWeapon) -> Option<EquippedOblivionShield> {
         if let Some(old) = self.weapon.as_mut() {
             if let Some(p) = old.poison.as_mut() {
                 p.clear_on_unequip();
             }
         }
-        let unequipped = if sheathe_plan(weapon.kind).auto_unequip_shield {
-            self.shield.take()
-        } else {
-            None
-        };
         self.weapon = Some(weapon);
         self.bow_draw_secs = None;
         self.attack_hold_secs = None;
-        unequipped
+        None
     }
 
     /// Returns `true` when movement and jumping are rooted (over-encumbered or
@@ -384,19 +452,23 @@ impl OblivionCombatState {
         self.over_encumbered || self.fatigue_collapse.blocks_actions()
     }
 
-    /// Computes total equipped Armor Rating (strictly capped at `85.0`).
+    /// Computes total equipped Armor Rating (strictly capped at `85.0`), excluding
+    /// shields suppressed by 2H/Bow/Staff/Unarmed (`GAP-01`) and adding Shield spells.
     pub fn current_armor_rating(&self) -> f32 {
         let mut pieces = self.armor.clone();
-        if let Some(sh) = &self.shield {
-            pieces.push(ArmorPiece {
-                base_ar: sh.base_ar,
-                heavy: sh.heavy,
-                condition: sh.condition,
-                max_health: sh.max_health,
-                unbreakable: sh.unbreakable,
-            });
+        if self.shield_is_active_for_combat() {
+            if let Some(sh) = &self.shield {
+                pieces.push(ArmorPiece {
+                    base_ar: sh.base_ar,
+                    heavy: sh.heavy,
+                    condition: sh.condition,
+                    max_health: sh.max_health,
+                    unbreakable: sh.unbreakable,
+                });
+            }
         }
-        total_armor_rating(&pieces, self.skills.heavy_armor, self.skills.light_armor)
+        let base = total_armor_rating(&pieces, self.skills.heavy_armor, self.skills.light_armor);
+        (base + self.magic_armor_rating_bonus.max(0.0)).clamp(0.0, MAX_ARMOR_RATING)
     }
 
     /// Coats the currently equipped poisonable weapon with a single-charge poison.
@@ -413,6 +485,9 @@ impl OblivionCombatState {
 
     /// Attempts a Shield Bash (`Block >= 75`, manifest clip `blockattack.kf`).
     pub fn try_shield_bash(&mut self, perspective: AnimPerspective) -> Option<(&'static str, &'static str)> {
+        if !self.shield_is_active_for_combat() {
+            return None;
+        }
         let sh = self.shield.as_ref()?;
         if !self.blocking || self.movement_blocked() || !can_shield_bash(self.skills.block) {
             return None;
@@ -451,20 +526,22 @@ impl OblivionCombatState {
         self.swing_variant = self.swing_variant.wrapping_add(1);
         self.active_anim_clip = Some(clip_path);
 
-        let (base_damage, condition, enchanted, bypasses_ethereal) = match self.weapon.as_ref() {
+        let (base_damage, condition, _enchanted, bypasses_ethereal, poisoned) = match self.weapon.as_ref() {
             Some(w) => (
                 w.base_damage,
                 w.condition,
                 w.enchanted,
                 w.enchanted || !matches!(w.material, OblivionWeaponMaterial::Normal),
+                w.poison.as_ref().is_some_and(WeaponPoisonCharge::is_active),
             ),
-            None => (4.0, 1.0, false, false),
+            None => (4.0, 1.0, false, false, false),
         };
-        let _ = enchanted;
         let out = resolve_melee_attack(&MeleeAttackInput {
             weapon_kind: kind,
             base_damage,
             skill: self.skills.for_weapon_kind(kind),
+            sneak_skill: self.skills.sneak,
+            luck: self.luck,
             strength: self.strength,
             condition,
             current_fatigue: self.fatigue,
@@ -473,6 +550,7 @@ impl OblivionCombatState {
             sneak: sneaking,
             target_ethereal: false,
             weapon_bypasses_ethereal: bypasses_ethereal,
+            poisoned,
             target_recoiling: false,
             perk_roll: 1.0,
         });
@@ -530,19 +608,22 @@ impl OblivionCombatState {
         self.swing_variant = self.swing_variant.wrapping_add(1);
         self.active_anim_clip = Some(clip_path);
 
-        let (base_damage, condition, enchanted, bypasses_ethereal) = match self.weapon.as_ref() {
+        let (base_damage, condition, enchanted, bypasses_ethereal, poisoned) = match self.weapon.as_ref() {
             Some(w) => (
                 w.base_damage,
                 w.condition,
                 w.enchanted,
                 w.enchanted || !matches!(w.material, OblivionWeaponMaterial::Normal),
+                w.poison.as_ref().is_some_and(WeaponPoisonCharge::is_active),
             ),
-            None => (4.0, 1.0, false, false),
+            None => (4.0, 1.0, false, false, false),
         };
         let out = resolve_melee_attack(&MeleeAttackInput {
             weapon_kind: kind,
             base_damage,
             skill: self.skills.for_weapon_kind(kind),
+            sneak_skill: self.skills.sneak,
+            luck: self.luck,
             strength: self.strength,
             condition,
             current_fatigue: self.fatigue,
@@ -551,6 +632,7 @@ impl OblivionCombatState {
             sneak: sneaking,
             target_ethereal,
             weapon_bypasses_ethereal: bypasses_ethereal,
+            poisoned,
             target_recoiling: false,
             perk_roll,
         });
@@ -561,8 +643,9 @@ impl OblivionCombatState {
         let mut poison_sfx = None;
         if !out.resisted_ethereal && !out.weapon_broken {
             if let Some(w) = self.weapon.as_mut() {
+                // GAP-07: Exact 0.06 * BaseWeaponDamage degradation per strike.
                 let (next_cond, broke) =
-                    degrade_weapon_on_hit(w.condition, w.max_health, out.health_damage, w.unbreakable);
+                    degrade_weapon_on_hit(w.condition, w.max_health, w.base_damage, w.unbreakable);
                 w.condition = next_cond;
                 weapon_broken = broke;
                 if let Some(p) = w.poison.as_mut() {
@@ -571,6 +654,10 @@ impl OblivionCombatState {
                         poison_sfx = Some(poison_hit_sfx());
                     }
                 }
+            }
+            // GAP-07: Broken weapon auto-unequips back to Hand-to-Hand!
+            if weapon_broken {
+                self.weapon = None;
             }
         }
 
@@ -610,6 +697,7 @@ impl OblivionCombatState {
         if resisted_normal {
             return OblivionIncomingHitResult {
                 final_damage: 0.0,
+                reflected_damage: 0.0,
                 blocked: false,
                 resisted_normal: true,
                 attacker_recoils: false,
@@ -621,7 +709,10 @@ impl OblivionCombatState {
             };
         }
 
-        let mut damage = after_resist;
+        // GAP-05: Reflect Damage (`REDG`) applies to melee ONLY, BEFORE Armor Rating!
+        let is_melee_incoming = attacker_kind.is_melee();
+        let reflect = apply_reflect_damage(after_resist, self.reflect_damage_pct, is_melee_incoming);
+        let mut damage = reflect.remaining_damage;
         let mut sfx_paths = Vec::new();
         let mut shield_spark = false;
         let mut blocked = false;
@@ -631,8 +722,8 @@ impl OblivionCombatState {
         let mut attacker_knocked_down = false;
         let mut blocked_no_degrade = false;
 
-        if self.blocking && !self.fatigue_collapse.blocks_actions() {
-            let block_kind = if self.shield.is_some() {
+        if damage > 0.0 && self.blocking && !self.fatigue_collapse.blocks_actions() {
+            let block_kind = if self.shield_is_active_for_combat() {
                 BlockKind::Shield
             } else if self.active_weapon_kind() == OblivionWeaponKind::HandToHand {
                 BlockKind::HandToHand
@@ -659,9 +750,16 @@ impl OblivionCombatState {
             let heavy_shield = self.shield.as_ref().is_some_and(|s| s.heavy);
             sfx_paths.push(block_clang_sfx(block_kind, heavy_shield, self.swing_variant));
             shield_spark = block_kind == BlockKind::Shield;
-            if blk.degrades_equipment {
+            if blk.degrades_equipment && !reflect.negates_armor_wear_and_xp {
                 if let Some(sh) = self.shield.as_mut() {
-                    let (nc, _) = degrade_armor_on_hit(sh.condition, sh.max_health, raw_damage, sh.unbreakable, false);
+                    let absorbed_by_shield = (after_resist - damage).max(0.0);
+                    let (nc, _) = degrade_armor_on_hit(
+                        sh.condition,
+                        sh.max_health,
+                        absorbed_by_shield,
+                        sh.unbreakable,
+                        false,
+                    );
                     sh.condition = nc;
                 }
             }
@@ -669,19 +767,24 @@ impl OblivionCombatState {
 
         let ar = self.current_armor_rating();
         let final_damage = apply_armor_rating(damage, ar);
+        let absorbed_by_armor = (damage - final_damage).max(0.0);
         let any_heavy = self.armor.iter().any(|p| p.heavy && p.condition > 0.0);
-        if !self.armor.is_empty() {
+        if !self.armor.is_empty() && !reflect.negates_armor_wear_and_xp {
             sfx_paths.push(armor_hit_sfx(any_heavy, self.swing_variant));
-            for piece in &mut self.armor {
-                let (nc, _) =
-                    degrade_armor_on_hit(piece.condition, piece.max_health, raw_damage, piece.unbreakable, blocked_no_degrade);
-                piece.condition = nc;
-            }
+            // GAP-07: 6-slot hit lottery degrades ONLY the rolled slot by 4.5 × AbsorbedDamage.
+            let _ = degrade_armor_slot_roll(
+                &mut self.armor,
+                usize::from(self.swing_variant),
+                absorbed_by_armor,
+                blocked_no_degrade,
+                reflect.negates_armor_wear_and_xp,
+            );
         }
         self.swing_variant = self.swing_variant.wrapping_add(1);
 
         OblivionIncomingHitResult {
             final_damage,
+            reflected_damage: reflect.reflected_damage,
             blocked,
             resisted_normal: false,
             attacker_recoils,
@@ -740,9 +843,450 @@ pub fn power_dir_from_intent(intent: &MoveIntent) -> PowerDir {
     }
 }
 
+/// Decodes TES4 `WEAP` metadata (`kind`, `reach`, `base_damage`, `max_health`, `material`, `enchanted`).
+fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(OblivionWeaponKind, f32, f32, i32, OblivionWeaponMaterial, bool)> {
+    let defs = lo.index.get(&form_id.0)?;
+    let last = defs.last()?;
+    let rec = lo.records[last.plugin as usize][last.ordinal as usize];
+    if &rec.header.sig != b"WEAP" {
+        return None;
+    }
+    let subs = rec.subrecords().ok()?;
+    let mut edid = String::new();
+    let mut kind = OblivionWeaponKind::Blade1H;
+    let mut reach = 1.0f32;
+    let mut base_damage = 8.0f32;
+    let mut max_health = 100i32;
+    let mut ignores_normal = false;
+    let mut enchanted = false;
+    for s in &subs {
+        match &s.sig {
+            b"EDID" => {
+                let end = s.data.iter().position(|&b| b == 0).unwrap_or(s.data.len());
+                edid = String::from_utf8_lossy(&s.data[..end]).to_ascii_lowercase();
+            }
+            b"ENAM" if s.data.len() >= 4 => {
+                let fid = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                if fid != 0 {
+                    enchanted = true;
+                }
+            }
+            b"DATA" if s.data.len() >= 30 => {
+                let raw_type = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                kind = OblivionWeaponKind::from_tes4_type(raw_type).unwrap_or(OblivionWeaponKind::Blade1H);
+                let r = f32::from_le_bytes([s.data[8], s.data[9], s.data[10], s.data[11]]);
+                if r.is_finite() && r > 0.1 {
+                    reach = r;
+                }
+                let flags = u32::from_le_bytes([s.data[12], s.data[13], s.data[14], s.data[15]]);
+                ignores_normal = (flags & 1) != 0;
+                max_health = i32::from_le_bytes([s.data[20], s.data[21], s.data[22], s.data[23]]).max(1);
+                base_damage = f32::from(u16::from_le_bytes([s.data[28], s.data[29]]));
+            }
+            _ => {}
+        }
+    }
+    let material = if edid.contains("bound") {
+        OblivionWeaponMaterial::Bound
+    } else if edid.contains("daedric") || edid.contains("dremora") {
+        OblivionWeaponMaterial::Daedric
+    } else if edid.contains("silver") {
+        OblivionWeaponMaterial::Silver
+    } else if enchanted {
+        OblivionWeaponMaterial::Enchanted
+    } else if ignores_normal {
+        OblivionWeaponMaterial::Magic
+    } else {
+        OblivionWeaponMaterial::Normal
+    };
+    Some((kind, reach, base_damage, max_health, material, enchanted))
+}
+
+/// Decodes TES4 `ARMO` metadata (`is_shield`, `heavy`, `base_ar`, `max_health`, `enchanted`).
+fn decode_tes4_armor(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(bool, bool, f32, i32, bool)> {
+    let defs = lo.index.get(&form_id.0)?;
+    let last = defs.last()?;
+    let rec = lo.records[last.plugin as usize][last.ordinal as usize];
+    if &rec.header.sig != b"ARMO" {
+        return None;
+    }
+    let subs = rec.subrecords().ok()?;
+    let mut is_shield = false;
+    let mut heavy = false;
+    let mut base_ar = 0.0f32;
+    let mut max_health = 100i32;
+    let mut enchanted = false;
+    for s in &subs {
+        match &s.sig {
+            b"BMDT" if s.data.len() >= 4 => {
+                let flags = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                is_shield = (flags & (1 << 13)) != 0;
+                heavy = (flags & (1 << 23)) != 0;
+            }
+            b"ENAM" if s.data.len() >= 4 => {
+                let fid = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                if fid != 0 {
+                    enchanted = true;
+                }
+            }
+            b"DATA" if s.data.len() >= 14 => {
+                let ar_raw = u16::from_le_bytes([s.data[0], s.data[1]]);
+                base_ar = f32::from(ar_raw) / 100.0;
+                max_health = i32::from_le_bytes([s.data[6], s.data[7], s.data[8], s.data[9]]).max(1);
+            }
+            _ => {}
+        }
+    }
+    Some((is_shield, heavy, base_ar, max_health, enchanted))
+}
+
+/// Decodes TES4 `AMMO` metadata (`nif_path`, `base_damage`, `bypasses_normal`, `enchanted`).
+fn decode_tes4_ammo(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(String, f32, bool, bool)> {
+    let defs = lo.index.get(&form_id.0)?;
+    let last = defs.last()?;
+    let rec = lo.records[last.plugin as usize][last.ordinal as usize];
+    if &rec.header.sig != b"AMMO" {
+        return None;
+    }
+    let subs = rec.subrecords().ok()?;
+    let mut modl = String::new();
+    let mut base_damage = 8.0f32;
+    let mut bypasses_normal = false;
+    let mut enchanted = false;
+    for s in &subs {
+        match &s.sig {
+            b"MODL" => {
+                let end = s.data.iter().position(|&b| b == 0).unwrap_or(s.data.len());
+                modl = String::from_utf8_lossy(&s.data[..end]).replace('/', "\\").to_ascii_lowercase();
+            }
+            b"ENAM" if s.data.len() >= 4 => {
+                let fid = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                if fid != 0 {
+                    enchanted = true;
+                }
+            }
+            b"DATA" if s.data.len() >= 18 => {
+                bypasses_normal = (s.data[4] & 1) != 0;
+                base_damage = f32::from(u16::from_le_bytes([s.data[16], s.data[17]]));
+            }
+            _ => {}
+        }
+    }
+    let full = if modl.is_empty() {
+        DEFAULT_ARROW_NIF.to_string()
+    } else if modl.starts_with("meshes\\") {
+        modl
+    } else {
+        format!("meshes\\{modl}")
+    };
+    let nif_path = if is_verified_arrow_nif(&full) {
+        full
+    } else {
+        DEFAULT_ARROW_NIF.to_string()
+    };
+    Some((nif_path, base_damage, bypasses_normal || enchanted, enchanted))
+}
+
+/// Live C1 sync: populates `OblivionCombatState` every frame from `SimState`
+/// (`PLAYER_REF` equipped weapon/shield/armor/arrows/carry weight), `ScriptState`
+/// (`OblivionCharacterState` skills, attributes, fatigue), and `OblivionMagicRuntime`
+/// (magic Shield AR bonus, Reflect Damage, Feather/Burden encumbrance, bound gear).
+#[allow(clippy::too_many_arguments)]
+fn sync_oblivion_combat_from_world(
+    mut state: ResMut<OblivionCombatState>,
+    play_world: Option<Res<PlayWorld>>,
+    mut sim: Option<ResMut<SimState>>,
+    script: Option<Res<ScriptState>>,
+    magic: Option<Res<OblivionMagicRuntime>>,
+) {
+    // 1. Sync live RPG skills, attributes, and fatigue pools.
+    if let Some(ch) = script
+        .as_deref()
+        .and_then(|s| s.rt.as_ref())
+        .and_then(|rt| rt.game.player.oblivion.as_ref())
+    {
+        state.strength = ch.attribute(OblivionAttribute::Strength);
+        state.agility = ch.attribute(OblivionAttribute::Agility);
+        state.luck = ch.attribute(OblivionAttribute::Luck);
+        state.skills.blade = ch.skill(OblivionSkill::Blade);
+        state.skills.blunt = ch.skill(OblivionSkill::Blunt);
+        state.skills.hand_to_hand = ch.skill(OblivionSkill::HandToHand);
+        state.skills.block = ch.skill(OblivionSkill::Block);
+        state.skills.marksman = ch.skill(OblivionSkill::Marksman);
+        state.skills.heavy_armor = ch.skill(OblivionSkill::HeavyArmor);
+        state.skills.light_armor = ch.skill(OblivionSkill::LightArmor);
+        state.skills.armorer = ch.skill(OblivionSkill::Armorer);
+        state.skills.sneak = ch.skill(OblivionSkill::Sneak);
+        state.skills.acrobatics = ch.skill(OblivionSkill::Acrobatics);
+        state.fatigue = ch.fatigue;
+        state.max_fatigue = ch.max_fatigue();
+    }
+
+    // 2. Sync live magic bonuses (Shield AR, Reflect Damage, Feather/Burden encumbrance).
+    let enc_bonus = magic.as_deref().map_or(0.0, |m| {
+        state.magic_armor_rating_bonus = m.state.armor_rating_bonus;
+        state.reflect_damage_pct = m.state.reflect_damage;
+        m.state.encumbrance_bonus
+    });
+
+    let (Some(pw), Some(sim_st)) = (play_world, sim.as_deref_mut()) else {
+        return;
+    };
+    if let Ok(enc) = sim_st.world.encumbrance(FormId::PLAYER_REF) {
+        state.carry_weight = (enc.weight as f32 - enc_bonus).max(0.0);
+    }
+
+    let Some(inv) = sim_st
+        .world
+        .peek(FormId::PLAYER_REF)
+        .and_then(|r| r.inventory.as_ref())
+    else {
+        return;
+    };
+    let equipped = inv.equipped();
+    let mut hash = 0x517C_C1B7_2722_0A95u64;
+    for &id in &equipped {
+        hash = hash.rotate_left(9) ^ u64::from(id.0);
+        if let Some(c) = inv.condition_in_use(id) {
+            hash ^= u64::from(c.to_bits());
+        }
+    }
+    let arrow_count_hash: u64 = equipped
+        .iter()
+        .map(|&id| inv.count(id) as u64)
+        .fold(0u64, |acc, n| acc.rotate_left(5) ^ n);
+    hash ^= arrow_count_hash;
+    if hash == state.last_synced_equip_hash {
+        return;
+    }
+    state.last_synced_equip_hash = hash;
+
+    let bound_weapon = magic
+        .as_deref()
+        .and_then(|m| m.state.bound_items.get(&fnv_game::oblivion_magic::BoundSlot::Weapon))
+        .copied();
+    let prev_poison = state.weapon.as_ref().and_then(|w| w.poison);
+    let prev_weapon_id = state.weapon.as_ref().map(|w| w.form_id);
+
+    let mut next_weapon: Option<EquippedOblivionWeapon> = None;
+    let mut next_reach = 1.0f32;
+    let mut next_shield: Option<EquippedOblivionShield> = None;
+    let mut next_armor: Vec<ArmorPiece> = Vec::new();
+    let mut next_ammo: Option<EquippedOblivionAmmo> = None;
+
+    for &id in &equipped {
+        let cond = inv.condition_in_use(id).unwrap_or(1.0);
+        if let Some((kind, reach, base_damage, max_health, material, enchanted)) =
+            decode_tes4_weapon(pw.lo, id)
+        {
+            let keep_poison = if prev_weapon_id == Some(id) { prev_poison } else { None };
+            next_reach = reach;
+            next_weapon = Some(EquippedOblivionWeapon {
+                form_id: id,
+                kind,
+                material,
+                base_damage,
+                condition: cond,
+                max_health,
+                enchanted,
+                unbreakable: false,
+                poison: keep_poison,
+            });
+        } else if let Some((is_shield, heavy, base_ar, max_health, enchanted)) =
+            decode_tes4_armor(pw.lo, id)
+        {
+            if is_shield {
+                next_shield = Some(EquippedOblivionShield {
+                    form_id: id,
+                    heavy,
+                    base_ar,
+                    condition: cond,
+                    max_health,
+                    unbreakable: false,
+                    enchanted,
+                });
+            } else {
+                next_armor.push(ArmorPiece {
+                    base_ar,
+                    heavy,
+                    condition: cond,
+                    max_health,
+                    unbreakable: false,
+                });
+            }
+        } else if let Some((nif_path, base_damage, bypasses_normal, enchanted)) =
+            decode_tes4_ammo(pw.lo, id)
+        {
+            let count = inv.count(id).max(0) as u32;
+            next_ammo = Some(EquippedOblivionAmmo {
+                form_id: id,
+                nif_path,
+                base_damage,
+                count,
+                bypasses_normal_resist: bypasses_normal,
+                enchanted,
+            });
+        }
+    }
+
+    // If a Conjuration Bound Weapon is active, it takes the active weapon slot as unbreakable Bound!
+    if let Some(bw) = bound_weapon {
+        if let Some((kind, reach, base_damage, max_health, _, _)) =
+            decode_tes4_weapon(pw.lo, bw.item_id)
+        {
+            next_reach = reach;
+            next_weapon = Some(EquippedOblivionWeapon {
+                form_id: bw.item_id,
+                kind,
+                material: OblivionWeaponMaterial::Bound,
+                base_damage,
+                condition: 1.0,
+                max_health,
+                enchanted: false,
+                unbreakable: true,
+                poison: if prev_weapon_id == Some(bw.item_id) { prev_poison } else { None },
+            });
+        }
+    }
+
+    // Add any active Bound Armor pieces (`GAP-15`: Cuirass/Greaves Heavy, others Light).
+    if let Some(m) = magic.as_deref() {
+        for (&slot, item) in &m.state.bound_items {
+            use fnv_game::oblivion_magic::BoundSlot;
+            let (is_shield, heavy, default_ar) = match slot {
+                BoundSlot::Weapon => continue,
+                BoundSlot::Boots => (false, false, 7.5),
+                BoundSlot::Gauntlets => (false, false, 7.5),
+                BoundSlot::Helmet => (false, false, 7.5),
+                BoundSlot::Shield => (true, false, 22.5),
+                BoundSlot::Cuirass => (false, true, 18.75),
+                BoundSlot::Greaves => (false, true, 11.25),
+            };
+            if is_shield {
+                next_shield = Some(EquippedOblivionShield {
+                    form_id: item.item_id,
+                    heavy,
+                    base_ar: default_ar,
+                    condition: 1.0,
+                    max_health: 2000,
+                    unbreakable: true,
+                    enchanted: false,
+                });
+            } else {
+                next_armor.push(ArmorPiece {
+                    base_ar: default_ar,
+                    heavy,
+                    condition: 1.0,
+                    max_health: 2000,
+                    unbreakable: true,
+                });
+            }
+        }
+    }
+
+    // Preserve active poison from `OblivionMagicRuntime` if coated via potion/magic menu.
+    if let (Some(w), Some(m)) = (next_weapon.as_mut(), magic.as_deref()) {
+        if w.poison.is_none() {
+            if let Some(p) = m.state.active_poison.as_ref() {
+                if p.charges > 0 && w.kind.is_poisonable() {
+                    w.poison = Some(WeaponPoisonCharge::coat(p.potion_id));
+                }
+            }
+        }
+    }
+
+    state.weapon = next_weapon;
+    state.weapon_reach_mult = next_reach;
+    state.shield = next_shield;
+    state.armor = next_armor;
+    state.ammo = next_ammo;
+}
+
+/// Checks if a target actor is an ethereal Ghost/Wraith/Will-o-the-Wisp immune to
+/// normal weapons (`C2` + `GAP-04`).
+fn is_target_ethereal(sim: Option<&SimState>, script: Option<&ScriptState>, target: FormId) -> bool {
+    if let Some(rt) = script.and_then(|s| s.rt.as_ref()) {
+        if rt.game.is_ghost(target) {
+            return true;
+        }
+    }
+    if let Some(sim_st) = sim {
+        if let Some(name) = sim_st.ref_name(script.and_then(|s| s.rt.as_ref()).map(|r| &r.game), target.0) {
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("ghost") || lower.contains("wraith") || lower.contains("will-o-the-wisp") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Sweeps a 3-ray horizontal melee arc (center, -14°, +14°) via `PhysState::ray`
+/// plus close-range living actor fallback to find the nearest struck actor (`C2`).
+fn detect_melee_target(
+    origin: [f32; 3],
+    look_dir: [f32; 3],
+    reach: f32,
+    phys: Option<&mut PhysState>,
+    hitvols: Option<&HitVolumes>,
+) -> Option<(FormId, [f32; 3])> {
+    if let Some(phys_st) = phys {
+        let yaw_offsets = [0.0f32, -0.24, 0.24];
+        let mut best: Option<(f32, FormId, [f32; 3])> = None;
+        for yaw in yaw_offsets {
+            let (s, c) = yaw.sin_cos();
+            let dir = [
+                look_dir[0] * c - look_dir[1] * s,
+                look_dir[0] * s + look_dir[1] * c,
+                look_dir[2],
+            ];
+            let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt().max(1e-5);
+            let unit = [dir[0] / len, dir[1] / len, dir[2] / len];
+            if let Some(hit) = phys_st.ray(origin, unit, reach, Filter::default()) {
+                if let Owner::Actor { form_id, .. } = hit.owner {
+                    if form_id != FormId::PLAYER_REF.0
+                        && best.is_none_or(|(d, _, _)| hit.distance < d)
+                    {
+                        best = Some((hit.distance, FormId(form_id), hit.point));
+                    }
+                }
+            }
+        }
+        if let Some((_, fid, pt)) = best {
+            return Some((fid, pt));
+        }
+    }
+
+    // Fallback cone check against `HitVolumes::living` for adjacent actors whose capsule
+    // starts inside the ray origin.
+    if let Some(hv) = hitvols {
+        let mut best: Option<(f32, FormId, [f32; 3])> = None;
+        for &(fid, feet) in &hv.living {
+            if fid == FormId::PLAYER_REF.0 {
+                continue;
+            }
+            let center = [feet[0], feet[1], feet[2] + 64.0];
+            let to = [center[0] - origin[0], center[1] - origin[1], center[2] - origin[2]];
+            let dist = (to[0] * to[0] + to[1] * to[1] + to[2] * to[2]).sqrt();
+            if dist <= reach && dist > 1e-4 {
+                let dot = (to[0] * look_dir[0] + to[1] * look_dir[1] + to[2] * look_dir[2]) / dist;
+                if dot >= 0.65 && best.is_none_or(|(d, _, _)| dist < d) {
+                    best = Some((dist, FormId(fid), center));
+                }
+            }
+        }
+        if let Some((_, fid, pt)) = best {
+            return Some((fid, pt));
+        }
+    }
+
+    None
+}
+
 fn sync_oblivion_encumbrance_and_fatigue(
     time: Res<Time>,
     mut state: ResMut<OblivionCombatState>,
+    magic: Option<Res<OblivionMagicRuntime>>,
     mut intent: Option<ResMut<MoveIntent>>,
     mut sfx: MessageWriter<OblivionCombatSfxRequest>,
 ) {
@@ -757,7 +1301,8 @@ fn sync_oblivion_encumbrance_and_fatigue(
             tag: "fatigue_collapse",
         });
     }
-    if state.movement_blocked() {
+    let paralyzed = magic.as_deref().is_some_and(|m| m.state.paralyzed);
+    if state.movement_blocked() || paralyzed {
         if let Some(intent) = intent.as_mut() {
             intent.forward = 0.0;
             intent.right = 0.0;
@@ -766,18 +1311,27 @@ fn sync_oblivion_encumbrance_and_fatigue(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn step_oblivion_player_combat(
     time: Res<Time>,
     mut state: ResMut<OblivionCombatState>,
-    control: Option<Res<PlayerControl>>,
-    player: Option<Res<Player>>,
-    intent: Option<Res<MoveIntent>>,
-    mut arrows: ResMut<OblivionActiveArrows>,
-    mut arrow_spawns: MessageWriter<OblivionArrowSpawnRequest>,
-    mut sfx: MessageWriter<OblivionCombatSfxRequest>,
-    mut sparks: MessageWriter<OblivionShieldSparkRequest>,
-    mut anims: MessageWriter<OblivionAnimRequest>,
+    (control, player, intent): (Option<Res<PlayerControl>>, Option<Res<Player>>, Option<Res<MoveIntent>>),
+    (mut phys, hitvols, mut sim, mut script): (Option<ResMut<PhysState>>, Option<Res<HitVolumes>>, Option<ResMut<SimState>>, Option<ResMut<ScriptState>>),
+    (mut magic, actor_effects): (Option<ResMut<OblivionMagicRuntime>>, Option<Res<OblivionMagicActorEffects>>),
+    (mut stats, mut feedback, mut hud): (Option<ResMut<CombatStats>>, Option<ResMut<HitFeedback>>, Option<ResMut<HudMessage>>),
+    (mut arrows, mut arrow_spawns): (ResMut<OblivionActiveArrows>, MessageWriter<OblivionArrowSpawnRequest>),
+    (mut sfx, mut sparks, mut anims, mut actor_hits): (
+        MessageWriter<OblivionCombatSfxRequest>,
+        MessageWriter<OblivionShieldSparkRequest>,
+        MessageWriter<OblivionAnimRequest>,
+        MessageWriter<ActorHit>,
+    ),
+    (mut staff_casts, mut bound_expires, mut magic_efsh, mut magic_sfx): (
+        MessageWriter<OblivionStaffCastRequest>,
+        MessageWriter<OblivionBoundExpireRequest>,
+        MessageWriter<OblivionEfshVisualRequest>,
+        MessageWriter<OblivionMagicSfxRequest>,
+    ),
 ) {
     let (Some(control), Some(player)) = (control, player) else { return };
     let dt = time.delta_secs();
@@ -805,12 +1359,27 @@ fn step_oblivion_player_combat(
             at: None,
             tag: if control.weapon_out { "weapon_draw" } else { "weapon_sheathe" },
         });
+        // GAP-15: Sheathing a Bound Weapon immediately terminates the spell!
+        if !control.weapon_out {
+            if let Some(m) = magic.as_deref_mut() {
+                if let Some(expired) = m.state.vanish_bound_weapon_on_sheathe() {
+                    m.equipped_bound_nifs.remove(&expired.slot);
+                    bound_expires.write(OblivionBoundExpireRequest {
+                        caster: FormId::PLAYER_REF,
+                        source_spell: expired.source_spell,
+                        slot: expired.slot,
+                        item_form_id: expired.item_id,
+                    });
+                }
+            }
+        }
     }
 
     let trigger_just_pressed = control.trigger && !state.was_trigger;
     state.was_trigger = control.trigger;
 
-    if !control.weapon_out || state.fatigue_collapse.blocks_actions() {
+    let paralyzed = magic.as_deref().is_some_and(|m| m.state.paralyzed);
+    if !control.weapon_out || state.fatigue_collapse.blocks_actions() || paralyzed {
         state.blocking = false;
         state.bow_draw_secs = None;
         state.attack_hold_secs = None;
@@ -818,8 +1387,9 @@ fn step_oblivion_player_combat(
     }
 
     // Active block & Shield Bash (Block >= 75 [documented: UESP], rising-edge gated).
-    state.blocking = control.aiming;
-    if state.blocking && trigger_just_pressed && state.shield.is_some() {
+    // Bows can only block when no arrow is nocked (`01-combat-formulas.md §5.1`).
+    state.blocking = control.aiming && state.bow_draw_secs.is_none();
+    if state.blocking && trigger_just_pressed && state.shield_is_active_for_combat() {
         if let Some((clip_path, bash_sfx)) = state.try_shield_bash(perspective) {
             anims.write(OblivionAnimRequest { perspective, clip_path, looping: false });
             sfx.write(OblivionCombatSfxRequest { path: bash_sfx, at: None, tag: "shield_bash" });
@@ -830,6 +1400,21 @@ fn step_oblivion_player_combat(
             });
             return;
         }
+    }
+
+    // C6: Enchanted Staff cast-on-use (never falls through to melee swing!).
+    if kind == OblivionWeaponKind::Staff {
+        if trigger_just_pressed {
+            let clip_path = combat_anim_path(perspective, OblivionWeaponKind::Staff, CombatAnimSlot::AttackRight, control.sneak);
+            state.active_anim_clip = Some(clip_path);
+            anims.write(OblivionAnimRequest { perspective, clip_path, looping: false });
+            staff_casts.write(OblivionStaffCastRequest {
+                origin: player.eye(),
+                look_dir: player.look_dir(),
+                perspective,
+            });
+        }
+        return;
     }
 
     // Bow draw tension & real `AMMO.MODL` arrow release.
@@ -843,19 +1428,51 @@ fn step_oblivion_player_combat(
                 *secs += dt;
             }
         } else if let Some(draw_secs) = state.bow_draw_secs.take() {
+            if let Some(m) = magic.as_deref_mut() {
+                m.state.break_invisibility_on_action(false);
+            }
             let shot_ammo = state.ammo.as_mut().filter(|a| a.count > 0).map(|ammo| {
                 ammo.count -= 1;
-                (ammo.nif_path.clone(), ammo.form_id, ammo.base_damage)
+                (
+                    ammo.nif_path.clone(),
+                    ammo.form_id,
+                    ammo.base_damage,
+                    ammo.bypasses_normal_resist,
+                    ammo.enchanted,
+                )
             });
-            if let Some((nif_path, ammo_id, arrow_damage)) = shot_ammo {
+            if let Some((nif_path, ammo_id, arrow_damage, arrow_bypasses, arrow_enchanted)) = shot_ammo {
+                if let Some(sim_st) = sim.as_deref_mut() {
+                    let _ = sim_st.world.remove_item(FormId::PLAYER_REF, ammo_id, 1);
+                }
                 let tension = bow_draw_tension(draw_secs, BOW_FULL_DRAW_SECS);
                 let speed = arrow_launch_speed(BASE_ARROW_SPEED, tension);
                 let dir = player.look_dir();
                 let origin = player.eye();
                 let vel = [dir[0] * speed, dir[1] * speed, dir[2] * speed];
                 let bow_damage = state.weapon.as_ref().map_or(0.0, |w| w.base_damage);
-                let material = state.weapon.as_ref().map_or(OblivionWeaponMaterial::Normal, |w| w.material);
-                let poison = state.weapon.as_mut().and_then(|w| w.poison.as_mut()).and_then(WeaponPoisonCharge::consume_on_hit);
+                // GAP-07: Bows degrade on every shot fired (0.06 * base_damage).
+                if let Some(w) = state.weapon.as_mut() {
+                    let (nc, broke) = degrade_weapon_on_hit(w.condition, w.max_health, w.base_damage, w.unbreakable);
+                    w.condition = nc;
+                    if broke {
+                        if let Some(h) = hud.as_deref_mut() {
+                            h.show("Your bow broke!".to_string());
+                        }
+                    }
+                }
+                let base_mat = state.weapon.as_ref().map_or(OblivionWeaponMaterial::Normal, |w| w.material);
+                // GAP-04: Bow poison consumes on firing even if arrow misses, AND bypasses Resist Normal Weapons!
+                let poison = state
+                    .weapon
+                    .as_mut()
+                    .and_then(|w| w.poison.as_mut())
+                    .and_then(WeaponPoisonCharge::consume_on_hit);
+                let material = if arrow_bypasses || poison.is_some() {
+                    OblivionWeaponMaterial::Magic
+                } else {
+                    base_mat
+                };
                 let req = OblivionArrowSpawnRequest {
                     origin,
                     velocity: vel,
@@ -878,6 +1495,7 @@ fn step_oblivion_player_combat(
                     tension: req.tension,
                     sneak: req.sneak,
                     material: req.material,
+                    arrow_enchanted,
                     poison: req.poison,
                     age_secs: 0.0,
                 });
@@ -894,9 +1512,7 @@ fn step_oblivion_player_combat(
         return;
     }
 
-    // Melee light tap vs 4-directional charged power attack.
-    // Swing initiation only plays the clip/swish SFX and consumes swing fatigue;
-    // durability loss and 1-charge poison consumption happen ONLY on hit confirmation.
+    // Melee light tap vs 4-directional charged power attack (`C2` + `GAP-10`).
     if control.trigger {
         if state.attack_hold_secs.is_none() {
             state.attack_hold_secs = Some(0.0);
@@ -907,16 +1523,224 @@ fn step_oblivion_player_combat(
         }
     } else if let Some(held_secs) = state.attack_hold_secs.take() {
         let power = (held_secs >= POWER_ATTACK_HOLD_SECS).then_some(state.attack_dir);
+        // GAP-10: Mid-air Acrobatics attack gate (<25 blocked, 25..49 normal only, 50+ power).
+        let airborne = phys
+            .as_deref()
+            .and_then(|p| p.player.as_ref())
+            .is_some_and(|ch| !ch.grounded);
+        if airborne && !can_midair_attack(state.skills.acrobatics, power.is_some()) {
+            return;
+        }
+        if let Some(m) = magic.as_deref_mut() {
+            m.state.break_invisibility_on_action(false);
+        }
         let swing = state.start_player_melee(perspective, control.sneak, power);
+        // Sync fatigue burn back to OblivionCharacterState.
+        if let Some(ch) = script
+            .as_deref_mut()
+            .and_then(|s| s.rt.as_mut())
+            .and_then(|rt| rt.game.player.oblivion.as_mut())
+        {
+            ch.fatigue = state.fatigue;
+        }
         anims.write(OblivionAnimRequest { perspective, clip_path: swing.clip_path, looping: false });
         sfx.write(OblivionCombatSfxRequest { path: swing.swish_sfx, at: None, tag: "melee_swish" });
+
+        // C2: Real melee arc/ray hit detection against live world actors!
+        let reach = (110.0 * state.weapon_reach_mult).clamp(64.0, 190.0);
+        if let Some((target_fid, hit_pos)) = detect_melee_target(
+            player.eye(),
+            player.look_dir(),
+            reach,
+            phys.as_deref_mut(),
+            hitvols.as_deref(),
+        ) {
+            let target_ethereal = is_target_ethereal(sim.as_deref(), script.as_deref(), target_fid);
+            let perk_roll = (f32::from(state.swing_variant) * 0.137).fract();
+            let weapon_id = state.weapon.as_ref().map(|w| w.form_id);
+            let is_bound = state
+                .weapon
+                .as_ref()
+                .is_some_and(|w| matches!(w.material, OblivionWeaponMaterial::Bound));
+            let is_silver_daedric = state.weapon.as_ref().is_some_and(|w| {
+                matches!(
+                    w.material,
+                    OblivionWeaponMaterial::Silver
+                        | OblivionWeaponMaterial::Daedric
+                        | OblivionWeaponMaterial::Magic
+                )
+            });
+
+            let hit_res = state.confirm_melee_hit(
+                perspective,
+                control.sneak,
+                power,
+                true,
+                target_ethereal,
+                perk_roll,
+            );
+            if hit_res.resisted_ethereal {
+                if let Some(h) = hud.as_deref_mut() {
+                    h.show("Your weapon has no effect!".to_string());
+                }
+                return;
+            }
+            sfx.write(OblivionCombatSfxRequest {
+                path: hit_res.hit_sfx,
+                at: Some(hit_pos),
+                tag: "melee_hit",
+            });
+            if let Some(psfx) = hit_res.poison_sfx {
+                sfx.write(OblivionCombatSfxRequest {
+                    path: psfx,
+                    at: Some(hit_pos),
+                    tag: "poison_hit",
+                });
+            }
+            if hit_res.weapon_broken {
+                if let Some(h) = hud.as_deref_mut() {
+                    h.show("Your weapon broke!".to_string());
+                }
+            }
+
+            // Deliver authoritative damage through `apply_hit` (`rt.game.hit` ->
+            // `is_essential` unconsciousness, `ON_HIT`, `ON_DEATH`, `ActorHit`).
+            let mut target_died = false;
+            if hit_res.health_damage > 0.0 {
+                if let (Some(sim_st), Some(st), Some(fb)) =
+                    (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
+                {
+                    let info = fnv_game::combat::HitInfo {
+                        attacker: Some(FormId::PLAYER_REF),
+                        weapon: weapon_id,
+                        sneak_attack: control.sneak,
+                        fatigue_damage: f64::from(hit_res.fatigue_damage),
+                        hit_pos: Some(hit_pos),
+                        hit_dir: Some(player.look_dir()),
+                        ..fnv_game::combat::HitInfo::default()
+                    };
+                    if let Some(r) = apply_hit(
+                        script.as_deref_mut(),
+                        sim_st,
+                        target_fid,
+                        hit_res.health_damage,
+                        info,
+                        st,
+                        fb,
+                        hud.as_deref_mut(),
+                        &mut actor_hits,
+                        &[],
+                        false,
+                        None,
+                    ) {
+                        target_died = r.died;
+                    }
+                }
+            }
+
+            // M5: Fire live `on_weapon_strike_magic` (1-charge poison, on-strike weapon
+            // enchantment charge drain, Soul Trap capture on kill!).
+            if let Some(m) = magic.as_deref_mut() {
+                let soul_trapped = actor_effects
+                    .as_deref()
+                    .is_some_and(|ae| ae.is_soul_trapped(target_fid));
+                let target_snap = EffectActorSnapshot {
+                    form_id: target_fid,
+                    is_ghost: target_ethereal,
+                    soul_trapped,
+                    ..Default::default()
+                };
+                let strike_m = on_weapon_strike_magic(
+                    m,
+                    &target_snap,
+                    SoulLevel::Common,
+                    false,
+                    target_died,
+                    is_bound,
+                    is_silver_daedric,
+                );
+                // Apply poison & enchantment bonus HP damage (poison is 1.0x difficulty-exempt
+                // and has no murder bounty per GAP-03 & GAP-04!).
+                let bonus_poison_dmg: f32 = strike_m
+                    .poison_outcome
+                    .as_ref()
+                    .map_or(0.0, |p| p.outcomes.iter().map(|o| (-o.target_health_delta).max(0.0)).sum());
+                let bonus_ench_dmg: f32 = strike_m
+                    .enchantment_outcomes
+                    .iter()
+                    .map(|o| (-o.target_health_delta).max(0.0))
+                    .sum();
+                let extra_dmg = bonus_poison_dmg * difficulty_damage_mult(0.0, DamageSourceKind::Poison, false)
+                    + bonus_ench_dmg;
+                if extra_dmg > 0.0 && !target_died {
+                    if let (Some(sim_st), Some(st), Some(fb)) =
+                        (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
+                    {
+                        let info = fnv_game::combat::HitInfo {
+                            // GAP-04: Pure poison damage carries `attacker: None` so poison kills
+                            // never incur murder bounty!
+                            attacker: if bonus_ench_dmg > 0.0 { Some(FormId::PLAYER_REF) } else { None },
+                            weapon: weapon_id,
+                            hit_pos: Some(hit_pos),
+                            ..fnv_game::combat::HitInfo::default()
+                        };
+                        let _ = apply_hit(
+                            script.as_deref_mut(),
+                            sim_st,
+                            target_fid,
+                            extra_dmg,
+                            info,
+                            st,
+                            fb,
+                            hud.as_deref_mut(),
+                            &mut actor_hits,
+                            &[],
+                            false,
+                            None,
+                        );
+                    }
+                }
+                for req in strike_m.efsh_requests {
+                    magic_efsh.write(req);
+                }
+                for req in strike_m.sfx_requests {
+                    magic_sfx.write(req);
+                }
+            }
+
+            // Award governing weapon skill XP on confirmed melee contact!
+            if let Some(ch) = script
+                .as_deref_mut()
+                .and_then(|s| s.rt.as_mut())
+                .and_then(|rt| rt.game.player.oblivion.as_mut())
+            {
+                let skill = match kind {
+                    OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blade2H => OblivionSkill::Blade,
+                    OblivionWeaponKind::Blunt1H | OblivionWeaponKind::Blunt2H => OblivionSkill::Blunt,
+                    _ => OblivionSkill::HandToHand,
+                };
+                let _ = ch.add_skill_xp(skill, 0.5);
+            }
+        }
     }
 }
 
+/// C3: Real swept arrow ballistics + physics raycast collision against world geometry
+/// and live actors, impact-time sneak evaluation (`GAP-02`), `apply_hit` damage/essential
+/// knockout, 50% non-enchanted arrow recovery (`GAP-06`), and Marksman XP gain!
+#[allow(clippy::too_many_arguments)]
 fn step_oblivion_arrows(
     time: Res<Time>,
     mut active: ResMut<OblivionActiveArrows>,
     state: Res<OblivionCombatState>,
+    control: Option<Res<PlayerControl>>,
+    mut phys: Option<ResMut<PhysState>>,
+    mut sim: Option<ResMut<SimState>>,
+    mut script: Option<ResMut<ScriptState>>,
+    mut stats: Option<ResMut<CombatStats>>,
+    mut feedback: Option<ResMut<HitFeedback>>,
+    mut hud: Option<ResMut<HudMessage>>,
+    mut actor_hits: MessageWriter<ActorHit>,
     mut impacts: MessageWriter<OblivionArrowImpact>,
     mut sfx: MessageWriter<OblivionCombatSfxRequest>,
 ) {
@@ -924,23 +1748,136 @@ fn step_oblivion_arrows(
     if dt <= 0.0 || !dt.is_finite() {
         return;
     }
+    let sneaking_now = control.as_deref().is_some_and(|c| c.sneak);
     let mut keep = Vec::with_capacity(active.arrows.len());
     for mut arrow in active.arrows.drain(..) {
-        let (next_pos, next_vel) = step_arrow_ballistics(arrow.pos, arrow.vel, ARROW_GRAVITY, dt);
+        let prev_pos = arrow.pos;
+        let (next_pos, next_vel) = step_arrow_ballistics(prev_pos, arrow.vel, ARROW_GRAVITY, dt);
+        let seg = [next_pos[0] - prev_pos[0], next_pos[1] - prev_pos[1], next_pos[2] - prev_pos[2]];
+        let seg_len = (seg[0] * seg[0] + seg[1] * seg[1] + seg[2] * seg[2]).sqrt();
+
+        let ray_hit = if seg_len > 1e-4 {
+            let dir = [seg[0] / seg_len, seg[1] / seg_len, seg[2] / seg_len];
+            phys.as_deref_mut()
+                .and_then(|p| p.ray(prev_pos, dir, seg_len, Filter::default()))
+        } else {
+            None
+        };
+
         arrow.pos = next_pos;
         arrow.vel = next_vel;
         arrow.age_secs += dt;
-        if arrow.age_secs >= MAX_ARROW_FLIGHT_SECS {
+
+        if let Some(hit) = ray_hit {
+            arrow.pos = hit.point;
+            let hit_actor = match hit.owner {
+                Owner::Actor { form_id, .. } if form_id != FormId::PLAYER_REF.0 => Some(form_id),
+                _ => None,
+            };
+            // GAP-02: Arrow sneak multiplier is evaluated at IMPACT time!
+            let impact_sneak = sneaking_now || arrow.sneak;
+            let recovery_roll = ((arrow.age_secs * 17.31 + hit.point[0] * 0.013).abs()).fract();
+            let perk_roll = ((arrow.age_secs * 31.7 + hit.point[1] * 0.019).abs()).fract();
             let outcome = resolve_arrow_hit(&ArrowHitInput {
                 bow_base_damage: arrow.bow_damage,
                 arrow_base_damage: arrow.arrow_damage,
                 marksman_skill: state.skills.marksman,
+                sneak_skill: state.skills.sneak,
+                luck: state.luck,
                 agility: state.agility,
                 bow_condition: state.weapon.as_ref().map_or(1.0, |w| w.condition),
                 tension: arrow.tension,
-                sneak: arrow.sneak,
+                sneak: impact_sneak,
+                is_enchanted: arrow.arrow_enchanted,
+                perk_roll,
+                recovery_roll,
+            });
+
+            let mut final_damage = outcome.damage;
+            if let Some(target_u32) = hit_actor {
+                let target_fid = FormId(target_u32);
+                let target_ethereal = is_target_ethereal(sim.as_deref(), script.as_deref(), target_fid);
+                let (after_ghost, resisted) = apply_resist_normal_weapons(
+                    outcome.damage,
+                    target_ethereal,
+                    arrow.material,
+                    OblivionWeaponKind::Bow,
+                    state.skills.hand_to_hand,
+                );
+                final_damage = after_ghost;
+                if resisted {
+                    if let Some(h) = hud.as_deref_mut() {
+                        h.show("Your weapon has no effect!".to_string());
+                    }
+                } else if final_damage > 0.0 {
+                    if let (Some(sim_st), Some(st), Some(fb)) =
+                        (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
+                    {
+                        let info = fnv_game::combat::HitInfo {
+                            attacker: Some(FormId::PLAYER_REF),
+                            weapon: state.weapon.as_ref().map(|w| w.form_id),
+                            sneak_attack: impact_sneak,
+                            hit_pos: Some(hit.point),
+                            ..fnv_game::combat::HitInfo::default()
+                        };
+                        let _ = apply_hit(
+                            script.as_deref_mut(),
+                            sim_st,
+                            target_fid,
+                            final_damage,
+                            info,
+                            st,
+                            fb,
+                            hud.as_deref_mut(),
+                            &mut actor_hits,
+                            &[],
+                            false,
+                            None,
+                        );
+                        // GAP-06: 50% recoverable non-enchanted arrows added to target inventory for looting!
+                        if outcome.recoverable {
+                            let _ = sim_st.world.add_item(target_fid, arrow.ammo_id, 1);
+                        }
+                    }
+                    if let Some(ch) = script
+                        .as_deref_mut()
+                        .and_then(|s| s.rt.as_mut())
+                        .and_then(|rt| rt.game.player.oblivion.as_mut())
+                    {
+                        let _ = ch.add_skill_xp(OblivionSkill::Marksman, 0.8);
+                    }
+                }
+            }
+
+            impacts.write(OblivionArrowImpact {
+                target: hit_actor,
+                position: hit.point,
+                damage: final_damage,
+                knocked_down: outcome.knocked_down,
+                paralyzed: outcome.paralyzed,
+                recoverable: outcome.recoverable,
+                ammo_id: arrow.ammo_id,
+                nif_path: arrow.nif_path,
+            });
+            sfx.write(OblivionCombatSfxRequest {
+                path: bow_impact_sfx(if hit_actor.is_some() { 1 } else { 0 }),
+                at: Some(hit.point),
+                tag: "arrow_impact",
+            });
+        } else if arrow.age_secs >= MAX_ARROW_FLIGHT_SECS {
+            let outcome = resolve_arrow_hit(&ArrowHitInput {
+                bow_base_damage: arrow.bow_damage,
+                arrow_base_damage: arrow.arrow_damage,
+                marksman_skill: state.skills.marksman,
+                sneak_skill: state.skills.sneak,
+                luck: state.luck,
+                agility: state.agility,
+                bow_condition: state.weapon.as_ref().map_or(1.0, |w| w.condition),
+                tension: arrow.tension,
+                sneak: sneaking_now || arrow.sneak,
+                is_enchanted: arrow.arrow_enchanted,
                 perk_roll: 1.0,
-                recovery_roll: 0.25, // 50% base recovery check default
+                recovery_roll: 0.25,
             });
             impacts.write(OblivionArrowImpact {
                 target: None,
@@ -976,7 +1913,7 @@ mod tests {
     }
 
     #[test]
-    fn equipping_two_handed_bow_or_staff_auto_unequips_shield() {
+    fn equipping_two_handed_bow_or_staff_keeps_shield_enchant_with_zero_ar_and_zero_spell_penalty() {
         let mut st = OblivionCombatState {
             shield: Some(EquippedOblivionShield {
                 form_id: FormId(0x200),
@@ -985,7 +1922,7 @@ mod tests {
                 condition: 1.0,
                 max_health: 200,
                 unbreakable: false,
-                enchanted: false,
+                enchanted: true,
             }),
             ..Default::default()
         };
@@ -1002,31 +1939,40 @@ mod tests {
             poison: None,
         };
 
-        // 1H keeps shield.
+        // 1H keeps shield active (AR > 0, spell penalty active, can block).
         assert!(st.equip_weapon(make_w(OblivionWeaponKind::Blade1H)).is_none());
+        assert!(st.shield_is_active_for_combat());
+        assert!(st.current_armor_rating() > 0.0);
+        assert_eq!(st.armor_classes_for_spell_effectiveness(), (true, false));
+
+        // GAP-01: 2H / Bow / Staff keep shield equipped in slot for constant-effect enchant,
+        // while suppressing AR to 0, blocking to false, and Spell Effectiveness penalty to 0%!
+        assert!(st.equip_weapon(make_w(OblivionWeaponKind::Blade2H)).is_none());
         assert!(st.shield.is_some());
+        assert!(!st.shield_is_active_for_combat());
+        assert_eq!(st.current_armor_rating(), 0.0);
+        assert_eq!(st.armor_classes_for_spell_effectiveness(), (false, false));
 
-        // 2H auto-unequips shield.
-        assert!(st.equip_weapon(make_w(OblivionWeaponKind::Blade2H)).is_some());
-        assert!(st.shield.is_none());
-
-        // Bow and Staff also auto-unequip shield.
-        st.shield = Some(EquippedOblivionShield {
-            form_id: FormId(0x201),
-            heavy: false,
-            base_ar: 6.0,
-            condition: 1.0,
-            max_health: 120,
-            unbreakable: false,
-            enchanted: false,
-        });
-        assert!(st.equip_weapon(make_w(OblivionWeaponKind::Bow)).is_some());
-        assert!(st.shield.is_none());
+        assert!(st.equip_weapon(make_w(OblivionWeaponKind::Bow)).is_none());
+        assert!(st.shield.is_some());
+        assert!(!st.shield_is_active_for_combat());
+        assert_eq!(st.current_armor_rating(), 0.0);
     }
 
     #[test]
     fn shield_bash_requires_block_75_and_emits_manifest_clip_and_clang() {
         let mut st = OblivionCombatState {
+            weapon: Some(EquippedOblivionWeapon {
+                form_id: FormId(0x199),
+                kind: OblivionWeaponKind::Blade1H,
+                material: OblivionWeaponMaterial::Normal,
+                base_damage: 10.0,
+                condition: 1.0,
+                max_health: 100,
+                enchanted: false,
+                unbreakable: false,
+                poison: None,
+            }),
             shield: Some(EquippedOblivionShield {
                 form_id: FormId(0x202),
                 heavy: true,
@@ -1064,15 +2010,17 @@ mod tests {
             unbreakable: false,
             poison: None,
         });
-        assert!(st.coat_weapon_poison(FormId(0x400)).is_ok());
 
+        // Unpoisoned normal weapon is resisted by Ghost.
         let resisted = st.resolve_player_melee(AnimPerspective::FirstPerson, false, Some(PowerDir::Forward), true, true, 1.0);
         assert!(resisted.resisted_ethereal);
         assert_eq!(resisted.health_damage, 0.0);
         assert!(resisted.swish_sfx.contains(r"\swish\"));
         assert_eq!(resisted.consumed_poison, None);
 
-        let hit = st.resolve_player_melee(AnimPerspective::FirstPerson, false, Some(PowerDir::Forward), true, false, 1.0);
+        // GAP-04: Coating normal weapon with poison lets it bypass Resist Normal Weapons on Ghosts!
+        assert!(st.coat_weapon_poison(FormId(0x400)).is_ok());
+        let hit = st.resolve_player_melee(AnimPerspective::FirstPerson, false, Some(PowerDir::Forward), true, true, 1.0);
         assert!(!hit.resisted_ethereal);
         assert!(hit.health_damage > 0.0);
         assert_eq!(hit.consumed_poison, Some(FormId(0x400)));
@@ -1116,6 +2064,17 @@ mod tests {
     #[test]
     fn incoming_hit_respects_block_armor_cap_and_ghost_resist() {
         let mut st = OblivionCombatState {
+            weapon: Some(EquippedOblivionWeapon {
+                form_id: FormId(0x599),
+                kind: OblivionWeaponKind::Blade1H,
+                material: OblivionWeaponMaterial::Normal,
+                base_damage: 10.0,
+                condition: 1.0,
+                max_health: 100,
+                enchanted: false,
+                unbreakable: false,
+                poison: None,
+            }),
             shield: Some(EquippedOblivionShield {
                 form_id: FormId(0x600),
                 heavy: true,
@@ -1177,9 +2136,25 @@ mod tests {
         app.add_message::<OblivionCombatSfxRequest>();
         app.add_message::<OblivionShieldSparkRequest>();
         app.add_message::<OblivionAnimRequest>();
+        app.add_message::<ActorHit>();
+        app.add_message::<OblivionStaffCastRequest>();
+        app.add_message::<OblivionBoundExpireRequest>();
+        app.add_message::<OblivionEfshVisualRequest>();
+        app.add_message::<OblivionMagicSfxRequest>();
         app.init_resource::<OblivionActiveArrows>();
 
         let mut st = OblivionCombatState {
+            weapon: Some(EquippedOblivionWeapon {
+                form_id: FormId(0x699),
+                kind: OblivionWeaponKind::Blade1H,
+                material: OblivionWeaponMaterial::Normal,
+                base_damage: 10.0,
+                condition: 1.0,
+                max_health: 100,
+                enchanted: false,
+                unbreakable: false,
+                poison: None,
+            }),
             shield: Some(EquippedOblivionShield {
                 form_id: FormId(0x700),
                 heavy: true,

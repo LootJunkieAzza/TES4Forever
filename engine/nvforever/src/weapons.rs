@@ -34,7 +34,6 @@ pub const WEAPON_NODE: &str = "Weapon";
 pub const SHIELD_BONE: &str = "Bip01 L Forearm";
 
 /// Alternate dedicated shield helper bone checked before [`SHIELD_BONE`].
-#[cfg_attr(not(test), allow(dead_code))]
 pub const SHIELD_ALT_BONE: &str = "Shield";
 
 /// Local transform offset and rotation applied to attached Oblivion shield shapes
@@ -44,7 +43,6 @@ const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.35, -0.55, 0.25);
 
 /// Resolves the Oblivion left-hand shield bone on `skel`, preferring [`SHIELD_ALT_BONE`]
 /// (`Shield`) and falling back to [`SHIELD_BONE`] (`Bip01 L Forearm`).
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn oblivion_shield_bone(skel: &PreparedSkeleton) -> Option<(usize, &'static str)> {
     if let Some(&idx) = skel.by_name.get(SHIELD_ALT_BONE) {
         Some((idx, SHIELD_ALT_BONE))
@@ -55,7 +53,6 @@ pub fn oblivion_shield_bone(skel: &PreparedSkeleton) -> Option<(usize, &'static 
 
 /// Computes the local transform for an Oblivion shield shape given its rest `base`
 /// transform and whether the actor is actively blocking.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn oblivion_shield_transform(base: Transform, blocking: bool) -> Transform {
     if !blocking {
         return base;
@@ -74,7 +71,6 @@ pub fn oblivion_shield_transform(base: Transform, blocking: bool) -> Transform {
 }
 
 /// Resolved Oblivion weapon/quiver mount bones for drawn vs. sheathed state.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OblivionSheatheMount {
     pub bone_index: Option<usize>,
@@ -86,7 +82,6 @@ pub struct OblivionSheatheMount {
 /// Resolves the active Oblivion attachment bone for `kind` in either drawn
 /// (`Weapon` / `Bip01 R Hand`) or sheathed (`WeaponHip`, `WeaponBack`, plus
 /// optional `Quiver` for bows) state.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn oblivion_sheathe_mount(
     skel: &PreparedSkeleton,
     kind: fnv_combat::oblivion::OblivionWeaponKind,
@@ -119,11 +114,10 @@ pub fn oblivion_sheathe_mount(
 /// Reparents `weapon_entity` onto the resolved Oblivion drawn or sheathed skeleton
 /// bone (`Weapon`, `WeaponHip`, `WeaponBack`). Returns the chosen bone name, or
 /// `None` when `!nvf_assets::data::oblivion_game()` or no bone is present.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn sync_oblivion_weapon_sheathe(
     commands: &mut Commands,
     weapon_entity: Entity,
-    actor: &SpawnedActor,
+    nodes: &[Entity],
     skel: &PreparedSkeleton,
     kind: fnv_combat::oblivion::OblivionWeaponKind,
     drawn: bool,
@@ -133,7 +127,7 @@ pub fn sync_oblivion_weapon_sheathe(
     }
     let mount = oblivion_sheathe_mount(skel, kind, drawn);
     let bone_index = mount.bone_index?;
-    let parent = *actor.nodes.get(bone_index)?;
+    let parent = *nodes.get(bone_index)?;
     commands.entity(parent).add_child(weapon_entity);
     Some(mount.bone_name)
 }
@@ -185,8 +179,8 @@ pub const fn oblivion_auto_unequips_shield(kind: fnv_combat::oblivion::OblivionW
 
 /// Left-hand shield attachment state for Oblivion actors (attached to
 /// [`SHIELD_ALT_BONE`] = `Shield`, falling back to [`SHIELD_BONE`] = `Bip01 L Forearm`).
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Component, Clone, Debug)]
+#[allow(dead_code)]
 pub struct ShieldHold {
     pub shield: fnv_sim::FormId,
     pub bone_index: usize,
@@ -198,23 +192,24 @@ pub struct ShieldHold {
 
 /// Attaches a shield model's shapes to [`SHIELD_ALT_BONE`] (`Shield`) or fallback
 /// [`SHIELD_BONE`] (`Bip01 L Forearm`) when `nvf_assets::data::oblivion_game()` is
-/// true and the weapon does not auto-unequip shields. Returns `None` for FNV,
-/// 2H/Bow/Staff weapons, or when neither bone is present.
-#[cfg_attr(not(test), allow(dead_code))]
+/// true and the weapon allows active shield rendering (`Blade1H` / `Blunt1H`; per `GAP-01`,
+/// 2H/Bow/Staff/Unarmed visually hide the shield while keeping its constant-effect enchant).
 pub fn attach_oblivion_shield(
     commands: &mut Commands,
-    actor: &SpawnedActor,
+    nodes: &[Entity],
     skel: &PreparedSkeleton,
     part: &PreparedPart,
     shield: fnv_sim::FormId,
     heavy: bool,
     equipped_weapon: fnv_combat::oblivion::OblivionWeaponKind,
 ) -> Option<ShieldHold> {
-    if !nvf_assets::data::oblivion_game() || oblivion_auto_unequips_shield(equipped_weapon) {
+    if !nvf_assets::data::oblivion_game()
+        || !fnv_combat::oblivion::shield_contributes_ar_and_block(equipped_weapon)
+    {
         return None;
     }
     let (bone_index, _) = oblivion_shield_bone(skel)?;
-    let parent = *actor.nodes.get(bone_index)?;
+    let parent = *nodes.get(bone_index)?;
     let mut shapes = Vec::new();
     let mut base_transforms = Vec::new();
     for s in part.shapes.iter().filter(|s| !s.cap) {
@@ -243,6 +238,14 @@ pub fn set_oblivion_shield_blocking(
         if let Ok(mut tr) = transforms.get_mut(entity) {
             *tr = oblivion_shield_transform(base, blocking);
         }
+    }
+}
+
+/// Despawns `hold`'s attached shield shapes cleanly when unequipping or hiding a shield
+/// (e.g. switching to a 2H weapon, Bow, Staff, or Unarmed per `GAP-01`).
+pub fn detach_oblivion_shield(commands: &mut Commands, hold: &ShieldHold) {
+    for &e in &hold.shapes {
+        commands.entity(e).try_despawn();
     }
 }
 
@@ -1397,22 +1400,18 @@ mod tests {
             }
         };
 
-        // Prefers dedicated `Shield` bone when both exist.
         let both = make_skel(HashMap::from([
             (SHIELD_ALT_BONE.to_string(), 4),
             (SHIELD_BONE.to_string(), 5),
         ]));
         assert_eq!(oblivion_shield_bone(&both), Some((4, SHIELD_ALT_BONE)));
 
-        // Falls back to `Bip01 L Forearm` when `Shield` is absent.
         let forearm_only = make_skel(HashMap::from([(SHIELD_BONE.to_string(), 5)]));
         assert_eq!(oblivion_shield_bone(&forearm_only), Some((5, SHIELD_BONE)));
 
-        // Returns None when neither bone exists.
         let neither = make_skel(HashMap::from([("Weapon".to_string(), 1)]));
         assert_eq!(oblivion_shield_bone(&neither), None);
 
-        // Drawn vs sheathed mount resolution (hip, back, quiver).
         let full = make_skel(HashMap::from([
             ("Weapon".to_string(), 1),
             ("WeaponHip".to_string(), 2),
@@ -1432,7 +1431,6 @@ mod tests {
             OblivionSheatheMount { bone_index: Some(3), bone_name: "WeaponBack", quiver_bone_index: Some(4), drawn: false }
         );
 
-        // Raised block transform visibly rotates and lifts the shield, and lowering restores rest.
         let base = Transform::from_xyz(1.0, 2.0, 3.0);
         let resting = oblivion_shield_transform(base, false);
         let raised = oblivion_shield_transform(base, true);

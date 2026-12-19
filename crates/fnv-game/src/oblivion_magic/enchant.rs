@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use super::{
     effect_base_magicka_cost, resolve_delivery, CastError, DeliverySpec, EffectItemDef,
     EnchantmentDef, EnchantmentType, MagicSchool, OblivionMagicData, SoulGemDef, SoulLevel,
-    ENCHANTING_GOLD_MULT, MGEF_FLAG_ENCHANTING, MGEF_FLAG_SPELLMAKING, SOUL_CAPACITY_GRAND,
-    SPELLMAKING_GOLD_MULT,
+    ENCHANTING_GOLD_MULT, MAX_WEAPON_ENCHANT_STRIKE_COST, MGEF_FLAG_ENCHANTING,
+    MGEF_FLAG_SPELLMAKING, SOUL_CAPACITY_GRAND, SPELLMAKING_GOLD_MULT,
 };
 use crate::oblivion_rpg::{MasteryTier, OblivionCharacterState};
 
@@ -66,7 +66,10 @@ pub fn capture_soul(
         return SoulTrapResult::NoSuitableGem;
     }
 
-    let mut best: Option<(usize, SoulLevel)> = None;
+    // GAP-17: Pick smallest empty gem that fits; at equal Grand capacity, Black Soul Gems
+    // fill BEFORE Azura's Star (reusable) even for creature souls!
+    // `[documented: UESP Oblivion:Soul Trap]`
+    let mut best: Option<(usize, SoulLevel, bool)> = None;
     for (idx, gem) in gems.iter().enumerate() {
         if !gem.is_empty() {
             continue;
@@ -78,13 +81,18 @@ pub fn capture_soul(
             continue;
         }
         match best {
-            None => best = Some((idx, gem.capacity)),
-            Some((_, best_cap)) if gem.capacity < best_cap => best = Some((idx, gem.capacity)),
-            _ => {}
+            None => best = Some((idx, gem.capacity, gem.is_reusable)),
+            Some((_, best_cap, best_reusable)) => {
+                if gem.capacity < best_cap
+                    || (gem.capacity == best_cap && !gem.is_reusable && best_reusable)
+                {
+                    best = Some((idx, gem.capacity, gem.is_reusable));
+                }
+            }
         }
     }
 
-    let Some((gem_index, _)) = best else {
+    let Some((gem_index, _, _)) = best else {
         return if is_npc {
             SoulTrapResult::NpcRequiresBlackSoulGem
         } else {
@@ -240,6 +248,14 @@ pub enum EnchantTarget {
     Apparel,
 }
 
+/// Returns `true` when `game_day` (1-indexed) falls on the **Shade of the Revenant**
+/// (every 8 days starting Day 1: Days 1, 9, 17, 25, ...) for Black Soul Gem creation
+/// at the 4 Necromancer Altars (`GAP-17`).
+/// `[documented: UESP Oblivion:Black Soul Gem]`
+pub const fn is_shade_of_the_revenant_day(game_day: u32) -> bool {
+    game_day >= 1 && (game_day - 1).is_multiple_of(8)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum EnchantingError {
     #[error("an Enchanting Altar is required when enchanting with a Soul Gem")]
@@ -254,6 +270,8 @@ pub enum EnchantingError {
     DisallowedEffect,
     #[error("enchantment cost exceeds soul gem capacity")]
     ExceedsCapacity,
+    #[error("custom weapon strike cost exceeds 85 Magicka altar limit")]
+    ExceedsMaxStrikeCost,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -266,6 +284,12 @@ pub struct CreatedEnchantment {
     pub uses: u32,
     pub gold_cost: u32,
     pub constant_effect: bool,
+    /// Enchanting launders stolen items (`GAP-17`).
+    #[serde(default)]
+    pub clears_stolen_flag: bool,
+    /// Enchanting resets item condition to `100%` (even from `125%` Expert over-repair, `GAP-17`).
+    #[serde(default)]
+    pub resets_condition_to_full: bool,
 }
 
 /// Enchants a Weapon or Apparel item using a filled Soul Gem (requires altar)
@@ -310,6 +334,8 @@ pub fn enchant_item(
                 uses: uses_count,
                 gold_cost: 0,
                 constant_effect,
+                clears_stolen_flag: true,
+                resets_condition_to_full: true,
             })
         }
         EnchantSource::SoulGem(soul) => {
@@ -332,6 +358,10 @@ pub fn enchant_item(
             }
             let max_charge = soul.charge_value() as f32;
             let cost_per_use = if constant_effect { 0.0 } else { total_cost.max(1.0) };
+            // GAP-17: Custom weapons at Altar of Enchanting cap at 85 Magicka per strike.
+            if !constant_effect && cost_per_use > MAX_WEAPON_ENCHANT_STRIKE_COST + 1e-4 {
+                return Err(EnchantingError::ExceedsMaxStrikeCost);
+            }
             if !constant_effect && cost_per_use > max_charge {
                 return Err(EnchantingError::ExceedsCapacity);
             }
@@ -350,6 +380,8 @@ pub fn enchant_item(
                 uses: uses_count,
                 gold_cost,
                 constant_effect,
+                clears_stolen_flag: true,
+                resets_condition_to_full: true,
             })
         }
     }

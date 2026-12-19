@@ -18,24 +18,36 @@
 //! - Every SFX request emits an exact `sound\fx\...` `.wav` path (`sound\fx\spl\*.wav`,
 //!   `sound\fx\itm\itm_potion_down.wav`, `sound\fx\spl\spl_poison_cast.wav`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use bevy::prelude::*;
-use fnv_combat::oblivion::{spell_cast_anim_path, AnimPerspective, SpellCastRange};
+use fnv_combat::oblivion::{
+    difficulty_damage_mult, spell_cast_anim_path, AnimPerspective, DamageSourceKind, SpellCastRange,
+};
 use fnv_game::oblivion_magic::{
-    armor_spell_effectiveness, capture_soul, cast_spell, execute_effect,
-    recharge_weapon_with_gem, resolve_delivery, use_varla_stone, use_welkynd_stone,
-    ActiveBoundItem, BirthsignKind, BoundSlot, CastDelivery, CastError, CastOutcome,
+    apply_feather_capped, armor_spell_effectiveness, capture_soul, cast_spell, cast_staff,
+    execute_effect, recharge_weapon_with_gem, resolve_delivery, spell_dominant_school_and_base_cost,
+    use_varla_stone, use_welkynd_stone, ActiveBoundItem, ActiveEffectRevert,
+    ActiveEffectSourceKind, BirthsignKind, BoundSlot, CastDelivery, CastError, CastOutcome,
     DrinkPotionOutcome, EffectActorSnapshot, EffectExecOutcome, EffectItemDef, EffectShaderDef,
-    EnchantmentDef, IncomingEffectOutcome, InventorySoulGem, MagicSchool, OblivionMagicData,
-    OblivionMagicEffectDef, OblivionMagicState, PlayableRace, PoisonHitOutcome, PotionDef,
-    PotionError, RechargeOutcome, SoulLevel, SoulTrapResult, SpellDef, SpellType,
-    SummonTargetKind, POISON_APPLY_SOUND_VFS, POTION_DRINK_SOUND_VFS,
+    EnchantmentDef, EnchantmentType, IncomingEffectOutcome, InventorySoulGem, MagicAiEvent,
+    MagicSchool, OblivionMagicData, OblivionMagicEffectDef, OblivionMagicState, PlayableRace,
+    PoisonHitOutcome, PotionDef, PotionError, RechargeOutcome, ResistKind, SoulLevel,
+    SoulTrapResult, SpellDef, SpellType, SummonTargetKind, POISON_APPLY_SOUND_VFS,
+    POTION_DRINK_SOUND_VFS,
 };
 use fnv_game::oblivion_rpg::OblivionCharacterState;
+use fnv_phys::{Filter, Owner};
 use fnv_sim::FormId;
 
+use crate::combat::{apply_hit, ActorHit, CombatStats, HitFeedback};
 use crate::control::{PlayerControl, Pov};
+use crate::hitvol::HitVolumes;
+use crate::activate::HudMessage;
+use crate::phys::PhysState;
+use crate::player::MoveIntent;
+use crate::script::ScriptState;
+use crate::sim::SimState;
 use crate::{PlaySet, PlayState, PlayWorld};
 
 /// Maximum lifetime (seconds) for an unresolved in-flight spell projectile.
@@ -302,6 +314,76 @@ pub struct OblivionMagicSfxRequest {
     pub at: Option<[f32; 3]>,
 }
 
+/// Request to drink a potion (`ALCH`) through the 4-potion cap runtime (`M5`).
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OblivionPotionDrinkRequest {
+    pub potion_id: FormId,
+}
+
+/// Request to coat the equipped weapon with a 1-charge poison (`ALCH`) (`M5`).
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OblivionPoisonApplyRequest {
+    pub poison_id: FormId,
+}
+
+/// Request to recharge the equipped enchanted weapon with a filled soul gem (`M5`).
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OblivionWeaponRechargeRequest {
+    pub gem_index: usize,
+}
+
+/// Request to fire an equipped enchanted Staff (`C6` + `M5`).
+#[derive(Message, Debug, Clone, PartialEq)]
+pub struct OblivionStaffCastRequest {
+    pub origin: [f32; 3],
+    pub look_dir: [f32; 3],
+    pub perspective: AnimPerspective,
+}
+
+/// Live per-actor magic effect state tracked for NPCs & creatures (`M3`: Soul Trap,
+/// Paralyze, Illusion mind-control, Reanimate, Disintegrate).
+#[derive(Resource, Debug, Default, Clone)]
+pub struct OblivionMagicActorEffects {
+    /// Active Soul Trap timers on actors (`FormId -> remaining secs`).
+    pub soul_trapped: HashMap<FormId, f32>,
+    /// Active Paralyze timers on actors (`FormId -> remaining secs`).
+    pub paralyzed: HashMap<FormId, f32>,
+    /// Active Illusion / Turn Undead AI effect events (`FormId -> (MagicAiEvent, remaining secs)`).
+    pub ai_effects: HashMap<FormId, (MagicAiEvent, f32)>,
+    /// Pending Reanimate corpse targets (`FormId -> max_level`).
+    pub pending_reanimates: Vec<(FormId, u32)>,
+    /// Pending OBScript `SEFF` script-effect notifications `(spell_id, target_id)`.
+    pub pending_script_effects: Vec<(FormId, FormId)>,
+}
+
+impl OblivionMagicActorEffects {
+    pub fn tick(&mut self, dt_secs: f32) {
+        if dt_secs <= 0.0 || !dt_secs.is_finite() {
+            return;
+        }
+        self.soul_trapped.retain(|_, rem| {
+            *rem -= dt_secs;
+            *rem > 0.0
+        });
+        self.paralyzed.retain(|_, rem| {
+            *rem -= dt_secs;
+            *rem > 0.0
+        });
+        self.ai_effects.retain(|_, (_, rem)| {
+            *rem -= dt_secs;
+            *rem > 0.0
+        });
+    }
+
+    pub fn is_soul_trapped(&self, target: FormId) -> bool {
+        self.soul_trapped.get(&target).copied().unwrap_or(0.0) > 0.0
+    }
+
+    pub fn is_paralyzed(&self, target: FormId) -> bool {
+        self.paralyzed.get(&target).copied().unwrap_or(0.0) > 0.0
+    }
+}
+
 // ---- Runtime Tracking Structs ------------------------------------------------
 
 /// Live in-flight real `MGEF.MODL` spell projectile.
@@ -452,6 +534,10 @@ pub struct OblivionMagicRuntime {
     pub race: Option<PlayableRace>,
     pub birthsign: Option<BirthsignKind>,
     pub one_hand_weapon_out: bool,
+    /// Cached signature of last synced apparel + weapon equipment to avoid redundant recomputes.
+    pub last_synced_equip_hash: u64,
+    /// Current carried weight synced for capped `Feather` calculation (`GAP-18`).
+    pub carried_weight: f32,
 }
 
 impl OblivionMagicRuntime {
@@ -494,6 +580,24 @@ impl OblivionMagicRuntime {
         self.actor.water_breathing = self.state.water_breathing;
         self.actor.water_walking = self.state.water_walking;
         self.actor.night_eye = self.state.night_eye;
+        self.actor.light_radius = self
+            .state
+            .active_effects
+            .iter()
+            .map(|e| e.revert.light_radius)
+            .fold(0.0f32, f32::max);
+        self.actor.detect_life_radius = self
+            .state
+            .active_effects
+            .iter()
+            .map(|e| e.revert.detect_life_radius)
+            .fold(0.0f32, f32::max);
+        self.actor.telekinesis_range = self
+            .state
+            .active_effects
+            .iter()
+            .map(|e| e.revert.telekinesis_range)
+            .fold(0.0f32, f32::max);
     }
 
     /// Ensures `OblivionMagicData` is loaded from `lo` once when in Oblivion.
@@ -651,114 +755,290 @@ fn resolve_effect_sfx(
 }
 
 /// Applies non-summon/non-bound `EffectExecOutcome` state deltas onto an actor snapshot
-/// and magic state (used for `OnSelf` spells and reflected hostile effects).
+/// and magic state (used for `OnSelf` spells and reflected hostile effects), registering
+/// a timed `ActiveMagicEffect` with exact `ActiveEffectRevert` deltas whenever `duration_secs > 0`
+/// so temporary buffs/debuffs (`Fortify*`, `Drain*`, `Shield`, `Invisibility`, `Chameleon`,
+/// `Light`, `DetectLife`, `NightEye`, `WaterWalking`, `WaterBreathing`, `Paralyze`, `Silence`,
+/// `Reflect*`, `Absorb*`, `Resist*`, `Weakness*`) cleanly expire and revert (`M6`).
 ///
 /// Set `include_caster_deltas` to `true` for `OnSelf` casts (where caster == target)
 /// and `false` for reflected hostile hits (where the original caster is only the target).
+#[allow(clippy::too_many_arguments)]
 fn apply_self_effect_outcome(
     runtime: &mut OblivionMagicRuntime,
     character: &mut OblivionCharacterState,
+    source_spell: FormId,
+    school: MagicSchool,
+    actual_cast_cost: f32,
+    source_kind: ActiveEffectSourceKind,
     outcome: &EffectExecOutcome,
     include_caster_deltas: bool,
 ) {
-    let health_delta = outcome.target_health_delta
-        + if include_caster_deltas { outcome.caster_health_delta } else { 0.0 };
-    if health_delta != 0.0 {
-        character.health = (character.health + health_delta).clamp(0.0, character.max_health);
+    let mut revert = ActiveEffectRevert::default();
+    let timed = outcome.duration_secs > 0.0;
+
+    // M6 fix: FortifyHealth/Magicka/Fatigue raise max pool caps temporarily instead of
+    // clamping to existing max, and revert cleanly on expiry!
+    if outcome.max_health_delta != 0.0 {
+        character.max_health = (character.max_health + outcome.max_health_delta).max(1.0);
+        character.health = (character.health + outcome.max_health_delta).clamp(0.0, character.max_health);
+        revert.max_health_delta = outcome.max_health_delta;
+    } else {
+        let health_delta = outcome.target_health_delta
+            + if include_caster_deltas { outcome.caster_health_delta } else { 0.0 };
+        if health_delta != 0.0 {
+            character.health = (character.health + health_delta).clamp(0.0, character.max_health);
+            if outcome.is_temporary_modifier && timed {
+                revert.temp_health_delta = health_delta;
+            }
+        }
     }
-    let magicka_delta = outcome.target_magicka_delta
-        + if include_caster_deltas { outcome.caster_magicka_delta } else { 0.0 };
-    if magicka_delta != 0.0 {
-        character.magicka = (character.magicka + magicka_delta).clamp(0.0, character.max_magicka());
+
+    if outcome.max_magicka_delta != 0.0 {
+        character.magicka_bonus += outcome.max_magicka_delta;
+        character.magicka = (character.magicka + outcome.max_magicka_delta).clamp(0.0, character.max_magicka());
+        revert.max_magicka_delta = outcome.max_magicka_delta;
+    } else {
+        let magicka_delta = outcome.target_magicka_delta
+            + if include_caster_deltas { outcome.caster_magicka_delta } else { 0.0 };
+        if magicka_delta != 0.0 {
+            character.magicka = (character.magicka + magicka_delta).clamp(0.0, character.max_magicka());
+            if outcome.is_temporary_modifier && timed {
+                revert.temp_magicka_delta = magicka_delta;
+            }
+        }
     }
-    let fatigue_delta = outcome.target_fatigue_delta
-        + if include_caster_deltas { outcome.caster_fatigue_delta } else { 0.0 };
-    if fatigue_delta != 0.0 {
-        character.fatigue = (character.fatigue + fatigue_delta).clamp(0.0, character.max_fatigue());
+
+    if outcome.max_fatigue_delta != 0.0 {
+        // Fatigue max is derived from attributes; allow over-cap Fortify Fatigue (`GAP-08`)!
+        character.fatigue = (character.fatigue + outcome.max_fatigue_delta).max(0.0);
+        revert.max_fatigue_delta = outcome.max_fatigue_delta;
+    } else {
+        let fatigue_delta = outcome.target_fatigue_delta
+            + if include_caster_deltas { outcome.caster_fatigue_delta } else { 0.0 };
+        if fatigue_delta != 0.0 {
+            character.fatigue = (character.fatigue + fatigue_delta).clamp(0.0, character.max_fatigue());
+            if outcome.is_temporary_modifier && timed {
+                revert.temp_fatigue_delta = fatigue_delta;
+            }
+        }
     }
-    for (attr, delta) in &outcome.attribute_deltas {
-        let cur = f32::from(character.attribute(*attr));
+
+    for &(attr, delta) in &outcome.attribute_deltas {
+        let cur = f32::from(character.attribute(attr));
         let next = (cur + delta).round().clamp(0.0, 255.0) as u8;
-        character.set_attribute(*attr, next);
+        let applied = f32::from(next) - cur;
+        character.set_attribute(attr, next);
+        if outcome.is_temporary_modifier && timed && applied != 0.0 {
+            revert.attribute_deltas.push((attr, applied));
+        }
     }
-    for (skill, delta) in &outcome.skill_deltas {
+    for &(skill, delta) in &outcome.skill_deltas {
         if let Some(slot) = character.skills.get_mut(skill.index()) {
-            *slot = (f32::from(*slot) + delta).round().clamp(0.0, 100.0) as u8;
+            let cur = f32::from(*slot);
+            let next = (cur + delta).round().clamp(0.0, 100.0) as u8;
+            let applied = f32::from(next) - cur;
+            *slot = next;
+            if outcome.is_temporary_modifier && timed && applied != 0.0 {
+                revert.skill_deltas.push((skill, applied));
+            }
         }
     }
-    for (rk, delta) in &outcome.resist_updates {
+    for &(rk, delta) in &outcome.resist_updates {
         match rk {
-            fnv_game::oblivion_magic::ResistKind::Magic => runtime.state.resists.magic += delta,
-            fnv_game::oblivion_magic::ResistKind::Fire => runtime.state.resists.fire += delta,
-            fnv_game::oblivion_magic::ResistKind::Frost => runtime.state.resists.frost += delta,
-            fnv_game::oblivion_magic::ResistKind::Shock => runtime.state.resists.shock += delta,
-            fnv_game::oblivion_magic::ResistKind::Poison => runtime.state.resists.poison += delta,
-            fnv_game::oblivion_magic::ResistKind::Disease => runtime.state.resists.disease += delta,
-            fnv_game::oblivion_magic::ResistKind::Paralysis => runtime.state.resists.paralysis += delta,
+            ResistKind::Magic => runtime.state.resists.magic += delta,
+            ResistKind::Fire => runtime.state.resists.fire += delta,
+            ResistKind::Frost => runtime.state.resists.frost += delta,
+            ResistKind::Shock => runtime.state.resists.shock += delta,
+            ResistKind::Poison => runtime.state.resists.poison += delta,
+            ResistKind::Disease => runtime.state.resists.disease += delta,
+            ResistKind::Paralysis => runtime.state.resists.paralysis += delta,
         }
+        revert.resist_updates.push((rk, delta));
     }
-    for (wk, delta) in &outcome.weakness_updates {
+    for &(wk, delta) in &outcome.weakness_updates {
         match wk {
-            fnv_game::oblivion_magic::ResistKind::Magic => runtime.state.weaknesses.magic += delta,
-            fnv_game::oblivion_magic::ResistKind::Fire => runtime.state.weaknesses.fire += delta,
-            fnv_game::oblivion_magic::ResistKind::Frost => runtime.state.weaknesses.frost += delta,
-            fnv_game::oblivion_magic::ResistKind::Shock => runtime.state.weaknesses.shock += delta,
-            fnv_game::oblivion_magic::ResistKind::Poison => runtime.state.weaknesses.poison += delta,
-            fnv_game::oblivion_magic::ResistKind::Disease => runtime.state.weaknesses.disease += delta,
-            fnv_game::oblivion_magic::ResistKind::Paralysis => runtime.state.weaknesses.paralysis += delta,
+            ResistKind::Magic => runtime.state.weaknesses.magic += delta,
+            ResistKind::Fire => runtime.state.weaknesses.fire += delta,
+            ResistKind::Frost => runtime.state.weaknesses.frost += delta,
+            ResistKind::Shock => runtime.state.weaknesses.shock += delta,
+            ResistKind::Poison => runtime.state.weaknesses.poison += delta,
+            ResistKind::Disease => runtime.state.weaknesses.disease += delta,
+            ResistKind::Paralysis => runtime.state.weaknesses.paralysis += delta,
         }
+        revert.weakness_updates.push((wk, delta));
     }
     if outcome.resist_normal_weapons_delta != 0.0 {
         runtime.state.resist_normal_weapons += outcome.resist_normal_weapons_delta;
+        revert.resist_normal_weapons_delta = outcome.resist_normal_weapons_delta;
     }
     if outcome.weakness_normal_weapons_delta != 0.0 {
         runtime.state.weakness_normal_weapons += outcome.weakness_normal_weapons_delta;
+        revert.weakness_normal_weapons_delta = outcome.weakness_normal_weapons_delta;
     }
     if outcome.reflect_spell_delta != 0.0 {
         runtime.state.resists.spell_reflect += outcome.reflect_spell_delta;
+        revert.reflect_spell_delta = outcome.reflect_spell_delta;
     }
     if outcome.absorb_spell_delta != 0.0 {
         runtime.state.resists.spell_absorb += outcome.absorb_spell_delta;
+        revert.absorb_spell_delta = outcome.absorb_spell_delta;
     }
     if outcome.reflect_damage_delta != 0.0 {
         runtime.state.reflect_damage += outcome.reflect_damage_delta;
+        revert.reflect_damage_delta = outcome.reflect_damage_delta;
     }
     if outcome.armor_rating_delta != 0.0 {
         runtime.state.armor_rating_bonus += outcome.armor_rating_delta;
+        revert.armor_rating_delta = outcome.armor_rating_delta;
     }
     if outcome.encumbrance_bonus_delta != 0.0 {
-        runtime.state.encumbrance_bonus += outcome.encumbrance_bonus_delta;
+        // GAP-18: Feather caps at current carried weight when positive.
+        let eff_enc = if outcome.encumbrance_bonus_delta > 0.0 && runtime.carried_weight > 0.0 {
+            apply_feather_capped(runtime.carried_weight, outcome.encumbrance_bonus_delta)
+        } else {
+            outcome.encumbrance_bonus_delta
+        };
+        runtime.state.encumbrance_bonus += eff_enc;
+        revert.encumbrance_bonus_delta = eff_enc;
     }
     if outcome.magicka_multiplier_delta != 0.0 {
         runtime.state.magicka_multiplier_bonus += outcome.magicka_multiplier_delta;
+        revert.magicka_multiplier_delta = outcome.magicka_multiplier_delta;
     }
     if let Some(v) = outcome.flags.paralyzed {
         runtime.state.paralyzed = v;
+        if v {
+            revert.sets_paralyzed = true;
+        }
     }
     if let Some(v) = outcome.flags.silenced {
         runtime.state.silenced = v;
+        if v {
+            revert.sets_silenced = true;
+        }
     }
     if let Some(v) = outcome.flags.invisible {
         runtime.state.invisible = v;
+        if v {
+            revert.sets_invisible = true;
+        }
     }
     if let Some(c) = outcome.flags.chameleon {
-        runtime.state.chameleon = (runtime.state.chameleon + c).clamp(0.0, 100.0);
+        let before = runtime.state.chameleon;
+        runtime.state.chameleon = (before + c).clamp(0.0, 100.0);
+        revert.chameleon_delta = runtime.state.chameleon - before;
     }
     if let Some(v) = outcome.flags.water_breathing {
         runtime.state.water_breathing = v;
+        if v {
+            revert.sets_water_breathing = true;
+        }
     }
     if let Some(v) = outcome.flags.water_walking {
         runtime.state.water_walking = v;
+        if v {
+            revert.sets_water_walking = true;
+        }
     }
     if let Some(v) = outcome.flags.night_eye {
         runtime.state.night_eye = v;
+        if v {
+            revert.sets_night_eye = true;
+        }
+    }
+    if let Some(r) = outcome.flags.light_radius {
+        revert.light_radius = r.max(0.0);
+    }
+    if let Some(r) = outcome.flags.detect_life_radius {
+        revert.detect_life_radius = r.max(0.0);
+    }
+    if let Some(r) = outcome.telekinesis_range {
+        revert.telekinesis_range = r.max(0.0);
     }
     if let Some(v) = outcome.flags.stunted_magicka {
         runtime.state.stunted_magicka = v;
+        if v {
+            revert.sets_stunted_magicka = true;
+        }
+    }
+    if outcome.cure_disease {
+        let removed: Vec<_> = runtime
+            .state
+            .active_effects
+            .iter()
+            .filter(|e| e.source_kind == ActiveEffectSourceKind::Disease)
+            .cloned()
+            .collect();
+        runtime
+            .state
+            .active_effects
+            .retain(|e| e.source_kind != ActiveEffectSourceKind::Disease);
+        for eff in &removed {
+            runtime.state.revert_expired_effect(eff, Some(character));
+        }
+    }
+    if outcome.cure_poison {
+        let removed: Vec<_> = runtime
+            .state
+            .active_effects
+            .iter()
+            .filter(|e| e.source_kind == ActiveEffectSourceKind::Poison)
+            .cloned()
+            .collect();
+        runtime
+            .state
+            .active_effects
+            .retain(|e| e.source_kind != ActiveEffectSourceKind::Poison);
+        for eff in &removed {
+            runtime.state.revert_expired_effect(eff, Some(character));
+        }
+    }
+    if outcome.cure_paralysis {
+        runtime.state.paralyzed = false;
+        runtime.state.active_effects.retain(|e| !e.revert.sets_paralyzed);
     }
     if let Some(power) = outcome.dispel_power {
-        runtime.state.dispel(power, None);
+        let removed = runtime.state.dispel_returning(power, None);
+        for eff in &removed {
+            runtime.state.revert_expired_effect(eff, Some(character));
+        }
     }
+
+    // M6 fix: Register timed ActiveMagicEffect so EVERY OnSelf/reflected duration effect expires!
+    if timed {
+        // Same-spell recast replaces prior effect from the same source first (reverts prior delta).
+        let replaced: Vec<_> = runtime
+            .state
+            .active_effects
+            .iter()
+            .filter(|e| !e.permanent && e.source == source_spell && e.effect_sig == outcome.sig)
+            .cloned()
+            .collect();
+        if !replaced.is_empty() {
+            runtime
+                .state
+                .active_effects
+                .retain(|e| e.permanent || e.source != source_spell || e.effect_sig != outcome.sig);
+            for old in &replaced {
+                runtime.state.revert_expired_effect(old, Some(character));
+            }
+        }
+        runtime.state.add_or_refresh_effect_detailed(
+            source_spell,
+            outcome.sig,
+            school,
+            outcome.effective_magnitude,
+            outcome.duration_secs,
+            false,
+            !include_caster_deltas,
+            -1,
+            actual_cast_cost,
+            source_kind,
+            revert,
+        );
+    }
+
     runtime.sync_actor_from_character(character);
 }
 
@@ -788,12 +1068,30 @@ pub fn cast_oblivion_spell(
     }
     let data = runtime.data.clone().ok_or(RuntimeCastError::DataNotLoaded)?;
 
+    // Casting any spell breaks active Invisibility (`M6` + `GAP-18`).
+    runtime.state.break_invisibility_on_action(false);
+
+    let (_, spell_base_cost) = spell_dominant_school_and_base_cost(spell, &data);
     let hit_valid = direct_target.is_some();
     let outcome = cast_spell(character, spell, &data, effectiveness, hit_valid)?;
     if spell.spell_type == SpellType::Power {
         runtime.state.trigger_greater_power(spell.form_id);
     }
+    // GAP-12: Telekinesis checks caster's own Spell Absorption (restoring Base Magicka Cost!).
+    if spell.effects.iter().any(|e| e.effect_sig == *b"TELE") && !spell.disables_absorb_reflect() {
+        let absorb = runtime.state.resists.absorb_pct();
+        if absorb > 0.0 && roll_absorb * 100.0 < absorb {
+            character.magicka = (character.magicka + spell_base_cost).min(character.max_magicka());
+        }
+    }
     runtime.sync_actor_from_character(character);
+    let source_kind = match spell.spell_type {
+        SpellType::Power | SpellType::LesserPower => ActiveEffectSourceKind::Power,
+        SpellType::Ability => ActiveEffectSourceKind::Ability,
+        SpellType::Disease => ActiveEffectSourceKind::Disease,
+        SpellType::Poison => ActiveEffectSourceKind::Poison,
+        SpellType::Spell => ActiveEffectSourceKind::Spell,
+    };
 
     let mut events = MagicCastEvents::default();
     let primary_delivery = spell
@@ -909,14 +1207,30 @@ pub fn cast_oblivion_spell(
                     continue;
                 };
 
-                // Check Reflect / Absorb on hostile OnTouch hits against a target
-                // `[documented: UESP Oblivion Spell Reflection / Spell Absorption]`.
+                // Check Reflect / Absorb on hostile OnTouch hits against a target (`GAP-12`:
+                // Reflect FIRST -> Absorb SECOND restoring Base Magicka Cost -> Resist LAST).
                 if eff.delivery == CastDelivery::OnTouch && !disable_ra && mgef.is_some_and(OblivionMagicEffectDef::is_hostile) {
                     if target_snap.resists.reflect_pct() > 0.0
                         && roll_reflect * 100.0 < target_snap.resists.reflect_pct()
                     {
+                        // Reflected back to original caster: check caster's 50% reflected Spell Absorption (`GAP-12`)!
+                        let caster_refl_absorb = (runtime.state.resists.spell_absorb.max(0.0) * 0.5).clamp(0.0, 100.0);
+                        if caster_refl_absorb > 0.0 && roll_absorb * 100.0 < caster_refl_absorb {
+                            character.magicka = (character.magicka + spell_base_cost.max(0.0)).min(character.max_magicka());
+                            runtime.sync_actor_from_character(character);
+                            continue;
+                        }
                         let reflected_exec = execute_effect(eff, &data, target_snap, &caster_snapshot, outcome.effectiveness);
-                        apply_self_effect_outcome(runtime, character, &reflected_exec, false);
+                        apply_self_effect_outcome(
+                            runtime,
+                            character,
+                            spell.form_id,
+                            eff_school,
+                            outcome.magicka_cost,
+                            source_kind,
+                            &reflected_exec,
+                            false,
+                        );
                         if let Some(sh) = efsh.as_ref() {
                             events.efsh_requests.push(build_efsh_request(
                                 caster_snapshot.form_id,
@@ -948,7 +1262,7 @@ pub fn cast_oblivion_spell(
                     if target_snap.resists.absorb_pct() > 0.0
                         && roll_absorb * 100.0 < target_snap.resists.absorb_pct()
                     {
-                        let raw_cost = outcome.magicka_cost.max(0.0);
+                        let raw_cost = spell_base_cost.max(outcome.magicka_cost).max(0.0);
                         let restored = if target_snap.max_magicka > 0.0 {
                             (target_snap.magicka + raw_cost).min(target_snap.max_magicka) - target_snap.magicka
                         } else {
@@ -996,6 +1310,42 @@ pub fn cast_oblivion_spell(
                 }
 
                 let exec = execute_effect(eff, &data, &caster_snapshot, target_snap, outcome.effectiveness);
+
+                // M6 fix: For OnTouch AbsorbHealth/Magicka/Fatigue/Attribute/Skill, apply caster gains!
+                if eff.delivery == CastDelivery::OnTouch {
+                    if exec.caster_health_delta != 0.0 {
+                        character.health = (character.health + exec.caster_health_delta).clamp(0.0, character.max_health);
+                    }
+                    if exec.caster_magicka_delta != 0.0 {
+                        character.magicka = (character.magicka + exec.caster_magicka_delta).clamp(0.0, character.max_magicka());
+                    }
+                    if exec.caster_fatigue_delta != 0.0 {
+                        character.fatigue = (character.fatigue + exec.caster_fatigue_delta).clamp(0.0, character.max_fatigue());
+                    }
+                    if !exec.caster_attribute_deltas.is_empty() || !exec.caster_skill_deltas.is_empty() {
+                        let mut caster_buff = EffectExecOutcome {
+                            kind: exec.kind,
+                            sig: exec.sig,
+                            effective_magnitude: exec.effective_magnitude,
+                            duration_secs: exec.duration_secs,
+                            is_temporary_modifier: true,
+                            attribute_deltas: exec.caster_attribute_deltas.clone(),
+                            skill_deltas: exec.caster_skill_deltas.clone(),
+                            ..Default::default()
+                        };
+                        let _ = &mut caster_buff;
+                        apply_self_effect_outcome(
+                            runtime,
+                            character,
+                            spell.form_id,
+                            eff_school,
+                            outcome.magicka_cost,
+                            source_kind,
+                            &caster_buff,
+                            false,
+                        );
+                    }
+                }
 
                 // Handle Conjuration summon spawn / replace.
                 if let Some(sreq) = exec.summon_request.as_ref() {
@@ -1075,7 +1425,16 @@ pub fn cast_oblivion_spell(
                 }
 
                 if eff.delivery == CastDelivery::OnSelf {
-                    apply_self_effect_outcome(runtime, character, &exec, true);
+                    apply_self_effect_outcome(
+                        runtime,
+                        character,
+                        spell.form_id,
+                        eff_school,
+                        outcome.magicka_cost,
+                        source_kind,
+                        &exec,
+                        true,
+                    );
                     if exec.armor_rating_delta > 0.0 {
                         if let Some(sh) = efsh.as_ref() {
                             events.efsh_requests.push(build_efsh_request(
@@ -1292,7 +1651,7 @@ pub fn recharge_oblivion_weapon(
 /// expiry, Atronach-aware Magicka regen, and 24-hour Greater Power cooldowns.
 pub fn advance_magic_timers(
     runtime: &mut OblivionMagicRuntime,
-    character: Option<&mut OblivionCharacterState>,
+    mut character: Option<&mut OblivionCharacterState>,
     dt_secs: f32,
     game_dt_secs: f32,
     running: bool,
@@ -1305,6 +1664,11 @@ pub fn advance_magic_timers(
     let report = runtime.state.tick_timers(dt_secs);
     events.expired_effect_count = report.expired_effects.len();
     events.expired_potion_count = report.expired_potions.len();
+
+    // M6 fix: Revert all expired temporary buffs/debuffs/flags cleanly!
+    for expired_eff in &report.expired_effects {
+        runtime.state.revert_expired_effect(expired_eff, character.as_deref_mut());
+    }
 
     if let Some(expired_sum) = report.expired_summon {
         if runtime.active_summon.as_ref().is_some_and(|s| s.source_spell == expired_sum.source_spell) {
@@ -1428,6 +1792,7 @@ pub struct OblivionMagicPlugin;
 impl Plugin for OblivionMagicPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<OblivionMagicRuntime>()
+            .init_resource::<OblivionMagicActorEffects>()
             .add_message::<OblivionSpellCastRequest>()
             .add_message::<OblivionMagicProjectileSpawn>()
             .add_message::<OblivionMagicImpactEvent>()
@@ -1437,16 +1802,26 @@ impl Plugin for OblivionMagicPlugin {
             .add_message::<OblivionBoundEquipRequest>()
             .add_message::<OblivionBoundExpireRequest>()
             .add_message::<OblivionMagicSfxRequest>()
+            .add_message::<OblivionPotionDrinkRequest>()
+            .add_message::<OblivionPoisonApplyRequest>()
+            .add_message::<OblivionWeaponRechargeRequest>()
+            .add_message::<OblivionStaffCastRequest>()
             .add_systems(
                 Update,
-                init_oblivion_magic_data
+                (init_oblivion_magic_data, sync_oblivion_magic_equipment)
+                    .chain()
                     .in_set(PlaySet::Input)
                     .run_if(in_state(PlayState::Playing))
                     .run_if(nvf_assets::data::oblivion_game),
             )
             .add_systems(
                 Update,
-                (tick_magic_timers, step_oblivion_projectiles)
+                (
+                    process_oblivion_magic_item_requests,
+                    tick_magic_timers,
+                    step_oblivion_projectiles,
+                    capture_souls_on_actor_deaths,
+                )
                     .chain()
                     .in_set(PlaySet::Activation)
                     .run_if(in_state(PlayState::Playing))
@@ -1470,14 +1845,363 @@ fn init_oblivion_magic_data(
     }
 }
 
+/// Reads the `ENAM` (4-byte enchantment FormID) and optional `ANAM` (`u16` max charge)
+/// subrecords of a TES4 `WEAP`/`ARMO`/`CLOT` record directly from `LoadOrder`.
+fn read_tes4_item_enchant_id(lo: &fnv_esm::LoadOrder, item_id: FormId) -> (Option<FormId>, Option<u16>) {
+    let Some(defs) = lo.index.get(&item_id.0) else {
+        return (None, None);
+    };
+    let Some(last) = defs.last() else {
+        return (None, None);
+    };
+    let rec = lo.records[last.plugin as usize][last.ordinal as usize];
+    let Ok(subs) = rec.subrecords() else {
+        return (None, None);
+    };
+    let mut enam = None;
+    let mut anam = None;
+    for sub in &subs {
+        if &sub.sig == b"ENAM" && sub.data.len() >= 4 {
+            let fid = u32::from_le_bytes([sub.data[0], sub.data[1], sub.data[2], sub.data[3]]);
+            if fid != 0 {
+                enam = Some(FormId(fid));
+            }
+        } else if &sub.sig == b"ANAM" && sub.data.len() >= 2 {
+            anam = Some(u16::from_le_bytes([sub.data[0], sub.data[1]]));
+        }
+    }
+    (enam, anam)
+}
+
+/// Live equipment sync (`M5` + `GAP-01`): keeps `equipped_apparel_enchants` (including
+/// shield constant-effect enchants even when wielding 2H/Bow/Unarmed!), `equipped_weapon_enchant`,
+/// `soul_gems`, and `carried_weight` synchronized with `PLAYER_REF`'s live inventory.
+fn sync_oblivion_magic_equipment(
+    mut runtime: ResMut<OblivionMagicRuntime>,
+    play_world: Option<Res<PlayWorld>>,
+    mut sim: Option<ResMut<SimState>>,
+    script: Option<Res<ScriptState>>,
+) {
+    let (Some(pw), Some(sim)) = (play_world, sim.as_deref_mut()) else {
+        return;
+    };
+    if let Ok(enc) = sim.world.encumbrance(FormId::PLAYER_REF) {
+        runtime.carried_weight = enc.weight as f32;
+    }
+    if let Some(ch) = script
+        .as_deref()
+        .and_then(|s| s.rt.as_ref())
+        .and_then(|rt| rt.game.player.oblivion.as_ref())
+    {
+        runtime.actor.form_id = FormId::PLAYER_REF;
+        runtime.actor.level = ch.level as u16;
+        runtime.sync_actor_from_character(ch);
+    }
+    let Some(data) = runtime.data.clone() else {
+        return;
+    };
+    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
+        return;
+    };
+    let equipped = inv.equipped();
+    let mut hash = 0x9E37_79B9_7F4A_7C15u64;
+    for &id in &equipped {
+        hash = hash.rotate_left(7) ^ u64::from(id.0);
+    }
+    let slgm_count: u64 = inv
+        .iter()
+        .filter(|&(id, c)| c > 0 && data.soul_gems.contains_key(&id))
+        .map(|(id, c)| u64::from(id.0) ^ (c as u64))
+        .sum();
+    hash ^= slgm_count.rotate_left(13);
+    if hash == runtime.last_synced_equip_hash {
+        return;
+    }
+    runtime.last_synced_equip_hash = hash;
+
+    // 1. Recompute constant-effect apparel enchantments (including worn shield even with 2H/Bow!).
+    let mut next_apparel = BTreeMap::new();
+    let mut next_weapon_ench: Option<EquippedEnchantedItem> = None;
+    for &item_id in &equipped {
+        let (enam, anam) = read_tes4_item_enchant_id(pw.lo, item_id);
+        let Some(ench_id) = enam else { continue };
+        let Some(ench_def) = data.enchantments.get(&ench_id) else { continue };
+        match ench_def.enchantment_type {
+            EnchantmentType::Apparel => {
+                next_apparel.insert(item_id, ench_def.clone());
+            }
+            EnchantmentType::Weapon | EnchantmentType::Staff => {
+                let max_charge = anam
+                    .map(f32::from)
+                    .filter(|&c| c > 0.0)
+                    .unwrap_or_else(|| (ench_def.charge_amount as f32).max(100.0));
+                let cur_charge = runtime
+                    .equipped_weapon_enchant
+                    .as_ref()
+                    .filter(|w| w.form_id == item_id)
+                    .map_or(max_charge, |w| w.current_charge.min(max_charge));
+                next_weapon_ench = Some(EquippedEnchantedItem {
+                    form_id: item_id,
+                    enchantment: ench_def.clone(),
+                    current_charge: cur_charge,
+                    max_charge,
+                });
+            }
+            EnchantmentType::Scroll => {}
+        }
+    }
+    runtime.equipped_apparel_enchants = next_apparel;
+    runtime.equipped_weapon_enchant = next_weapon_ench;
+    recompute_oblivion_apparel_enchants(&mut runtime);
+
+    // 2. Sync carried Soul Gems (preserving already-captured souls in runtime slots when possible).
+    let mut gems = Vec::new();
+    for (id, count) in inv.iter() {
+        if count <= 0 {
+            continue;
+        }
+        if let Some(def) = data.soul_gems.get(&id) {
+            for _ in 0..count.min(32) {
+                gems.push(InventorySoulGem::from_def(def));
+            }
+        }
+    }
+    if runtime.soul_gems.is_empty() && !gems.is_empty() {
+        runtime.soul_gems = gems;
+    }
+}
+
+/// Processes live Potion drinking (max-4 cap), Poison coating, Soul Gem weapon recharging,
+/// and Staff cast-on-use requests (`C6` + `M5`).
+#[allow(clippy::too_many_arguments)]
+fn process_oblivion_magic_item_requests(
+    mut runtime: ResMut<OblivionMagicRuntime>,
+    mut sim: Option<ResMut<SimState>>,
+    mut script: Option<ResMut<ScriptState>>,
+    mut hud: Option<ResMut<HudMessage>>,
+    mut drink_reqs: MessageReader<OblivionPotionDrinkRequest>,
+    mut poison_reqs: MessageReader<OblivionPoisonApplyRequest>,
+    mut recharge_reqs: MessageReader<OblivionWeaponRechargeRequest>,
+    mut staff_reqs: MessageReader<OblivionStaffCastRequest>,
+    mut cast_reqs: MessageWriter<OblivionSpellCastRequest>,
+    mut proj_spawns: MessageWriter<OblivionMagicProjectileSpawn>,
+    mut sfx_out: MessageWriter<OblivionMagicSfxRequest>,
+) {
+    let Some(data) = runtime.data.clone() else {
+        drink_reqs.clear();
+        poison_reqs.clear();
+        recharge_reqs.clear();
+        staff_reqs.clear();
+        return;
+    };
+
+    // 1. Potions (enforcing 4-active-potion cap!).
+    for req in drink_reqs.read() {
+        let Some(pot) = data.potions.get(&req.potion_id) else {
+            continue;
+        };
+        match drink_oblivion_potion(&mut runtime, pot) {
+            Ok((out, sfx)) => {
+                if let Some(sim_st) = sim.as_deref_mut() {
+                    let _ = sim_st.world.remove_item(FormId::PLAYER_REF, req.potion_id, 1);
+                }
+                // Apply immediate potion effects to live OblivionCharacterState.
+                if let Some(ch) = script
+                    .as_deref_mut()
+                    .and_then(|s| s.rt.as_mut())
+                    .and_then(|rt| rt.game.player.oblivion.as_mut())
+                {
+                    let snap = runtime.actor.clone();
+                    for eff in &pot.effects {
+                        let exec = execute_effect(eff, &data, &snap, &snap, 1.0);
+                        let school = data
+                            .effect_by_sig(eff.effect_sig)
+                            .map_or(MagicSchool::Restoration, |m| m.school);
+                        apply_self_effect_outcome(
+                            &mut runtime,
+                            ch,
+                            pot.form_id,
+                            school,
+                            0.0,
+                            ActiveEffectSourceKind::Potion,
+                            &exec,
+                            true,
+                        );
+                    }
+                }
+                sfx_out.write(sfx);
+                info!(
+                    "oblivion magic: drank potion {} ({}/4 active)",
+                    pot.name, out.active_potion_count
+                );
+            }
+            Err(PotionError::PotionCapReached { active, max }) => {
+                if let Some(h) = hud.as_deref_mut() {
+                    h.show(format!("Cannot drink more than {max} potions at once ({active}/{max})."));
+                }
+                sfx_out.write(OblivionMagicSfxRequest {
+                    kind: MagicSfxKind::Fail,
+                    path: school_fail_sfx(MagicSchool::Restoration).to_owned(),
+                    at: None,
+                });
+            }
+            Err(PotionError::EmptyPotion) => {}
+        }
+    }
+
+    // 2. Poisons (1-charge coating on poisonable weapon).
+    for req in poison_reqs.read() {
+        let Some(pot) = data.potions.get(&req.poison_id) else {
+            continue;
+        };
+        if let Some(sfx) = apply_oblivion_poison(&mut runtime, pot) {
+            if let Some(sim_st) = sim.as_deref_mut() {
+                let _ = sim_st.world.remove_item(FormId::PLAYER_REF, req.poison_id, 1);
+            }
+            sfx_out.write(sfx);
+            if let Some(h) = hud.as_deref_mut() {
+                h.show(format!("Poisoned weapon with {}.", pot.name));
+            }
+        }
+    }
+
+    // 3. Soul Gem Recharge (Azura's Star empties cleanly without consumption).
+    for req in recharge_reqs.read() {
+        if let Some(out) = recharge_oblivion_weapon(&mut runtime, req.gem_index) {
+            if let Some(h) = hud.as_deref_mut() {
+                h.show(format!("Recharged weapon (+{:.0} charge).", out.charge_restored));
+            }
+            sfx_out.write(OblivionMagicSfxRequest {
+                kind: MagicSfxKind::Equip,
+                path: SPELL_EQUIP_SOUND_VFS.to_owned(),
+                at: None,
+            });
+        }
+    }
+
+    // 4. Enchanted Staff Cast-on-Use (`C6`).
+    for req in staff_reqs.read() {
+        let Some(mut staff_item) = runtime.equipped_weapon_enchant.take() else {
+            continue;
+        };
+        match cast_staff(&staff_item.enchantment, &mut staff_item.current_charge, &data, false) {
+            Ok(specs) => {
+                runtime.state.break_invisibility_on_action(false);
+                let first_sig = staff_item.enchantment.effects.first().map_or([0; 4], |e| e.effect_sig);
+                let primary_school = data
+                    .effect_by_sig(first_sig)
+                    .map_or(MagicSchool::Destruction, |m| m.school);
+                let (cast_sfx, _, _, _) = resolve_effect_sfx(&data, first_sig, primary_school);
+                let clip_path = spell_cast_anim_path(req.perspective, SpellCastRange::Target, false);
+                cast_reqs.write(OblivionSpellCastRequest {
+                    caster: FormId::PLAYER_REF,
+                    spell_id: staff_item.form_id,
+                    school: primary_school,
+                    delivery: CastDelivery::OnTarget,
+                    perspective: req.perspective,
+                    clip_path,
+                    cast_sound_path: cast_sfx.clone(),
+                    magicka_cost: 0.0,
+                });
+                sfx_out.write(OblivionMagicSfxRequest {
+                    kind: MagicSfxKind::Cast,
+                    path: cast_sfx,
+                    at: Some(req.origin),
+                });
+                for (eff, spec) in staff_item.enchantment.effects.iter().zip(specs.iter()) {
+                    let mgef = data.effect_by_sig(eff.effect_sig);
+                    let school = mgef.map_or(primary_school, |m| m.school);
+                    let nif_path = resolve_effect_nif(mgef, school);
+                    let (_, bolt_sfx, hit_sfx, area_sfx) = resolve_effect_sfx(&data, eff.effect_sig, school);
+                    let cues = data.effect_cues(eff.effect_sig);
+                    let efsh = data.effect_shader(cues.effect_shader_id).cloned();
+                    let speed = if spec.projectile_speed > 0.0 { spec.projectile_speed } else { 1000.0 };
+                    let vel = [req.look_dir[0] * speed, req.look_dir[1] * speed, req.look_dir[2] * speed];
+                    let proj_id = runtime.alloc_projectile_id();
+                    runtime.projectiles.push(OblivionProjectile {
+                        id: proj_id,
+                        caster: FormId::PLAYER_REF,
+                        spell_id: staff_item.form_id,
+                        effect: *eff,
+                        school,
+                        delivery: CastDelivery::OnTarget,
+                        nif_path: nif_path.clone(),
+                        pos: req.origin,
+                        vel,
+                        area_radius: spec.area_radius,
+                        ignores_los: false,
+                        effectiveness: 1.0,
+                        disable_reflect_absorb: false,
+                        magicka_cost: staff_item.enchantment.enchant_cost as f32,
+                        bolt_sound_path: bolt_sfx.clone(),
+                        hit_sound_path: hit_sfx,
+                        area_sound_path: area_sfx,
+                        light_id: cues.light_id,
+                        efsh,
+                        age_secs: 0.0,
+                    });
+                    proj_spawns.write(OblivionMagicProjectileSpawn {
+                        projectile_id: proj_id,
+                        caster: FormId::PLAYER_REF,
+                        spell_id: staff_item.form_id,
+                        effect_sig: eff.effect_sig,
+                        school,
+                        delivery: CastDelivery::OnTarget,
+                        nif_path,
+                        origin: req.origin,
+                        velocity: vel,
+                        area_radius: spec.area_radius,
+                        bolt_sound_path: bolt_sfx.clone(),
+                        light_id: cues.light_id,
+                    });
+                    sfx_out.write(OblivionMagicSfxRequest {
+                        kind: MagicSfxKind::Bolt,
+                        path: bolt_sfx,
+                        at: Some(req.origin),
+                    });
+                }
+            }
+            Err(CastError::InsufficientCharge { .. }) => {
+                if let Some(h) = hud.as_deref_mut() {
+                    h.show("Staff does not have enough charge.".to_string());
+                }
+                sfx_out.write(OblivionMagicSfxRequest {
+                    kind: MagicSfxKind::Fail,
+                    path: school_fail_sfx(MagicSchool::Destruction).to_owned(),
+                    at: Some(req.origin),
+                });
+            }
+            Err(_) => {}
+        }
+        runtime.equipped_weapon_enchant = Some(staff_item);
+    }
+}
+
+/// Live timer tick (`M2` + `M6`): passes live `OblivionCharacterState` (for Willpower
+/// Magicka regen + Atronach stunted regen), converts real `dt` to in-game seconds for
+/// 24h Greater Power cooldowns, reverts expired temporary buffs/debuffs, and ticks NPC timers.
 fn tick_magic_timers(
     time: Res<Time>,
     mut runtime: ResMut<OblivionMagicRuntime>,
+    mut actor_effects: ResMut<OblivionMagicActorEffects>,
+    mut script: Option<ResMut<ScriptState>>,
+    intent: Option<Res<MoveIntent>>,
     mut summon_despawns: MessageWriter<OblivionSummonDespawnRequest>,
     mut bound_expires: MessageWriter<OblivionBoundExpireRequest>,
 ) {
     let dt = time.delta_secs();
-    let events = advance_magic_timers(&mut runtime, None, dt, dt, false);
+    if dt <= 0.0 || !dt.is_finite() {
+        return;
+    }
+    let running = intent.as_deref().is_some_and(|i| !i.walk && (i.forward.abs() > 0.05 || i.right.abs() > 0.05));
+    // Oblivion default timescale is 30 in-game seconds per real second.
+    let game_dt = dt * 30.0;
+    let character = script
+        .as_deref_mut()
+        .and_then(|s| s.rt.as_mut())
+        .and_then(|rt| rt.game.player.oblivion.as_mut());
+    let events = advance_magic_timers(&mut runtime, character, dt, game_dt, running);
+    actor_effects.tick(dt);
     for ev in events.summon_despawns {
         summon_despawns.write(ev);
     }
@@ -1486,22 +2210,316 @@ fn tick_magic_timers(
     }
 }
 
+/// Applies a resolved MGEF outcome onto an NPC/creature target in the live world
+/// (`M2` + `M3`: health damage via `apply_hit` / `is_essential` / `on_hit` / `on_death`,
+/// Soul Trap registration, Paralyze, Mind Control `MagicAiEvent`, Disintegrate, Reanimate, SEFF).
+#[allow(clippy::too_many_arguments)]
+fn apply_magic_outcome_to_target(
+    target_id: FormId,
+    caster_id: FormId,
+    spell_id: FormId,
+    pos: [f32; 3],
+    outcome: &EffectExecOutcome,
+    actor_effects: &mut OblivionMagicActorEffects,
+    script: Option<&mut ScriptState>,
+    sim: Option<&mut SimState>,
+    stats: Option<&mut CombatStats>,
+    feedback: Option<&mut HitFeedback>,
+    hud: Option<&mut HudMessage>,
+    actor_hits: &mut MessageWriter<ActorHit>,
+) {
+    // Direct Health damage goes through authoritative `apply_hit` (`rt.game.hit` ->
+    // `is_essential` unconsciousness, `ON_HIT`, `ON_DEATH`, `ActorHit`).
+    if outcome.target_health_delta < 0.0 && target_id != FormId::PLAYER_REF {
+        let raw_dmg = -outcome.target_health_delta;
+        let scaled = raw_dmg * difficulty_damage_mult(0.0, DamageSourceKind::PlayerDirect, false);
+        if let (Some(sim_st), Some(st), Some(fb)) = (sim, stats, feedback) {
+            let info = fnv_game::combat::HitInfo {
+                attacker: Some(caster_id),
+                weapon: Some(spell_id),
+                hit_pos: Some(pos),
+                ..fnv_game::combat::HitInfo::default()
+            };
+            let _ = apply_hit(
+                script,
+                sim_st,
+                target_id,
+                scaled,
+                info,
+                st,
+                fb,
+                hud,
+                actor_hits,
+                &[],
+                false,
+                None,
+            );
+        }
+    }
+    if let Some(dur) = outcome.soul_trap_duration {
+        let entry = actor_effects.soul_trapped.entry(target_id).or_insert(0.0);
+        *entry = entry.max(dur.max(1.0));
+    }
+    if outcome.flags.paralyzed == Some(true) {
+        let entry = actor_effects.paralyzed.entry(target_id).or_insert(0.0);
+        *entry = entry.max(outcome.duration_secs.max(1.0));
+    } else if outcome.flags.paralyzed == Some(false) {
+        actor_effects.paralyzed.remove(&target_id);
+    }
+    if let Some(ai_ev) = outcome.ai_event {
+        actor_effects
+            .ai_effects
+            .insert(target_id, (ai_ev, outcome.duration_secs.max(1.0)));
+    }
+    if let Some(lvl) = outcome.reanimate_level {
+        actor_effects.pending_reanimates.push((target_id, lvl));
+    }
+    if outcome.script_effect_pending {
+        actor_effects.pending_script_effects.push((spell_id, target_id));
+    }
+}
+
+/// Real spell projectile collision & MGEF delivery (`M2` + `M3` + `GAP-12` + `GAP-18`):
+/// raycasts every in-flight projectile segment via `PhysState::ray`, resolves actor/world/lock
+/// hits immediately, applies AoE splash via `HitVolumes::living`, executes `apply_hit`,
+/// `Open Lock` (0 bounty), `Soul Trap`, `Paralyze`, `MagicAiEvent`, and awards school XP.
+#[allow(clippy::too_many_arguments)]
 fn step_oblivion_projectiles(
     time: Res<Time>,
     mut runtime: ResMut<OblivionMagicRuntime>,
+    mut actor_effects: ResMut<OblivionMagicActorEffects>,
+    mut phys: Option<ResMut<PhysState>>,
+    hitvols: Option<Res<HitVolumes>>,
+    mut sim: Option<ResMut<SimState>>,
+    mut script: Option<ResMut<ScriptState>>,
+    mut stats: Option<ResMut<CombatStats>>,
+    mut feedback: Option<ResMut<HitFeedback>>,
+    mut hud: Option<ResMut<HudMessage>>,
+    mut actor_hits: MessageWriter<ActorHit>,
     mut impacts: MessageWriter<OblivionMagicImpactEvent>,
     mut efsh: MessageWriter<OblivionEfshVisualRequest>,
     mut sfx: MessageWriter<OblivionMagicSfxRequest>,
 ) {
-    let events = advance_oblivion_projectiles(&mut runtime, time.delta_secs(), None);
-    for ev in events.impacts {
-        impacts.write(ev);
+    let dt = time.delta_secs();
+    if dt <= 0.0 || !dt.is_finite() {
+        return;
     }
-    for ev in events.efsh_requests {
-        efsh.write(ev);
+    let Some(data) = runtime.data.clone() else {
+        return;
+    };
+    let caster_snap = runtime.actor.clone();
+    let mut keep = Vec::with_capacity(runtime.projectiles.len());
+
+    for mut proj in runtime.projectiles.drain(..) {
+        let prev = proj.pos;
+        let step = [proj.vel[0] * dt, proj.vel[1] * dt, proj.vel[2] * dt];
+        let seg_len = (step[0] * step[0] + step[1] * step[1] + step[2] * step[2]).sqrt();
+        let next = [prev[0] + step[0], prev[1] + step[1], prev[2] + step[2]];
+
+        let ray_hit = if seg_len > 1e-4 {
+            let dir = [step[0] / seg_len, step[1] / seg_len, step[2] / seg_len];
+            phys.as_deref_mut()
+                .and_then(|p| p.ray(prev, dir, seg_len, Filter::default()))
+        } else {
+            None
+        };
+
+        if let Some(hit) = ray_hit {
+            proj.pos = hit.point;
+            let mut hit_actors: Vec<FormId> = Vec::new();
+            let mut hit_ref: Option<FormId> = None;
+
+            match hit.owner {
+                Owner::Actor { form_id, .. } if form_id != FormId::PLAYER_REF.0 => {
+                    hit_actors.push(FormId(form_id));
+                }
+                Owner::Ref { form_id, .. } => {
+                    hit_ref = Some(FormId(form_id));
+                }
+                _ => {}
+            }
+
+            // AoE splash hits living actors within `area_radius` (`HitVolumes::living`).
+            if proj.area_radius > 0.0 {
+                let r_sq = proj.area_radius * proj.area_radius;
+                if let Some(hv) = hitvols.as_deref() {
+                    for &(fid, feet) in &hv.living {
+                        let dx = feet[0] - hit.point[0];
+                        let dy = feet[1] - hit.point[1];
+                        let dz = (feet[2] + 64.0) - hit.point[2];
+                        if dx * dx + dy * dy + dz * dz <= r_sq {
+                            let id = FormId(fid);
+                            if !hit_actors.contains(&id) {
+                                hit_actors.push(id);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Handle `Open Lock` (`OPEN`) on targeted locked door/container (0 crime bounty, `GAP-18`).
+            if proj.effect.effect_sig == *b"OPEN" {
+                if let (Some(ref_id), Some(sim_st)) = (hit_ref, sim.as_deref_mut()) {
+                    let power = (proj.effect.magnitude as f32 * proj.effectiveness).floor() as u8;
+                    let locked_lvl = sim_st
+                        .world
+                        .peek(ref_id)
+                        .and_then(|r| r.lock.as_ref())
+                        .filter(|l| l.locked)
+                        .map(|l| l.level);
+                    if let Some(lvl) = locked_lvl {
+                        if lvl < 100 && power >= lvl {
+                            let _ = sim_st.world.unlock(ref_id);
+                            if let Some(h) = hud.as_deref_mut() {
+                                h.show("Lock opened by magic.".to_string());
+                            }
+                            info!("oblivion magic: Open Lock (power={power}) unlocked {ref_id} (0 bounty)");
+                        } else if let Some(h) = hud.as_deref_mut() {
+                            h.show("Lock is too hard for this Open spell.".to_string());
+                        }
+                    }
+                }
+            }
+
+            if hit_actors.is_empty() {
+                let dummy = EffectActorSnapshot { form_id: hit_ref.unwrap_or(FormId(0)), ..Default::default() };
+                let outcome = execute_effect(&proj.effect, &data, &caster_snap, &dummy, proj.effectiveness);
+                sfx.write(OblivionMagicSfxRequest {
+                    kind: if proj.area_radius > 0.0 { MagicSfxKind::Area } else { MagicSfxKind::Hit },
+                    path: if proj.area_radius > 0.0 { proj.area_sound_path.clone() } else { proj.hit_sound_path.clone() },
+                    at: Some(hit.point),
+                });
+                impacts.write(OblivionMagicImpactEvent {
+                    caster: proj.caster,
+                    target: dummy.form_id,
+                    spell_id: proj.spell_id,
+                    position: hit.point,
+                    effect_sig: proj.effect.effect_sig,
+                    school: proj.school,
+                    nif_path: proj.nif_path,
+                    efsh: proj.efsh,
+                    hit_sound_path: proj.hit_sound_path,
+                    area_sound_path: proj.area_sound_path,
+                    outcome,
+                });
+            } else {
+                // Award school XP on hitting a valid actor target.
+                if let Some(ch) = script
+                    .as_deref_mut()
+                    .and_then(|s| s.rt.as_mut())
+                    .and_then(|rt| rt.game.player.oblivion.as_mut())
+                {
+                    let _ = ch.add_skill_xp(proj.school.as_skill(), proj.school.cast_xp());
+                }
+                for target_id in hit_actors {
+                    let target_snap = EffectActorSnapshot { form_id: target_id, ..Default::default() };
+                    let outcome = execute_effect(
+                        &proj.effect,
+                        &data,
+                        &caster_snap,
+                        &target_snap,
+                        proj.effectiveness,
+                    );
+                    apply_magic_outcome_to_target(
+                        target_id,
+                        proj.caster,
+                        proj.spell_id,
+                        hit.point,
+                        &outcome,
+                        &mut actor_effects,
+                        script.as_deref_mut(),
+                        sim.as_deref_mut(),
+                        stats.as_deref_mut(),
+                        feedback.as_deref_mut(),
+                        hud.as_deref_mut(),
+                        &mut actor_hits,
+                    );
+                    if let Some(sh) = proj.efsh.as_ref() {
+                        efsh.write(build_efsh_request(
+                            target_id,
+                            sh,
+                            EfshUsage::Hit,
+                            outcome.duration_secs.max(1.0),
+                        ));
+                    }
+                    impacts.write(OblivionMagicImpactEvent {
+                        caster: proj.caster,
+                        target: target_id,
+                        spell_id: proj.spell_id,
+                        position: hit.point,
+                        effect_sig: proj.effect.effect_sig,
+                        school: proj.school,
+                        nif_path: proj.nif_path.clone(),
+                        efsh: proj.efsh.clone(),
+                        hit_sound_path: proj.hit_sound_path.clone(),
+                        area_sound_path: proj.area_sound_path.clone(),
+                        outcome,
+                    });
+                }
+                sfx.write(OblivionMagicSfxRequest {
+                    kind: if proj.area_radius > 0.0 { MagicSfxKind::Area } else { MagicSfxKind::Hit },
+                    path: if proj.area_radius > 0.0 { proj.area_sound_path } else { proj.hit_sound_path },
+                    at: Some(hit.point),
+                });
+            }
+            continue;
+        }
+
+        proj.pos = next;
+        proj.age_secs += dt;
+        if proj.age_secs >= MAX_PROJECTILE_LIFETIME_SECS {
+            sfx.write(OblivionMagicSfxRequest {
+                kind: MagicSfxKind::Fail,
+                path: school_fail_sfx(proj.school).to_owned(),
+                at: Some(proj.pos),
+            });
+        } else {
+            keep.push(proj);
+        }
     }
-    for ev in events.sfx_requests {
-        sfx.write(ev);
+    runtime.projectiles = keep;
+}
+
+/// Captures souls into player's smallest suitable Soul Gem (Black Soul Gems before
+/// Azura's Star per `GAP-17`) whenever a Soul-Trapped actor dies (`M3` + `M5`).
+fn capture_souls_on_actor_deaths(
+    mut runtime: ResMut<OblivionMagicRuntime>,
+    mut actor_effects: ResMut<OblivionMagicActorEffects>,
+    mut hits: MessageReader<ActorHit>,
+    mut hud: Option<ResMut<HudMessage>>,
+    mut sfx: MessageWriter<OblivionMagicSfxRequest>,
+) {
+    for hit in hits.read() {
+        if !hit.died {
+            continue;
+        }
+        let target = FormId(hit.form_id);
+        if actor_effects.soul_trapped.remove(&target).is_some() {
+            let res = capture_soul(&mut runtime.soul_gems, SoulLevel::Common, false, true);
+            match res {
+                SoulTrapResult::Captured { soul, .. } => {
+                    if let Some(h) = hud.as_deref_mut() {
+                        h.show(format!("Captured a {:?} soul!", soul));
+                    }
+                    sfx.write(OblivionMagicSfxRequest {
+                        kind: MagicSfxKind::Hit,
+                        path: school_hit_sfx(MagicSchool::Mysticism).to_owned(),
+                        at: None,
+                    });
+                }
+                SoulTrapResult::NpcRequiresBlackSoulGem => {
+                    if let Some(h) = hud.as_deref_mut() {
+                        h.show("No Black Soul Gem available to trap this soul.".to_string());
+                    }
+                }
+                SoulTrapResult::NoSuitableGem => {
+                    if let Some(h) = hud.as_deref_mut() {
+                        h.show("No soul gem large enough to hold this soul.".to_string());
+                    }
+                }
+                SoulTrapResult::TargetNotSoulTrapped => {}
+            }
+        }
     }
 }
 
@@ -2156,7 +3174,16 @@ mod tests {
         };
         ch.health = 50.0;
         ch.max_health = 100.0;
-        apply_self_effect_outcome(&mut rt, &mut ch, &outcome, true);
+        apply_self_effect_outcome(
+            &mut rt,
+            &mut ch,
+            FormId(1),
+            MagicSchool::Restoration,
+            0.0,
+            ActiveEffectSourceKind::Spell,
+            &outcome,
+            true,
+        );
         assert!((ch.health - 55.0).abs() < 1e-4);
         assert!((rt.state.weaknesses.fire - 25.0).abs() < 1e-4);
         assert!((rt.state.resist_normal_weapons - 15.0).abs() < 1e-4);

@@ -2341,6 +2341,44 @@ impl PlayerBody {
         self.body.as_ref()?.first.as_ref()?.pipboy_clip_time()
     }
 
+    /// Resolves a skeleton bone entity on the player's Oblivion rig for attaching
+    /// Bound Weapons/Armor directly onto player bones (`M4`). Returns `None` outside Oblivion.
+    pub(crate) fn oblivion_attach_bone(&self, bone_names: &[&str], prefer_first_person: bool) -> Option<Entity> {
+        if !nvf_assets::data::oblivion_game() {
+            return None;
+        }
+        let body = self.body.as_ref()?;
+        let rig = if prefer_first_person {
+            body.first.as_ref().unwrap_or(&body.third)
+        } else {
+            &body.third
+        };
+        for &name in bone_names {
+            if let Some(&idx) = rig.animator.skel.by_name.get(name) {
+                if let Some(&ent) = rig.animator.nodes.get(idx) {
+                    return Some(ent);
+                }
+            }
+        }
+        None
+    }
+
+    /// Returns the root entities of the player's 1P/3P rigs for Oblivion Invisibility /
+    /// Chameleon material alpha fading (`M3`). Empty outside Oblivion.
+    pub(crate) fn oblivion_rig_roots(&self) -> Vec<Entity> {
+        if !nvf_assets::data::oblivion_game() {
+            return Vec::new();
+        }
+        let Some(body) = self.body.as_ref() else {
+            return Vec::new();
+        };
+        let mut out = vec![body.third.root];
+        if let Some(first) = body.first.as_ref() {
+            out.push(first.root);
+        }
+        out
+    }
+
     /// The active clip for the player's selected view, for animation queries.
     pub fn active_clip(&self, first_person: bool) -> Option<(&str, &Arc<Clip>)> {
         let b = self.body.as_ref()?;
@@ -2857,6 +2895,13 @@ impl Plugin for PlayerBodyPlugin {
             .add_systems(Update, (collect_blows, collect_footsteps).in_set(nvf_play::player::BodySet).before(drive_body))
             .init_resource::<crate::script_sequences::PlayerSequences>()
             .add_systems(Update, (restore_warm_pose, crate::furniture::drive_player, oblivion_equip_starting_apparel, ensure_body, crate::weapon_lower::sense, apply_anim_overrides, sync_runtime_extra, crate::script_sequences::prepare, sense_dialogue_zoom, drive_body, sync_third_layers, drive_weapon_emitters, shade_light, draw_warm_pose).chain().in_set(nvf_play::player::BodySet))
+            .add_systems(
+                Update,
+                consume_oblivion_combat_anim_and_attachments
+                    .after(drive_body)
+                    .in_set(nvf_play::player::BodySet)
+                    .run_if(nvf_assets::data::oblivion_game),
+            )
             .add_systems(Update, toggle_iron_sights)
             .add_systems(PostUpdate, sync_dialogue_rig_visibility.before(VisibilitySystems::VisibilityPropagate))
             .add_systems(PostUpdate, sync_hidden_biped_slots.after(crate::nif_mirror::MirrorSystems).before(VisibilitySystems::VisibilityPropagate))
@@ -2871,6 +2916,112 @@ impl Plugin for PlayerBodyPlugin {
             .add_systems(PostUpdate, near_shade_casters.after(bevy::light::SimulationLightSystems::CheckLightVisibility))
             .add_systems(PostUpdate, sequence_pose_aid::observe.after(bevy::transform::TransformSystems::Propagate))
             .add_systems(Last, report);
+    }
+}
+
+/// C5 + M6: Consumes queued Oblivion combat & spellcast `.kf` clips from
+/// [`PendingOblivionCombatAnims`] onto the player's 1P/3P rig animators, attaches/detaches
+/// equipped shields onto `Shield`/`Bip01 L Forearm` with [`PlayerShield`] (hiding visually
+/// on 2H/Bow/Staff/Unarmed per `GAP-01` while keeping constant-effect enchants), and syncs
+/// `WeaponHip`/`WeaponBack`/`Weapon` bone reparenting on draw/sheathe toggles.
+#[allow(clippy::too_many_arguments)]
+fn consume_oblivion_combat_anim_and_attachments(
+    mut commands: Commands,
+    mut body: ResMut<PlayerBody>,
+    mut pending: Option<ResMut<crate::oblivion_combat_render::PendingOblivionCombatAnims>>,
+    combat_state: Option<Res<nvf_play::oblivion_combat::OblivionCombatState>>,
+    control: Option<Res<PlayerControl>>,
+    world: Option<Res<ActorWorld>>,
+    mut parts: Option<ResMut<ActorParts>>,
+    mut models: ModelCtx,
+    shield_holds: Query<(Entity, &crate::weapons::ShieldHold), With<crate::oblivion_combat_render::PlayerShield>>,
+    mut last_sheathe: Local<Option<(bool, fnv_combat::oblivion::OblivionWeaponKind)>>,
+) {
+    let Some(b) = body.body.as_mut() else {
+        return;
+    };
+
+    // 1. Drain PendingOblivionCombatAnims and bind onto 1P/3P Rig animators (`C5` + `M6`).
+    if let (Some(pending), Some(cache)) = (pending.as_deref_mut(), parts.as_deref_mut()) {
+        let mut ctx = ActorCtx { cache, models: &mut models };
+        while let Some(req) = crate::oblivion_combat_render::take_pending_anim(pending) {
+            let target_rig = match req.perspective {
+                fnv_combat::oblivion::AnimPerspective::FirstPerson => b.first.as_mut().unwrap_or(&mut b.third),
+                fnv_combat::oblivion::AnimPerspective::ThirdPerson => &mut b.third,
+            };
+            if let Some(clip) = ctx.clip(req.clip_path) {
+                let mode = if req.looping { Mode::Loop } else { Mode::Once };
+                let _ = target_rig.animator.restart(&clip, TAG_ATTACK, 1.0, mode, ATTACK_FADE);
+            }
+        }
+    }
+
+    let Some(obl) = combat_state.as_deref() else {
+        return;
+    };
+
+    // 2. Attach / detach PlayerShield on the 3P rig honoring GAP-01 visibility suppression.
+    let active_weapon_kind = obl.active_weapon_kind();
+    let want_shield = if obl.shield_is_active_for_combat() {
+        obl.shield.as_ref().map(|s| (s.form_id, s.heavy))
+    } else {
+        None
+    };
+    let existing = shield_holds.iter().next().map(|(e, h)| (e, h.shield));
+    if existing.map(|(_, fid)| fid) != want_shield.map(|(fid, _)| fid) {
+        for (ent, hold) in &shield_holds {
+            crate::weapons::detach_oblivion_shield(&mut commands, hold);
+            commands
+                .entity(ent)
+                .remove::<crate::weapons::ShieldHold>()
+                .remove::<crate::oblivion_combat_render::PlayerShield>();
+        }
+        if let (Some((shield_id, heavy)), Some(aw), Some(cache)) =
+            (want_shield, world.as_deref(), parts.as_deref_mut())
+        {
+            if let Some(mesh_path) = aw
+                .actors
+                .armors
+                .get(&shield_id)
+                .and_then(|a| a.worn[0].as_deref().or(a.worn[1].as_deref()))
+            {
+                let mut ctx = ActorCtx { cache, models: &mut models };
+                let full_path = fnv_actor::resolve::mesh_path(mesh_path);
+                if let Some(part) = ctx.part(&full_path) {
+                    if let Some(hold) = crate::weapons::attach_oblivion_shield(
+                        &mut commands,
+                        &b.third.animator.nodes,
+                        &b.third.animator.skel,
+                        &part,
+                        shield_id,
+                        heavy,
+                        active_weapon_kind,
+                    ) {
+                        commands
+                            .entity(b.third.root)
+                            .insert((hold, crate::oblivion_combat_render::PlayerShield));
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Sync drawn vs sheathed weapon mount bone (`Weapon` / `WeaponHip` / `WeaponBack`).
+    if let Some(ctrl) = control.as_deref() {
+        let state_key = (ctrl.weapon_out, active_weapon_kind);
+        if *last_sheathe != Some(state_key) {
+            if let Some(weapon_ent) = b.third.weapon_model {
+                let _ = crate::weapons::sync_oblivion_weapon_sheathe(
+                    &mut commands,
+                    weapon_ent,
+                    &b.third.animator.nodes,
+                    &b.third.animator.skel,
+                    active_weapon_kind,
+                    ctrl.weapon_out,
+                );
+            }
+            *last_sheathe = Some(state_key);
+        }
     }
 }
 

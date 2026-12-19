@@ -75,10 +75,12 @@ fn school_cost_curve_mastery_and_armor_effectiveness() {
     assert!(!can_cast_mastery(MasteryTier::Master, 99));
     assert!(can_cast_mastery(MasteryTier::Master, 100));
 
+    // GAP-11: Unarmored = 100%, armored = 80% at skill 0 up to 95% hard cap at skill 50..=100.
     assert!((armor_spell_effectiveness(false, false, 0, 0) - 1.0).abs() < 1e-5);
-    assert!((armor_spell_effectiveness(true, false, 0, 0) - 0.85).abs() < 1e-5);
+    assert!((armor_spell_effectiveness(true, false, 0, 0) - 0.80).abs() < 1e-5);
     assert!((armor_spell_effectiveness(false, true, 0, 100) - 0.95).abs() < 1e-5);
-    assert!((armor_spell_effectiveness(true, true, 50, 50) - 0.90).abs() < 1e-5);
+    assert!((armor_spell_effectiveness(true, true, 50, 50) - 0.95).abs() < 1e-5);
+    assert!((armor_spell_effectiveness(true, false, 25, 0) - 0.875).abs() < 1e-5);
 
     let data = mk_data();
     let spell = SpellDef {
@@ -100,6 +102,7 @@ fn school_cost_curve_mastery_and_armor_effectiveness() {
     };
 
     let mut ch = OblivionCharacterState::default();
+    ch.set_attribute(OblivionAttribute::Luck, 50);
     ch.skills[OblivionSkill::Destruction.index()] = 20;
     assert!(matches!(
         cast_spell(&mut ch, &spell, &data, 0.9, true),
@@ -946,4 +949,146 @@ fn decodes_real_oblivion_esm_magic_records() {
         magic.sigil_stones.len(),
         resolved_effects,
     );
+}
+
+#[test]
+fn m6_and_gap11_to_gap18_uesp_magic_parity() {
+    let data = mk_data();
+
+    // GAP-11: Mag 100 Level-25 Illusion / Turn Undead infinite-level exception breaks in armor!
+    assert_eq!(mind_control_max_level(100, 1.0), u32::MAX);
+    assert_eq!(mind_control_max_level(100, 0.95), 23);
+    assert_eq!(mind_control_max_level(100, 0.80), 20);
+
+    // GAP-12: Single-reflect cap & 50% Spell Absorption penalty on reflected spells.
+    let mut ms = OblivionMagicState::default();
+    let mut ch = OblivionCharacterState::default();
+    ch.magicka = 0.0;
+    ms.resists.spell_reflect = 100.0;
+    ms.resists.spell_absorb = 100.0;
+    let fire = EffectItemDef {
+        effect_sig: *b"FIDG",
+        magnitude: 40,
+        area: 0,
+        duration: 1,
+        delivery: CastDelivery::OnTarget,
+        actor_value: -1,
+    };
+    let fidg = data.effect_by_sig(*b"FIDG");
+    // Already reflected -> cannot reflect again; 100% absorb becomes 50% (roll 0.6 misses absorb!).
+    let res_miss = ms.apply_incoming_effect_with_reflection(
+        Some(&mut ch),
+        FormId(99),
+        &fire,
+        fidg,
+        30.0,
+        false,
+        true,
+        0.01,
+        0.60,
+    );
+    assert!(matches!(res_miss, IncomingEffectOutcome::Applied { .. }));
+    // Roll 0.40 hits the 50% reflected absorb chance and restores Base Magicka Cost (30).
+    let res_hit = ms.apply_incoming_effect_with_reflection(
+        Some(&mut ch),
+        FormId(99),
+        &fire,
+        fidg,
+        30.0,
+        false,
+        true,
+        0.01,
+        0.40,
+    );
+    assert!(matches!(res_hit, IncomingEffectOutcome::Absorbed { magicka_restored } if (magicka_restored - 30.0).abs() < 1e-4));
+
+    // GAP-12 & GAP-04: Resist Magic exempts Elemental & Paralyze poisons + no_murder_bounty == true.
+    let mut p_ms = OblivionMagicState::default();
+    let fire_poison = PotionDef {
+        form_id: FormId(701),
+        edid: "FirePoison".into(),
+        name: "Fire Poison".into(),
+        weight: 0.1,
+        value: 20,
+        flags: 0,
+        model_path: String::new(),
+        icon_path: String::new(),
+        effects: vec![fire],
+    };
+    assert!(p_ms.apply_weapon_poison(&fire_poison, &data));
+    let mut target = EffectActorSnapshot::default();
+    target.resists.magic = 100.0; // 100% Resist Magic must NOT block Fire poison!
+    let p_hit = p_ms
+        .consume_poison_hit(&data, &EffectActorSnapshot::default(), &target)
+        .expect("poison hit");
+    assert!(p_hit.no_murder_bounty);
+    assert!(!p_hit.resisted_all);
+    assert!(p_hit.outcomes[0].target_health_delta < -39.0);
+
+    // M6: Temporary FortifyHealth raises max_health_delta, DrainHealth is temporary,
+    // AbsorbAttribute & AbsorbSkill grant positive caster deltas.
+    let fohe = execute_effect(
+        &EffectItemDef { effect_sig: *b"FOHE", magnitude: 50, area: 0, duration: 10, delivery: CastDelivery::OnSelf, actor_value: -1 },
+        &data,
+        &EffectActorSnapshot::default(),
+        &EffectActorSnapshot::default(),
+        1.0,
+    );
+    assert!(fohe.is_temporary_modifier);
+    assert!((fohe.max_health_delta - 50.0).abs() < 1e-5);
+    assert!((fohe.target_health_delta - 50.0).abs() < 1e-5);
+
+    let abat = execute_effect(
+        &EffectItemDef { effect_sig: *b"ABAT", magnitude: 15, area: 0, duration: 10, delivery: CastDelivery::OnTouch, actor_value: 0 },
+        &data,
+        &EffectActorSnapshot::default(),
+        &EffectActorSnapshot::default(),
+        1.0,
+    );
+    assert!(abat.is_temporary_modifier);
+    assert_eq!(abat.attribute_deltas, vec![(OblivionAttribute::Strength, -15.0)]);
+    assert_eq!(abat.caster_attribute_deltas, vec![(OblivionAttribute::Strength, 15.0)]);
+
+    // GAP-15: Bound weapon vanishes on sheathe, and Dispel uses 5*mag cost cap & excludes Potions/Diseases.
+    let mut d_ms = OblivionMagicState::default();
+    d_ms.conjure_bound_item(BoundSlot::Weapon, FormId(0xB1), FormId(0xB0), 30.0);
+    assert!(d_ms.vanish_bound_weapon_on_sheathe().is_some());
+    assert!(d_ms.bound_items.is_empty());
+
+    d_ms.add_or_refresh_effect_detailed(
+        FormId(1), *b"SHLD", MagicSchool::Alteration, 20.0, 30.0, false, false, -1,
+        40.0, ActiveEffectSourceKind::Spell, ActiveEffectRevert::default(),
+    );
+    d_ms.add_or_refresh_effect_detailed(
+        FormId(2), *b"SHLD", MagicSchool::Alteration, 20.0, 30.0, false, false, -1,
+        100.0, ActiveEffectSourceKind::Spell, ActiveEffectRevert::default(),
+    );
+    d_ms.add_or_refresh_effect_detailed(
+        FormId(3), *b"DGHE", MagicSchool::Destruction, 5.0, 30.0, false, true, -1,
+        10.0, ActiveEffectSourceKind::Disease, ActiveEffectRevert::default(),
+    );
+    // Dispel 10 -> cost cap 50 -> removes 40-cost Spell only; leaves 100-cost Spell and Disease!
+    assert_eq!(d_ms.dispel(10.0, None), 1);
+    assert_eq!(d_ms.active_effects.len(), 2);
+
+    // GAP-17: Black Soul Gem fills before Azura's Star; Shade of the Revenant every 8 days; 85 strike cap.
+    let mut gems = vec![
+        InventorySoulGem { form_id: FormId(1), capacity: SoulLevel::Grand, soul: SoulLevel::None, is_black: false, is_reusable: true },
+        InventorySoulGem { form_id: FormId(2), capacity: SoulLevel::Grand, soul: SoulLevel::None, is_black: true, is_reusable: false },
+    ];
+    let cap = capture_soul(&mut gems, SoulLevel::Grand, false, true);
+    assert_eq!(cap, SoulTrapResult::Captured { gem_index: 1, soul: SoulLevel::Grand, gem_form_id: FormId(2) });
+    assert!(is_shade_of_the_revenant_day(1));
+    assert!(!is_shade_of_the_revenant_day(2));
+    assert!(is_shade_of_the_revenant_day(9));
+    assert!(is_shade_of_the_revenant_day(17));
+
+    // GAP-18: Invisibility breaks on actions except Z-grab, Feather caps at carried weight.
+    let mut i_ms = OblivionMagicState::default();
+    i_ms.invisible = true;
+    assert!(!i_ms.break_invisibility_on_action(true));
+    assert!(i_ms.invisible);
+    assert!(i_ms.break_invisibility_on_action(false));
+    assert!(!i_ms.invisible);
+    assert!((apply_feather_capped(30.0, 100.0) - 30.0).abs() < 1e-5);
 }

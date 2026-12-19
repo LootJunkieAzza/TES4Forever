@@ -43,6 +43,26 @@ pub const ARROW_GRAVITY: f32 = 686.7;
 /// Base probability that a struck arrow can be recovered from the target/surface.
 pub const ARROW_RECOVERY_CHANCE: f32 = 0.5;
 
+/// Oblivion `fDamageToWeaponPercentage` (0.06 × BaseWeaponDamage health loss per strike/shot).
+/// [documented: UESP Oblivion:Weapons]
+pub const F_DAMAGE_TO_WEAPON_PERCENTAGE: f32 = 0.06;
+
+/// Oblivion armor degradation multiplier on absorbed physical damage (`4.5 × AbsorbedDamage`).
+/// [documented: UESP Oblivion:Armor]
+pub const ARMOR_ABSORBED_WEAR_MULT: f32 = 4.5;
+
+/// Oblivion `fDifficultyDamageMultiplier` default (`5.0`, yielding `1/6× .. 6×` across `[-1, +1]`).
+/// [documented: UESP CS FDifficultyDamageMultiplier]
+pub const F_DIFFICULTY_DAMAGE_MULT: f32 = 5.0;
+
+/// Oblivion `fActorLuckSkillMult` default (`0.4 * (Luck - 50)` skill offset).
+/// [documented: UESP Oblivion:The Complete Damage Formula]
+pub const F_ACTOR_LUCK_SKILL_MULT: f32 = 0.4;
+
+/// Maximum worn weight counted in Oblivion's movement-speed penalty formula (`150.0`).
+/// [documented: UESP Oblivion:Movement Formulas]
+pub const MAX_WORN_WEIGHT_SPEED_CAP: f32 = 150.0;
+
 /// Standard maximum condition fraction below Expert Armorer (75).
 pub const NORMAL_MAX_CONDITION: f32 = 1.0;
 
@@ -60,8 +80,28 @@ pub mod skill_av {
     pub const BLUNT: u16 = 16;
     pub const HAND_TO_HAND: u16 = 17;
     pub const HEAVY_ARMOR: u16 = 18;
+    pub const ACROBATICS: u16 = 26;
     pub const LIGHT_ARMOR: u16 = 27;
     pub const MARKSMAN: u16 = 28;
+    pub const SNEAK: u16 = 31;
+}
+
+/// Applies Oblivion's Luck offset to a combat skill: `clamp(skill + 0.4 * (luck - 50), 0, 100)`.
+/// [documented: UESP Oblivion:The Complete Damage Formula]
+pub fn luck_modified_skill(skill: u8, luck: u8) -> f32 {
+    let raw = f32::from(skill) + F_ACTOR_LUCK_SKILL_MULT * (f32::from(luck) - 50.0);
+    raw.clamp(0.0, 100.0)
+}
+
+/// Returns `true` if a worn shield actively contributes Armor Rating, active blocking,
+/// and Armor Spell Effectiveness penalty for `kind`.
+///
+/// Per Original 2006 Oblivion (`GAP-01`): equipping a 2H weapon, Bow, Staff, or going
+/// Unarmed hides the shield visually and disables its AR, blocking, and Spell Effectiveness
+/// penalty, while keeping its constant-effect enchantment active in the shield slot.
+/// [documented: UESP Oblivion:Armor, Oblivion:Magic Overview]
+pub const fn shield_contributes_ar_and_block(kind: OblivionWeaponKind) -> bool {
+    matches!(kind, OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blunt1H)
 }
 
 // ---- Mastery tiers & weapon kinds --------------------------------------------
@@ -143,15 +183,180 @@ impl OblivionWeaponKind {
 // ---- Fatigue & Melee / Power Attacks -----------------------------------------
 
 /// Oblivion fatigue-scaled melee damage multiplier:
-/// `0.5 + 0.5 * (current_fatigue / max_fatigue).clamp(0.0, 1.0)`.
+/// `(current_fatigue / max_fatigue + 1.0) / 2.0`.
 ///
-/// Returns `0.5` safely when `max_fatigue <= 0.0` or inputs are non-finite.
+/// Clamped at `>= 0.5` when fatigue is `<= 0.0`. Over-cap `Fortify Fatigue`
+/// (`current_fatigue > max_fatigue`, e.g. `200% -> 1.5×`) scales damage above
+/// `1.0×` per vanilla Oblivion (`GAP-08`), capped at `4.0×` for finite safety.
+/// [documented: UESP Oblivion:Fatigue]
 pub fn fatigue_damage_mult(current_fatigue: f32, max_fatigue: f32) -> f32 {
     if !current_fatigue.is_finite() || !max_fatigue.is_finite() || max_fatigue <= 0.0 {
         return FATIGUE_DAMAGE_MIN;
     }
-    let ratio = (current_fatigue / max_fatigue).clamp(0.0, 1.0);
-    FATIGUE_DAMAGE_MIN + 0.5 * ratio
+    let ratio = (current_fatigue / max_fatigue).max(0.0);
+    (FATIGUE_DAMAGE_MIN + 0.5 * ratio).min(4.0)
+}
+
+/// Canonical Oblivion Hand-to-Hand base health & fatigue damage (`GAP-08`).
+///
+/// `Health = (1 + 10.5 * (Strength/100) * (ModifiedH2H/100)) * fatigue_mult`, capped at `15.0`
+/// when fortified above max fatigue; `Fatigue = 1 + 0.5 * Health`.
+/// [documented: UESP Oblivion:Hand to Hand, Oblivion:The Complete Damage Formula]
+pub fn hand_to_hand_damage(strength: u8, h2h_skill: u8, luck: u8, fatigue_mult: f32) -> (f32, f32) {
+    let str_frac = f32::from(strength.min(100)) / 100.0;
+    let skill_frac = luck_modified_skill(h2h_skill, luck) / 100.0;
+    let base_hp = 1.0 + 10.5 * str_frac * skill_frac;
+    let fm = if fatigue_mult.is_finite() { fatigue_mult.max(FATIGUE_DAMAGE_MIN) } else { FATIGUE_DAMAGE_MIN };
+    let hp = if fm > 1.0 {
+        (base_hp * fm).min(15.0)
+    } else {
+        base_hp * fm
+    };
+    let fat = 1.0 + 0.5 * hp;
+    (hp.max(0.0), fat.max(0.0))
+}
+
+/// Damage attribution category for Oblivion's Difficulty Slider exemptions (`GAP-03`).
+/// [documented: UESP Oblivion:Poison, CS FDifficultyDamageMultiplier]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DamageSourceKind {
+    /// Direct physical or spell damage dealt by or to the player.
+    PlayerDirect,
+    /// Damage reflected via `Reflect Damage` or `Reflect Spell` (scaled by slider).
+    PlayerReflected,
+    /// Weapon or food poison damage (exempt: always `1.0×`).
+    Poison,
+    /// Conjured creature/NPC summon attacks (exempt: always `1.0×`).
+    ConjuredSummon,
+    /// NPC-vs-NPC combat (exempt: always `1.0×`).
+    NpcVsNpc,
+    /// Traps and fall damage (exempt: always `1.0×`).
+    TrapOrFall,
+}
+
+/// Computes Oblivion's Difficulty Slider multiplier (`1/6× .. 6×`) for `slider` in `[-1.0, 1.0]`
+/// (`-1.0` = easiest / UI `0`, `0.0` = default / UI `50`, `+1.0` = hardest / UI `100`).
+///
+/// Exempt sources (`Poison`, `ConjuredSummon`, `NpcVsNpc`, `TrapOrFall`) always return `1.0`
+/// (`GAP-03`).
+/// [documented: UESP CS FDifficultyDamageMultiplier, UESP Oblivion:The Complete Damage Formula]
+pub fn difficulty_damage_mult(slider: f32, source: DamageSourceKind, player_is_target: bool) -> f32 {
+    if !matches!(source, DamageSourceKind::PlayerDirect | DamageSourceKind::PlayerReflected) {
+        return 1.0;
+    }
+    if !slider.is_finite() || slider.abs() <= 1e-6 {
+        return 1.0;
+    }
+    let s = slider.clamp(-1.0, 1.0);
+    let scale = 1.0 + s.abs() * F_DIFFICULTY_DAMAGE_MULT;
+    if s < 0.0 {
+        // Easier: player deals up to 6x, takes down to 1/6x.
+        if player_is_target { 1.0 / scale } else { scale }
+    } else {
+        // Harder: player deals down to 1/6x, takes up to 6x.
+        if player_is_target { scale } else { 1.0 / scale }
+    }
+}
+
+/// Outcome of applying Oblivion `Reflect Damage` (`REDG`) BEFORE Armor Rating (`GAP-05`).
+/// [documented: UESP Oblivion:Reflect Damage]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReflectDamageResult {
+    /// Remaining incoming melee damage passed into Armor Rating (`0.0` when `reflect_pct >= 100`).
+    pub remaining_damage: f32,
+    /// Damage reflected back to the melee attacker (supports `> 100%`, e.g. `300%` -> `3×`).
+    pub reflected_damage: f32,
+    /// True when `reflect_pct >= 100%` on a melee blow (grants `0` armor wear and `0` armor XP).
+    pub negates_armor_wear_and_xp: bool,
+}
+
+/// Applies Oblivion `Reflect Damage` (`REDG`) BEFORE Armor Rating (`GAP-05`).
+///
+/// Arrows, weapon enchantments, traps, and fall damage are NEVER reflected (`is_melee == false`).
+/// [documented: UESP Oblivion:Reflect Damage]
+pub fn apply_reflect_damage(raw_damage: f32, reflect_pct: f32, is_melee: bool) -> ReflectDamageResult {
+    if !raw_damage.is_finite() || raw_damage <= 0.0 {
+        return ReflectDamageResult {
+            remaining_damage: 0.0,
+            reflected_damage: 0.0,
+            negates_armor_wear_and_xp: false,
+        };
+    }
+    if !is_melee || !reflect_pct.is_finite() || reflect_pct <= 0.0 {
+        return ReflectDamageResult {
+            remaining_damage: raw_damage,
+            reflected_damage: 0.0,
+            negates_armor_wear_and_xp: false,
+        };
+    }
+    let frac = reflect_pct / 100.0;
+    let reflected_damage = (raw_damage * frac).max(0.0);
+    let remaining_damage = (raw_damage * (1.0 - frac).max(0.0)).max(0.0);
+    ReflectDamageResult {
+        remaining_damage,
+        reflected_damage,
+        negates_armor_wear_and_xp: reflect_pct >= 100.0,
+    }
+}
+
+/// Oblivion `WornWeight` & Racial Height movement-speed multiplier (`GAP-09`).
+///
+/// Backpack clutter below `STR × 5` causes `0%` slowdown; only equipped `worn_weight`
+/// (capped at `150.0`, excluding arrows) reduces speed:
+/// - weapon out: `1.0 - 0.4 * (min(worn_weight, 150) / 150)`
+/// - unarmed: `1.0 - 0.3 * (min(worn_weight, 150) / 150)`
+///
+/// Sheathing multiplies by `1.1×`, and `race_height` (`Altmer 1.1`, `Nord/Orc 1.06`,
+/// `Male Bosmer 0.9`) directly multiplies movement speed.
+/// [documented: UESP Oblivion:Movement Formulas, Oblivion:Races]
+pub fn worn_weight_speed_mult(
+    worn_weight: f32,
+    weapon_equipped: bool,
+    sheathed: bool,
+    race_height: f32,
+) -> f32 {
+    let w = if worn_weight.is_finite() { worn_weight.clamp(0.0, MAX_WORN_WEIGHT_SPEED_CAP) } else { 0.0 };
+    let penalty_scale = if weapon_equipped { 0.4 } else { 0.3 };
+    let encumbrance_factor = (1.0 - penalty_scale * (w / MAX_WORN_WEIGHT_SPEED_CAP)).max(0.1);
+    let sheathe_factor = if sheathed { 1.1 } else { 1.0 };
+    let height_factor = if race_height.is_finite() && race_height > 0.0 { race_height } else { 1.0 };
+    encumbrance_factor * sheathe_factor * height_factor
+}
+
+/// Returns `true` if an actor with `acrobatics_skill` can attack while airborne (`GAP-10`).
+/// - Novice (`< 25`): blocked (`false`).
+/// - Apprentice (`25..=49`): normal attacks only (`!power`).
+/// - Journeyman (`50+`): normal and power attacks (`true`).
+///
+/// [documented: UESP Oblivion:Acrobatics]
+pub const fn can_midair_attack(acrobatics_skill: u8, power: bool) -> bool {
+    if acrobatics_skill < 25 {
+        false
+    } else if acrobatics_skill < 50 {
+        !power
+    } else {
+        true
+    }
+}
+
+/// Oblivion fall damage formula (`GAP-10`).
+///
+/// Triggers when `fall_time_secs > 0.20s` (`fJumpFallTimeMin`):
+/// `Base = fall_time * 80.0`; vanilla multiplies by `(1.25 - acrobatics / 10000.0)`
+/// (famous vanilla `fJumpFallSkillMult = -0.01 / 100` quirk); `uop_patch = true` uses
+/// `-0.4902 / 100.0` so high Acrobatics meaningfully reduces fall damage.
+/// [documented: UESP Oblivion:Acrobatics, CS FJumpFallTimeMult]
+pub fn fall_damage_oblivion(fall_time_secs: f32, acrobatics_skill: u8, uop_patch: bool) -> f32 {
+    if !fall_time_secs.is_finite() || fall_time_secs <= 0.20 {
+        return 0.0;
+    }
+    let base = fall_time_secs * 80.0;
+    let factor = if uop_patch {
+        (1.25 - f32::from(acrobatics_skill) * 0.004_902).max(0.0)
+    } else {
+        (1.25 - f32::from(acrobatics_skill) / 10_000.0).max(0.0)
+    };
+    (base * factor).max(0.0)
 }
 
 /// Secondary effect triggered by an Oblivion mastery-tier power attack perk.
@@ -170,6 +375,10 @@ pub struct MeleeAttackInput {
     pub base_damage: f32,
     /// Weapon skill (`Blade`, `Blunt`, or `HandToHand`), `0..=100`.
     pub skill: u8,
+    /// Attacker's `Sneak` skill (`0..=100`), used for sneak multiplier & Master AR bypass (`C6`).
+    pub sneak_skill: u8,
+    /// Attacker's `Luck` attribute (`0..=100`) for `0.4 * (Luck - 50)` skill offset.
+    pub luck: u8,
     /// Attacker Strength attribute (`0..=100`).
     pub strength: u8,
     /// Current item condition (`0.0..=1.25`; ignored for `HandToHand`).
@@ -182,8 +391,10 @@ pub struct MeleeAttackInput {
     pub sneak: bool,
     /// True if target is an ethereal/ghost actor immune to normal weapons.
     pub target_ethereal: bool,
-    /// True if the weapon is silver/daedric/enchanted (bypasses ethereal immunity).
+    /// True if the weapon is silver/daedric/bound/enchanted (bypasses ethereal immunity).
     pub weapon_bypasses_ethereal: bool,
+    /// True if the weapon currently has a coated poison (`GAP-04`: bypasses Resist Normal Weapons!).
+    pub poisoned: bool,
     /// True if target is currently staggered/recoiling (Master H2H bonus).
     pub target_recoiling: bool,
     /// Uniform random roll in `[0.0, 1.0)` for mastery perk triggers.
@@ -196,6 +407,8 @@ impl Default for MeleeAttackInput {
             weapon_kind: OblivionWeaponKind::Blade1H,
             base_damage: 10.0,
             skill: 25,
+            sneak_skill: 25,
+            luck: 50,
             strength: 50,
             condition: 1.0,
             current_fatigue: 100.0,
@@ -204,6 +417,7 @@ impl Default for MeleeAttackInput {
             sneak: false,
             target_ethereal: false,
             weapon_bypasses_ethereal: false,
+            poisoned: false,
             target_recoiling: false,
             perk_roll: 1.0,
         }
@@ -219,12 +433,14 @@ pub struct MeleeAttackOutcome {
     pub fatigue_damage: f32,
     /// Fatigue consumed by the attacker for swinging.
     pub attacker_fatigue_cost: f32,
-    /// Fatigue multiplier actually applied (`0.5..=1.0`).
+    /// Fatigue multiplier actually applied (`0.5..`, may exceed `1.0` when Fortified).
     pub fatigue_mult: f32,
     /// Power-attack multiplier actually applied (`1.0` for light attacks).
     pub power_mult: f32,
-    /// Sneak-attack multiplier actually applied (`1.0` if not sneaking).
+    /// Sneak-attack multiplier actually applied (`1.0` if not sneaking or 2H weapon).
     pub sneak_mult: f32,
+    /// True when Master Sneak (`100`) sneak-attack bypasses target Armor Rating.
+    pub ignores_armor: bool,
     /// Mastery tier of the attacker's weapon skill.
     pub tier: SkillTier,
     /// Optional perk proc (disarm/knockdown/paralyze).
@@ -246,24 +462,22 @@ pub fn power_attack_mult(power: Option<PowerDir>, tier: SkillTier) -> f32 {
                 2.5
             }
         }
-        Some(PowerDir::Forward | PowerDir::Back | PowerDir::Left | PowerDir::Right) => {
-            if tier >= SkillTier::Apprentice {
-                2.5
-            } else {
-                2.0
-            }
-        }
+        Some(PowerDir::Forward | PowerDir::Back | PowerDir::Left | PowerDir::Right) => 2.5,
     }
 }
 
-/// Sneak-attack damage multiplier for melee strikes based on weapon kind and skill.
+/// Sneak-attack damage multiplier for melee strikes based on weapon kind and `sneak_skill` (`C6` + `GAP-02`).
+///
+/// - Two-handed weapons (`Blade2H`, `Blunt2H`, `Staff`): ALWAYS `1.0` (never receive sneak bonus).
+/// - 1H Blade/Blunt & Hand-to-Hand: `6.0×` at Apprentice Sneak (`25+`), `4.0×` at Novice (`< 25`).
+///
+/// [documented: UESP Oblivion:The Complete Damage Formula, Oblivion:Combat, Oblivion:Sneak]
 pub fn melee_sneak_mult(weapon_kind: OblivionWeaponKind, sneak_skill: u8) -> f32 {
-    let tier = SkillTier::from_skill(sneak_skill);
     if weapon_kind.is_two_handed() {
-        if tier >= SkillTier::Journeyman { 4.0 } else { 2.0 }
-    } else if weapon_kind == OblivionWeaponKind::HandToHand {
-        if tier >= SkillTier::Journeyman { 6.0 } else { 4.0 }
-    } else if tier >= SkillTier::Journeyman {
+        return 1.0;
+    }
+    let tier = SkillTier::from_skill(sneak_skill);
+    if tier >= SkillTier::Apprentice {
         6.0
     } else {
         4.0
@@ -295,9 +509,11 @@ pub fn resolve_melee_attack(input: &MeleeAttackInput) -> MeleeAttackOutcome {
     let fatigue_mult = fatigue_damage_mult(input.current_fatigue, input.max_fatigue);
     let power_mult = power_attack_mult(input.power, tier);
 
-    // Ethereal/ghost check: Hand-to-Hand Journeyman+ can strike ghosts bare-handed.
+    // Ethereal/ghost check: Silver/Daedric/Bound/Enchanted/Poisoned (`GAP-04`) or
+    // Hand-to-Hand Journeyman+ (`50+`) bypass `Resist Normal Weapons`.
     let can_hit_ethereal = !input.target_ethereal
         || input.weapon_bypasses_ethereal
+        || input.poisoned
         || (input.weapon_kind == OblivionWeaponKind::HandToHand && tier >= SkillTier::Journeyman);
     if !can_hit_ethereal {
         return MeleeAttackOutcome {
@@ -307,6 +523,7 @@ pub fn resolve_melee_attack(input: &MeleeAttackInput) -> MeleeAttackOutcome {
             fatigue_mult,
             power_mult,
             sneak_mult: 1.0,
+            ignores_armor: false,
             tier,
             perk_effect: None,
             resisted_ethereal: true,
@@ -323,6 +540,7 @@ pub fn resolve_melee_attack(input: &MeleeAttackInput) -> MeleeAttackOutcome {
             fatigue_mult,
             power_mult,
             sneak_mult: 1.0,
+            ignores_armor: false,
             tier,
             perk_effect: None,
             resisted_ethereal: false,
@@ -330,42 +548,41 @@ pub fn resolve_melee_attack(input: &MeleeAttackInput) -> MeleeAttackOutcome {
         };
     }
 
-    let strength = f32::from(input.strength.min(100));
-    let skill = f32::from(input.skill.min(100));
-    let strength_mult = 0.75 + 0.005 * strength; // 0.75 at STR 0 .. 1.25 at STR 100
-    let skill_mult = 0.2 + 0.015 * skill; // 0.20 at skill 0 .. 1.70 at skill 100
-    let cond_mult = if input.weapon_kind == OblivionWeaponKind::HandToHand {
-        1.0
+    let sneak_mult = if input.sneak { melee_sneak_mult(input.weapon_kind, input.sneak_skill) } else { 1.0 };
+    // Non-stacking rule (`GAP-02`): Sneak and Power Attack never multiply together.
+    let combined_mult = power_mult.max(sneak_mult);
+    let ignores_armor = input.sneak && sneak_mult > 1.0 && input.sneak_skill >= 100;
+
+    let (health_damage, fatigue_damage) = if input.weapon_kind == OblivionWeaponKind::HandToHand {
+        let (mut h2h_hp, _) = hand_to_hand_damage(input.strength, input.skill, input.luck, fatigue_mult);
+        if input.target_recoiling && tier >= SkillTier::Master {
+            h2h_hp *= 1.5;
+        }
+        let hp = (h2h_hp * combined_mult).max(0.0);
+        let h2h_fat = (1.0 + 0.5 * hp) * if tier >= SkillTier::Apprentice { 1.5 } else { 1.0 };
+        (hp, h2h_fat)
     } else {
+        let strength = f32::from(input.strength.min(100));
+        let mod_skill = luck_modified_skill(input.skill, input.luck);
+        let strength_mult = 0.75 + 0.005 * strength; // 0.75 at STR 0 .. 1.25 at STR 100
+        let skill_mult = 0.2 + 0.015 * mod_skill; // 0.20 at skill 0 .. 1.70 at skill 100
         let c = input.condition.clamp(0.0, EXPERT_MAX_CONDITION);
-        (0.5 + 0.5 * c).max(0.5)
+        let cond_mult = (0.5 + 0.5 * c).max(0.5);
+        // Vanilla WeaponRating = 0.5 * BaseDamage * StrengthMult * SkillMult * CondMult.
+        let weapon_rating = 0.5 * input.base_damage.max(0.0) * strength_mult * skill_mult * cond_mult;
+        let hp = (weapon_rating * fatigue_mult * combined_mult).max(0.0);
+        (hp, 0.0)
     };
 
-    let mut base = input.base_damage.max(0.0) * strength_mult * skill_mult * cond_mult;
-    if input.weapon_kind == OblivionWeaponKind::HandToHand && input.target_recoiling && tier >= SkillTier::Master {
-        base *= 1.5;
-    }
-
-    let sneak_mult = if input.sneak { melee_sneak_mult(input.weapon_kind, input.skill) } else { 1.0 };
-    let health_damage = (base * fatigue_mult * power_mult * sneak_mult).max(0.0);
-
-    // Hand-to-Hand additionally drains target fatigue (stronger at Apprentice+).
-    let fatigue_damage = if input.weapon_kind == OblivionWeaponKind::HandToHand {
-        let h2h_fatigue_scale = if tier >= SkillTier::Apprentice { 1.5 } else { 1.0 };
-        health_damage * h2h_fatigue_scale
-    } else {
-        0.0
-    };
-
-    // Directional power-attack mastery perk procs.
+    // Directional power-attack mastery perk procs (5% UESP base; Master Paralyze ignores Resist Paralysis).
     let perk_effect = match (input.power, tier) {
-        (Some(PowerDir::Left | PowerDir::Right), t) if t >= SkillTier::Journeyman && input.perk_roll < 0.25 => {
+        (Some(PowerDir::Left | PowerDir::Right), t) if t >= SkillTier::Journeyman && input.perk_roll < 0.05 => {
             Some(MeleePerkEffect::Disarm)
         }
-        (Some(PowerDir::Back), t) if t >= SkillTier::Expert && input.perk_roll < 0.25 => {
+        (Some(PowerDir::Back), t) if t >= SkillTier::Expert && input.perk_roll < 0.05 => {
             Some(MeleePerkEffect::Knockdown)
         }
-        (Some(PowerDir::Forward), t) if t >= SkillTier::Master && input.perk_roll < 0.15 => {
+        (Some(PowerDir::Forward), t) if t >= SkillTier::Master && input.perk_roll < 0.05 => {
             Some(MeleePerkEffect::Paralyze)
         }
         _ => None,
@@ -378,6 +595,7 @@ pub fn resolve_melee_attack(input: &MeleeAttackInput) -> MeleeAttackOutcome {
         fatigue_mult,
         power_mult,
         sneak_mult,
+        ignores_armor,
         tier,
         perk_effect,
         resisted_ethereal: false,
@@ -538,15 +756,41 @@ pub struct ArrowHitInput {
     pub bow_base_damage: f32,
     pub arrow_base_damage: f32,
     pub marksman_skill: u8,
+    /// Attacker's `Sneak` skill (`0..=100`), evaluated at arrow impact time (`C6` + `GAP-02`).
+    pub sneak_skill: u8,
+    /// Attacker's `Luck` attribute (`0..=100`) for `0.4 * (Luck - 50)` skill offset.
+    pub luck: u8,
     pub agility: u8,
     pub bow_condition: f32,
     /// Draw tension (`BOW_MIN_TENSION..=1.0`).
     pub tension: f32,
+    /// Sneak state evaluated at the moment of impact (`GAP-02`).
     pub sneak: bool,
+    /// True if the arrow itself is enchanted (`GAP-06`: enchanted arrows cannot be recovered).
+    pub is_enchanted: bool,
     /// Uniform roll in `[0.0, 1.0)` for Expert knockdown / Master paralyze perks.
     pub perk_roll: f32,
     /// Uniform roll in `[0.0, 1.0)` for arrow recovery.
     pub recovery_roll: f32,
+}
+
+impl Default for ArrowHitInput {
+    fn default() -> Self {
+        Self {
+            bow_base_damage: 10.0,
+            arrow_base_damage: 6.0,
+            marksman_skill: 25,
+            sneak_skill: 25,
+            luck: 50,
+            agility: 50,
+            bow_condition: 1.0,
+            tension: 1.0,
+            sneak: false,
+            is_enchanted: false,
+            perk_roll: 1.0,
+            recovery_roll: 0.5,
+        }
+    }
 }
 
 /// Output of resolving an Oblivion arrow hit.
@@ -554,40 +798,47 @@ pub struct ArrowHitInput {
 pub struct ArrowHitOutcome {
     pub damage: f32,
     pub sneak_mult: f32,
+    /// True when Master Sneak (`100`) sneak-attack bypasses target Armor Rating.
+    pub ignores_armor: bool,
     pub tier: SkillTier,
     pub knocked_down: bool,
     pub paralyzed: bool,
     pub recoverable: bool,
 }
 
-/// Resolves an Oblivion Marksman arrow hit with draw tension and mastery perks.
+/// Resolves an Oblivion Marksman arrow hit with draw tension, Luck offset, impact-time
+/// Sneak multiplier (`3×` at Apprentice Sneak `25+`, `2×` at Novice, no headshot multiplier
+/// per `GAP-06`), and mastery perks (`C6` + `GAP-02` + `GAP-06`).
 pub fn resolve_arrow_hit(input: &ArrowHitInput) -> ArrowHitOutcome {
     let tier = SkillTier::from_skill(input.marksman_skill);
+    let sneak_tier = SkillTier::from_skill(input.sneak_skill);
     let tension = input.tension.clamp(BOW_MIN_TENSION, 1.0);
     let agility_mult = 0.75 + 0.005 * f32::from(input.agility.min(100));
-    let skill_mult = 0.2 + 0.015 * f32::from(input.marksman_skill.min(100));
-    let cond_mult = (0.5 + 0.5 * input.bow_condition.clamp(0.0, EXPERT_MAX_CONDITION)).max(0.5);
+    let mod_skill = luck_modified_skill(input.marksman_skill, input.luck);
+    let skill_mult = 0.2 + 0.015 * mod_skill;
+    let bow_cond_mult = (0.5 + 0.5 * input.bow_condition.clamp(0.0, EXPERT_MAX_CONDITION)).max(0.5);
+    // Arrows have no condition degradation (1.0 condition factor), while bows use bow_condition.
+    let bow_rating = 0.5 * input.bow_base_damage.max(0.0) * agility_mult * skill_mult * bow_cond_mult;
+    let arrow_rating = 0.5 * input.arrow_base_damage.max(0.0) * agility_mult * skill_mult;
     let sneak_mult = if input.sneak {
-        if tier >= SkillTier::Journeyman { 3.0 } else { 2.0 }
+        if sneak_tier >= SkillTier::Apprentice { 3.0 } else { 2.0 }
     } else {
         1.0
     };
+    let ignores_armor = input.sneak && input.sneak_skill >= 100;
 
-    let raw = (input.bow_base_damage.max(0.0) + input.arrow_base_damage.max(0.0))
-        * agility_mult
-        * skill_mult
-        * cond_mult
-        * tension
-        * sneak_mult;
+    let raw = (bow_rating + arrow_rating) * tension * sneak_mult;
 
-    // Master (100): paralyze chance; Expert (75+): knockdown chance.
+    // Master (100): 5% paralyze chance (ignores Resist Paralysis); Expert (75+): 5% knockdown.
     let paralyzed = tier >= SkillTier::Master && input.perk_roll < 0.05;
-    let knocked_down = !paralyzed && tier >= SkillTier::Expert && input.perk_roll < 0.15;
-    let recoverable = input.recovery_roll < ARROW_RECOVERY_CHANCE;
+    let knocked_down = !paralyzed && tier >= SkillTier::Expert && input.perk_roll < 0.05;
+    // Enchanted arrows are never recoverable (`GAP-06`).
+    let recoverable = !input.is_enchanted && input.recovery_roll < ARROW_RECOVERY_CHANCE;
 
     ArrowHitOutcome {
         damage: raw.max(0.0),
         sneak_mult,
+        ignores_armor,
         tier,
         knocked_down,
         paralyzed,
@@ -612,26 +863,54 @@ pub struct ArmorPiece {
     pub unbreakable: bool,
 }
 
-/// Armor Rating contribution of a single piece.
+/// Armor Rating contribution of a single piece (`GAP-07`).
 ///
-/// Follows Oblivion's formula: `base_ar * (0.35 + 0.0065 * skill) * condition`.
+/// Follows Oblivion's exact `floor`/`ceil` rounding rule:
+/// `ceil(floor(base_ar) * (0.35 + 0.0065 * skill) * condition)`
+/// (with `1.5×` Light Armor Master perk when `light_master_bonus` is true).
 /// Returns `0.0` if broken (`condition <= 0.0`).
-pub fn piece_armor_rating(base_ar: f32, armor_skill: u8, condition: f32) -> f32 {
+/// [documented: UESP Oblivion:Armor]
+pub fn piece_armor_rating_exact(
+    base_ar: f32,
+    armor_skill: u8,
+    condition: f32,
+    light_master_bonus: bool,
+) -> f32 {
     if !base_ar.is_finite() || !condition.is_finite() || base_ar <= 0.0 || condition <= 0.0 {
+        return 0.0;
+    }
+    let base_int = base_ar.floor();
+    if base_int <= 0.0 {
         return 0.0;
     }
     let skill = f32::from(armor_skill.min(100));
     let skill_mult = 0.35 + 0.0065 * skill;
-    base_ar * skill_mult * condition.clamp(0.0, EXPERT_MAX_CONDITION)
+    let mut piece = (base_int * skill_mult * condition.clamp(0.0, EXPERT_MAX_CONDITION)).ceil();
+    if light_master_bonus {
+        piece *= 1.5;
+    }
+    piece
 }
 
-/// Total equipped Oblivion Armor Rating, clamped strictly to `0.0..=85.0`.
+/// Armor Rating contribution of a single piece.
+///
+/// Follows Oblivion's formula: `ceil(floor(base_ar) * (0.35 + 0.0065 * skill) * condition)`.
+/// Returns `0.0` if broken (`condition <= 0.0`).
+pub fn piece_armor_rating(base_ar: f32, armor_skill: u8, condition: f32) -> f32 {
+    piece_armor_rating_exact(base_ar, armor_skill, condition, false)
+}
+
+/// Total equipped Oblivion Armor Rating (plus optional Shield magic effect),
+/// clamped strictly to `0.0..=85.0`. Applies Light Armor Master (`100`) `+50%` AR
+/// when `light_skill >= 100` and the piece is Light Armor (`GAP-07`).
 pub fn total_armor_rating(pieces: &[ArmorPiece], heavy_skill: u8, light_skill: u8) -> f32 {
+    let any_heavy_worn = pieces.iter().any(|p| p.heavy && p.condition > 0.0);
+    let light_master = light_skill >= 100 && !any_heavy_worn;
     let sum: f32 = pieces
         .iter()
         .map(|p| {
             let skill = if p.heavy { heavy_skill } else { light_skill };
-            piece_armor_rating(p.base_ar, skill, p.condition)
+            piece_armor_rating_exact(p.base_ar, skill, p.condition, !p.heavy && light_master)
         })
         .sum();
     if !sum.is_finite() {
@@ -651,32 +930,65 @@ pub fn apply_armor_rating(raw_damage: f32, armor_rating: f32) -> f32 {
 
 // ---- Durability & Armorer Repair Hammers -------------------------------------
 
-/// Degrades a weapon's condition on a successful hit. Returns `(new_condition, broke)`.
-pub fn degrade_weapon_on_hit(condition: f32, max_health: i32, damage_dealt: f32, unbreakable: bool) -> (f32, bool) {
-    if unbreakable || max_health <= 0 || !condition.is_finite() || !damage_dealt.is_finite() {
+/// Degrades a weapon's condition on a strike or bow shot using Oblivion's exact
+/// `fDamageToWeaponPercentage = 0.06 × BaseWeaponDamage` (`GAP-07`).
+/// Returns `(new_condition, broke)`.
+/// [documented: UESP Oblivion:Weapons]
+pub fn degrade_weapon_on_hit(condition: f32, max_health: i32, base_damage: f32, unbreakable: bool) -> (f32, bool) {
+    if unbreakable || max_health <= 0 || !condition.is_finite() || !base_damage.is_finite() {
         return (condition.clamp(0.0, EXPERT_MAX_CONDITION), false);
     }
     let before = condition.clamp(0.0, EXPERT_MAX_CONDITION);
-    let loss = (damage_dealt.max(0.0) * 0.5) / max_health as f32;
+    let health_loss = base_damage.max(0.0) * F_DAMAGE_TO_WEAPON_PERCENTAGE;
+    let loss = health_loss / max_health as f32;
     let after = (before - loss).max(0.0);
     (after, before > 0.0 && after <= 0.0)
 }
 
-/// Degrades an armor piece's condition on a hit. Returns `(new_condition, broke)`.
+/// Degrades an armor piece's condition by Oblivion's exact `4.5 × AbsorbedDamage` (`GAP-07`).
+/// Returns `(new_condition, broke)`.
+/// [documented: UESP Oblivion:Armor]
 pub fn degrade_armor_on_hit(
     condition: f32,
     max_health: i32,
-    raw_damage: f32,
+    absorbed_damage: f32,
     unbreakable: bool,
     blocked_no_degrade: bool,
 ) -> (f32, bool) {
-    if unbreakable || blocked_no_degrade || max_health <= 0 || !condition.is_finite() || !raw_damage.is_finite() {
+    if unbreakable || blocked_no_degrade || max_health <= 0 || !condition.is_finite() || !absorbed_damage.is_finite() {
         return (condition.clamp(0.0, EXPERT_MAX_CONDITION), false);
     }
     let before = condition.clamp(0.0, EXPERT_MAX_CONDITION);
-    let loss = (raw_damage.max(0.0) * 0.35) / max_health as f32;
+    let loss = (absorbed_damage.max(0.0) * ARMOR_ABSORBED_WEAR_MULT) / max_health as f32;
     let after = (before - loss).max(0.0);
     (after, before > 0.0 && after <= 0.0)
+}
+
+/// Performs Oblivion's 6-slot hit lottery (`head`, `cuirass`, `hands`, `legs`, `feet`, `shield`):
+/// degrades ONLY the rolled slot if occupied, by `4.5 × absorbed_damage` (`GAP-07`).
+/// Returns `Some((index, broke))` when an armored slot took wear, or `None` when the rolled
+/// slot was unarmored or wear was negated (`reflect >= 100%` or `Block >= 50` block).
+pub fn degrade_armor_slot_roll(
+    pieces: &mut [ArmorPiece],
+    slot_roll: usize,
+    absorbed_damage: f32,
+    blocked_no_degrade: bool,
+    reflect_negated: bool,
+) -> Option<(usize, bool)> {
+    if reflect_negated || blocked_no_degrade || absorbed_damage <= 0.0 || !absorbed_damage.is_finite() {
+        return None;
+    }
+    let slot = slot_roll % 6;
+    let piece = pieces.get_mut(slot)?;
+    let (next, broke) = degrade_armor_on_hit(
+        piece.condition,
+        piece.max_health,
+        absorbed_damage,
+        piece.unbreakable,
+        false,
+    );
+    piece.condition = next;
+    Some((slot, broke))
 }
 
 /// Errors returned by [`repair_item_with_hammer`].
@@ -1641,6 +1953,18 @@ pub struct FatigueCollapseState {
 impl FatigueCollapseState {
     /// Steps collapse state by `dt` seconds. Returns `true` on the frame collapse begins.
     pub fn step(&mut self, fatigue: f32, dt: f32) -> bool {
+        self.step_for_actor(fatigue, dt, false)
+    }
+
+    /// Steps collapse state respecting ethereal creature knockdown immunity (`GAP-08`:
+    /// Ghosts, Wraiths, and Will-o-the-Wisps cannot collapse at `fatigue <= 0.0`).
+    /// [documented: UESP Oblivion:Fatigue]
+    pub fn step_for_actor(&mut self, fatigue: f32, dt: f32, immune_to_collapse: bool) -> bool {
+        if immune_to_collapse {
+            self.collapsed = false;
+            self.timer = 0.0;
+            return false;
+        }
         let dt = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
         if !fatigue.is_finite() {
             return false;
@@ -1692,7 +2016,8 @@ mod tests {
         assert!((fatigue_damage_mult(50.0, 100.0) - 0.75).abs() < 1e-6);
         assert!((fatigue_damage_mult(0.0, 100.0) - 0.5).abs() < 1e-6);
         assert!((fatigue_damage_mult(-10.0, 100.0) - 0.5).abs() < 1e-6);
-        assert!((fatigue_damage_mult(200.0, 100.0) - 1.0).abs() < 1e-6);
+        // GAP-08: Over-cap Fortify Fatigue scales damage above 1.0x (200% -> 1.5x).
+        assert!((fatigue_damage_mult(200.0, 100.0) - 1.5).abs() < 1e-6);
         assert!((fatigue_damage_mult(10.0, 0.0) - 0.5).abs() < 1e-6);
         assert!((fatigue_damage_mult(f32::NAN, 100.0) - 0.5).abs() < 1e-6);
     }
@@ -1708,13 +2033,13 @@ mod tests {
             current_fatigue: 100.0,
             max_fatigue: 100.0,
             power: Some(PowerDir::Forward),
-            perk_roll: 0.05,
+            perk_roll: 0.02,
             ..Default::default()
         };
         let out = resolve_melee_attack(&inp);
         assert_eq!(out.tier, SkillTier::Master);
         assert_eq!(out.perk_effect, Some(MeleePerkEffect::Paralyze));
-        assert!(out.health_damage > 40.0);
+        assert!(out.health_damage > 20.0);
 
         inp.skill = 80;
         inp.power = Some(PowerDir::Back);
@@ -1729,6 +2054,11 @@ mod tests {
         inp.weapon_bypasses_ethereal = false;
         assert!(resolve_melee_attack(&inp).resisted_ethereal);
 
+        // GAP-04: Poisoned normal weapon bypasses Resist Normal Weapons!
+        inp.poisoned = true;
+        assert!(!resolve_melee_attack(&inp).resisted_ethereal);
+        inp.poisoned = false;
+
         // Journeyman Hand-to-Hand bypasses ethereal immunity and drains fatigue.
         inp.weapon_kind = OblivionWeaponKind::HandToHand;
         inp.skill = 50;
@@ -1736,7 +2066,7 @@ mod tests {
         let h2h = resolve_melee_attack(&inp);
         assert!(!h2h.resisted_ethereal);
         assert!(h2h.health_damage > 0.0);
-        assert!(h2h.fatigue_damage > h2h.health_damage);
+        assert!(h2h.fatigue_damage > 0.0);
 
         // Broken blade deals 0 damage.
         inp.weapon_kind = OblivionWeaponKind::Blade1H;
@@ -1744,6 +2074,108 @@ mod tests {
         inp.target_ethereal = false;
         assert!(resolve_melee_attack(&inp).weapon_broken);
         assert_eq!(resolve_melee_attack(&inp).health_damage, 0.0);
+    }
+
+    #[test]
+    fn c6_and_gap01_to_gap10_uesp_combat_parity() {
+        // C6 & GAP-02: Sneak uses sneak_skill (NOT weapon skill), Apprentice 25+ = 6x/3x,
+        // 2H weapons ALWAYS get 1x sneak, and max(Sneak, PowerAttack) never stacks!
+        let blade10_sneak30 = resolve_melee_attack(&MeleeAttackInput {
+            weapon_kind: OblivionWeaponKind::Blade1H,
+            base_damage: 10.0,
+            skill: 10,
+            sneak_skill: 30,
+            sneak: true,
+            ..Default::default()
+        });
+        assert!((blade10_sneak30.sneak_mult - 6.0).abs() < 1e-6);
+
+        let blade60_sneak10 = resolve_melee_attack(&MeleeAttackInput {
+            weapon_kind: OblivionWeaponKind::Blade1H,
+            base_damage: 10.0,
+            skill: 60,
+            sneak_skill: 10,
+            sneak: true,
+            ..Default::default()
+        });
+        assert!((blade60_sneak10.sneak_mult - 4.0).abs() < 1e-6);
+
+        let claymore_sneak = resolve_melee_attack(&MeleeAttackInput {
+            weapon_kind: OblivionWeaponKind::Blade2H,
+            base_damage: 20.0,
+            skill: 100,
+            sneak_skill: 100,
+            sneak: true,
+            ..Default::default()
+        });
+        assert!((claymore_sneak.sneak_mult - 1.0).abs() < 1e-6);
+        assert!(!claymore_sneak.ignores_armor);
+
+        // Non-stacking: Sneak (6x) + Power Attack (3x) -> uses max = 6x, NOT 18x.
+        let sneak_only = resolve_melee_attack(&MeleeAttackInput {
+            weapon_kind: OblivionWeaponKind::Blade1H,
+            base_damage: 10.0,
+            skill: 50,
+            sneak_skill: 100,
+            sneak: true,
+            power: None,
+            ..Default::default()
+        });
+        let sneak_power = resolve_melee_attack(&MeleeAttackInput {
+            weapon_kind: OblivionWeaponKind::Blade1H,
+            base_damage: 10.0,
+            skill: 50,
+            sneak_skill: 100,
+            sneak: true,
+            power: Some(PowerDir::Stand),
+            ..Default::default()
+        });
+        assert!((sneak_only.health_damage - sneak_power.health_damage).abs() < 1e-5);
+        assert!(sneak_only.ignores_armor);
+
+        // GAP-01: Shield contributes AR/block ONLY with 1H Blade/Blunt.
+        assert!(shield_contributes_ar_and_block(OblivionWeaponKind::Blade1H));
+        assert!(shield_contributes_ar_and_block(OblivionWeaponKind::Blunt1H));
+        assert!(!shield_contributes_ar_and_block(OblivionWeaponKind::Blade2H));
+        assert!(!shield_contributes_ar_and_block(OblivionWeaponKind::Bow));
+        assert!(!shield_contributes_ar_and_block(OblivionWeaponKind::HandToHand));
+
+        // GAP-03: Difficulty Slider exemptions.
+        assert!((difficulty_damage_mult(1.0, DamageSourceKind::PlayerDirect, false) - (1.0 / 6.0)).abs() < 1e-5);
+        assert!((difficulty_damage_mult(1.0, DamageSourceKind::PlayerDirect, true) - 6.0).abs() < 1e-5);
+        assert!((difficulty_damage_mult(1.0, DamageSourceKind::Poison, false) - 1.0).abs() < 1e-6);
+        assert!((difficulty_damage_mult(1.0, DamageSourceKind::ConjuredSummon, false) - 1.0).abs() < 1e-6);
+        assert!((difficulty_damage_mult(1.0, DamageSourceKind::NpcVsNpc, false) - 1.0).abs() < 1e-6);
+
+        // GAP-05: Reflect Damage BEFORE Armor, >100% reflection, arrows exempt.
+        let r10 = apply_reflect_damage(100.0, 10.0, true);
+        assert!((apply_armor_rating(r10.remaining_damage, 10.0) - 81.0).abs() < 1e-4);
+        let r300 = apply_reflect_damage(50.0, 300.0, true);
+        assert_eq!(r300.remaining_damage, 0.0);
+        assert!((r300.reflected_damage - 150.0).abs() < 1e-4);
+        assert!(r300.negates_armor_wear_and_xp);
+        let arrow_r = apply_reflect_damage(50.0, 100.0, false);
+        assert_eq!(arrow_r.reflected_damage, 0.0);
+        assert_eq!(arrow_r.remaining_damage, 50.0);
+
+        // GAP-08: Ghost knockdown immunity & H2H 15 cap.
+        let mut fc = FatigueCollapseState::default();
+        assert!(!fc.step_for_actor(-20.0, 0.1, true));
+        assert!(!fc.blocks_actions());
+        let (h2h_cap, _) = hand_to_hand_damage(100, 100, 50, 3.0);
+        assert!((h2h_cap - 15.0).abs() < 1e-5);
+
+        // GAP-09 & GAP-10: WornWeight speed, Race height, Mid-air attack gate, Fall damage.
+        let naked_altmer = worn_weight_speed_mult(0.0, false, true, 1.1);
+        let armored_bosmer = worn_weight_speed_mult(150.0, true, false, 0.9);
+        assert!(naked_altmer > armored_bosmer * 1.8);
+        assert!(!can_midair_attack(24, false));
+        assert!(can_midair_attack(25, false));
+        assert!(!can_midair_attack(25, true));
+        assert!(can_midair_attack(50, true));
+        assert_eq!(fall_damage_oblivion(0.15, 0, false), 0.0);
+        assert!(fall_damage_oblivion(1.0, 100, false) > 95.0);
+        assert!(fall_damage_oblivion(1.0, 100, true) < fall_damage_oblivion(1.0, 100, false));
     }
 
     #[test]
@@ -1800,10 +2232,13 @@ mod tests {
             bow_base_damage: 18.0,
             arrow_base_damage: 8.0,
             marksman_skill: 100,
+            sneak_skill: 25,
+            luck: 50,
             agility: 100,
             bow_condition: 1.0,
             tension: 1.0,
             sneak: true,
+            is_enchanted: false,
             perk_roll: 0.02,
             recovery_roll: 0.2,
         });
@@ -1812,9 +2247,21 @@ mod tests {
         assert!(master.recoverable);
         assert!((master.sneak_mult - 3.0).abs() < 1e-6);
 
+        // Enchanted arrows are never recoverable (GAP-06) and Novice Sneak = 2x.
+        let enchanted_novice = resolve_arrow_hit(&ArrowHitInput {
+            marksman_skill: 100,
+            sneak_skill: 10,
+            sneak: true,
+            is_enchanted: true,
+            recovery_roll: 0.01,
+            ..Default::default()
+        });
+        assert!(!enchanted_novice.recoverable);
+        assert!((enchanted_novice.sneak_mult - 2.0).abs() < 1e-6);
+
         let expert = resolve_arrow_hit(&ArrowHitInput {
             marksman_skill: 80,
-            perk_roll: 0.10,
+            perk_roll: 0.02,
             recovery_roll: 0.9,
             bow_base_damage: 12.0,
             arrow_base_damage: 4.0,
@@ -1822,6 +2269,7 @@ mod tests {
             bow_condition: 1.0,
             tension: 1.0,
             sneak: false,
+            ..Default::default()
         });
         assert!(expert.knocked_down);
         assert!(!expert.paralyzed);
@@ -1834,7 +2282,13 @@ mod tests {
         let high = piece_armor_rating(20.0, 100, 1.0);
         assert!((low - 7.0).abs() < 1e-4);
         assert!((high - 20.0).abs() < 1e-4);
+        // GAP-07 floor/ceil quirk: 6.75 -> floor 6 * 1.0 -> ceil 6.
+        assert!((piece_armor_rating(6.75, 100, 1.0) - 6.0).abs() < 1e-4);
         assert_eq!(piece_armor_rating(20.0, 100, 0.0), 0.0);
+
+        // GAP-07 Master Light Armor (100) full light set = 1.5x AR.
+        let light_only = [ArmorPiece { base_ar: 10.0, heavy: false, condition: 1.0, max_health: 200, unbreakable: false }];
+        assert!((total_armor_rating(&light_only, 0, 100) - 15.0).abs() < 1e-4);
 
         let god_set = [
             ArmorPiece { base_ar: 50.0, heavy: true, condition: 1.25, max_health: 500, unbreakable: false },
@@ -1848,16 +2302,24 @@ mod tests {
 
     #[test]
     fn durability_and_armorer_repair_hammers_follow_mastery_tiers() {
-        let (c1, broke1) = degrade_weapon_on_hit(0.1, 100, 40.0, false);
+        // GAP-07: 0.06 * base_damage wear; 200 base dmg -> 12 health loss out of 100 -> breaks 0.1 condition.
+        let (c1, broke1) = degrade_weapon_on_hit(0.1, 100, 200.0, false);
         assert_eq!(c1, 0.0);
         assert!(broke1);
-        let (c_ub, broke_ub) = degrade_weapon_on_hit(1.0, 100, 40.0, true);
+        let (c_ub, broke_ub) = degrade_weapon_on_hit(1.0, 100, 200.0, true);
         assert_eq!(c_ub, 1.0);
         assert!(!broke_ub);
 
         let (ac_blk, ab_blk) = degrade_armor_on_hit(0.8, 100, 50.0, false, true);
         assert_eq!(ac_blk, 0.8);
         assert!(!ab_blk);
+
+        // GAP-07: 6-slot lottery only degrades rolled slot if occupied.
+        let mut slots = [ArmorPiece { base_ar: 10.0, heavy: true, condition: 1.0, max_health: 100, unbreakable: false }];
+        assert!(degrade_armor_slot_roll(&mut slots, 3, 10.0, false, false).is_none());
+        assert_eq!(slots[0].condition, 1.0);
+        assert_eq!(degrade_armor_slot_roll(&mut slots, 0, 10.0, false, false), Some((0, false)));
+        assert!((slots[0].condition - 0.55).abs() < 1e-4);
 
         // Novice cannot repair enchanted item.
         assert_eq!(

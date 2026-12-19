@@ -45,10 +45,20 @@ pub const SPELL_COST_MULT_BASE: f32 = 1.4;
 /// Spell-cost multiplier slope per skill level (`-0.012`).
 pub const SPELL_COST_MULT_PER_SKILL: f32 = 0.012;
 
-/// Minimum spell effectiveness while wearing armor (85%).
-pub const ARMOR_SPELL_EFFECTIVENESS_MIN: f32 = 0.85;
-/// Maximum spell effectiveness while wearing armor (95%).
+/// Minimum spell effectiveness while wearing armor (80% at low armor skill, `GAP-11`).
+/// [documented: UESP Oblivion:Magic Overview]
+pub const ARMOR_SPELL_EFFECTIVENESS_MIN: f32 = 0.80;
+/// Maximum spell effectiveness while wearing armor (hard-capped at 95% at armor skill 50–100).
+/// [documented: UESP Oblivion:Magic Overview]
 pub const ARMOR_SPELL_EFFECTIVENESS_MAX: f32 = 0.95;
+
+/// Maximum Magicka cost per strike for a custom enchanted weapon at an Altar of Enchanting (`GAP-17`).
+/// [documented: UESP Oblivion:Enchanting]
+pub const MAX_WEAPON_ENCHANT_STRIKE_COST: f32 = 85.0;
+
+/// Flat Fatigue cost paid on every Oblivion spell cast (`fFatigueCastBase = 1.0`).
+/// [documented: UESP Oblivion:Magic Overview]
+pub const SPELL_CAST_FATIGUE_COST: f32 = 1.0;
 
 /// Default OnTarget spell projectile speed (game units/sec) when `MGEF` speed is 0.
 pub const DEFAULT_PROJECTILE_SPEED: f32 = 1000.0;
