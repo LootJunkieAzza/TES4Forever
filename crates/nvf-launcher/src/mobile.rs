@@ -210,8 +210,9 @@ fn handle(home: &EngineHome, req: Request, get: &mut impl FnMut(&str) -> Result<
             let game = ready().ok_or(IMPORT_FIRST)?;
             let mut list = plugin_list(home)?;
             let i = list.entries.iter().position(|p| p.name == name).ok_or("The plugin list has changed.")?;
-            if name.eq_ignore_ascii_case("FalloutNV.esm") {
-                return Err("FalloutNV.esm always loads first.".into());
+            let master = game.master_esm();
+            if name.eq_ignore_ascii_case(master) {
+                return Err(format!("{master} always loads first."));
             }
             match change {
                 PluginChange::Toggle => {
@@ -221,8 +222,8 @@ fn handle(home: &EngineHome, req: Request, get: &mut impl FnMut(&str) -> Result<
                     }
                     list.entries[i].active = !list.entries[i].active;
                 }
-                PluginChange::Up if i > 0 && !list.entries[i - 1].name.eq_ignore_ascii_case("FalloutNV.esm") => list.entries.swap(i - 1, i),
-                PluginChange::Down if i + 1 < list.entries.len() && !list.entries[i + 1].name.eq_ignore_ascii_case("FalloutNV.esm") => list.entries.swap(i, i + 1),
+                PluginChange::Up if i > 0 && !list.entries[i - 1].name.eq_ignore_ascii_case(master) => list.entries.swap(i - 1, i),
+                PluginChange::Down if i + 1 < list.entries.len() && !list.entries[i + 1].name.eq_ignore_ascii_case(master) => list.entries.swap(i, i + 1),
                 _ => return Ok(Value::Null),
             }
             let path = home.plugins_file();

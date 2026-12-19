@@ -1336,7 +1336,7 @@ impl App {
         // None set: the box starts on Steam's usual folder when the game is there; it is
         // stored only by Save (#2938).
         if self.game_edit.is_empty() {
-            let usual = launch::usual_game_folders(launch::user_home().as_deref(), cfg!(windows));
+            let usual = launch::all_usual_game_folders(launch::user_home().as_deref(), cfg!(windows));
             if let Some(f) = launch::first_usable(&usual, |p| GameInstall::open(p).is_ok()) {
                 self.game_edit = f.display().to_string();
             }
@@ -1368,6 +1368,10 @@ impl App {
 
     fn game(&self) -> Option<GameInstall> {
         launch::game_from_ini(&self.ini_text)
+    }
+
+    fn base_master(&self) -> &'static str {
+        self.game().map_or("FalloutNV.esm", |g| g.master_esm())
     }
 
     /// Whether the game would find its folder when started now ([`launch::folder_known`]).
@@ -4178,9 +4182,10 @@ impl App {
             mods.as_ref().and_then(|m| fnv_install::child_ci(m, plugin)).is_some_and(|p| p.is_file()) || game.as_ref().is_some_and(|g| g.data_file(plugin).is_some())
         };
         let owned = only_in_off_folders(&self.plugin_home, &off, &self.plugin_folders, elsewhere);
+        let master = self.base_master();
         let Some(list) = self.mods.as_mut() else { return };
         for entry in &mut list.entries {
-            if entry.name.eq_ignore_ascii_case("FalloutNV.esm") {
+            if entry.name.eq_ignore_ascii_case(master) {
                 continue;
             }
             if owned.contains(&entry.name.to_ascii_lowercase()) {
@@ -5924,6 +5929,7 @@ impl App {
         let view = plugin_view_order(&origins_now, self.plugin_sort);
         let origin_w = (ui.available_width() * 0.28).clamp(64.0, 200.0);
         let mut open_at: Option<Origin> = None;
+        let master = self.base_master();
         let Some(list) = &mut self.mods else {
             ui.label("No plugin list yet: set the game folder first, or start the game once.");
             return;
@@ -5972,7 +5978,7 @@ impl App {
         let active: Vec<bool> = list.entries.iter().map(|e| e.active).collect();
         let load_index = crate::modlist::load_indices(&active, &left_out);
         let n = list.entries.len();
-        let is_base: Vec<bool> = list.entries.iter().map(|e| e.name.eq_ignore_ascii_case("FalloutNV.esm")).collect();
+        let is_base: Vec<bool> = list.entries.iter().map(|e| e.name.eq_ignore_ascii_case(master)).collect();
         let fixed = is_base.iter().take_while(|b| **b).count();
         let mut moved: Option<(usize, usize)> = None;
         let mut menu: Option<PluginAct> = None;
@@ -6144,7 +6150,7 @@ impl App {
                     PluginAct::Selected(on) => {
                         let names = self.plugin_selected.clone();
                         for entry in &mut list.entries {
-                            if names.contains(&entry.name.to_ascii_lowercase()) && !entry.name.eq_ignore_ascii_case("FalloutNV.esm") && entry.active != on {
+                            if names.contains(&entry.name.to_ascii_lowercase()) && !entry.name.eq_ignore_ascii_case(master) && entry.active != on {
                                 entry.active = on;
                                 self.mods_dirty = true;
                                 toggled = true;
@@ -6153,7 +6159,7 @@ impl App {
                     }
                     PluginAct::All(on) => {
                         for entry in &mut list.entries {
-                            if !entry.name.eq_ignore_ascii_case("FalloutNV.esm") && entry.active != on {
+                            if !entry.name.eq_ignore_ascii_case(master) && entry.active != on {
                                 entry.active = on;
                                 self.mods_dirty = true;
                                 toggled = true;
@@ -7042,6 +7048,8 @@ impl App {
             return;
         }
         let folder = row.name.clone();
+        let master = self.base_master();
+        let kind = self.game().map_or(fnv_install::GameKind::FalloutNV, |g| g.kind());
         self.mod_rows[index].on = on;
         let keys: HashSet<String> = self.plugin_home.iter().filter(|(_, owned)| *owned == &folder).map(|(key, _)| key.clone()).collect();
         // A plugin already in the game Data folder stays on when this folder is turned off.
@@ -7057,7 +7065,7 @@ impl App {
                 if let Some(list) = &mut self.mods {
                     // A missing mod's plugins have no file: only lines already there are ticked.
                     if !gone {
-                        list.add_new(&names);
+                        list.add_new_for(&names, kind);
                     }
                     for entry in &mut list.entries {
                         let key = entry.name.to_ascii_lowercase();
@@ -7073,7 +7081,7 @@ impl App {
             // Unticking a mod unticks its plugins and leaves them in the load order.
             let mut remembered = HashSet::new();
             for entry in &mut list.entries {
-                if entry.name.eq_ignore_ascii_case("FalloutNV.esm") {
+                if entry.name.eq_ignore_ascii_case(master) {
                     continue;
                 }
                 let key = entry.name.to_ascii_lowercase();
@@ -8085,19 +8093,20 @@ impl App {
             order = active.clone();
         }
         let active_keys: HashSet<String> = active.iter().map(|n| n.to_ascii_lowercase()).collect();
+        let master = self.base_master();
         if !order.is_empty() || !active.is_empty() {
             let mut entries = Vec::new();
             let mut seen = HashSet::new();
-            if !order.iter().any(|n| n.eq_ignore_ascii_case("FalloutNV.esm")) {
-                entries.push(plugins::PluginEntry { name: "FalloutNV.esm".into(), active: true });
-                seen.insert("falloutnv.esm".to_string());
+            if !order.iter().any(|n| n.eq_ignore_ascii_case(master)) {
+                entries.push(plugins::PluginEntry { name: master.into(), active: true });
+                seen.insert(master.to_ascii_lowercase());
             }
             for plugin in &order {
                 let key = plugin.to_ascii_lowercase();
                 if !seen.insert(key.clone()) {
                     continue;
                 }
-                let on = plugin.eq_ignore_ascii_case("FalloutNV.esm") || active_keys.contains(&key);
+                let on = plugin.eq_ignore_ascii_case(master) || active_keys.contains(&key);
                 entries.push(plugins::PluginEntry { name: plugin.clone(), active: on });
             }
             if let Some(list) = &self.mods {
@@ -8756,7 +8765,8 @@ impl App {
     fn masters_first_plugins(&mut self) {
         let Some(list) = self.mods.clone() else { return };
         let names: Vec<String> = list.entries.iter().map(|e| e.name.clone()).collect();
-        let locked: Vec<bool> = names.iter().map(|n| n.eq_ignore_ascii_case("FalloutNV.esm")).collect();
+        let master = self.base_master();
+        let locked: Vec<bool> = names.iter().map(|n| n.eq_ignore_ascii_case(master)).collect();
         let esm: Vec<bool> = names.iter().map(|n| n.to_ascii_lowercase().ends_with(".esm")).collect();
         let readable = names.iter().all(|name| self.plugin_file(name).is_some_and(|path| header_ok(&path)));
         match crate::modlist::masters_first(&names, &locked, &esm, readable) {

@@ -161,6 +161,8 @@ pub fn check_command_line(exe: &Path, args: &[String], mod_layers: &[PathBuf], w
 
 /// The game's folder inside a Steam library.
 const STEAM_GAME: [&str; 3] = ["steamapps", "common", "Fallout New Vegas"];
+/// Classic Oblivion's folder inside a Steam library.
+const STEAM_OBLIVION: [&str; 3] = ["steamapps", "common", "Oblivion"];
 
 /// Where the game usually is, most likely first, to fill the Game folder box with when
 /// none is set [our choice, #2938: Steam's default library, and GOG's default folder on
@@ -173,6 +175,25 @@ pub fn usual_game_folders(home: Option<&Path>, windows: bool) -> Vec<PathBuf> {
     }
     let Some(home) = home else { return Vec::new() };
     [".local/share/Steam", ".steam/steam"].iter().map(|s| home.join(s).join(STEAM_GAME.iter().collect::<PathBuf>())).collect()
+}
+
+/// Where classic Oblivion is usually installed (Steam and GOG defaults).
+pub fn usual_oblivion_folders(home: Option<&Path>, windows: bool) -> Vec<PathBuf> {
+    if windows {
+        return vec![
+            PathBuf::from(r"C:\Program Files (x86)\Steam").join(STEAM_OBLIVION.iter().collect::<PathBuf>()),
+            PathBuf::from(r"C:\GOG Games\Oblivion"),
+        ];
+    }
+    let Some(home) = home else { return Vec::new() };
+    [".local/share/Steam", ".steam/steam"].iter().map(|s| home.join(s).join(STEAM_OBLIVION.iter().collect::<PathBuf>())).collect()
+}
+
+/// Usual folders for all supported games (Fallout: New Vegas first, then Oblivion).
+pub fn all_usual_game_folders(home: Option<&Path>, windows: bool) -> Vec<PathBuf> {
+    let mut out = usual_game_folders(home, windows);
+    out.extend(usual_oblivion_folders(home, windows));
+    out
 }
 
 /// The first of `folders` that `usable` accepts (a folder holding the game).
@@ -309,6 +330,10 @@ mod tests {
         assert_eq!(first_usable(&linux, |p| p.starts_with(home.join(".steam"))), Some(linux[1].clone()));
         assert_eq!(first_usable(&linux, |_| true), Some(linux[0].clone()));
         assert_eq!(first_usable(&linux, |_| false), None);
+        let all_win = all_usual_game_folders(None, true);
+        assert_eq!(all_win.len(), 4);
+        assert_eq!(all_win[2], PathBuf::from(r"C:\Program Files (x86)\Steam").join("steamapps").join("common").join("Oblivion"));
+        assert_eq!(all_win[3], PathBuf::from(r"C:\GOG Games\Oblivion"));
     }
 
     /// #2938: when the game would find its folder.
