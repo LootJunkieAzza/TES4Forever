@@ -122,6 +122,10 @@ pub fn play(
     mut gap: Option<ResMut<crate::ui_sounds::HoverSoundGap>>,
     mut w: Local<Watch>,
 ) {
+    if nvf_assets::data::oblivion_game() {
+        hovered.clear();
+        return;
+    }
     let mut want: Vec<&'static str> = Vec::new();
     let now = pip.open().then(|| (pip.page, pip.tab()));
     want.extend(changes(w.shown, now));

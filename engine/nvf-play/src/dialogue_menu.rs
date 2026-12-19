@@ -669,7 +669,15 @@ pub struct DialogueMenuPlugin;
 impl Plugin for DialogueMenuPlugin {
     fn build(&self, app: &mut App) {
         crate::dialogue_touch::install(app);
-        app.init_resource::<DialogueMenu>().init_resource::<GoodbyeHint>().add_systems(Update, draw.in_set(crate::PlaySet::Ui).in_set(DrawMenu));
+        app.init_resource::<DialogueMenu>().init_resource::<GoodbyeHint>().add_systems(
+            Update,
+            (
+                draw.run_if(|| !nvf_assets::data::oblivion_game()),
+                draw_oblivion.run_if(nvf_assets::data::oblivion_game),
+            )
+                .in_set(crate::PlaySet::Ui)
+                .in_set(DrawMenu),
+        );
         crate::settings::add_setting(
             app,
             crate::settings::Setting {
@@ -904,6 +912,38 @@ fn menu_key(view: Option<&MenuView>, creating: bool, first: usize, width: f32, h
     let (px, sf) = crate::interface::view_px();
     let look = [crate::vector_font::letters(), (crate::interface::box_backing() * 100.0).round() as u32, (crate::interface::subtitle_place() * 1000.0).round() as u32, px.to_bits(), sf.to_bits()];
     view.filter(|_| !creating).map(|v| (v.clone(), first, width.round() as u32, hint, crate::pad::labels(), crate::cjk_font::revision(), look))
+}
+
+/// Oblivion-mode parchment dialogue drawer (leaves FNV `draw` completely untouched).
+#[allow(clippy::too_many_arguments)]
+fn draw_oblivion(
+    mut commands: Commands,
+    menu: Res<DialogueMenu>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+    roots: Query<Entity, With<crate::pipboy::oblivion_menu::submenus::OblivionDialogueRoot>>,
+    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
+    mut last_key: Local<Option<(MenuView, usize)>>,
+) {
+    let key = menu.view.as_ref().map(|v| (v.clone(), menu.selected));
+    if key == *last_key {
+        return;
+    }
+    for e in &roots {
+        commands.entity(e).despawn();
+    }
+    *last_key = key;
+    let Some(view) = menu.view.as_ref() else { return };
+    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
+    crate::pipboy::oblivion_menu::submenus::spawn_dialogue_parchment(
+        &mut commands,
+        &kit,
+        view,
+        menu.selected,
+        menu.list.as_ref(),
+        50,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
