@@ -4529,10 +4529,22 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
             out.idle_marker = Some(crate::package::read(&decoded, &ctx, &mut |_| None).idles.unwrap_or_default());
         }
         b"WEAP" => {
-            let dnam = decoded.iter().find(|(s, _)| *s == b"DNAM").and_then(|(_, v)| v.as_ref());
-            let code = |field: &str| dnam?.get(field).and_then(|t| field_code(schema, &sig, b"DNAM", Some(field), t));
-            out.weapon_skill = code("skill");
-            out.weapon_anim_type = code("animation_type");
+            let is_oblivion = lo.plugins.first().is_some_and(|p| p.format == fnv_esm::raw::HeaderFormat::Tes4);
+            if is_oblivion {
+                let data = decoded.iter().find(|(s, _)| *s == b"DATA").and_then(|(_, v)| v.as_ref());
+                let wtype = data
+                    .and_then(|d| d.get("type"))
+                    .and_then(|t| field_code(schema, &sig, b"DATA", Some("type"), t))
+                    .and_then(|c| u32::try_from(c).ok());
+                out.weapon_skill = wtype
+                    .and_then(crate::oblivion_combat::skill_for_tes4_weapon_type)
+                    .map(|s| i64::from(s.as_av()));
+            } else {
+                let dnam = decoded.iter().find(|(s, _)| *s == b"DNAM").and_then(|(_, v)| v.as_ref());
+                let code = |field: &str| dnam?.get(field).and_then(|t| field_code(schema, &sig, b"DNAM", Some(field), t));
+                out.weapon_skill = code("skill");
+                out.weapon_anim_type = code("animation_type");
+            }
             let crdt = decoded.iter().find(|(s, _)| *s == b"CRDT").and_then(|(_, v)| v.as_ref());
             out.weapon_crit_effect = crdt.and_then(|v| v.get("effect")).and_then(hexid).filter(|&l| l != 0).and_then(map).map(FormId);
         }
