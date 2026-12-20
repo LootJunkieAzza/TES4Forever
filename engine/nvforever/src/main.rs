@@ -2372,7 +2372,21 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         }
     }
     // Interior mode when --cell names an interior cell.
-    let interior = world.index.cell_by_name(&args.cell).filter(|c| c.world.is_none()).map(|c| c.form_id);
+    // [observed: Oblivion.esm CELL 28577 is empty, F30C is the Tamriel exterior,
+    // Knights.esp CELL 810E uses the ND prefix]. Resolve aliases before interior lookup.
+    // [design] Keep explicit interior IDs available and use the installed grid/land.
+    let exterior_alias = if is_oblivion {
+        let compact: String = args.cell.split_ascii_whitespace().collect();
+        match compact.to_ascii_lowercase().as_str() {
+            "weynonpriory" => Some("WeynonPrioryExterior"),
+            "prioryofthenine" | "ndprioryofthenine" => Some("NDPrioryoftheNineExterior01"),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let start_cell = exterior_alias.unwrap_or(&args.cell);
+    let interior = world.index.cell_by_name(start_cell).filter(|c| c.world.is_none()).map(|c| c.form_id);
     if let Some(job) = &benchmark {
         if let Err(e) = job.validate_world(&mut world) {
             // A scene-folder scene the load order cannot run: skipped (#5088).
@@ -2402,7 +2416,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         None => {
             let grid = match parse_vec::<2>(&args.cell) {
                 Some([x, y]) => (x as i32, y as i32),
-                None => match resolve_exterior_cell_or_world(&mut world, &args.cell) {
+                None => match resolve_exterior_cell_or_world(&mut world, start_cell) {
                     Some(g) => g,
                     None => return fail(format!("no exterior cell {}", args.cell)),
                 },
@@ -2413,6 +2427,9 @@ fn run_with_args(line: Vec<String>) -> AppExit {
             let land_opt = world
                 .grid_cell(grid)
                 .and_then(|c| c.land);
+            if let Some(alias) = exterior_alias {
+                eprintln!("setup: {} -> {alias} grid {grid:?} LAND={}", args.cell, land_opt.is_some());
+            }
             if land_opt.is_none() {
                 eprintln!(
                     "warning: exterior cell {} at grid ({}, {}) in world 0x{:08X} has no LAND record",
