@@ -316,6 +316,40 @@ fn load_oblivion_world_hook(world: &mut World, value: &serde_json::Value) {
 }
 
 impl Plugin for OblivionWorldPlugin {
+    fn finish(&self, app: &mut App) {
+        // The standalone host installs the combat and magic render plugins too.
+        // Their readers/writers need empty queues even with no gameplay producers.
+        // Check after all plugins build, since PlayPlugin is registered later.
+        if !nvf_assets::data::oblivion_game() || app.world().contains_resource::<State<nvf_play::PlayState>>() {
+            return;
+        }
+        use nvf_play::oblivion_combat::{
+            OblivionAnimRequest, OblivionArrowImpact, OblivionArrowSpawnRequest,
+            OblivionCombatSfxRequest, OblivionShieldSparkRequest,
+        };
+        use nvf_play::oblivion_magic::{
+            OblivionBoundEquipRequest, OblivionBoundExpireRequest, OblivionEfshVisualRequest,
+            OblivionMagicImpactEvent, OblivionMagicProjectileSpawn, OblivionMagicSfxRequest,
+            OblivionSpellCastRequest, OblivionSummonDespawnRequest, OblivionSummonSpawnRequest,
+        };
+        app.add_message::<PlaySoundPath>()
+            .add_message::<nvf_play::combat::ActorStrike>()
+            .add_message::<OblivionAnimRequest>()
+            .add_message::<OblivionArrowImpact>()
+            .add_message::<OblivionArrowSpawnRequest>()
+            .add_message::<OblivionCombatSfxRequest>()
+            .add_message::<OblivionShieldSparkRequest>()
+            .add_message::<OblivionBoundEquipRequest>()
+            .add_message::<OblivionBoundExpireRequest>()
+            .add_message::<OblivionEfshVisualRequest>()
+            .add_message::<OblivionMagicImpactEvent>()
+            .add_message::<OblivionMagicProjectileSpawn>()
+            .add_message::<OblivionMagicSfxRequest>()
+            .add_message::<OblivionSpellCastRequest>()
+            .add_message::<OblivionSummonDespawnRequest>()
+            .add_message::<OblivionSummonSpawnRequest>();
+    }
+
     fn build(&self, app: &mut App) {
         nvf_play::save::add_save_hook(app, SAVE_HOOK);
         app.init_resource::<OblivionTorchState>()
@@ -337,11 +371,27 @@ impl Plugin for OblivionWorldPlugin {
                     tick_live_contacts,
                     consume_dlc_events,
                     handle_oblivion_world_activations,
+                    sync_flora_visibility,
                     consume_thieves_den_skeleton_deaths,
                     sync_oblivion_horse_mount,
                 )
-                    .chain(),
+                    .chain()
+                    // Standalone screenshots have no play message queues or state.
+                    .run_if(resource_exists::<State<nvf_play::PlayState>>),
             );
+    }
+}
+
+fn sync_flora_visibility(
+    state: Res<OblivionInteractablesState>,
+    mut plants: Query<(&crate::world::FloraVisual, &mut Visibility)>,
+) {
+    for (plant, mut visibility) in &mut plants {
+        visibility.set_if_neq(if state.harvested_refs.contains(&plant.0) || state.nirnroot.is_collected(FormId(plant.0)) {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
     }
 }
 

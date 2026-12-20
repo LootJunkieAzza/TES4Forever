@@ -32,6 +32,14 @@ const DRAWN: [&[u8; 4]; 25] = [
     b"WEAP", b"AMMO", b"ARMO", b"ALCH", b"BOOK", b"NOTE", b"KEYM", b"PWAT", b"IMOD", b"CHIP", b"CCRD", b"CMNY", b"PROJ",
 ];
 
+fn drawn_type(sig: &[u8; 4]) -> bool {
+    DRAWN.contains(&sig) || (matches!(sig, b"FLOR" | b"INGR") && nvf_assets::data::oblivion_game())
+}
+
+// Keep harvest visibility separate from script enable/disable on RefVisual children.
+#[derive(Component)]
+pub(crate) struct FloraVisual(pub u32);
+
 #[derive(Resource)]
 pub struct WorldData {
     /// Leaked (they live for the whole run) so `nvf-play` can share them.
@@ -1370,7 +1378,7 @@ pub(crate) type ModelFilter = fn(&LoadOrder, &Placement, &BaseObject) -> bool;
 
 /// The models the loaded cells draw as static models ([`spawn_model`]).
 fn loaded_models(_: &LoadOrder, _: &Placement, base: &BaseObject) -> bool {
-    DRAWN.contains(&&base.sig) && !base.is_speedtree()
+    drawn_type(&base.sig) && !base.is_speedtree()
 }
 
 fn interior_settled(cell: Option<Entity>, mut waiting_cells: impl Iterator<Item = Entity>) -> bool {
@@ -3139,7 +3147,7 @@ pub(crate) fn classify_ref(p: &Placement, base: Option<&BaseObject>, enabled: im
     if is_actor(&base.sig) {
         return RefKind::Actor;
     }
-    if !DRAWN.contains(&&base.sig) {
+    if !drawn_type(&base.sig) {
         return RefKind::Skipped;
     }
     let how = if base.is_speedtree() {
@@ -3275,6 +3283,11 @@ fn spawn_ref(
     let base = match override_model {
         Some(m) => base_object_with_model(base, &m),
         None => base,
+    };
+    let cell_e = if &base.sig == b"FLOR" {
+        commands.spawn((FloraVisual(r), Transform::IDENTITY, Visibility::Inherited, ChildOf(cell_e))).id()
+    } else {
+        cell_e
     };
     // The reference transform replaces the model root's own (world.md §4).
     spawn_model(commands, cell_e, world, &p, r, &base, to_cell * ref_affine(&p), models, emittance, hide, stats, SpawnMode::Full);
