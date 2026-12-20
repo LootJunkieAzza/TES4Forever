@@ -2934,7 +2934,7 @@ fn consume_oblivion_combat_anim_and_attachments(
     world: Option<Res<ActorWorld>>,
     mut parts: Option<ResMut<ActorParts>>,
     mut models: ModelCtx,
-    shield_holds: Query<(Entity, &crate::weapons::ShieldHold), With<crate::oblivion_combat_render::PlayerShield>>,
+    mut shield_holds: Query<(Entity, &mut crate::weapons::ShieldHold), With<crate::oblivion_combat_render::PlayerShield>>,
     mut transforms: Query<&mut Transform>,
     mut last_sheathe: Local<Option<(bool, fnv_combat::oblivion::OblivionWeaponKind)>>,
     mut shield_block_loop_active: Local<bool>,
@@ -2992,7 +2992,8 @@ fn consume_oblivion_combat_anim_and_attachments(
             let mut ctx = ActorCtx { cache, models: &mut models };
             if let Some(first) = b.first.as_mut() {
                 if let Some(clip) = ctx.clip(r"meshes\characters\_1stperson\blockidle.kf") {
-                    let _ = first.animator.restart(&clip, TAG_ATTACK, 1.0, Mode::Loop, ATTACK_FADE);
+                    let l = first.animator.restart(&clip, TAG_ATTACK, 1.0, Mode::Loop, ATTACK_FADE);
+                    first.animator.layers[l].ease = 1.0;
                 }
             }
             if let Some(clip) = ctx.clip(r"meshes\characters\_male\blockidle.kf") {
@@ -3062,7 +3063,7 @@ fn consume_oblivion_combat_anim_and_attachments(
                 };
                 if let Some(part) = part {
                     if need_third {
-                        if let Some(hold) = crate::weapons::attach_oblivion_shield(
+                        if let Some(mut hold) = crate::weapons::attach_oblivion_shield(
                             &mut commands,
                             &b.third.animator.nodes,
                             &b.third.animator.skel,
@@ -3074,6 +3075,9 @@ fn consume_oblivion_combat_anim_and_attachments(
                             for &shape_e in &hold.shapes {
                                 commands.entity(shape_e).insert((PlayerThirdLayer, third_layer.clone()));
                             }
+                            if shield_blocking {
+                                crate::weapons::set_oblivion_shield_blocking(&mut hold, true, &mut transforms);
+                            }
                             commands
                                 .entity(third_root)
                                 .insert((hold, crate::oblivion_combat_render::PlayerShield));
@@ -3082,7 +3086,7 @@ fn consume_oblivion_combat_anim_and_attachments(
                     }
                     if need_first {
                         if let Some(first) = b.first.as_ref() {
-                            if let Some(hold) = crate::weapons::attach_oblivion_shield(
+                            if let Some(mut hold) = crate::weapons::attach_oblivion_shield(
                                 &mut commands,
                                 &first.animator.nodes,
                                 &first.animator.skel,
@@ -3099,8 +3103,12 @@ fn consume_oblivion_combat_anim_and_attachments(
                                     commands.entity(shape_e).insert((
                                         MeshMaterial3d(mat),
                                         RenderLayers::layer(ARMS_LAYER),
+                                        Visibility::Visible,
                                         NoFrustumCulling,
                                     ));
+                                }
+                                if shield_blocking {
+                                    crate::weapons::set_oblivion_shield_blocking(&mut hold, true, &mut transforms);
                                 }
                                 let shape_count = hold.shapes.len();
                                 commands
@@ -3115,6 +3123,11 @@ fn consume_oblivion_combat_anim_and_attachments(
                 }
             }
         }
+    }
+
+    // 2b. Apply raised-block local transform offset/rotation onto all attached 1P and 3P shields.
+    for (_, mut hold) in shield_holds.iter_mut() {
+        crate::weapons::set_oblivion_shield_blocking(&mut hold, shield_blocking, &mut transforms);
     }
 
     // 3. Sync drawn vs sheathed weapon mount bone (`Weapon` / `WeaponHip` / `WeaponBack`).
@@ -4926,7 +4939,11 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
     }
     // With movement inertia in first person the arms-down pose is under the put-away clip all
     // through it, so the clip hands over to it as it ends (below).
-    if !f.hands.in_hand || (first_inertia && f.hands.phase == WeaponPhase::Holstering) {
+    // In Oblivion's paused inventory portrait, keep the raised-fists guard instead of
+    // letting `TAG_HOLSTER` drop both arms back down to the waist.
+    if (!f.hands.in_hand && !(portrait_idle && rig.view == View::Third))
+        || (first_inertia && f.hands.phase == WeaponPhase::Holstering)
+    {
         if let Some(c) = &holster {
             want.push((c.clone(), TAG_HOLSTER, 1.0, Mode::Once));
         }
@@ -5068,7 +5085,11 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
         }
     };
     for (c, tag, w, mode) in want.iter().filter(|_| !covered) {
-        let fade = if *tag == TAG_HOLSTER { 0.0 } else { fade_for(*tag).unwrap_or_else(|| c.fade()) };
+        let fade = if *tag == TAG_HOLSTER || (portrait_idle && rig.view == View::Third && *tag == TAG_AIM) {
+            0.0
+        } else {
+            fade_for(*tag).unwrap_or_else(|| c.fade())
+        };
         let l = a.want(&c.clip, *tag, *w, *mode, fade);
         if *tag == TAG_EQUIP {
             a.layers[l].rate = f.equip_rate;
@@ -7086,7 +7107,16 @@ fn drive_body(
     let root = Transform { translation: Vec3::from_array(feet) - sink + heading_turn * body_motion.root_offset, rotation: heading_turn * lean * body_motion.root_rotation, scale: Vec3::splat(body.scale * script_scale) };
     let portrait_idle = nvf_assets::data::oblivion_game() && control.portrait.is_some();
     let real_dt = real.as_ref().map_or(0.0, |r| r.delta_secs());
-    let third = Posed { root, look_pitch: player.pitch, special: &idles.third, sequences: &sequences.third, sequence_dt: if portrait_idle { dt.max(real_dt) } else { dt }, pipboy_dt: 0.0, pipboy: None, glance: false, pipboy_seek: None, check: Some((want, &mut check.0)), sway: SwayPose::NONE, sights: None, motion: (!body_motion.is_none()).then_some((body_motion, m.third_square)), portrait_idle };
+    let third_root = if portrait_idle {
+        // Angle the portrait slightly toward the open inventory book.
+        Transform {
+            rotation: root.rotation * Quat::from_rotation_z(-0.22),
+            ..root
+        }
+    } else {
+        root
+    };
+    let third = Posed { root: third_root, look_pitch: player.pitch, special: &idles.third, sequences: &sequences.third, sequence_dt: if portrait_idle { dt.max(real_dt) } else { dt }, pipboy_dt: 0.0, pipboy: None, glance: false, pipboy_seek: None, check: Some((want, &mut check.0)), sway: SwayPose::NONE, sights: None, motion: (!body_motion.is_none()).then_some((body_motion, m.third_square)), portrait_idle };
     let third_eye = pose_rig(&mut body.third, &frame, &events, third, &mut ctx, (&mut transforms, &parents, &script_edited)).map(|(e, _)| e + eye_sink);
     // The third-person body's melee attack clip carries the player by its root's travel
     // (actors.md §8.13), turned by the heading and scaled with the body.

@@ -78,6 +78,8 @@ fn resolve_package_target(
 #[allow(clippy::too_many_arguments)]
 fn tick_oblivion_ai(
     time: Res<Time>,
+    play_state: Option<Res<State<nvf_play::PlayState>>>,
+    paused: Option<Res<nvf_play::pause::Paused>>,
     mut state: ResMut<OblivionAiSystemState>,
     world_data: Option<Res<WorldData>>,
     sky: Option<Res<SkyState>>,
@@ -86,8 +88,14 @@ fn tick_oblivion_ai(
     script: Option<Res<ScriptState>>,
     mut sim: Option<ResMut<SimState>>,
     mut actors: Query<(&ActorRig, &mut Transform, &mut Locomotion)>,
+    mut last_dispositions: Local<BTreeMap<FormId, OblivionCombatDisposition>>,
 ) {
     if !nvf_assets::data::oblivion_game() {
+        return;
+    }
+    if play_state.as_deref().is_some_and(|s| *s.get() != nvf_play::PlayState::Playing)
+        || paused.as_deref().is_some_and(|p| p.0)
+    {
         return;
     }
     let dt = time.delta_secs();
@@ -226,27 +234,57 @@ fn tick_oblivion_ai(
     // 4. Advance AI schedules, PGRD A* movement, essential recovery, chatter, and PLAYER_REF escorts.
     step_oblivion_ai_state(&mut state, dt);
 
-    // 4b. Consume pending cross-door escort transitions, combat dispositions, and chatter
-    //     BEFORE pushing transforms to the renderer.
+    // 4b. Consume pending cross-door escort transitions, combat dispositions,
+    //     package completions, and chatter BEFORE pushing transforms to the renderer.
     let consumed = consume_pending_ai_outputs(&mut state);
     if !consumed.escort_transitions.is_empty() {
         let player_pos = state.player_pos;
-        if let Some(sim_mut) = sim.as_deref_mut() {
-            for (npc_id, from_cell, to_cell) in consumed.escort_transitions {
+        for (npc_id, from_cell, to_cell) in consumed.escort_transitions {
+            // Resolve the actual escort target's position instead of unconditionally
+            // teleporting non-player escorts to `player_pos`.
+            let target_ref = state.npcs.get(&npc_id).and_then(|n| n.escort_target);
+            let resolved_target_pos = match target_ref {
+                Some(FormId::PLAYER_REF) => Some(player_pos),
+                Some(other) => state
+                    .npcs
+                    .get(&other)
+                    .map(|n| n.pos)
+                    .or_else(|| sim.as_deref().and_then(|s| s.world.peek(other).map(|st| st.pos))),
+                None => None,
+            };
+            if let Some(sim_mut) = sim.as_deref_mut() {
                 if let Ok(npc_world) = sim_mut.world.get(npc_id) {
                     npc_world.cell = Some(FormId(to_cell));
-                    npc_world.pos = player_pos;
+                    if let Some(pos) = resolved_target_pos {
+                        npc_world.pos = pos;
+                    }
                 }
-                if let Some(npc) = state.npcs.get_mut(&npc_id) {
-                    npc.cell_id = to_cell;
-                    npc.pos = player_pos;
-                }
-                info!(
-                    "oblivion_ai: escort 0x{:08X} transitioned cross-door 0x{from_cell:08X} -> 0x{to_cell:08X}",
-                    npc_id.0
-                );
             }
+            if let Some(npc) = state.npcs.get_mut(&npc_id) {
+                npc.cell_id = to_cell;
+                if let Some(pos) = resolved_target_pos {
+                    npc.pos = pos;
+                }
+            }
+            info!(
+                "oblivion_ai: escort 0x{:08X} transitioned cross-door 0x{from_cell:08X} -> 0x{to_cell:08X} (target={:?})",
+                npc_id.0, target_ref
+            );
         }
+    }
+    for (npc_id, disp) in consumed.dispositions {
+        if last_dispositions.insert(npc_id, disp) != Some(disp) {
+            info!(
+                "oblivion_ai: disposition 0x{:08X} -> {disp:?}",
+                npc_id.0
+            );
+        }
+    }
+    for (npc_id, pkg_id) in consumed.completed_packages {
+        info!(
+            "oblivion_ai: package 0x{:08X} completed for npc=0x{:08X}",
+            pkg_id.0, npc_id.0
+        );
     }
     for intent in consumed.chatter {
         info!(
@@ -255,7 +293,8 @@ fn tick_oblivion_ai(
         );
     }
 
-    // 5. Push stepped PGRD A* movement back into live Bevy Transform + Locomotion.
+    // 5. Push stepped PGRD A* movement back into live Bevy Transform, Locomotion,
+    //    AND commit authoritative position/heading back to SimState.
     for (rig, mut transform, mut locomotion) in actors.iter_mut() {
         let fid = FormId(rig.reference);
         if fid == FormId::PLAYER_REF {
@@ -277,6 +316,12 @@ fn tick_oblivion_ai(
             let speed = (horiz / dt).clamp(0.0, npc.move_speed.max(1.0) * 2.0);
             locomotion.velocity = [0.0, speed];
             locomotion.turn = 0.0;
+            if let Some(sim_mut) = sim.as_deref_mut() {
+                if let Ok(npc_world) = sim_mut.world.get(fid) {
+                    npc_world.pos = npc.pos;
+                    npc_world.rot[2] = heading;
+                }
+            }
         } else if !npc.path_waypoints.is_empty() || matches!(npc.current_package, Some(OblivionPackageType::Sleep)) || npc.unconscious_timer > 0.0 {
             locomotion.velocity = [0.0, 0.0];
             locomotion.turn = 0.0;

@@ -202,9 +202,13 @@ pub fn consume_spell_tome_even_if_known_on_game(
     if count < 1 {
         return None;
     }
-    let _ = game
+    if game
         .world
-        .remove_item(FormId::PLAYER_REF, tome_form_id, 1);
+        .remove_item(FormId::PLAYER_REF, tome_form_id, 1)
+        .is_err()
+    {
+        return None;
+    }
     state.used_tomes.insert(tome_form_id);
     let obl = game.player.oblivion.as_mut()?;
     let newly_learned = !obl.known_spells.contains(&mapped_spell_id);
