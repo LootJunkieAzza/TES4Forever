@@ -274,6 +274,10 @@ pub struct OblivionArrowFlight {
     pub ammo_id: FormId,
     pub bow_damage: f32,
     pub arrow_damage: f32,
+    /// Bow condition captured at release time (never post-shot or swapped weapon condition).
+    pub bow_condition: f32,
+    /// Bow FormID captured at release time for impact metadata and sneak evaluation.
+    pub bow_form_id: Option<FormId>,
     pub tension: f32,
     pub sneak: bool,
     pub material: OblivionWeaponMaterial,
@@ -1438,7 +1442,13 @@ fn step_oblivion_player_combat(
     state.was_trigger = control.trigger;
 
     let paralyzed = magic.as_deref().is_some_and(|m| m.state.paralyzed);
-    if !control.weapon_out || state.fatigue_collapse.blocks_actions() || paralyzed {
+    let is_riding = script
+        .as_deref()
+        .and_then(|s| s.rt.as_ref())
+        .is_some_and(|rt| {
+            rt.game.oblivion_scripts.riding_horse || rt.game.other.drivables.horses.mounted.is_some()
+        });
+    if !control.weapon_out || state.fatigue_collapse.blocks_actions() || paralyzed || is_riding {
         state.blocking = false;
         state.bow_draw_secs = None;
         state.attack_hold_secs = None;
@@ -1498,6 +1508,19 @@ fn step_oblivion_player_combat(
         if control.trigger {
             if state.bow_draw_secs.is_none() {
                 state.bow_draw_secs = Some(0.0);
+                // T113 P0: Drive held 1P/3P bow draw pose immediately when draw begins (before release!).
+                let draw_clip = combat_anim_path(
+                    perspective,
+                    OblivionWeaponKind::Bow,
+                    CombatAnimSlot::AttackRight,
+                    control.sneak,
+                );
+                state.active_anim_clip = Some(draw_clip);
+                anims.write(OblivionAnimRequest {
+                    perspective,
+                    clip_path: draw_clip,
+                    looping: false,
+                });
                 sfx.write(OblivionCombatSfxRequest { path: bow_draw_sfx(), at: None, tag: "bow_draw" });
             }
             if let Some(secs) = state.bow_draw_secs.as_mut() {
@@ -1526,7 +1549,10 @@ fn step_oblivion_player_combat(
                 let dir = player.look_dir();
                 let origin = player.eye();
                 let vel = [dir[0] * speed, dir[1] * speed, dir[2] * speed];
+                // Capture release-time bow damage, condition, and FormID BEFORE post-shot wear!
                 let bow_damage = state.weapon.as_ref().map_or(0.0, |w| w.base_damage);
+                let release_bow_condition = state.weapon.as_ref().map_or(1.0, |w| w.condition);
+                let release_bow_id = state.weapon.as_ref().map(|w| w.form_id);
                 // GAP-07: Bows degrade on every shot fired (0.06 * base_damage) + writeback via set_condition_one.
                 if let Some(w) = state.weapon.as_mut() {
                     let (nc, broke) = degrade_weapon_on_hit(w.condition, w.max_health, w.base_damage, w.unbreakable);
@@ -1553,12 +1579,21 @@ fn step_oblivion_player_combat(
                     }
                 }
                 let base_mat = state.weapon.as_ref().map_or(OblivionWeaponMaterial::Normal, |w| w.material);
-                // GAP-04: Bow poison consumes on firing even if arrow misses, AND bypasses Resist Normal Weapons!
-                let poison = state
+                // GAP-04 / P1-12: Consume weapon poison ONCE across bow & melee!
+                // Clear BOTH `state.weapon.poison` AND `magic.state.active_poison` so switching
+                // weapons after firing can never reuse the same poison dose.
+                let mut poison = state
                     .weapon
                     .as_mut()
                     .and_then(|w| w.poison.as_mut())
                     .and_then(WeaponPoisonCharge::consume_on_hit);
+                if let Some(m) = magic.as_deref_mut() {
+                    if let Some(active_p) = m.state.active_poison.take() {
+                        if poison.is_none() && active_p.charges > 0 {
+                            poison = Some(active_p.potion_id);
+                        }
+                    }
+                }
                 let material = if arrow_bypasses || poison.is_some() {
                     OblivionWeaponMaterial::Magic
                 } else {
@@ -1587,6 +1622,8 @@ fn step_oblivion_player_combat(
                     ammo_id: req.ammo_id,
                     bow_damage: req.bow_damage,
                     arrow_damage: req.arrow_damage,
+                    bow_condition: release_bow_condition,
+                    bow_form_id: release_bow_id,
                     tension: req.tension,
                     sneak: req.sneak,
                     material: req.material,
@@ -1595,9 +1632,9 @@ fn step_oblivion_player_combat(
                     age_secs: 0.0,
                 });
                 arrow_spawns.write(req);
-                let clip_path = combat_anim_path(perspective, OblivionWeaponKind::Bow, CombatAnimSlot::AttackRight, control.sneak);
+                let clip_path = combat_anim_path(perspective, OblivionWeaponKind::Bow, CombatAnimSlot::Idle, control.sneak);
                 state.active_anim_clip = Some(clip_path);
-                anims.write(OblivionAnimRequest { perspective, clip_path, looping: false });
+                anims.write(OblivionAnimRequest { perspective, clip_path, looping: true });
                 sfx.write(OblivionCombatSfxRequest { path: bow_release_sfx(), at: Some(origin), tag: "bow_release" });
                 if poison.is_some() {
                     sfx.write(OblivionCombatSfxRequest { path: poison_hit_sfx(), at: Some(origin), tag: "poison_bow" });
@@ -1838,6 +1875,10 @@ fn step_oblivion_player_combat(
                     is_bound,
                     is_silver_daedric,
                 );
+                // Keep single poison dose strictly synchronized: if melee consumed poison, clear runtime slot too.
+                if hit_res.consumed_poison.is_some() && m.state.active_poison.is_some() {
+                    m.state.active_poison = None;
+                }
                 // Apply poison & enchantment bonus HP damage (poison is 1.0x difficulty-exempt
                 // and has no murder bounty per GAP-03 & GAP-04!).
                 let bonus_poison_dmg: f32 = strike_m
@@ -1981,7 +2022,8 @@ fn step_oblivion_arrows(
                 sneak_skill: state.skills.sneak,
                 luck: state.luck,
                 agility: state.agility,
-                bow_condition: state.weapon.as_ref().map_or(1.0, |w| w.condition),
+                // Carry release-time bow condition rather than current weapon condition!
+                bow_condition: arrow.bow_condition,
                 tension: arrow.tension,
                 sneak: impact_sneak,
                 is_enchanted: arrow.arrow_enchanted,
@@ -2012,7 +2054,7 @@ fn step_oblivion_arrows(
                         {
                             let info = fnv_game::combat::HitInfo {
                                 attacker: Some(FormId::PLAYER_REF),
-                                weapon: state.weapon.as_ref().map(|w| w.form_id),
+                                weapon: arrow.bow_form_id,
                                 sneak_attack: impact_sneak,
                                 hit_pos: Some(hit.point),
                                 ..fnv_game::combat::HitInfo::default()
@@ -2086,10 +2128,12 @@ fn step_oblivion_arrows(
                                         if res.target_magicka_delta.abs() > 1e-6 {
                                             *ae.target_magicka_delta.entry(target_fid).or_insert(0.0) +=
                                                 res.target_magicka_delta;
+                                            ae.touch_target_resource_timer(target_fid, res.duration_secs.max(1.0));
                                         }
                                         if res.target_fatigue_delta.abs() > 1e-6 {
                                             *ae.target_fatigue_delta.entry(target_fid).or_insert(0.0) +=
                                                 res.target_fatigue_delta;
+                                            ae.touch_target_resource_timer(target_fid, res.duration_secs.max(1.0));
                                         }
                                     }
                                 }

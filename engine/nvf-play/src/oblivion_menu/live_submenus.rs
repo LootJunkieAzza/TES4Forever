@@ -14,11 +14,11 @@ use super::submenus::{
     spawn_alchemy_panel_bsa, spawn_barter_menu_bsa, spawn_book_reader_bsa, spawn_bsa_bg_or_load,
     spawn_enchanting_altar_bsa, spawn_loading_screen_bsa, spawn_persuasion_wheel_bsa,
     spawn_quest_updated_popup_bsa, spawn_recharge_panel_bsa, spawn_repair_panel_bsa,
-    spawn_spellmaking_altar_bsa, spawn_text_input_bsa, AlchemyView, AltarEffectConfig,
-    AltarEffectRow, BarterMenuView, BookReaderView, ContainerItemRow, ContainerSection,
-    EnchantingView, LoadingScreenView, OblivionDialogServiceButton, OblivionServiceKind,
-    PersuasionWheelView, QuestUpdatedPopupView, RechargeView, RepairView, SpellmakingView,
-    TextInputView,
+    spawn_spellmaking_altar_bsa, spawn_text_input_bsa, AlchemyIngredientChoice, AlchemyView,
+    AltarEffectConfig, AltarEffectRow, BarterMenuView, BookReaderView, ContainerItemRow,
+    ContainerSection, EnchantingView, LoadingScreenView, OblivionDialogServiceButton,
+    OblivionServiceKind, PersuasionWheelView, QuestUpdatedPopupView, RechargeView, RepairView,
+    SpellmakingView, TextInputView,
 };
 use super::{is_oblivion, OblivionMenuCache};
 use crate::dialogue::ViewInput;
@@ -211,6 +211,7 @@ pub struct SpellmakingLive {
     pub spell_name: String,
     pub added: Vec<(String, MagicSchool, u32, u32, u32)>,
     pub added_sigs: Vec<[u8; 4]>,
+    pub added_meta: Vec<(CastDelivery, i32)>,
     pub selected_known: usize,
     pub editing: Option<AltarEffectConfig>,
     pub status: Option<String>,
@@ -224,6 +225,7 @@ pub struct EnchantingLive {
     pub soul_gem_id: Option<FormId>,
     pub added: Vec<(String, MagicSchool, u32, u32, u32)>,
     pub added_sigs: Vec<[u8; 4]>,
+    pub added_meta: Vec<(CastDelivery, i32)>,
     pub selected_known: usize,
     pub editing: Option<AltarEffectConfig>,
     pub status: Option<String>,
@@ -317,11 +319,15 @@ pub enum SubmenuAction {
     AlchemyCreate,
     // Spellmaking / Enchanting
     AltarAddEffect(String, MagicSchool),
+    AltarCycleAttribute,
+    AltarCycleRange,
     AltarConfigDelta { field: u8, delta: i32 },
     AltarConfigOk,
     AltarConfigCancel,
     AltarOpenNameInput,
     AltarCreate,
+    EnchantCycleItem,
+    EnchantCycleSoulGem,
     // Recharge / Repair
     RechargeSelect(usize),
     RechargeApply,
@@ -885,6 +891,166 @@ fn collect_apparatus_loadout(sim: &crate::sim::SimState, magic: &OblivionMagicDa
     out
 }
 
+/// Returns `(icons, names)` for the player's best carried Mortar & Pestle, Alembic,
+/// Calcinator, and Retort using real TES4 `ICON` DDS paths from `SimState::forms`.
+fn collect_apparatus_visuals(
+    sim: &crate::sim::SimState,
+    magic: &OblivionMagicData,
+) -> ([Option<String>; 4], [Option<String>; 4]) {
+    let mut best_q = [None::<f32>; 4];
+    let mut icons: [Option<String>; 4] = [None, None, None, None];
+    let mut names: [Option<String>; 4] = [None, None, None, None];
+    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
+        return (icons, names);
+    };
+    for (id, count) in inv.iter() {
+        if count <= 0 {
+            continue;
+        }
+        let Some(app) = magic.apparatus.get(&id) else {
+            continue;
+        };
+        let idx = match app.apparatus_type {
+            ApparatusType::MortarAndPestle => 0,
+            ApparatusType::Alembic => 1,
+            ApparatusType::Calcinator => 2,
+            ApparatusType::Retort => 3,
+        };
+        if best_q[idx].is_none_or(|cur| app.quality > cur) {
+            best_q[idx] = Some(app.quality);
+            names[idx] = Some(if app.name.is_empty() {
+                app.edid.clone()
+            } else {
+                app.name.clone()
+            });
+            icons[idx] = sim.forms.get(id).and_then(|b| match &b.data {
+                fnv_sim::forms::BaseData::Item(it) => it.icon.clone(),
+                _ => None,
+            });
+        }
+    }
+    (icons, names)
+}
+
+/// Resolves a player-carried soul gem's actual captured soul level, preferring filled
+/// runtime slots in `OblivionMagicRuntime::soul_gems` over the empty ESM base template.
+fn resolve_captured_soul_gem(
+    gem_id: FormId,
+    magic: &OblivionMagicData,
+    magic_rt: Option<&crate::oblivion_magic::OblivionMagicRuntime>,
+) -> Option<(SoulLevel, bool, Option<usize>)> {
+    if let Some(rt) = magic_rt {
+        if let Some((idx, slot)) = rt
+            .soul_gems
+            .iter()
+            .enumerate()
+            .find(|(_, g)| g.form_id == gem_id && g.soul != SoulLevel::None)
+        {
+            return Some((slot.soul, slot.is_reusable, Some(idx)));
+        }
+    }
+    magic
+        .soul_gems
+        .get(&gem_id)
+        .filter(|g| g.soul != SoulLevel::None)
+        .map(|g| (g.soul, g.is_reusable, None))
+}
+
+fn enchantable_player_items(sim: &crate::sim::SimState) -> Vec<(FormId, String)> {
+    let mut out = Vec::new();
+    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
+        return out;
+    };
+    for (id, count) in inv.iter() {
+        if count <= 0 {
+            continue;
+        }
+        let Some(base) = sim.forms.get(id) else {
+            continue;
+        };
+        let fnv_sim::forms::BaseData::Item(it) = &base.data else {
+            continue;
+        };
+        if !matches!(it.kind, ItemKind::Weapon | ItemKind::Armor) {
+            continue;
+        }
+        let name = base
+            .name
+            .clone()
+            .or_else(|| base.edid.clone())
+            .unwrap_or_else(|| format!("{:08X}", id.0));
+        out.push((id, name));
+    }
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    out.dedup_by_key(|(id, _)| *id);
+    out
+}
+
+fn available_soul_sources(
+    sim: &crate::sim::SimState,
+    magic: &OblivionMagicData,
+    magic_rt: Option<&crate::oblivion_magic::OblivionMagicRuntime>,
+) -> Vec<(FormId, String)> {
+    let mut out = Vec::new();
+    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
+        return out;
+    };
+    let mut seen = BTreeSet::new();
+    for (id, count) in inv.iter() {
+        if count <= 0 || !seen.insert(id) {
+            continue;
+        }
+        if let Some(sigil) = magic.sigil_stones.get(&id) {
+            out.push((id, sigil.name.clone()));
+            continue;
+        }
+        if let Some((soul, _, _)) = resolve_captured_soul_gem(id, magic, magic_rt) {
+            let base_name = magic
+                .soul_gems
+                .get(&id)
+                .map(|g| g.name.clone())
+                .or_else(|| sim.name(id).map(|n| n.into_owned()))
+                .unwrap_or_else(|| "Soul Gem".to_string());
+            out.push((id, format!("{base_name} ({soul:?})")));
+        }
+    }
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    out
+}
+
+const ALTAR_ATTRIBUTES: [&str; 8] = [
+    "Strength",
+    "Intelligence",
+    "Willpower",
+    "Agility",
+    "Speed",
+    "Endurance",
+    "Personality",
+    "Luck",
+];
+
+fn range_label_to_delivery(label: &str) -> CastDelivery {
+    match label {
+        "Self" => CastDelivery::OnSelf,
+        "Touch" => CastDelivery::OnTouch,
+        _ => CastDelivery::OnTarget,
+    }
+}
+
+fn attr_label_to_av(label: &str) -> i32 {
+    match label {
+        "Strength" => 0,
+        "Intelligence" => 1,
+        "Willpower" => 2,
+        "Agility" => 3,
+        "Speed" => 4,
+        "Endurance" => 5,
+        "Personality" => 6,
+        "Luck" => 7,
+        _ => 0,
+    }
+}
+
 fn preview_alchemy_shared_effects(
     picked: &[FormId],
     alchemy_skill: u8,
@@ -1115,8 +1281,8 @@ fn open_submenus(
         }
         OpenOblivionSubmenu::Recharge { actor, soul_gem, name } => {
             let charge_pool = soul_gem
-                .and_then(|id| cache.magic.soul_gems.get(&id))
-                .map_or(0, |gem| gem.soul.charge_value());
+                .and_then(|id| resolve_captured_soul_gem(id, &cache.magic, magic_rt.as_deref()))
+                .map_or(0, |(soul, _, _)| soul.charge_value());
             let (target_charge, target_max_charge) = magic_rt
                 .as_deref()
                 .and_then(|rt| rt.equipped_weapon_enchant.as_ref())
@@ -1125,7 +1291,9 @@ fn open_submenus(
                 Some("No enchanted weapon equipped to recharge.".to_string())
             } else {
                 match soul_gem {
-                    Some(id) if cache.magic.soul_gems.get(&id).is_some_and(|g| g.soul == SoulLevel::None) => {
+                    Some(id)
+                        if resolve_captured_soul_gem(id, &cache.magic, magic_rt.as_deref()).is_none() =>
+                    {
                         Some("Selected soul gem is empty.".to_string())
                     }
                     _ => None,
@@ -1163,6 +1331,7 @@ fn open_submenus(
                 spell_name: "Custom Spell".to_string(),
                 added: Vec::new(),
                 added_sigs: Vec::new(),
+                added_meta: Vec::new(),
                 selected_known: 0,
                 editing: None,
                 status: None,
@@ -1176,7 +1345,18 @@ fn open_submenus(
                         .sigil_stones
                         .get(&id)
                         .map(|s| s.name.clone())
-                        .or_else(|| cache.magic.soul_gems.get(&id).map(|g| g.name.clone()))
+                        .or_else(|| {
+                            resolve_captured_soul_gem(id, &cache.magic, magic_rt.as_deref()).map(|(soul, _, _)| {
+                                let base = cache
+                                    .magic
+                                    .soul_gems
+                                    .get(&id)
+                                    .map(|g| g.name.clone())
+                                    .or_else(|| sim.as_deref().and_then(|s| s.name(id)).map(|n| n.into_owned()))
+                                    .unwrap_or_else(|| "Soul Gem".to_string());
+                                format!("{base} ({soul:?})")
+                            })
+                        })
                         .or_else(|| sim.as_deref().and_then(|s| s.name(id)).map(|n| n.into_owned()))
                 })
                 .unwrap_or_else(|| "No Soul Gem Selected".to_string());
@@ -1187,6 +1367,7 @@ fn open_submenus(
                 soul_gem_id: sigil_stone,
                 added: Vec::new(),
                 added_sigs: Vec::new(),
+                added_meta: Vec::new(),
                 selected_known: 0,
                 editing: None,
                 status: None,
@@ -1804,7 +1985,7 @@ fn on_submenu_action_click(
             let cfg = AltarEffectConfig {
                 effect_name: name,
                 school,
-                attribute_label: "Health".to_string(),
+                attribute_label: "Strength".to_string(),
                 range_label: "Target".to_string(),
                 magnitude: 15,
                 area: 0,
@@ -1814,6 +1995,77 @@ fn on_submenu_action_click(
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => sm.editing = Some(cfg),
                 Some(ActiveOblivionSubmenu::Enchanting(en)) => en.editing = Some(cfg),
                 _ => {}
+            }
+        }
+        SubmenuAction::AltarCycleAttribute => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
+            let cfg_opt = match overlay.active.as_mut() {
+                Some(ActiveOblivionSubmenu::Spellmaking(sm)) => sm.editing.as_mut(),
+                Some(ActiveOblivionSubmenu::Enchanting(en)) => en.editing.as_mut(),
+                _ => None,
+            };
+            if let Some(cfg) = cfg_opt {
+                let idx = ALTAR_ATTRIBUTES
+                    .iter()
+                    .position(|&a| a == cfg.attribute_label)
+                    .unwrap_or(0);
+                cfg.attribute_label = ALTAR_ATTRIBUTES[(idx + 1) % ALTAR_ATTRIBUTES.len()].to_string();
+            }
+        }
+        SubmenuAction::AltarCycleRange => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
+            let cfg_opt = match overlay.active.as_mut() {
+                Some(ActiveOblivionSubmenu::Spellmaking(sm)) => sm.editing.as_mut(),
+                Some(ActiveOblivionSubmenu::Enchanting(en)) => en.editing.as_mut(),
+                _ => None,
+            };
+            if let Some(cfg) = cfg_opt {
+                cfg.range_label = match cfg.range_label.as_str() {
+                    "Self" => "Touch",
+                    "Touch" => "Target",
+                    _ => "Self",
+                }
+                .to_string();
+            }
+        }
+        SubmenuAction::EnchantCycleItem => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
+            if let (Some(ActiveOblivionSubmenu::Enchanting(en)), Some(s)) =
+                (overlay.active.as_mut(), sim.as_deref())
+            {
+                let items = enchantable_player_items(s);
+                if items.is_empty() {
+                    en.status = Some("No weapon or armor items to enchant.".to_string());
+                } else {
+                    let next_idx = en
+                        .item_id
+                        .and_then(|cur| items.iter().position(|(id, _)| *id == cur))
+                        .map_or(0, |i| (i + 1) % items.len());
+                    let (id, name) = items[next_idx].clone();
+                    en.item_id = Some(id);
+                    en.item_name = name;
+                    en.status = None;
+                }
+            }
+        }
+        SubmenuAction::EnchantCycleSoulGem => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
+            if let (Some(ActiveOblivionSubmenu::Enchanting(en)), Some(s)) =
+                (overlay.active.as_mut(), sim.as_deref())
+            {
+                let gems = available_soul_sources(s, &cache.magic, magic_rt.as_deref());
+                if gems.is_empty() {
+                    en.status = Some("No filled soul gems or sigil stones carried.".to_string());
+                } else {
+                    let next_idx = en
+                        .soul_gem_id
+                        .and_then(|cur| gems.iter().position(|(id, _)| *id == cur))
+                        .map_or(0, |i| (i + 1) % gems.len());
+                    let (id, name) = gems[next_idx].clone();
+                    en.soul_gem_id = Some(id);
+                    en.soul_gem_name = name;
+                    en.status = None;
+                }
             }
         }
         SubmenuAction::AltarConfigDelta { field, delta } => {
@@ -1846,6 +2098,10 @@ fn on_submenu_action_click(
                         if let Some(s) = sig {
                             sm.added.push((cfg.effect_name, cfg.school, cfg.magnitude, cfg.area, cfg.duration));
                             sm.added_sigs.push(s);
+                            sm.added_meta.push((
+                                range_label_to_delivery(&cfg.range_label),
+                                attr_label_to_av(&cfg.attribute_label),
+                            ));
                         } else {
                             sm.status = Some(format!("Unknown effect '{}'.", cfg.effect_name));
                         }
@@ -1862,6 +2118,10 @@ fn on_submenu_action_click(
                         if let Some(s) = sig {
                             en.added.push((cfg.effect_name, cfg.school, cfg.magnitude, cfg.area, cfg.duration));
                             en.added_sigs.push(s);
+                            en.added_meta.push((
+                                range_label_to_delivery(&cfg.range_label),
+                                attr_label_to_av(&cfg.attribute_label),
+                            ));
                         } else {
                             en.status = Some(format!("Unknown effect '{}'.", cfg.effect_name));
                         }
@@ -1913,13 +2173,21 @@ fn on_submenu_action_click(
                         .added
                         .iter()
                         .zip(sm.added_sigs.iter())
-                        .map(|((_, _, m, a, d), &sig)| EffectItemDef {
-                            effect_sig: sig,
-                            magnitude: *m,
-                            area: *a,
-                            duration: *d,
-                            delivery: CastDelivery::OnTarget,
-                            actor_value: 0,
+                        .enumerate()
+                        .map(|(idx, ((_, _, m, a, d), &sig))| {
+                            let (delivery, actor_value) = sm
+                                .added_meta
+                                .get(idx)
+                                .copied()
+                                .unwrap_or((CastDelivery::OnTarget, 0));
+                            EffectItemDef {
+                                effect_sig: sig,
+                                magnitude: *m,
+                                area: *a,
+                                duration: *d,
+                                delivery,
+                                actor_value,
+                            }
                         })
                         .collect();
                     let created = match create_custom_spell(true, &known_sigs, sm.spell_name.clone(), effects, &cache.magic) {
@@ -1949,13 +2217,13 @@ fn on_submenu_action_click(
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
                     }
-                    // Allocate a unique runtime SPEL FormID in 0xFE00_0000+ range.
-                    let mut next_id = 0xFE00_0001u32;
+                    // Allocate a unique persistent SPEL FormID in 0xFD00_0001.. range (outside 0xFE sentinel space).
+                    let mut next_id = crate::oblivion_magic::CUSTOM_SPELL_ID_BASE;
                     while cache.magic.spells.contains_key(&FormId(next_id))
-                        || magic_rt
-                            .as_deref()
-                            .and_then(|rt| rt.data.as_ref())
-                            .is_some_and(|d| d.spells.contains_key(&FormId(next_id)))
+                        || magic_rt.as_deref().is_some_and(|rt| {
+                            rt.custom_spells.contains_key(&FormId(next_id))
+                                || rt.data.as_ref().is_some_and(|d| d.spells.contains_key(&FormId(next_id)))
+                        })
                     {
                         next_id = next_id.wrapping_add(1);
                     }
@@ -1971,9 +2239,12 @@ fn on_submenu_action_click(
                         effects: created.effects.clone(),
                     };
                     cache.magic.spells.insert(spell_id, spell_def.clone());
-                    // Propagate into live casting catalog (`OblivionMagicRuntime::data.spells`)!
-                    if let Some(d) = magic_rt.as_deref_mut().and_then(|rt| rt.data.as_mut()) {
-                        d.spells.insert(spell_id, spell_def);
+                    // Propagate into persistent custom table & live casting catalog!
+                    if let Some(rt) = magic_rt.as_deref_mut() {
+                        rt.custom_spells.insert(spell_id, spell_def.clone());
+                        if let Some(d) = rt.data.as_mut() {
+                            d.spells.insert(spell_id, spell_def);
+                        }
                     }
                     if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                         let extra = g.extra.entry(FormId::PLAYER_REF).or_default();
@@ -1990,6 +2261,7 @@ fn on_submenu_action_click(
                     sm.status = Some(format!("Created & learned '{}' ({cost}g)!", created.name));
                     sm.added.clear();
                     sm.added_sigs.clear();
+                    sm.added_meta.clear();
                 }
                 Some(ActiveOblivionSubmenu::Enchanting(en)) => {
                     let Some(source_id) = en.soul_gem_id else {
@@ -2031,33 +2303,44 @@ fn on_submenu_action_click(
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
                     }
-                    let (source, consume_source) = if let Some(sigil) = cache.magic.sigil_stones.get(&source_id) {
-                        let Some(&eff) = sigil.effects.first() else {
+                    let (source, consume_source, consumed_soul_idx) =
+                        if let Some(sigil) = cache.magic.sigil_stones.get(&source_id) {
+                            let Some(&eff) = sigil.effects.first() else {
+                                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                                en.status = Some("Sigil Stone has no usable effect.".to_string());
+                                overlay.revision = overlay.revision.wrapping_add(1);
+                                return;
+                            };
+                            (EnchantSource::SigilStone { uses: sigil.uses, effect: eff }, true, None)
+                        } else if let Some((soul, is_reusable, slot_idx)) =
+                            resolve_captured_soul_gem(source_id, &cache.magic, magic_rt.as_deref())
+                        {
+                            (EnchantSource::SoulGem(soul), !is_reusable, slot_idx)
+                        } else {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                            en.status = Some("Sigil Stone has no usable effect.".to_string());
+                            en.status = Some("Source is not a filled Soul Gem or Sigil Stone.".to_string());
                             overlay.revision = overlay.revision.wrapping_add(1);
                             return;
                         };
-                        (EnchantSource::SigilStone { uses: sigil.uses, effect: eff }, true)
-                    } else if let Some(gem) = cache.magic.soul_gems.get(&source_id) {
-                        (EnchantSource::SoulGem(gem.soul), !gem.is_reusable)
-                    } else {
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        en.status = Some("Source is not a valid Soul Gem or Sigil Stone.".to_string());
-                        overlay.revision = overlay.revision.wrapping_add(1);
-                        return;
-                    };
                     let effects: Vec<EffectItemDef> = en
                         .added
                         .iter()
                         .zip(en.added_sigs.iter())
-                        .map(|((_, _, m, a, d), &sig)| EffectItemDef {
-                            effect_sig: sig,
-                            magnitude: *m,
-                            area: *a,
-                            duration: *d,
-                            delivery: CastDelivery::OnTouch,
-                            actor_value: 0,
+                        .enumerate()
+                        .map(|(idx, ((_, _, m, a, d), &sig))| {
+                            let (delivery, actor_value) = en
+                                .added_meta
+                                .get(idx)
+                                .copied()
+                                .unwrap_or((CastDelivery::OnTouch, 0));
+                            EffectItemDef {
+                                effect_sig: sig,
+                                magnitude: *m,
+                                area: *a,
+                                duration: *d,
+                                delivery,
+                                actor_value,
+                            }
                         })
                         .collect();
                     let created = match enchant_item(true, target_kind, &source, en.item_name.clone(), effects, &cache.magic) {
@@ -2101,14 +2384,16 @@ fn on_submenu_action_click(
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
                     }
-                    // Persist created ENCH definition into BOTH menu cache AND live magic runtime,
-                    // and attach real enchantment + charge onto the target item.
-                    let mut next_eid = 0xFE80_0001u32;
+                    // Persist created ENCH definition into menu cache, persistent custom table, AND live magic runtime.
+                    let mut next_eid = crate::oblivion_magic::CUSTOM_ENCHANT_ID_BASE;
                     while cache.magic.enchantments.contains_key(&FormId(next_eid))
-                        || magic_rt
-                            .as_deref()
-                            .and_then(|rt| rt.data.as_ref())
-                            .is_some_and(|d| d.enchantments.contains_key(&FormId(next_eid)))
+                        || magic_rt.as_deref().is_some_and(|rt| {
+                            rt.custom_enchantments.contains_key(&FormId(next_eid))
+                                || rt
+                                    .data
+                                    .as_ref()
+                                    .is_some_and(|d| d.enchantments.contains_key(&FormId(next_eid)))
+                        })
                     {
                         next_eid = next_eid.wrapping_add(1);
                     }
@@ -2130,6 +2415,16 @@ fn on_submenu_action_click(
                     };
                     cache.magic.enchantments.insert(ench_id, ench_def.clone());
                     if let Some(rt) = magic_rt.as_deref_mut() {
+                        if let Some(slot_idx) = consumed_soul_idx {
+                            if consume_source {
+                                if slot_idx < rt.soul_gems.len() {
+                                    rt.soul_gems.remove(slot_idx);
+                                }
+                            } else if let Some(slot) = rt.soul_gems.get_mut(slot_idx) {
+                                slot.soul = SoulLevel::None;
+                            }
+                        }
+                        rt.custom_enchantments.insert(ench_id, ench_def.clone());
                         if let Some(d) = rt.data.as_mut() {
                             d.enchantments.insert(ench_id, ench_def.clone());
                         }
@@ -2180,6 +2475,7 @@ fn on_submenu_action_click(
                     ));
                     en.added.clear();
                     en.added_sigs.clear();
+                    en.added_meta.clear();
                 }
                 _ => {}
             }
@@ -2223,25 +2519,29 @@ fn on_submenu_action_click(
                     return;
                 };
                 if let Some(gem_id) = rc.soul_gem {
-                    let Some(gem_def) = cache.magic.soul_gems.get(&gem_id) else {
+                    let Some((soul, is_reusable, slot_idx)) =
+                        resolve_captured_soul_gem(gem_id, &cache.magic, Some(&*rt))
+                    else {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        rc.status = Some("Selected item is not a valid soul gem.".to_string());
+                        rc.status = Some("Selected soul gem is empty or invalid.".to_string());
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
                     };
-                    if gem_def.soul == SoulLevel::None {
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        rc.status = Some("Soul gem is empty.".to_string());
-                        overlay.revision = overlay.revision.wrapping_add(1);
-                        return;
-                    }
                     if s.world.item_count(FormId::PLAYER_REF, gem_id).unwrap_or(0) < 1 {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         rc.status = Some("Soul gem is no longer in inventory.".to_string());
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
                     }
-                    let mut gem = InventorySoulGem::from_def(gem_def);
+                    let mut gem = slot_idx
+                        .and_then(|idx| rt.soul_gems.get(idx).copied())
+                        .unwrap_or_else(|| InventorySoulGem {
+                            form_id: gem_id,
+                            soul,
+                            capacity: soul,
+                            is_reusable,
+                            is_black: cache.magic.soul_gems.get(&gem_id).is_some_and(|g| g.is_black),
+                        });
                     let Some(outcome) = recharge_weapon_with_gem(cur_charge, max_charge, &mut gem) else {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         rc.status = Some("No charge needed.".to_string());
@@ -2255,7 +2555,16 @@ fn on_submenu_action_click(
                             overlay.revision = overlay.revision.wrapping_add(1);
                             return;
                         }
+                        if let Some(idx) = slot_idx {
+                            if idx < rt.soul_gems.len() {
+                                rt.soul_gems.remove(idx);
+                            }
+                        }
                         rc.soul_gem = None;
+                    } else if let Some(idx) = slot_idx {
+                        if let Some(slot) = rt.soul_gems.get_mut(idx) {
+                            slot.soul = SoulLevel::None;
+                        }
                     }
                     if let Some(w) = rt.equipped_weapon_enchant.as_mut() {
                         w.current_charge = outcome.new_charge;
@@ -2692,18 +3001,11 @@ fn draw_submenu_overlay(
                         "Custom Potion".to_string()
                     }
                 });
-                let view = AlchemyView {
-                    mortar_tier: al.mortar_tier.clone(),
-                    ingredients: std::array::from_fn(|i| al.slots[i].as_ref().map(|(_, n)| n.clone())),
-                    result_name,
-                    result_effects: if shared_effects.is_empty() {
-                        al.status.clone().into_iter().collect()
-                    } else {
-                        shared_effects
-                    },
-                };
-                spawn_alchemy_panel_bsa(root, kit_ref, bsa_ref, &view);
-                let mut btns: Vec<(String, SubmenuAction)> = Vec::new();
+                let (apparatus_icons, apparatus_names) = sim
+                    .as_deref()
+                    .map(|s| collect_apparatus_visuals(s, &cache.magic))
+                    .unwrap_or(([None, None, None, None], [None, None, None, None]));
+                let mut available_ingredients = Vec::new();
                 if let Some(s) = sim.as_deref() {
                     if let Some(inv) = s.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) {
                         for (id, c) in inv.iter() {
@@ -2716,22 +3018,34 @@ fn draw_submenu_overlay(
                                 } else {
                                     ing.name.clone()
                                 };
-                                btns.push((
-                                    name.clone(),
-                                    SubmenuAction::AlchemyToggleIngredient(id, name),
-                                ));
-                                if btns.len() >= 4 {
-                                    break;
-                                }
+                                let icon_raw = s.forms.get(id).and_then(|b| match &b.data {
+                                    fnv_sim::forms::BaseData::Item(it) => it.icon.clone(),
+                                    _ => None,
+                                });
+                                available_ingredients.push(AlchemyIngredientChoice {
+                                    id,
+                                    name,
+                                    count: c as u32,
+                                    icon_raw,
+                                    selected: picked_ids.contains(&id),
+                                });
                             }
                         }
                     }
                 }
-                btns.push(("Create".to_string(), SubmenuAction::AlchemyCreate));
-                btns.push(("Exit".to_string(), SubmenuAction::Close));
-                let refs: Vec<(&str, SubmenuAction)> =
-                    btns.iter().map(|(l, a)| (l.as_str(), a.clone())).collect();
-                spawn_action_bar(root, bsa_ref, al.status.as_deref(), &refs);
+                available_ingredients.sort_by(|a, b| a.name.cmp(&b.name));
+                let view = AlchemyView {
+                    mortar_tier: al.mortar_tier.clone(),
+                    apparatus_icons,
+                    apparatus_names,
+                    ingredients: std::array::from_fn(|i| al.slots[i].as_ref().map(|(_, n)| n.clone())),
+                    available_ingredients,
+                    result_name,
+                    result_effects: shared_effects,
+                    status: al.status.clone(),
+                };
+                // All Alchemy controls (`ToggleIngredient`, `Create`, `Exit`) live inside the frame — no duplicate bottom strip (`T113 P0`).
+                spawn_alchemy_panel_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Spellmaking(sm) => {
                 let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
@@ -2756,7 +3070,7 @@ fn draw_submenu_overlay(
                     magicka_cost: cost / 2,
                     spell_value: cost,
                     player_gold,
-                    known_effects: known.clone(),
+                    known_effects: known,
                     added_effects: added,
                     active_config: sm.editing.clone(),
                     notice: if sm.editing.is_none() {
@@ -2765,21 +3079,8 @@ fn draw_submenu_overlay(
                         None
                     },
                 };
+                // All Spellmaking controls (`Add Effect`, `Rename`, `Create`, `Exit`, popup sliders) live inside the frame (`T113 P1`).
                 spawn_spellmaking_altar_bsa(root, kit_ref, bsa_ref, &view);
-                if sm.editing.is_some() {
-                    spawn_action_bar(
-                        root,
-                        bsa_ref,
-                        sm.status.as_deref(),
-                        &[
-                            ("Mag +5", SubmenuAction::AltarConfigDelta { field: 0, delta: 5 }),
-                            ("Area +5", SubmenuAction::AltarConfigDelta { field: 1, delta: 5 }),
-                            ("Dur +5", SubmenuAction::AltarConfigDelta { field: 2, delta: 5 }),
-                            ("Ok", SubmenuAction::AltarConfigOk),
-                            ("Cancel", SubmenuAction::AltarConfigCancel),
-                        ],
-                    );
-                }
             }
             ActiveOblivionSubmenu::Enchanting(en) => {
                 let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
@@ -2799,41 +3100,12 @@ fn draw_submenu_overlay(
                     charge_cost: added.len() as u32 * 40,
                     enchant_cost: added.len() as u32 * 250,
                     player_gold,
-                    known_effects: known.clone(),
+                    known_effects: known,
                     added_effects: added,
                     active_config: en.editing.clone(),
                 };
+                // All Enchanting controls (`Add Item`, `Add Soul Gem`, `Add Effect`, `Rename`, `Create`, `Exit`) live inside the frame (`T113 P0`).
                 spawn_enchanting_altar_bsa(root, kit_ref, bsa_ref, &view);
-                if en.editing.is_some() {
-                    spawn_action_bar(
-                        root,
-                        bsa_ref,
-                        en.status.as_deref(),
-                        &[
-                            ("Mag +5", SubmenuAction::AltarConfigDelta { field: 0, delta: 5 }),
-                            ("Dur +5", SubmenuAction::AltarConfigDelta { field: 2, delta: 5 }),
-                            ("Ok", SubmenuAction::AltarConfigOk),
-                            ("Cancel", SubmenuAction::AltarConfigCancel),
-                        ],
-                    );
-                } else {
-                    let mut btns: Vec<(&str, SubmenuAction)> = Vec::new();
-                    if let Some(first_eff) = known.first() {
-                        btns.push((
-                            "Add Effect",
-                            SubmenuAction::AltarAddEffect(first_eff.name.clone(), first_eff.school),
-                        ));
-                    }
-                    btns.push(("Rename", SubmenuAction::AltarOpenNameInput));
-                    btns.push(("Create", SubmenuAction::AltarCreate));
-                    btns.push(("Exit", SubmenuAction::Close));
-                    let status_msg = if known.is_empty() && en.status.is_none() {
-                        Some("No known enchanting effects.")
-                    } else {
-                        en.status.as_deref()
-                    };
-                    spawn_action_bar(root, bsa_ref, status_msg, &btns);
-                }
             }
             ActiveOblivionSubmenu::Recharge(rc) => {
                 let ratio = if rc.target_max_charge > 0.0 {
@@ -2867,12 +3139,9 @@ fn draw_submenu_overlay(
                     items,
                 };
                 spawn_recharge_panel_bsa(root, kit_ref, bsa_ref, &view);
-                spawn_action_bar(
-                    root,
-                    bsa_ref,
-                    rc.status.as_deref(),
-                    &[("Recharge", SubmenuAction::RechargeApply), ("Exit", SubmenuAction::Close)],
-                );
+                if let Some(msg) = rc.status.as_deref() {
+                    spawn_action_bar(root, bsa_ref, Some(msg), &[]);
+                }
             }
             ActiveOblivionSubmenu::Repair(rp) => {
                 let armorer = script
@@ -2905,12 +3174,9 @@ fn draw_submenu_overlay(
                     items,
                 };
                 spawn_repair_panel_bsa(root, kit_ref, bsa_ref, &view);
-                spawn_action_bar(
-                    root,
-                    bsa_ref,
-                    rp.status.as_deref(),
-                    &[("Repair All", SubmenuAction::RepairAll), ("Exit", SubmenuAction::Close)],
-                );
+                if let Some(msg) = rp.status.as_deref() {
+                    spawn_action_bar(root, bsa_ref, Some(msg), &[]);
+                }
             }
             ActiveOblivionSubmenu::TextInput(ti) => {
                 let view = TextInputView {
