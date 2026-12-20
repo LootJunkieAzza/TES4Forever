@@ -655,6 +655,7 @@ pub struct UiSounds {
 /// [documented: xEdit ALCH ENIT `sound_consume`, schemas/fnv/objects.json].
 fn consume_sounds(lo: &LoadOrder) -> (u32, HashMap<FormId, FormId>) {
     let (mut records, mut out) = (0, HashMap::new());
+    let swallow = crate::sfx::oblivion::sounds(lo).and_then(|m| m.get("npchumanswallow").copied());
     for (&g, defs) in &lo.index {
         let Some(d) = defs.last() else { continue };
         let pi = d.plugin as usize;
@@ -663,6 +664,7 @@ fn consume_sounds(lo: &LoadOrder) -> (u32, HashMap<FormId, FormId>) {
             continue;
         }
         records += 1;
+        if let Some(sound) = swallow { out.insert(FormId(g), sound); }
         let Ok(subs) = r.subrecords() else { continue };
         let Some(enit) = subs.iter().find(|s| &s.sig == b"ENIT") else { continue };
         let Some(local) = enit.data.get(16..20).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])) else { continue };
