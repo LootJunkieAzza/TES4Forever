@@ -149,6 +149,8 @@ pub mod holotape;
 pub mod interface;
 pub mod intro;
 pub mod levelup;
+pub mod oblivion_actor_fire;
+pub mod oblivion_functional_probe;
 pub mod oblivion_session;
 pub mod hotkeys;
 pub mod hud;

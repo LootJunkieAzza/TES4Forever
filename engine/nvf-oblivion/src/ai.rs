@@ -96,6 +96,8 @@ pub struct OblivionNpcAiState {
     pub chatter_cooldown: f32,
     pub current_package: Option<OblivionPackageType>,
     pub is_guard: bool,
+    pub authored_defaults_loaded: bool,
+    pub guard_arrest_cooldown: f32,
     pub provoked: bool,
     pub hp_ratio: f32,
     pub move_speed: f32,
@@ -143,6 +145,8 @@ impl Default for OblivionNpcAiState {
             chatter_cooldown: 0.0,
             current_package: None,
             is_guard: false,
+            authored_defaults_loaded: false,
+            guard_arrest_cooldown: 0.0,
             provoked: false,
             hp_ratio: 1.0,
             move_speed: 140.0,
@@ -169,6 +173,7 @@ pub struct ConsumedAiOutputs {
     pub dispositions: BTreeMap<FormId, OblivionCombatDisposition>,
     pub chatter: Vec<OblivionChatterIntent>,
     pub completed_packages: Vec<(FormId, FormId)>,
+    pub guard_arrests: Vec<FormId>,
 }
 
 /// Maps `fnv_game::package::PackageType` to `OblivionPackageType`.
@@ -259,6 +264,7 @@ pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> Consumed
     let dispositions = std::mem::take(&mut state.pending_dispositions);
     let chatter = std::mem::take(&mut state.pending_chatter);
     let completed_packages = std::mem::take(&mut state.pending_completed_packages);
+    let guard_arrests = std::mem::take(&mut state.pending_guard_arrests);
     for (&id, &disp) in &dispositions {
         if let Some(npc) = state.npcs.get_mut(&id) {
             npc.current_disposition = disp;
@@ -282,6 +288,7 @@ pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> Consumed
         dispositions,
         chatter,
         completed_packages,
+        guard_arrests,
     }
 }
 
@@ -301,10 +308,15 @@ pub struct OblivionAiSystemState {
     pub world_initialized: bool,
     pub wander_tick_counter: u64,
     pub clock: Clock,
+    /// Calendar day identity (`days_passed.floor()`) for `completed_daily_packages` (`P2-A2`).
+    pub completed_daily_day: Option<i64>,
+    /// Live authoritative calendar day synced from the world clock each frame.
+    pub current_calendar_day: Option<i64>,
     pub pending_chatter: Vec<OblivionChatterIntent>,
     pub pending_dispositions: BTreeMap<FormId, OblivionCombatDisposition>,
     pub pending_escort_transitions: Vec<(FormId, u32, u32)>,
     pub pending_completed_packages: Vec<(FormId, FormId)>,
+    pub pending_guard_arrests: Vec<FormId>,
     pub applied_linked_pathpoints: BTreeMap<FormId, bool>,
 }
 
@@ -330,6 +342,92 @@ pub fn sync_external_pose(npc: &mut OblivionNpcAiState, cell_id: u32, auth_pos: 
         return true;
     }
     false
+}
+
+/// Maximum distance (game units) at which a pursuing guard triggers arrest dialogue `[design]`.
+pub const GUARD_ARREST_TRIGGER_DISTANCE: f32 = 256.0;
+/// Maximum distance (game units) at which an awake guard in the same cell pursues a wanted player `[design]`.
+pub const GUARD_ARREST_PURSUIT_DISTANCE: f32 = 2048.0;
+/// Cooldown (seconds) between guard arrest prompts from the same guard `[design]`.
+pub const GUARD_ARREST_COOLDOWN_SECS: f32 = 15.0;
+
+impl OblivionAiSystemState {
+    /// Synchronizes the authoritative calendar day before schedule evaluation (`P2-A2`).
+    ///
+    /// - If `completed_daily_day` is `None` (fresh world or legacy save without day identity),
+    ///   adopts `calendar_day` without clearing existing completions (backward-compatible restore).
+    /// - If `calendar_day` differs from `completed_daily_day` (midnight rollover, wait, or
+    ///   multi-day fast-travel jump), clears `completed_daily_packages` for every NPC and
+    ///   returns `true`.
+    /// - On the same calendar day (including cold reload), preserves completions and returns `false`.
+    pub fn sync_calendar_day(&mut self, calendar_day: i64) -> bool {
+        self.current_calendar_day = Some(calendar_day);
+        match self.completed_daily_day {
+            None => {
+                self.completed_daily_day = Some(calendar_day);
+                false
+            }
+            Some(prev) if prev == calendar_day => false,
+            Some(_) => {
+                self.completed_daily_day = Some(calendar_day);
+                for npc in self.npcs.values_mut() {
+                    npc.completed_daily_packages.clear();
+                }
+                true
+            }
+        }
+    }
+}
+
+/// Applies authored `NPC_`/`CREA` faction and `AIDT` defaults onto `npc` before dynamic overrides,
+/// refreshing `is_guard` and faction lists while preserving magic overrides on `aggression`/`confidence`.
+pub fn sync_actor_authored_ai_profile(
+    npc: &mut OblivionNpcAiState,
+    is_guard: bool,
+    authored_factions: &[(FormId, i8)],
+    dynamic_factions: Option<&BTreeMap<FormId, i8>>,
+    authored_aidt: (Option<i64>, Option<i64>, Option<u8>, Option<i64>),
+    preserve_magic_combat_overrides: bool,
+) {
+    npc.is_guard = is_guard;
+    if !npc.authored_defaults_loaded {
+        let (agg, conf, energy, resp) = authored_aidt;
+        if !preserve_magic_combat_overrides {
+            if let Some(a) = agg {
+                npc.aggression = a.clamp(0, 100) as u8;
+            }
+            if let Some(c) = conf {
+                npc.confidence = c.clamp(0, 100) as u8;
+            }
+        }
+        if let Some(e) = energy {
+            npc.energy = e.min(100);
+        }
+        if let Some(r) = resp {
+            npc.responsibility = r.clamp(0, 100) as u8;
+        }
+        npc.authored_defaults_loaded = true;
+    }
+
+    // Merge authored SNAM factions with dynamic `Game::extra.factions` overrides.
+    let mut merged: BTreeMap<FormId, i32> = BTreeMap::new();
+    for &(fid, rank) in authored_factions {
+        if rank >= 0 {
+            merged.insert(fid, i32::from(rank));
+        }
+    }
+    if let Some(dyn_f) = dynamic_factions {
+        for (&fid, &rank) in dyn_f {
+            if rank < 0 {
+                merged.remove(&fid);
+            } else {
+                merged.insert(fid, i32::from(rank));
+            }
+        }
+    }
+    if !merged.is_empty() || dynamic_factions.is_some_and(|d| !d.is_empty()) {
+        npc.factions = merged.into_iter().collect();
+    }
 }
 
 /// Plans an A* route across enabled nodes of a TES4 `PGRD` pathgrid.
@@ -653,6 +751,10 @@ pub fn step_scripted_ai(
     state.pending_dispositions.clear();
     state.pending_escort_transitions.clear();
     state.pending_completed_packages.clear();
+    state.pending_guard_arrests.clear();
+    if let Some(day) = state.current_calendar_day {
+        state.sync_calendar_day(day);
+    }
     state.wander_tick_counter = state.wander_tick_counter.wrapping_add(1);
 
     let mut actor_lookup: BTreeMap<FormId, (u32, [f32; 3])> = state
@@ -669,6 +771,36 @@ pub fn step_scripted_ai(
             continue;
         }
         let _ = tick_essential_recovery(npc, dt);
+        if dt.is_finite() && dt > 0.0 && npc.guard_arrest_cooldown > 0.0 {
+            npc.guard_arrest_cooldown = (npc.guard_arrest_cooldown - dt).max(0.0);
+        }
+        // P1-A1: Only classified guards (`is_guard == true`) pursue and initiate bounty arrest
+        // when the player carries an active bounty in the same cell; civilians never arrest.
+        if npc.is_guard
+            && state.player_bounty > 0
+            && npc.cell_id == state.player_cell_id
+            && npc.unconscious_timer <= 0.0
+            && npc.guard_arrest_cooldown <= 0.0
+        {
+            let dx = state.player_pos[0] - npc.pos[0];
+            let dy = state.player_pos[1] - npc.pos[1];
+            let dz = state.player_pos[2] - npc.pos[2];
+            let dist_sq = dx * dx + dy * dy + dz * dz;
+            if dist_sq.is_finite() && dist_sq <= GUARD_ARREST_TRIGGER_DISTANCE * GUARD_ARREST_TRIGGER_DISTANCE {
+                state.pending_guard_arrests.push(id);
+                npc.guard_arrest_cooldown = GUARD_ARREST_COOLDOWN_SECS;
+            } else if dist_sq.is_finite()
+                && dist_sq <= GUARD_ARREST_PURSUIT_DISTANCE * GUARD_ARREST_PURSUIT_DISTANCE
+                && npc.path_waypoints.is_empty()
+            {
+                let planned = state
+                    .pathgrids
+                    .get(&npc.cell_id)
+                    .and_then(|grid| plan_pgrd_route(grid, npc.pos, state.player_pos));
+                npc.path_waypoints = planned.unwrap_or_else(|| vec![state.player_pos]);
+                npc.waypoint_idx = 0;
+            }
+        }
         // Reconcile absent/completed authored packages without losing unloaded endpoints:
         // only fall back to local schedule selection when no authoritative package is active,
         // and only clear `escort_target` when a non-escort package actually replaces it (or
@@ -796,6 +928,9 @@ pub fn step_scripted_ai(
                         if active_pkg != Some(OblivionPackageType::Wander)
                             && npc.completed_daily_packages.insert(pkg_id)
                         {
+                            if state.completed_daily_day.is_none() {
+                                state.completed_daily_day = state.current_calendar_day;
+                            }
                             state.pending_completed_packages.push((id, pkg_id));
                         }
                     } else if let Some(entry) = npc
@@ -804,6 +939,9 @@ pub fn step_scripted_ai(
                         .find(|p| Some(p.package_type) == active_pkg && p.once_per_day)
                     {
                         if npc.completed_daily_packages.insert(entry.form_id) {
+                            if state.completed_daily_day.is_none() {
+                                state.completed_daily_day = state.current_calendar_day;
+                            }
                             state.pending_completed_packages.push((id, entry.form_id));
                         }
                     }
@@ -1243,4 +1381,129 @@ fn tes4_resident_sigs_and_external_pose_sync() {
     assert!(sync_external_pose(&mut npc, 0x0002_C108, [605.0, 200.0, 0.0]));
     assert_eq!(npc.cell_id, 0x0002_C108);
     assert_eq!(npc.pos, [605.0, 200.0, 0.0]);
+}
+
+#[cfg(test)]
+#[test]
+fn guard_vs_civilian_arrest_and_authored_profile_sync() {
+    let mut state = OblivionAiSystemState::default();
+    state.player_cell_id = 0x2001;
+    state.player_pos = [100.0, 100.0, 0.0];
+    state.player_bounty = 40;
+
+    let guard_id = FormId(0x0001_1001);
+    let civilian_id = FormId(0x0001_1002);
+    let imperial_legion = FormId(0x0000_0034);
+    let extra_fac = FormId(0x0000_0099);
+
+    let mut guard = OblivionNpcAiState {
+        form_id: guard_id,
+        cell_id: 0x2001,
+        pos: [160.0, 100.0, 0.0],
+        ..Default::default()
+    };
+    let mut dyn_fac = BTreeMap::new();
+    dyn_fac.insert(extra_fac, 1i8);
+    sync_actor_authored_ai_profile(
+        &mut guard,
+        true,
+        &[(imperial_legion, 2)],
+        Some(&dyn_fac),
+        (Some(15), Some(100), Some(60), Some(100)),
+        false,
+    );
+    assert!(guard.is_guard);
+    assert_eq!(guard.aggression, 15);
+    assert_eq!(guard.confidence, 100);
+    assert_eq!(guard.responsibility, 100);
+    assert!(guard.factions.contains(&(imperial_legion, 2)));
+    assert!(guard.factions.contains(&(extra_fac, 1)));
+
+    // Magic combat override preserves modified aggression/confidence on initial load.
+    let mut frenzied = OblivionNpcAiState {
+        form_id: civilian_id,
+        cell_id: 0x2001,
+        pos: [140.0, 100.0, 0.0],
+        aggression: 95,
+        ..Default::default()
+    };
+    sync_actor_authored_ai_profile(
+        &mut frenzied,
+        false,
+        &[],
+        None,
+        (Some(5), Some(50), Some(50), Some(50)),
+        true,
+    );
+    assert!(!frenzied.is_guard);
+    assert_eq!(frenzied.aggression, 95, "magic override must be preserved");
+
+    state.npcs.insert(guard_id, guard);
+    state.npcs.insert(civilian_id, frenzied);
+
+    step_oblivion_ai_state(&mut state, 0.25);
+    let out = consume_pending_ai_outputs(&mut state);
+    assert_eq!(
+        out.guard_arrests,
+        vec![guard_id],
+        "only classified guards initiate arrest for witnessed bounty"
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn daily_package_calendar_day_identity_and_rollover() {
+    let mut state = OblivionAiSystemState::default();
+    let npc_id = FormId(0x0002_2001);
+    let daily_pkg = FormId(0x0002_2010);
+
+    let mut npc = OblivionNpcAiState {
+        form_id: npc_id,
+        cell_id: 0x2001,
+        pos: [0.0, 0.0, 0.0],
+        packages: vec![RadiantPackageEntry {
+            form_id: daily_pkg,
+            package_type: OblivionPackageType::Travel,
+            schedule: fnv_game::package::Schedule {
+                month: -1,
+                day_of_week: -1,
+                date: 0,
+                hour: 8,
+                duration: 12,
+            },
+            priority: 10,
+            must_complete: false,
+            once_per_day: true,
+            offers_services: false,
+            conditions_pass: true,
+        }],
+        ..Default::default()
+    };
+    npc.completed_daily_packages.insert(daily_pkg);
+    state.npcs.insert(npc_id, npc);
+    state.clock.hour = 10.0;
+
+    // 1. Legacy restore (completed_daily_day == None) adopts day 10 without wiping completions.
+    assert!(!state.sync_calendar_day(10));
+    assert_eq!(state.completed_daily_day, Some(10));
+    assert!(state.npcs[&npc_id].completed_daily_packages.contains(&daily_pkg));
+
+    // 2. Same-day tick/cold reload keeps once-per-day package rejected.
+    step_oblivion_ai_state(&mut state, 0.1);
+    assert_eq!(state.npcs[&npc_id].current_package, None);
+
+    // 3. Midnight / Wait rollover to day 11 resets completions BEFORE schedule selection.
+    state.current_calendar_day = Some(11);
+    step_oblivion_ai_state(&mut state, 0.1);
+    assert_eq!(state.completed_daily_day, Some(11));
+    assert!(state.npcs[&npc_id].completed_daily_packages.is_empty());
+    assert_eq!(
+        state.npcs[&npc_id].current_package,
+        Some(OblivionPackageType::Travel)
+    );
+
+    // 4. Multi-day fast travel jump (day 11 -> day 15) also resets completions.
+    state.npcs.get_mut(&npc_id).unwrap().completed_daily_packages.insert(daily_pkg);
+    assert!(state.sync_calendar_day(15));
+    assert!(state.npcs[&npc_id].completed_daily_packages.is_empty());
 }

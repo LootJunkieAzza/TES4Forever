@@ -1982,6 +1982,16 @@ impl Combat {
         }
     }
 
+    /// Narrow accessor draining queued scripted shots once for Oblivion's sibling reader.
+    pub(crate) fn take_script_shots(&mut self) -> Vec<ActorFire> {
+        std::mem::take(&mut self.script_shots)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn push_script_shot_for_test(&mut self, shot: ActorFire) {
+        self.script_shots.push(shot);
+    }
+
     /// Whether the player's flinch (a staggering hit, [`player_flinch`]) still plays: the
     /// player does not walk meanwhile (`crate::player::flinch_holds_walk`).
     pub fn player_flinching(&self) -> bool {
@@ -2873,6 +2883,7 @@ impl Plugin for CombatPlugin {
             .add_message::<ActorFire>()
             .add_message::<ActorStrike>()
             .init_resource::<crate::dismember::Dismemberment>()
+            .init_resource::<crate::oblivion_actor_fire::OblivionActorFireStats>()
             .add_message::<crate::dismember::Dismembered>()
             .add_systems(Startup, init_combat)
             .add_systems(Update, sync_localized_dt_dr.before(PlaySet::Input).run_if(resource_exists::<Combat>))
@@ -2893,7 +2904,7 @@ impl Plugin for CombatPlugin {
             // Strictly gated on `oblivion_game()` so FNV/TTW incur zero overhead.
             .add_systems(
                 Update,
-                oblivion_actor_attacks
+                (oblivion_actor_attacks, crate::oblivion_actor_fire::oblivion_actor_fire)
                     .after(melee)
                     .in_set(CombatSteps)
                     .run_if(nvf_assets::data::oblivion_game)

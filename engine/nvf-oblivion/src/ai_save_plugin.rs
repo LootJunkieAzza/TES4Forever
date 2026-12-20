@@ -16,6 +16,7 @@ impl AiPersistence for OblivionAiSystemState {
     fn save_payload(&self) -> AiPayload {
         AiPayload {
             bounty: self.player_bounty,
+            completed_day: self.completed_daily_day,
             npcs: self
                 .npcs
                 .iter()
@@ -35,6 +36,8 @@ impl AiPersistence for OblivionAiSystemState {
     fn restore_payload(&mut self, payload: AiPayload) {
         *self = Self::default();
         self.player_bounty = payload.bounty;
+        self.completed_daily_day = payload.completed_day;
+        self.current_calendar_day = payload.completed_day;
         for saved in payload.npcs {
             let id = FormId(saved.id);
             self.npcs.insert(

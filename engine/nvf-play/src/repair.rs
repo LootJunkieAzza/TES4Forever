@@ -998,6 +998,8 @@ fn draw_oblivion(
             .iter()
             .map(|r| (r.name.clone(), r.condition))
             .collect(),
+        selected: v.selected,
+        scroll_offset: v.selected.saturating_sub(6),
     };
     let total_cost = v.total;
     let kit_ref = &*kit;

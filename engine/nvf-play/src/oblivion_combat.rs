@@ -288,6 +288,14 @@ pub struct OblivionArrowFlight {
     pub arrow_enchanted: bool,
     pub poison: Option<FormId>,
     pub age_secs: f32,
+    /// Actor that released the arrow (`PLAYER_REF` for player shots, NPC FormID for NPC shots).
+    pub shooter: FormId,
+    /// `ActorFire::harmless` semantics: flies and impacts visibly but deals zero damage.
+    pub harmless: bool,
+    /// `ActorFire::sure` semantics: passes through intervening actors to hit only this target.
+    pub sure: Option<FormId>,
+    /// Shooter Marksman skill at release time (used for NPC arrows).
+    pub attacker_skill: u8,
 }
 
 /// Queue of live ballistic arrows waiting for renderer NIF sync / collision.
@@ -922,7 +930,7 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
 }
 
 /// Decodes TES4 `ARMO` metadata (`is_shield`, `heavy`, `base_ar`, `max_health`, `enchanted`).
-fn decode_tes4_armor(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(bool, bool, f32, i32, bool)> {
+pub(crate) fn decode_tes4_armor(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(bool, bool, f32, i32, bool)> {
     let defs = lo.index.get(&form_id.0)?;
     let last = defs.last()?;
     let rec = lo.records[last.plugin as usize][last.ordinal as usize];
@@ -960,7 +968,7 @@ fn decode_tes4_armor(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(bool, 
 }
 
 /// Decodes TES4 `AMMO` metadata (`nif_path`, `base_damage`, `bypasses_normal`, `enchanted`).
-fn decode_tes4_ammo(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(String, f32, bool, bool)> {
+pub(crate) fn decode_tes4_ammo(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(String, f32, bool, bool)> {
     let defs = lo.index.get(&form_id.0)?;
     let last = defs.last()?;
     let rec = lo.records[last.plugin as usize][last.ordinal as usize];
@@ -1268,7 +1276,7 @@ fn sync_oblivion_combat_from_world(
 
 /// Checks if a target actor is an ethereal Ghost/Wraith/Will-o-the-Wisp immune to
 /// normal weapons (`C2` + `GAP-04`).
-fn is_target_ethereal(sim: Option<&SimState>, script: Option<&ScriptState>, target: FormId) -> bool {
+pub(crate) fn is_target_ethereal(sim: Option<&SimState>, script: Option<&ScriptState>, target: FormId) -> bool {
     if let Some(rt) = script.and_then(|s| s.rt.as_ref()) {
         if rt.game.is_ghost(target) {
             return true;
@@ -1644,6 +1652,10 @@ fn step_oblivion_player_combat(
                     arrow_enchanted,
                     poison: req.poison,
                     age_secs: 0.0,
+                    shooter: FormId::PLAYER_REF,
+                    harmless: false,
+                    sure: None,
+                    attacker_skill: state.skills.marksman,
                 });
                 arrow_spawns.write(req);
                 let clip_path = combat_anim_path(perspective, OblivionWeaponKind::Bow, CombatAnimSlot::Idle, control.sneak);
@@ -1996,22 +2008,34 @@ fn step_oblivion_player_combat(
 /// `apply_hit` damage/essential knockout, 50% non-enchanted arrow recovery (`GAP-06`),
 /// and Marksman XP gain!
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn step_oblivion_arrows(
     time: Res<Time>,
     mut active: ResMut<OblivionActiveArrows>,
-    state: Res<OblivionCombatState>,
+    mut state: ResMut<OblivionCombatState>,
     control: Option<Res<PlayerControl>>,
-    magic: Option<Res<OblivionMagicRuntime>>,
-    mut actor_effects: Option<ResMut<OblivionMagicActorEffects>>,
-    mut phys: Option<ResMut<PhysState>>,
-    mut sim: Option<ResMut<SimState>>,
-    mut script: Option<ResMut<ScriptState>>,
-    mut stats: Option<ResMut<CombatStats>>,
-    mut feedback: Option<ResMut<HitFeedback>>,
-    mut hud: Option<ResMut<HudMessage>>,
-    mut actor_hits: MessageWriter<ActorHit>,
-    mut impacts: MessageWriter<OblivionArrowImpact>,
-    mut sfx: MessageWriter<OblivionCombatSfxRequest>,
+    (magic, mut actor_effects): (
+        Option<Res<OblivionMagicRuntime>>,
+        Option<ResMut<OblivionMagicActorEffects>>,
+    ),
+    (mut phys, mut sim, mut script): (
+        Option<ResMut<PhysState>>,
+        Option<ResMut<SimState>>,
+        Option<ResMut<ScriptState>>,
+    ),
+    (mut stats, mut feedback, mut hud, mut fire_stats): (
+        Option<ResMut<CombatStats>>,
+        Option<ResMut<HitFeedback>>,
+        Option<ResMut<HudMessage>>,
+        Option<ResMut<crate::oblivion_actor_fire::OblivionActorFireStats>>,
+    ),
+    (mut actor_hits, mut forced, mut impacts, mut sfx, mut sparks): (
+        MessageWriter<ActorHit>,
+        MessageWriter<crate::combat::ForcedHitReaction>,
+        MessageWriter<OblivionArrowImpact>,
+        MessageWriter<OblivionCombatSfxRequest>,
+        MessageWriter<OblivionShieldSparkRequest>,
+    ),
 ) {
     let dt = time.delta_secs();
     if dt <= 0.0 || !dt.is_finite() {
@@ -2034,8 +2058,16 @@ fn step_oblivion_arrows(
 
         let ray_hit = if seg_len > 1e-4 {
             let dir = [seg[0] / seg_len, seg[1] / seg_len, seg[2] / seg_len];
-            phys.as_deref_mut()
-                .and_then(|p| p.ray(prev_pos, dir, seg_len, Filter::default()))
+            phys.as_deref_mut().and_then(|p| {
+                crate::oblivion_actor_fire::raycast_arrow_segment(
+                    p,
+                    prev_pos,
+                    dir,
+                    seg_len,
+                    arrow.shooter,
+                    arrow.sure,
+                )
+            })
         } else {
             None
         };
@@ -2047,9 +2079,29 @@ fn step_oblivion_arrows(
         if let Some(hit) = ray_hit {
             arrow.pos = hit.point;
             let hit_actor = match hit.owner {
-                Owner::Actor { form_id, .. } if form_id != FormId::PLAYER_REF.0 => Some(form_id),
+                Owner::Actor { form_id, .. } if form_id != arrow.shooter.0 => Some(form_id),
                 _ => None,
             };
+            if arrow.shooter != FormId::PLAYER_REF {
+                crate::oblivion_actor_fire::resolve_npc_arrow_impact(
+                    &arrow,
+                    hit.point,
+                    hit_actor,
+                    &mut state,
+                    sim.as_deref_mut(),
+                    script.as_deref_mut(),
+                    stats.as_deref_mut(),
+                    feedback.as_deref_mut(),
+                    hud.as_deref_mut(),
+                    fire_stats.as_deref_mut(),
+                    &mut actor_hits,
+                    &mut forced,
+                    &mut impacts,
+                    &mut sfx,
+                    &mut sparks,
+                );
+                continue;
+            }
             // GAP-02 / P1-12: Arrow sneak multiplier is evaluated strictly at IMPACT time!
             let impact_sneak = sneaking_now;
             let recovery_roll = ((arrow.age_secs * 17.31 + hit.point[0] * 0.013).abs()).fract();

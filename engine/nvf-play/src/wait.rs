@@ -99,6 +99,9 @@ pub fn fade_step(fade: f32, sleeping: bool, dt: f32) -> f32 {
     if sleeping { (fade + step).min(1.0) } else { (fade - step).max(0.0) }
 }
 
+#[path = "oblivion_wait_controls.rs"]
+mod oblivion_wait_controls;
+
 /// The open Wait or Sleep menu, if any.
 #[derive(Resource, Default)]
 pub struct WaitMenu(pub Option<Model>);
@@ -266,7 +269,7 @@ impl Plugin for WaitPlugin {
                         mouse,
                         apply,
                         (draw, set_glyphs).chain().run_if(|| !nvf_assets::data::oblivion_game()),
-                        draw_oblivion.run_if(nvf_assets::data::oblivion_game),
+                        oblivion_wait_controls::draw_oblivion.run_if(nvf_assets::data::oblivion_game),
                     )
                         .chain()
                         .run_if(in_state(PlayState::Menu)),
@@ -1176,75 +1179,6 @@ fn oblivion_sleep_levelup_check(
             info!("oblivion sleep: 10+ Major skill-ups reached; opening Level-Up screen");
         }
     }
-}
-
-/// Oblivion-mode BSA Sleep / Wait parchment drawer (leaves FNV `draw` untouched).
-#[allow(clippy::too_many_arguments)]
-fn draw_oblivion(
-    mut commands: Commands,
-    menu: Res<WaitMenu>,
-    sim: Res<SimState>,
-    roots: Query<Entity, With<WaitRoot>>,
-    data: Option<Res<nvf_assets::GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<bevy::image::CompressedImageFormatSupport>>,
-    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
-    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
-    mut last_key: Local<Option<(bool, u32, bool, String)>>,
-) {
-    use crate::pipboy::oblivion_menu::style::BACKDROP_SCRIM;
-    use crate::pipboy::oblivion_menu::submenus::{spawn_sleep_wait_panel_with_date_bsa, SleepWaitView};
-
-    // [documented: UESP CS GetDayOfWeek] names in script order.
-    // [design] Use the simulation's GameDaysPassed weekday, as the script VM does.
-    const DAYS: [&str; 7] = ["Sundas", "Morndas", "Tirdas", "Middas", "Turdas", "Fredas", "Loredas"];
-    let key = menu.0.as_ref().map(|m| {
-        let date = sim.world.calendar().map(|c| {
-            let weekday = DAYS[c.days_passed.floor().rem_euclid(7.0) as usize];
-            let date = crate::pipboy::oblivion_menu::assets::format_tamrielic_date(
-                c.year as i32, (c.month as u32).min(11) + 1, c.day as u32, c.hour,
-            );
-            format!("{weekday}, {date}")
-        }).unwrap_or_default();
-        (m.sleep, m.hours, m.passing.is_some(), date)
-    });
-    if key == *last_key && (!roots.is_empty() || key.is_none()) {
-        return;
-    }
-    *last_key = key;
-    for e in &roots {
-        commands.entity(e).despawn();
-    }
-    let Some(m) = menu.0.as_ref() else { return };
-    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
-    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    let view = SleepWaitView {
-        is_sleep: m.sleep,
-        hours: m.hours.clamp(1, MAX_HOURS) as u8,
-    };
-    let kit_ref = &*kit;
-    let bsa_ref = &*bsa;
-
-    commands
-        .spawn((
-            WaitRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
-                ..default()
-            },
-            BackgroundColor(BACKDROP_SCRIM),
-            GlobalZIndex(102),
-            Name::new("Oblivion real-BSA sleep/wait"),
-        ))
-        .with_children(|root| {
-            spawn_sleep_wait_panel_with_date_bsa(root, kit_ref, bsa_ref, &view, last_key.as_ref().map(|k| k.3.as_str()));
-        });
 }
 
 /// Draw the menu when it opens; after that only what changes: the texts, the marker's

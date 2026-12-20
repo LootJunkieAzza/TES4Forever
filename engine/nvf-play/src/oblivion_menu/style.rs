@@ -181,7 +181,7 @@ pub(super) fn draw_serif_labels(
     for (entity, label) in &labels {
         commands.entity(entity).despawn_related::<Children>().with_children(|parent| {
             let Some(face) = kit.header_face.as_ref() else {
-                parent.spawn(fallback_text(&label.text, label.size / 1.18, label.color));
+                parent.spawn((fallback_text(&label.text, label.size / 1.18, label.color), Pickable::IGNORE));
                 return;
             };
             // These parchment controls use logical pixels. Bound the glyph
@@ -190,26 +190,35 @@ pub(super) fn draw_serif_labels(
             let size = label.size * (960.0 * dpi / height.max(1.0)).min(1.0);
             let scale = size / face.font.size.max(1.0);
             let u = crate::interface::u;
-            parent.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                max_width: Val::Percent(100.0),
-                ..default()
-            }).with_children(|column| {
+            parent.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    max_width: Val::Percent(100.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            )).with_children(|column| {
                 for paragraph in label.text.lines() {
-                    column.spawn(Node {
-                        flex_wrap: FlexWrap::Wrap,
-                        min_height: u(size * 1.15),
-                        column_gap: u(face.font.glyph_of(' ').advance() * scale),
-                        ..default()
-                    }).with_children(|row| {
+                    column.spawn((
+                        Node {
+                            flex_wrap: FlexWrap::Wrap,
+                            min_height: u(size * 1.15),
+                            column_gap: u(face.font.glyph_of(' ').advance() * scale),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    )).with_children(|row| {
                         for word in paragraph.split_ascii_whitespace() {
                             let Some(line) = face.font.lines(word, None).into_iter().next() else { continue };
-                            row.spawn(Node {
-                                width: u(line.width * scale),
-                                height: u(size * 1.15),
-                                flex_shrink: 0.0,
-                                ..default()
-                            }).with_children(|glyphs| {
+                            row.spawn((
+                                Node {
+                                    width: u(line.width * scale),
+                                    height: u(size * 1.15),
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            )).with_children(|glyphs| {
                                 let base = size * 0.86;
                                 let mut paint = |x, y, color| crate::interface::set_scaled_bitmap_line(
                                     glyphs, face, &line, x, base + y, scale, color, Pickable::IGNORE,

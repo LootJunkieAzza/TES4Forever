@@ -1840,7 +1840,7 @@ fn draw_oblivion_container_barter(
     use crate::pipboy::oblivion_menu::assets::paths;
     use crate::pipboy::oblivion_menu::style::{body_text, BACKDROP_SCRIM, INK_DARK};
     use crate::pipboy::oblivion_menu::submenus::{
-        spawn_barter_menu_bsa, spawn_bsa_bg_or_load, spawn_container_menu_bsa, BarterMenuView,
+        spawn_bsa_bg_or_load, spawn_container_menu_bsa, BarterMenuView,
         ContainerItemRow, ContainerMenuView, ContainerSection,
     };
 
@@ -1990,7 +1990,44 @@ fn draw_oblivion_container_barter(
                     selected: sel,
                     items,
                 };
-                spawn_barter_menu_bsa(root, kit_ref, bsa_ref, &view);
+                // Route Barter clicks in shared Menu mode directly into `MenuInput` once (`P1-B2`).
+                let active_side = if showing_container { Side::Container } else { Side::Player };
+                let mut on_row = |ec: &mut EntityCommands, idx: usize| {
+                    ec.insert((OblivionMenuCmdBtn(Command::Select(active_side, idx)), Pickable::default()))
+                        .observe(on_oblivion_menu_cmd_click);
+                };
+                let mut on_buy_tab = |ec: &mut EntityCommands| {
+                    ec.insert((OblivionMenuCmdBtn(Command::Focus(Side::Container)), Pickable::default()))
+                        .observe(on_oblivion_menu_cmd_click);
+                };
+                let mut on_sell_tab = |ec: &mut EntityCommands| {
+                    ec.insert((OblivionMenuCmdBtn(Command::Focus(Side::Player)), Pickable::default()))
+                        .observe(on_oblivion_menu_cmd_click);
+                };
+                let mut on_confirm = |ec: &mut EntityCommands| {
+                    ec.insert((OblivionMenuCmdBtn(Command::Accept), Pickable::default()))
+                        .observe(on_oblivion_menu_cmd_click);
+                };
+                let mut on_close = |ec: &mut EntityCommands| {
+                    ec.insert((OblivionMenuCmdBtn(Command::Close), Pickable::default()))
+                        .observe(on_oblivion_menu_cmd_click);
+                };
+                let mut hooks = crate::pipboy::oblivion_menu::submenus::BarterControlHooks {
+                    on_row: Some(&mut on_row),
+                    on_buy_tab: Some(&mut on_buy_tab),
+                    on_sell_tab: Some(&mut on_sell_tab),
+                    on_haggle_down: None,
+                    on_haggle_up: None,
+                    on_confirm: Some(&mut on_confirm),
+                    on_close: Some(&mut on_close),
+                };
+                crate::pipboy::oblivion_menu::submenus::spawn_barter_menu_with_hooks_bsa(
+                    root,
+                    kit_ref,
+                    bsa_ref,
+                    &view,
+                    &mut hooks,
+                );
             } else {
                 let view = ContainerMenuView {
                     title,

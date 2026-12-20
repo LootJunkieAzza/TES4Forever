@@ -594,10 +594,15 @@ pub struct OblivionMagicRuntime {
     pub equipped_apparel_enchants: BTreeMap<FormId, EnchantmentDef>,
     /// Persistent per-item remaining weapon charge preserved across gear swaps.
     pub item_charges: BTreeMap<FormId, f32>,
+    /// Persistent per-instance remaining weapon charge keyed by `(base_form_id, instance_key)`
+    /// so duplicate enchanted copies of the same base item track independent charges (`P1-B6`).
+    pub item_instance_charges: BTreeMap<(FormId, u32), f32>,
     /// Player-created enchantments attached to real inventory FormIDs.
     pub custom_item_enchants: BTreeMap<FormId, CustomEnchantAttachment>,
     /// Versioned persistent table of player-created custom Spellmaking spells (`0xFD00_0001..`).
     pub custom_spells: BTreeMap<FormId, SpellDef>,
+    /// Versioned persistent table of player-created custom Alchemy potions/poisons (`0xFD40_0001..`).
+    pub custom_potions: BTreeMap<FormId, PotionDef>,
     /// Versioned persistent table of player-created custom Enchanting definitions (`0xFD80_0001..`).
     pub custom_enchantments: BTreeMap<FormId, EnchantmentDef>,
     pub soul_gems: Vec<InventorySoulGem>,
@@ -643,14 +648,125 @@ impl OblivionMagicRuntime {
         self.sync_actor_from_character(character);
     }
 
-    /// Merges all persistent player-created Spellmaking/Enchanting definitions into `self.data`.
+    /// Merges all persistent player-created Spellmaking/Alchemy/Enchanting definitions into `self.data`.
     pub fn merge_custom_defs_into_data(&mut self) {
         if let Some(d) = self.data.as_mut() {
             for (&id, def) in &self.custom_spells {
                 d.spells.insert(id, def.clone());
             }
+            for (&id, def) in &self.custom_potions {
+                d.potions.insert(id, def.clone());
+            }
             for (&id, def) in &self.custom_enchantments {
                 d.enchantments.insert(id, def.clone());
+            }
+        }
+    }
+
+    /// Allocates and registers a persistent custom brewed Alchemy potion/poison (`P1-B4`)
+    /// with its exact crafted effects, weight, value, and poison flag into `custom_potions`
+    /// and `self.data`.
+    pub fn register_custom_potion(
+        &mut self,
+        sim: &SimState,
+        crafted: &fnv_game::oblivion_magic::CraftedAlchemyItem,
+    ) -> Result<PotionDef, &'static str> {
+        if crafted.effects.is_empty() {
+            return Err("Crafted potion has no effects");
+        }
+        let mut next_id = 0xFD40_0001u32;
+        while next_id < 0xFD7F_FFFF
+            && (self.custom_potions.contains_key(&FormId(next_id))
+                || sim.forms.get(FormId(next_id)).is_some())
+        {
+            next_id += 1;
+        }
+        if next_id >= 0xFD7F_FFFF {
+            return Err("Custom potion FormID space exhausted");
+        }
+        let form_id = FormId(next_id);
+        let is_poison = crafted.kind == fnv_game::oblivion_magic::CraftedKind::Poison;
+        let primary_name = self
+            .data
+            .as_ref()
+            .and_then(|d| d.effect_by_sig(crafted.effects[0].effect_sig))
+            .map(|e| e.name.as_str())
+            .filter(|n| !n.is_empty());
+        let name = match (is_poison, primary_name) {
+            (true, Some(n)) => format!("Poison of {n}"),
+            (false, Some(n)) => format!("Potion of {n}"),
+            (true, None) => "Custom Poison".to_string(),
+            (false, None) => "Custom Potion".to_string(),
+        };
+        let icon_path = if is_poison {
+            r"textures\menus\icons\potions\poison_01.dds".to_string()
+        } else {
+            r"textures\menus\icons\potions\potion_01.dds".to_string()
+        };
+        let effects: Vec<EffectItemDef> = crafted
+            .effects
+            .iter()
+            .map(|e| EffectItemDef {
+                effect_sig: e.effect_sig,
+                magnitude: e.magnitude.round().max(1.0) as u32,
+                area: 0,
+                duration: e.duration.round().max(0.0) as u32,
+                delivery: CastDelivery::OnSelf,
+                actor_value: -1,
+            })
+            .collect();
+        let def = PotionDef {
+            form_id,
+            edid: format!("OblCustomAlch_{:08X}", form_id.0),
+            name,
+            model_path: String::new(),
+            icon_path,
+            weight: 0.5,
+            value: crafted.value.max(1),
+            flags: 0,
+            effects,
+        };
+        self.custom_potions.insert(form_id, def.clone());
+        if let Some(d) = self.data.as_mut() {
+            d.potions.insert(form_id, def.clone());
+        }
+        Ok(def)
+    }
+
+    /// Removes a previously registered custom potion (used for atomic rollback if inventory commit fails).
+    pub fn unregister_custom_potion(&mut self, form_id: FormId) {
+        self.custom_potions.remove(&form_id);
+        if let Some(d) = self.data.as_mut() {
+            d.potions.remove(&form_id);
+        }
+    }
+
+    /// Returns the stored charge for an enchanted item instance, falling back to base-item charge
+    /// or `max_charge` if never depleted.
+    pub fn instance_charge(&self, form_id: FormId, instance_key: u32, max_charge: f32) -> f32 {
+        if let Some(&c) = self.item_instance_charges.get(&(form_id, instance_key)) {
+            return c.clamp(0.0, max_charge);
+        }
+        if let Some(&c) = self.item_charges.get(&form_id) {
+            return c.clamp(0.0, max_charge);
+        }
+        max_charge.max(0.0)
+    }
+
+    /// Updates the stored charge for one specific enchanted item instance (`P1-B6`).
+    pub fn set_instance_charge(
+        &mut self,
+        form_id: FormId,
+        instance_key: u32,
+        charge: f32,
+        is_equipped: bool,
+    ) {
+        let clamped = charge.max(0.0);
+        self.item_instance_charges.insert((form_id, instance_key), clamped);
+        if is_equipped {
+            self.item_charges.insert(form_id, clamped);
+            if let Some(w) = self.equipped_weapon_enchant.as_mut().filter(|w| w.form_id == form_id) {
+                w.current_charge = clamped.min(w.max_charge);
             }
         }
     }
@@ -2070,11 +2186,15 @@ pub struct OblivionMagicRuntimeSnapshot {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub item_charges: Vec<(u32, f32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub item_instance_charges: Vec<(u32, u32, f32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_item_enchants: Vec<(u32, CustomEnchantAttachment)>,
     #[serde(default)]
     pub custom_defs_version: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_spells: Vec<SpellDef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_potions: Vec<PotionDef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_enchantments: Vec<EnchantmentDef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2119,12 +2239,18 @@ pub fn snapshot_oblivion_magic_state_with_actors(
             item_charges.push((w.form_id.0, w.current_charge));
         }
     }
+    let item_instance_charges: Vec<(u32, u32, f32)> = runtime
+        .item_instance_charges
+        .iter()
+        .map(|(&(fid, inst), &c)| (fid.0, inst, c))
+        .collect();
     let custom_item_enchants: Vec<(u32, CustomEnchantAttachment)> = runtime
         .custom_item_enchants
         .iter()
         .map(|(&fid, att)| (fid.0, att.clone()))
         .collect();
     let custom_spells: Vec<SpellDef> = runtime.custom_spells.values().cloned().collect();
+    let custom_potions: Vec<PotionDef> = runtime.custom_potions.values().cloned().collect();
     let custom_enchantments: Vec<EnchantmentDef> =
         runtime.custom_enchantments.values().cloned().collect();
     let (soul_trapped_actors, paralyzed_actors, ai_effect_actors, target_resource_timers) =
@@ -2153,9 +2279,11 @@ pub fn snapshot_oblivion_magic_state_with_actors(
             .as_ref()
             .map_or(0.0, |w| w.max_charge),
         item_charges,
+        item_instance_charges,
         custom_item_enchants,
         custom_defs_version: CUSTOM_DEFS_VERSION,
         custom_spells,
+        custom_potions,
         custom_enchantments,
         soul_gems: runtime.soul_gems.clone(),
         soul_trapped_actors,
@@ -2181,6 +2309,11 @@ pub fn hydrate_oblivion_magic_state(
         .iter()
         .map(|sp| (sp.form_id, sp.clone()))
         .collect();
+    runtime.custom_potions = snap
+        .custom_potions
+        .iter()
+        .map(|pot| (pot.form_id, pot.clone()))
+        .collect();
     runtime.custom_enchantments = snap
         .custom_enchantments
         .iter()
@@ -2192,6 +2325,11 @@ pub fn hydrate_oblivion_magic_state(
         .item_charges
         .iter()
         .map(|&(id, c)| (FormId(id), c.max(0.0)))
+        .collect();
+    runtime.item_instance_charges = snap
+        .item_instance_charges
+        .iter()
+        .map(|&(id, inst, c)| ((FormId(id), inst), c.max(0.0)))
         .collect();
     runtime.custom_item_enchants = snap
         .custom_item_enchants
@@ -2240,8 +2378,10 @@ pub fn reset_oblivion_magic_runtime(runtime: &mut OblivionMagicRuntime) {
     runtime.equipped_weapon_enchant = None;
     runtime.equipped_apparel_enchants.clear();
     runtime.item_charges.clear();
+    runtime.item_instance_charges.clear();
     runtime.custom_item_enchants.clear();
     runtime.custom_spells.clear();
+    runtime.custom_potions.clear();
     runtime.custom_enchantments.clear();
     runtime.soul_gems.clear();
     runtime.race = None;
@@ -2281,6 +2421,15 @@ fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
     };
     if let Some(mut runtime) = world.get_resource_mut::<OblivionMagicRuntime>() {
         hydrate_oblivion_magic_state(&mut runtime, &snap);
+    }
+    if !snap.custom_potions.is_empty() {
+        if let Some(mut cache) =
+            world.get_resource_mut::<crate::pipboy::oblivion_menu::OblivionMenuCache>()
+        {
+            for pot in &snap.custom_potions {
+                cache.magic.potions.insert(pot.form_id, pot.clone());
+            }
+        }
     }
     if let Some(mut menu) = world.get_resource_mut::<crate::pipboy::oblivion_menu::OblivionMenuState>() {
         menu.active_spell = snap.active_spell;

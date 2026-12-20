@@ -937,6 +937,9 @@ fn open(
 }
 
 /// The keys and the mouse.
+#[path = "oblivion_lockpick_input.rs"]
+pub mod oblivion_lockpick_input;
+
 #[allow(clippy::too_many_arguments)]
 fn keys(
     keys: crate::pad::ActionButtons<KeyCode>,
@@ -944,6 +947,7 @@ fn keys(
     time: AidTime,
     screen: Res<LockpickScreen>,
     over_button: Query<&PointerState, With<screen::LockButton>>,
+    pin_hits: Query<(&PointerState, &oblivion_lockpick_input::OblivionTumblerPinHit)>,
     mut out: MessageWriter<LockpickInput>,
     input: ControlInput,
     script: Option<Res<ScriptState>>,
@@ -967,26 +971,30 @@ fn keys(
     if keys.just_pressed(KeyCode::KeyF) {
         out.write(LockpickInput::Force(None));
     }
-    // Oblivion tumbler controls: A/D or Left/Right move pick between tumblers, W/Up/Right-Click
-    // lifts the tumbler (retaining speed if re-pushed before bottom), Space/Enter/Left-Click sets.
-    if s.oblivion.is_some() {
-        let on_button = over_button.iter().any(|i| *i != PointerState::None);
+    // Oblivion tumbler controls: A/D or Left/Right move pick between tumblers, W/Up lifts,
+    // Space/Enter sets; direct pin clicks & off-pin mouse clicks delegate to `oblivion_lockpick_input`.
+    if let Some(obl) = s.oblivion.as_ref() {
+        let on_control_button = over_button.iter().any(|i| *i != PointerState::None);
         if keys.any_just_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
             out.write(LockpickInput::OblivionMove(-1));
         }
         if keys.any_just_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
             out.write(LockpickInput::OblivionMove(1));
         }
-        if keys.any_just_pressed([KeyCode::KeyW, KeyCode::ArrowUp])
-            || (!on_button && input.mouse.just_pressed(MouseButton::Right))
-        {
+        if keys.any_just_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
             out.write(LockpickInput::OblivionPush);
         }
-        if keys.any_just_pressed([KeyCode::Space, KeyCode::Enter])
-            || (!on_button && input.mouse.just_pressed(MouseButton::Left))
-        {
+        if keys.any_just_pressed([KeyCode::Space, KeyCode::Enter]) {
             out.write(LockpickInput::OblivionSet);
         }
+        oblivion_lockpick_input::emit_oblivion_mouse_input(
+            obl,
+            on_control_button,
+            input.mouse.just_pressed(MouseButton::Left),
+            input.mouse.just_pressed(MouseButton::Right),
+            pin_hits.iter().map(|(st, hit)| (*st, hit.0)),
+            &mut out,
+        );
         return;
     }
     let dt = time.delta_secs_f64() as f32;

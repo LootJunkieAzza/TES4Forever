@@ -87,8 +87,9 @@ fn tick_oblivion_ai(
     sky: Option<Res<SkyState>>,
     player: Option<Res<Player>>,
     location: Option<Res<Location>>,
-    script: Option<Res<ScriptState>>,
+    mut script: Option<ResMut<ScriptState>>,
     mut sim: Option<ResMut<SimState>>,
+    mut open_submenu: Option<MessageWriter<nvf_play::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu>>,
     mut actors: Query<(&ActorRig, &GlobalTransform, &ChildOf, &mut Transform, &mut Locomotion)>,
     globals: Query<&GlobalTransform>,
     mut last_dispositions: Local<BTreeMap<FormId, OblivionCombatDisposition>>,
@@ -129,8 +130,27 @@ fn tick_oblivion_ai(
         }
     }
 
-    // 2. Sync live clock, player pose/cell, bounty, and scripted linked-pathpoint toggles.
-    if let Some(s) = sky.as_deref() {
+    // 2. Sync live clock (hour + authoritative calendar day for daily package rollover `P2-A2`),
+    //    player pose/cell, bounty, and scripted linked-pathpoint toggles.
+    if let Some(cal) = sim.as_deref().and_then(|s| s.world.calendar().ok()) {
+        if cal.hour.is_finite() {
+            state.clock.hour = f64::from(cal.hour);
+        }
+        state.clock.today.month = (cal.month as u8).min(11);
+        state.clock.today.day = (cal.day as u8).max(1);
+        if cal.days_passed.is_finite() {
+            let day_index = cal.days_passed.floor() as i64;
+            state.clock.today.day_of_week = day_index.rem_euclid(7) as u8;
+            state.clock.yesterday.day_of_week = (day_index - 1).rem_euclid(7) as u8;
+            state.clock.yesterday.month = state.clock.today.month;
+            state.clock.yesterday.day = state.clock.today.day.saturating_sub(1).max(1);
+            if state.sync_calendar_day(day_index) {
+                if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                    rt.game.oblivion_scripts.completed_daily_packages.clear();
+                }
+            }
+        }
+    } else if let Some(s) = sky.as_deref() {
         if s.hour.is_finite() {
             state.clock.hour = f64::from(s.hour);
         }
@@ -190,21 +210,45 @@ fn tick_oblivion_ai(
                 .unwrap_or(false);
             base_flag || rt.game.extra.get(&fid).and_then(|e| e.essential).unwrap_or(false)
         });
+        let is_guard = rt_opt.is_some_and(|rt| {
+            fnv_game::oblivion_systems::is_guard_actor(&rt.game, fid)
+                || fnv_game::oblivion_systems::is_guard_actor(&rt.game, FormId(rig.base))
+        });
         let entry = state.npcs.entry(fid).or_insert_with(|| OblivionNpcAiState {
             form_id: fid,
             cell_id,
             pos: auth_pos,
             essential: is_essential,
+            is_guard,
             ..Default::default()
         });
         sync_external_pose(entry, cell_id, auth_pos);
         entry.essential = is_essential;
-        // Sync authoritative factions and active `PACK` directly from `Game`.
+        // Sync authoritative guard classification, authored `SNAM` factions & `AIDT` defaults
+        // (preserving dynamic & magic overrides), and active `PACK` directly from `Game` (`P1-A1`).
         if let Some(rt) = rt_opt {
-            if let Some(extra) = rt.game.extra.get(&fid) {
-                if !extra.factions.is_empty() {
-                    entry.factions = extra.factions.iter().map(|(&f, &r)| (f, i32::from(r))).collect();
-                }
+            let base_id = FormId(rig.base);
+            let authored_def = rt.game.data.actors.get(&base_id);
+            let authored_factions: &[(FormId, i8)] = authored_def
+                .map(|d| d.factions.as_slice())
+                .unwrap_or(&[]);
+            let authored_aidt = authored_def
+                .map(|d| (d.aggression, d.confidence, d.energy, d.responsibility))
+                .unwrap_or((None, None, None, None));
+            let extra = rt.game.extra.get(&fid);
+            // Preserve magic combat overrides (e.g. Frenzy/Calm/Demoralize/Rally) applied via
+            // actor value modifiers on Aggression/Confidence.
+            let has_magic_override =
+                extra.is_some_and(|e| !e.av_permanent.is_empty() || !e.actor_values.is_empty());
+            sync_actor_authored_ai_profile(
+                entry,
+                is_guard,
+                authored_factions,
+                extra.map(|e| &e.factions),
+                authored_aidt,
+                has_magic_override,
+            );
+            if let Some(extra) = extra {
                 let pkg_id = extra.current_package;
                 if let Some(pid) = pkg_id {
                     if let Some(def) = rt.game.package_def(&pid) {
@@ -311,6 +355,28 @@ fn tick_oblivion_ai(
             "oblivion_ai: chatter consumed speaker=0x{:08X} listener=0x{:08X}",
             intent.speaker.0, intent.listener.0
         );
+    }
+    if let Some(&guard_id) = consumed.guard_arrests.first() {
+        let bounty = state.player_bounty;
+        if bounty > 0 {
+            let guard_name = sim
+                .as_deref()
+                .and_then(|s| s.name(guard_id).map(|n| n.into_owned()))
+                .unwrap_or_else(|| "Imperial Guard".to_string());
+            info!(
+                "oblivion_ai: guard 0x{:08X} ({guard_name}) initiating arrest for bounty {bounty}g",
+                guard_id.0
+            );
+            if let Some(writer) = open_submenu.as_mut() {
+                writer.write(
+                    nvf_play::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::GuardArrest {
+                        guard: guard_id,
+                        guard_name,
+                        bounty,
+                    },
+                );
+            }
+        }
     }
 
     // 5. Push stepped PGRD A* movement back into live Bevy Transform, Locomotion,
