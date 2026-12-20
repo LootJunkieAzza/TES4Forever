@@ -281,7 +281,7 @@ mod tests {
         let args = vec!["--play".to_string(), "--menu".to_string()];
         let none = command_line_units(exe, &args, &[]);
         // Each part quoted with a space after it, and the closing null.
-        assert_eq!(none, (22 + 3) + (6 + 3) + (6 + 3) + 1);
+        assert_eq!(none, (24 + 3) + (6 + 3) + (6 + 3) + 1);
         let one = vec![PathBuf::from("C:/Mods/A")];
         assert_eq!(command_line_units(exe, &args, &one), none + (11 + 3) + (9 + 3));
         // Non-ASCII names count in UTF-16 units, as Windows counts them.

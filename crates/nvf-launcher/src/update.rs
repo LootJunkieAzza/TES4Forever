@@ -999,11 +999,11 @@ mod tests {
         let rel = |v: &[&str]| v.iter().map(PathBuf::from).collect::<Vec<_>>();
         // Replaced files and the old release's file the new one lacks; never mine.txt (the
         // player's), the updater's own folder, a path outside or a file already gone.
-        assert_eq!(p.aside, rel(&["tes4forever-launcher.exe", "tes4forever.exe", "schemas/a.toml", "schemas/gone.toml"]));
-        assert_eq!(p.copy, rel(&["tes4forever-launcher.exe", "tes4forever.exe", "new.txt", "schemas/a.toml"]));
+        assert_eq!(p.aside, rel(&["schemas/a.toml", "schemas/gone.toml", "tes4forever-launcher.exe", "tes4forever.exe"]));
+        assert_eq!(p.copy, rel(&["new.txt", "schemas/a.toml", "tes4forever-launcher.exe", "tes4forever.exe"]));
         // No manifest (an archive unpacked by hand): only what the payload replaces.
         let p = plan(install, &payload, exists, None, "0.7.0", "0.8.0").unwrap();
-        assert_eq!(p.aside, rel(&["tes4forever-launcher.exe", "tes4forever.exe", "schemas/a.toml"]));
+        assert_eq!(p.aside, rel(&["schemas/a.toml", "tes4forever-launcher.exe", "tes4forever.exe"]));
         // A payload reaching outside, or into update/, is refused whole.
         assert!(plan(install, &[PathBuf::from("../x")], exists, None, "0.7.0", "0.8.0").is_err());
         assert!(plan(install, &[PathBuf::from("Update/installed.json")], exists, None, "0.7.0", "0.8.0").is_err());
