@@ -601,7 +601,11 @@ impl DialogueScreen {
     }
 
     fn new(talks: Vec<TalkScript>, unattended: bool) -> DialogueScreen {
-        let aid_delay = std::env::var("NVF_PLAY_TEST_TALK_DELAY").ok().and_then(|d| d.trim().parse().ok()).unwrap_or(AID_CHOOSE_SECONDS);
+        let aid_delay_env = std::env::var("NVF_PLAY_TEST_TALK_DELAY").ok().and_then(|d| d.trim().parse::<f32>().ok()).filter(|v| v.is_finite() && *v >= 0.0);
+        let aid_delay = aid_delay_env.unwrap_or(AID_CHOOSE_SECONDS);
+        if let Some(d) = aid_delay_env {
+            info!("test aid NVF_PLAY_TEST_TALK_DELAY: holding dialogue choices for {d:.2}s");
+        }
         let debug_break = debug_switch(std::env::var("NVF_PLAY_DEBUG_TALK_BREAK").ok().as_deref());
         if debug_break {
             info!("debug switch NVF_PLAY_DEBUG_TALK_BREAK: Shift+Tab breaks a conversation off (no end script runs)");
@@ -1005,11 +1009,11 @@ pub(crate) fn input(
             }
             _ => {}
         }
-    } else if sc.unattended && !piloted() && choosing && chosen_for(sc.choosing_since, UNATTENDED_CHOOSE_SECONDS) {
+    } else if sc.unattended && !piloted() && choosing && chosen_for(sc.choosing_since, UNATTENDED_CHOOSE_SECONDS.max(sc.aid_delay)) {
         info!("dialogue: unattended run and no NVF_PLAY_TEST_TALK script for this conversation: leaving it");
         act = Some((Act::Leave { force: true }, "unattended run"));
     }
-    if sc.unattended && !piloted() && chosen_for(sc.talk_since, UNATTENDED_TALK_LIMIT) {
+    if sc.unattended && !piloted() && chosen_for(sc.talk_since, UNATTENDED_TALK_LIMIT.max(sc.aid_delay + 60.0)) {
         warn!("dialogue: unattended run: the conversation has run for {UNATTENDED_TALK_LIMIT} s: breaking it off");
         act = Some((Act::BreakOff, "unattended run"));
     }

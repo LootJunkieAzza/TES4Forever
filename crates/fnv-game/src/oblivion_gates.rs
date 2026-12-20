@@ -364,7 +364,24 @@ fn collapse_gate_transaction(
         return SigilCollapseOutcome::AwardFailed(stone_form);
     }
 
-    // Commit closure transaction atomically once award staging has succeeded.
+    // Advance any required quest stage BEFORE mutating closure sets/counters so a
+    // rejected stage rolls back the staged stone award and leaves retry clean.
+    let mut stage_ok = true;
+    if sigil_activator_base == Some(ACTI_MQ10_SIGIL_STONE) {
+        stage_ok = advance_quest_stage(game, QUST_MQ10_BRUMA_GATE, MQ10_STAGE_GATE_CLOSED);
+    } else if sigil_activator_base == Some(ACTI_KVATCH_SIGIL_STONE) {
+        if let Some(ms48) = game.data.by_edid("MS48") {
+            stage_ok = advance_quest_stage(game, ms48, MS48_STAGE_GATE_CLOSED);
+        }
+    }
+    if !stage_ok {
+        if award_stone {
+            let _ = game.world.remove_item(FormId::PLAYER_REF, stone_form, 1);
+        }
+        return SigilCollapseOutcome::AwardFailed(stone_form);
+    }
+
+    // Commit closure transaction atomically once award and required quest stage succeeded.
     state.active_gate_ref = None;
     state.active_world = None;
     state.return_anchor = None;
@@ -377,25 +394,12 @@ fn collapse_gate_transaction(
             state.great_sigil_stone_taken = true;
         }
         if sigil_activator_base == Some(ACTI_MQ10_SIGIL_STONE) {
-            let _ = advance_quest_stage(game, QUST_MQ10_BRUMA_GATE, MQ10_STAGE_GATE_CLOSED);
             0
         } else {
-            if sigil_activator_base == Some(ACTI_KVATCH_SIGIL_STONE) {
-                if let Some(ms48) = game.data.by_edid("MS48") {
-                    let _ = advance_quest_stage(game, ms48, MS48_STAGE_GATE_CLOSED);
-                }
-            }
             game.oblivion_scripts.fame = game.oblivion_scripts.fame.saturating_add(1);
             1
         }
     } else {
-        if sigil_activator_base == Some(ACTI_MQ10_SIGIL_STONE) {
-            let _ = advance_quest_stage(game, QUST_MQ10_BRUMA_GATE, MQ10_STAGE_GATE_CLOSED);
-        } else if sigil_activator_base == Some(ACTI_KVATCH_SIGIL_STONE) {
-            if let Some(ms48) = game.data.by_edid("MS48") {
-                let _ = advance_quest_stage(game, ms48, MS48_STAGE_GATE_CLOSED);
-            }
-        }
         if is_great {
             state.great_sigil_stone_taken = true;
         }
@@ -404,7 +408,13 @@ fn collapse_gate_transaction(
 
     game.oblivion_scripts.current_gate_closed_count =
         game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
-    let _ = game.world.set_enabled(gate_ref, false);
+    if let Err(err) = game.world.set_enabled(gate_ref, false) {
+        tracing::warn!(
+            gate_ref = %format_args!("0x{:08X}", gate_ref.0),
+            error = %err,
+            "oblivion gate: failed to disable gate reference during collapse"
+        );
+    }
 
     if let Some(anchor) = return_anchor {
         if !no_reset {

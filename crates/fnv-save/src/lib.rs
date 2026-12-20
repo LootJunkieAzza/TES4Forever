@@ -66,6 +66,10 @@ pub enum SaveError {
     BadName(String),
     #[error("bad save name {0:?}: that is a rolling slot's name")]
     SlotName(String),
+    #[error("{0}: belongs to {1:?}, cannot overwrite or load as {2:?}")]
+    WrongGameKind(PathBuf, SaveGameKind, SaveGameKind),
+    #[error("{0}: classic TES4 .ess saves are read-only and cannot be overwritten")]
+    RefusedOverwriteEss(PathBuf),
 }
 
 /// Which game an NVForever native save file belongs to.
@@ -1245,12 +1249,33 @@ pub fn encode(header: &SaveHeader, shot: &[u8], body: &[u8]) -> Vec<u8> {
 /// its `.tmp` and rename each other's half-written file into place (#1982).
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Validate that writing or loading `path` as `expected` will not collide with a save
+/// owned by a different title (or attempt to overwrite a classic read-only `.ess` file).
+pub fn check_destination_game(path: &Path, expected: SaveGameKind) -> Result<(), SaveError> {
+    if is_ess_path(path) {
+        return Err(SaveError::RefusedOverwriteEss(path.to_path_buf()));
+    }
+    if path.exists() {
+        if let Ok(existing) = read_header(path) {
+            if existing.header.game_kind != expected {
+                return Err(SaveError::WrongGameKind(
+                    path.to_path_buf(),
+                    existing.header.game_kind,
+                    expected,
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Write a save atomically; `keep_backup` keeps the file it replaces as `.bak`. The save
 /// never leaves its name: the backup is a second name for the old file (a hard link, or
 /// a copy where the file system has none), and the new file is renamed over the old, so
 /// a crash at any step leaves a whole save under the save's name.
 pub fn write(path: &Path, header: &SaveHeader, shot: &[u8], body: &[u8], keep_backup: bool) -> Result<(), SaveError> {
     fnv_install::guard_write(path, None)?;
+    check_destination_game(path, header.game_kind)?;
     let head = serde_json::to_vec(header).map_err(|e| SaveError::Json(path.to_path_buf(), e))?;
     check_size(path, "save header", head.len() as u64, MAX_HEADER_BYTES)?;
     check_size(path, "save thumbnail", shot.len() as u64, MAX_THUMBNAIL_BYTES)?;
@@ -2672,6 +2697,37 @@ mod tests {
 
         let bad_syntax = br#"{"format":"nvf.save.body/1","game":{},"engine":{"format":"nvf.engine.state/1"},"codemod_world_v1":{"version":1"#;
         assert!(serde_json::from_slice::<SaveBody<serde_json::Value>>(bad_syntax).is_err());
+
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn write_refuses_foreign_title_overwrite_and_ess_files() {
+        let d = dir("title-overwrite-guard");
+        let p = path_of(&d, QUICK_NAME).unwrap();
+        let fnv_hdr = SaveHeader::new(SaveKind::Quick).with_game_kind(SaveGameKind::Fnv);
+        let obl_hdr = SaveHeader::new(SaveKind::Quick).with_game_kind(SaveGameKind::Oblivion);
+
+        write(&p, &fnv_hdr, b"fnv", b"{}", false).unwrap();
+        let original = fs::read(&p).unwrap();
+
+        // Oblivion must refuse to overwrite FNV's quicksave and must not create `.bak` or `.tmp`.
+        let err = write(&p, &obl_hdr, b"obl", b"{}", true).unwrap_err();
+        assert!(matches!(err, SaveError::WrongGameKind(_, SaveGameKind::Fnv, SaveGameKind::Oblivion)), "{err:?}");
+        assert_eq!(fs::read(&p).unwrap(), original);
+        assert!(!p.with_extension(format!("{EXTENSION}.bak")).exists());
+        assert!(!p.with_extension(format!("{EXTENSION}.tmp")).exists());
+
+        // Same title overwrite succeeds and keeps `.bak`.
+        write(&p, &fnv_hdr, b"fnv2", b"{}", true).unwrap();
+        assert!(p.with_extension(format!("{EXTENSION}.bak")).exists());
+
+        // Classic .ess path must never be overwritten by native write().
+        let ess_path = d.join("Save 1.ess");
+        fs::write(&ess_path, b"TES4SAVEGAME").unwrap();
+        let err = write(&ess_path, &obl_hdr, b"", b"{}", false).unwrap_err();
+        assert!(matches!(err, SaveError::RefusedOverwriteEss(_)), "{err:?}");
+        assert_eq!(fs::read(&ess_path).unwrap(), b"TES4SAVEGAME");
 
         let _ = fs::remove_dir_all(&d);
     }

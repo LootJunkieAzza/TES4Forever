@@ -2031,11 +2031,23 @@ pub(crate) fn activate(
                     warn!("activate 0x{:08X} {}: travel refused (no valid destination cell or worldspace)", t.form_id, t.name);
                     return;
                 }
-                // Only record the Cyrodiil return anchor when the transfer target looks
-                // valid (finite coords, destination present, and gate not already closed)
-                // so failed or rejected transfers never leave a stale anchor.
                 let coords_ok = feet.iter().all(|v| v.is_finite()) && heading_deg.is_finite();
-                if nvf_assets::data::oblivion_game() && coords_ok {
+                let dest_exists = match (interior, world) {
+                    (Some(c), _) => play.0.index.cells.contains_key(&c),
+                    (None, Some(w)) => play.0.index.worldspaces.contains_key(&w),
+                    (None, None) => false,
+                };
+                if !coords_ok || !dest_exists {
+                    warn!(
+                        "activate 0x{:08X} {}: travel refused (invalid coords={coords_ok} or missing destination interior={interior:?} world={world:?})",
+                        t.form_id, t.name
+                    );
+                    return;
+                }
+                // Only record the Cyrodiil return anchor after confirming the travel
+                // destination exists in the load order and coordinates are finite so
+                // failed or rejected transfers never leave a stale anchor.
+                if nvf_assets::data::oblivion_game() {
                     if let (Some(dest_world), Some(base_id), Some((cell, pos, rot))) =
                         (world, sim.base_of(t.form_id), before)
                     {

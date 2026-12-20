@@ -926,6 +926,7 @@ pub(crate) fn setup(app: &mut App) {
         }
     }
     melee_knockback::setup(app);
+    setup_obl_desktop_ui_aid(app);
     let var = |name: &str| std::env::var(name).ok();
     if let Some(v) = var("NVF_PLAY_TEST_KEYS") {
         match timed(&v).and_then(|items| items.into_iter().map(|(s, r)| real_input(r).map(|k| (s, k))).collect::<Result<Vec<_>, _>>()) {
@@ -1383,6 +1384,165 @@ fn goto_and_look(
         if let Some(t) = turned.as_deref_mut() {
             t.0 = crate::player::look_turn(before, (h, p));
         }
+    }
+}
+
+/// Desktop-owned `NVF_PLAY_TEST_OBL_UI` trigger queue for deterministic Wave 17
+/// reference captures (`alchemy`, `local_map`, `active_effects`, `spell_buy`,
+/// `training`, `levelup`, `race_only`, `main_menu`). Strictly gated on
+/// `nvf_assets::data::oblivion_game()` so FNV/TTW runs are unaffected.
+#[derive(Resource, Default)]
+struct OblDesktopUiAid {
+    pending: Vec<(f32, String)>,
+    elapsed: f32,
+}
+
+fn setup_obl_desktop_ui_aid(app: &mut App) {
+    let Ok(raw) = std::env::var("NVF_PLAY_TEST_OBL_UI") else {
+        return;
+    };
+    let mut pending = Vec::new();
+    for part in raw.split(',') {
+        let Some((t_str, screen)) = part.trim().split_once(':') else {
+            continue;
+        };
+        let key = screen.trim().to_ascii_lowercase();
+        let handled = matches!(
+            key.as_str(),
+            "alchemy"
+                | "local_map"
+                | "active_effects"
+                | "spell_buy"
+                | "training"
+                | "levelup"
+                | "race_only"
+                | "main_menu"
+        );
+        if handled {
+            if let Ok(secs) = t_str.trim().parse::<f32>() {
+                if secs.is_finite() && secs >= 0.0 {
+                    pending.push((secs, key));
+                }
+            }
+        }
+    }
+    if pending.is_empty() {
+        return;
+    }
+    pending.sort_by(|a, b| a.0.total_cmp(&b.0));
+    app.insert_resource(OblDesktopUiAid {
+        pending,
+        elapsed: 0.0,
+    })
+    .add_systems(
+        Update,
+        run_obl_desktop_ui_aid
+            .run_if(nvf_assets::data::oblivion_game)
+            .in_set(PlaySet::Ui),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_obl_desktop_ui_aid(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    mut aid: ResMut<OblDesktopUiAid>,
+    mut menu_state: Option<ResMut<crate::pipboy::oblivion_menu::OblivionMenuState>>,
+    mut open_inv: MessageWriter<crate::menu::OpenInventory>,
+    mut open_sub: MessageWriter<crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu>,
+    mut script: Option<ResMut<crate::script::ScriptState>>,
+    sim: Option<Res<SimState>>,
+) {
+    if aid.pending.is_empty() {
+        return;
+    }
+    aid.elapsed += time.delta_secs();
+    let mut fired = 0usize;
+    let fallback_actor = |sim: Option<&SimState>| -> (FormId, String) {
+        let vid = FormId(0x0002_A7E2);
+        let name = sim
+            .and_then(|s| s.name(vid).map(|n| n.into_owned()))
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| "Velus Hosidius".to_string());
+        (vid, name)
+    };
+    for (secs, screen) in aid.pending.clone() {
+        if aid.elapsed < secs {
+            break;
+        }
+        fired += 1;
+        info!(
+            "test aid NVF_PLAY_TEST_OBL_UI (desktop): opening '{screen}' at {:.2}s",
+            aid.elapsed
+        );
+        match screen.as_str() {
+            "alchemy" => {
+                open_sub.write(
+                    crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::Alchemy {
+                        mortar_tier: "Apprentice".to_string(),
+                    },
+                );
+            }
+            "local_map" => {
+                if let Some(ms) = menu_state.as_deref_mut() {
+                    crate::pipboy::oblivion_menu::journal_map::set_journal_sub_tab(
+                        crate::pipboy::oblivion_menu::journal_map::JournalSubTab::LocalMap,
+                    );
+                    ms.map_mode = crate::pipboy::oblivion_menu::journal_map::MapMode::Local;
+                    ms.pending_tab = Some(crate::pipboy::oblivion_menu::OblivionTab::JournalMap);
+                    ms.set_tab(crate::pipboy::oblivion_menu::OblivionTab::JournalMap);
+                    open_inv.write(crate::menu::OpenInventory);
+                }
+            }
+            "active_effects" => {
+                if let Some(ms) = menu_state.as_deref_mut() {
+                    ms.magic_filter =
+                        crate::pipboy::oblivion_menu::magic::MagicFilter::ActiveEffects;
+                    ms.magic_selected = 0;
+                    ms.pending_tab = Some(crate::pipboy::oblivion_menu::OblivionTab::Magic);
+                    ms.set_tab(crate::pipboy::oblivion_menu::OblivionTab::Magic);
+                    open_inv.write(crate::menu::OpenInventory);
+                }
+            }
+            "spell_buy" => {
+                let (actor, name) = fallback_actor(sim.as_deref());
+                open_sub.write(
+                    crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::SpellPurchase {
+                        actor,
+                        name,
+                    },
+                );
+            }
+            "training" => {
+                let (actor, name) = fallback_actor(sim.as_deref());
+                open_sub.write(
+                    crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::Training {
+                        actor,
+                        name,
+                    },
+                );
+            }
+            "levelup" => {
+                if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                    rt.game.menu = Some(fnv_game::game::menus::LEVEL_UP);
+                }
+            }
+            "race_only" => {
+                if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                    let _ = fnv_game::oblivion_chargen::enqueue_oblivion_menu(
+                        &mut rt.game,
+                        fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu,
+                    );
+                }
+            }
+            "main_menu" => {
+                commands.insert_resource(crate::main_menu::MainMenuStart);
+            }
+            _ => {}
+        }
+    }
+    if fired > 0 {
+        aid.pending.drain(0..fired);
     }
 }
 

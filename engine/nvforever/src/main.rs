@@ -1376,6 +1376,122 @@ fn parse_vec<const N: usize>(s: &str) -> Option<[f32; N]> {
     v.try_into().ok()
 }
 
+/// Resolves an exterior `--cell` argument to a grid coordinate, switching `world` to a
+/// matching cell's worldspace or Oblivion child worldspace when needed (`T115 P0 R49/R51/R55/R60`).
+/// Keeps exact FNV/TTW lookup behavior first.
+fn resolve_exterior_cell_or_world(world: &mut WorldData, name: &str) -> Option<(i32, i32)> {
+    let trimmed = name.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let compact: String = lower.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    let is_oblivion = world
+        .lo
+        .plugins
+        .first()
+        .is_some_and(|p| p.format == fnv_esm::raw::HeaderFormat::Tes4);
+
+    // 1. Exact EDID match in the current worldspace.
+    if let Some(c) = world.index.cells.values().find(|c| {
+        c.world == Some(world.world)
+            && c.grid.is_some()
+            && c.edid.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(trimmed))
+    }) {
+        return c.grid;
+    }
+
+    // 2. Exact EDID / FormID match across all exterior cells (switching worldspace if needed).
+    if let Some((cid, cw, g)) = world
+        .index
+        .cell_by_name(trimmed)
+        .and_then(|c| c.grid.map(|g| (c.form_id, c.world, g)))
+    {
+        if let Some(w) = cw.filter(|&w| w != world.world) {
+            eprintln!(
+                "setup: switched worldspace 0x{:08X} -> 0x{w:08X} for exterior cell '{trimmed}' (0x{cid:08X}) at grid ({}, {})",
+                world.world, g.0, g.1
+            );
+            world.set_world(w);
+        }
+        return Some(g);
+    }
+
+    if !is_oblivion {
+        return None;
+    }
+
+    // 3. Oblivion child worldspace lookup (e.g. `ICMarketDistrict`).
+    if let Some(ws) = world.index.world_by_name(trimmed).filter(|w| !w.grid.is_empty()) {
+        let best = ws
+            .grid
+            .iter()
+            .filter_map(|(&g, &cid)| {
+                let c = world.index.cells.get(&cid)?;
+                let dist = g.0.abs() + g.1.abs();
+                Some((g, cid, c.refs.len(), c.land.is_some(), dist))
+            })
+            .max_by(|a, b| a.2.cmp(&b.2).then_with(|| a.3.cmp(&b.3)).then_with(|| b.4.cmp(&a.4)));
+        if let Some((g, cid, n_refs, has_land, _)) = best {
+            let wid = ws.form_id;
+            eprintln!(
+                "setup: resolved exterior target '{trimmed}' as worldspace 0x{wid:08X}, cell 0x{cid:08X} at grid ({}, {}) ({n_refs} refs, land={has_land})",
+                g.0, g.1
+            );
+            world.set_world(wid);
+            return Some(g);
+        }
+    }
+
+    // 4. Oblivion exterior cell prefix or display-name fallback (e.g. `PrioryoftheNine`, `WeynonPriory`, `Kvatch`).
+    let best = world
+        .index
+        .cells
+        .values()
+        .filter(|c| {
+            if c.grid.is_none() {
+                return false;
+            }
+            let edid_match = c.edid.as_deref().is_some_and(|e| {
+                let el = e.to_ascii_lowercase();
+                el == lower || el.starts_with(&lower) || el.starts_with(&compact)
+            });
+            let name_match = c.name.as_deref().is_some_and(|n| {
+                let nl: String = n.to_ascii_lowercase().chars().filter(|ch| !ch.is_ascii_whitespace()).collect();
+                nl == compact || nl.starts_with(&compact)
+            });
+            edid_match || name_match
+        })
+        .max_by(|a, b| {
+            let a_cur = a.world == Some(world.world);
+            let b_cur = b.world == Some(world.world);
+            a_cur
+                .cmp(&b_cur)
+                .then_with(|| a.land.is_some().cmp(&b.land.is_some()))
+                .then_with(|| a.refs.len().cmp(&b.refs.len()))
+        })
+        .map(|c| {
+            (
+                c.form_id,
+                c.world,
+                c.grid,
+                c.edid.clone().unwrap_or_default(),
+                c.refs.len(),
+                c.land.is_some(),
+            )
+        });
+
+    if let Some((cid, cw, Some(g), edid, n_refs, has_land)) = best {
+        if let Some(w) = cw.filter(|&w| w != world.world) {
+            world.set_world(w);
+        }
+        eprintln!(
+            "setup: resolved exterior cell '{trimmed}' -> '{edid}' (0x{cid:08X}) in world 0x{:08X} at grid ({}, {}) ({n_refs} refs, land={has_land})",
+            world.world, g.0, g.1
+        );
+        return Some(g);
+    }
+
+    None
+}
+
 /// The distant LOD distances from the command line (lod.rs).
 fn lod_settings(args: &Args) -> lod::LodSettings {
     lod::LodSettings {
@@ -2286,7 +2402,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         None => {
             let grid = match parse_vec::<2>(&args.cell) {
                 Some([x, y]) => (x as i32, y as i32),
-                None => match world.index.cell_by_name(&args.cell).and_then(|c| c.grid) {
+                None => match resolve_exterior_cell_or_world(&mut world, &args.cell) {
                     Some(g) => g,
                     None => return fail(format!("no exterior cell {}", args.cell)),
                 },
@@ -2294,9 +2410,16 @@ fn run_with_args(line: Vec<String>) -> AppExit {
             // A provisional camera seed 400 units over the stored centre vertex: the
             // player is grounded later on the run's surface (`nvf_play::smooth_terrain`,
             // fixed after the settings are read), at most its bound from this [design, #2149].
-            let ground = world
+            let land_opt = world
                 .grid_cell(grid)
-                .and_then(|c| c.land)
+                .and_then(|c| c.land);
+            if land_opt.is_none() {
+                eprintln!(
+                    "warning: exterior cell {} at grid ({}, {}) in world 0x{:08X} has no LAND record",
+                    args.cell, grid.0, grid.1, world.world
+                );
+            }
+            let ground = land_opt
                 .and_then(|l| load_land(world.lo, world.schema, l, LandParts::HEIGHTS))
                 .and_then(|l| l.heights)
                 .map_or(0.0, |h| h[(SIDE / 2) * SIDE + SIDE / 2]);

@@ -2010,14 +2010,12 @@ pub fn parse_ess_save(
             );
         }
     } else if !tail_slice.is_empty() {
-        push_warning(
-            &mut warnings,
-            EssWarningCode::UnparsedTrailer,
-            format!(
-                "{} unparsed bytes between change records and form_ids",
-                tail_slice.len()
-            ),
-        );
+        return Err(EssError::CountOutOfBounds {
+            table: "temp_effects",
+            count: 4,
+            remaining: tail_slice.len(),
+            stride: 1,
+        });
     }
 
     let mut globals_map: BTreeMap<u32, f32> = BTreeMap::new();
@@ -2467,5 +2465,28 @@ mod w16_desktop_tests {
         assert!(check_required_masters(&["Mod.esp".into()], &["Oblivion.esm", "Mod.esp"]).is_err());
         assert!(check_required_masters(&["Oblivion.esm".into()], &["FalloutNV.esm"]).is_err());
         assert!(check_required_masters(&["Oblivion.esm".into()], &["oblivion.esm"]).is_ok());
+    }
+
+    #[test]
+    fn truncated_temp_effects_trailer_is_rejected() {
+        let mut bytes = build_w16_ess(&[0x0000_000F], &[], 0, true);
+        let (summary, _) = parse_ess_summary_with_offset(&bytes).unwrap();
+        let fi_off = summary.form_ids_offset as usize;
+        let tail = bytes[fi_off..].to_vec();
+        // Original builder writes 8 bytes of temp_effects (u32 len=4 + 4 bytes). Replace with 2 bytes.
+        assert!(fi_off >= 8);
+        bytes.truncate(fi_off - 8);
+        bytes.extend_from_slice(&[0x04, 0x00]);
+        let new_fi_off = bytes.len() as u32;
+        bytes.extend_from_slice(&tail);
+        let old_pat = summary.form_ids_offset.to_le_bytes();
+        let pos = bytes[..new_fi_off as usize]
+            .windows(4)
+            .position(|w| w == old_pat)
+            .expect("form_ids_offset present in header");
+        bytes[pos..pos + 4].copy_from_slice(&new_fi_off.to_le_bytes());
+
+        let err = parse_ess_save(&bytes, Some("trunc.ess"), &["Oblivion.esm"]).unwrap_err();
+        assert!(matches!(err, EssError::CountOutOfBounds { table: "temp_effects", .. }), "{err:?}");
     }
 }

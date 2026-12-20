@@ -630,8 +630,14 @@ fn requests(input: crate::bindings::ControlInput, state: Res<State<PlayState>>, 
     if input.just_pressed(crate::bindings::Control::QuickLoad) {
         match cfg.path_of(fnv_save::QUICK_NAME) {
             Ok(p) if p.exists() => {
-                info!("load: QuickLoad key: {}", p.display());
-                load.write(LoadRequest { path: p });
+                let active = active_save_game_kind();
+                match fnv_save::check_destination_game(&p, active) {
+                    Ok(()) => {
+                        info!("load: QuickLoad key: {}", p.display());
+                        load.write(LoadRequest { path: p });
+                    }
+                    Err(e) => log.0.push(format!("{e}")),
+                }
             }
             Ok(_) => log.0.push(tr("No quicksave yet").into()),
             Err(e) => log.0.push(e),
@@ -887,6 +893,9 @@ fn save_now(world: &mut World, r: &SaveRequest) -> Result<(), String> {
         SaveKind::Manual => r.name.as_str(),
     };
     let path = cfg.path_of(name)?;
+    // Validate destination title BEFORE firing SaveGame handlers, taking snapshots,
+    // rotating rolling slots, or creating `.tmp` / `.bak` files (P0-04 / FNV-TTW isolation).
+    fnv_save::check_destination_game(&path, active_save_game_kind()).map_err(|e| e.to_string())?;
     // SaveGame's handlers reach the world as the frame's scripts do (the ray caster and the
     // spatial queries too, `crate::script::with_script_world`, #7915).
     let place = match (world.get_resource::<crate::PlayWorld>(), world.get_resource::<crate::Location>()) {

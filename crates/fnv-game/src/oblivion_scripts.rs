@@ -979,7 +979,30 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
                             g.oblivion_world.gates.active_world = Some(w);
                             g.oblivion_world.gates.return_anchor = Some(anchor);
                             if g.oblivion_world.gates.active_gate_ref.is_none() {
-                                if let Some(gate_ref) = subject.filter(|&s| s != FormId::PLAYER_REF) {
+                                // Previously checked `subject.filter(|s| s != PLAYER_REF)` inside
+                                // `who == PLAYER_REF`, which was unreachable. Resolve the nearest
+                                // unclosed Oblivion Gate portal door in the departure cell instead.
+                                let nearest_gate = g
+                                    .world
+                                    .placed
+                                    .iter()
+                                    .filter(|(rid, placed)| {
+                                        anchor.cell.is_some_and(|c| placed.cell == Some(c))
+                                            && crate::oblivion_gates::is_oblivion_gate_door(placed.base)
+                                            && !g.oblivion_world.gates.closed_gates.contains(rid)
+                                            && !g.oblivion_scripts.closed_gates.contains(rid)
+                                    })
+                                    .min_by(|(_, a), (_, b)| {
+                                        let dist_sq = |p: [f32; 3]| {
+                                            let dx = p[0] - anchor.pos[0];
+                                            let dy = p[1] - anchor.pos[1];
+                                            let dz = p[2] - anchor.pos[2];
+                                            dx * dx + dy * dy + dz * dz
+                                        };
+                                        dist_sq(a.pos).total_cmp(&dist_sq(b.pos))
+                                    })
+                                    .map(|(&rid, _)| rid);
+                                if let Some(gate_ref) = nearest_gate {
                                     g.oblivion_world.gates.active_gate_ref = Some(gate_ref);
                                 }
                             }

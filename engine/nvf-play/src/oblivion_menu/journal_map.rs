@@ -970,42 +970,99 @@ pub fn draw_journal_map_bsa(
             ..default()
         })
         .with_children(|fg| {
-            // Top blue ornamental title + Tamrielic calendar date on the left page (`ref_18`/`ref_19`).
+            // Top heading row: blue ornamental title + Tamrielic calendar date on the left page,
+            // and for Active Quest the `Map` button aligned on the exact same heading row
+            // (`T115 P1 R19/R27`).
             fg.spawn(Node {
-                width: Val::Percent(54.0),
-                flex_direction: FlexDirection::Column,
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(1.0),
+                justify_content: JustifyContent::SpaceBetween,
                 flex_shrink: 0.0,
                 ..default()
             })
-            .with_children(|hdr| {
-                hdr.spawn(Node {
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|row| {
-                    spawn_bsa_img_or_load(
-                        row,
-                        bsa,
-                        paths::DECOR_BLUE_LEFT,
-                        Val::Px(28.0),
-                        Val::Px(14.0),
-                        Color::WHITE,
-                    );
-                    spawn_title(row, kit, header_title, 26.0, MAGICKA_BLUE);
-                    spawn_bsa_img_or_load(
-                        row,
-                        bsa,
-                        paths::DECOR_BLUE_RIGHT,
-                        Val::Px(28.0),
-                        Val::Px(14.0),
-                        Color::WHITE,
-                    );
-                });
-                hdr.spawn(body_text(&snap.date_time, 17.5, INK_DARK));
+            .with_children(|top_row| {
+                top_row
+                    .spawn(Node {
+                        width: Val::Percent(54.0),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(1.0),
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        hdr.spawn(Node {
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            spawn_bsa_img_or_load(
+                                row,
+                                bsa,
+                                paths::DECOR_BLUE_LEFT,
+                                Val::Px(28.0),
+                                Val::Px(14.0),
+                                Color::WHITE,
+                            );
+                            spawn_title(row, kit, header_title, 26.0, MAGICKA_BLUE);
+                            spawn_bsa_img_or_load(
+                                row,
+                                bsa,
+                                paths::DECOR_BLUE_RIGHT,
+                                Val::Px(28.0),
+                                Val::Px(14.0),
+                                Color::WHITE,
+                            );
+                        });
+                        hdr.spawn(body_text(
+                            &snap.date_time,
+                            19.0,
+                            if sub_tab == JournalSubTab::ActiveQuest {
+                                Color::srgb(0.68, 0.08, 0.06)
+                            } else {
+                                INK_DARK
+                            },
+                        ));
+                    });
+
+                if sub_tab == JournalSubTab::ActiveQuest {
+                    top_row
+                        .spawn(Node {
+                            width: Val::Percent(44.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        })
+                        .with_children(|right_hdr| {
+                            right_hdr
+                                .spawn((
+                                    Node {
+                                        width: Val::Px(108.0),
+                                        height: Val::Px(38.0),
+                                        position_type: PositionType::Relative,
+                                        align_items: AlignItems::Center,
+                                        justify_content: JustifyContent::Center,
+                                        ..default()
+                                    },
+                                    JournalSubTabButton(JournalSubTab::WorldMap),
+                                    Pickable::default(),
+                                ))
+                                .with_children(|btn| {
+                                    super::assets::spawn_bsa_button_inner(
+                                        btn,
+                                        bsa,
+                                        "Map",
+                                        false,
+                                        false,
+                                        INK_DARK,
+                                    );
+                                })
+                                .observe(on_journal_sub_tab_click);
+                        });
+                }
             });
 
             // Middle content: either full double-wide Map (`ref_18`) or Quest spread (`ref_19`).
@@ -1518,60 +1575,18 @@ fn draw_bsa_quest_spread(
             ..default()
         })
         .with_children(|col| {
-            // Header row: quest title banner left + vertically centered `Map` button aligned
-            // with the Active Quest header/date line (`T113 P1 R19/R27`).
-            col.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                ..default()
-            })
-            .with_children(|hdr| {
-                hdr.spawn(Node {
-                    width: Val::Percent(54.0),
+            // Active quest title banner (`Map` button now sits directly on the top heading row).
+            if let Some(q) = filtered.first() {
+                col.spawn(Node {
+                    width: Val::Percent(56.0),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::FlexStart,
                     ..default()
                 })
                 .with_children(|left_hdr| {
-                    if let Some(q) = filtered.first() {
-                        spawn_quest_title_banner(left_hdr, kit, bsa, q, &snap.date_time);
-                    }
+                    spawn_quest_title_banner(left_hdr, kit, bsa, q, &snap.date_time);
                 });
-                hdr.spawn(Node {
-                    width: Val::Percent(44.0),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                })
-                .with_children(|right_hdr| {
-                    right_hdr
-                        .spawn((
-                            Node {
-                                width: Val::Px(104.0),
-                                height: Val::Px(36.0),
-                                position_type: PositionType::Relative,
-                                align_items: AlignItems::Center,
-                                justify_content: JustifyContent::Center,
-                                ..default()
-                            },
-                            JournalSubTabButton(JournalSubTab::WorldMap),
-                            Pickable::default(),
-                        ))
-                        .with_children(|btn| {
-                            super::assets::spawn_bsa_button_inner(
-                                btn,
-                                bsa,
-                                "Map",
-                                false,
-                                false,
-                                INK_DARK,
-                            );
-                        })
-                        .observe(on_journal_sub_tab_click);
-                });
-            });
+            }
 
             // Cross-fold narrative body spanning both pages (`ref_19.jpg`, `T107`).
             if let Some(q) = filtered.first() {
@@ -1872,8 +1887,8 @@ fn spawn_quest_title_banner(
                 ..default()
             })
             .with_children(|txt| {
-                spawn_title(txt, kit, &q.title, 22.0, MAGICKA_BLUE);
-                txt.spawn(body_text(date_time, 16.0, Color::srgb(0.68, 0.08, 0.06)));
+                spawn_title(txt, kit, &q.title, 24.0, MAGICKA_BLUE);
+                txt.spawn(body_text(date_time, 19.5, Color::srgb(0.68, 0.08, 0.06)));
             });
     });
 }

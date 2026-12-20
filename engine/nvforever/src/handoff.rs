@@ -658,15 +658,24 @@ pub fn leave(
     handoff.1 = why.or(handoff.1.take());
     let h = &mut handoff.0;
     if let Some(r) = request {
-        let wrong_title = r
-            .as_ref()
-            .is_some_and(|req| fnv_save::is_ess_path(&req.path) && !nvf_assets::data::oblivion_game());
-        if wrong_title {
-            if let Some(req) = r {
-                let why = format!("{}: classic TES4 .ess saves can only be loaded in Oblivion", req.path.display());
-                warn!("load: refused before teardown: {why}");
-                tell_player(&why);
+        let wrong_title = r.as_ref().and_then(|req| {
+            if fnv_save::is_ess_path(&req.path) {
+                (!nvf_assets::data::oblivion_game()).then(|| {
+                    format!(
+                        "{}: classic TES4 .ess saves can only be loaded in Oblivion",
+                        req.path.display()
+                    )
+                })
+            } else {
+                let active = nvf_play::save::active_save_game_kind();
+                fnv_save::check_destination_game(&req.path, active)
+                    .err()
+                    .map(|e| e.to_string())
             }
+        });
+        if let Some(why) = wrong_title {
+            warn!("load: refused before teardown: {why}");
+            tell_player(&why);
         } else {
             match h {
                 Leaving::No => *h = Leaving::Asked(r),

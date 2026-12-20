@@ -476,7 +476,8 @@ pub fn apply_class_menu(
     state.major_skills = selection.major_skills;
 
     // Recompute starting skill bases cleanly while preserving earned skill deltas
-    // across initial class choice and sewer-exit re-edits in any order.
+    // across BOTH initial class selection (e.g., tutorial skill-ups) and sewer-exit
+    // re-edits in any order.
     for skill in OblivionSkill::ALL {
         let idx = skill.index();
         let mut new_base = BASE_SKILL_START;
@@ -495,6 +496,9 @@ pub fn apply_class_menu(
                 old_base = old_base.saturating_add(MAJOR_SKILL_START_BONUS);
             }
             let earned = i16::from(state.skills[idx]) - i16::from(old_base);
+            (i16::from(new_base) + earned).clamp(1, i16::from(BASE_SKILL_MAX)) as u8
+        } else if state.skills[idx] > BASE_SKILL_START {
+            let earned = i16::from(state.skills[idx]) - i16::from(BASE_SKILL_START);
             (i16::from(new_base) + earned).clamp(1, i16::from(BASE_SKILL_MAX)) as u8
         } else {
             new_base.min(BASE_SKILL_MAX)
