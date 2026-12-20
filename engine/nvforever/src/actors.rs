@@ -10,6 +10,9 @@
 //! disabled enable parent) are spawned hidden ([`SpawnedDisabled`]), so a script's
 //! Enable can show them through `RefVisual` sync (docs/design/layer5-play.md §4).
 
+#[path = "../../nvf-oblivion/src/oblivion_skin.rs"]
+mod oblivion_skin;
+
 use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::world::DeferredWorld;
 use bevy::math::Affine3A;
@@ -515,6 +518,7 @@ pub fn part_uses(a: &Appearance, world: &ActorWorld, ctx: &mut ActorCtx, stats: 
             }
         }
     }
+    let mut tes4_skin = world.actors.tes4.then(|| oblivion_skin::prepare(a, world, ctx, fgts, &mut skins)).flatten();
     let pipboy = a.parts.iter().any(|p| world.actors.armors.get(&p.form).is_some_and(|ar| ar.slots & fnv_actor::resolve::slot::PIPBOY != 0));
     for (pi, p) in a.parts.iter().enumerate() {
         // A worn item's or head part's alternate textures (texture-swaps.md §4) are in
@@ -602,6 +606,9 @@ pub fn part_uses(a: &Appearance, world: &ActorWorld, ctx: &mut ActorCtx, stats: 
                     .clone();
                 if let Some(m) = offset.and_then(|offset| cache.tinted(&mut ctx.models.materials, &materials[i], &offset)) {
                     materials[i] = m;
+                    if let Some(skin) = &mut tes4_skin {
+                        skin.record(&mut cache, stats);
+                    }
                 }
             }
         }
