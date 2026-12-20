@@ -4317,6 +4317,9 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
             }
             if is_tes4_actor {
                 a.disposition_base = tes4_personality.unwrap_or(50);
+                if a.speed_mult == 0 {
+                    a.speed_mult = 100;
+                }
             }
             out.actor = Some(a);
         }
