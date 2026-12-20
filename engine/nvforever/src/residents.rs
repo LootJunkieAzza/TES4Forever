@@ -4671,6 +4671,7 @@ pub fn drive(
     (seated, hours, flinches, fighters, idle_holds, mut refusals, stances): Held,
     (mut door_fades, mut door_sounds, mut travel, mod_root, mut knocks, trips, mut screen, asked): Moves,
 ) {
+    if nvf_assets::data::oblivion_game() { return; }
     // Hours passed in the Wait menu since the last frame (`--play` only: without it
     // there is no menu and no such message).
     let waited = hours.map_or(0, |mut h| h.read().count() as u32);

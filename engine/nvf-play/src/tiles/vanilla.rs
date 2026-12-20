@@ -239,7 +239,7 @@ impl TileMenus {
     /// [`Self::detect_mod_xml_overrides`] over any `source_of` (a path's source: `"loose"`,
     /// an archive's name, or `None` when no source has it).
     pub fn detect_mod_xml_overrides_by<'a>(source_of: impl Fn(&str) -> Option<&'a str>) -> ModXmlOverrides {
-        let is_loose = |path: &str| source_of(path).is_some_and(|s| s == "loose" || !fnv_vfs::is_game_archive(s));
+        let is_loose = |path: &str| source_of(path).is_some_and(|s| s == "loose" || !fnv_vfs::is_game_archive_for(s, nvf_assets::data::oblivion_game()));
         ModXmlOverrides {
             hud: is_loose("menus/main/hud_main_menu.xml") || is_loose("menus/prefabs/includes_HUDMainMenu.xml"),
             dialog: is_loose("menus/dialog/dialog_menu.xml") || is_loose("menus/prefabs/includes_DialogMenu.xml"),

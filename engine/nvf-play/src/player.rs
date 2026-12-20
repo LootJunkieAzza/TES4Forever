@@ -917,7 +917,7 @@ fn grab_cursor(
     let hud_cursor = switches.is_some_and(|s| s.hud_cursor) && *state.get() == PlayState::Playing;
     // An unattended run leaves the mouse to the desktop, unless whoever watches it takes it
     // (`NVF_PLAY_HANDS_ON`, `crate::test_aid::HandsOn`).
-    let driven = d.auto_walk > 0.0 || (unattended.is_some_and(|u| u.0) && !hands_on.is_some_and(|h| h.0));
+    let driven = crate::oblivion_session::capture() || d.auto_walk > 0.0 || (unattended.is_some_and(|u| u.0) && !hands_on.is_some_and(|h| h.0));
     let boxed = hud.is_some_and(|h| h.front().is_some());
     // Also while an actor speaks in a conversation (free look, `crate::dialogue`), and
     // kept through a loading screen: the player is back in the world after it.
@@ -970,7 +970,7 @@ fn grab_cursor(
     // So does its other tweak over a conversation's choices.
     let message_box = tweaks.as_ref().is_some_and(|t| t.no_pointer_in_message_box) && panel.is_some_and(|p| p.view.is_some()) && window.focused && !driven;
     let message_box = message_box || (tweaks.as_ref().is_some_and(|t| t.no_pointer_in_dialogue) && talk.is_some_and(|t| t.view.is_some()) && window.focused && !driven);
-    let visible = (cfg!(target_os = "android") || (!grab && (wanted || driven || !window.focused || hud_cursor) && !over_lock.is_some_and(|o| o.0))) && !message_box;
+    let visible = crate::oblivion_session::capture() || (cfg!(target_os = "android") || (!grab && (wanted || driven || !window.focused || hud_cursor) && !over_lock.is_some_and(|o| o.0))) && !message_box;
     if !cfg!(target_os = "android") && (cursor.grab_mode != mode || cursor.visible != visible) {
         cursor.grab_mode = mode;
         cursor.visible = visible;

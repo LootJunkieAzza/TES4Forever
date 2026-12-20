@@ -187,6 +187,7 @@ impl Plugin for LevelUpPlugin {
             .add_systems(
                 Update,
                 (
+                    crate::oblivion_session::after_sleep.run_if(nvf_assets::data::oblivion_game),
                     oblivion_levelup_test_aid.run_if(nvf_assets::data::oblivion_game),
                     sync,
                     input.run_if(|| !nvf_assets::data::oblivion_game()),
