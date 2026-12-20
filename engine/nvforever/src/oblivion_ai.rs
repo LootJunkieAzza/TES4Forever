@@ -89,7 +89,8 @@ fn tick_oblivion_ai(
     location: Option<Res<Location>>,
     script: Option<Res<ScriptState>>,
     mut sim: Option<ResMut<SimState>>,
-    mut actors: Query<(&ActorRig, &mut Transform, &mut Locomotion)>,
+    mut actors: Query<(&ActorRig, &GlobalTransform, &ChildOf, &mut Transform, &mut Locomotion)>,
+    globals: Query<&GlobalTransform>,
     mut last_dispositions: Local<BTreeMap<FormId, OblivionCombatDisposition>>,
 ) {
     if !nvf_assets::data::oblivion_game() {
@@ -161,12 +162,12 @@ fn tick_oblivion_ai(
     // 3. Register live spawned Oblivion ActorRig entities using authoritative `Game`
     //    transforms, factions, AIDT, and active `PACK` records.
     let mut prev_positions: BTreeMap<FormId, [f32; 3]> = BTreeMap::new();
-    for (rig, transform, _) in actors.iter() {
+    for (rig, global, _, _, _) in actors.iter() {
         let fid = FormId(rig.reference);
         if fid == FormId::PLAYER_REF {
             continue;
         }
-        let game_pos = space::to_game(transform.translation);
+        let game_pos = space::to_game(global.translation());
         let sim_ref = sim.as_deref();
         let (cell_id, auth_pos) = sim_ref
             .and_then(|s| s.world.peek(fid).map(|st| (st.cell.map_or(state.player_cell_id, |c| c.0), st.pos)))
@@ -314,7 +315,7 @@ fn tick_oblivion_ai(
 
     // 5. Push stepped PGRD A* movement back into live Bevy Transform, Locomotion,
     //    AND commit authoritative position/heading back to SimState.
-    for (rig, mut transform, mut locomotion) in actors.iter_mut() {
+    for (rig, _, parent, mut transform, mut locomotion) in actors.iter_mut() {
         let fid = FormId(rig.reference);
         if fid == FormId::PLAYER_REF {
             continue;
@@ -334,9 +335,9 @@ fn tick_oblivion_ai(
         let dy = npc.pos[1] - prev_pos[1];
         let horiz = (dx * dx + dy * dy).sqrt();
         if horiz > 0.05 && dt.is_finite() && dt > 1e-4 && npc.unconscious_timer <= 0.0 {
-            transform.translation = space::to_bevy(npc.pos);
+            let Ok(cell) = globals.get(parent.parent()) else { continue };
             let heading = dx.atan2(dy);
-            transform.rotation = Quat::from_rotation_y(-heading);
+            nvf_oblivion::world::set_cell_actor_pose(&mut transform, cell, npc.pos, heading);
             let speed = (horiz / dt).clamp(0.0, npc.move_speed.max(1.0) * 2.0);
             locomotion.velocity = [0.0, speed];
             locomotion.turn = 0.0;

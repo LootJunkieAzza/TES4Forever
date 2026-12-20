@@ -2363,6 +2363,16 @@ pub fn dispatch_oblivion_m2_world_hook(
     }
 }
 
+type MountedHorseRig = (
+    Entity,
+    &'static ActorRig,
+    &'static GlobalTransform,
+    &'static ChildOf,
+    &'static mut Transform,
+    &'static mut Locomotion,
+    Option<&'static mut nvf_assets::anim_play::BlendPlayer>,
+);
+
 /// Binds `OblivionHorseMountState` to the live spawned horse `ActorRig` entity (`Bip02 Spine1` /
 /// `Bip02 Pelvis`), drives horse `Transform`, `Locomotion`, and `active_kf` playback from
 /// `MoveIntent`, attaches verified `DLCHorseArmor.bsa` NIFs when armored, and seats
@@ -2379,13 +2389,7 @@ fn sync_oblivion_horse_mount(
     mut sim: Option<ResMut<SimState>>,
     mut parts: Option<ResMut<nvf_assets::actor::ActorParts>>,
     mut models: ModelCtx,
-    mut horses: Query<(
-        Entity,
-        &ActorRig,
-        &mut Transform,
-        &mut Locomotion,
-        Option<&mut nvf_assets::anim_play::BlendPlayer>,
-    )>,
+    mut horses: Query<MountedHorseRig>,
     bones_gt: Query<&GlobalTransform>,
     armor_vis: Query<Entity, With<OblivionHorseArmorVisual>>,
     mut clip_cache: Local<HorseClipCache>,
@@ -2429,7 +2433,7 @@ fn sync_oblivion_horse_mount(
         .as_ref()
         .map_or(1.5, |hs| horse_effective_speed(hs, player_speed));
 
-    for (entity, rig, mut tr, mut loco, mut blend_player) in horses.iter_mut() {
+    for (entity, rig, global, parent, mut tr, mut loco, mut blend_player) in horses.iter_mut() {
         if rig.reference != target_ref {
             continue;
         }
@@ -2476,6 +2480,8 @@ fn sync_oblivion_horse_mount(
             }
         }
 
+        let Ok(cell) = bones_gt.get(parent.parent()) else { continue };
+        let mut game_pos = space::to_game(global.translation());
         // Drive horse forward/backward/turn from player MoveIntent & heading.
         if let Some(mi) = intent.as_deref() {
             let heading = player.as_deref().map_or(0.0, |p| p.heading);
@@ -2487,7 +2493,6 @@ fn sync_oblivion_horse_mount(
             horse.active_kf = horse_locomotion_kf(horse.speed_ratio, horse.airborne, horse.swimming);
 
             let horse_speed_units = 260.0 * speed_mult * effective_ratio;
-            let mut game_pos = space::to_game(tr.translation);
             if horse_speed_units.abs() > 0.1 && dt > 0.0 {
                 let desired = [
                     game_pos[0] + heading.sin() * horse_speed_units * dt,
@@ -2514,7 +2519,6 @@ fn sync_oblivion_horse_mount(
                     desired
                 };
                 game_pos = safe_pos;
-                tr.translation = space::to_bevy(game_pos);
                 if let Some(s) = sim.as_deref_mut() {
                     if let Ok(hw) = s.world.get(FormId(target_ref)) {
                         hw.pos = game_pos;
@@ -2522,7 +2526,7 @@ fn sync_oblivion_horse_mount(
                     }
                 }
             }
-            tr.rotation = Quat::from_rotation_y(-heading);
+            set_cell_actor_pose(&mut tr, cell, game_pos, heading);
             loco.velocity = [0.0, horse_speed_units];
             loco.turn = -mi.right * 1.6;
             loco.in_air = horse.airborne;
@@ -2569,7 +2573,7 @@ fn sync_oblivion_horse_mount(
             }
         }
         if saddle_game_pos.is_none() {
-            let mut fallback = space::to_game(tr.translation);
+            let mut fallback = game_pos;
             fallback[2] += 92.0;
             saddle_game_pos = Some(fallback);
         }
@@ -2627,7 +2631,7 @@ struct LiveWorld<'w, 's> {
     wd: Option<Res<'w, WorldData>>,
     sim: Option<ResMut<'w, SimState>>,
     script: Option<ResMut<'w, ScriptState>>,
-    actors: Query<'w, 's, (&'static ActorRig, &'static Transform)>,
+    actors: Query<'w, 's, (&'static ActorRig, &'static GlobalTransform)>,
     objects: ResMut<'w, OblivionInteractablesState>,
 }
 
@@ -2703,7 +2707,7 @@ fn tick_live_contacts(
                 .or_else(|| sim.refs.get(id)?.cell)
                 .is_none_or(|c| Some(c.0) == cell)
         {
-            positions.insert(id, space::to_game(t.translation));
+            positions.insert(id, space::to_game(t.translation()));
         }
     }
     let (mut alchemy, mut forge) = (f32::INFINITY, f32::INFINITY);
@@ -2855,7 +2859,7 @@ fn consume_dlc_events(
                 let actor = FormId(r.reference);
                 quests::StaffTargetCandidate {
                     actor,
-                    distance_ft: Vec3::from(space::to_game(t.translation)).distance(p.feet.into())
+                    distance_ft: Vec3::from(space::to_game(t.translation())).distance(p.feet.into())
                         / 21.33,
                     is_actively_fighting: actor.0 == hit.form_id
                         || rt
