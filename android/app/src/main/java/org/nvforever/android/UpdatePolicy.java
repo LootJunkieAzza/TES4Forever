@@ -62,7 +62,7 @@ final class UpdatePolicy {
 
     /**
      * Allowed HTTPS redirect hosts for launcher metadata requests (`getHttps`):
-     * nv-forever.com (project news/site config), api.github.com (releases API),
+     * tes4-forever.com (project news/site config), api.github.com (releases API),
      * and the pinned GitHub Release download hosts (for SHA256SUMS.txt redirects).
      */
     static boolean isAllowedMetadataRedirectUrl(String url) {
@@ -74,8 +74,8 @@ final class UpdatePolicy {
             String host = uri.getHost();
             if (host == null || host.isEmpty() || uri.getUserInfo() != null) return false;
             String lower = host.toLowerCase(Locale.ROOT);
-            return lower.equals("nv-forever.com")
-                || lower.equals("www.nv-forever.com")
+            return lower.equals("tes4-forever.com")
+                || lower.equals("www.tes4-forever.com")
                 || lower.equals("api.github.com");
         } catch (IllegalArgumentException e) {
             return false;
