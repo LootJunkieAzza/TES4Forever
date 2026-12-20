@@ -1669,6 +1669,7 @@ fn sync_oblivion_mgef_world_effects(
                     shadow_maps_enabled: false,
                     ..default()
                 },
+                SpellLamp,
                 place_transform(orb_pos, Quat::IDENTITY, root.is_some()),
             ));
             if let Some(r) = root {
@@ -1898,3 +1899,6 @@ fn sync_oblivion_mgef_world_effects(
 // Unit Tests (zero GPU dependency; zero synthetic mesh primitives)
 // ============================================================================
 
+
+#[derive(Component)]
+pub(crate) struct SpellLamp;

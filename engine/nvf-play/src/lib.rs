@@ -149,6 +149,7 @@ pub mod holotape;
 pub mod interface;
 pub mod intro;
 pub mod levelup;
+pub mod oblivion_session;
 pub mod hotkeys;
 pub mod hud;
 pub mod hud_readability;

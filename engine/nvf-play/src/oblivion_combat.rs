@@ -1448,7 +1448,8 @@ fn step_oblivion_player_combat(
         .is_some_and(|rt| {
             rt.game.oblivion_scripts.riding_horse || rt.game.other.drivables.horses.mounted.is_some()
         });
-    if !control.weapon_out || state.fatigue_collapse.blocks_actions() || paralyzed || is_riding {
+    let swimming_bow = kind == OblivionWeaponKind::Bow && phys.as_deref().and_then(|p| p.player.as_ref()).is_some_and(|ch| ch.swimming);
+    if swimming_bow || !control.weapon_out || state.fatigue_collapse.blocks_actions() || paralyzed || is_riding {
         state.blocking = false;
         state.bow_draw_secs = None;
         state.attack_hold_secs = None;

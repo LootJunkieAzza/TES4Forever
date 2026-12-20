@@ -2715,6 +2715,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         cap: args.frame_cap.unwrap_or(if pace_pilot { pilot_frame::FRAME_CAP } else { 0 }),
     };
     let mut app = App::new();
+    nvf_play::oblivion_session::install_capture_guard(&mut app);
     if reuse_pilot {
         app.insert_resource(pilot::batch::StartSky::new(sky_state.clone()));
     }
@@ -2964,7 +2965,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
                 },
                 position: args.window_at.map_or(WindowPosition::Automatic, WindowPosition::At),
                 // Player 2's window in split screen never takes the focus (split.rs) ...
-                focused: args.split_p2.is_none(),
+                focused: args.split_p2.is_none() && !nvf_play::oblivion_session::capture(),
                 // ... and is borderless from the start: a frame taken off later shows the
                 // window again, which on Windows activates it [documented: winit 0.30
                 // `WindowFlags::apply_diff`, `SW_SHOW` after the first `SW_SHOWNOACTIVATE`].
