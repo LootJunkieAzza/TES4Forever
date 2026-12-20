@@ -18,6 +18,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const TORCH02_FORM_ID: u32 = 0x0002_CF9F;
 pub const TORCH02_MESH_LIT: &str = "meshes\\lights\\torch02.nif";
 pub const TORCH02_MESH_UNLIT: &str = "meshes\\lights\\torch02noflame.nif";
+/// Verified flame texture inside `Oblivion - Textures - Compressed.bsa` (also referenced by `torch02.nif`).
+pub const TORCH02_FLAME_TEXTURE: &str = "textures\\fire\\fireflameparticle.dds";
+/// Default burn duration for a fresh `Torch02` in seconds.
+pub const DEFAULT_TORCH_BURN_SECS: f32 = 1000.0;
 pub const TORCH02_SFX_LOOP: &str = "sound\\fx\\itm\\itm_torchheld_lp.wav";
 pub const TORCH02_SFX_EQUIP: &str = "sound\\fx\\itm\\itm_torchheld_equip.wav";
 pub const TORCH02_SFX_EXTINGUISH: &str = "sound\\fx\\itm\\itm_torchheld_ext.wav";
@@ -92,9 +96,19 @@ impl Default for OblivionTorchState {
             submerged_extinguished: false,
             base_intensity: 1.0,
             current_intensity: 0.0,
-            remaining_burn_secs: 1000.0,
+            remaining_burn_secs: DEFAULT_TORCH_BURN_SECS,
             active_spec: torch_point_light_spec(false, 0.0),
             pending_sfx: None,
+        }
+    }
+}
+
+/// Resets burn/extinguish state when equipping a fresh torch outside water.
+pub fn reset_fresh_torch(torch: &mut OblivionTorchState, eye_submerged: bool) {
+    if !eye_submerged {
+        torch.submerged_extinguished = false;
+        if torch.remaining_burn_secs <= 0.0 {
+            torch.remaining_burn_secs = DEFAULT_TORCH_BURN_SECS;
         }
     }
 }
@@ -938,6 +952,10 @@ pub struct OblivionTorchVisual {
     pub lit: bool,
 }
 
+/// Marker on the additive billboard flame quad at the lit `Torch02` tip.
+#[derive(Component)]
+pub struct OblivionTorchFlameVisual;
+
 /// Marker on the live Bevy `PointLight` paired with `Torch02`.
 #[derive(Component)]
 pub struct OblivionTorchLight;
@@ -1072,6 +1090,58 @@ pub struct OblivionWorldCacheSnapshot {
     pub sneaking: bool,
     pub detection_level: f32,
     pub pickpocket_cooldowns: PickpocketCooldownTracker,
+    pub torch_remaining_burn_secs: f32,
+    pub torch_submerged_extinguished: bool,
+}
+
+/// Captures `OblivionTorchState` burn/extinguish state into an existing snapshot.
+pub fn snapshot_torch_into(snap: &mut OblivionWorldCacheSnapshot, torch: &OblivionTorchState) {
+    snap.torch_remaining_burn_secs = torch.remaining_burn_secs;
+    snap.torch_submerged_extinguished = torch.submerged_extinguished;
+}
+
+/// Restores `OblivionTorchState` burn/extinguish state from a loaded snapshot.
+pub fn hydrate_torch_from(snap: &OblivionWorldCacheSnapshot, torch: &mut OblivionTorchState) {
+    torch.remaining_burn_secs = if snap.torch_remaining_burn_secs.is_finite()
+        && snap.torch_remaining_burn_secs >= 0.0
+    {
+        snap.torch_remaining_burn_secs
+    } else {
+        DEFAULT_TORCH_BURN_SECS
+    };
+    torch.submerged_extinguished = snap.torch_submerged_extinguished;
+}
+
+/// Classifies an Oblivion dungeon trap kind from record EDID and model NIF path
+/// rather than hardcoding `SwingingBlade`.
+pub fn classify_ayleid_trap_kind(
+    edid: Option<&str>,
+    model_path: Option<&str>,
+) -> fnv_game::oblivion_living_world::AyleidTrapKind {
+    use fnv_game::oblivion_living_world::AyleidTrapKind;
+    let combined = format!(
+        "{} {}",
+        edid.unwrap_or(""),
+        model_path.unwrap_or("")
+    )
+    .to_ascii_lowercase();
+    if combined.contains("spike") || combined.contains("ironmaiden") || combined.contains("spear") {
+        AyleidTrapKind::Spike
+    } else if combined.contains("dart") || combined.contains("arrow") {
+        AyleidTrapKind::Dart
+    } else if combined.contains("gas") || combined.contains("poison") || combined.contains("vent") {
+        AyleidTrapKind::Gas
+    } else if combined.contains("collapse")
+        || combined.contains("boulder")
+        || combined.contains("rock")
+        || combined.contains("log")
+        || combined.contains("floor")
+        || combined.contains("fall")
+    {
+        AyleidTrapKind::CollapseFloor
+    } else {
+        AyleidTrapKind::SwingingBlade
+    }
 }
 
 /// Captures a pure, entity-free snapshot of Oblivion world caches.
@@ -1098,6 +1168,8 @@ pub fn snapshot_oblivion_world_caches(
         sneaking: stealth.sneaking,
         detection_level: stealth.detection_level,
         pickpocket_cooldowns: stealth.pickpocket_cooldowns.clone(),
+        torch_remaining_burn_secs: DEFAULT_TORCH_BURN_SECS,
+        torch_submerged_extinguished: false,
     }
 }
 

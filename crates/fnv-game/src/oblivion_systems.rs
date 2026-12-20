@@ -345,8 +345,10 @@ pub fn resolve_arrest(
             if have < bounty {
                 return ArrestOutcome::InsufficientGold { owed: bounty, available: have };
             }
-            if bounty > 0 {
-                let _ = game.world.remove_item(FormId::PLAYER_REF, GOLD_001, bounty);
+            if bounty > 0
+                && game.world.remove_item(FormId::PLAYER_REF, GOLD_001, bounty).is_err()
+            {
+                return ArrestOutcome::InsufficientGold { owed: bounty, available: have };
             }
             let stolen_confiscated = confiscate_stolen_to_evidence(game);
             game.oblivion_scripts.crime_gold = 0;
@@ -364,8 +366,10 @@ pub fn resolve_arrest(
             if have < half {
                 return ArrestOutcome::InsufficientGold { owed: half, available: have };
             }
-            if half > 0 {
-                let _ = game.world.remove_item(FormId::PLAYER_REF, GOLD_001, half);
+            if half > 0
+                && game.world.remove_item(FormId::PLAYER_REF, GOLD_001, half).is_err()
+            {
+                return ArrestOutcome::InsufficientGold { owed: half, available: have };
             }
             game.oblivion_scripts.crime_gold = 0;
             game.oblivion_scripts.stolen_fines_paid =

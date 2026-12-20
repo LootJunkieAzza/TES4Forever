@@ -120,6 +120,8 @@ pub struct OblivionNpcAiState {
     pub current_disposition: OblivionCombatDisposition,
     /// Count of consumed ambient chatter exchanges involving this NPC.
     pub chatter_events_consumed: u32,
+    /// Count of completed authored/scheduled packages consumed by the host.
+    pub packages_completed: u32,
 }
 
 impl Default for OblivionNpcAiState {
@@ -155,6 +157,7 @@ impl Default for OblivionNpcAiState {
             package_target_pos: None,
             current_disposition: OblivionCombatDisposition::Neutral,
             chatter_events_consumed: 0,
+            packages_completed: 0,
         }
     }
 }
@@ -165,6 +168,7 @@ pub struct ConsumedAiOutputs {
     pub escort_transitions: Vec<(FormId, u32, u32)>,
     pub dispositions: BTreeMap<FormId, OblivionCombatDisposition>,
     pub chatter: Vec<OblivionChatterIntent>,
+    pub completed_packages: Vec<(FormId, FormId)>,
 }
 
 /// Maps `fnv_game::package::PackageType` to `OblivionPackageType`.
@@ -229,11 +233,13 @@ pub fn apply_authoritative_game_sync(
 }
 
 /// Drains and consumes all pending escort cross-door transitions, combat
-/// dispositions (updating `npc.current_disposition`), and chatter intents.
+/// dispositions (updating `npc.current_disposition`), chatter intents, and
+/// completed package notifications.
 pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> ConsumedAiOutputs {
     let escort_transitions = std::mem::take(&mut state.pending_escort_transitions);
     let dispositions = std::mem::take(&mut state.pending_dispositions);
     let chatter = std::mem::take(&mut state.pending_chatter);
+    let completed_packages = std::mem::take(&mut state.pending_completed_packages);
     for (&id, &disp) in &dispositions {
         if let Some(npc) = state.npcs.get_mut(&id) {
             npc.current_disposition = disp;
@@ -247,10 +253,16 @@ pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> Consumed
             npc.chatter_events_consumed = npc.chatter_events_consumed.saturating_add(1);
         }
     }
+    for &(npc_id, _pkg_id) in &completed_packages {
+        if let Some(npc) = state.npcs.get_mut(&npc_id) {
+            npc.packages_completed = npc.packages_completed.saturating_add(1);
+        }
+    }
     ConsumedAiOutputs {
         escort_transitions,
         dispositions,
         chatter,
+        completed_packages,
     }
 }
 
@@ -273,6 +285,7 @@ pub struct OblivionAiSystemState {
     pub pending_chatter: Vec<OblivionChatterIntent>,
     pub pending_dispositions: BTreeMap<FormId, OblivionCombatDisposition>,
     pub pending_escort_transitions: Vec<(FormId, u32, u32)>,
+    pub pending_completed_packages: Vec<(FormId, FormId)>,
     pub applied_linked_pathpoints: BTreeMap<FormId, bool>,
 }
 
@@ -579,6 +592,7 @@ fn pick_pgrd_wander_destination(grid: &PathGrid, from: [f32; 3], seed: u64) -> O
 pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
     state.pending_dispositions.clear();
     state.pending_escort_transitions.clear();
+    state.pending_completed_packages.clear();
     state.wander_tick_counter = state.wander_tick_counter.wrapping_add(1);
 
     let mut actor_lookup: BTreeMap<FormId, (u32, [f32; 3])> = state
@@ -696,6 +710,19 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
                 if done {
                     npc.path_waypoints.clear();
                     npc.waypoint_idx = 0;
+                    if let Some(pkg_id) = npc.authoritative_package_id {
+                        if active_pkg != Some(OblivionPackageType::Wander) {
+                            state.pending_completed_packages.push((id, pkg_id));
+                        }
+                    } else if let Some(entry) = npc
+                        .packages
+                        .iter()
+                        .find(|p| Some(p.package_type) == active_pkg && p.once_per_day)
+                    {
+                        if npc.completed_daily_packages.insert(entry.form_id) {
+                            state.pending_completed_packages.push((id, entry.form_id));
+                        }
+                    }
                 }
             }
         }

@@ -1375,6 +1375,20 @@ impl ArmoredHorseSlot {
         DlcFormId::new(PLUGIN_HORSE_ARMOR, local)
     }
 
+    /// Resolves a base horse FormID (vanilla or armored replacement) to its [`ArmoredHorseSlot`].
+    pub fn from_form_id(data: &crate::data::GameData, form: FormId) -> Option<Self> {
+        for slot in Self::ALL {
+            if slot.steel_form_id().matches(data, form) || slot.elven_form_id().matches(data, form) {
+                return Some(slot);
+            }
+        }
+        // Observed vanilla Oblivion.esm Shadowmere base FormID (`0x00032BF5`).
+        if form == FormId(0x0003_2BF5) {
+            return Some(Self::Shadowmere);
+        }
+        None
+    }
+
     pub const fn armored_form_id(self, kind: HorseArmorKind) -> DlcFormId {
         match kind {
             HorseArmorKind::Steel => self.steel_form_id(),
