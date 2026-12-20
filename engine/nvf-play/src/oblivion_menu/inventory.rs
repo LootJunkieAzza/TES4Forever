@@ -392,7 +392,7 @@ pub struct InvCategoryButton(pub InvCategory);
 
 /// Clickable marker for inventory item list rows.
 #[derive(Component, Clone, Copy, Debug)]
-pub struct InvRowButton(pub usize);
+pub struct InvRowButton(pub usize, pub FormId);
 
 /// Clickable marker for inventory action buttons.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -570,7 +570,7 @@ pub fn draw_bsa(
                         } else {
                             Color::NONE
                         }),
-                        InvRowButton(offset),
+                        InvRowButton(offset, row.id),
                         Pickable::default(),
                     ))
                     .with_children(|r| {

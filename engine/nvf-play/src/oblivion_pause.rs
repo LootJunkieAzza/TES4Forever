@@ -1,12 +1,13 @@
 //! Authentic TES IV: Oblivion Pause / System Menu rendered with real BSA textures.
 //!
 //! Strictly gated on [`nvf_assets::data::oblivion_game`]. Fallout: New Vegas and TTW
-//! keep 100% of `pause.rs` untouched and never spawn nodes from this module.
+//! use the shared pause menu and never spawn nodes from this module.
 //!
 //! Pages:
-//! - **Main**: Return, Save, Load, Options, Quit (plus live status line from `PauseStatus`)
+//! - **Main**: Return, Save, Load, Options, Difficulty & Layout, Quit (plus live status line from `PauseStatus`)
 //! - **Load**: real saves from `fnv_save::list` forwarding into `crate::save::LoadRequest`
-//! - **Options**: live Difficulty slider (`0..=100`, real `HSCROLL_LINE`/`HSCROLL_MARKER`)
+//! - **Options** opens the shared settings page.
+//! - **Difficulty & Layout**: live Difficulty slider (`0..=100`, real `HSCROLL_LINE`/`HSCROLL_MARKER`)
 //!   and `Oblivion UI Layout: Classic (2006) / Remastered` toggle syncing `OblivionUiSettings`
 //! - **Quit**: Main Menu (`MainMenuRequest`), Exit Game (`AppExit::Success`), Cancel
 
@@ -62,11 +63,12 @@ const BACKDROP_SCRIM: Color = Color::srgba(0.02, 0.015, 0.01, 0.56);
 const HIGHLIGHT_ROW: Color = Color::srgba(0.42, 0.24, 0.10, 0.24);
 const STATUS_INK: Color = Color::srgba(0.46, 0.18, 0.08, 0.96);
 
-const MAIN_ITEMS: [MainAction; 5] = [
+const MAIN_ITEMS: [MainAction; 6] = [
     MainAction::Return,
     MainAction::Save,
     MainAction::Load,
     MainAction::Options,
+    MainAction::Character,
     MainAction::Quit,
 ];
 
@@ -76,6 +78,7 @@ enum MainAction {
     Save,
     Load,
     Options,
+    Character,
     Quit,
 }
 
@@ -86,6 +89,7 @@ impl MainAction {
             Self::Save => "Save",
             Self::Load => "Load",
             Self::Options => "Options",
+            Self::Character => "Difficulty & Layout",
             Self::Quit => "Quit",
         }
     }
@@ -154,10 +158,18 @@ pub fn is_oblivion() -> bool {
     nvf_assets::data::oblivion_game()
 }
 
-/// Run condition: true when NOT running Oblivion (FNV/TTW).
+/// Main menu and pause menu share one settings implementation.
 #[inline]
-pub fn not_oblivion() -> bool {
-    !nvf_assets::data::oblivion_game()
+fn settings_page() -> super::Page {
+    super::Page::Settings { selected: None }
+}
+
+pub(super) fn shared_page(page: Res<super::Page>, request: Res<super::PageRequest>) -> bool {
+    !is_oblivion() || *page != super::Page::Main || request.0.is_some()
+}
+
+fn parchment(page: Res<super::Page>, menu: Option<Res<crate::main_menu::MainMenu>>, intro: Option<Res<crate::intro::Intro>>) -> bool {
+    *page == super::Page::Main && !menu.is_some_and(|m| m.open) && !intro.is_some_and(|i| i.holds_game())
 }
 
 /// Pure helper: clamp and step difficulty within `0..=100`.
@@ -189,7 +201,7 @@ pub(super) fn install(app: &mut App) {
         .init_resource::<OblivionUiSettings>()
         .add_systems(
             Update,
-            (handle_keys, draw_pause, sync_status_text)
+            (handle_keys.run_if(parchment).before(super::choose), draw_pause, sync_status_text)
                 .chain()
                 .in_set(PlaySet::Ui)
                 .run_if(in_state(PlayState::Menu))
@@ -382,7 +394,8 @@ fn run_main_action(
             refresh_saves(state, &menu.cfg);
             state.set_page(OblivionPausePage::Load);
         }
-        MainAction::Options => state.set_page(OblivionPausePage::Options),
+        MainAction::Options => commands.insert_resource(super::PageRequest(Some(settings_page()))),
+        MainAction::Character => state.set_page(OblivionPausePage::Options),
         MainAction::Quit => state.set_page(OblivionPausePage::Quit),
     }
 }
@@ -398,8 +411,12 @@ fn draw_pause(
     formats: Option<Res<CompressedImageFormatSupport>>,
     mut bsa: ResMut<OblivionBsaAssets>,
     roots: Query<Entity, With<OblivionPauseRoot>>,
+    page: Res<super::Page>,
+    main: Option<Res<crate::main_menu::MainMenu>>,
+    intro: Option<Res<crate::intro::Intro>>,
 ) {
-    if !paused.0 {
+    if !paused.0 || !parchment(page, main, intro) {
+        for e in &roots { commands.entity(e).try_despawn(); }
         return;
     }
     preload_pause_bsa(
@@ -425,9 +442,9 @@ fn draw_pause(
     state.drawn_revision = Some(state.revision);
 
     let (panel_w, panel_h) = match page {
-        OblivionPausePage::Main => (360.0, 440.0),
+        OblivionPausePage::Main => (440.0, 560.0),
         OblivionPausePage::Load => (620.0, 480.0),
-        OblivionPausePage::Options => (500.0, 360.0),
+        OblivionPausePage::Options => (560.0, 430.0),
         OblivionPausePage::Quit => (380.0, 300.0),
     };
 
@@ -509,7 +526,7 @@ fn draw_pause(
                             let title = match page {
                                 OblivionPausePage::Main => "System",
                                 OblivionPausePage::Load => "Load Game",
-                                OblivionPausePage::Options => "Options",
+                                OblivionPausePage::Options => "Difficulty & Layout",
                                 OblivionPausePage::Quit => "Quit Game",
                             };
                             body.spawn(body_text(title, 24.0, INK_DARK));
@@ -523,7 +540,7 @@ fn draw_pause(
                                             action.label(),
                                             idx == selected,
                                             true,
-                                            224.0,
+                                            310.0,
                                             46.0,
                                             PauseBtn::Main(action),
                                         );
@@ -824,7 +841,7 @@ fn draw_options_page(
         &layout_label,
         selected == 1,
         true,
-        300.0,
+        420.0,
         46.0,
         PauseBtn::ToggleLayout,
     );
@@ -934,6 +951,11 @@ fn close_pause(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn options_uses_shared_settings() {
+        assert!(matches!(settings_page(), super::super::Page::Settings { .. }));
+    }
 
     #[test]
     fn difficulty_steps_and_clamps_cleanly() {

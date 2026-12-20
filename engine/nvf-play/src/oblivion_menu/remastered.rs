@@ -580,7 +580,7 @@ fn sort_inv_rows(rows: &mut [RemInvRow], col: InvSortCol, asc: bool) {
 #[allow(clippy::too_many_arguments)]
 pub fn draw_remastered_journal(
     root: &mut ChildSpawnerCommands,
-    state: &OblivionMenuState,
+    state: &mut OblivionMenuState,
     cache: &OblivionMenuCache,
     kit: &OblivionUiKit,
     bsa: &mut OblivionBsaAssets,
@@ -624,6 +624,23 @@ pub fn draw_remastered_journal(
             state.active_quest,
             local_cache,
         )
+    });
+
+    // The Remastered list sorts independently from the classic journal.
+    state.selected_item_entry = inv_snap.as_ref().and_then(|snap| {
+        let mut rows: Vec<_> = snap.rows.iter().filter(|r| state.inv_category.matches(r.kind)).cloned().collect();
+        sort_inv_rows(&mut rows, InvSortCol::from_u8(INV_SORT_COL.load(Ordering::Relaxed)), INV_SORT_ASC.load(Ordering::Relaxed));
+        rows.get(state.inv_selected.min(rows.len().saturating_sub(1))).map(|row| super::HotkeyEntry::Item {
+            id: row.id, name: row.name.clone(), icon_path: Some(row.icon_vfs_path()),
+        })
+    });
+    state.selected_item_id = state.selected_item_entry.as_ref().map(super::HotkeyEntry::id);
+    state.selected_spell_entry = magic_snap.as_ref().and_then(|snap| {
+        if state.magic_filter == MagicFilter::ActiveEffects { return None; }
+        let rows = snap.filtered_spells(state.magic_filter);
+        rows.get(state.magic_selected.min(rows.len().saturating_sub(1))).map(|sp| super::HotkeyEntry::Spell {
+            id: sp.id, name: sp.name.clone(), icon_path: sp.icon_path.to_string(),
+        })
     });
 
     // Full-screen transparent container leaving the right ~54% bright & unobstructed
@@ -966,7 +983,7 @@ fn draw_bottom_prompt_bar(
                         }
                         c.spawn(body_text("Equip / Use", 14.0, REM_NAV_ACTIVE));
                     })
-                    .observe(super::on_inv_action_click);
+                    .observe(super::on_inv_row_click);
 
                     bar.spawn((
                         Node {
@@ -985,7 +1002,7 @@ fn draw_bottom_prompt_bar(
                         }
                         c.spawn(body_text("Drop", 14.0, REM_NAV_ACTIVE));
                     })
-                    .observe(super::on_inv_action_click);
+                    .observe(super::on_inv_row_click);
                 }
                 OblivionTab::JournalMap if journal_focus == JournalFocus::Map => {
                     spawn_prompt_chip(bar, y_tex, "Local / World [Q/E]");
@@ -1764,7 +1781,7 @@ fn draw_inventory_panel(
                             Color::srgba(0.32, 0.25, 0.18, 0.12)
                         }),
                         BackgroundColor(bg),
-                        InvRowButton(offset),
+                        InvRowButton(offset, row.id),
                         Pickable::default(),
                     ))
                     .with_children(|r| {

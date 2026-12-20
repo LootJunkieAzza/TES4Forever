@@ -137,3 +137,68 @@ mod tests {
         assert!(!fnv_vfs::is_game_archive_for("CustomHUD.bsa", true));
     }
 }
+
+/// Residents::drive skips TES4. The cell streamer must create those rigs at
+/// their authored placements before Oblivion AI can register and move them.
+pub fn resident_owns_actors(oblivion: bool, all: bool) -> bool {
+    all && !oblivion
+}
+
+#[test]
+fn imperial_dungeon_actors_stay_with_cell_streamer_even_with_all_packages() {
+    assert!(!resident_owns_actors(true, true));
+    assert!(!resident_owns_actors(true, false));
+    assert!(resident_owns_actors(false, true));
+    assert!(!resident_owns_actors(false, false));
+}
+
+pub(crate) fn fallout_wheel(oblivion: bool) -> bool {
+    !oblivion
+}
+
+#[test]
+fn oblivion_wheel_excludes_amber_input() {
+    assert!(!fallout_wheel(true));
+    assert!(fallout_wheel(false));
+}
+
+/// Direct --new-game bypasses the title's PlayIntro event.
+pub(crate) fn direct_intro(
+    new_game: Option<Res<crate::script::NewGame>>,
+    title: Option<Res<crate::main_menu::MainMenuStart>>,
+    start: Res<crate::game_start::GameStart>,
+    data: Option<Res<nvf_assets::GameData>>,
+    mut paused: ResMut<crate::pause::Paused>,
+    mut next: ResMut<NextState<PlayState>>,
+    mut films: MessageWriter<crate::intro::PlayIntro>,
+) {
+    if new_game.is_some() && title.is_none()
+        && start.intro.as_ref().is_some_and(|file| data.as_ref().is_some_and(|d| d.vfs.loose_path(file).is_some()))
+    {
+        paused.0 = true;
+        next.set(PlayState::Menu);
+        films.write(crate::intro::PlayIntro { asked_frame: 0 });
+    }
+}
+
+// [observed: installed Oblivion.esm QUST EDID records] Charactergen and
+// MQ01 are separate quests. Keep alternate-start mods in charge of their UI.
+fn tutorial_quest(q: fnv_sim::FormId) -> bool {
+    q.0 == 0x0002_466e || q == fnv_game::oblivion_chargen::QUEST_MQ01
+}
+
+pub(crate) fn start_tutorial(game: &mut fnv_game::Game<'_>, q: fnv_sim::FormId) {
+    use fnv_game::oblivion_chargen::{enqueue_oblivion_menu, OblivionMenuKind, QUEST_MQ01};
+    if tutorial_quest(q) {
+        game.start_quest(QUEST_MQ01);
+        enqueue_oblivion_menu(game, OblivionMenuKind::RaceMenu);
+    }
+}
+
+#[test]
+fn imperial_dungeon_recognizes_both_opening_quests() {
+    use fnv_sim::FormId;
+    assert!(tutorial_quest(FormId(0x2466e)));
+    assert!(tutorial_quest(FormId(0x1e723)));
+    assert!(!tutorial_quest(FormId(0x1000123)));
+}

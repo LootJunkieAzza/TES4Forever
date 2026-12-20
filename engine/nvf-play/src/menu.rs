@@ -1871,7 +1871,7 @@ fn draw_oblivion_container_barter(
         side_idx,
         sel,
         active_list.rows.len(),
-        m.navigated as usize,
+        active_list.rows.iter().map(|row| row.count.max(0) as usize).sum(),
         m.list(Side::Player).rows.len() as i64,
         is_barter,
     );

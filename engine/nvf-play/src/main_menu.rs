@@ -83,7 +83,9 @@ pub const FADE_SECS: f32 = 0.9;
 const SLIDE_BRIGHTNESS: f32 = 0.55;
 
 const LOGO: &str = "textures\\interface\\main\\main_title.dds";
-/// Oblivion logo paths: check the Remastered/main_menu.xml path first, then classic BSA path.
+/// Parchment title layout for TES4.
+#[path = "oblivion_title.rs"]
+pub(crate) mod oblivion_title;
 const OBLIVION_LOGO_SE: &str = "textures\\menus\\loading\\tesoblivionlogofinalse.dds";
 const OBLIVION_LOGO: &str = "textures\\menus\\loading\\tes_oblivion_logo_final.dds";
 /// The theme [documented: Fallout_default.ini `SMainMenuMusicTrack`].
@@ -286,6 +288,7 @@ impl Plugin for MainMenuPlugin {
             }
             aid.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
+        app.add_systems(Last, oblivion_title::cursor.run_if(nvf_assets::data::oblivion_game));
         app.init_resource::<MainMenu>().insert_resource(MenuAid(aid)).add_systems(Update, (follow_coop, open_at_start, choose.run_if(crate::pause::no_form).in_set(MenuChoice), slideshow, relabel, show_entries, continue_picture, theme).chain().in_set(PlaySet::Ui));
     }
 }
@@ -388,7 +391,7 @@ fn open_at_start(
             crate::interface::texture(LOGO, d, &mut images, bc)
         }
     });
-    let edge = images.add(vignette());
+
     let theme_path = if oblivion { OBLIVION_THEME } else { THEME };
     let theme = data.as_deref().and_then(|d| match d.vfs.read(theme_path) {
         Some(Ok(b)) => crate::music::LayeredMusic::single(std::sync::Arc::from(b), true),
@@ -410,6 +413,8 @@ fn open_at_start(
     menu.open = true;
     paused.0 = true;
     next.set(PlayState::Menu);
+    if oblivion { return oblivion_title::spawn(&mut commands, logo, &menu, data.as_deref(), &mut images, bc); }
+    let edge = images.add(vignette());
     let shade = images.add(shade());
     let view = windows.single().ok().map_or(Vec2::new(1280.0, 720.0), |w| Vec2::new(w.width(), w.height()));
     if crate::interface::menu_scale() > 1.0 {
@@ -651,6 +656,7 @@ fn relabel(
     mut logos: Query<(&mut Node, &mut Visibility), With<Logo>>,
     mut commands: Commands,
 ) {
+    if nvf_assets::data::oblivion_game() { return; }
     let sharp = menu_font.as_deref().is_some_and(crate::pause::MenuFont::drawn_sharp);
     let scale = crate::interface::menu_scale();
     let view = windows.single().ok().map_or(Vec2::new(1280.0, 720.0), |w| Vec2::new(w.width(), w.height()));
@@ -960,6 +966,7 @@ fn show_entries(
             color(if entry.enabled(menu.saves, menu.coop) { Shade::Bright } else { Shade::Dim })
         };
         let chosen = e.0 == menu.selected;
+        if nvf_assets::data::oblivion_game() { continue; }
         let (mut ink, mut count) = (None, 0);
         // [design, #2247] set_line/set_marked put the coloured nodes below a line
         // anchor (interface.rs); reach them even when the label has extra containers.
@@ -1299,6 +1306,20 @@ mod tests {
     }
 
     include!("main_menu_retained_cursor_tests.rs");
+
+    #[test]
+    fn oblivion_title_mouse_opens_load_and_options() {
+        use bevy::input::{mouse::MouseButtonInput, ButtonState};
+        for (index, page) in [(2, Page::Load { selected: 0 }), (3, Page::Settings { selected: None })] {
+            let (mut app, window, button) = retained_cursor_main_menu_scene();
+            app.world_mut().get_mut::<EntryNode>(button).unwrap().0 = index;
+            app.world_mut().get_mut::<Window>(window).unwrap().set_cursor_position(Some(Vec2::splat(40.0)));
+            app.update();
+            app.world_mut().write_message(MouseButtonInput { window, button: MouseButton::Left, state: ButtonState::Pressed });
+            app.update();
+            assert_eq!(app.world().resource::<PageRequest>().0, Some(page));
+        }
+    }
 
     #[test]
     fn main_menu_holds_input_while_message_box_is_open_and_unblocks_load_game_after_dismissal() {

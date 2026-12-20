@@ -1474,6 +1474,22 @@ mod tests {
     }
 
     #[test]
+    fn imperial_dungeon_actor_placements_survive_ai_registration() {
+        // [observed: Oblivion.esm CELL 0001FBB9 ACHR DATA, rounded to game units]
+        // Valen Dreth, Uriel Septim, Baurus, Glenroy and Renote respectively.
+        assert!(!nvf_play::oblivion_session::resident_owns_actors(true, true));
+        for pos in [
+            [-250., -69., -100.],
+            [-535., 1157., 489.],
+            [-513., 1195., 514.],
+            [-504., 1093., 458.],
+            [-477., 1144., 487.],
+        ] {
+            check_actor_pose(Vec3::ZERO, pos);
+        }
+    }
+
+    #[test]
     fn interior_actor_pose_round_trip() {
         check_actor_pose(Vec3::ZERO, [119.1, -438.4, -189.5]);
     }
