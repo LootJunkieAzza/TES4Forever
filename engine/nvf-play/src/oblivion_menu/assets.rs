@@ -192,7 +192,7 @@ pub mod paths {
     pub const MAP_TAB_ACTIVE_Q: &str = "textures\\menus\\map\\map_icon_tab_active_quests.dds";
     pub const MAP_TAB_CURRENT_Q: &str = "textures\\menus\\map\\map_icon_tab_current_quest.dds";
     pub const MAP_TAB_ALL_Q: &str = "textures\\menus\\map\\map_icon_tab_all_quests.dds";
-    pub const MAP_PLAYER_ARROW: &str = "textures\\menus\\map\\world\\world_map_arrow_icon.dds";
+    pub const MAP_PLAYER_ARROW: &str = "textures\\menus\\map\\world_map_arrow_icon.dds";
     pub const MAP_FLAG_GREEN: &str = "textures\\menus\\map\\world\\world_map_marker_green_flag.dds";
     pub const MAP_FLAG_RED: &str = "textures\\menus\\map\\world\\world_map_marker_red_flag.dds";
     pub const MAP_YOU_ARE_HERE: &str = "textures\\menus\\map\\world\\world_map_marker_you_are_here.dds";
@@ -233,6 +233,10 @@ pub mod paths {
     pub const DLG_TRAINING: &str = "textures\\menus\\dialog\\dialog_button_training.dds";
     pub const DLG_TRAINING_HIT: &str = "textures\\menus\\dialog\\dialog_button_training_hit.dds";
     pub const DLG_SEL_FULL: &str = "textures\\menus\\dialog\\dialog_selection_full.dds";
+    pub const DLG_SCROLL_UP: &str = "textures\\menus\\dialog\\dialog_scrollbar_up.dds";
+    pub const DLG_SCROLL_DOWN: &str = "textures\\menus\\dialog\\dialog_scrollbar_down.dds";
+    pub const DLG_SCROLL_LINE: &str = "textures\\menus\\dialog\\dialog_scrollbar_line.dds";
+    pub const DLG_SCROLL_MARKER: &str = "textures\\menus\\dialog\\dialog_scrollbar_marker.dds";
 
     // ---- Persuasion Wheel ---------------------------------------------------
     pub const PERS_FRAME: &str = "textures\\menus\\persuasion\\frame.dds";
@@ -272,6 +276,13 @@ pub mod paths {
     pub const MSG_BG_BOTTOM: &str = "textures\\menus\\message\\msg_background_bottom.dds";
     pub const MSG_FRAME_TOP: &str = "textures\\menus\\message\\msg_frame_top.dds";
     pub const MSG_FRAME_BOTTOM: &str = "textures\\menus\\message\\msg_frame_bottom.dds";
+
+    // ---- Loading Screen -----------------------------------------------------
+    pub const LOADING_BG: &str = "textures\\menus\\loading\\loading_background.dds";
+    pub const LOADING_FRAME_NORMAL: &str = "textures\\menus\\loading\\loading_save_normal_frame.dds";
+    pub const LOADING_FRAME_WIDE: &str = "textures\\menus\\loading\\loading_save_wide_frame.dds";
+    pub const LOADING_DEFAULT_ART: &str = "textures\\menus\\loading\\load_in_game_default.dds";
+    pub const HUD_ACTIVATE_HAND: &str = "textures\\menus\\icons\\icon_large_activate_pull_push.dds";
 
     // ---- Remastered / Gamepad Prompt Icons ----------------------------------
     pub const PROMPT_A: &str = "textures\\menus\\icons\\icon_xbox_a.dds";
@@ -1174,6 +1185,20 @@ pub fn spawn_bsa_button_inner(
     ));
 }
 
+/// Painted alpha-bounds UV fraction `(u, v)` for Oblivion HUD ribbon textures
+/// whose power-of-2 DDS canvases contain right/bottom transparent padding.
+pub fn hud_ribbon_crop_uv(path: &str) -> (f32, f32) {
+    match path {
+        paths::HUD_RIBBON_HP_EMPTY
+        | paths::HUD_RIBBON_MP_EMPTY
+        | paths::HUD_RIBBON_FP_EMPTY => (189.0 / 256.0, 1.0),
+        paths::HUD_RIBBON_HP_FULL
+        | paths::HUD_RIBBON_MP_FULL
+        | paths::HUD_RIBBON_FP_FULL => (163.0 / 256.0, 11.0 / 16.0),
+        _ => (1.0, 1.0),
+    }
+}
+
 /// Spawn a real BSA ribbon meter (`ribbon_empty_1.dds` + clipped `ribbon_full_*.dds`).
 pub fn spawn_bsa_ribbon_meter(
     p: &mut ChildSpawnerCommands,
@@ -1184,6 +1209,8 @@ pub fn spawn_bsa_ribbon_meter(
     height_px: f32,
 ) {
     let clamped = if frac.is_finite() { frac.clamp(0.0, 1.0) } else { 0.0 };
+    let (eu, ev) = hud_ribbon_crop_uv(empty_path);
+    let (fu, fv) = hud_ribbon_crop_uv(full_path);
     p.spawn(Node {
         width: Val::Percent(100.0),
         height: Val::Px(height_px),
@@ -1193,7 +1220,22 @@ pub fn spawn_bsa_ribbon_meter(
     })
     .with_children(|track| {
         if let Some(empty) = assets.peek(empty_path) {
-            spawn_bsa_bg_layer(track, empty, Color::WHITE);
+            track.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0 / eu),
+                    height: Val::Percent(100.0 / ev),
+                    ..default()
+                },
+                ImageNode {
+                    color: Color::WHITE,
+                    image_mode: NodeImageMode::Stretch,
+                    ..ImageNode::new(empty)
+                },
+                Pickable::IGNORE,
+            ));
         }
         track
             .spawn(Node {
@@ -1207,7 +1249,25 @@ pub fn spawn_bsa_ribbon_meter(
             })
             .with_children(|fill| {
                 if let Some(full) = assets.peek(full_path) {
-                    spawn_bsa_bg_layer(fill, full, Color::WHITE);
+                    // Counter-scale by `clamped` so the cropped fill image spans 100% of
+                    // the outer trough regardless of current fill ratio.
+                    let inv_fill = if clamped > 0.001 { 1.0 / clamped } else { 1.0 };
+                    fill.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Percent((100.0 * inv_fill) / fu),
+                            height: Val::Percent(100.0 / fv),
+                            ..default()
+                        },
+                        ImageNode {
+                            color: Color::WHITE,
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(full)
+                        },
+                        Pickable::IGNORE,
+                    ));
                 }
             });
     });

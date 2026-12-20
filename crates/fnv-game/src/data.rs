@@ -4180,6 +4180,8 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
             out.form_list = Some(decoded.iter().filter(|(s, _)| *s == b"LNAM").filter_map(|(_, v)| fid(v)).collect());
         }
         b"NPC_" | b"CREA" => {
+            let is_tes4_actor = lo.plugins[pi].format == fnv_esm::raw::HeaderFormat::Tes4;
+            let mut tes4_personality: Option<i64> = None;
             let mut a = ActorDef { sig, ..Default::default() };
             for (s, v) in &decoded {
                 match *s {
@@ -4217,6 +4219,13 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                         a.base_health = v.as_ref().and_then(|v| v.get("base_health")).and_then(Json::as_i64).unwrap_or(0);
                         a.zero_health = v.as_ref().and_then(|v| v.get("base_health")).and_then(Json::as_i64) == Some(0);
                         a.attributes = v.as_ref().and_then(|v| v.get("attributes")).and_then(attributes);
+                        if is_tes4_actor {
+                            tes4_personality = v
+                                .as_ref()
+                                .and_then(|v| v.get("attributes"))
+                                .and_then(|attrs| attrs.get("personality"))
+                                .and_then(Json::as_i64);
+                        }
                     }
                     b"DNAM" if &sig == b"NPC_" => {
                         a.skills = v.as_ref().and_then(|v| v.get("skill_values")).and_then(skills);
@@ -4278,6 +4287,9 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                     }
                     _ => {}
                 }
+            }
+            if is_tes4_actor {
+                a.disposition_base = tes4_personality.unwrap_or(50);
             }
             out.actor = Some(a);
         }

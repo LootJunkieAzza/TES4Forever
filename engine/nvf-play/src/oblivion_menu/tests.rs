@@ -424,10 +424,10 @@ fn tnam_map_marker_icons_and_oblivion_gate_resolve_without_name_guessing() {
         map_marker_icon_path_for_tnam(7, "Dive Rock", true),
         "textures\\menus\\map\\world\\world_map_icon_mountain_peak.dds"
     );
-    // Verified world player arrow path includes `\world\`.
+    // Verified world player arrow path lives directly under `textures\menus\map\`.
     assert_eq!(
         paths::MAP_PLAYER_ARROW,
-        "textures\\menus\\map\\world\\world_map_arrow_icon.dds"
+        "textures\\menus\\map\\world_map_arrow_icon.dds"
     );
 }
 

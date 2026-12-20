@@ -210,16 +210,22 @@ pub struct ModelEmitter {
     /// Optional game-space root entity (e.g. a camera overlay holder) instead of
     /// `WorldRoot`: particles simulate and draw in this root's local game space [design].
     space_root: Option<Entity>,
+    /// Preferred embedded `NiControllerSequence` names (in priority order, case-insensitive)
+    /// when no `GroupRig` drives this emitter (e.g. spell projectiles selecting `SpecialIdle_Projectile`).
+    sequences: Vec<String>,
+    /// Extra initial emission window (seconds) applied on frame 0 so fast projectiles
+    /// immediately show their real NIF particles instead of waiting for `owed >= 1.0`.
+    prewarm_secs: f32,
 }
 
 impl ModelEmitter {
     pub fn new(path: impl Into<String>) -> ModelEmitter {
-        ModelEmitter { path: path.into(), age: 0.0, placed: None, clock: None, driven: None, size: 1.0, scale_radius_with_holder: false, attached: false, layer: None, space_root: None }
+        ModelEmitter { path: path.into(), age: 0.0, placed: None, clock: None, driven: None, size: 1.0, scale_radius_with_holder: false, attached: false, layer: None, space_root: None, sequences: Vec::new(), prewarm_secs: 0.0 }
     }
 
     /// The model of placed reference `r` (a dust cloud, a sconce's flame, a smoke column).
     pub fn placed(path: impl Into<String>, r: u32) -> ModelEmitter {
-        ModelEmitter { path: path.into(), age: 0.0, placed: Some(r), clock: None, driven: None, size: 1.0, scale_radius_with_holder: false, attached: false, layer: None, space_root: None }
+        ModelEmitter { path: path.into(), age: 0.0, placed: Some(r), clock: None, driven: None, size: 1.0, scale_radius_with_holder: false, attached: false, layer: None, space_root: None, sequences: Vec::new(), prewarm_secs: 0.0 }
     }
 
     /// The model of placed reference `r` whose drawn rig starts its Idle `start` seconds
@@ -228,14 +234,14 @@ impl ModelEmitter {
     /// the rest, and the mover of those that are not driven (particles.md §6.8), in step
     /// with the rig and its sounds.
     pub fn placed_from(path: impl Into<String>, r: u32, start: f32) -> ModelEmitter {
-        ModelEmitter { path: path.into(), age: start.max(0.0), placed: Some(r), clock: None, driven: None, size: 1.0, scale_radius_with_holder: false, attached: false, layer: None, space_root: None }
+        ModelEmitter { path: path.into(), age: start.max(0.0), placed: Some(r), clock: None, driven: None, size: 1.0, scale_radius_with_holder: false, attached: false, layer: None, space_root: None, sequences: Vec::new(), prewarm_secs: 0.0 }
     }
 
     /// The model of a weapon in an actor's hand: its systems stay off until the actor's
     /// clips switch them on (the dynamite's fuse sparks while the throw clip lights it,
     /// particles.md §7.6); `driven` is set each frame by whoever plays the clips.
     pub fn held(path: impl Into<String>) -> ModelEmitter {
-        ModelEmitter { path: path.into(), age: 0.0, placed: None, clock: None, driven: Some(HashMap::new()), size: 1.0, scale_radius_with_holder: false, attached: false, layer: None, space_root: None }
+        ModelEmitter { path: path.into(), age: 0.0, placed: None, clock: None, driven: Some(HashMap::new()), size: 1.0, scale_radius_with_holder: false, attached: false, layer: None, space_root: None, sequences: Vec::new(), prewarm_secs: 0.0 }
     }
 
     /// An attached NIF model's own particle emitter (`AttachModel` or a camera overlay):
@@ -243,7 +249,21 @@ impl ModelEmitter {
     /// reference's placed particle systems, optionally drawn on `layer` and simulated
     /// under `space_root` instead of `WorldRoot` [design].
     pub fn attached(path: impl Into<String>, r: u32, layer: Option<RenderLayers>, space_root: Option<Entity>) -> ModelEmitter {
-        ModelEmitter { path: path.into(), age: 0.0, placed: Some(r), clock: None, driven: None, size: 1.0, scale_radius_with_holder: false, attached: true, layer, space_root }
+        ModelEmitter { path: path.into(), age: 0.0, placed: Some(r), clock: None, driven: None, size: 1.0, scale_radius_with_holder: false, attached: true, layer, space_root, sequences: Vec::new(), prewarm_secs: 0.0 }
+    }
+
+    /// Selects preferred embedded `NiControllerSequence` names (in priority order,
+    /// case-insensitive) to drive this emitter when no `GroupRig` is attached.
+    pub fn with_sequences(mut self, seqs: &[&str]) -> ModelEmitter {
+        self.sequences = seqs.iter().map(|s| (*s).to_string()).collect();
+        self
+    }
+
+    /// Pre-warms initial emission over `secs` on frame 0 (staggering initial ages and
+    /// positions along emitted velocity) so fast projectiles show particles immediately.
+    pub fn with_prewarm(mut self, secs: f32) -> ModelEmitter {
+        self.prewarm_secs = if secs.is_finite() { secs.max(0.0) } else { 0.0 };
+        self
     }
 }
 
@@ -301,6 +321,7 @@ impl Source {
 struct Key {
     source: Source,
     instance: Option<Entity>,
+    sequence: Option<String>,
 }
 
 struct Particle {
@@ -645,6 +666,7 @@ pub(crate) fn seed_test_system(
     let key = Key {
         source: Source::Model(path.to_string()),
         instance: Some(owner),
+        sequence: None,
     };
     p.systems.insert(
         key,
@@ -937,7 +959,13 @@ type ModelEmitterItem = (
 /// The emitter, its systems' key, its age, its placed reference, its drive, its held
 /// clips' word, the factor on its particles' size ([`ModelEmitter::size`]), optional
 /// render layer, and optional local space root (e.g. a camera overlay holder).
-type EmitSource = (Entity, Key, f32, Option<u32>, Option<Drive>, Option<HashMap<String, Option<f32>>>, (f32, bool), Option<RenderLayers>, Option<Entity>);
+/// Optional sequence selection & frame-0 pre-warm parameters for a [`ModelEmitter`].
+struct EmitSeqOpts {
+    sequences: Vec<String>,
+    prewarm_secs: f32,
+}
+
+type EmitSource = (Entity, Key, f32, Option<u32>, Option<Drive>, Option<HashMap<String, Option<f32>>>, (f32, bool), Option<RenderLayers>, Option<Entity>, EmitSeqOpts);
 
 /// [`emit`]'s per-frame lists, kept across frames so their memory is reused.
 /// Each is cleared before it is filled; none carries anything between frames.
@@ -1004,7 +1032,7 @@ fn emit(
                 p.placed_seen.insert(r);
             }
             if part_seen(part) && !hidden(em.age, v) && !staged(e) {
-                sources.push((e, Key { source: Source::Addon(em.index), instance: None }, em.age, em.placed, None, None, (1.0, false), None, None));
+                sources.push((e, Key { source: Source::Addon(em.index), instance: None, sequence: None }, em.age, em.placed, None, None, (1.0, false), None, None, EmitSeqOpts { sequences: Vec::new(), prewarm_secs: 0.0 }));
             }
             em.age += dt;
         }
@@ -1050,7 +1078,8 @@ fn emit(
         // A held model whose clips switch nothing on costs nothing.
         let idle = em.driven.as_ref().is_some_and(HashMap::is_empty);
         if part_seen(part) && !hidden(em.age, v) && !idle && !(em.space_root.is_none() && staged(e)) {
-            sources.push((e, Key { source: Source::Model(em.path.clone()), instance }, em.age, em.placed, drive, em.driven.clone(), (em.size.max(0.0), em.scale_radius_with_holder), em.layer.clone(), em.space_root));
+            let seq_key = em.sequences.first().cloned();
+            sources.push((e, Key { source: Source::Model(em.path.clone()), instance, sequence: seq_key }, em.age, em.placed, drive, em.driven.clone(), (em.size.max(0.0), em.scale_radius_with_holder), em.layer.clone(), em.space_root, EmitSeqOpts { sequences: em.sequences.clone(), prewarm_secs: em.prewarm_secs }));
         }
         em.age += dt;
     }
@@ -1058,7 +1087,7 @@ fn emit(
     // camera [hypothesis, particles.md §7.2], so the fires in view burn when more barrels
     // than that are loaded.
     places.clear();
-    places.extend(sources.iter().map(|(e, .., space_root)| {
+    places.extend(sources.iter().map(|(e, .., space_root, _)| {
         let sr = space_root.or_else(|| world_root.map(|(r, _)| r)).expect("source root");
         game_affine(*e, &transforms, &parents, sr)
     }));
@@ -1068,7 +1097,7 @@ fn emit(
         order.sort_by(|&a, &b| places[a].translation.distance_squared(eye).total_cmp(&places[b].translation.distance_squared(eye)));
     }
     for &i in order.iter() {
-        let (_, key, age, placed, drive, driven, (size, scale_radius_with_holder), layer, space_root) = &sources[i];
+        let (_, key, age, placed, drive, driven, (size, scale_radius_with_holder), layer, space_root, seq_opts) = &sources[i];
         let (age, placed) = (*age, *placed);
         let sr = space_root.or_else(|| world_root.map(|(r, _)| r)).expect("source root");
         let rig = drive.as_ref().and_then(|d| rigs.get(d.rig).ok());
@@ -1083,6 +1112,14 @@ fn emit(
         let size = *size * if *scale_radius_with_holder { frame_scale(&node) } else { 1.0 };
         let mut counts = vec![0u64; systems.len()];
         let mut born = 0;
+        let pref_seqs = &seq_opts.sequences;
+        let prewarm = if age == 0.0 { seq_opts.prewarm_secs } else { 0.0 };
+        let eff_dt = dt + prewarm;
+        let pref_matched_any = !pref_seqs.is_empty()
+            && systems.iter().any(|l| {
+                !l.def.sequences.is_empty()
+                    && pref_seqs.iter().any(|want| l.def.sequence(want).is_some())
+            });
         if let Some((name, ..)) = drive.as_ref().filter(|d| d.began).and_then(|d| d.playing.as_ref()) {
             let by = systems.iter().filter(|l| l.def.sequence(name).is_some()).count();
             if by > 0 {
@@ -1095,16 +1132,25 @@ fn emit(
             // A drawn model's sequences drive it: by the one playing, on its time, else
             // not at all (particles.md §6.7).
             let by_sequence = drive.as_ref().filter(|_| !d.sequences.is_empty()).map(|dr| dr.playing.as_ref().and_then(|(name, from, to)| d.sequence(name).map(|s| (s, *from, *to))));
-            let (on, rate, t, sequence) = match by_sequence {
+            let by_pref = if by_sequence.is_none() && pref_matched_any {
+                if d.sequences.is_empty() {
+                    None
+                } else {
+                    Some(pref_seqs.iter().find_map(|want| d.sequence(want)).map(|s| (s, age, age + eff_dt)))
+                }
+            } else {
+                None
+            };
+            let (on, rate, t, sequence) = match by_sequence.or(by_pref) {
                 Some(None) => continue,
                 Some(Some((s, from, to))) => (s.on_time(from, to), s.rate_at((from + to) * 0.5), to, Some(s)),
                 None => match driven.as_ref().map(|m| m.get(&d.name).copied()) {
                     // A held model's system: on for the whole frame while the clips say
                     // so, at their rate where they key one, else its own (§7.6).
                     Some(None) => continue,
-                    Some(Some(rate)) => (dt, rate.unwrap_or_else(|| d.rate_at(age + dt * 0.5)), age, None),
+                    Some(Some(rate)) => (eff_dt, rate.unwrap_or_else(|| d.rate_at(age + eff_dt * 0.5)), age, None),
                     // A keyed rate at the middle of the frame (particles.md §6.6).
-                    None => (d.on_time(age, age + dt), d.rate_at(age + dt * 0.5), age, None),
+                    None => (d.on_time(age, age + eff_dt), d.rate_at(age + eff_dt * 0.5), age, None),
                 },
             };
             // The emitter's node as a sequence of its file moves it (a dust devil on its
@@ -1138,6 +1184,8 @@ fn emit(
             // without end.
             let free = d.max.saturating_sub(live.particles.len()) as f32;
             *owed = if owed.is_finite() { owed.min(free + owed.fract()) } else { 0.0 };
+            let batch_total = (*owed).floor().max(1.0);
+            let mut batch_idx = 0.0f32;
             while *owed >= 1.0 {
                 *owed -= 1.0;
                 if live.particles.len() >= d.max {
@@ -1180,15 +1228,25 @@ fn emit(
                 if rot.random_sign && rng.next_f32() < 0.5 {
                     spin = -spin;
                 }
+                let vel = axis * dir * speed;
+                let life = (vals.life + vals.life_variation * spread(&mut rng) * 0.5).max(0.02);
+                let spawn_age = if prewarm > 0.0 {
+                    let frac = (batch_idx / batch_total).clamp(0.0, 1.0);
+                    batch_idx += 1.0;
+                    (prewarm * frac).min(life * 0.8)
+                } else {
+                    0.0
+                };
+                let pos = start + vel * spawn_age;
                 live.particles.push(Particle {
                     frame: node,
-                    pos: start,
-                    vel: axis * dir * speed,
+                    pos,
+                    vel,
                     scale: spray,
                     born_at: t,
                     sequence: sequence.map(|s| s.index),
-                    age: 0.0,
-                    life: (vals.life + vals.life_variation * spread(&mut rng) * 0.5).max(0.02),
+                    age: spawn_age,
+                    life,
                     // The system node sizes the drops. Placed reference scale affects
                     // the spray but leaves that radius alone (particles.md §3, §7.7).
                     radius: (vals.radius + vals.radius_variation * spread(&mut rng)).max(0.0) * d.system_scale * size,
@@ -2054,7 +2112,7 @@ mod tests {
             let system = world.spawn((Visibility::Hidden, Transform::IDENTITY, GlobalTransform::from(root_t))).id();
             let mut p = Particles::default();
             let live = Live { def: test_def(strip), particles, geometry: ParticleGeometry::default(), mesh: mesh.clone(), entity: system, served: 0, owed: 0.0, camera_local: false, sort_at: None };
-            p.systems.insert(Key { source: Source::Model("test.nif".into()), instance: None }, Some(vec![live]));
+            p.systems.insert(Key { source: Source::Model("test.nif".into()), instance: None, sequence: None }, Some(vec![live]));
             world.insert_resource(p);
             Scene { world, system, mesh, main, emits: false }
         }
@@ -2082,7 +2140,7 @@ mod tests {
                 d.emitter.radius = 3.0;
                 d.emitter.radius_variation = 1.0;
             }
-            p.systems.insert(Key { source: Source::Model("test.nif".into()), instance: Some(emitter) }, systems);
+            p.systems.insert(Key { source: Source::Model("test.nif".into()), instance: Some(emitter), sequence: None }, systems);
             s.emits = true;
             s
         }
@@ -2406,7 +2464,7 @@ mod tests {
             let system = world.spawn((Mesh3d(mesh.clone()), Transform::IDENTITY, Visibility::Hidden, NotShadowCaster, NoFrustumCulling, ChildOf(root))).id();
             let mut p = Particles::default();
             let live = Live { def: test_def(None), particles: moving_particles(), geometry: ParticleGeometry::default(), mesh: mesh.clone(), entity: system, served: 0, owed: 0.0, camera_local: false, sort_at: None };
-            p.systems.insert(Key { source: Source::Model("test.nif".into()), instance: None }, Some(vec![live]));
+            p.systems.insert(Key { source: Source::Model("test.nif".into()), instance: None, sequence: None }, Some(vec![live]));
             world.insert_resource(p);
             let mut s = Sched { app, system, mesh, main, reflection };
             for _ in 0..3 {

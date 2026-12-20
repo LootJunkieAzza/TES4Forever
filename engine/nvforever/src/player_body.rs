@@ -2935,6 +2935,7 @@ fn consume_oblivion_combat_anim_and_attachments(
     mut parts: Option<ResMut<ActorParts>>,
     mut models: ModelCtx,
     shield_holds: Query<(Entity, &crate::weapons::ShieldHold), With<crate::oblivion_combat_render::PlayerShield>>,
+    mut transforms: Query<&mut Transform>,
     mut last_sheathe: Local<Option<(bool, fnv_combat::oblivion::OblivionWeaponKind)>>,
 ) {
     let third_layer = body.third_person_layer();
@@ -3023,6 +3024,15 @@ fn consume_oblivion_combat_anim_and_attachments(
                     active_weapon_kind,
                     ctrl.weapon_out,
                 );
+                if active_weapon_kind == fnv_combat::oblivion::OblivionWeaponKind::Bow {
+                    if let Ok(mut tr) = transforms.get_mut(weapon_ent) {
+                        tr.rotation = if ctrl.weapon_out {
+                            nvf_oblivion::combat_render::oblivion_3p_bow_rotation()
+                        } else {
+                            Quat::IDENTITY
+                        };
+                    }
+                }
             }
             *last_sheathe = Some(state_key);
         }
@@ -3532,6 +3542,13 @@ fn ensure_body(
         match pm {
             Some(pm) => {
                 rig.weapon_root = held_model_root(rig.view, pm.root);
+                if nvf_assets::data::oblivion_game()
+                    && rig.view == View::Third
+                    && crate::weapons::oblivion_weapon_kind_for_prefix(m.prefix)
+                        == Some(fnv_combat::oblivion::OblivionWeaponKind::Bow)
+                {
+                    rig.weapon_root.rotation *= nvf_oblivion::combat_render::oblivion_3p_bow_rotation();
+                }
                 let holder = commands.spawn((Name::new(format!("Player weapon {path}")), rig.weapon_root, Visibility::Inherited)).id();
                 commands.entity(rig.animator.nodes[node]).add_child(holder);
                 if rig.weapon_root != Transform::IDENTITY {

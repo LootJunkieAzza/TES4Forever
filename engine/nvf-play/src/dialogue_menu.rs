@@ -915,8 +915,8 @@ fn menu_key(view: Option<&MenuView>, creating: bool, first: usize, width: f32, h
 }
 
 /// Compute live Oblivion NPC disposition (`0..=100`) for `actor`, reading saved
-/// `SetDisposition` / Persuasion overrides first, then ACBS `disposition_base` plus
-/// UESP Personality offset `floor((player_pers - npc_pers) / 4)`.
+/// `SetDisposition` / Persuasion overrides first, then TES4 `NPC_Personality`
+/// (`disposition_base`) plus the Personality offset `floor((player_pers - npc_pers) / 4)`.
 pub(crate) fn live_oblivion_disposition(g: &fnv_game::Game<'_>, actor: fnv_sim::FormId) -> u8 {
     if let Some(&saved) = g
         .extra
@@ -936,7 +936,7 @@ pub(crate) fn live_oblivion_disposition(g: &fnv_game::Game<'_>, actor: fnv_sim::
         .oblivion
         .as_ref()
         .map_or(40.0, |o| f32::from(o.attribute(fnv_game::oblivion_rpg::OblivionAttribute::Personality)));
-    let npc_pers = 40.0f32;
+    let npc_pers = if base > 0.0 { base } else { 40.0 };
     let pers_offset = ((player_pers - npc_pers) / 4.0).floor();
     let fame_bonus = ((g.oblivion_scripts.fame.max(0) / 10) * 3).min(20) as f32;
     (base + pers_offset + fame_bonus).round().clamp(0.0, 100.0) as u8

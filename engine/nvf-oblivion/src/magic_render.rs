@@ -34,7 +34,38 @@ pub const SUMMON_FORWARD_OFFSET: f32 = 90.0;
 pub const SUMMON_RIGHT_OFFSET: f32 = 28.0;
 
 /// Forward distance (game units) in front of the player eye for live `C`-key spell launches.
-pub const LIVE_CAST_FORWARD_OFFSET: f32 = 55.0;
+pub const LIVE_CAST_FORWARD_OFFSET: f32 = 72.0;
+
+/// Frame-0 pre-warm window (seconds) for flying Oblivion spell projectile NIF emitters
+/// so their flame/frost/shock particle trail renders crisply right after launch.
+pub const PROJECTILE_PREWARM_SECS: f32 = 0.22;
+
+/// Frame-0 pre-warm window (seconds) for Oblivion spell impact NIF flash emitters.
+pub const IMPACT_PREWARM_SECS: f32 = 0.08;
+
+/// Preferred embedded `NiControllerSequence` names (priority order, case-insensitive)
+/// for flying Oblivion spell projectiles (`fireball.nif`, `frostcloud.nif`, `shockbolt.nif`, etc.).
+pub const OBLIVION_PROJECTILE_SEQUENCES: &[&str] = &[
+    "SpecialIdle_Projectile",
+    "Bolt",
+    "Projectile",
+    "SpecialIdle_AreaEffect",
+    "SpecialIdle_Cast",
+];
+
+/// Preferred embedded `NiControllerSequence` names (priority order, case-insensitive)
+/// for Oblivion spell impact / area-effect flashes.
+pub const OBLIVION_IMPACT_SEQUENCES: &[&str] = &[
+    "SpecialIdle_HitEffect",
+    "SpecialIdle_AreaEffect",
+    "Hit",
+    "AreaEffect",
+    "SpecialIdle_Cast",
+];
+
+/// Preferred embedded `NiControllerSequence` names (priority order, case-insensitive)
+/// for Oblivion spell cast visuals.
+pub const OBLIVION_CAST_SEQUENCES: &[&str] = &["SpecialIdle_Cast", "Cast"];
 
 /// Summon AI combat & follow tuning constants (`M4`).
 pub const SUMMON_AGGRO_RADIUS: f32 = 900.0;
@@ -73,13 +104,27 @@ pub fn school_light_color(school: MagicSchool, effect_sig: Option<[u8; 4]>) -> [
 /// Returns the nominal display-value brightness for a school light source.
 pub const fn school_brightness(school: MagicSchool) -> f32 {
     match school {
-        MagicSchool::Destruction => 12.0,
+        MagicSchool::Destruction => 1.65,
         MagicSchool::Restoration => 1.15,
         MagicSchool::Conjuration => 1.10,
         MagicSchool::Illusion => 1.00,
         MagicSchool::Mysticism => 0.95,
         MagicSchool::Alteration => 0.90,
     }
+}
+
+/// Returns `(brightness, range)` for a flying projectile's dynamic `PointLight`,
+/// keeping cavern walls and floors warmly lit without clipping pure white.
+pub fn projectile_light_params(school: MagicSchool, area_radius: f32) -> (f32, f32) {
+    let brightness = school_brightness(school) * 1.15;
+    let range = (area_radius.max(0.0) * 18.0).clamp(180.0, 320.0);
+    (brightness, range)
+}
+
+/// Returns `true` for explosion / AoE disc shapes (e.g. `areaEffectFlat:0` inside
+/// `fireball.nif`) that should stay hidden while a spell projectile is in flight.
+pub fn is_area_effect_shape_name(name: &str) -> bool {
+    name.to_ascii_lowercase().starts_with("areaeffect")
 }
 
 /// Returns the orientation quaternion for a flying projectile in game space (Z-up, +Y forward).
@@ -536,5 +581,25 @@ mod tests {
         let bkey: BoundGearKey = (FormId(0x14), BoundSlot::Weapon);
         assert!(bound.insert(bkey, ActiveBoundGearEntry { entities: vec![e_old], remaining_secs: 15.0 }).is_empty());
         assert_eq!(bound.remove(&bkey), vec![e_old]);
+    }
+
+    #[test]
+    fn projectile_sequences_area_effect_filter_and_lighting_are_sensible() {
+        assert_eq!(OBLIVION_PROJECTILE_SEQUENCES[0], "SpecialIdle_Projectile");
+        assert!(OBLIVION_PROJECTILE_SEQUENCES.contains(&"Bolt"));
+        assert_eq!(OBLIVION_IMPACT_SEQUENCES[0], "SpecialIdle_HitEffect");
+        assert!(OBLIVION_IMPACT_SEQUENCES.contains(&"SpecialIdle_AreaEffect"));
+        assert_eq!(OBLIVION_CAST_SEQUENCES[0], "SpecialIdle_Cast");
+
+        assert!(is_area_effect_shape_name("areaEffectFlat:0"));
+        assert!(is_area_effect_shape_name("areaEffectFlat01:0"));
+        assert!(!is_area_effect_shape_name("PCloud Projectile Local"));
+
+        let (b, r) = projectile_light_params(MagicSchool::Destruction, 0.0);
+        assert!(b > 1.0 && b < 3.0, "destruction projectile brightness must not clip white: {b}");
+        assert!((180.0..=320.0).contains(&r), "unexpected projectile light range: {r}");
+        let (_, r_wide) = projectile_light_params(MagicSchool::Destruction, 50.0);
+        assert_eq!(r_wide, 320.0);
+        assert!(LIVE_CAST_FORWARD_OFFSET >= 64.0);
     }
 }

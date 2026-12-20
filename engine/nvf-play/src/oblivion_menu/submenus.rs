@@ -20,8 +20,8 @@ use super::assets::{
     normalize_icon_path, paths, spawn_bsa_bg_layer, spawn_bsa_image, OblivionBsaAssets,
 };
 use super::style::{
-    body_text, spawn_rule, spawn_title, OblivionUiKit, BACKDROP_SCRIM, BADGE_TEXT, CRIMSON,
-    FATIGUE_GREEN, INK_BODY, INK_DARK, INK_MUTED, MAGICKA_BLUE,
+    body_text, spawn_rule, spawn_title, OblivionUiKit, BACKDROP_SCRIM, CRIMSON, FATIGUE_GREEN,
+    INK_BODY, INK_DARK, INK_MUTED, MAGICKA_BLUE,
 };
 use crate::interface::font_units;
 use bevy::image::CompressedImageFormatSupport;
@@ -257,7 +257,122 @@ fn spawn_gen_nine_slice<F>(
     });
 }
 
-/// Spawn a real BSA Oblivion parchment button (`BUTTON_SHORT/LONG_OFF/ON` or `CONT_BTN_*`).
+/// Spawn a full-bleed real BSA background layer cropped to its painted top-left UV
+/// sub-rect `(0..u_frac, 0..v_frac)` so DDS textures with power-of-2 transparent
+/// padding fill their container cleanly with zero drift.
+fn spawn_bsa_bg_cropped(
+    p: &mut ChildSpawnerCommands,
+    bsa: Option<&OblivionBsaAssets>,
+    path: &str,
+    u_frac: f32,
+    v_frac: f32,
+    tint: Color,
+) {
+    let u_pct = 100.0 / u_frac.max(0.05);
+    let v_pct = 100.0 / v_frac.max(0.05);
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(0.0),
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|clip| {
+        clip.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(u_pct),
+                height: Val::Percent(v_pct),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|inner| {
+            if let Some(cache) = bsa {
+                spawn_bsa_bg_or_load(inner, cache, path, tint);
+            } else {
+                queue_bsa_bg(inner, path, tint);
+            }
+        });
+    });
+}
+
+/// Spawn a sized real BSA image cropped to its painted top-left UV sub-rect.
+#[allow(clippy::too_many_arguments)]
+fn spawn_bsa_img_cropped(
+    p: &mut ChildSpawnerCommands,
+    bsa: Option<&OblivionBsaAssets>,
+    path: &str,
+    width: Val,
+    height: Val,
+    u_frac: f32,
+    v_frac: f32,
+    tint: Color,
+) {
+    let u_pct = 100.0 / u_frac.max(0.05);
+    let v_pct = 100.0 / v_frac.max(0.05);
+    p.spawn((
+        Node {
+            width,
+            height,
+            position_type: PositionType::Relative,
+            overflow: Overflow::clip(),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|clip| {
+        clip.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(u_pct),
+                height: Val::Percent(v_pct),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|inner| {
+            if let Some(cache) = bsa {
+                spawn_bsa_bg_or_load(inner, cache, path, tint);
+            } else {
+                queue_bsa_bg(inner, path, tint);
+            }
+        });
+    });
+}
+
+/// Crisp white/cream Oblivion overlay text with dark outline drop shadow (no opaque box).
+fn outlined_text(
+    text: impl Into<String>,
+    size_u: f32,
+    color: Color,
+) -> (Text, TextFont, TextColor, TextShadow) {
+    (
+        Text::new(text.into()),
+        TextFont {
+            font_size: font_units(size_u),
+            ..default()
+        },
+        TextColor(color),
+        TextShadow {
+            offset: Vec2::splat(1.4),
+            color: Color::srgba(0.0, 0.0, 0.0, 0.94),
+        },
+    )
+}
+
+/// Spawn a real BSA Oblivion parchment button (`BUTTON_SHORT/LONG_OFF/ON` or `CONT_BTN_*`)
+/// cropped to its painted plate so text sits centered on the real parchment button.
 fn spawn_real_button(
     p: &mut ChildSpawnerCommands,
     bsa: Option<&OblivionBsaAssets>,
@@ -267,6 +382,11 @@ fn spawn_real_button(
     height_px: f32,
     text_color: Color,
 ) {
+    let (u_frac, v_frac) = match tex_path {
+        paths::BUTTON_LONG_OFF | paths::BUTTON_LONG_ON => (0.655, 0.635),
+        paths::BUTTON_SHORT_OFF | paths::BUTTON_SHORT_ON => (0.72, 0.635),
+        _ => (1.0, 1.0),
+    };
     p.spawn((
         Node {
             width: Val::Px(width_px),
@@ -280,11 +400,7 @@ fn spawn_real_button(
         Pickable::default(),
     ))
     .with_children(|btn| {
-        if let Some(cache) = bsa {
-            spawn_bsa_bg_or_load(btn, cache, tex_path, Color::WHITE);
-        } else {
-            queue_bsa_bg(btn, tex_path, Color::WHITE);
-        }
+        spawn_bsa_bg_cropped(btn, bsa, tex_path, u_frac, v_frac, Color::WHITE);
         btn.spawn((
             Text::new(label),
             TextFont {
@@ -292,6 +408,7 @@ fn spawn_real_button(
                 ..default()
             },
             TextColor(text_color),
+            ZIndex(1),
         ));
     });
 }
@@ -751,9 +868,11 @@ pub fn spawn_book_reader_bsa(
     view: &BookReaderView,
 ) {
     if view.is_scroll {
+        // Rolled parchment scroll (`ref_26.jpg`): aged parchment sheet, dark-brown ink
+        // border, crimson bookmark accent top, bottom wooden roller with Take / Exit.
         p.spawn(Node {
             width: Val::Px(640.0),
-            height: Val::Px(700.0),
+            height: Val::Px(680.0),
             position_type: PositionType::Relative,
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
@@ -761,83 +880,105 @@ pub fn spawn_book_reader_bsa(
         })
         .with_children(|scroll| {
             scroll
-                .spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Px(54.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|r| spawn_bsa_bg_or_load(r, bsa, paths::SCROLL_ROLL, Color::WHITE));
-            scroll
                 .spawn(Node {
                     width: Val::Percent(92.0),
                     flex_grow: 1.0,
                     position_type: PositionType::Relative,
                     flex_direction: FlexDirection::Column,
-                    padding: UiRect::axes(Val::Px(46.0), Val::Px(28.0)),
-                    row_gap: Val::Px(10.0),
+                    padding: UiRect::new(Val::Px(34.0), Val::Px(34.0), Val::Px(26.0), Val::Px(14.0)),
                     overflow: Overflow::clip(),
                     ..default()
                 })
-                .with_children(|body| {
-                    spawn_bsa_bg_or_load(body, bsa, paths::SCROLL_BG, Color::WHITE);
-                    spawn_title(body, kit, &view.title, 24.0, INK_DARK);
-                    spawn_rule(body);
-                    let txt = view.pages.get(view.current_page).map_or("", String::as_str);
-                    body.spawn(body_text(txt, 15.5, INK_BODY));
-                    body.spawn(Node {
-                        flex_grow: 1.0,
-                        ..default()
+                .with_children(|sheet| {
+                    spawn_bsa_bg_cropped(sheet, Some(bsa), paths::SCROLL_BG, 0.967, 0.762, Color::WHITE);
+                    // Subtle crimson ribbon knot hint at top center (`BOOK_MARK`).
+                    sheet.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent(47.0),
+                            top: Val::Px(0.0),
+                            width: Val::Px(36.0),
+                            height: Val::Px(26.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|rb| {
+                        spawn_bsa_bg_cropped(rb, Some(bsa), paths::BOOK_MARK, 0.547, 0.820, Color::srgba(0.68, 0.22, 0.16, 0.92));
                     });
-                    body.spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    })
-                    .with_children(|foot| {
-                        spawn_real_button(foot, Some(bsa), paths::BUTTON_SHORT_OFF, "Close", 104.0, 34.0, INK_DARK);
-                    });
+                    // Inner dark-brown ink border rule framing the scroll text (`ref_26.jpg`).
+                    sheet
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                flex_grow: 1.0,
+                                flex_direction: FlexDirection::Column,
+                                padding: UiRect::axes(Val::Px(28.0), Val::Px(22.0)),
+                                row_gap: Val::Px(10.0),
+                                border: UiRect::all(Val::Px(1.5)),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BorderColor::all(Color::srgba(0.32, 0.20, 0.10, 0.78)),
+                        ))
+                        .with_children(|body| {
+                            if !view.title.is_empty() {
+                                spawn_title(body, kit, &view.title, 22.0, Color::srgb(0.34, 0.16, 0.08));
+                            }
+                            let txt = view.pages.get(view.current_page).map_or("", String::as_str);
+                            body.spawn(body_text(txt, 15.5, Color::srgb(0.30, 0.15, 0.07)));
+                        });
                 });
+
+            // Bottom wooden roller cylinder (`SCROLL_ROLL`, cropped to exact painted bbox)
+            // carrying left `Take` and right `Exit` parchment buttons (`ref_26.jpg`).
             scroll
-                .spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Px(54.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|r| spawn_bsa_bg_or_load(r, bsa, paths::SCROLL_ROLL, Color::WHITE));
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(74.0),
+                    position_type: PositionType::Relative,
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    padding: UiRect::horizontal(Val::Px(64.0)),
+                    overflow: Overflow::clip(),
+                    ..default()
+                })
+                .with_children(|roller| {
+                    spawn_bsa_bg_cropped(roller, Some(bsa), paths::SCROLL_ROLL, 0.582, 0.578, Color::WHITE);
+                    spawn_real_button(roller, Some(bsa), paths::BUTTON_SHORT_OFF, "Take", 92.0, 30.0, INK_DARK);
+                    spawn_real_button(roller, Some(bsa), paths::BUTTON_SHORT_OFF, "Exit", 92.0, 30.0, INK_DARK);
+                });
         });
     } else {
-        // Two-page open illustrated book (`BOOK_BG` 2048×1024 + `BOOK_MARK`).
+        // Leather-bound two-page open book spread (`ref_31.jpg`, `BOOK_BG` 2048×1024).
         p.spawn(Node {
             width: Val::Px(960.0),
-            height: Val::Px(540.0),
+            height: Val::Px(580.0),
             position_type: PositionType::Relative,
             flex_direction: FlexDirection::Column,
-            padding: UiRect::new(Val::Px(74.0), Val::Px(74.0), Val::Px(46.0), Val::Px(34.0)),
-            row_gap: Val::Px(12.0),
+            padding: UiRect::new(Val::Px(62.0), Val::Px(62.0), Val::Px(42.0), Val::Px(32.0)),
+            row_gap: Val::Px(8.0),
             overflow: Overflow::clip(),
             ..default()
         })
         .with_children(|book| {
-            spawn_bsa_bg_or_load(book, bsa, paths::BOOK_BG, Color::WHITE);
-            // Silk ribbon bookmark down center spine (`BOOK_MARK`).
+            spawn_bsa_bg_cropped(book, Some(bsa), paths::BOOK_BG, 0.562, 0.833, Color::WHITE);
+            // Silk ribbon / spine crease shadow down center (`BOOK_MARK`).
             book.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    left: Val::Percent(48.8),
-                    top: Val::Px(12.0),
+                    left: Val::Percent(48.6),
+                    top: Val::Px(10.0),
                     width: Val::Px(26.0),
-                    height: Val::Percent(88.0),
+                    height: Val::Percent(92.0),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
-            .with_children(|bm| spawn_bsa_bg_or_load(bm, bsa, paths::BOOK_MARK, Color::WHITE));
+            .with_children(|bm| {
+                spawn_bsa_bg_cropped(bm, Some(bsa), paths::BOOK_MARK, 0.547, 0.820, Color::WHITE);
+            });
 
             let left_idx = view.current_page;
             let right_idx = left_idx + 1;
@@ -845,7 +986,7 @@ pub fn spawn_book_reader_bsa(
                 width: Val::Percent(100.0),
                 flex_grow: 1.0,
                 flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(78.0),
+                column_gap: Val::Px(74.0),
                 overflow: Overflow::clip(),
                 ..default()
             })
@@ -854,55 +995,68 @@ pub fn spawn_book_reader_bsa(
                     .spawn(Node {
                         width: Val::Percent(46.0),
                         flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(8.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        row_gap: Val::Px(6.0),
                         ..default()
                     })
                     .with_children(|lp| {
-                        if left_idx == 0 {
-                            spawn_title(lp, kit, &view.title, 22.0, INK_DARK);
-                        }
-                        let txt = view.pages.get(left_idx).map_or("", String::as_str);
-                        lp.spawn(body_text(txt, 14.5, INK_BODY));
+                        lp.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|col| {
+                            if left_idx == 0 && !view.title.is_empty() {
+                                spawn_title(col, kit, &view.title, 22.0, INK_DARK);
+                            }
+                            let txt = view.pages.get(left_idx).map_or("", String::as_str);
+                            col.spawn(body_text(txt, 15.0, Color::srgb(0.28, 0.16, 0.08)));
+                        });
+                        // Left footer: page number centered-right + `Prev` button right-aligned (`ref_31.jpg`).
+                        lp.spawn(Node {
+                            width: Val::Percent(100.0),
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            padding: UiRect::left(Val::Percent(48.0)),
+                            ..default()
+                        })
+                        .with_children(|lf| {
+                            lf.spawn(body_text(format!("{}", left_idx + 1), 14.0, Color::srgb(0.28, 0.16, 0.08)));
+                            spawn_real_button(lf, Some(bsa), paths::BUTTON_SHORT_OFF, "Prev", 78.0, 28.0, INK_DARK);
+                        });
                     });
                 spread
                     .spawn(Node {
                         width: Val::Percent(46.0),
                         flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(8.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        row_gap: Val::Px(6.0),
                         ..default()
                     })
                     .with_children(|rp| {
                         let txt = view.pages.get(right_idx).map_or("", String::as_str);
-                        rp.spawn(body_text(txt, 14.5, INK_BODY));
+                        rp.spawn(body_text(txt, 15.0, Color::srgb(0.28, 0.16, 0.08)));
+                        // Right footer: `Next` left-aligned + page number center + `Exit` right (`ref_31.jpg`).
+                        rp.spawn(Node {
+                            width: Val::Percent(100.0),
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|rf| {
+                            spawn_real_button(rf, Some(bsa), paths::BUTTON_SHORT_OFF, "Next", 78.0, 28.0, INK_DARK);
+                            rf.spawn(body_text(
+                                if right_idx < view.pages.len() {
+                                    format!("{}", right_idx + 1)
+                                } else {
+                                    String::new()
+                                },
+                                14.0,
+                                Color::srgb(0.28, 0.16, 0.08),
+                            ));
+                            spawn_real_button(rf, Some(bsa), paths::BUTTON_SHORT_OFF, "Exit", 78.0, 28.0, INK_DARK);
+                        });
                     });
-            });
-
-            book.spawn(Node {
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|nav| {
-                nav.spawn(Node {
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
-                    ..default()
-                })
-                .with_children(|prev| {
-                    spawn_bsa_img_or_load(prev, bsa, paths::ARROW_LEFT, Val::Px(22.0), Val::Px(16.0), Color::WHITE);
-                    spawn_real_button(prev, Some(bsa), paths::BUTTON_SHORT_OFF, "Prev", 82.0, 30.0, INK_DARK);
-                });
-                spawn_real_button(nav, Some(bsa), paths::BUTTON_SHORT_OFF, "Close", 96.0, 30.0, INK_DARK);
-                nav.spawn(Node {
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
-                    ..default()
-                })
-                .with_children(|next| {
-                    spawn_real_button(next, Some(bsa), paths::BUTTON_SHORT_OFF, "Next", 82.0, 30.0, INK_DARK);
-                    spawn_bsa_img_or_load(next, bsa, paths::ARROW_RIGHT, Val::Px(22.0), Val::Px(16.0), Color::WHITE);
-                });
             });
         });
     }
@@ -1130,133 +1284,185 @@ fn spawn_dialogue_parchment_inner(
     disposition: u8,
     services: OblivionDialogServices,
 ) {
-    let img_tinted = |parent: &mut ChildSpawnerCommands, path: &str, w: Val, h: Val, tint: Color| {
-        if let Some(cache) = bsa {
-            spawn_bsa_img_or_load(parent, cache, path, w, h, tint);
-        } else {
-            queue_bsa_img(parent, path, w, h, tint);
-        }
-    };
-    let bg = |parent: &mut ChildSpawnerCommands, path: &str, tint: Color| {
-        if let Some(cache) = bsa {
-            spawn_bsa_bg_or_load(parent, cache, path, tint);
-        } else {
-            queue_bsa_bg(parent, path, tint);
-        }
+    let img_cropped = |parent: &mut ChildSpawnerCommands, path: &str, w: Val, h: Val, u: f32, v: f32, tint: Color| {
+        spawn_bsa_img_cropped(parent, bsa, path, w, h, u, v, tint);
     };
 
-    // Subtle bottom-left dialogue frame leaving the NPC's face zoomed & unobstructed above/center.
-    spawn_gen_nine_slice(
-        root,
-        bsa,
-        Val::Percent(58.0),
-        Val::Auto,
-        18.0,
-        Color::srgba(1.0, 1.0, 1.0, 0.94),
-        |card| {
-            card.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
-                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                ..default()
-            })
-            .with_children(|inner| {
-                // Speaker header + Disposition green ribbon (`RIBBON_EMPTY_1` + `RIBBON_FULL_GREEN`).
-                inner
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(12.0),
-                        ..default()
-                    })
-                    .with_children(|hdr| {
-                        spawn_title(hdr, kit, &view.speaker, 21.0, INK_DARK);
-                        hdr.spawn(Node {
-                            width: Val::Px(150.0),
-                            flex_direction: FlexDirection::Row,
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(6.0),
+    // Authentic transparent full-screen Oblivion dialogue overlay (`ref_25.jpg`, `ref_29.jpg`):
+    // zero opaque parchment box covering the zoomed NPC face!
+    let _ = (kit, disposition);
+    root.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            right: Val::Px(0.0),
+            top: Val::Px(0.0),
+            bottom: Val::Px(0.0),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::FlexEnd,
+            padding: UiRect::new(Val::Px(34.0), Val::Px(42.0), Val::Px(24.0), Val::Px(22.0)),
+            row_gap: Val::Px(10.0),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|layer| {
+        // Subtle floating subtitle line near bottom-center when NPC is speaking.
+        if let Some(line) = &view.line {
+            let trimmed = line.trim();
+            if !trimmed.is_empty() {
+                layer
+                    .spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent(22.0),
+                            right: Val::Percent(22.0),
+                            bottom: Val::Px(28.0),
+                            justify_content: JustifyContent::Center,
                             ..default()
-                        })
-                        .with_children(|disp| {
-                            disp.spawn(body_text(format!("{disposition}"), 13.0, INK_DARK));
-                            disp.spawn(Node {
-                                flex_grow: 1.0,
-                                height: Val::Px(14.0),
-                                ..default()
-                            })
-                            .with_children(|bar| {
-                                spawn_real_ribbon(
-                                    bar,
-                                    bsa,
-                                    paths::RIBBON_FULL_GREEN,
-                                    f32::from(disposition) / 100.0,
-                                    14.0,
-                                );
-                            });
-                        });
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|sub| {
+                        sub.spawn(outlined_text(trimmed, 16.5, Color::srgba(0.99, 0.97, 0.92, 0.98)));
                     });
+            }
+        }
 
-                spawn_rule(inner);
-
-                if let Some(line) = &view.line {
-                    inner.spawn(body_text(line, 15.0, INK_BODY));
-                }
-
-                if !view.choices.is_empty() {
-                    inner
-                        .spawn(Node {
-                            width: Val::Percent(100.0),
+        // Bottom row: left vertical gold scrollbar + outlined topic list + service icon row,
+        // right NPC speaker name (`ref_25.jpg`, `ref_29.jpg`).
+        layer
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::FlexEnd,
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|bottom| {
+                // Bottom-left column: scrollbar + topics stacked above service icons row.
+                bottom
+                    .spawn((
+                        Node {
                             flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(2.0),
+                            align_items: AlignItems::FlexStart,
+                            row_gap: Val::Px(12.0),
                             ..default()
-                        })
-                        .with_children(|list| {
-                            let start = selected.saturating_sub(4);
-                            for (idx, row) in view.choices.iter().enumerate().skip(start).take(6) {
-                                let is_sel = idx == selected;
-                                list.spawn((
-                                    crate::ui_pointer::Button,
-                                    crate::dialogue::ChoiceButton(idx, list_id.cloned()),
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|left| {
+                        // Gold vertical scrollbar + white-outlined Kingthings-style topic choices.
+                        left.spawn((
+                            Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Stretch,
+                                column_gap: Val::Px(12.0),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|topic_row| {
+                            // Authentic thin vertical golden dialogue scrollbar (`DLG_SCROLL_*`).
+                            let total = view.choices.len();
+                            let scroll_frac = if total <= 6 {
+                                0.0
+                            } else {
+                                (selected as f32 / (total.saturating_sub(1)) as f32).clamp(0.0, 1.0)
+                            };
+                            topic_row
+                                .spawn((
                                     Node {
-                                        width: Val::Percent(100.0),
-                                        position_type: PositionType::Relative,
-                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                        width: Val::Px(18.0),
+                                        min_height: Val::Px(148.0),
+                                        flex_direction: FlexDirection::Column,
+                                        align_items: AlignItems::Center,
+                                        justify_content: JustifyContent::SpaceBetween,
+                                        flex_shrink: 0.0,
                                         ..default()
                                     },
+                                    Pickable::IGNORE,
                                 ))
-                                .with_children(|c| {
-                                    if is_sel {
-                                        bg(c, paths::DLG_SEL_FULL, Color::WHITE.with_alpha(0.9));
-                                    }
-                                    let color = if row.short {
-                                        CRIMSON
-                                    } else if row.darkened {
-                                        INK_MUTED
-                                    } else {
-                                        INK_DARK
-                                    };
-                                    c.spawn(body_text(&row.label, 14.0, color));
+                                .with_children(|sb| {
+                                    img_cropped(sb, paths::DLG_SCROLL_UP, Val::Px(14.0), Val::Px(18.0), 0.578, 0.781, Color::WHITE);
+                                    sb.spawn((
+                                        Node {
+                                            width: Val::Px(6.0),
+                                            flex_grow: 1.0,
+                                            position_type: PositionType::Relative,
+                                            align_items: AlignItems::Center,
+                                            justify_content: JustifyContent::Center,
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_children(|track| {
+                                        spawn_bsa_bg_cropped(track, bsa, paths::DLG_SCROLL_LINE, 0.938, 0.706, Color::WHITE);
+                                        track
+                                            .spawn((
+                                                Node {
+                                                    position_type: PositionType::Absolute,
+                                                    top: Val::Percent((scroll_frac * 82.0).clamp(0.0, 82.0)),
+                                                    width: Val::Px(12.0),
+                                                    height: Val::Px(14.0),
+                                                    ..default()
+                                                },
+                                                Pickable::IGNORE,
+                                            ))
+                                            .with_children(|mk| {
+                                                spawn_bsa_bg_cropped(mk, bsa, paths::DLG_SCROLL_MARKER, 0.516, 0.609, Color::WHITE);
+                                            });
+                                    });
+                                    img_cropped(sb, paths::DLG_SCROLL_DOWN, Val::Px(14.0), Val::Px(18.0), 0.641, 0.781, Color::WHITE);
                                 });
-                            }
-                        });
-                }
 
-                // Bottom row: all 6 real clickable Oblivion dialogue service icons + Goodbye (`_HIT` when offered).
-                inner
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::top(Val::Px(4.0)),
-                        ..default()
-                    })
-                    .with_children(|bar| {
-                        bar.spawn(Node {
-                            column_gap: Val::Px(8.0),
+                            // Topic choices floating directly over the scene (`ref_25.jpg`, `ref_29.jpg`).
+                            topic_row
+                                .spawn(Node {
+                                    min_width: Val::Px(220.0),
+                                    flex_direction: FlexDirection::Column,
+                                    justify_content: JustifyContent::FlexStart,
+                                    row_gap: Val::Px(6.0),
+                                    padding: UiRect::top(Val::Px(10.0)),
+                                    ..default()
+                                })
+                                .with_children(|list| {
+                                    let start = selected.saturating_sub(4);
+                                    for (idx, row) in view.choices.iter().enumerate().skip(start).take(6) {
+                                        let is_sel = idx == selected;
+                                        list.spawn((
+                                            crate::ui_pointer::Button,
+                                            crate::dialogue::ChoiceButton(idx, list_id.cloned()),
+                                            Node {
+                                                padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
+                                                ..default()
+                                            },
+                                        ))
+                                        .with_children(|c| {
+                                            let color = if is_sel {
+                                                Color::srgb(0.99, 0.90, 0.52)
+                                            } else if row.short {
+                                                Color::srgb(0.96, 0.45, 0.42)
+                                            } else if row.darkened {
+                                                Color::srgba(0.80, 0.78, 0.72, 0.78)
+                                            } else {
+                                                Color::srgba(0.98, 0.97, 0.93, 0.98)
+                                            };
+                                            c.spawn(outlined_text(&row.label, 19.0, color));
+                                        });
+                                    }
+                                });
+                        });
+
+                        // Small square gold-framed BSA service icons row at very bottom-left (`ref_25.jpg`, `ref_29.jpg`).
+                        left.spawn(Node {
+                            flex_direction: FlexDirection::Row,
+                            column_gap: Val::Px(10.0),
                             align_items: AlignItems::Center,
+                            padding: UiRect::left(Val::Px(28.0)),
                             ..default()
                         })
                         .with_children(|svcs| {
@@ -1268,12 +1474,13 @@ fn spawn_dialogue_parchment_inner(
                                 (OblivionServiceKind::Repair, paths::DLG_REPAIRING, paths::DLG_REPAIRING_HIT),
                                 (OblivionServiceKind::Train, paths::DLG_TRAINING, paths::DLG_TRAINING_HIT),
                             ] {
-                                let offered = services.offers(kind);
-                                let tex = if offered { hit } else { normal };
-                                let tint = if offered {
-                                    Color::WHITE
+                                if !services.offers(kind) {
+                                    continue;
+                                }
+                                let tex = if matches!(kind, OblivionServiceKind::Persuade) {
+                                    normal
                                 } else {
-                                    Color::srgba(0.65, 0.62, 0.56, 0.42)
+                                    hit
                                 };
                                 svcs.spawn((
                                     Node {
@@ -1286,49 +1493,63 @@ fn spawn_dialogue_parchment_inner(
                                     OblivionDialogServiceButton {
                                         kind,
                                         actor: services.actor,
-                                        enabled: offered,
+                                        enabled: true,
                                     },
                                     Pickable::default(),
                                 ))
                                 .with_children(|b| {
-                                    img_tinted(b, tex, Val::Px(32.0), Val::Px(32.0), tint);
+                                    img_cropped(b, tex, Val::Px(34.0), Val::Px(34.0), 0.703, 0.703, Color::WHITE);
                                 });
                             }
-                        });
-                        bar.spawn((
-                            Node {
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(6.0),
-                                padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
-                                ..default()
-                            },
-                            OblivionDialogServiceButton {
-                                kind: OblivionServiceKind::Goodbye,
-                                actor: services.actor,
-                                enabled: true,
-                            },
-                            Pickable::default(),
-                        ))
-                        .with_children(|bye| {
-                            if view.goodbye {
-                                bye.spawn(body_text("[Tab]", 12.0, INK_MUTED));
-                            }
-                            img_tinted(
-                                bye,
-                                if view.goodbye {
-                                    paths::DLG_GOODBYE_HIT
-                                } else {
-                                    paths::DLG_GOODBYE
+
+                            // Exit / Goodbye icon right at the end of the row (`ref_25.jpg`, `ref_29.jpg`).
+                            svcs.spawn((
+                                Node {
+                                    width: Val::Px(34.0),
+                                    height: Val::Px(34.0),
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    ..default()
                                 },
-                                Val::Px(32.0),
-                                Val::Px(32.0),
-                                Color::WHITE,
-                            );
+                                OblivionDialogServiceButton {
+                                    kind: OblivionServiceKind::Goodbye,
+                                    actor: services.actor,
+                                    enabled: true,
+                                },
+                                Pickable::default(),
+                            ))
+                            .with_children(|bye| {
+                                img_cropped(
+                                    bye,
+                                    if view.goodbye {
+                                        paths::DLG_GOODBYE_HIT
+                                    } else {
+                                        paths::DLG_GOODBYE
+                                    },
+                                    Val::Px(34.0),
+                                    Val::Px(34.0),
+                                    0.703,
+                                    0.703,
+                                    Color::WHITE,
+                                );
+                            });
                         });
                     });
+
+                // Bottom-right: NPC speaker name in crisp outlined white text (`ref_25.jpg`, `ref_29.jpg`).
+                bottom
+                    .spawn((
+                        Node {
+                            padding: UiRect::bottom(Val::Px(4.0)),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|name| {
+                        name.spawn(outlined_text(&view.speaker, 22.0, Color::srgba(0.99, 0.98, 0.94, 0.99)));
+                    });
             });
-        },
-    );
+    });
 }
 
 // =============================================================================
@@ -1403,7 +1624,7 @@ pub fn spawn_persuasion_wheel_bsa(
 
 fn spawn_persuasion_wheel_inner(
     p: &mut ChildSpawnerCommands,
-    kit: &OblivionUiKit,
+    _kit: &OblivionUiKit,
     bsa: Option<&OblivionBsaAssets>,
     view: &PersuasionWheelView,
 ) {
@@ -1416,109 +1637,165 @@ fn spawn_persuasion_wheel_inner(
     };
     let admire_size = view.wedges[0].1;
 
-    spawn_gen_nine_slice(p, bsa, Val::Px(370.0), Val::Auto, 16.0, Color::WHITE, |c| {
-        c.spawn(Node {
-            width: Val::Percent(100.0),
+    // Authentic transparent top-left Oblivion Persuasion Wheel (`ref_20.jpg`):
+    // zero opaque parchment box covering the NPC's face!
+    p.spawn((
+        Node {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: Val::Px(8.0),
-            padding: UiRect::all(Val::Px(6.0)),
+            row_gap: Val::Px(10.0),
+            padding: UiRect::all(Val::Px(12.0)),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|col| {
+        // Ornate brass 4-quadrant compass wheel with rim labels & centered disposition.
+        col.spawn(Node {
+            width: Val::Px(286.0),
+            height: Val::Px(286.0),
+            position_type: PositionType::Relative,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
             ..default()
         })
-        .with_children(|inner| {
-            spawn_title(inner, kit, &format!("Persuade: {}", view.npc_name), 20.0, INK_DARK);
-            // Layered real Persuasion Wheel DDS textures.
-            inner
-                .spawn(Node {
-                    width: Val::Px(260.0),
-                    height: Val::Px(260.0),
-                    position_type: PositionType::Relative,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                })
-                .with_children(|wheel| {
-                    bg(wheel, admire_texture_for_size(admire_size), Color::WHITE);
-                    bg(wheel, paths::PERS_GLASS, Color::WHITE.with_alpha(0.75));
-                    bg(wheel, paths::PERS_FRAME, Color::WHITE);
-                    bg(wheel, paths::PERS_SELECTOR, Color::WHITE.with_alpha(0.92));
-                    wheel
-                        .spawn((
-                            Node {
-                                width: Val::Px(24.0),
-                                height: Val::Px(24.0),
-                                ..default()
-                            },
-                            Pickable::IGNORE,
-                        ))
-                        .with_children(|ball| bg(ball, paths::PERS_BALL, Color::WHITE));
-
-                    // Quadrant action labels around the real wheel.
-                    for (action, size, left, right, top, bottom) in [
-                        (view.wedges[0].0, view.wedges[0].1, Val::Px(14.0), Val::Auto, Val::Px(16.0), Val::Auto),
-                        (view.wedges[1].0, view.wedges[1].1, Val::Auto, Val::Px(14.0), Val::Px(16.0), Val::Auto),
-                        (view.wedges[2].0, view.wedges[2].1, Val::Px(14.0), Val::Auto, Val::Auto, Val::Px(16.0)),
-                        (view.wedges[3].0, view.wedges[3].1, Val::Auto, Val::Px(14.0), Val::Auto, Val::Px(16.0)),
-                    ] {
-                        let sel = view.selected == Some(action);
-                        wheel
-                            .spawn(Node {
-                                position_type: PositionType::Absolute,
-                                left,
-                                right,
-                                top,
-                                bottom,
-                                ..default()
-                            })
-                            .with_children(|lbl| {
-                                lbl.spawn(body_text(
-                                    format!("{} ({size})", PersuasionWheelView::action_label(action)),
-                                    12.5,
-                                    if sel { CRIMSON } else { BADGE_TEXT },
-                                ));
-                            });
-                    }
-                });
-
-            // Disposition ribbon readout.
-            inner
-                .spawn(Node {
-                    width: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|d| {
-                    d.spawn(body_text(format!("Disp: {}/100", view.disposition), 13.5, INK_DARK));
-                    d.spawn(Node {
-                        flex_grow: 1.0,
-                        height: Val::Px(14.0),
+        .with_children(|wheel| {
+            // Wedge art layer inside rim.
+            wheel
+                .spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(36.0),
+                        top: Val::Px(36.0),
+                        width: Val::Px(214.0),
+                        height: Val::Px(214.0),
                         ..default()
-                    })
-                    .with_children(|bar| {
-                        spawn_real_ribbon(
-                            bar,
-                            bsa,
-                            paths::RIBBON_FULL_GREEN,
-                            f32::from(view.disposition) / 100.0,
-                            14.0,
-                        );
-                    });
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|w| {
+                    bg(w, admire_texture_for_size(admire_size), Color::WHITE);
                 });
 
-            // Bribe & Exit real BSA buttons.
-            inner
-                .spawn(Node {
-                    width: Val::Percent(100.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    ..default()
-                })
-                .with_children(|btns| {
-                    spawn_real_button(btns, bsa, paths::BUTTON_SHORT_OFF, "Bribe", 112.0, 32.0, INK_DARK);
-                    spawn_real_button(btns, bsa, paths::BUTTON_SHORT_OFF, "Done", 112.0, 32.0, INK_DARK);
+            // Glass sheen & ornate compass brass frame.
+            bg(wheel, paths::PERS_GLASS, Color::WHITE.with_alpha(0.72));
+            bg(wheel, paths::PERS_FRAME, Color::WHITE);
+
+            // Glowing green X-shaped active quadrant selector (`PERS_SELECTOR`).
+            spawn_bsa_bg_cropped(
+                wheel,
+                bsa,
+                paths::PERS_SELECTOR,
+                0.934,
+                0.809,
+                Color::srgba(0.68, 1.0, 0.72, 0.92),
+            );
+
+            // Small ball cursor inside active wedge (`PERS_BALL`).
+            wheel
+                .spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(46.0),
+                        top: Val::Percent(64.0),
+                        width: Val::Px(18.0),
+                        height: Val::Px(18.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|ball| {
+                    spawn_bsa_bg_cropped(ball, bsa, paths::PERS_BALL, 0.656, 0.656, Color::WHITE);
                 });
+
+            // Center circular disposition number (`54`, `ref_20.jpg`).
+            wheel
+                .spawn((
+                    Node {
+                        width: Val::Px(48.0),
+                        height: Val::Px(48.0),
+                        border_radius: BorderRadius::all(Val::Px(24.0)),
+                        border: UiRect::all(Val::Px(2.0)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgba(0.86, 0.76, 0.42, 0.95)),
+                    BackgroundColor(Color::srgba(0.14, 0.24, 0.14, 0.86)),
+                    ZIndex(3),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|center| {
+                    center.spawn(outlined_text(
+                        format!("{}", view.disposition),
+                        20.0,
+                        Color::srgb(0.96, 0.99, 0.92),
+                    ));
+                });
+
+            // Rim labels positioned clockwise: Admire (top), Joke (right), Coerce (bottom), Boast (left).
+            for (action, size, left, right, top, bottom) in [
+                (view.wedges[0].0, view.wedges[0].1, Val::Percent(36.0), Val::Auto, Val::Px(6.0), Val::Auto),
+                (view.wedges[2].0, view.wedges[2].1, Val::Auto, Val::Px(4.0), Val::Percent(45.0), Val::Auto),
+                (view.wedges[3].0, view.wedges[3].1, Val::Percent(37.0), Val::Auto, Val::Auto, Val::Px(6.0)),
+                (view.wedges[1].0, view.wedges[1].1, Val::Px(4.0), Val::Auto, Val::Percent(45.0), Val::Auto),
+            ] {
+                let sel = view.selected == Some(action);
+                wheel
+                    .spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left,
+                            right,
+                            top,
+                            bottom,
+                            ..default()
+                        },
+                        ZIndex(4),
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|lbl| {
+                        lbl.spawn(outlined_text(
+                            format!("{} ({size})", PersuasionWheelView::action_label(action)),
+                            14.0,
+                            if sel {
+                                Color::srgb(0.72, 1.0, 0.64)
+                            } else {
+                                Color::srgb(0.98, 0.94, 0.82)
+                            },
+                        ));
+                    });
+            }
         });
+
+        // Two-row real parchment buttons underneath matching `ref_20.jpg`:
+        // [Bribe] [Rotate] / [Done]
+        col.spawn(Node {
+            flex_direction: FlexDirection::Row,
+            column_gap: Val::Px(14.0),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|row1| {
+            spawn_real_button(row1, bsa, paths::BUTTON_SHORT_OFF, "Bribe", 112.0, 32.0, INK_DARK);
+            spawn_real_button(row1, bsa, paths::BUTTON_SHORT_OFF, "Rotate", 112.0, 32.0, INK_DARK);
+        });
+        col.spawn(Node {
+            padding: UiRect::left(Val::Px(126.0)),
+            ..default()
+        })
+        .with_children(|row2| {
+            spawn_real_button(row2, bsa, paths::BUTTON_SHORT_OFF, "Done", 112.0, 32.0, INK_DARK);
+        });
+
+        // Floating white-outlined Bribe hint (`ref_20.jpg`).
+        let bribe_gold = 5 + u32::from(view.disposition / 12);
+        let bribe_bonus = 6 + u32::from(view.disposition / 18);
+        col.spawn(outlined_text(
+            format!("Bribe: {bribe_gold}gp for {bribe_bonus} bonus."),
+            16.0,
+            Color::srgba(0.98, 0.97, 0.92, 0.98),
+        ));
     });
 }
 
@@ -1543,61 +1820,259 @@ pub fn spawn_barter_menu_bsa(
     bsa: &OblivionBsaAssets,
     view: &BarterMenuView,
 ) {
-    let cont_view = ContainerMenuView {
-        title: format!("{} ({}g)", view.merchant_name, view.merchant_gold),
-        showing_container: view.buy_tab,
-        player_gold: view.player_gold,
-        carry_weight: 0.0,
-        max_weight: 0.0,
-        selected: view.selected,
-        items: view.items.clone(),
-    };
+    // Authentic left-book Oblivion Barter panel (`ref_30.jpg`): leaves the NPC's face
+    // clearly visible on the right, highlights the active row with a crisp white strip,
+    // and floats a compact item-type tooltip card directly to the right of the selected row.
+    let selected_item = view.items.get(view.selected);
+    let _ = kit;
+
     p.spawn(Node {
-        flex_direction: FlexDirection::Column,
-        row_gap: Val::Px(6.0),
-        align_items: AlignItems::Center,
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::FlexStart,
+        column_gap: Val::Px(0.0),
         ..default()
     })
-    .with_children(|col| {
-        spawn_container_menu_bsa(col, kit, bsa, &cont_view);
-        spawn_gen_nine_slice(col, Some(bsa), Val::Px(500.0), Val::Auto, 14.0, Color::WHITE, |bar| {
-            bar.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
-                padding: UiRect::all(Val::Px(4.0)),
-                ..default()
-            })
-            .with_children(|inner| {
-                inner
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
+    .with_children(|spread| {
+        super::style::spawn_bsa_book_shell(
+            spread,
+            bsa,
+            Val::Px(490.0),
+            Val::Px(600.0),
+            UiRect::left(Val::Px(18.0)),
+            paths::SHARED_PAPER_NO_TABS,
+            |book| {
+                // Categorized item list with blue/gold divider headers (`=== Weapons ===`, `=== Apparel ===`).
+                book.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_grow: 1.0,
+                    min_height: Val::Px(0.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(3.0),
+                    overflow: Overflow::clip(),
+                    ..default()
+                })
+                .with_children(|list| {
+                    let mut last_sec: Option<ContainerSection> = None;
+                    let start = view.selected.saturating_sub(6);
+                    for (idx, item) in view.items.iter().enumerate().skip(start).take(9) {
+                        if last_sec != Some(item.section) {
+                            last_sec = Some(item.section);
+                            spawn_section_header(list, bsa, item.section.header_path(), item.section.label());
+                        }
+                        let is_sel = idx == view.selected;
+                        let icon_path = item
+                            .icon_raw
+                            .as_deref()
+                            .map(normalize_icon_path)
+                            .unwrap_or_else(|| item.section.fallback_icon().to_string());
+                        list.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                min_height: Val::Px(40.0),
+                                position_type: PositionType::Relative,
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::SpaceBetween,
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                column_gap: Val::Px(8.0),
+                                border: UiRect::all(Val::Px(if is_sel { 1.5 } else { 0.0 })),
+                                ..default()
+                            },
+                            BorderColor::all(if is_sel {
+                                Color::srgb(0.45, 0.34, 0.18)
+                            } else {
+                                Color::NONE
+                            }),
+                            BackgroundColor(if is_sel {
+                                Color::srgba(0.98, 0.96, 0.90, 0.92)
+                            } else {
+                                Color::NONE
+                            }),
+                        ))
+                        .with_children(|row| {
+                            row.spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                flex_grow: 1.0,
+                                ..default()
+                            })
+                            .with_children(|left| {
+                                spawn_bsa_img_or_load(
+                                    left,
+                                    bsa,
+                                    &icon_path,
+                                    Val::Px(28.0),
+                                    Val::Px(28.0),
+                                    Color::WHITE,
+                                );
+                                let label = if item.count > 1 {
+                                    format!("{} ({})", item.name, item.count)
+                                } else {
+                                    item.name.clone()
+                                };
+                                left.spawn(body_text(label, 14.0, INK_DARK));
+                            });
+                            row.spawn(Node {
+                                column_gap: Val::Px(14.0),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|nums| {
+                                nums.spawn(body_text(format!("{}", item.value), 13.5, INK_BODY));
+                                nums.spawn(body_text(format!("{:.1}", item.weight), 13.5, INK_BODY));
+                                nums.spawn(body_text(
+                                    item.power.map_or_else(String::new, |v| format!("{v}")),
+                                    13.5,
+                                    INK_BODY,
+                                ));
+                                nums.spawn(body_text(
+                                    item.condition.map_or_else(String::new, |v| format!("{v}")),
+                                    13.5,
+                                    INK_BODY,
+                                ));
+                            });
+                        });
+                    }
+                });
+
+                // Player gold + merchant name & merchant gold row (`ref_30.jpg`).
+                book.spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                    ..default()
+                })
+                .with_children(|gold_row| {
+                    gold_row
+                        .spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(4.0),
+                            ..default()
+                        })
+                        .with_children(|pg| {
+                            spawn_bsa_img_or_load(pg, bsa, paths::INV_SMALL_VALUE, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
+                            pg.spawn(body_text(format!("{}", view.player_gold), 14.5, INK_DARK));
+                        });
+                    gold_row
+                        .spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(6.0),
+                            ..default()
+                        })
+                        .with_children(|mg| {
+                            mg.spawn(body_text(&view.merchant_name, 14.5, INK_DARK));
+                            spawn_bsa_img_or_load(mg, bsa, paths::INV_SMALL_VALUE, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
+                            mg.spawn(body_text(format!("{}", view.merchant_gold), 14.5, INK_DARK));
+                        });
+                });
+
+                // Bottom 5 category tabs (`INV_TAB_*`, `ref_30.jpg`).
+                book.spawn(Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(42.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceAround,
+                    ..default()
+                })
+                .with_children(|tabs| {
+                    for icon in [
+                        paths::INV_TAB_ALL,
+                        paths::INV_TAB_WEAPONS,
+                        paths::INV_TAB_APPAREL,
+                        paths::INV_TAB_ALCHEMY,
+                        paths::INV_TAB_MISC,
+                    ] {
+                        spawn_bsa_img_or_load(tabs, bsa, icon, Val::Px(32.0), Val::Px(32.0), Color::WHITE);
+                    }
+                });
+
+                // Bottom footer bar: `Haggle` | center player/merchant bag toggle | `Exit` (`ref_30.jpg`).
+                book.spawn(Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(42.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    padding: UiRect::horizontal(Val::Px(6.0)),
+                    ..default()
+                })
+                .with_children(|bar| {
+                    spawn_real_button(
+                        bar,
+                        Some(bsa),
+                        paths::BUTTON_SHORT_OFF,
+                        &format!("Haggle ({}%)", view.haggle_pct),
+                        116.0,
+                        30.0,
+                        INK_DARK,
+                    );
+                    bar.spawn(Node {
+                        column_gap: Val::Px(8.0),
                         align_items: AlignItems::Center,
                         ..default()
                     })
-                    .with_children(|hdr| {
-                        hdr.spawn(body_text(
-                            if view.buy_tab { "Buy Mode" } else { "Sell Mode" },
-                            13.5,
-                            MAGICKA_BLUE,
-                        ));
-                        hdr.spawn(body_text(format!("Haggle: {}%", view.haggle_pct), 13.5, INK_DARK));
+                    .with_children(|mid| {
+                        spawn_bsa_img_or_load(
+                            mid,
+                            bsa,
+                            if view.buy_tab {
+                                paths::CONT_ICON_INV_OFF
+                            } else {
+                                paths::CONT_ICON_INV_ON
+                            },
+                            Val::Px(36.0),
+                            Val::Px(36.0),
+                            Color::WHITE,
+                        );
+                        spawn_bsa_img_or_load(
+                            mid,
+                            bsa,
+                            if view.buy_tab {
+                                paths::CONT_ICON_CONT_ON
+                            } else {
+                                paths::CONT_ICON_CONT_OFF
+                            },
+                            Val::Px(36.0),
+                            Val::Px(36.0),
+                            Color::WHITE,
+                        );
                     });
-                spawn_bsa_hscroll(inner, Some(bsa), f32::from(view.haggle_pct) / 100.0, 22.0);
-                inner
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
+                    spawn_real_button(bar, Some(bsa), paths::BUTTON_SHORT_OFF, "Exit", 92.0, 30.0, INK_DARK);
+                });
+            },
+        );
+
+        // Right-side floating item-type tooltip card (`ref_30.jpg`, e.g. `Light Armor`).
+        if let Some(sel) = selected_item {
+            let kind_icon = match sel.section {
+                ContainerSection::Weapons => paths::INV_SMALL_DAMAGE,
+                ContainerSection::Armor => paths::INV_SMALL_ARMOR,
+                ContainerSection::Alchemy => paths::INV_SMALL_HEALTH,
+                ContainerSection::Misc => paths::INV_SMALL_VALUE,
+            };
+            super::style::spawn_bsa_popup_card(
+                spread,
+                bsa,
+                156.0,
+                Val::Px(508.0),
+                Val::Px(190.0),
+                |card| {
+                    card.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(6.0),
                         ..default()
                     })
-                    .with_children(|btns| {
-                        spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Buy", 96.0, 30.0, INK_DARK);
-                        spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Sell", 96.0, 30.0, INK_DARK);
-                        spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Haggle", 104.0, 30.0, INK_DARK);
+                    .with_children(|r| {
+                        spawn_bsa_img_or_load(r, bsa, kind_icon, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
+                        r.spawn(body_text(sel.section.label(), 13.0, INK_DARK));
                     });
-            });
-        });
+                },
+            );
+        }
     });
 }
 
@@ -1811,260 +2286,329 @@ pub fn spawn_lockpick_bsa(
 
 fn spawn_lockpick_inner(
     p: &mut ChildSpawnerCommands,
-    kit: &OblivionUiKit,
+    _kit: &OblivionUiKit,
     bsa: Option<&OblivionBsaAssets>,
     view: &TumblerLockView,
 ) {
-    let bg = |parent: &mut ChildSpawnerCommands, path: &str, tint: Color| {
-        if let Some(cache) = bsa {
-            spawn_bsa_bg_or_load(parent, cache, path, tint);
-        } else {
-            queue_bsa_bg(parent, path, tint);
-        }
-    };
-    let img = |parent: &mut ChildSpawnerCommands, path: &str, w: Val, h: Val| {
-        if let Some(cache) = bsa {
-            spawn_bsa_img_or_load(parent, cache, path, w, h, Color::WHITE);
-        } else {
-            queue_bsa_img(parent, path, w, h, Color::WHITE);
-        }
-    };
+    // Authentic Oblivion Lockpicking layout (`ref_32.jpg`, M-04a/b):
+    // - Centered planked wood door backdrop (`LOCK_BASE`, cropped to [0..853, 0..819])
+    // - Centered ornate brass lockplate (`LOCK_MECH`, cropped to [0..317, 0..211])
+    // - 5 springs (`LOCK_SPRING`) + 5 brass tumbler pins (`LOCK_TUMBLER`) snugly aligned
+    //   INSIDE the 5 vertical slots of the brass lockplate
+    // - Horizontal toothed brass bolt (`LOCK_BOLT`) spanning across the lockplate
+    // - 2 brass gears (`LOCK_GEAR_L`, `LOCK_GEAR_R`) seated BELOW the toothed bolt
+    // - Iron pick (`LOCK_PICK`) or `LOCK_SKELETON_KEY` inside the horizontal bolt channel
+    //   with its tip directly under the currently selected tumbler pin
+    // - Zero clunky yellow debug border rectangle!
+    const BOARD_W: f32 = 660.0;
+    const BOARD_H: f32 = 560.0;
 
     p.spawn(Node {
-        width: Val::Px(680.0),
-        height: Val::Px(520.0),
+        width: Val::Px(BOARD_W),
+        height: Val::Px(BOARD_H),
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::axes(Val::Px(36.0), Val::Px(26.0)),
+        padding: UiRect::axes(Val::Px(32.0), Val::Px(24.0)),
         overflow: Overflow::clip(),
         ..default()
     })
     .with_children(|root| {
-        bg(root, paths::LOCK_BASE, Color::WHITE);
+        spawn_bsa_bg_cropped(root, bsa, paths::LOCK_BASE, 0.833, 0.800, Color::WHITE);
 
-        // Header bar.
-        root.spawn(Node {
-            width: Val::Percent(100.0),
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            ..default()
-        })
+        // Top wood-plank labels: `Lock Level: <tier>` (left) & `Picks Left: <n>` (right).
+        root.spawn((
+            Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::FlexStart,
+                ..default()
+            },
+            ZIndex(5),
+        ))
         .with_children(|hdr| {
-            spawn_title(hdr, kit, &format!("Lock: {}", view.lock_name), 22.0, BADGE_TEXT);
             hdr.spawn(Node {
-                position_type: PositionType::Relative,
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(4.0)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(2.0),
                 ..default()
             })
-            .with_children(|badge| {
-                bg(badge, paths::LOCK_WINDOW, Color::WHITE);
-                badge.spawn(body_text(&view.tier_label, 13.5, BADGE_TEXT));
+            .with_children(|lvl| {
+                lvl.spawn(outlined_text("Lock Level:", 18.0, Color::srgba(0.99, 0.97, 0.90, 0.98)));
+                lvl.spawn(outlined_text(&view.tier_label, 18.0, Color::srgba(0.99, 0.97, 0.90, 0.98)));
             });
+            let pick_label = if view.has_skeleton_key {
+                "Skeleton Key".to_string()
+            } else {
+                format!("Picks Left: {}", view.lockpicks)
+            };
+            hdr.spawn(outlined_text(pick_label, 18.0, Color::srgba(0.99, 0.97, 0.90, 0.98)));
         });
 
-        // Mechanical cylinder chamber with gears, bolt, 5 tumblers + springs, and lockpick.
+        // Mechanical brass cylinder chamber (`ref_32.jpg`).
         root.spawn(Node {
-            width: Val::Percent(100.0),
-            flex_grow: 1.0,
-            position_type: PositionType::Relative,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            right: Val::Px(0.0),
+            top: Val::Px(54.0),
+            height: Val::Px(430.0),
             ..default()
         })
         .with_children(|chamber| {
-            // Left & right brass gears.
+            // Centered ornate brass lockplate (`LOCK_MECH`).
             chamber
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(8.0),
-                        top: Val::Percent(32.0),
-                        width: Val::Px(92.0),
-                        height: Val::Px(92.0),
+                        left: Val::Px(148.0),
+                        top: Val::Px(28.0),
+                        width: Val::Px(364.0),
+                        height: Val::Px(242.0),
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
-                .with_children(|g| bg(g, paths::LOCK_GEAR_L, Color::WHITE));
-            chamber
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        right: Val::Px(8.0),
-                        top: Val::Percent(32.0),
-                        width: Val::Px(92.0),
-                        height: Val::Px(92.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|g| bg(g, paths::LOCK_GEAR_R, Color::WHITE));
+                .with_children(|m| {
+                    spawn_bsa_bg_cropped(m, bsa, paths::LOCK_MECH, 0.619, 0.824, Color::WHITE);
+                });
 
-            // Horizontal sliding bolt + mechanism backing.
+            // 5 coiled springs + 5 brass tumbler pins snugly aligned inside the 5 vertical slots
+            // of the brass lockplate (`x = 224..436`, centered over `BOARD_W = 660`).
             chamber
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(54.0),
-                        right: Val::Px(54.0),
-                        top: Val::Percent(40.0),
-                        height: Val::Px(130.0),
+                        left: Val::Px(224.0),
+                        top: Val::Px(64.0),
+                        width: Val::Px(212.0),
+                        height: Val::Px(164.0),
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::FlexStart,
                         ..default()
                     },
-                    Pickable::IGNORE,
+                    ZIndex(2),
                 ))
-                .with_children(|b| bg(b, paths::LOCK_BOLT, Color::WHITE));
-            chamber
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Px(110.0),
-                        right: Val::Px(110.0),
-                        top: Val::Percent(16.0),
-                        height: Val::Px(210.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|m| bg(m, paths::LOCK_MECH, Color::WHITE));
-
-            // 5 real brass tumbler + spring columns driven by live spring height_frac.
-            chamber
-                .spawn(Node {
-                    width: Val::Px(340.0),
-                    height: Val::Px(220.0),
-                    flex_direction: FlexDirection::Row,
-                    justify_content: JustifyContent::SpaceAround,
-                    align_items: AlignItems::FlexStart,
-                    ..default()
-                })
                 .with_children(|pins| {
                     for pin in view.pins {
                         let active = pin.index < view.active_count;
                         let is_selected = active && pin.index == view.selected_pin;
-                        // Spring compresses from 96px (bottom) down to 22px (shear line at height_frac=1.0).
-                        let spring_h = (96.0 - pin.height_frac.clamp(0.0, 1.0) * 74.0).clamp(22.0, 96.0);
+                        // Spring compresses from 66px (resting low) down to 14px (seated at shear line).
+                        let spring_h =
+                            (66.0 - pin.height_frac.clamp(0.0, 1.0) * 52.0).clamp(14.0, 66.0);
+                        let pin_tint = if is_selected {
+                            Color::srgb(1.0, 0.99, 0.90)
+                        } else if pin.is_set {
+                            Color::srgba(1.0, 0.95, 0.78, 0.98)
+                        } else {
+                            Color::srgba(0.90, 0.84, 0.72, 0.94)
+                        };
                         pins.spawn((
                             crate::ui_pointer::Button,
                             crate::lockpick::screen::LockButton(
                                 crate::lockpick::LockpickInput::OblivionSelect(pin.index),
                             ),
                             Node {
-                                width: Val::Px(52.0),
+                                width: Val::Px(34.0),
                                 height: Val::Percent(100.0),
                                 flex_direction: FlexDirection::Column,
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::FlexStart,
-                                border: UiRect::all(Val::Px(if is_selected { 1.5 } else { 0.0 })),
                                 ..default()
                             },
-                            BorderColor::all(if is_selected {
-                                Color::srgba(0.95, 0.78, 0.32, 0.85)
-                            } else {
-                                Color::NONE
-                            }),
                         ))
                         .with_children(|slot| {
-                            img(slot, paths::LOCK_SPRING, Val::Px(30.0), Val::Px(spring_h));
-                            img(slot, paths::LOCK_TUMBLER, Val::Px(36.0), Val::Px(74.0));
+                            spawn_bsa_img_cropped(
+                                slot,
+                                bsa,
+                                paths::LOCK_SPRING,
+                                Val::Px(22.0),
+                                Val::Px(spring_h),
+                                0.484,
+                                0.859,
+                                Color::WHITE,
+                            );
+                            spawn_bsa_img_cropped(
+                                slot,
+                                bsa,
+                                paths::LOCK_TUMBLER,
+                                Val::Px(28.0),
+                                Val::Px(64.0),
+                                0.562,
+                                0.789,
+                                pin_tint,
+                            );
                         });
                     }
                 });
 
-            // Horizontal pick blade positioned under the currently selected tumbler column.
-            let pick_left = -210.0 + (view.selected_pin.min(4) as f32) * 68.0;
-            let pick_tex = if view.has_skeleton_key {
-                paths::LOCK_SKELETON_KEY
+            // Horizontal toothed brass bolt (`LOCK_BOLT`) positioned across the lockplate
+            // directly underneath the 5 tumbler slots (`ref_32.jpg`).
+            chamber
+                .spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(82.0),
+                        top: Val::Px(150.0),
+                        width: Val::Px(496.0),
+                        height: Val::Px(136.0),
+                        ..default()
+                    },
+                    ZIndex(3),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|b| {
+                    spawn_bsa_bg_cropped(b, bsa, paths::LOCK_BOLT, 0.697, 0.816, Color::WHITE);
+                });
+
+            // 2 brass gears seated snugly BELOW the toothed horizontal brass bolt (`ref_32.jpg`, M-04a/b).
+            chamber
+                .spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(244.0),
+                        top: Val::Px(256.0),
+                        width: Val::Px(78.0),
+                        height: Val::Px(78.0),
+                        ..default()
+                    },
+                    ZIndex(4),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|g| {
+                    spawn_bsa_bg_cropped(g, bsa, paths::LOCK_GEAR_L, 0.781, 0.789, Color::WHITE);
+                });
+            chamber
+                .spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(338.0),
+                        top: Val::Px(256.0),
+                        width: Val::Px(78.0),
+                        height: Val::Px(78.0),
+                        ..default()
+                    },
+                    ZIndex(4),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|g| {
+                    spawn_bsa_bg_cropped(g, bsa, paths::LOCK_GEAR_R, 0.781, 0.789, Color::WHITE);
+                });
+
+            // Iron lockpick (`LOCK_PICK`) or Skeleton Key positioned horizontally inside the
+            // bolt channel with its hooked tip aligned directly under the selected tumbler pin.
+            let slot_center_x = 241.0 + (view.selected_pin.min(4) as f32) * 44.5;
+            let pick_w = 340.0;
+            let pick_left = slot_center_x - pick_w + 10.0;
+            let (pick_tex, pu, pv) = if view.has_skeleton_key {
+                (paths::LOCK_SKELETON_KEY, 0.730, 0.828)
             } else {
-                paths::LOCK_PICK
+                (paths::LOCK_PICK, 0.508, 0.969)
             };
             chamber
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Px(pick_left),
-                        bottom: Val::Px(22.0),
-                        width: Val::Px(430.0),
-                        height: Val::Px(32.0),
+                        top: Val::Px(204.0),
+                        width: Val::Px(pick_w),
+                        height: Val::Px(26.0),
                         ..default()
                     },
+                    ZIndex(5),
                     Pickable::IGNORE,
                 ))
-                .with_children(|pick| bg(pick, pick_tex, Color::WHITE));
+                .with_children(|pick| {
+                    spawn_bsa_bg_cropped(pick, bsa, pick_tex, pu, pv, Color::WHITE);
+                });
         });
 
-        let hint = view.status.as_deref().unwrap_or(
-            "A/D: Move Pick   |   W / Right-Click: Push Tumbler   |   Space / Left-Click: Pin at Top",
-        );
-        root.spawn(body_text(hint, 13.5, BADGE_TEXT));
-
-        // Footer stats & real BSA Auto-Attempt / Exit buttons.
-        root.spawn(Node {
-            width: Val::Percent(100.0),
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|foot| {
-            let pick_label = if view.has_skeleton_key {
-                "Skeleton Key (Unbreakable)".to_string()
-            } else {
-                format!("Lockpicks: {}", view.lockpicks)
-            };
-            foot.spawn(body_text(
-                format!(
-                    "Security: {}   |   {pick_label}",
-                    view.security_skill
-                ),
-                14.5,
-                BADGE_TEXT,
-            ));
-            foot.spawn(Node {
-                column_gap: Val::Px(10.0),
+        // Bottom wood-plank footer: `Skill: <n>` (left) + `Auto Attempt` & `Close` centered-bottom.
+        root.spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(6.0),
                 ..default()
-            })
-            .with_children(|btns| {
-                btns.spawn((
-                    crate::ui_pointer::Button,
-                    crate::lockpick::screen::LockButton(crate::lockpick::LockpickInput::Force(None)),
-                    Node {
-                        width: Val::Px(196.0),
-                        height: Val::Px(34.0),
-                        position_type: PositionType::Relative,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                ))
-                .with_children(|b| {
-                    bg(b, paths::BUTTON_LONG_OFF, Color::WHITE);
-                    b.spawn(body_text(
-                        format!("Auto-Attempt [{:.0}%] (F)", view.auto_chance),
-                        13.0,
-                        INK_DARK,
+            },
+            ZIndex(5),
+        ))
+        .with_children(|footer| {
+            if let Some(status) = view.status.as_deref() {
+                footer.spawn(outlined_text(status, 13.5, Color::srgb(0.99, 0.90, 0.58)));
+            }
+            footer
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|foot| {
+                    foot.spawn(outlined_text(
+                        format!("Skill: {}", view.security_skill),
+                        18.0,
+                        Color::srgba(0.99, 0.97, 0.90, 0.98),
                     ));
-                });
-
-                btns.spawn((
-                    crate::ui_pointer::Button,
-                    crate::lockpick::screen::LockButton(crate::lockpick::LockpickInput::Exit),
-                    Node {
-                        width: Val::Px(120.0),
-                        height: Val::Px(34.0),
-                        position_type: PositionType::Relative,
+                    foot.spawn(Node {
+                        column_gap: Val::Px(14.0),
                         align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
                         ..default()
-                    },
-                ))
-                .with_children(|b| {
-                    bg(b, paths::BUTTON_SHORT_OFF, Color::WHITE);
-                    b.spawn(body_text("Exit (E / Esc)", 13.0, INK_DARK));
+                    })
+                    .with_children(|btns| {
+                        btns.spawn((
+                            crate::ui_pointer::Button,
+                            crate::lockpick::screen::LockButton(
+                                crate::lockpick::LockpickInput::Force(None),
+                            ),
+                            Node {
+                                width: Val::Px(198.0),
+                                height: Val::Px(34.0),
+                                position_type: PositionType::Relative,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|b| {
+                            spawn_bsa_bg_cropped(b, bsa, paths::BUTTON_LONG_OFF, 0.655, 0.635, Color::WHITE);
+                            b.spawn((
+                                Text::new(format!("Auto Attempt [{:.0}%]", view.auto_chance)),
+                                TextFont {
+                                    font_size: font_units(13.5),
+                                    ..default()
+                                },
+                                TextColor(INK_DARK),
+                                ZIndex(1),
+                            ));
+                        });
+
+                        btns.spawn((
+                            crate::ui_pointer::Button,
+                            crate::lockpick::screen::LockButton(crate::lockpick::LockpickInput::Exit),
+                            Node {
+                                width: Val::Px(106.0),
+                                height: Val::Px(34.0),
+                                position_type: PositionType::Relative,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|b| {
+                            spawn_bsa_bg_cropped(b, bsa, paths::BUTTON_SHORT_OFF, 0.72, 0.635, Color::WHITE);
+                            b.spawn((
+                                Text::new("Close"),
+                                TextFont {
+                                    font_size: font_units(13.5),
+                                    ..default()
+                                },
+                                TextColor(INK_DARK),
+                                ZIndex(1),
+                            ));
+                        });
+                    });
                 });
-            });
         });
     });
 }
@@ -3157,63 +3701,306 @@ pub fn spawn_message_box_bsa(
     bsa: &OblivionBsaAssets,
     view: &MessageBoxView,
 ) {
+    // Centered ornate vine-carved wooden border + aged parchment popup (`ref_23.jpg`).
+    const BORDER: f32 = 16.0;
     p.spawn(Node {
-        width: Val::Px(520.0),
-        min_height: Val::Px(240.0),
+        width: Val::Px(540.0),
+        min_height: Val::Px(250.0),
+        position_type: PositionType::Relative,
+        padding: UiRect::all(Val::Px(BORDER)),
+        overflow: Overflow::clip(),
+        ..default()
+    })
+    .with_children(|frame| {
+        super::style::spawn_bsa_carved_frame_edges(
+            frame,
+            bsa,
+            BORDER,
+            Color::srgb(0.92, 0.84, 0.72),
+        );
+        frame
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                position_type: PositionType::Relative,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::axes(Val::Px(28.0), Val::Px(20.0)),
+                row_gap: Val::Px(12.0),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|root| {
+                spawn_bsa_bg_cropped(root, Some(bsa), paths::MSG_BG, 0.694, 0.759, Color::WHITE);
+                if !view.title.is_empty() {
+                    spawn_title(root, kit, &view.title, 21.0, Color::srgb(0.32, 0.18, 0.08));
+                    spawn_rule(root);
+                }
+                root.spawn(body_text(&view.body, 15.0, Color::srgb(0.28, 0.16, 0.08)));
+                root.spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::Center,
+                    column_gap: Val::Px(12.0),
+                    ..default()
+                })
+                .with_children(|bar| {
+                    for (i, label) in view.buttons.iter().enumerate() {
+                        let tex = if i == view.selected {
+                            paths::BUTTON_SHORT_ON
+                        } else {
+                            paths::BUTTON_SHORT_OFF
+                        };
+                        spawn_real_button(bar, Some(bsa), tex, label, 114.0, 32.0, Color::srgb(0.32, 0.18, 0.08));
+                    }
+                });
+            });
+    });
+}
+
+/// View model for Oblivion's Quest Updated popup (`ref_23.jpg`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QuestUpdatedPopupView {
+    pub quest_title: String,
+    pub date_label: String,
+    pub body: String,
+    pub icon_path: Option<String>,
+}
+
+/// Render an authentic Oblivion `Quest updated` popup (`ref_23.jpg`):
+/// ornate vine-carved wooden border, aged parchment, `Quest updated` header,
+/// quest icon + dark-blue title + crimson date + dark-brown body + centered `Continue`.
+pub fn spawn_quest_updated_popup_bsa(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &QuestUpdatedPopupView,
+) {
+    const BORDER: f32 = 16.0;
+    p.spawn(Node {
+        width: Val::Px(560.0),
+        min_height: Val::Px(260.0),
+        position_type: PositionType::Relative,
+        padding: UiRect::all(Val::Px(BORDER)),
+        overflow: Overflow::clip(),
+        ..default()
+    })
+    .with_children(|frame| {
+        super::style::spawn_bsa_carved_frame_edges(
+            frame,
+            bsa,
+            BORDER,
+            Color::srgb(0.92, 0.84, 0.72),
+        );
+        frame
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                position_type: PositionType::Relative,
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::axes(Val::Px(28.0), Val::Px(20.0)),
+                row_gap: Val::Px(12.0),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|root| {
+                spawn_bsa_bg_cropped(root, Some(bsa), paths::MSG_BG, 0.694, 0.759, Color::WHITE);
+                // Centered `Quest updated` header + subtle divider.
+                root.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    spawn_title(hdr, kit, "Quest updated", 20.0, Color::srgb(0.32, 0.18, 0.08));
+                    spawn_rule(hdr);
+                });
+                // Quest icon + dark-blue title + crimson date (`ref_23.jpg`).
+                root.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(12.0),
+                    ..default()
+                })
+                .with_children(|qrow| {
+                    let icon = view
+                        .icon_path
+                        .as_deref()
+                        .unwrap_or("textures\\menus\\icons\\quest\\icon_amulet_of_king.dds");
+                    spawn_bsa_img_or_load(qrow, bsa, icon, Val::Px(42.0), Val::Px(42.0), Color::WHITE);
+                    qrow.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(2.0),
+                        ..default()
+                    })
+                    .with_children(|meta| {
+                        spawn_title(meta, kit, &view.quest_title, 20.0, super::style::INK_ROYAL_BLUE);
+                        meta.spawn(body_text(&view.date_label, 14.0, CRIMSON));
+                    });
+                });
+                root.spawn(body_text(&view.body, 15.5, Color::srgb(0.28, 0.16, 0.08)));
+                root.spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                })
+                .with_children(|bar| {
+                    spawn_real_button(bar, Some(bsa), paths::BUTTON_SHORT_OFF, "Continue", 118.0, 32.0, Color::srgb(0.32, 0.18, 0.08));
+                });
+            });
+    });
+}
+
+// =============================================================================
+// 14. Loading Screen (`ref_22.jpg` — 100% verified BSA textures)
+// =============================================================================
+
+/// View model for Oblivion's parchment Loading Screen (`ref_22.jpg`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadingScreenView {
+    pub tip_text: String,
+    pub progress: f32,
+    pub art_path: Option<String>,
+}
+
+impl Default for LoadingScreenView {
+    fn default() -> Self {
+        Self {
+            tip_text: String::new(),
+            progress: 0.0,
+            art_path: None,
+        }
+    }
+}
+
+/// Render an authentic Oblivion Loading Screen (`ref_22.jpg`):
+/// full-bleed sepia Cyrodiil map parchment backdrop (`LOADING_BG`), ornate carved
+/// wooden illustration frame, cream tip text box, red ribbon progress bar with
+/// brass slider clasp, and `"Loading..."` label.
+pub fn spawn_loading_screen_bsa(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &LoadingScreenView,
+) {
+    const FRAME_BORDER: f32 = 18.0;
+    let art = view
+        .art_path
+        .as_deref()
+        .unwrap_or(paths::LOADING_DEFAULT_ART);
+    let pct = if view.progress.is_finite() {
+        view.progress.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        height: Val::Percent(100.0),
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
-        justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::axes(Val::Px(32.0), Val::Px(28.0)),
-        row_gap: Val::Px(12.0),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        row_gap: Val::Px(22.0),
         overflow: Overflow::clip(),
         ..default()
     })
     .with_children(|root| {
-        spawn_bsa_bg_or_load(root, bsa, paths::MSG_BG, Color::WHITE);
-        root.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                top: Val::Px(0.0),
-                height: Val::Px(24.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|t| spawn_bsa_bg_or_load(t, bsa, paths::MSG_FRAME_TOP, Color::WHITE));
-        root.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                bottom: Val::Px(0.0),
-                height: Val::Px(24.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|b| spawn_bsa_bg_or_load(b, bsa, paths::MSG_FRAME_BOTTOM, Color::WHITE));
+        spawn_bsa_bg_or_load(root, bsa, paths::LOADING_BG, Color::WHITE);
 
-        if !view.title.is_empty() {
-            spawn_title(root, kit, &view.title, 20.0, INK_DARK);
-        }
-        root.spawn(body_text(&view.body, 14.5, INK_BODY));
+        // Ornate carved wooden frame holding illustration above + cream tip panel below (`ref_22.jpg`).
         root.spawn(Node {
-            width: Val::Percent(100.0),
-            justify_content: JustifyContent::Center,
-            column_gap: Val::Px(12.0),
+            width: Val::Px(760.0),
+            height: Val::Px(440.0),
+            position_type: PositionType::Relative,
+            padding: UiRect::all(Val::Px(FRAME_BORDER)),
+            overflow: Overflow::clip(),
             ..default()
         })
-        .with_children(|bar| {
-            for (i, label) in view.buttons.iter().enumerate() {
-                let tex = if i == view.selected {
-                    paths::BUTTON_SHORT_ON
-                } else {
-                    paths::BUTTON_SHORT_OFF
-                };
-                spawn_real_button(bar, Some(bsa), tex, label, 108.0, 32.0, INK_DARK);
-            }
+        .with_children(|frame| {
+            super::style::spawn_bsa_carved_frame_edges(
+                frame,
+                bsa,
+                FRAME_BORDER,
+                Color::srgb(0.88, 0.78, 0.64),
+            );
+            frame
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    overflow: Overflow::clip(),
+                    ..default()
+                })
+                .with_children(|card| {
+                    card.spawn(Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(70.0),
+                        position_type: PositionType::Relative,
+                        overflow: Overflow::clip(),
+                        ..default()
+                    })
+                    .with_children(|img| {
+                        spawn_bsa_bg_or_load(img, bsa, art, Color::WHITE);
+                    });
+                    card.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(30.0),
+                            position_type: PositionType::Relative,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            padding: UiRect::axes(Val::Px(32.0), Val::Px(14.0)),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.93, 0.88, 0.77, 0.96)),
+                    ))
+                    .with_children(|tip| {
+                        spawn_bsa_bg_or_load(tip, bsa, paths::SHARED_PAPER_NO_TABS, Color::WHITE.with_alpha(0.6));
+                        tip.spawn(body_text(&view.tip_text, 19.0, Color::srgb(0.30, 0.16, 0.08)));
+                    });
+                });
+        });
+
+        // Red ribbon progress bar + brass clasp slider + `Loading...` (`ref_22.jpg`).
+        root.spawn(Node {
+            width: Val::Px(220.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(8.0),
+            ..default()
+        })
+        .with_children(|prog| {
+            prog.spawn(Node {
+                width: Val::Percent(100.0),
+                height: Val::Px(18.0),
+                position_type: PositionType::Relative,
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|bar| {
+                spawn_real_ribbon(bar, Some(bsa), paths::RIBBON_FULL_RED, pct, 18.0);
+                bar.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent((pct * 92.0).clamp(0.0, 92.0)),
+                        top: Val::Px(-1.0),
+                        width: Val::Px(20.0),
+                        height: Val::Px(20.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|clasp| {
+                    spawn_bsa_bg_or_load(clasp, bsa, paths::RIBBON_SLIDER, Color::WHITE);
+                });
+            });
+            spawn_title(prog, kit, "Loading...", 21.0, Color::srgb(0.30, 0.16, 0.08));
         });
     });
 }

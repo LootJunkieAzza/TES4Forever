@@ -523,12 +523,15 @@ pub fn draw_bsa(
                     }
 
                     let is_sel = offset == clamped_sel;
-                    let eq_bg = if row.equipped {
+                    // Classic L-06: highlight ONLY the active selected row with the silver
+                    // selection bar (unselected equipped items show a subtle crimson accent
+                    // edge + red text instead of identical bright silver shading on all rows).
+                    let sel_bg = if is_sel {
                         bsa.peek(paths::INV_HILITE_EQUIPPED)
                     } else {
                         None
                     };
-                    let has_eq_tex = eq_bg.is_some();
+                    let has_sel_tex = sel_bg.is_some();
 
                     list.spawn((
                         Node {
@@ -539,19 +542,29 @@ pub fn draw_bsa(
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::SpaceBetween,
                             padding: UiRect::horizontal(Val::Px(6.0)),
-                            border: UiRect::all(Val::Px(if is_sel { 1.5 } else { 0.0 })),
+                            border: if is_sel {
+                                UiRect::all(Val::Px(1.5))
+                            } else if row.equipped {
+                                UiRect::left(Val::Px(3.0))
+                            } else {
+                                UiRect::all(Val::Px(0.0))
+                            },
                             overflow: Overflow::clip(),
                             ..default()
                         },
                         BorderColor::all(if is_sel {
                             Color::srgb(0.42, 0.29, 0.14)
+                        } else if row.equipped {
+                            CRIMSON
                         } else {
                             Color::NONE
                         }),
-                        BackgroundColor(if is_sel {
+                        BackgroundColor(if is_sel && !has_sel_tex {
                             ROW_SELECTED
-                        } else if has_eq_tex {
+                        } else if is_sel {
                             Color::NONE
+                        } else if row.equipped {
+                            Color::srgba(0.48, 0.12, 0.09, 0.08)
                         } else if offset % 2 == 1 {
                             ROW_ALT
                         } else {
@@ -561,7 +574,7 @@ pub fn draw_bsa(
                         Pickable::default(),
                     ))
                     .with_children(|r| {
-                        if let Some(bg) = eq_bg {
+                        if let Some(bg) = sel_bg {
                             // `inv_hilite_equipped.dds` (1024×128) has painted pixels only inside
                             // `[0..652, 1..63]`; crop so the metallic silver bar spans the full row.
                             super::style::spawn_bsa_cropped_layer(
@@ -791,11 +804,12 @@ pub fn draw_item_popup(
         }
 
         spawn_bsa_popup_divider(pop, bsa);
-        pop.spawn(body_text(
-            "Enter:\u{00A0}Equip  |  X:\u{00A0}Drop  |  H:\u{00A0}Hotkeys",
-            10.5,
-            INK_MUTED,
-        ));
+        let hint = if item.equipped {
+            "Enter:\u{00A0}Unequip  |  X:\u{00A0}Drop  |  H:\u{00A0}Hotkeys"
+        } else {
+            "Enter:\u{00A0}Equip  |  X:\u{00A0}Drop  |  H:\u{00A0}Hotkeys"
+        };
+        pop.spawn(body_text(hint, 10.5, INK_MUTED));
     });
 }
 

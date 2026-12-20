@@ -119,6 +119,16 @@ pub fn arrow_flight_rotation(vel: Vec3) -> Quat {
     Quat::from_rotation_arc(Vec3::Y, dir)
 }
 
+/// Returns the local orientation fix applied to drawn 3P Oblivion bow NIFs mounted
+/// on the `Weapon` hand bone (`M-05`).
+///
+/// Oblivion bow meshes (`Weapons\*\Bow.NIF`) span limbs along local `±Y` with forward
+/// curve along `X` and thickness along `Z`; rotating `+90°` about `X` stands the limbs
+/// upright (`±Z`) while keeping the aim/curve axis (`X`) unchanged.
+pub fn oblivion_3p_bow_rotation() -> Quat {
+    Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)
+}
+
 /// Advances one arrow state by `dt` seconds under Oblivion gravity and returns its
 /// updated `(position, velocity, rotation)`.
 pub fn step_arrow_state(pos: [f32; 3], vel: [f32; 3], dt: f32) -> ([f32; 3], [f32; 3], Quat) {
@@ -390,5 +400,14 @@ mod tests {
         assert_eq!(queue.len(), MAX_PENDING_ANIMS);
         let popped = queue.pop().expect("queue is full");
         assert_eq!(popped.clip_path, r"meshes\characters\_1stperson\twohandattackright.kf");
+    }
+
+    #[test]
+    fn oblivion_3p_bow_rotation_stands_limbs_upright() {
+        let q = oblivion_3p_bow_rotation();
+        let limbs = q * Vec3::Y;
+        let curve = q * Vec3::X;
+        assert!(limbs.distance(Vec3::Z) < 1e-5, "bow limbs (+Y) must stand upright (+Z): {limbs:?}");
+        assert!(curve.distance(Vec3::X) < 1e-5, "bow curve/aim axis (+X) must stay unchanged: {curve:?}");
     }
 }

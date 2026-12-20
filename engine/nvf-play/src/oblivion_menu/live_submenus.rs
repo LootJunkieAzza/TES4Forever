@@ -1101,6 +1101,10 @@ fn draw_submenu_overlay(
     let kit_ref = &*kit;
     let bsa_ref = &*bsa;
 
+    let is_persuasion = matches!(active, ActiveOblivionSubmenu::Persuasion(_));
+    let is_barter = matches!(active, ActiveOblivionSubmenu::Barter(_));
+    let is_npc_overlay = is_persuasion || is_barter;
+
     commands
         .spawn((
             OblivionSubmenuRoot,
@@ -1108,13 +1112,30 @@ fn draw_submenu_overlay(
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
+                align_items: if is_npc_overlay {
+                    AlignItems::FlexStart
+                } else {
+                    AlignItems::Center
+                },
+                justify_content: if is_persuasion {
+                    JustifyContent::FlexStart
+                } else {
+                    JustifyContent::Center
+                },
+                padding: if is_persuasion {
+                    UiRect::new(Val::Px(20.0), Val::Px(0.0), Val::Px(14.0), Val::Px(0.0))
+                } else {
+                    UiRect::ZERO
+                },
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(8.0),
                 ..default()
             },
-            BackgroundColor(BACKDROP_SCRIM),
+            BackgroundColor(if is_npc_overlay {
+                Color::NONE
+            } else {
+                BACKDROP_SCRIM
+            }),
             GlobalZIndex(112),
             Name::new("Oblivion active BSA submenu"),
         ))

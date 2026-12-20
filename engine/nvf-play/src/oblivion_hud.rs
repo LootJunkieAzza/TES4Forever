@@ -30,8 +30,8 @@ use crate::interface::{
     bc_supported, face, font_units, plain_font, set_scaled_bitmap_line, u, Face, Kept,
 };
 use crate::pipboy::oblivion_menu::assets::{
-    current_ui_layout, magic_effect_icon_path, normalize_icon_path, paths, spawn_bsa_bg_layer,
-    OblivionBsaAssets, OblivionUiLayout, OblivionUiSettings,
+    current_ui_layout, hud_ribbon_crop_uv, magic_effect_icon_path, normalize_icon_path, paths,
+    spawn_bsa_bg_layer, OblivionBsaAssets, OblivionUiLayout, OblivionUiSettings,
 };
 use crate::pipboy::oblivion_menu::{OblivionMenuCache, OblivionMenuState};
 use crate::quest_messages::{self, QuestMessages};
@@ -176,6 +176,7 @@ pub(crate) struct OblivionHudState {
     pub spell_label: String,
     pub active_effects: usize,
     pub sneak: Option<Sneak>,
+    pub location_name: String,
     pub enemy: Option<EnemySnapshot>,
     pub notice: Option<NoticeSnapshot>,
 }
@@ -199,6 +200,7 @@ impl Default for OblivionHudState {
             spell_label: "Magic".into(),
             active_effects: 0,
             sneak: None,
+            location_name: String::new(),
             enemy: None,
             notice: None,
         }
@@ -458,6 +460,9 @@ struct EnemyBarFill;
 struct EnemyBarLabel;
 
 #[derive(Component)]
+struct LocationTitleLabel;
+
+#[derive(Component)]
 struct NotifyBanner;
 
 #[derive(Component)]
@@ -514,6 +519,9 @@ struct GatherExtra<'w> {
     ui_settings: Option<Res<'w, OblivionUiSettings>>,
     obl_combat: Option<Res<'w, crate::oblivion_combat::OblivionCombatState>>,
     obl_magic_rt: Option<Res<'w, crate::oblivion_magic::OblivionMagicRuntime>>,
+    location: Option<Res<'w, crate::Location>>,
+    play: Option<Res<'w, crate::PlayWorld>>,
+    player: Option<Res<'w, crate::player::Player>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -706,6 +714,19 @@ fn gather(
         None
     };
 
+    let location_name = match (
+        extra.play.as_deref(),
+        extra.location.as_deref(),
+        extra.player.as_deref(),
+    ) {
+        (Some(pw), Some(loc), Some(p)) => {
+            crate::pipboy::data::place_name(&pw.0, *loc, p.feet)
+                .trim()
+                .to_string()
+        }
+        _ => String::new(),
+    };
+
     let next = OblivionHudState {
         shown: view.shown,
         layout,
@@ -723,6 +744,7 @@ fn gather(
         spell_label,
         active_effects,
         sneak: view.sneak,
+        location_name,
         enemy,
         notice,
     };
@@ -825,10 +847,16 @@ fn spawn_ribbon_bar(
     empty_path: &str,
     full_path: &str,
 ) {
+    // Classic L-02: Oblivion's `hud_ribbon_*_full.dds` (256x16) carries transparent
+    // power-of-2 padding outside `[0..163, 0..11]` (63.7% x 68.8%), and `_empty.dds`
+    // carries padding outside `[0..189, 0..16]` (73.8% x 100%). Oversizing inside
+    // `Overflow::clip()` makes 100% fill span the entire bar trough cleanly.
+    let (eu, ev) = hud_ribbon_crop_uv(empty_path);
+    let (fu, fv) = hud_ribbon_crop_uv(full_path);
     p.spawn((
         Node {
             position_type: PositionType::Relative,
-            width: Val::Percent(100.0),
+            width: u(BAR_WIDTH),
             height: u(BAR_HEIGHT),
             overflow: Overflow::clip(),
             ..default()
@@ -837,10 +865,26 @@ fn spawn_ribbon_bar(
     ))
     .with_children(|track| {
         if let Some(empty) = bsa.peek(empty_path) {
-            spawn_bsa_bg_layer(track, empty, Color::WHITE);
+            track.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: u(0.0),
+                    top: u(0.0),
+                    width: Val::Percent(100.0 / eu),
+                    height: Val::Percent(100.0 / ev),
+                    ..default()
+                },
+                ImageNode {
+                    color: Color::WHITE,
+                    image_mode: NodeImageMode::Stretch,
+                    ..ImageNode::new(empty)
+                },
+                Pickable::IGNORE,
+            ));
         }
         // Clipping wrapper whose width follows fill ratio [0%, 100%].
-        // Inner ImageNode stays at full `BAR_WIDTH` so the texture clips cleanly.
+        // Inner cropped ImageNode stays anchored to full `BAR_WIDTH` so the fill
+        // reaches 100% of the brass trough without a transparent tail.
         track
             .spawn((
                 PoolFill(bar),
@@ -862,8 +906,8 @@ fn spawn_ribbon_bar(
                             position_type: PositionType::Absolute,
                             left: u(0.0),
                             top: u(0.0),
-                            width: u(BAR_WIDTH),
-                            height: u(BAR_HEIGHT),
+                            width: u(BAR_WIDTH / fu),
+                            height: u(BAR_HEIGHT / fv),
                             ..default()
                         },
                         ImageNode {
@@ -1101,6 +1145,21 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                     ));
                 }
 
+                // Floating location title above the bottom-left dock (`ref_21.jpg`).
+                if layout == OblivionUiLayout::Classic {
+                    dock.spawn((
+                        LocationTitleLabel,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent(7.8),
+                            bottom: u(DOCK_HEIGHT - 2.0),
+                            height: u(20.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ));
+                }
+
                 // Stacked Health / Magicka / Fatigue real BSA ribbons aligned inside
                 // `hud_frame.dds`'s left bar bay (`x = 7.8%..24.3%`, `y = 12.5%..60.5%`).
                 let bars_node = if layout == OblivionUiLayout::Classic {
@@ -1108,7 +1167,7 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                         position_type: PositionType::Absolute,
                         left: Val::Percent(7.8),
                         top: Val::Percent(12.5),
-                        width: Val::Percent(16.5),
+                        width: u(BAR_WIDTH),
                         height: Val::Percent(48.0),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
@@ -1753,6 +1812,7 @@ struct LastCards {
     spell_icon: Option<Option<String>>,
     spell_label: Option<String>,
     effect_count: Option<usize>,
+    location_name: Option<String>,
 }
 
 #[derive(SystemParam)]
@@ -1765,8 +1825,9 @@ struct CardQueries<'w, 's> {
     charge_fill: Query<'w, 's, &'static mut Node, (With<WeaponCardChargeFill>, Without<PoolFill>, Without<WeaponCardCndFill>)>,
     weapon_img: Query<'w, 's, &'static mut ImageNode, (With<WeaponCardImage>, Without<SpellCardImage>)>,
     spell_img: Query<'w, 's, &'static mut ImageNode, (With<SpellCardImage>, Without<WeaponCardImage>)>,
-    weapon_label: Query<'w, 's, Entity, (With<WeaponCardLabel>, Without<SpellCardLabel>)>,
-    spell_label: Query<'w, 's, Entity, (With<SpellCardLabel>, Without<WeaponCardLabel>)>,
+    weapon_label: Query<'w, 's, Entity, (With<WeaponCardLabel>, Without<SpellCardLabel>, Without<LocationTitleLabel>)>,
+    spell_label: Query<'w, 's, Entity, (With<SpellCardLabel>, Without<WeaponCardLabel>, Without<LocationTitleLabel>)>,
+    location_label: Query<'w, 's, Entity, (With<LocationTitleLabel>, Without<WeaponCardLabel>, Without<SpellCardLabel>)>,
     spell_badge: Query<'w, 's, (Entity, &'static mut Visibility), (With<SpellCardBadge>, Without<WeaponCardCndTrough>, Without<WeaponCardChargeTrough>)>,
 }
 
@@ -1901,6 +1962,29 @@ fn draw_bars_and_cards(
                 );
             });
             last.spell_label = Some(state.spell_label.clone());
+        }
+    }
+
+    if last.location_name.as_deref() != Some(state.location_name.as_str()) {
+        if let Ok(e) = q.location_label.single() {
+            commands.entity(e).despawn_related::<Children>().with_children(|p| {
+                if !state.location_name.is_empty() {
+                    p.spawn((
+                        Text::new(state.location_name.clone()),
+                        TextFont {
+                            font_size: font_units(18.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgba(0.98, 0.96, 0.89, 0.98)),
+                        TextShadow {
+                            offset: Vec2::splat(1.3),
+                            color: Color::srgba(0.0, 0.0, 0.0, 0.94),
+                        },
+                        Pickable::IGNORE,
+                    ));
+                }
+            });
+            last.location_name = Some(state.location_name.clone());
         }
     }
 

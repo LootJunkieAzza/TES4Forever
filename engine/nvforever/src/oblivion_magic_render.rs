@@ -395,12 +395,16 @@ fn live_cast_and_summon_hotkeys(
 // Message Consumers (8 + 1)
 // ============================================================================
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_prepared_model(
     commands: &mut Commands,
     parent: Option<Entity>,
     pm: &PreparedModel,
     place: Transform,
     particle_nif_path: Option<&str>,
+    particle_sequences: Option<&[&str]>,
+    prewarm_secs: f32,
+    skip_area_effect_shapes: bool,
     materials: Option<&mut Assets<NifMaterial>>,
     emissive_boost: Option<[f32; 3]>,
 ) -> Entity {
@@ -410,7 +414,14 @@ fn spawn_prepared_model(
     }
     if pm.particles {
         if let Some(path) = particle_nif_path {
-            ecmd.insert(crate::particles::ModelEmitter::new(path));
+            let mut em = crate::particles::ModelEmitter::new(path);
+            if let Some(seqs) = particle_sequences {
+                em = em.with_sequences(seqs);
+            }
+            if prewarm_secs > 0.0 {
+                em = em.with_prewarm(prewarm_secs);
+            }
+            ecmd.insert(em);
         }
     }
     let holder = ecmd.id();
@@ -431,10 +442,17 @@ fn spawn_prepared_model(
     }
     let mut mats = materials;
     for s in &pm.shapes {
+        if skip_area_effect_shapes {
+            let is_ae = s.name.as_deref().is_some_and(is_area_effect_shape_name)
+                || s.ancestors.iter().any(|a| is_area_effect_shape_name(a));
+            if is_ae {
+                continue;
+            }
+        }
         let mat_handle = if let (Some(rgb), Some(mat_assets)) = (emissive_boost, mats.as_deref_mut()) {
             if let Some(base) = mat_assets.get(&s.material).cloned() {
                 let mut boosted = base;
-                boosted.base.emissive = LinearRgba::rgb(rgb[0] * 4.5, rgb[1] * 4.5, rgb[2] * 4.5);
+                boosted.base.emissive = LinearRgba::rgb(rgb[0] * 3.0, rgb[1] * 3.0, rgb[2] * 3.0);
                 mat_assets.add(boosted)
             } else {
                 s.material.clone()
@@ -568,6 +586,45 @@ fn consume_projectile_spawns(
         let rgb = school_light_color(msg.school, Some(msg.effect_sig));
         let entity = if !msg.nif_path.is_empty() {
             if let Some(pm) = models.model(&msg.nif_path) {
+                if pm.particles {
+                    if let Some(pp) = models.particles(&msg.nif_path) {
+                        let summary: Vec<String> = pp
+                            .systems
+                            .iter()
+                            .map(|d| {
+                                let seq_names: Vec<&str> =
+                                    d.sequences.iter().map(|s| s.sequence.as_str()).collect();
+                                let matched = OBLIVION_PROJECTILE_SEQUENCES
+                                    .iter()
+                                    .find_map(|want| d.sequence(want))
+                                    .map_or("default", |s| s.sequence.as_str());
+                                let rate = OBLIVION_PROJECTILE_SEQUENCES
+                                    .iter()
+                                    .find_map(|want| d.sequence(want))
+                                    .map_or(d.rate, |s| s.rate_at(0.0));
+                                format!(
+                                    "{}(max={},rate={:.1},seq={},avail=[{}])",
+                                    d.name,
+                                    d.max,
+                                    rate,
+                                    matched,
+                                    seq_names.join(",")
+                                )
+                            })
+                            .collect();
+                        info!(
+                            "oblivion magic render: projectile particles {} -> {} system(s) [{}]{}",
+                            msg.nif_path,
+                            pp.systems.len(),
+                            summary.join("; "),
+                            if pp.unread.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" unread=[{}]", pp.unread.join(","))
+                            }
+                        );
+                    }
+                }
                 info!(
                     "oblivion magic render: spawned projectile NIF {} (id={}, particles={}, shapes={})",
                     msg.nif_path,
@@ -581,6 +638,9 @@ fn consume_projectile_spawns(
                     &pm,
                     place,
                     Some(&msg.nif_path),
+                    Some(OBLIVION_PROJECTILE_SEQUENCES),
+                    PROJECTILE_PREWARM_SECS,
+                    true,
                     Some(&mut models.materials),
                     Some(rgb),
                 )
@@ -599,8 +659,8 @@ fn consume_projectile_spawns(
             ec.id()
         };
 
-        let intensity = crate::lights::lumens(school_brightness(msg.school) * 2.0, crate::sky::light_unit());
-        let range = (msg.area_radius * 24.0).max(280.0);
+        let (brightness, range) = projectile_light_params(msg.school, msg.area_radius);
+        let intensity = crate::lights::lumens(brightness, crate::sky::light_unit());
         commands.entity(entity).insert(OblivionMagicProjectileEntity).with_child((
             PointLight {
                 color: crate::lights::display_color(rgb),
@@ -651,6 +711,9 @@ fn consume_impact_events(
                     &pm,
                     place,
                     Some(&msg.nif_path),
+                    Some(OBLIVION_IMPACT_SEQUENCES),
+                    IMPACT_PREWARM_SECS,
+                    false,
                     None,
                     None,
                 );
@@ -797,7 +860,7 @@ fn consume_summon_spawns(
             e
         } else if !msg.nif_path.is_empty() {
             if let Some(pm) = models.model(&msg.nif_path) {
-                spawn_prepared_model(&mut commands, root, &pm, place, Some(&msg.nif_path), None, None)
+                spawn_prepared_model(&mut commands, root, &pm, place, Some(&msg.nif_path), None, 0.0, false, None, None)
             } else {
                 let mut ec = commands.spawn((place, Visibility::Inherited));
                 if let Some(r) = root {
@@ -909,7 +972,7 @@ fn consume_bound_equips(
                 continue;
             };
             let entity = if let Some(bone_e) = attach_bone {
-                let e = spawn_prepared_model(&mut commands, Some(bone_e), &pm, Transform::IDENTITY, Some(nif), None, None);
+                let e = spawn_prepared_model(&mut commands, Some(bone_e), &pm, Transform::IDENTITY, Some(nif), None, 0.0, false, None, None);
                 commands.entity(e).insert(Name::new(format!("Bound {}", msg.item_edid)));
                 e
             } else {
@@ -917,7 +980,7 @@ fn consume_bound_equips(
                 let place = player.as_deref().map_or(Transform::IDENTITY, |p| {
                     place_transform(p.feet, Quat::from_rotation_z(-p.heading), in_world_root)
                 });
-                let e = spawn_prepared_model(&mut commands, root, &pm, place, Some(nif), None, None);
+                let e = spawn_prepared_model(&mut commands, root, &pm, place, Some(nif), None, 0.0, false, None, None);
                 commands.entity(e).insert((
                     Name::new(format!("Bound {}", msg.item_edid)),
                     BoundGearFallbackVisual { slot: msg.slot, in_world_root },

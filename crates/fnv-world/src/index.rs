@@ -348,6 +348,16 @@ impl WorldIndex {
         c.plugin = pi;
         c.data_flags = f.get(b"DATA").and_then(|v| num(&v, "value")).map_or(0, |v| v as u8);
         c.grid = f.get(b"XCLC").and_then(|v| Some((num(&v, "x")? as i32, num(&v, "y")? as i32)));
+        // Oblivion (TES4) omits XCLC on exterior cells at grid (0, 0) (for example
+        // OblivionMQKvatchBridge 0x0001E896, inside sub-block (0, 0)).
+        if c.grid.is_none()
+            && lo.plugins[pi].format == fnv_esm::HeaderFormat::Tes4
+            && stack.last().is_some_and(|g| {
+                g.group_type == group_type::EXTERIOR_CELL_SUBBLOCK && g.label_grid() == (0, 0)
+            })
+        {
+            c.grid = Some((0, 0));
+        }
         c.water_height = f.get(b"XCLW").and_then(|v| v.as_f64()).map(|v| v as f32);
         c.water_type = f.formid(b"XCWT", lo);
         c.encounter_zone = f.formid(b"XEZN", lo);
