@@ -8,7 +8,7 @@ import java.util.Set;
 
 /** Pure-Java policy checks for in-app GitHub Release APK downloads. */
 final class UpdatePolicy {
-    static final String REPO_DOWNLOADS = "https://github.com/LootJunkieAzza/NVForever/releases/download/";
+    static final String REPO_DOWNLOADS = "https://github.com/LootJunkieAzza/TES4Forever/releases/download/";
     static final long MAX_APK_BYTES = 512L * 1024L * 1024L;
     static final int MAX_REDIRECTS = 5;
 

@@ -13,6 +13,12 @@ Microsoft.
 with native Oblivion support added on top (see Credits); this page says how the project is
 meant to work, and each part below is marked as planned until it exists.
 
+**Separate from NVForever:** TES4Forever keeps its settings and saves in its own home folder
+(`Documents\My Games\TES4Forever` on Windows), and its launcher looks for updates and release
+notes in this repository only. Its online services are its own: opt-in player reports go to
+`reports-api.tes4-forever.com` and co-op lobbies use `coop.tes4-forever.com` (or a server you
+name: `[Reports] Endpoint`, `[Coop] SignalUrl`). TES4Forever never uses NVForever's servers.
+
 ## Getting started
 
 No builds are published yet. When they are:
