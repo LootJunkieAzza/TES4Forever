@@ -2037,13 +2037,13 @@ fn run_with_args(line: Vec<String>) -> AppExit {
     if let Some(why) = &load_failed {
         eprintln!("load: {why}; opening the main menu");
     }
-    let pending = match args.load.clone() {
+    let (pending, pending_ess) = match args.load.clone() {
         Some(name) => {
             let t0 = std::time::Instant::now();
             let res = start_from_save(&name, &opened, &mut args, saves_dir.as_deref());
             pre_window.save = Some(t0.elapsed().as_secs_f64());
             match res {
-                Ok(p) => Some(p),
+                Ok(pair) => pair,
                 Err(why) => {
                     if reuse_pilot {
                         eprintln!("pilot batch: {why}");
@@ -2053,11 +2053,11 @@ fn run_with_args(line: Vec<String>) -> AppExit {
                     load_failed = Some(why);
                     args.load = None;
                     args.menu = true;
-                    None
+                    (None, None)
                 }
             }
         }
-        None => None,
+        None => (None, None),
     };
     // NVForever.ini's `[Archive] SArchiveList`, in place of the shipped base list (#1142).
     // Under `--mo2` the profile's list decides instead (below), so the INI's is not read at
@@ -3173,6 +3173,9 @@ fn run_with_args(line: Vec<String>) -> AppExit {
     if let Some(p) = pending {
         app.insert_resource(p);
     }
+    if let Some(pe) = pending_ess {
+        app.insert_resource(pe);
+    }
     if args.menu {
         app.insert_resource(nvf_play::main_menu::MainMenuStart);
     } else if args.play {
@@ -3869,7 +3872,12 @@ impl Plugin for SingleThreadedSchedulesPlugin {
 /// `--load <name>`: read the save in full for the plugins opened and start at its place
 /// (the world, cell, position, view, hour and weather of `args`); why not, when it cannot
 /// be loaded.
-fn start_from_save(name: &str, opened: &world::OpenedPlugins, args: &mut Args, saves: Option<&std::path::Path>) -> Result<nvf_play::save::PendingLoad, String> {
+fn start_from_save(
+    name: &str,
+    opened: &world::OpenedPlugins,
+    args: &mut Args,
+    saves: Option<&std::path::Path>,
+) -> Result<(Option<nvf_play::save::PendingLoad>, Option<nvf_play::save::PendingEssLoad>), String> {
     // `--mo2` with the profile's own saves: a bare name is looked up in the profile's
     // folder for reading only (main, `saves_dir`); a path is used as given. Writes always
     // use NVForever's own folder: this config is never put in the app (maintainer decision
@@ -3880,7 +3888,37 @@ fn start_from_save(name: &str, opened: &world::OpenedPlugins, args: &mut Args, s
     };
     let path = cfg.path_of(name)?;
     let plugins: Vec<fnv_save::PluginEntry> = opened.plugins.iter().map(|p| fnv_save::PluginEntry { name: p.name.clone(), size: p.file_size }).collect();
+    let active_game = nvf_play::save::active_save_game_kind();
+    if fnv_save::is_ess_path(&path) {
+        let (header, order) = nvf_play::save::preflight_ess_for_load(&path, &plugins, active_game)
+            .map_err(|e| format!("--load {name}: {e}"))?;
+        let pl = &header.place;
+        if let Some(w) = pl.world {
+            args.world = format!("0x{w:08X}");
+        }
+        args.cell = match pl.interior {
+            Some(c) => format!("0x{c:08X}"),
+            None => format!("{},{}", (pl.feet[0] / fnv_world::CELL_SIZE).floor(), (pl.feet[1] / fnv_world::CELL_SIZE).floor()),
+        };
+        args.pos = Some(format!("{},{},{}", pl.feet[0], pl.feet[1], pl.feet[2] + nvf_play::player::EYE_HEIGHT));
+        args.eye_height = 0.0;
+        args.heading = pl.heading_deg;
+        args.pitch = pl.pitch_deg;
+        args.hour = Some(header.game_hour);
+        args.sky_day = header.game_days_passed;
+        eprintln!("load: classic .ess {} ({}, level {}, {}): starting at {:?}", path.display(), header.player_name, header.level, header.location, pl);
+        return Ok((
+            None,
+            Some(nvf_play::save::PendingEssLoad {
+                path,
+                plugins,
+                order,
+            }),
+        ));
+    }
     let (mut header, body, order) = nvf_play::save::read_for_load(&path, &plugins).map_err(|e| format!("--load {name}: {e}"))?;
+    nvf_play::save::check_save_game_kind(&path, &header, body.game_kind, active_game)
+        .map_err(|e| format!("--load {name}: {e}"))?;
     // A save made with another load order: the place's FormIDs move to the current one; a
     // place in a plugin no longer loaded cannot be started in.
     if let Some(o) = &order {
@@ -3911,7 +3949,7 @@ fn start_from_save(name: &str, opened: &world::OpenedPlugins, args: &mut Args, s
     }
     // Before the log is set up: straight to the output.
     eprintln!("load: {} ({}, level {}, {}): starting at {:?}", path.display(), header.player_name, header.level, header.location, pl);
-    Ok(nvf_play::save::PendingLoad { path, body, order, code_mod_versions: header.codemods })
+    Ok((Some(nvf_play::save::PendingLoad { path, body, order, code_mod_versions: header.codemods }), None))
 }
 
 fn install_code_mods(

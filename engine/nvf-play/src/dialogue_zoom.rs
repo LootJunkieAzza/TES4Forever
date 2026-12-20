@@ -172,10 +172,10 @@ pub struct Framing {
     pub from_top: f32,
 }
 
-/// TES IV: Oblivion dialogue framing (`ref_25.jpg`, `ref_29.jpg`): closer bust shot where
-/// the head fills ~50% of viewport height with eye line seated slightly lower (`D125`).
+/// TES IV: Oblivion dialogue framing (`ref_25.jpg`, `ref_29.jpg`, `T107`): closer bust
+/// shot where the head fills ~50% of viewport height with forehead lifted higher.
 pub const OBLIVION_HEAD_SHARE: f32 = 0.50;
-pub const OBLIVION_FACE_FROM_TOP: f32 = 0.44;
+pub const OBLIVION_FACE_FROM_TOP: f32 = 0.36;
 pub const OBLIVION_HUMAN_FRAMING: Framing = Framing {
     view_height: HEAD_HEIGHT / OBLIVION_HEAD_SHARE,
     from_top: OBLIVION_FACE_FROM_TOP,

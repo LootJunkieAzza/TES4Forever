@@ -178,6 +178,7 @@ pub(crate) struct OblivionHudState {
     pub sneak: Option<Sneak>,
     pub location_name: String,
     pub enemy: Option<EnemySnapshot>,
+    pub activator: Option<(String, String)>,
     pub notice: Option<NoticeSnapshot>,
 }
 
@@ -202,6 +203,7 @@ impl Default for OblivionHudState {
             sneak: None,
             location_name: String::new(),
             enemy: None,
+            activator: None,
             notice: None,
         }
     }
@@ -460,6 +462,12 @@ struct EnemyBarFill;
 struct EnemyBarLabel;
 
 #[derive(Component)]
+struct ActivatorPromptRoot;
+
+#[derive(Component)]
+struct ActivatorPromptLabel;
+
+#[derive(Component)]
 struct LocationTitleLabel;
 
 #[derive(Component)]
@@ -493,6 +501,7 @@ pub(super) fn add_systems(app: &mut App) {
                 draw_crosshair_and_eye,
                 draw_breath_meter,
                 draw_enemy_health,
+                draw_activator_prompt,
                 draw_notifications,
             )
                 .chain()
@@ -522,6 +531,7 @@ struct GatherExtra<'w> {
     location: Option<Res<'w, crate::Location>>,
     play: Option<Res<'w, crate::PlayWorld>>,
     player: Option<Res<'w, crate::player::Player>>,
+    activate: Option<Res<'w, crate::activate::Target>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -686,6 +696,15 @@ fn gather(
             hostile: th.hostile,
         });
 
+    // Live world activator prompt (herb, corpse, door, container, NPC) independent
+    // of enemy health bar (`ref_04/24`, `T107`).
+    let activator = extra
+        .activate
+        .as_deref()
+        .and_then(|t| t.0.as_ref())
+        .filter(|a| a.prompted() && !a.name.trim().is_empty())
+        .map(|a| (activator_verb(&a.action).to_string(), compact_label(&a.name, 34)));
+
     // Active notification banner (quest notices take priority over corner notices).
     let notice = if !view.shown {
         None
@@ -746,6 +765,7 @@ fn gather(
         sneak: view.sneak,
         location_name,
         enemy,
+        activator,
         notice,
     };
     state.set_if_neq(next);
@@ -1661,7 +1681,34 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                 ));
             });
 
-            // ---- 5. Top-Left BSA Notification Banner (`MSG_BG` + `MSG_FRAME_*`) ------
+            // ---- 5. Lower-Right Activator Prompt (`ref_04/24`, `T107`) ---------------
+            root.spawn((
+                ActivatorPromptRoot,
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: u(52.0),
+                    bottom: u(42.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: u(8.0),
+                    ..default()
+                },
+                Visibility::Hidden,
+                Pickable::IGNORE,
+            ))
+            .with_children(|ap| {
+                ap.spawn((
+                    ActivatorPromptLabel,
+                    Node {
+                        height: u(24.0),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            });
+
+            // ---- 6. Top-Left BSA Notification Banner (`MSG_BG` + `MSG_FRAME_*`) ------
             root.spawn((
                 NotifyBanner,
                 Node {
@@ -2237,6 +2284,78 @@ fn draw_enemy_health(
                 );
             });
             *last_name = Some(key);
+        }
+    }
+}
+
+/// Picks a concise Oblivion-style verb for a live world activator target.
+fn activator_verb(action: &crate::activate::Action) -> &str {
+    use crate::activate::Action;
+    match action {
+        Action::Take { .. } => "Take",
+        Action::Open | Action::Unlock => "Open",
+        Action::Close => "Close",
+        Action::Travel { .. } => "Enter",
+        Action::Locked { .. } | Action::UsePassword => "Locked",
+        Action::Talk => "Talk",
+        Action::Steal => "Pickpocket",
+        Action::Search => "Search",
+        Action::Activate => "Activate",
+        Action::Drink => "Drink",
+        Action::Disarm => "Disarm",
+        Action::Custom(s) => s.as_str(),
+        Action::Inaccessible => "Inaccessible",
+        _ => "",
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_activator_prompt(
+    mut commands: Commands,
+    state: Res<OblivionHudState>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+    mut fonts: Local<Kept<OblFonts>>,
+    mut last_prompt: Local<Option<(String, String)>>,
+    respawned: Query<(), Added<OblivionHudRoot>>,
+    mut root: Query<&mut Visibility, With<ActivatorPromptRoot>>,
+    label: Query<Entity, With<ActivatorPromptLabel>>,
+) {
+    if !nvf_assets::data::oblivion_game() || !state.shown {
+        for mut v in &mut root {
+            v.set_if_neq(Visibility::Hidden);
+        }
+        return;
+    }
+    if !respawned.is_empty() {
+        *last_prompt = None;
+    }
+    let Some((action, name)) = state.activator.as_ref() else {
+        for mut v in &mut root {
+            v.set_if_neq(Visibility::Hidden);
+        }
+        *last_prompt = None;
+        return;
+    };
+    for mut v in &mut root {
+        v.set_if_neq(Visibility::Inherited);
+    }
+    let key = (action.clone(), name.clone());
+    if last_prompt.as_ref() != Some(&key) {
+        if let Ok(e) = label.single() {
+            let bc = bc_supported(formats.as_deref());
+            let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
+            let text = if action.trim().is_empty() {
+                name.clone()
+            } else {
+                format!("[E] {action}  {name}")
+            };
+            commands.entity(e).despawn_related::<Children>().with_children(|p| {
+                spawn_obl_text(p, &loaded.title, &text, 1.5, 18.5, 17.0, Color::srgba(0.0, 0.0, 0.0, 0.85), Some(380.0));
+                spawn_obl_text(p, &loaded.title, &text, 0.0, 17.0, 17.0, GOLD_BRIGHT, Some(380.0));
+            });
+            *last_prompt = Some(key);
         }
     }
 }

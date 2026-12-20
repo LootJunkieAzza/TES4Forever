@@ -222,7 +222,11 @@ fn preload_pause_bsa(
 }
 
 fn refresh_saves(state: &mut OblivionPauseState, cfg: &SaveConfig) {
-    state.saves = cfg.dir.as_deref().map(fnv_save::list).unwrap_or_default();
+    state.saves = cfg
+        .dir
+        .as_deref()
+        .map(|d| fnv_save::list_for_game(d, fnv_save::SaveGameKind::Oblivion))
+        .unwrap_or_default();
 }
 
 fn apply_difficulty(val: u8, ui_settings: Option<&mut OblivionUiSettings>) {

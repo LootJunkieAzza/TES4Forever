@@ -158,15 +158,16 @@ pub fn body_text(text: impl Into<String>, size_u: f32, color: Color) -> (Text, T
     (
         Text::new(text.into()),
         TextFont {
-            font_size: font_units(size_u * 1.12),
+            font_size: font_units(size_u * 1.18),
             ..default()
         },
         TextColor(color),
     )
 }
 
-/// Spawn a period Oblivion bitmap body/numeral run using the supplied face (falling back
-/// cleanly to [`body_text`] in headless tests or when bitmap fonts are unavailable).
+/// Spawn a period Oblivion bitmap body/numeral run using the supplied face (supports
+/// multiline `\n` text and optional wrapping width, falling back cleanly to [`body_text`]
+/// in headless tests or when bitmap fonts are unavailable).
 pub fn spawn_bitmap_text(
     p: &mut ChildSpawnerCommands,
     face_opt: Option<&Face>,
@@ -174,35 +175,57 @@ pub fn spawn_bitmap_text(
     size_u: f32,
     color: Color,
 ) {
+    spawn_bitmap_multiline(p, face_opt, text, size_u, None, color);
+}
+
+/// Spawn a wrapped multiline Oblivion bitmap text block using `face_opt`.
+pub fn spawn_bitmap_multiline(
+    p: &mut ChildSpawnerCommands,
+    face_opt: Option<&Face>,
+    text: &str,
+    size_u: f32,
+    max_width_u: Option<f32>,
+    color: Color,
+) {
     if let Some(face) = face_opt {
-        if let Some(line) = face.font.lines(text, None).into_iter().next() {
-            let scale = (size_u / face.font.size.max(1.0)).clamp(0.45, 1.8);
-            let h = face.font.size * scale;
-            let w = line.width * scale;
-            p.spawn(Node {
-                width: crate::interface::u(w.max(10.0)),
-                height: crate::interface::u(h.max(12.0)),
-                flex_shrink: 0.0,
-                ..default()
-            })
-            .with_children(|n| {
-                if (scale - 1.0).abs() < 0.05 {
-                    set_line(n, face, &line, 0.0, h * 0.74, color);
-                } else {
-                    let mut scaled = face.clone();
-                    scaled.font.size *= scale;
-                    for g in &mut scaled.font.glyphs {
-                        g.width *= scale;
-                        g.height *= scale;
-                        g.before *= scale;
-                        g.after *= scale;
-                        g.ascent *= scale;
-                    }
-                    if let Some(sline) = scaled.font.lines(text, None).into_iter().next() {
-                        set_line(n, &scaled, &sline, 0.0, h * 0.74, color);
-                    }
-                }
-            });
+        let scale = (size_u / face.font.size.max(1.0)).clamp(0.45, 1.85);
+        let mut scaled = face.clone();
+        if (scale - 1.0).abs() >= 0.04 {
+            scaled.font.size *= scale;
+            for g in &mut scaled.font.glyphs {
+                g.width *= scale;
+                g.height *= scale;
+                g.before *= scale;
+                g.after *= scale;
+                g.ascent *= scale;
+            }
+        }
+        let line_h = (scaled.font.size * 1.15).max(12.0);
+        let mut any_line = false;
+        for para in text.split('\n') {
+            if para.trim().is_empty() {
+                p.spawn(Node {
+                    height: crate::interface::u(line_h * 0.45),
+                    flex_shrink: 0.0,
+                    ..default()
+                });
+                continue;
+            }
+            for line in scaled.font.lines(para, max_width_u) {
+                any_line = true;
+                p.spawn(Node {
+                    width: crate::interface::u(line.width.max(10.0)),
+                    max_width: Val::Percent(100.0),
+                    height: crate::interface::u(line_h),
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|n| {
+                    set_line(n, &scaled, &line, 0.0, line_h * 0.74, color);
+                });
+            }
+        }
+        if any_line {
             return;
         }
     }

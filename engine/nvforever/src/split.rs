@@ -1822,6 +1822,7 @@ fn read_base(host_saves: &Path, plugins: &[fnv_save::PluginEntry]) -> Result<Bas
     let path = newest_save(host_saves).ok_or("no save for player 2's characters yet: save once first")?;
     let shot = fnv_save::read(&path).map(|f| f.shot).unwrap_or_default();
     let (header, body, _) = nvf_play::save::read_for_load(&path, plugins)?;
+    nvf_play::save::check_save_game_kind(&path, &header, body.game_kind, nvf_play::save::active_save_game_kind())?;
     Ok(Base { header, shot, body })
 }
 

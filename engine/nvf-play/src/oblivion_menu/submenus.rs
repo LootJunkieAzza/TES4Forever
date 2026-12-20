@@ -529,29 +529,38 @@ fn spawn_real_ribbon(
     });
 }
 
-/// Spawn a section header banner (`INV_HEADER_*`) with ornamental title.
+/// Spawn a clean section header banner with ornamental rule and shared numeric column
+/// icons (removes the stretched `INV_HEADER_*` background that distorted icons behind
+/// `"Apparel"` — `ref_05/06/30`, `T107`).
 fn spawn_section_header(
     p: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
-    header_path: &str,
+    _header_path: &str,
     label: &str,
 ) {
-    p.spawn(Node {
-        width: Val::Percent(100.0),
-        height: Val::Px(26.0),
-        position_type: PositionType::Relative,
-        flex_direction: FlexDirection::Row,
-        align_items: AlignItems::Center,
-        justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::axes(Val::Px(10.0), Val::Px(0.0)),
-        ..default()
-    })
-    .with_children(|hdr| {
-        spawn_bsa_bg_or_load(hdr, bsa, header_path, Color::WHITE.with_alpha(0.75));
-        hdr.spawn(body_text(label, 14.0, MAGICKA_BLUE));
-        hdr.spawn(Node {
-            column_gap: Val::Px(14.0),
+    p.spawn((
+        Node {
+            width: Val::Percent(100.0),
+            height: Val::Px(28.0),
+            position_type: PositionType::Relative,
+            flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(2.0)),
+            border: UiRect::bottom(Val::Px(1.0)),
+            ..default()
+        },
+        BorderColor::all(Color::srgba(0.42, 0.27, 0.12, 0.45)),
+        BackgroundColor(Color::srgba(0.32, 0.20, 0.08, 0.10)),
+    ))
+    .with_children(|hdr| {
+        hdr.spawn(body_text(label, 14.5, MAGICKA_BLUE));
+        hdr.spawn(Node {
+            width: Val::Px(168.0),
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceAround,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
             ..default()
         })
         .with_children(|cols| {
@@ -643,7 +652,7 @@ pub fn spawn_container_menu_bsa(
         bsa,
         Val::Px(548.0),
         Val::Px(620.0),
-        UiRect::ZERO,
+        UiRect::left(Val::Px(18.0)),
         paths::SHARED_PAPER_NO_TABS,
         |sheet| {
             sheet
@@ -867,15 +876,19 @@ pub fn spawn_book_reader_bsa(
 ) {
     if view.is_scroll {
         // Rolled parchment scroll (`ref_26.jpg` / `D125`): widen parchment & roller, reserve
-        // generous top clearance below the baked red ribbon bow so ribbon never crosses first
-        // lines, render sloped Handwritten script inset inside the ruled area, and add a
-        // visible right scroll rail.
+        // Viewport-constrained parchment scroll (`ref_26.jpg` / `T107`): outer height stays
+        // inside the viewport, the middle writing viewport uses `min_height: 0` with top
+        // clearance below the baked ribbon bow and rule, and the bottom roller never shrinks
+        // so `Take`/`Exit` remain permanently visible.
         p.spawn(Node {
-            width: Val::Px(780.0),
-            height: Val::Px(740.0),
+            width: Val::Percent(64.0),
+            max_width: Val::Px(780.0),
+            height: Val::Percent(88.0),
+            max_height: Val::Vh(90.0),
             position_type: PositionType::Relative,
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
+            overflow: Overflow::clip(),
             ..default()
         })
         .with_children(|scroll| {
@@ -883,9 +896,11 @@ pub fn spawn_book_reader_bsa(
                 .spawn(Node {
                     width: Val::Percent(94.0),
                     flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    min_height: Val::Px(0.0),
                     position_type: PositionType::Relative,
                     flex_direction: FlexDirection::Row,
-                    padding: UiRect::new(Val::Px(82.0), Val::Px(64.0), Val::Px(134.0), Val::Px(32.0)),
+                    padding: UiRect::new(Val::Px(82.0), Val::Px(56.0), Val::Px(156.0), Val::Px(28.0)),
                     column_gap: Val::Px(12.0),
                     overflow: Overflow::clip(),
                     ..default()
@@ -895,6 +910,9 @@ pub fn spawn_book_reader_bsa(
                     sheet
                         .spawn(Node {
                             flex_grow: 1.0,
+                            flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
+                            min_height: Val::Px(0.0),
                             height: Val::Percent(100.0),
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(10.0),
@@ -907,8 +925,8 @@ pub fn spawn_book_reader_bsa(
                                 body,
                                 kit,
                                 txt,
-                                22.0,
-                                520.0,
+                                21.0,
+                                500.0,
                                 Color::srgb(0.24, 0.11, 0.045),
                             );
                         });
@@ -916,7 +934,7 @@ pub fn spawn_book_reader_bsa(
                     sheet
                         .spawn((
                             Node {
-                                width: Val::Px(18.0),
+                                width: Val::Px(20.0),
                                 height: Val::Percent(100.0),
                                 flex_direction: FlexDirection::Column,
                                 align_items: AlignItems::Center,
@@ -929,8 +947,9 @@ pub fn spawn_book_reader_bsa(
                         .with_children(|sb| {
                             spawn_bsa_img_or_load(sb, bsa, paths::SCROLL_UP, Val::Px(16.0), Val::Px(16.0), Color::WHITE);
                             sb.spawn(Node {
-                                width: Val::Px(6.0),
+                                width: Val::Px(8.0),
                                 flex_grow: 1.0,
+                                min_height: Val::Px(0.0),
                                 position_type: PositionType::Relative,
                                 ..default()
                             })
@@ -941,11 +960,12 @@ pub fn spawn_book_reader_bsa(
                         });
                 });
 
-            // Bottom wooden roller cylinder (`SCROLL_ROLL`, enlarged per `ref_26.jpg`).
+            // Non-shrinking bottom wooden roller cylinder (`SCROLL_ROLL`, `Take`/`Exit` always visible).
             scroll
                 .spawn(Node {
                     width: Val::Percent(100.0),
-                    height: Val::Px(90.0),
+                    height: Val::Px(86.0),
+                    flex_shrink: 0.0,
                     position_type: PositionType::Relative,
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
@@ -1037,11 +1057,12 @@ pub fn spawn_book_reader_bsa(
                         })
                         .with_children(|col| {
                             if show_title {
-                                spawn_title(col, kit, &view.title, 25.0, INK_DARK);
+                                spawn_title(col, kit, &view.title, 26.0, INK_DARK);
                             }
-                            col.spawn(body_text(left_txt, 17.5, Color::srgb(0.22, 0.12, 0.05)));
+                            col.spawn(body_text(left_txt, 20.0, Color::srgb(0.22, 0.12, 0.05)));
                         });
-                        // Left footer: larger page number + `Prev` button right-aligned (`ref_31.jpg`).
+                        // Left footer: larger page number + `Prev` button dimmed when on page 1 (`ref_31.jpg`, `T107`).
+                        let has_prev = left_idx > 0;
                         lp.spawn(Node {
                             width: Val::Percent(100.0),
                             justify_content: JustifyContent::SpaceBetween,
@@ -1050,8 +1071,16 @@ pub fn spawn_book_reader_bsa(
                             ..default()
                         })
                         .with_children(|lf| {
-                            lf.spawn(body_text(format!("{}", left_idx + 1), 17.5, Color::srgb(0.22, 0.12, 0.05)));
-                            spawn_real_button(lf, Some(bsa), paths::BUTTON_SHORT_OFF, "Prev", 96.0, 34.0, INK_DARK);
+                            lf.spawn(body_text(format!("{}", left_idx + 1), 20.0, Color::srgb(0.22, 0.12, 0.05)));
+                            spawn_real_button(
+                                lf,
+                                Some(bsa),
+                                paths::BUTTON_SHORT_OFF,
+                                "Prev",
+                                96.0,
+                                34.0,
+                                if has_prev { INK_DARK } else { INK_DARK.with_alpha(0.38) },
+                            );
                         });
                     });
                 spread
@@ -1064,8 +1093,9 @@ pub fn spawn_book_reader_bsa(
                     })
                     .with_children(|rp| {
                         let txt = view.pages.get(right_idx).map_or("", String::as_str);
-                        rp.spawn(body_text(txt, 17.5, Color::srgb(0.22, 0.12, 0.05)));
-                        // Right footer: `Next` left-aligned + page number center + `Exit` right (`ref_31.jpg`).
+                        let has_next = right_idx + 1 < view.pages.len();
+                        rp.spawn(body_text(txt, 20.0, Color::srgb(0.22, 0.12, 0.05)));
+                        // Right footer: `Next` dimmed when at end + page number center + `Exit` right (`ref_31.jpg`, `T107`).
                         rp.spawn(Node {
                             width: Val::Percent(100.0),
                             justify_content: JustifyContent::SpaceBetween,
@@ -1073,14 +1103,22 @@ pub fn spawn_book_reader_bsa(
                             ..default()
                         })
                         .with_children(|rf| {
-                            spawn_real_button(rf, Some(bsa), paths::BUTTON_SHORT_OFF, "Next", 96.0, 34.0, INK_DARK);
+                            spawn_real_button(
+                                rf,
+                                Some(bsa),
+                                paths::BUTTON_SHORT_OFF,
+                                "Next",
+                                96.0,
+                                34.0,
+                                if has_next { INK_DARK } else { INK_DARK.with_alpha(0.38) },
+                            );
                             rf.spawn(body_text(
                                 if right_idx < view.pages.len() {
                                     format!("{}", right_idx + 1)
                                 } else {
                                     String::new()
                                 },
-                                17.5,
+                                20.0,
                                 Color::srgb(0.22, 0.12, 0.05),
                             ));
                             spawn_real_button(rf, Some(bsa), paths::BUTTON_SHORT_OFF, "Exit", 96.0, 34.0, INK_DARK);
@@ -1668,11 +1706,12 @@ fn spawn_persuasion_wheel_inner(
     bsa: Option<&OblivionBsaAssets>,
     view: &PersuasionWheelView,
 ) {
-    const WHEEL_SIZE: f32 = 332.0;
-    const SEL_W: f32 = 152.0;
-    const SEL_H: f32 = 112.0;
-    const BALL_SIZE: f32 = 18.0;
-    const BALL_RADIUS: f32 = 66.0;
+    // Enlarged toward ~1/4 viewport width with tighter controls underneath (`ref_20.jpg`, `T107`).
+    const WHEEL_SIZE: f32 = 384.0;
+    const SEL_W: f32 = 176.0;
+    const SEL_H: f32 = 130.0;
+    const BALL_SIZE: f32 = 20.0;
+    const BALL_RADIUS: f32 = 76.0;
 
     let bg = |parent: &mut ChildSpawnerCommands, path: &str, tint: Color| {
         if let Some(cache) = bsa {
@@ -1853,21 +1892,22 @@ fn spawn_persuasion_wheel_inner(
                 });
         });
 
-        // Two-row real parchment buttons underneath matching `ref_20.jpg`:
-        // [Bribe] [Rotate] / [Done]
+        // Two-row real parchment buttons directly underneath matching `ref_20.jpg` (`T107`).
         col.spawn(Node {
             flex_direction: FlexDirection::Row,
             column_gap: Val::Px(10.0),
             align_items: AlignItems::Center,
-            padding: UiRect::left(Val::Px(24.0)),
+            justify_content: JustifyContent::Center,
+            width: Val::Px(WHEEL_SIZE),
             ..default()
         })
         .with_children(|row1| {
-            spawn_real_button(row1, bsa, paths::BUTTON_SHORT_OFF, "Bribe", 124.0, 34.0, INK_DARK);
-            spawn_real_button(row1, bsa, paths::BUTTON_SHORT_OFF, "Rotate", 124.0, 34.0, INK_DARK);
+            spawn_real_button(row1, bsa, paths::BUTTON_SHORT_OFF, "Bribe", 134.0, 36.0, INK_DARK);
+            spawn_real_button(row1, bsa, paths::BUTTON_SHORT_OFF, "Rotate", 134.0, 36.0, INK_DARK);
         });
         col.spawn(Node {
-            padding: UiRect::left(Val::Px(158.0)),
+            width: Val::Px(WHEEL_SIZE),
+            justify_content: JustifyContent::Center,
             ..default()
         })
         .with_children(|row2| {
@@ -1876,9 +1916,9 @@ fn spawn_persuasion_wheel_inner(
                 bsa,
                 paths::BUTTON_SHORT_OFF,
                 "Done",
-                124.0,
-                34.0,
-                Color::srgba(0.45, 0.38, 0.28, 0.72),
+                134.0,
+                36.0,
+                INK_DARK,
             );
         });
 
@@ -3124,33 +3164,44 @@ fn spawn_altar_frame(
             return;
         }
 
-        // Standard Spellmaking / Enchanting altar spread (`ref_14.jpg`).
-        spawn_title(root, kit, title, 23.0, MAGICKA_BLUE);
-        if let Some(sub) = extra_label {
-            root.spawn(body_text(sub, 13.0, INK_MUTED));
-        }
+        // Standard Spellmaking / Enchanting altar spread (`ref_14.jpg`, `T107`):
+        // align title & cost row cleanly inside the baked recesses with legible labels.
+        root.spawn(Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(6.0),
+            padding: UiRect::top(Val::Px(14.0)),
+            ..default()
+        })
+        .with_children(|hdr| {
+            spawn_title(hdr, kit, title, 22.0, MAGICKA_BLUE);
+            if let Some(sub) = extra_label {
+                hdr.spawn(body_text(sub, 14.0, INK_MUTED));
+            }
+        });
 
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
+            padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
             ..default()
         })
         .with_children(|metrics| {
             metrics.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(5.0), ..default() })
                 .with_children(|m| {
-                    spawn_bsa_img_or_load(m, bsa, paths::SMALL_SPELL_COST, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
-                    m.spawn(body_text(format!("{cost_or_charge}"), 14.5, INK_DARK));
+                    spawn_bsa_img_or_load(m, bsa, paths::SMALL_SPELL_COST, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
+                    m.spawn(body_text(format!("{cost_or_charge}"), 16.0, INK_DARK));
                 });
             metrics.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(5.0), ..default() })
                 .with_children(|m| {
-                    spawn_bsa_img_or_load(m, bsa, paths::SMALL_MAGNITUDE, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
-                    m.spawn(body_text(format!("{gold_cost}"), 14.5, INK_DARK));
+                    spawn_bsa_img_or_load(m, bsa, paths::SMALL_MAGNITUDE, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
+                    m.spawn(body_text(format!("{gold_cost}"), 16.0, INK_DARK));
                 });
             metrics.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(5.0), ..default() })
                 .with_children(|m| {
-                    spawn_bsa_img_or_load(m, bsa, paths::INV_SMALL_VALUE, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
-                    m.spawn(body_text(format!("{player_gold}"), 14.5, INK_DARK));
+                    spawn_bsa_img_or_load(m, bsa, paths::INV_SMALL_VALUE, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
+                    m.spawn(body_text(format!("{player_gold}"), 16.0, INK_DARK));
                 });
         });
 
@@ -3665,7 +3716,7 @@ pub fn spawn_chargen_panel(
     kit: &OblivionUiKit,
     view: &ChargenCardView,
 ) {
-    spawn_chargen_inner(p, kit, None, view);
+    spawn_chargen_inner(p, kit, None, view, None, None);
 }
 
 pub fn spawn_chargen_panel_bsa(
@@ -3674,7 +3725,20 @@ pub fn spawn_chargen_panel_bsa(
     bsa: &OblivionBsaAssets,
     view: &ChargenCardView,
 ) {
-    spawn_chargen_inner(p, kit, Some(bsa), view);
+    spawn_chargen_inner(p, kit, Some(bsa), view, None, None);
+}
+
+/// Renders the Oblivion chargen card with an explicit active menu heading and optional
+/// Sewer Exit Review cursor (`0=Edit Race, 1=Edit Birthsign, 2=Edit Class, 3=Exit Sewers`).
+pub fn spawn_chargen_panel_for_kind_bsa(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &ChargenCardView,
+    active_menu: Option<&str>,
+    sewer_choice_idx: Option<usize>,
+) {
+    spawn_chargen_inner(p, kit, Some(bsa), view, active_menu, sewer_choice_idx);
 }
 
 fn spawn_chargen_inner(
@@ -3682,6 +3746,8 @@ fn spawn_chargen_inner(
     kit: &OblivionUiKit,
     bsa: Option<&OblivionBsaAssets>,
     view: &ChargenCardView,
+    active_menu: Option<&str>,
+    sewer_choice_idx: Option<usize>,
 ) {
     let img = |parent: &mut ChildSpawnerCommands, path: &str, w: Val, h: Val| {
         if let Some(cache) = bsa {
@@ -3708,6 +3774,7 @@ fn spawn_chargen_inner(
         .get(view.selected_class)
         .map(String::as_str)
         .unwrap_or("Warrior");
+    let heading = active_menu.unwrap_or("Character Chronicle");
 
     spawn_gen_nine_slice(p, bsa, Val::Percent(96.0), Val::Px(560.0), 18.0, Color::WHITE, |c| {
         c.spawn(Node {
@@ -3719,8 +3786,39 @@ fn spawn_chargen_inner(
             ..default()
         })
         .with_children(|inner| {
-            spawn_title(inner, kit, "Character Chronicle", 24.0, MAGICKA_BLUE);
+            spawn_title(inner, kit, heading, 24.0, MAGICKA_BLUE);
             spawn_rule(inner);
+            if let Some(cursor) = sewer_choice_idx {
+                let choices = ["Edit Race", "Edit Birthsign", "Edit Class", "Exit Sewers"];
+                inner
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceAround,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for (i, label) in choices.iter().enumerate() {
+                            let selected = i == cursor;
+                            spawn_real_button(
+                                row,
+                                bsa,
+                                if selected {
+                                    paths::BUTTON_LONG_ON
+                                } else {
+                                    paths::BUTTON_LONG_OFF
+                                },
+                                label,
+                                150.0,
+                                30.0,
+                                if selected { CRIMSON } else { INK_DARK },
+                            );
+                        }
+                    });
+                spawn_rule(inner);
+            }
             inner
                 .spawn(Node {
                     width: Val::Percent(100.0),
@@ -4046,7 +4144,6 @@ pub fn spawn_loading_screen_bsa(
     bsa: &OblivionBsaAssets,
     view: &LoadingScreenView,
 ) {
-    const FRAME_BORDER: f32 = 18.0;
     let art = view
         .art_path
         .as_deref()
@@ -4063,70 +4160,32 @@ pub fn spawn_loading_screen_bsa(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
-        justify_content: JustifyContent::Center,
-        row_gap: Val::Px(22.0),
+        justify_content: JustifyContent::FlexEnd,
+        padding: UiRect::bottom(Val::Percent(4.0)),
+        row_gap: Val::Px(10.0),
         overflow: Overflow::clip(),
         ..default()
     })
     .with_children(|root| {
-        spawn_bsa_bg_or_load(root, bsa, paths::LOADING_BG, Color::WHITE);
+        // Already-framed Oblivion loading art fills the screen with a SINGLE ornate
+        // frame (no outer brown carved wrapper, no separate paper strip — `ref_22.jpg` / `T107`).
+        spawn_bsa_bg_or_load(root, bsa, art, Color::WHITE);
 
-        // Single full-bleed ornate illustration frame (`ref_22.jpg` / `D125`):
-        // removes the extra plain inner wooden border so only ONE ornate surround wraps
-        // the large sepia illustration & tip card.
+        // Tip overlaid inside the baked lower blank band of the loading artwork.
         root.spawn(Node {
-            width: Val::Percent(82.0),
-            max_width: Val::Px(960.0),
-            height: Val::Px(500.0),
-            position_type: PositionType::Relative,
-            padding: UiRect::all(Val::Px(FRAME_BORDER)),
+            position_type: PositionType::Absolute,
+            left: Val::Percent(10.0),
+            right: Val::Percent(10.0),
+            bottom: Val::Percent(13.5),
+            height: Val::Percent(14.5),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            padding: UiRect::axes(Val::Px(24.0), Val::Px(8.0)),
             overflow: Overflow::clip(),
             ..default()
         })
-        .with_children(|frame| {
-            super::style::spawn_bsa_carved_frame_edges(
-                frame,
-                bsa,
-                FRAME_BORDER,
-                Color::srgb(0.90, 0.80, 0.66),
-            );
-            frame
-                .spawn(Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    overflow: Overflow::clip(),
-                    ..default()
-                })
-                .with_children(|card| {
-                    card.spawn(Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(74.0),
-                        position_type: PositionType::Relative,
-                        overflow: Overflow::clip(),
-                        ..default()
-                    })
-                    .with_children(|img| {
-                        spawn_bsa_bg_or_load(img, bsa, art, Color::WHITE);
-                    });
-                    card.spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            height: Val::Percent(26.0),
-                            position_type: PositionType::Relative,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            padding: UiRect::axes(Val::Px(36.0), Val::Px(12.0)),
-                            overflow: Overflow::clip(),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.92, 0.86, 0.74, 0.96)),
-                    ))
-                    .with_children(|tip| {
-                        spawn_bsa_bg_or_load(tip, bsa, paths::SHARED_PAPER_NO_TABS, Color::WHITE.with_alpha(0.55));
-                        tip.spawn(body_text(&view.tip_text, 22.0, Color::srgb(0.20, 0.10, 0.04)));
-                    });
-                });
+        .with_children(|tip| {
+            tip.spawn(body_text(&view.tip_text, 22.0, Color::srgb(0.20, 0.10, 0.04)));
         });
 
         // Shorter red ribbon progress bar with left/right brass terminals (`ref_22.jpg`).

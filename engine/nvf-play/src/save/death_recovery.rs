@@ -85,9 +85,25 @@ pub(super) struct DeathRecovery {
 /// alone cannot establish that a file is loadable, or that its player is alive.
 fn latest_living(dir: Option<&Path>, plugins: &[fnv_save::PluginEntry]) -> Option<PathBuf> {
     let dir = dir?;
-    for (path, _) in fnv_save::list(dir) {
+    let active_game = super::active_save_game_kind();
+    for (path, header) in fnv_save::list_for_game(dir, active_game) {
+        if fnv_save::is_ess_path(&path) {
+            match super::preflight_ess_for_load(&path, plugins, active_game) {
+                Ok((_, _)) => return Some(path),
+                Err(why) => warn!("death recovery: skipping {}: {why}", path.display()),
+            }
+            continue;
+        }
         match super::read_for_load(&path, plugins) {
-            Ok((_, body, _)) if !body.game.extra.get(&FormId::PLAYER_REF).is_some_and(|e| e.dead) => return Some(path),
+            Ok((_, body, _))
+                if super::check_save_game_kind(&path, &header, body.game_kind, active_game).is_ok()
+                    && !body.game.extra.get(&FormId::PLAYER_REF).is_some_and(|e| e.dead) =>
+            {
+                return Some(path);
+            }
+            Ok((_, body, _)) if super::check_save_game_kind(&path, &header, body.game_kind, active_game).is_err() => {
+                warn!("death recovery: skipping {}: mismatched game kind", path.display());
+            }
             Ok(_) => info!("death recovery: skipping {}: its player is already dead", path.display()),
             Err(why) => warn!("death recovery: skipping {}: {why}", path.display()),
         }

@@ -4904,36 +4904,46 @@ impl<'a> Game<'a> {
         self.jip_event("queststage", None, vec![fnv_script::vm::XVal::Ref(q.0), fnv_script::vm::XVal::Num(f64::from(stage))]);
         for i in ran {
             let e = &entries[i];
-            if self.is_oblivion() && !self.ui.quest_messages_off {
+            if self.is_oblivion() {
                 if let Some(log) = e.log.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                     let title = def.name.as_deref().map(str::trim).unwrap_or("");
-                    let banner = if !title.is_empty() {
-                        format!("Quest Updated: {title}\n{log}")
-                    } else {
-                        format!("Quest Updated: {log}")
+                    // Always record the evaluated journal entry in order, even when
+                    // notification popups are suppressed (`quest_messages_off`).
+                    let entry = crate::oblivion_scripts::OblivionQuestUpdate {
+                        quest: q,
+                        stage,
+                        title: title.to_string(),
+                        log: log.to_string(),
                     };
-                    self.oblivion_scripts.quest_updates.push(
-                        crate::oblivion_scripts::OblivionQuestUpdate {
-                            quest: q,
-                            stage,
-                            title: title.to_string(),
-                            log: log.to_string(),
-                        },
-                    );
-                    self.oblivion_scripts.messages.push(
-                        crate::oblivion_scripts::OblivionMessage {
-                            text: banner.clone(),
-                            buttons: Vec::new(),
-                            is_box: false,
-                            owner: format!("quest:{q}"),
-                        },
-                    );
-                    self.queue_corner_message(&banner, "", 5.0);
-                    self.emit(EventKind::NoteShown {
-                        text: banner,
-                        icon: None,
-                        seconds: 5.0,
-                    });
+                    if !self
+                        .oblivion_scripts
+                        .quest_updates
+                        .iter()
+                        .any(|u| u.quest == q && u.stage == stage && u.log == log)
+                    {
+                        self.oblivion_scripts.quest_updates.push(entry.clone());
+                    }
+                    if !self.ui.quest_messages_off {
+                        let banner = if !title.is_empty() {
+                            format!("Quest Updated: {title}\n{log}")
+                        } else {
+                            format!("Quest Updated: {log}")
+                        };
+                        self.oblivion_scripts.messages.push(
+                            crate::oblivion_scripts::OblivionMessage {
+                                text: banner.clone(),
+                                buttons: Vec::new(),
+                                is_box: false,
+                                owner: format!("quest:{q}"),
+                            },
+                        );
+                        self.queue_corner_message(&banner, "", 5.0);
+                        self.emit(EventKind::NoteShown {
+                            text: banner,
+                            icon: None,
+                            seconds: 5.0,
+                        });
+                    }
                 }
             }
             if let Some(u) = e.unit.filter(|_| !skip) {
@@ -10520,6 +10530,66 @@ impl<'a> Game<'a> {
     /// item (and effect index) merge]. Returns the effects started.
     pub fn apply_magic_item(&mut self, target: FormId, source: FormId, caster: Option<FormId>, permanent: bool) -> Vec<u32> {
         self.apply_magic_item_with(target, source, caster, permanent, &crate::aid::Mods::default()).into_iter().filter(|a| !a.extended).map(|a| a.id).collect()
+    }
+
+    /// Starts a single TES4 Oblivion `SCIT` scripted magic effect (`effect_index`)
+    /// on `target` without re-applying the rest of the spell's effect items.
+    /// Returns `true` if a matching `SCIT` script effect was started.
+    pub fn start_oblivion_script_effect(
+        &mut self,
+        target: FormId,
+        source: FormId,
+        effect_index: usize,
+        caster: Option<FormId>,
+    ) -> bool {
+        if !self.is_oblivion() {
+            return false;
+        }
+        let data = self.data;
+        let base_source = self.unclone(source);
+        let Some(sc) = data.script_effects.get(&(base_source, effect_index)).copied() else {
+            return false;
+        };
+        if data.enabled_script(sc.script).is_none() {
+            return false;
+        }
+        let items = {
+            let own = self.applied_effects(source);
+            if own.is_empty() && self.clones.contains_key(&source) {
+                self.applied_effects(base_source)
+            } else {
+                own
+            }
+        };
+        let Some(e) = items.get(effect_index).cloned() else {
+            return false;
+        };
+        let id = self.next_effect;
+        self.next_effect += 1;
+        let seconds = e.duration as f64;
+        self.effects.push(ActiveEffect {
+            id,
+            target,
+            source,
+            effect: e.effect,
+            index: effect_index,
+            magnitude: e.magnitude,
+            duration: seconds,
+            elapsed: 0.0,
+            permanent: false,
+            caster,
+            script: Some(sc.script),
+            change: None,
+            usage: 0.0,
+            worn: None,
+            inactive: false,
+        });
+        self.emit(EventKind::EffectStarted { id, target, source, effect: e.effect });
+        self.effect_event(id, event::SCRIPT_EFFECT_START, 0.0);
+        if e.duration == 0 && self.effects.iter().any(|x| x.id == id) {
+            self.finish_effect(id, true);
+        }
+        true
     }
 
     /// [`Game::apply_magic_item`] with the beneficial Value Modifier effects' magnitudes

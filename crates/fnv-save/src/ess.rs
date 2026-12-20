@@ -399,6 +399,69 @@ pub fn remap_form_id_for_load_order(
     (Some(remapped), new_high != high)
 }
 
+/// Validates that required base masters listed by a TES4 `.ess` save (currently
+/// `Oblivion.esm`) are present in `installed_plugins` (case-insensitive).
+pub fn check_required_masters(
+    save_plugins: &[String],
+    installed_plugins: &[&str],
+) -> Result<(), String> {
+    let master = "Oblivion.esm";
+    let save_has = save_plugins.iter().any(|p| p.eq_ignore_ascii_case(master));
+    let inst_has = installed_plugins
+        .iter()
+        .any(|p| p.eq_ignore_ascii_case(master));
+    if save_has && !inst_has {
+        return Err(format!("missing required master {master}"));
+    }
+    Ok(())
+}
+
+/// Remaps a save [`Place`]'s worldspace and interior FormIDs from `save_plugins` to
+/// `installed_plugins`. Returns an error if a non-empty placement ID refers to a plugin
+/// that is no longer loaded.
+pub fn remap_place_for_load_order(
+    place: &Place,
+    save_plugins: &[String],
+    installed_plugins: &[&str],
+) -> Result<(Place, usize), String> {
+    if installed_plugins.is_empty() || save_plugins.is_empty() {
+        return Ok((place.clone(), 0));
+    }
+    let mut out = place.clone();
+    let mut shifted_count = 0usize;
+    if let Some(world) = place.world.filter(|&w| w != 0) {
+        match remap_form_id_for_load_order(world, save_plugins, installed_plugins) {
+            (Some(mapped), shifted) => {
+                out.world = Some(mapped);
+                if shifted {
+                    shifted_count += 1;
+                }
+            }
+            (None, _) => {
+                return Err(format!(
+                    "save worldspace {world:#010X} belongs to a plugin that is not loaded"
+                ));
+            }
+        }
+    }
+    if let Some(interior) = place.interior.filter(|&c| c != 0) {
+        match remap_form_id_for_load_order(interior, save_plugins, installed_plugins) {
+            (Some(mapped), shifted) => {
+                out.interior = Some(mapped);
+                if shifted {
+                    shifted_count += 1;
+                }
+            }
+            (None, _) => {
+                return Err(format!(
+                    "save interior cell {interior:#010X} belongs to a plugin that is not loaded"
+                ));
+            }
+        }
+    }
+    Ok((out, shifted_count))
+}
+
 /// Numeric TES4 form type stored in `.ess` change-record headers
 /// `[documented: UESP Tes4Mod:Save_File_Format]`.
 ///

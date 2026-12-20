@@ -179,7 +179,18 @@ impl OblivionChargenMenu {
 
     pub fn open(kind: fnv_game::oblivion_chargen::OblivionMenuKind, game: &Game<'_>) -> Self {
         let races = canonical_oblivion_races();
-        let classes = canonical_oblivion_classes();
+        let mut classes = canonical_oblivion_classes();
+        // Resolve real built-in `CLAS` FormIDs from loaded game data so `GetPCIsClass`
+        // and reopening the class menu match authentic records without hardcoding IDs.
+        for cls in &mut classes {
+            if cls.form_id.is_none() {
+                if let Some(id) = game.data.by_edid(&cls.name) {
+                    if game.data.sig(id) == Some(*b"CLAS") {
+                        cls.form_id = Some(id);
+                    }
+                }
+            }
+        }
         let birthsigns = canonical_oblivion_birthsigns();
         let current_race = game.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race);
         let selected_race = current_race
@@ -237,6 +248,11 @@ impl OblivionChargenMenu {
             }
             _ => {}
         }
+    }
+
+    /// Sets a custom class selection for the active Oblivion class menu.
+    pub fn set_custom_class(&mut self, sel: fnv_game::oblivion_chargen::ClassSelection) {
+        self.custom_class = Some(sel);
     }
 
     /// Commits the active Oblivion chargen or sewer-exit choice into `game`.
@@ -611,13 +627,57 @@ impl Plugin for ChargenPlugin {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChargenSet;
 
-fn sync(mut st: ResMut<ChargenMenus>, script: Option<ResMut<ScriptState>>, sim: Option<ResMut<SimState>>, vigor: Option<Res<vigor::VigorMenu>>) {
+fn sync(
+    mut st: ResMut<ChargenMenus>,
+    script: Option<ResMut<ScriptState>>,
+    sim: Option<ResMut<SimState>>,
+    vigor: Option<Res<vigor::VigorMenu>>,
+    mut open_obl_sub: Option<MessageWriter<crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu>>,
+) {
     let (Some(mut script), Some(mut sim)) = (script, sim) else { return };
     // Native Oblivion typed menu queue (`fnv_game::oblivion_chargen`): RaceMenu,
     // ClassMenu, BirthsignMenu, and SewerExitReview consume straight from
-    // `Game::oblivion_scripts.menu_requests` so scripts and the sewer gate reach
-    // live UI transactions without interfering with FNV/TTW menus.
+    // `Game::oblivion_scripts.menu_requests`; SpellMaking and Enchantment forward
+    // directly into `OpenOblivionSubmenu` so script-opened altars reach live UI.
     if nvf_assets::data::oblivion_game() {
+        let altar_reqs: Vec<fnv_game::oblivion_chargen::OblivionMenuKind> = with_game(
+            &mut script,
+            &mut sim,
+            |g| {
+                let mut out = Vec::new();
+                g.oblivion_scripts.menu_requests.retain(|s| {
+                    match fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(s) {
+                        Some(
+                            k @ (fnv_game::oblivion_chargen::OblivionMenuKind::SpellMaking
+                            | fnv_game::oblivion_chargen::OblivionMenuKind::Enchantment),
+                        ) => {
+                            out.push(k);
+                            false
+                        }
+                        _ => true,
+                    }
+                });
+                out
+            },
+        )
+        .unwrap_or_default();
+        if let Some(writer) = open_obl_sub.as_mut() {
+            for k in altar_reqs {
+                match k {
+                    fnv_game::oblivion_chargen::OblivionMenuKind::SpellMaking => {
+                        info!("oblivion chargen: forwarding ShowSpellmaking to live altar");
+                        writer.write(crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::Spellmaking);
+                    }
+                    fnv_game::oblivion_chargen::OblivionMenuKind::Enchantment => {
+                        info!("oblivion chargen: forwarding ShowEnchantment to live altar");
+                        writer.write(crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::Enchanting {
+                            sigil_stone: None,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
         let obl_open = matches!(st.open, Some(OpenMenu::Oblivion(_)));
         if obl_open && st.answered {
             st.open = None;
@@ -1257,6 +1317,15 @@ fn draw_oblivion_chargen(
                 selected_class: m.selected_class,
                 selected_birthsign: m.selected_birthsign,
             };
+            let menu_label = match m.kind {
+                fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => "Race",
+                fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu => "Class",
+                fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu => "Birthsign",
+                fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview => "Sewer Exit Review",
+                _ => "Character Chronicle",
+            };
+            let sewer_cursor = (m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview)
+                .then_some(m.sewer_choice_idx);
             commands
                 .spawn((
                     ChargenRoot,
@@ -1273,7 +1342,14 @@ fn draw_oblivion_chargen(
                     Name::new("Oblivion real-BSA chargen"),
                 ))
                 .with_children(|r| {
-                    spawn_chargen_panel_bsa(r, kit_ref, bsa_ref, &view);
+                    crate::pipboy::oblivion_menu::submenus::spawn_chargen_panel_for_kind_bsa(
+                        r,
+                        kit_ref,
+                        bsa_ref,
+                        &view,
+                        Some(menu_label),
+                        sewer_cursor,
+                    );
                 });
         }
         _ => {

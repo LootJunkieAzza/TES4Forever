@@ -10,7 +10,7 @@
 //! selected item or spell with **`5`–`8`** or by clicking any of the 8 wheel slots.
 
 use super::assets::{paths, spawn_bsa_bg_layer, spawn_bsa_image, OblivionBsaAssets};
-use super::style::{body_text, INK_MUTED, INK_ROYAL_BLUE, PAGE_HIGHLIGHT};
+use super::style::{body_text, INK_ROYAL_BLUE, PAGE_HIGHLIGHT};
 use bevy::prelude::*;
 use fnv_sim::FormId;
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
@@ -126,11 +126,11 @@ pub fn draw_hotkey_wheel(
     left: Val,
     top: Val,
 ) {
-    const WHEEL_SIZE: f32 = 256.0;
+    const WHEEL_SIZE: f32 = 316.0;
     const HALF: f32 = WHEEL_SIZE * 0.5;
-    // Matched to the inner glowing circle center of `quick-keys\selector.dds` (~54px on 256px wheel).
-    const RING_RADIUS: f32 = 53.8;
-    const SLOT_SIZE: f32 = 48.0;
+    // Matched to the inner glowing circle center of `quick-keys\selector.dds` (~66.4px on 316px wheel).
+    const RING_RADIUS: f32 = 66.4;
+    const SLOT_SIZE: f32 = 56.0;
     const SLOT_HALF: f32 = SLOT_SIZE * 0.5;
 
     let active_idx = wheel.selected_slot % WHEEL_SLOTS;
@@ -308,13 +308,8 @@ pub fn draw_hotkey_wheel(
             }
             info.spawn(body_text(
                 format!("Slot {active_num}: {assigned_label}"),
-                13.5,
+                14.5,
                 INK_ROYAL_BLUE,
-            ));
-            info.spawn(body_text(
-                "Click slot or 5-8 to assign  |  H:\u{00A0}Close",
-                10.5,
-                INK_MUTED,
             ));
         });
     });

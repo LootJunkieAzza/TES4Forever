@@ -471,6 +471,8 @@ pub fn apply_class_menu(
     state.favored_attributes = selection.favored_attributes;
     state.major_skills = selection.major_skills;
 
+    // Recompute starting skill bases cleanly while preserving any earned `skill_xp`
+    // (for example, during the tutorial before the sewer-exit class re-edit).
     for skill in OblivionSkill::ALL {
         let mut val = BASE_SKILL_START;
         if skill.specialization() == selection.specialization {
@@ -481,7 +483,6 @@ pub fn apply_class_menu(
         }
         state.skills[skill.index()] = val.min(BASE_SKILL_MAX);
     }
-    state.skill_xp = [0.0; 21];
     game.oblivion_scripts.class_bonuses_applied = true;
     recompute_oblivion_chargen_profile(game)?;
     Ok(())

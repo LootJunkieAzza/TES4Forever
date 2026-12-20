@@ -291,10 +291,17 @@ pub fn read_snapshot(
     let race_id = g
         .player
         .race
+        .or_else(|| g.extra.get(&fnv_sim::FormId::PLAYER_REF).and_then(|e| e.race))
         .or_else(|| g.data.actors.get(&PLAYER_BASE).and_then(|a| a.race));
     let race = race_id
-        .and_then(|id| sim.and_then(|s| s.name(id)))
-        .map(std::borrow::Cow::into_owned)
+        .and_then(|id| {
+            let from_data = g.data.name(id);
+            if !from_data.trim().is_empty() {
+                Some(from_data.to_string())
+            } else {
+                sim.and_then(|s| s.name(id)).map(std::borrow::Cow::into_owned)
+            }
+        })
         .filter(|n| !n.trim().is_empty())
         .unwrap_or_else(|| "Unknown Race".to_string());
 

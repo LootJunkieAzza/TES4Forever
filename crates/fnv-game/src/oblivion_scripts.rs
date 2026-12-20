@@ -33,6 +33,46 @@ pub struct OblivionQuestUpdate {
     pub log: String,
 }
 
+/// A single persisted effect entry for a player-created Oblivion custom spell or enchantment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PersistedCustomEffect {
+    pub sig: [u8; 4],
+    pub magnitude_bits: u32,
+    pub area: u32,
+    pub duration: u32,
+    pub range: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_value: Option<u32>,
+}
+
+impl Eq for PersistedCustomEffect {}
+
+/// Persistent definition of a player-created Oblivion custom spell stored on
+/// [`OblivionScriptState`] so it survives save/reload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersistedCustomSpell {
+    pub form_id: FormId,
+    pub name: String,
+    pub magicka_cost: u32,
+    pub gold_cost: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<PersistedCustomEffect>,
+}
+
+/// Persistent definition of a player-created Oblivion custom enchantment stored on
+/// [`OblivionScriptState`] so it survives save/reload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersistedCustomEnchant {
+    pub form_id: FormId,
+    pub item_form_id: FormId,
+    pub name: String,
+    pub max_charge_bits: u32,
+    pub charge_bits: u32,
+    pub gold_cost: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<PersistedCustomEffect>,
+}
+
 /// A message emitted by Oblivion `MessageBox` (`0x1000`), `Message` (`0x1059`),
 /// or `EssentialDeathReload` (`0x114D`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,6 +206,12 @@ pub struct OblivionScriptState {
     /// both named standard classes and custom classes where `state.class` is `None`).
     #[serde(default, skip_serializing_if = "is_false")]
     pub class_bonuses_applied: bool,
+    /// Persistent player-created custom spells (Spellmaking Altar).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_spells: Vec<PersistedCustomSpell>,
+    /// Persistent player-created custom enchantments (Enchanting Altar).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_enchants: Vec<PersistedCustomEnchant>,
 }
 
 fn is_zero_u8(v: &u8) -> bool {
@@ -243,6 +289,26 @@ impl OblivionScriptState {
             && self.race_base_attributes.is_none()
             && !self.sewer_exit_review_open
             && !self.class_bonuses_applied
+            && self.custom_spells.is_empty()
+            && self.custom_enchants.is_empty()
+    }
+
+    /// Inserts or replaces a persisted custom spell definition keyed by `form_id`.
+    pub fn record_custom_spell(&mut self, def: PersistedCustomSpell) {
+        if let Some(existing) = self.custom_spells.iter_mut().find(|s| s.form_id == def.form_id) {
+            *existing = def;
+        } else {
+            self.custom_spells.push(def);
+        }
+    }
+
+    /// Inserts or replaces a persisted custom enchantment definition keyed by `form_id`.
+    pub fn record_custom_enchant(&mut self, def: PersistedCustomEnchant) {
+        if let Some(existing) = self.custom_enchants.iter_mut().find(|e| e.form_id == def.form_id) {
+            *existing = def;
+        } else {
+            self.custom_enchants.push(def);
+        }
     }
 
     pub fn race_magicka_bonus(&self) -> f32 {
@@ -874,16 +940,42 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             let pos = [arg_f64(args, 0) as f32, arg_f64(args, 1) as f32, arg_f64(args, 2) as f32];
             let angle_rad = (arg_f64(args, 3) as f32).to_radians();
             let world = arg_form(args, 4);
+            let prev_anchor = if who == FormId::PLAYER_REF {
+                let prev_world = g.world.worldspace_of(FormId::PLAYER_REF);
+                g.world.peek(FormId::PLAYER_REF).map(|pc| crate::oblivion_gates::GateReturnAnchor {
+                    world: prev_world,
+                    cell: pc.cell,
+                    pos: pc.pos,
+                    rot_z: pc.rot[2],
+                })
+            } else {
+                None
+            };
             let dest_cell = world
                 .and_then(|w| resolve_world_cell(g, w, pos))
                 .or_else(|| g.world.peek(who).and_then(|s| s.cell));
+            crate::functions::refs::put_ref(g, who, dest_cell, pos, Some([0.0, 0.0, angle_rad]));
+            let moved = g.world.peek(who).is_some_and(|s| {
+                s.pos
+                    .iter()
+                    .zip(pos)
+                    .all(|(a, b)| (a - b).abs() < 1e-3)
+            });
             if let Some(w) = world {
                 g.oblivion_scripts.pos_world_targets.insert(who, w);
                 if who == FormId::PLAYER_REF {
                     g.oblivion_scripts.in_se_world = is_se_worldspace(w);
+                    if moved
+                        && crate::oblivion_gates::is_oblivion_plane_world(w)
+                        && g.oblivion_world.gates.return_anchor.is_none()
+                    {
+                        if let Some(anchor) = prev_anchor {
+                            g.oblivion_world.gates.active_world = Some(w);
+                            g.oblivion_world.gates.return_anchor = Some(anchor);
+                        }
+                    }
                 }
             }
-            crate::functions::refs::put_ref(g, who, dest_cell, pos, Some([0.0, 0.0, angle_rad]));
             Some(Ok(Value::ZERO))
         }
         op::OP_CLOSE_CURRENT_OBLIVION_GATE => {

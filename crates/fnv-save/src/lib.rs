@@ -1397,6 +1397,29 @@ pub fn list(dir: &Path) -> Vec<(PathBuf, SaveHeader)> {
     v
 }
 
+/// The saves in `dir` that belong to `game_kind`, newest first.
+///
+/// Classic TES4 `.ess` saves are only listed for [`SaveGameKind::Oblivion`]; native
+/// `.nvfsave` files must match `header.game_kind == game_kind` so FNV/TTW and Oblivion
+/// saves never leak across titles in a shared directory.
+pub fn list_for_game(dir: &Path, game_kind: SaveGameKind) -> Vec<(PathBuf, SaveHeader)> {
+    let Ok(rd) = fs::read_dir(dir) else { return Vec::new() };
+    let mut v: Vec<(PathBuf, SaveHeader)> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension().is_some_and(|x| x == EXTENSION)
+                || (game_kind.is_oblivion() && is_ess_path(p))
+        })
+        .filter_map(|p| {
+            let s = read_header(&p).ok()?;
+            (s.header.game_kind == game_kind).then_some((p, s.header))
+        })
+        .collect();
+    v.sort_by(|a, b| b.1.saved_unix.cmp(&a.1.saved_unix).then_with(|| a.0.cmp(&b.0)));
+    v
+}
+
 /// How the load order a save was made with compares with the current one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginCheck {

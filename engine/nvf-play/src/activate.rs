@@ -44,7 +44,8 @@ use fnv_phys::{layers, Filter, Owner};
 use fnv_sim::forms::{BaseData, ItemKind};
 use fnv_sim::world::Outcome;
 use fnv_sim::FormId;
-use outcome::{Action, Effect};
+pub use outcome::Action;
+use outcome::Effect;
 use pick::{Pick, RayHit, Source, REACH};
 use std::collections::HashMap;
 
@@ -2022,9 +2023,11 @@ pub(crate) fn activate(
                 changed.write(change);
             }
             Effect::Travel { world, interior, feet, heading_deg } => {
-                // Capture the exterior Cyrodiil return anchor when entering an Oblivion Gate
-                // portal so Sigil Stone or scripted closure returns the player accurately.
-                if nvf_assets::data::oblivion_game() {
+                // Only record the Cyrodiil return anchor when the transfer target looks
+                // valid (finite coords and gate not already closed) so failed or
+                // rejected transfers never leave a stale anchor.
+                let coords_ok = feet.iter().all(|v| v.is_finite()) && heading_deg.is_finite();
+                if nvf_assets::data::oblivion_game() && coords_ok {
                     if let (Some(dest_world), Some(base_id), Some((cell, pos, rot))) =
                         (world, sim.base_of(t.form_id), before)
                     {
@@ -2032,24 +2035,33 @@ pub(crate) fn activate(
                         if fnv_game::oblivion_gates::is_oblivion_gate_door(base_id)
                             && fnv_game::oblivion_gates::is_oblivion_plane_world(dest_fid)
                         {
-                            let anchor = fnv_game::oblivion_gates::GateReturnAnchor {
-                                world: before_world,
-                                cell,
-                                pos,
-                                rot_z: rot[2],
-                            };
-                            if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-                                let saved = fnv_game::oblivion_gates::record_gate_entry_anchor_on_game(
-                                    &mut rt.game,
-                                    FormId(t.form_id),
-                                    dest_fid,
-                                    anchor,
-                                );
-                                if saved {
-                                    info!(
-                                        "oblivion gate 0x{:08X} -> world 0x{:08X}: saved return anchor {:?}",
-                                        t.form_id, dest_world, anchor
+                            let already_closed = script
+                                .as_deref()
+                                .and_then(|s| s.rt.as_ref())
+                                .is_some_and(|rt| {
+                                    rt.game.oblivion_world.gates.closed_gates.contains(&FormId(t.form_id))
+                                        || rt.game.oblivion_scripts.closed_gates.contains(&FormId(t.form_id))
+                                });
+                            if !already_closed {
+                                let anchor = fnv_game::oblivion_gates::GateReturnAnchor {
+                                    world: before_world,
+                                    cell,
+                                    pos,
+                                    rot_z: rot[2],
+                                };
+                                if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                                    let saved = fnv_game::oblivion_gates::record_gate_entry_anchor_on_game(
+                                        &mut rt.game,
+                                        FormId(t.form_id),
+                                        dest_fid,
+                                        anchor,
                                     );
+                                    if saved {
+                                        info!(
+                                            "oblivion gate 0x{:08X} -> world 0x{:08X}: saved return anchor {:?}",
+                                            t.form_id, dest_world, anchor
+                                        );
+                                    }
                                 }
                             }
                         }

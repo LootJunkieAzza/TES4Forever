@@ -584,19 +584,33 @@ pub fn read_snapshot_with_local(
                 .or_else(|| def.edid.clone())
                 .unwrap_or_else(|| format!("Quest {:08X}", qid.0));
             let stage = qstate.stage();
-            // Collect full chronological stage history from `stages_done` + current `stage`
-            // (newest-first, deduplicated) so the journal shows every unlocked entry.
-            let mut stage_ids: Vec<i32> = qstate.stages_done.iter().copied().collect();
-            if stage > 0 && !stage_ids.contains(&stage) {
-                stage_ids.push(stage);
-            }
-            stage_ids.sort_unstable();
-            stage_ids.reverse();
-            let mut history: Vec<(i32, String)> = Vec::new();
-            for st_id in stage_ids {
-                if let Some(entries) = def.stages.get(&st_id) {
-                    for entry in entries {
-                        if let Some(txt) = entry.log.as_ref().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+            // Prefer authoritative ordered journal history recorded by `set_stage`
+            // (which already filtered stage conditions, avoiding mutually exclusive
+            // duplicate entries like MS48 stage 20). Fall back to `def.stages` only
+            // when no recorded history exists for this quest, taking at most the
+            // first non-empty entry per stage.
+            let mut history: Vec<(i32, String)> = g
+                .oblivion_scripts
+                .quest_updates
+                .iter()
+                .rev()
+                .filter(|u| u.quest == qid && !u.log.trim().is_empty())
+                .map(|u| (u.stage, u.log.trim().to_string()))
+                .collect();
+            if history.is_empty() {
+                let mut stage_ids: Vec<i32> = qstate.stages_done.iter().copied().collect();
+                if stage > 0 && !stage_ids.contains(&stage) {
+                    stage_ids.push(stage);
+                }
+                stage_ids.sort_unstable();
+                stage_ids.reverse();
+                for st_id in stage_ids {
+                    if let Some(entries) = def.stages.get(&st_id) {
+                        if let Some(txt) = entries
+                            .iter()
+                            .filter_map(|e| e.log.as_ref().map(|t| t.trim()))
+                            .find(|t| !t.is_empty())
+                        {
                             let text_s = txt.to_string();
                             if !history.iter().any(|(_, prev)| prev == &text_s) {
                                 history.push((st_id, text_s));
@@ -604,6 +618,14 @@ pub fn read_snapshot_with_local(
                         }
                     }
                 }
+            } else {
+                let mut deduped = Vec::with_capacity(history.len());
+                for item in history {
+                    if !deduped.iter().any(|(_, prev): &(i32, String)| prev == &item.1) {
+                        deduped.push(item);
+                    }
+                }
+                history = deduped;
             }
             // Wave 4 L2: leave log_text empty when no real stage log or objective text exists
             // so silent background/dialogue quests are excluded from `Current`.
@@ -1068,10 +1090,10 @@ fn draw_bsa_map_viewport(
                 } else {
                     paths::MAP_CYRODIIL
                 };
-                // Regional zoomed crop for World Map (`ref_18.jpg` / `D125`): ~2.0× zoom centered
-                // around the player arrow so roads, nearby landmarks & player heading read clearly
-                // without compressing all of Cyrodiil into one unreadable patch.
-                let zoom_span: f32 = if is_cyrodiil { 0.52 } else { 1.0 };
+                // Regional zoomed crop for World Map (`ref_18.jpg` / `T107`): tighter district
+                // zoom (~2.8×) centered around the player arrow so roads, nearby landmarks &
+                // player heading read clearly without crowding Chorrol through Cheydinhal.
+                let zoom_span: f32 = if is_cyrodiil { 0.36 } else { 1.0 };
                 let crop_u0 = if is_cyrodiil {
                     (snap.player_u - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
                 } else {
@@ -1338,49 +1360,30 @@ fn draw_bsa_map_viewport(
                         spawn_bsa_bg_or_load(arrow, bsa, paths::MAP_PLAYER_ARROW, Color::WHITE);
                     });
 
-                // Subtle bottom-right realm / coords stamp.
-                let realm = if is_local {
-                    if snap.in_interior {
+                // Remove diagnostic marker-count footer over terrain (`ref_18.jpg`, `T107`);
+                // only show realm title stamp unobtrusively when on local map.
+                if is_local {
+                    let realm = if snap.in_interior {
                         "Local Interior"
                     } else {
                         "Local Area"
-                    }
-                } else if snap.is_shivering_isles {
-                    "Shivering Isles"
-                } else {
-                    "Cyrodiil"
-                };
-                canvas
-                    .spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            right: Val::Px(12.0),
-                            bottom: Val::Px(10.0),
-                            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
-                            ..default()
-                        },
-                        BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.78)),
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|tag| {
-                        let status_line = if is_local {
-                            format!(
-                                "{realm}  |  {} doors{}",
-                                snap.local_doors.len(),
-                                if snap.local_outline.is_some() {
-                                    ""
-                                } else {
-                                    "  |  Charting area..."
-                                }
-                            )
-                        } else {
-                            format!(
-                                "{realm}  |  {} markers  |  Click discovered pin to Fast Travel",
-                                snap.markers.len()
-                            )
-                        };
-                        tag.spawn(body_text(status_line, 11.5, INK_DARK));
-                    });
+                    };
+                    canvas
+                        .spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                right: Val::Px(12.0),
+                                bottom: Val::Px(10.0),
+                                padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                                ..default()
+                            },
+                            BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.78)),
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|tag| {
+                            tag.spawn(body_text(realm, 11.5, INK_DARK));
+                        });
+                }
             });
 
         // Real bronze map border overlays (`MAP_BORDER_TOP/BOTTOM/LEFT/RIGHT`).
@@ -1525,7 +1528,7 @@ fn draw_bsa_quest_spread(
                 });
             });
 
-            // Cross-fold narrative body spanning both pages (`ref_19.jpg`).
+            // Cross-fold narrative body spanning both pages (`ref_19.jpg`, `T107`).
             if let Some(q) = filtered.first() {
                 if q.history.is_empty() {
                     let body = if q.log_text.trim().is_empty() {
@@ -1535,7 +1538,7 @@ fn draw_bsa_quest_spread(
                     };
                     col.spawn(body_text(body, 18.0, INK_DARK));
                 } else {
-                    for (i, (_st_num, text)) in q.history.iter().take(6).enumerate() {
+                    for (i, (_st_num, text)) in q.history.iter().enumerate() {
                         if i > 0 {
                             spawn_rule(col);
                         }
