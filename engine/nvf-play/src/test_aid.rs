@@ -213,6 +213,7 @@
 use crate::control::{Crosshair, Pov, PlayerControl};
 use crate::phys::PhysState;
 use crate::player::{MoveIntent, Player};
+use crate::script::Capture;
 use crate::sim::SimState;
 use crate::PlaySet;
 use bevy::prelude::*;
@@ -1412,6 +1413,183 @@ fn goto_and_look(
     }
 }
 
+pub(crate) fn install_captures(app: &mut App, steps: Vec<(f32, Capture)>) {
+    let mut steps = std::collections::VecDeque::from(steps);
+    let mut previous: Option<String> = None;
+    let mut closing = false;
+    let mut cancelling_chargen = false;
+    // One step per frame even if streaming made several overdue. Let native
+    // menu exit systems clean up before asking for the next overlay.
+    let drive = move |time: crate::pause::AidTime,
+                      console: Res<crate::console::ConsoleAid>,
+                      state: Res<State<crate::PlayState>>,
+                      mut commands: Commands| {
+        let Some(now) = time.world_secs() else { return };
+        if console.capture_pending() || *state.get() == crate::PlayState::Loading {
+            return;
+        }
+        if closing {
+            // The same Escape that cancels chargen can also reach the pause
+            // handler in PlaySet::Ui. Resume after that frame's state transition.
+            if std::mem::take(&mut cancelling_chargen) {
+                commands.queue(crate::pause::close_pause);
+            }
+            closing = false;
+            return;
+        }
+        let Some((at, step)) = steps.front() else { return };
+        if now < *at {
+            return;
+        }
+        if matches!(step, Capture::Ui(_)) {
+            if let Some(screen) = previous.take() {
+                cancelling_chargen = matches!(screen.as_str(), "chargen_race" | "birthsign" | "class");
+                commands.queue(move |world: &mut World| close_capture(world, screen));
+                closing = true;
+                return;
+            }
+        }
+        let (_, step) = steps.pop_front().unwrap();
+        info!("Oblivion capture at {now:.2}s: {step:?}");
+        if let Capture::Ui(screen) = &step {
+            if screen != "close" {
+                previous = Some(screen.clone());
+            }
+        }
+        commands.queue(move |world: &mut World| dispatch_capture(world, step));
+    };
+    app.add_systems(
+        Update,
+        drive.in_set(PlaySet::Input).run_if(nvf_assets::data::oblivion_game),
+    );
+}
+
+#[derive(Resource)]
+struct LoanedLockpick;
+
+fn close_capture(world: &mut World, screen: String) {
+    use crate::pipboy::oblivion_menu::live_submenus::OblivionSubmenuOverlay;
+    match screen.as_str() {
+        "pause" => crate::pause::close_pause(world),
+        "wait" | "lockpick" => {
+            if screen == "lockpick" && world.remove_resource::<LoanedLockpick>().is_some() {
+                let _ = world.resource_mut::<SimState>().world.remove_item(
+                    FormId::PLAYER_REF, fnv_game::lockpick::BOBBY_PIN, 1,
+                );
+            }
+            world
+                .resource_mut::<NextState<crate::PlayState>>()
+                .set(crate::PlayState::Playing);
+        }
+        "chargen_race" | "birthsign" | "class" => {
+            // Chargen handles Escape as cancel, without applying the selection.
+            let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::Escape);
+            keys.release(KeyCode::Escape);
+        }
+        _ => {
+            if let Some(mut overlay) = world.get_resource_mut::<OblivionSubmenuOverlay>() {
+                overlay.parent = None;
+                overlay.close();
+            }
+        }
+    }
+}
+
+fn dispatch_capture(world: &mut World, step: Capture) {
+    use crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu as Open;
+    use fnv_game::oblivion_chargen::{enqueue_oblivion_menu, OblivionMenuKind};
+    match step {
+        Capture::Console(line) => world.resource_mut::<crate::console::ConsoleAid>().capture_line(line),
+        Capture::Shot(path) => {
+            let path = PathBuf::from(path);
+            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            world.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+        }
+        Capture::Goto(at, angles) => {
+            let mut free = world.resource_mut::<crate::free_cam::FreeCam>();
+            if free.on {
+                free.pos = crate::space::to_bevy(at);
+                if let Some((heading, pitch)) = angles {
+                    free.yaw = -heading;
+                    free.pitch = pitch;
+                }
+                return;
+            }
+            let phys = &mut *world.resource_mut::<PhysState>();
+            if let Some(body) = phys.player.as_mut() {
+                phys.world.place_character(body, at);
+                phys.prev_feet = at;
+            }
+            let mut player = world.resource_mut::<Player>();
+            player.feet = at;
+            if let Some((heading, pitch)) = angles {
+                (player.heading, player.pitch) = (heading, pitch);
+            }
+        }
+        Capture::Ui(screen) => {
+            let menu = match screen.as_str() {
+                "enchanting" => Open::Enchanting { sigil_stone: None },
+                "spellmaking" => Open::Spellmaking,
+                "alchemy" => Open::Alchemy {
+                    mortar_tier: "Apprentice".into(),
+                },
+                "repair" => Open::Repair {
+                    actor: None,
+                    name: "Repair".into(),
+                },
+                "loading" => Open::Loading(default()),
+                "wait" => {
+                    world.write_message(crate::wait::OpenWait {
+                        sleep: Some(false),
+                        unchecked: true,
+                        hours: None,
+                    });
+                    return;
+                }
+                "lockpick" => {
+                    // A fresh game has no picks. Lend one for this practice session only.
+                    let pin = fnv_game::lockpick::BOBBY_PIN;
+                    let sim = &mut world.resource_mut::<SimState>().world;
+                    if sim.item_count(FormId::PLAYER_REF, pin).unwrap_or(0) == 0
+                        && sim.add_item(FormId::PLAYER_REF, pin, 1).is_ok()
+                    {
+                        world.insert_resource(LoanedLockpick);
+                    }
+                    world.resource_mut::<crate::lockpick::PracticeLock>().0 = Some(fnv_game::lockpick::Level::Average);
+                    return;
+                }
+                "pause" => {
+                    world.resource_mut::<crate::pause::Paused>().0 = true;
+                    world
+                        .resource_mut::<NextState<crate::PlayState>>()
+                        .set(crate::PlayState::Menu);
+                    return;
+                }
+                "chargen_race" | "birthsign" | "class" => {
+                    let kind = match screen.as_str() {
+                        "class" => OblivionMenuKind::ClassMenu,
+                        "birthsign" => OblivionMenuKind::BirthsignMenu,
+                        _ => OblivionMenuKind::RaceMenu,
+                    };
+                    if let Some(rt) = world.resource_mut::<crate::script::ScriptState>().rt.as_mut() {
+                        enqueue_oblivion_menu(&mut rt.game, kind);
+                    }
+                    return;
+                }
+                "close" => return,
+                _ => {
+                    warn!("unknown OBL_UI screen {screen}");
+                    return;
+                }
+            };
+            world.write_message(menu);
+        }
+    }
+}
+
 /// Desktop-owned `NVF_PLAY_TEST_OBL_UI` trigger queue for deterministic Wave 17
 /// reference captures (`alchemy`, `local_map`, `active_effects`, `spell_buy`,
 /// `training`, `levelup`, `race_only`, `main_menu`). Strictly gated on
@@ -1587,6 +1765,53 @@ fn run_obl_desktop_ui_aid(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn oblivion_capture_dispatches_ui_console_and_shot() {
+        use super::*;
+        use crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu;
+        use crate::script::parse_capture;
+        let mut world = World::new();
+        world.init_resource::<Messages<OpenOblivionSubmenu>>();
+        world.init_resource::<crate::console::ConsoleAid>();
+        for item in ["1:OBL_UI enchanting", "2:TCL", "3:tfc", "4:SHOT View.png"] {
+            let (_, step) = parse_capture(item).unwrap();
+            dispatch_capture(&mut world, step);
+        }
+        assert!(matches!(
+            world.resource_mut::<Messages<OpenOblivionSubmenu>>().drain().next(),
+            Some(OpenOblivionSubmenu::Enchanting { sigil_stone: None })
+        ));
+        assert!(world.resource::<crate::console::ConsoleAid>().capture_pending());
+        assert_eq!(world.query::<&Screenshot>().iter(&world).count(), 1);
+    }
+
+    #[test]
+    fn oblivion_capture_pose_and_command_order() {
+        use super::*;
+        use crate::script::parse_capture;
+        for (item, line) in [
+            ("1:TCL", "tcl"),
+            ("2:tfc", "tfc"),
+            ("3:COC BrindleHome", "coc BrindleHome"),
+        ] {
+            assert_eq!(parse_capture(item).unwrap().1, Capture::Console(line.into()));
+        }
+        assert_eq!(
+            parse_capture("4:shot:C:/a b.png").unwrap().1,
+            Capture::Shot("C:/a b.png".into())
+        );
+        assert!(parse_capture("NaN:tcl").is_none());
+        assert!(parse_capture("4:goto 1 2 NaN").is_none());
+        assert!(parse_capture("5:close").is_none());
+        let mut world = World::new();
+        world.init_resource::<crate::free_cam::FreeCam>();
+        world.resource_mut::<crate::free_cam::FreeCam>().on = true;
+        dispatch_capture(&mut world, parse_capture("6:GOTO:1:2:350:90:-20").unwrap().1);
+        let cam = world.resource::<crate::free_cam::FreeCam>();
+        assert_eq!(cam.pos, crate::space::to_bevy([1., 2., 350.]));
+        assert_eq!((cam.yaw, cam.pitch), (-90f32.to_radians(), -20f32.to_radians()));
+    }
+
     #[test]
     fn aimmate_takes_a_down_player_first_at_its_body_and_skips_the_absent() {
         use crate::coop_mates::Mate;
