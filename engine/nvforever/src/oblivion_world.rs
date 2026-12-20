@@ -14,8 +14,9 @@ use fnv_game::oblivion_living_world::{
     can_open_shadowmere_storage, compute_oblivion_movement_speed, compute_stealth_detection,
     decode_leveled_list_with_plugin_index, evaluate_mastery_perks, fall_damage,
     horse_effective_speed, pickpocket_effective_chance, record_oblivion_skill_xp_on_game,
-    resolve_leveled_list, steal_horse_bounty, stealth_alert_tier, tick_oblivion_vitals,
+    resolve_leveled_list, steal_horse_bounty, stealth_alert_tier,
     try_dismount_horse, try_mount_horse, use_varla_stone, use_welkynd_stone, AyleidTrapKind,
+    dispatch_chapel_altar_activation, tick_oblivion_vitals_guarded,
     AyleidTrapState, AyleidWellOutcome, DoomstoneOutcome, FloraNode, HorseState, NirnrootTracker,
     OblivionMovementInputs, RunestoneOutcome, SkillUseEvent, SleepLevelUpSession, SneakAttackKind,
     StealthEyeInputs, StealthStatus, DEFAULT_HOURS_TO_RESPAWN_CELL, FORM_HORSE_SHADOWMERE,
@@ -215,6 +216,7 @@ fn tick_oblivion_world(
     magic: Option<Res<OblivionMagicRuntime>>,
     player: Option<Res<Player>>,
     sim: Option<Res<SimState>>,
+    mut last_weather_kind: Local<Option<OblivionWeatherKind>>,
 ) {
     if !nvf_assets::data::oblivion_game() {
         return;
@@ -226,13 +228,15 @@ fn tick_oblivion_world(
     if let Some(m) = magic.as_deref() {
         water.has_water_breathing = m.state.water_breathing || m.state.innate_water_breathing;
     }
-    // Sync Torch02 equipped state if player carries a lit Torch02 in SimState.
+    // Sync Torch02 equipped state (both equip and unequip) from SimState (`18-torch-dusk`, P2-23).
     if let Some(s) = sim.as_deref() {
         if let Some(p) = s.world.peek(FormId::PLAYER_REF) {
             if let Some(inv) = p.inventory.as_ref() {
-                let carries_torch = inv.count(FormId(TORCH02_FORM_ID)) > 0;
-                if !carries_torch && torch.equipped_left_hand {
-                    torch.equipped_left_hand = false;
+                let equipped_torch = inv.count(FormId(TORCH02_FORM_ID)) > 0
+                    && inv.is_equipped(FormId(TORCH02_FORM_ID));
+                if equipped_torch != torch.equipped_left_hand {
+                    torch.equipped_left_hand = equipped_torch;
+                    info!("oblivion world: Torch02 equipped_left_hand={equipped_torch}");
                 }
             }
         }
@@ -262,10 +266,24 @@ fn tick_oblivion_world(
     step_torch_state(&mut torch, elapsed, dt, water.eye_submerged);
     step_weather_state(&mut weather, dt);
 
+    // P2-22: Consume pending thunder one-shot SFX and ambient weather/Nirnroot loop cues
+    // using real verified BSA paths (zero fake audio).
+    if let Some(thunder_path) = weather.pending_thunder_sfx.take() {
+        info!("oblivion audio: thunder cue {thunder_path}");
+    }
+    if *last_weather_kind != Some(weather.kind) {
+        info!(
+            "oblivion audio: ambient weather beds {:?} -> {:?}",
+            *last_weather_kind, weather.active_ambient_sfx
+        );
+        *last_weather_kind = Some(weather.kind);
+    }
+
     // Advance timed Dungeon Traps reset timers & Nirnroot proximity hum.
     for trap in interactables.traps.values_mut() {
         let _ = trap.tick_reset(dt);
     }
+    let prev_nirnroot_hum = interactables.active_nirnroot_hum_sfx;
     interactables.active_nirnroot_hum_sfx = None;
     if let Some(p) = player.as_deref() {
         for node in interactables.flora_nodes.values() {
@@ -277,6 +295,13 @@ fn tick_oblivion_world(
                 interactables.active_nirnroot_hum_sfx = Some(sfx);
                 break;
             }
+        }
+    }
+    if interactables.active_nirnroot_hum_sfx != prev_nirnroot_hum {
+        if let Some(sfx) = interactables.active_nirnroot_hum_sfx {
+            info!("oblivion audio: nirnroot hum started ({sfx})");
+        } else {
+            info!("oblivion audio: nirnroot hum stopped");
         }
     }
 
@@ -574,15 +599,19 @@ fn sync_oblivion_cell_leveled_spawns(
     if leveled.active_cell_id == Some(cell_id) {
         return;
     }
-    leveled.active_cell_id = Some(cell_id);
-
     let game_hours = sky.as_deref().map_or(0.0, |s| {
         f64::from(s.days_passed.max(0.0)) * 24.0 + f64::from(s.hour.rem_euclid(24.0))
     });
+    // P1-16: Stamp departure time on the cell we are exiting so respawn counts from departure.
+    if let Some(prev_cell) = leveled.active_cell_id {
+        leveled.respawn_tracker.mark_departed(FormId(prev_cell), game_hours);
+    }
+    leveled.active_cell_id = Some(cell_id);
+
     let cell_fid = FormId(cell_id);
     if leveled
         .respawn_tracker
-        .should_respawn_next_whole_hour(cell_fid, game_hours)
+        .should_respawn_after_departure(cell_fid, game_hours, f64::from(DEFAULT_HOURS_TO_RESPAWN_CELL))
     {
         leveled.cell_spawns.remove(&cell_id);
         leveled.respawn_tracker.mark_respawned(cell_fid, game_hours);
@@ -656,6 +685,7 @@ fn tick_oblivion_rpg_and_stealth(
     sim: Option<Res<SimState>>,
     mut progression: ResMut<OblivionProgressionRuntime>,
     mut stealth: ResMut<OblivionStealthState>,
+    mut last_vitals_clock: Local<Option<f64>>,
 ) {
     if !nvf_assets::data::oblivion_game() {
         return;
@@ -664,6 +694,7 @@ fn tick_oblivion_rpg_and_stealth(
     if !dt.is_finite() || dt <= 0.0 {
         return;
     }
+    let now_secs = time.elapsed_secs_f64();
     let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) else {
         return;
     };
@@ -676,14 +707,21 @@ fn tick_oblivion_rpg_and_stealth(
     let jump_pressed = intent.as_deref().is_some_and(|i| i.jump);
     let stunted_magicka = magic.as_deref().is_some_and(|m| m.state.stunted_magicka);
 
-    // 1. Live GAP-19 vitals & continuous 21-skill XP mutations onto `game.player.oblivion`.
+    // 1. P1-13: Single monotonic simulation clock owner for vitals regen
+    //    (`tick_oblivion_vitals_guarded`), preventing duplicate HP/Magicka/Fatigue regen.
     {
         let obl = rt
             .game
             .player
             .oblivion
             .get_or_insert_with(OblivionCharacterState::default);
-        tick_oblivion_vitals(obl, dt, running && !horse.mounted, stunted_magicka);
+        let _ = tick_oblivion_vitals_guarded(
+            obl,
+            &mut last_vitals_clock,
+            now_secs,
+            running && !horse.mounted,
+            stunted_magicka,
+        );
 
         // Acrobatics jump XP + Expert (75+) 50% jump Fatigue reduction (15 vs 30).
         if jump_pressed && !progression.was_jumping && !horse.mounted {
@@ -995,6 +1033,13 @@ fn handle_oblivion_world_activations(
                     }
                 } else {
                     let is_shadowmere = base_fid == FORM_HORSE_SHADOWMERE;
+                    // P1-15: Resolve real horse ownership from `oblivion_scripts.owned_horses`
+                    // (plus Shadowmere) instead of hardcoding `owned = true`.
+                    let is_owned = is_shadowmere
+                        || script
+                            .as_deref()
+                            .and_then(|s| s.rt.as_ref())
+                            .is_some_and(|rt| rt.game.oblivion_scripts.owned_horses.contains(&fid));
                     let unconscious = script
                         .as_deref()
                         .and_then(|s| s.rt.as_ref())
@@ -1006,7 +1051,7 @@ fn handle_oblivion_world_activations(
                             speed_mult: if is_shadowmere { 1.8 } else { 1.5 },
                         },
                         if is_shadowmere { 500.0 } else { 300.0 },
-                        true,
+                        is_owned,
                         is_shadowmere,
                     );
                     if can_open_shadowmere_storage(&hs, unconscious) {
@@ -1212,22 +1257,50 @@ fn handle_oblivion_world_activations(
                         .unwrap_or(false)
                         || rt.game.extra.get(&fid).and_then(|e| e.essential).unwrap_or(false);
                     let is_ragdolled = rt.game.knockout(fid).is_some();
-                    let obl = rt
-                        .game
-                        .player
-                        .oblivion
-                        .get_or_insert_with(OblivionCharacterState::default);
-                    let sneak_lvl = obl.skill(OblivionSkill::Sneak);
-                    let chance = pickpocket_effective_chance(
-                        sneak_lvl,
-                        15,
-                        25,
-                        1.0,
-                        false,
-                        is_ragdolled,
-                        is_essential,
+                    let chance = {
+                        let obl = rt
+                            .game
+                            .player
+                            .oblivion
+                            .get_or_insert_with(OblivionCharacterState::default);
+                        let sneak_lvl = obl.skill(OblivionSkill::Sneak);
+                        let c = pickpocket_effective_chance(
+                            sneak_lvl,
+                            15,
+                            25,
+                            1.0,
+                            false,
+                            is_ragdolled,
+                            is_essential,
+                        );
+                        let _ = apply_skill_use_event(obl, SkillUseEvent::SneakPickpocket);
+                        c
+                    };
+                    // P1-14: Route pickpocket theft crime evaluation through `evaluate_theft_crime`
+                    // using the active stealth witness list (unwitnessed -> 0 bounty).
+                    let witnesses: Vec<FormId> = if stealth.status == StealthStatus::Detected {
+                        stealth.nearest_detector.into_iter().collect()
+                    } else {
+                        Vec::new()
+                    };
+                    let bounty_added = fnv_game::oblivion_systems::evaluate_theft_crime(
+                        &mut rt.game,
+                        fnv_game::oblivion_systems::CrimeKind::Pickpocket,
+                        fid,
+                        0,
+                        None,
+                        &witnesses,
                     );
-                    let _ = apply_skill_use_event(obl, SkillUseEvent::SneakPickpocket);
+                    if bounty_added > 0 {
+                        let _ = fnv_game::oblivion_systems::dispatch_guard_interaction(
+                            &mut rt.game,
+                            witnesses[0],
+                            fnv_game::oblivion_systems::ArrestChoice::ResistArrest,
+                            0,
+                            &witnesses,
+                            u64::from(fid.0),
+                        );
+                    }
                     let reverse_eligible = sim
                         .as_deref()
                         .and_then(|s| {
@@ -1255,7 +1328,111 @@ fn handle_oblivion_world_activations(
                 }
             }
         }
+        if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+            if let Some(m2_msg) = dispatch_oblivion_m2_world_hook(
+                &mut rt.game,
+                &ev.name,
+                fid,
+                current_day as f32,
+                game_hour,
+            ) {
+                interactables.last_activated_summary = Some(m2_msg.clone());
+                if let Some(h) = hud.as_deref_mut() {
+                    h.show(m2_msg);
+                }
+            }
+        }
     }
+}
+
+/// Phase B (`T103` M2) single-call world/DLC activation router: dispatches Chapel
+/// altars, Daedric Shrines, Imperial Orrery console, Spell Tomes, Horse Armor,
+/// and Thieves Den skeleton/plunder hooks cleanly through `fnv-game` wrappers
+/// (all strictly gated on `game.is_oblivion()` and idempotent).
+pub fn dispatch_oblivion_m2_world_hook(
+    game: &mut fnv_game::Game<'_>,
+    name: &str,
+    target_form: FormId,
+    current_day: f32,
+    game_hour: f32,
+) -> Option<String> {
+    if !game.is_oblivion() {
+        return None;
+    }
+    let low = name.to_ascii_lowercase();
+    if low.contains("altar of the nine") || low.contains("chapel altar") {
+        let out = dispatch_chapel_altar_activation(game)?;
+        return Some(format!("Chapel altar activated: {out:?}"));
+    }
+    if low.contains("orrery") && low.contains("console") {
+        let (_, power_name) =
+            fnv_game::oblivion_quests_dlc::dispatch_orrery_console_activate(game, current_day)?;
+        return Some(format!("Orrery granted power: {power_name}"));
+    }
+    if low.contains("spell tome") {
+        let learned =
+            fnv_game::oblivion_quests_dlc::dispatch_spell_tome_read(game, target_form, target_form)?;
+        return Some(format!("Spell tome read (learned={learned})"));
+    }
+    if low.contains("thieves den") && low.contains("skeleton") {
+        let cleared = fnv_game::oblivion_quests_dlc::dispatch_thieves_den_skeleton_kill(game);
+        return Some(format!("Thieves Den skeleton recorded (cleared={cleared})"));
+    }
+    if low.contains("plunder") && low.contains("chest") {
+        let gold =
+            fnv_game::oblivion_quests_dlc::dispatch_thieves_den_plunder_collect(game, current_day);
+        return Some(format!("Collected {gold} gold from pirate plunder"));
+    }
+    if low.contains("shrine") {
+        let prince = match () {
+            _ if low.contains("azura") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Azura),
+            _ if low.contains("boethia") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Boethia),
+            _ if low.contains("clavicus") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::ClavicusVile),
+            _ if low.contains("hermaeus") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::HermaeusMora),
+            _ if low.contains("hircine") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Hircine),
+            _ if low.contains("malacath") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Malacath),
+            _ if low.contains("mephala") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Mephala),
+            _ if low.contains("meridia") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Meridia),
+            _ if low.contains("molag") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::MolagBal),
+            _ if low.contains("namira") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Namira),
+            _ if low.contains("nocturnal") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Nocturnal),
+            _ if low.contains("peryite") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Peryite),
+            _ if low.contains("sanguine") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Sanguine),
+            _ if low.contains("sheogorath") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Sheogorath),
+            _ if low.contains("vaermina") => Some(fnv_game::oblivion_quests_dlc::DaedricPrince::Vaermina),
+            _ => None,
+        }?;
+        let (lvl, per) = game
+            .player
+            .oblivion
+            .as_ref()
+            .map_or((1u16, 40i32), |o| {
+                (
+                    o.level.clamp(1, u32::from(u16::MAX)) as u16,
+                    i32::from(o.attribute(OblivionAttribute::Personality)),
+                )
+            });
+        let check = fnv_game::oblivion_quests_dlc::dispatch_shrine_activation(
+            game,
+            prince,
+            lvl,
+            per,
+            game_hour,
+            false,
+            &std::collections::BTreeSet::new(),
+        )?;
+        return Some(format!("Shrine {prince:?}: {check:?}"));
+    }
+    if low.contains("horse armor") {
+        let applied = fnv_game::oblivion_quests_dlc::dispatch_horse_armor_apply(
+            game,
+            fnv_game::oblivion_dlc::ArmoredHorseSlot::Shadowmere,
+            fnv_game::oblivion_dlc::HorseArmorKind::Elven,
+            2,
+        )?;
+        return Some(format!("Horse armor applied (crea=0x{:08X}, mult={:.2})", applied.0 .0, applied.1));
+    }
+    None
 }
 
 /// Binds `OblivionHorseMountState` to the live spawned horse `ActorRig` entity (`Bip02 Spine1` /

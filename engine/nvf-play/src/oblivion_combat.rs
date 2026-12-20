@@ -850,7 +850,7 @@ pub fn power_dir_from_intent(intent: &MoveIntent) -> PowerDir {
 }
 
 /// Decodes TES4 `WEAP` metadata (`kind`, `reach`, `base_damage`, `max_health`, `material`, `enchanted`).
-fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(OblivionWeaponKind, f32, f32, i32, OblivionWeaponMaterial, bool)> {
+pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(OblivionWeaponKind, f32, f32, i32, OblivionWeaponMaterial, bool)> {
     let defs = lo.index.get(&form_id.0)?;
     let last = defs.last()?;
     let rec = lo.records[last.plugin as usize][last.ordinal as usize];
@@ -1069,6 +1069,16 @@ fn sync_oblivion_combat_from_world(
         .filter(|&(id, n)| n > 0 && decode_tes4_ammo(pw.lo, id).is_some())
         .fold(0u64, |acc, (id, n)| acc.rotate_left(7) ^ u64::from(id.0) ^ (n as u64));
     hash ^= arrow_count_hash;
+    // P1-08: Include magic-only bound equipment slots and active poison in the
+    // invalidation hash so conjured weapons/armor and poison expiry always refresh!
+    if let Some(m) = magic.as_deref() {
+        for (&slot, item) in &m.state.bound_items {
+            hash = hash.rotate_left(5) ^ (slot as u64) ^ u64::from(item.item_id.0);
+        }
+        if let Some(poison) = &m.state.active_poison {
+            hash = hash.rotate_left(11) ^ u64::from(poison.potion_id.0) ^ 0xA5A5_0001;
+        }
+    }
     if hash == state.last_synced_equip_hash {
         return;
     }
@@ -1427,7 +1437,18 @@ fn step_oblivion_player_combat(
     let was_blocking = state.blocking;
     state.blocking = control.aiming && state.bow_draw_secs.is_none();
     if state.blocking && !was_blocking {
-        let clip_path = combat_anim_path(perspective, kind, CombatAnimSlot::BlockIdle, control.sneak);
+        let mut clip_path = combat_anim_path(perspective, kind, CombatAnimSlot::BlockIdle, control.sneak);
+        // Match W14.3 player_body.rs: remap weapon-only 1H block idle to real shield blockidle.kf
+        // whenever a shield is actively equipped for combat.
+        if state.shield_is_active_for_combat()
+            && (clip_path.ends_with("\\onehandblockidle.kf")
+                || clip_path.ends_with("\\sneakonehandblockidle.kf"))
+        {
+            clip_path = match perspective {
+                AnimPerspective::FirstPerson => r"meshes\characters\_1stperson\blockidle.kf",
+                AnimPerspective::ThirdPerson => r"meshes\characters\_male\blockidle.kf",
+            };
+        }
         state.active_anim_clip = Some(clip_path);
         anims.write(OblivionAnimRequest { perspective, clip_path, looping: true });
     }
@@ -1493,10 +1514,25 @@ fn step_oblivion_player_combat(
                 let origin = player.eye();
                 let vel = [dir[0] * speed, dir[1] * speed, dir[2] * speed];
                 let bow_damage = state.weapon.as_ref().map_or(0.0, |w| w.base_damage);
-                // GAP-07: Bows degrade on every shot fired (0.06 * base_damage).
+                // GAP-07: Bows degrade on every shot fired (0.06 * base_damage) + writeback via set_condition_one.
                 if let Some(w) = state.weapon.as_mut() {
                     let (nc, broke) = degrade_weapon_on_hit(w.condition, w.max_health, w.base_damage, w.unbreakable);
                     w.condition = nc;
+                    if w.max_health > 0 {
+                        let ratio = (w.condition / (w.max_health as f32)).clamp(0.0, 1.25);
+                        let wf = w.form_id;
+                        if let Some(sim_st) = sim.as_deref_mut() {
+                            if let Ok(inv) = sim_st.world.inventory_mut(FormId::PLAYER_REF) {
+                                let ex = inv
+                                    .groups()
+                                    .find(|&(id, e, n)| id == wf && e.equipped && n > 0)
+                                    .map(|(_, e, _)| e);
+                                if let Some(ex) = ex {
+                                    let _ = inv.set_condition_one(wf, ex, ratio);
+                                }
+                            }
+                        }
+                    }
                     if broke {
                         if let Some(h) = hud.as_deref_mut() {
                             h.show("Your bow broke!".to_string());
@@ -1648,11 +1684,52 @@ fn step_oblivion_player_combat(
                     h.show("Your weapon broke!".to_string());
                 }
             }
+            // Write melee weapon wear delta back to the authoritative inventory instance.
+            if let (Some(w), Some(sim_st)) = (state.weapon.as_ref(), sim.as_deref_mut()) {
+                if w.max_health > 0 {
+                    let ratio = (w.condition / (w.max_health as f32)).clamp(0.0, 1.25);
+                    if let Ok(inv) = sim_st.world.inventory_mut(FormId::PLAYER_REF) {
+                        let ex = inv
+                            .groups()
+                            .find(|&(id, e, n)| id == w.form_id && e.equipped && n > 0)
+                            .map(|(_, e, _)| e);
+                        if let Some(ex) = ex {
+                            let _ = inv.set_condition_one(w.form_id, ex, ratio);
+                        }
+                    }
+                }
+            }
+            // P1-19: Mehrunes' Razor Luck-scaled banish roll on Razor strike (idempotent, 1 roll per hit).
+            let mut razor_banished = false;
+            if let (Some(wid), Some(sc)) = (weapon_id, script.as_deref_mut()) {
+                if let Some(rt) = sc.rt.as_mut() {
+                    let is_razor = fnv_game::oblivion_dlc::dlc_mod_index(
+                        rt.game.data,
+                        fnv_game::oblivion_dlc::PLUGIN_MEHRUNES_RAZOR,
+                    )
+                    .is_some_and(|mi| {
+                        wid == fnv_game::oblivion_dlc::WEAP_MEHRUNES_RAZOR_01.with_mod_index(mi)
+                    });
+                    if is_razor {
+                        let is_essential = rt.game.extra.get(&target_fid).and_then(|e| e.essential).unwrap_or(false);
+                        let luck = state.luck;
+                        let roll = ((hit_pos[0].abs() * 0.13 + hit_pos[1].abs() * 0.29 + f32::from(luck) * 0.37) % 100.0).abs();
+                        razor_banished = fnv_game::oblivion_quests_dlc::dispatch_mehrunes_razor_strike(
+                            &mut rt.game,
+                            is_essential,
+                            false,
+                            luck,
+                            roll,
+                        );
+                    }
+                }
+            }
 
             // Deliver authoritative damage through `apply_hit` (`rt.game.hit` ->
             // `is_essential` unconsciousness, `ON_HIT`, `ON_DEATH`, `ActorHit`).
             let mut target_died = false;
-            if hit_res.health_damage > 0.0 {
+            let hit_damage = if razor_banished { 100_000.0 } else { hit_res.health_damage };
+            if hit_damage > 0.0 {
                 if let (Some(sim_st), Some(st), Some(fb)) =
                     (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
                 {
@@ -1669,7 +1746,7 @@ fn step_oblivion_player_combat(
                         script.as_deref_mut(),
                         sim_st,
                         target_fid,
-                        hit_res.health_damage,
+                        hit_damage,
                         info,
                         st,
                         fb,
@@ -1716,7 +1793,8 @@ fn step_oblivion_player_combat(
                     .iter()
                     .map(|o| (-o.target_health_delta).max(0.0))
                     .sum();
-                let extra_dmg = bonus_poison_dmg * difficulty_damage_mult(0.0, DamageSourceKind::Poison, false)
+                let slider = crate::oblivion_magic::live_difficulty_slider();
+                let extra_dmg = bonus_poison_dmg * difficulty_damage_mult(slider, DamageSourceKind::Poison, false)
                     + bonus_ench_dmg;
                 if extra_dmg > 0.0 && !target_died {
                     if let (Some(sim_st), Some(st), Some(fb)) =

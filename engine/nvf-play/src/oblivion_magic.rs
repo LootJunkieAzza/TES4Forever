@@ -2379,29 +2379,78 @@ fn tick_magic_timers(
     }
 }
 
+/// Converts the live Oblivion UI difficulty slider (`0..=100`, default `50`) to
+/// the normalized formula slider (`-1.0..=1.0`, default `0.0`).
+#[inline]
+pub fn live_difficulty_slider() -> f32 {
+    (f32::from(crate::pipboy::oblivion_menu::assets::current_difficulty()) - 50.0) / 50.0
+}
+
+/// Builds a target [`EffectActorSnapshot`] populated from live `SimState` and
+/// `ScriptState` records instead of blank defaults (`P1-06` / `P1-07`).
+pub fn build_target_effect_snapshot(
+    target_id: FormId,
+    sim: Option<&SimState>,
+    script: Option<&ScriptState>,
+) -> EffectActorSnapshot {
+    let mut snap = EffectActorSnapshot {
+        form_id: target_id,
+        ..Default::default()
+    };
+    if let Some(sim_st) = sim {
+        if let Some(base) = sim_st.base_of(target_id.0) {
+            if let Some(rt) = script.and_then(|s| s.rt.as_ref()) {
+                if let Some(def) = rt.game.data.actors.get(&base) {
+                    let raw = if def.pc_level_mult {
+                        let plvl = rt.game.player.oblivion.as_ref().map_or(1u32, |o| o.level).max(1);
+                        let scaled = (f64::from(plvl) * (def.level_raw as f64 / 1000.0)).round() as i64;
+                        let lo = def.calc_min.max(1);
+                        let hi = if def.calc_max > 0 { def.calc_max.max(lo) } else { scaled.max(lo) };
+                        scaled.clamp(lo, hi) as u16
+                    } else {
+                        def.level_raw.max(1) as u16
+                    };
+                    snap.level = raw;
+                }
+                if let Some(extra) = rt.game.extra.get(&target_id) {
+                    snap.paralyzed = extra.unconscious;
+                }
+            }
+        }
+    }
+    snap
+}
+
 /// Applies a resolved MGEF outcome onto an NPC/creature target in the live world
-/// (`M2` + `M3`: health damage via `apply_hit` / `is_essential` / `on_hit` / `on_death`,
-/// Soul Trap registration, Paralyze, Mind Control `MagicAiEvent`, Disintegrate, Reanimate, SEFF).
+/// (`M2` + `M3` + `P1-06` + `P1-07`: health damage/healing via `apply_hit`,
+/// Soul Trap registration, Paralyze, Mind Control `MagicAiEvent`, Disintegrate,
+/// Reanimate, and `SEFF` script effect dispatch).
 #[allow(clippy::too_many_arguments)]
-fn apply_magic_outcome_to_target(
+pub fn apply_magic_outcome_to_target(
     target_id: FormId,
     caster_id: FormId,
     spell_id: FormId,
     pos: [f32; 3],
     outcome: &EffectExecOutcome,
     actor_effects: &mut OblivionMagicActorEffects,
-    script: Option<&mut ScriptState>,
+    mut script: Option<&mut ScriptState>,
     sim: Option<&mut SimState>,
     stats: Option<&mut CombatStats>,
     feedback: Option<&mut HitFeedback>,
     hud: Option<&mut HudMessage>,
     actor_hits: &mut MessageWriter<ActorHit>,
 ) {
+    let slider = live_difficulty_slider();
     // Direct Health damage goes through authoritative `apply_hit` (`rt.game.hit` ->
     // `is_essential` unconsciousness, `ON_HIT`, `ON_DEATH`, `ActorHit`).
     if outcome.target_health_delta < 0.0 && target_id != FormId::PLAYER_REF {
         let raw_dmg = -outcome.target_health_delta;
-        let scaled = raw_dmg * difficulty_damage_mult(0.0, DamageSourceKind::PlayerDirect, false);
+        let source = if caster_id == FormId::PLAYER_REF {
+            DamageSourceKind::PlayerDirect
+        } else {
+            DamageSourceKind::NpcVsNpc
+        };
+        let scaled = raw_dmg * difficulty_damage_mult(slider, source, false);
         if let (Some(sim_st), Some(st), Some(fb)) = (sim, stats, feedback) {
             let info = fnv_game::combat::HitInfo {
                 attacker: Some(caster_id),
@@ -2410,7 +2459,7 @@ fn apply_magic_outcome_to_target(
                 ..fnv_game::combat::HitInfo::default()
             };
             let _ = apply_hit(
-                script,
+                script.as_deref_mut(),
                 sim_st,
                 target_id,
                 scaled,
@@ -2423,6 +2472,14 @@ fn apply_magic_outcome_to_target(
                 false,
                 None,
             );
+        }
+    } else if outcome.target_health_delta > 0.0 && target_id != FormId::PLAYER_REF {
+        // Restore Health on living NPC target by reducing tracked Health damage.
+        if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+            let extra = rt.game.extra.entry(target_id).or_default();
+            if let Some(dmg) = extra.damage.as_mut() {
+                *dmg = (*dmg - f64::from(outcome.target_health_delta)).max(0.0);
+            }
         }
     }
     if let Some(dur) = outcome.soul_trap_duration {
@@ -2445,6 +2502,13 @@ fn apply_magic_outcome_to_target(
     }
     if outcome.script_effect_pending {
         actor_effects.pending_script_effects.push((spell_id, target_id));
+        if let Some(rt) = script.and_then(|s| s.rt.as_mut()) {
+            rt.game.dispatch_event(
+                "OnMagicEffectHit",
+                vec![fnv_script::vm::XVal::Ref(spell_id.0)],
+                Some(target_id),
+            );
+        }
     }
 }
 
@@ -2581,7 +2645,11 @@ fn step_oblivion_projectiles(
                     let _ = ch.add_skill_xp(proj.school.as_skill(), proj.school.cast_xp());
                 }
                 for target_id in hit_actors {
-                    let target_snap = EffectActorSnapshot { form_id: target_id, ..Default::default() };
+                    let target_snap = build_target_effect_snapshot(
+                        target_id,
+                        sim.as_deref(),
+                        script.as_deref(),
+                    );
                     let outcome = execute_effect(
                         &proj.effect,
                         &data,

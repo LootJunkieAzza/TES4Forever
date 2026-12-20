@@ -7579,6 +7579,7 @@ type ActorAttackSound<'w> = (
 fn oblivion_actor_attacks(
     mut blows: MessageReader<ActorStrike>,
     mut obl_combat: Option<ResMut<crate::oblivion_combat::OblivionCombatState>>,
+    play_world: Option<Res<PlayWorld>>,
     mut sim: ResMut<SimState>,
     mut script: Option<ResMut<ScriptState>>,
     (mut stats, mut feedback, mut hud): (ResMut<CombatStats>, ResMut<HitFeedback>, Option<ResMut<HudMessage>>),
@@ -7599,8 +7600,33 @@ fn oblivion_actor_attacks(
         let attacker_kind = if b.creature_damage.is_some() {
             OblivionWeaponKind::HandToHand
         } else {
-            OblivionWeaponKind::Blade1H
+            b.weapon
+                .and_then(|wid| {
+                    play_world
+                        .as_deref()
+                        .and_then(|pw| crate::oblivion_combat::decode_tes4_weapon(pw.lo, wid))
+                        .map(|(k, ..)| k)
+                })
+                .unwrap_or_else(|| OblivionWeaponKind::from_tes4_type_or_unarmed(None))
         };
+        let attacker_skill: u8 = attacker_kind
+            .governing_skill_av()
+            .and_then(|_av| {
+                let base = sim.base_of(b.attacker.0)?;
+                let rt = script.as_deref().and_then(|s| s.rt.as_ref())?;
+                let def = rt.game.data.actors.get(&base)?;
+                let lvl = if def.pc_level_mult {
+                    let plvl = rt.game.player.oblivion.as_ref().map_or(1u32, |o| o.level).max(1);
+                    let scaled = (f64::from(plvl) * (def.level_raw as f64 / 1000.0)).round() as i64;
+                    let lo = def.calc_min.max(1);
+                    let hi = if def.calc_max > 0 { def.calc_max.max(lo) } else { scaled.max(lo) };
+                    scaled.clamp(lo, hi) as u32
+                } else {
+                    def.level_raw.max(1) as u32
+                };
+                Some((15u32 + lvl.saturating_mul(3)).min(100) as u8)
+            })
+            .unwrap_or(35);
         // Creature attacks always bypass Resist Normal Weapons (`01-combat-formulas.md §9`).
         let material = if b.creature_damage.is_some() {
             OblivionWeaponMaterial::Magic
@@ -7614,7 +7640,7 @@ fn oblivion_actor_attacks(
             let perk_roll = ((b.point[2].abs() * 0.023 + raw_damage * 0.07) % 1.0).abs();
             let res = obl.resolve_incoming_hit(
                 raw_damage,
-                35,
+                attacker_skill,
                 incoming_power,
                 material,
                 attacker_kind,

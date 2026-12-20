@@ -230,15 +230,16 @@ fn tick_oblivion_ai(
     //     BEFORE pushing transforms to the renderer.
     let consumed = consume_pending_ai_outputs(&mut state);
     if !consumed.escort_transitions.is_empty() {
+        let player_pos = state.player_pos;
         if let Some(sim_mut) = sim.as_deref_mut() {
             for (npc_id, from_cell, to_cell) in consumed.escort_transitions {
                 if let Ok(npc_world) = sim_mut.world.get(npc_id) {
                     npc_world.cell = Some(FormId(to_cell));
-                    npc_world.pos = state.player_pos;
+                    npc_world.pos = player_pos;
                 }
                 if let Some(npc) = state.npcs.get_mut(&npc_id) {
                     npc.cell_id = to_cell;
-                    npc.pos = state.player_pos;
+                    npc.pos = player_pos;
                 }
                 info!(
                     "oblivion_ai: escort 0x{:08X} transitioned cross-door 0x{from_cell:08X} -> 0x{to_cell:08X}",

@@ -404,6 +404,7 @@ fn run_obl_ui_test_aid(
     mut open_sub: MessageWriter<OpenOblivionSubmenu>,
     mut menu_state: ResMut<super::OblivionMenuState>,
     mut open_inv: MessageWriter<super::OpenInventory>,
+    mut open_container: MessageWriter<crate::OpenContainer>,
 ) {
     if !aid.loaded {
         aid.loaded = true;
@@ -563,6 +564,35 @@ fn run_obl_ui_test_aid(
                 menu_state.pending_tab = Some(super::OblivionTab::JournalMap);
                 menu_state.set_tab(super::OblivionTab::JournalMap);
                 open_inv.write(super::OpenInventory);
+            }
+            "stats" => {
+                menu_state.pending_tab = Some(super::OblivionTab::Stats);
+                menu_state.set_tab(super::OblivionTab::Stats);
+                open_inv.write(super::OpenInventory);
+            }
+            "spellmaking" => {
+                open_sub.write(OpenOblivionSubmenu::Spellmaking);
+            }
+            "container" => {
+                // Find the first real placed CONT reference in the player's current cell.
+                let found = sim.as_deref().and_then(|s| {
+                    let player_cell = s.world.peek(FormId::PLAYER_REF).and_then(|p| p.cell);
+                    s.refs.iter().find_map(|(&rid, placed)| {
+                        if player_cell.is_some() && placed.cell != player_cell {
+                            return None;
+                        }
+                        if s.forms.sig(placed.base) == Some(*b"CONT") {
+                            Some(rid)
+                        } else {
+                            None
+                        }
+                    })
+                });
+                if let Some(cont_id) = found {
+                    open_container.write(crate::OpenContainer { container: cont_id.0 });
+                } else {
+                    warn!("test aid NVF_PLAY_TEST_OBL_UI: no CONT reference found in current cell");
+                }
             }
             other => {
                 warn!("test aid NVF_PLAY_TEST_OBL_UI: unknown screen '{other}'");

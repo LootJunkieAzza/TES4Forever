@@ -517,12 +517,7 @@ fn is_vampire_actor(g: &Game, on: Option<FormId>) -> f64 {
         // PCVampire: 0 = no vampire, 1..=4 = vampirism stage, -1 = permanently cured.
         // GetVampire returns 1.0 when vampirism is active, 0.0 otherwise.
         if let Some(pcv) = pc_vampire_global(g) {
-            if pcv > 0.0 {
-                return 1.0;
-            }
-            if pcv < 0.0 {
-                return 0.0;
-            }
+            return if pcv > 0.0 { 1.0 } else { 0.0 };
         }
         let active = g.oblivion_scripts.is_vampire
             || g.oblivion_world.vampirism.stage != crate::oblivion_living_world::VampirismStage::None;

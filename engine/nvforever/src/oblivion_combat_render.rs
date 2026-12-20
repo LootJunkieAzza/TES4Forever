@@ -147,11 +147,20 @@ fn handle_arrow_impacts(
     mut impacts: MessageReader<OblivionArrowImpact>,
     mut models: ModelCtx,
     mut active: ResMut<ActiveArrowEntities>,
+    mut actor_effects: Option<ResMut<nvf_play::oblivion_magic::OblivionMagicActorEffects>>,
     mut transforms: Query<&mut Transform>,
     root: Query<Entity, With<WorldRoot>>,
 ) {
     let world_root = root.single().ok();
     for req in impacts.read() {
+        // P1-11: Commit Marksman Expert/Master paralysis result onto the live target.
+        if req.paralyzed {
+            if let (Some(target_raw), Some(ae)) = (req.target, actor_effects.as_deref_mut()) {
+                let entry = ae.paralyzed.entry(fnv_sim::FormId(target_raw)).or_insert(0.0);
+                *entry = entry.max(5.0);
+                info!("oblivion combat render: arrow paralyzed actor 0x{target_raw:08X} (5.0s)");
+            }
+        }
         let norm_path = normalize_arrow_nif(&req.nif_path);
         let matched_idx = active
             .in_flight
