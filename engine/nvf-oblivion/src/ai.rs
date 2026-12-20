@@ -496,8 +496,16 @@ pub fn select_npc_chatter_pairs(
     npcs: &mut BTreeMap<FormId, OblivionNpcAiState>,
     dt: f32,
 ) -> Vec<OblivionChatterIntent> {
+    select_enabled_chatter(npcs, dt, |_| true)
+}
+
+fn select_enabled_chatter(
+    npcs: &mut BTreeMap<FormId, OblivionNpcAiState>,
+    dt: f32,
+    enabled: impl Fn(FormId) -> bool,
+) -> Vec<OblivionChatterIntent> {
     let step = if dt.is_finite() && dt > 0.0 { dt } else { 0.0 };
-    for npc in npcs.values_mut() {
+    for npc in npcs.values_mut().filter(|n| enabled(n.form_id)) {
         if npc.chatter_cooldown > 0.0 {
             npc.chatter_cooldown = (npc.chatter_cooldown - step).max(0.0);
         }
@@ -506,7 +514,7 @@ pub fn select_npc_chatter_pairs(
     let candidates: Vec<(FormId, u32, [f32; 3])> = npcs
         .values()
         .filter(|n| {
-            n.chatter_cooldown <= 0.0
+            enabled(n.form_id) && n.chatter_cooldown <= 0.0
                 && n.energy > 0
                 && !(n.essential && n.unconscious_timer > 0.0)
                 && !matches!(n.current_package, Some(OblivionPackageType::Sleep))
@@ -609,6 +617,15 @@ fn pick_pgrd_wander_destination(grid: &PathGrid, from: [f32; 3], seed: u64) -> O
 
 /// Pure simulation tick driving all Oblivion AI subsystems on [`OblivionAiSystemState`].
 pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
+    step_scripted_ai(state, dt, |_| (false, false));
+}
+
+/// Paused actors remain available as targets. Run overrides only the current step.
+pub fn step_scripted_ai(
+    state: &mut OblivionAiSystemState,
+    dt: f32,
+    controls: impl Fn(FormId) -> (bool, bool),
+) {
     state.pending_dispositions.clear();
     state.pending_escort_transitions.clear();
     state.pending_completed_packages.clear();
@@ -623,6 +640,10 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
     actor_lookup.insert(FormId::PLAYER_REF, (state.player_cell_id, state.player_pos));
 
     for (&id, npc) in state.npcs.iter_mut() {
+        let (off, run) = controls(id);
+        if off {
+            continue;
+        }
         let _ = tick_essential_recovery(npc, dt);
         // Reconcile absent/completed authored packages without losing unloaded endpoints:
         // only fall back to local schedule selection when no authoritative package is active,
@@ -740,7 +761,7 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
                     &mut npc.pos,
                     &npc.path_waypoints,
                     &mut npc.waypoint_idx,
-                    npc.move_speed,
+                    if run { npc.move_speed * 2.0 } else { npc.move_speed },
                     dt,
                     WAYPOINT_ARRIVAL_RADIUS,
                 );
@@ -776,7 +797,7 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
         state.pending_dispositions.insert(id, disp);
     }
 
-    state.pending_chatter = select_npc_chatter_pairs(&mut state.npcs, dt);
+    state.pending_chatter = select_enabled_chatter(&mut state.npcs, dt, |id| !controls(id).0);
 }
 
 pub fn default_radiant_schedule(seed_id: u32) -> Vec<RadiantPackageEntry> {
@@ -1136,4 +1157,35 @@ mod tests {
             assert!(map_package_type(ty).is_some(), "expected mapping for {ty:?}");
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn script_pause_and_run_restore_package_speed() {
+    let mut state = OblivionAiSystemState::default();
+    let id = FormId(42);
+    state.npcs.insert(
+        id,
+        OblivionNpcAiState {
+            essential: true,
+            unconscious_timer: 2.0,
+            move_speed: 125.0,
+            ..Default::default()
+        },
+    );
+    step_scripted_ai(&mut state, 0.5, |_| (true, true));
+    assert_eq!(state.npcs[&id].unconscious_timer, 2.0);
+    step_scripted_ai(&mut state, 0.5, |_| (false, true));
+    assert_eq!(state.npcs[&id].move_speed, 125.0);
+    assert!(state.npcs[&id].unconscious_timer < 2.0);
+    if let Some(npc) = state.npcs.get_mut(&id) {
+        npc.unconscious_timer = 0.0;
+        npc.authoritative_package_id = Some(FormId(123));
+        npc.current_package = Some(OblivionPackageType::Wander);
+        npc.path_waypoints.push([1000., 0., 0.]);
+    }
+    step_scripted_ai(&mut state, 0.5, |_| (false, true));
+    assert_eq!(state.npcs[&id].pos[0], 125.);
+    step_scripted_ai(&mut state, 0.5, |_| (false, false));
+    assert_eq!(state.npcs[&id].pos[0], 187.5);
 }

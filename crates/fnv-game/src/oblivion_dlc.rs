@@ -105,6 +105,10 @@ pub const fn resolve_dlc_form_id(base: FormId, mod_index: u8) -> FormId {
 /// Unified serializable runtime state for all 10 official Oblivion DLCs [design].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OblivionDlcState {
+    #[serde(default)]
+    pub staff: crate::oblivion_quests_dlc::StaffOfSheogorathState,
+    #[serde(default)]
+    pub minion: crate::oblivion_quests_dlc::DarkMinionState,
     pub shivering_isles: ShiveringIslesState,
     pub knights: KnightsOfTheNineState,
     pub frostcrag: FrostcragState,
@@ -1382,6 +1386,16 @@ impl ArmoredHorseSlot {
                 return Some(slot);
             }
         }
+        match form.0 {
+            0x4de8d => return Some(Self::WhiteAnvil),
+            0x4de8e => return Some(Self::BayBravil),
+            0x4de8f => return Some(Self::BlackCheydinhal),
+            0x4de90 => return Some(Self::ChestnutChorrol),
+            0x4de91 => return Some(Self::PaintBruma),
+            0x4e28b => return Some(Self::BaySkingrad),
+            0x5322d => return Some(Self::PaintLeyawiin),
+            _ => {}
+        }
         // Observed vanilla Oblivion.esm Shadowmere base FormID (`0x00032BF5`).
         if form == FormId(0x0003_2BF5) {
             return Some(Self::Shadowmere);
@@ -1433,4 +1447,127 @@ pub fn apply_horse_armor(
     game.oblivion_scripts.last_ridden_horse = Some(replacement);
     game.oblivion_scripts.owned_horses.insert(replacement);
     Some((replacement, kind.damage_mult()))
+}
+
+/// Reconcile time, inventory and player proximity with the saved DLC state.
+pub fn tick_live_dlc(game: &mut Game<'_>, dt: f32, alchemy: f32, forge: f32) {
+    if !game.is_oblivion() {
+        return;
+    }
+    let mut dlc = std::mem::take(&mut game.oblivion_world.dlc);
+    tick_felldew(&mut dlc.shivering_isles, dt);
+    crate::oblivion_quests_dlc::tick_staff_of_sheogorath(&mut dlc.staff, dt);
+    if let Some(idx) = dlc_mod_index(game.data, PLUGIN_KNIGHTS) {
+        enforce_crusader_relic_infamy(game, &mut dlc.knights, idx);
+    }
+    update_frostcrag_alchemy_buff(game, &mut dlc.frostcrag, alchemy);
+    update_battlehorn_forge_buff(game, &mut dlc.battlehorn, forge);
+    if check_frostcrag_bruma_telepad(&mut dlc.frostcrag, game.quest_state(FormId(0x3961)).stage()) {
+        // FrostcragSpireTelepadBruma is the DOOR base, BrumaPadRef is the placed REFR.
+        if let Some(pad) = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_bd28).resolve_in(game.data) {
+            if matches!(game.world.is_enabled(pad), Ok(false)) {
+                let _ = game.world.set_enabled(pad, true);
+            }
+        }
+    }
+    if let Some(player) = game.player.oblivion.as_mut() {
+        for (ability,active) in [(SPEL_FROSTCRAG_ALCHEMY_BUFF,dlc.frostcrag.alchemy_buff_active),
+            (SPEL_BATTLEHORN_ARMORER_BUFF,dlc.battlehorn.forge_buff_active)] {
+            if let Some(spell) = ability.resolve_in(game.data) {
+                if active && !player.known_spells.contains(&spell) {
+                    player.known_spells.push(spell);
+                } else if !active {
+                    player.known_spells.retain(|&id|id!=spell);
+                }
+            }
+        }
+    }
+    if let Some(idx) = dlc_mod_index(game.data, PLUGIN_BATTLEHORN) {
+        for receipt in [
+            BATTLEHORN_RECEIPT_BEDROOM,
+            BATTLEHORN_RECEIPT_LIBRARY,
+            BATTLEHORN_RECEIPT_DINING,
+            BATTLEHORN_RECEIPT_KITCHEN,
+            BATTLEHORN_RECEIPT_WINE_CELLAR,
+            BATTLEHORN_RECEIPT_TRAINING_ROOM,
+            BATTLEHORN_RECEIPT_TROPHY_HALL,
+            BATTLEHORN_RECEIPT_FORGE,
+            BATTLEHORN_RECEIPT_MEN_AT_ARMS,
+            BATTLEHORN_RECEIPT_CAPTAIN,
+        ] {
+            let item = receipt.with_mod_index(idx);
+            if !dlc.battlehorn.purchased_upgrades.contains(&item)
+                && game.world.item_count(FormId::PLAYER_REF, item).unwrap_or(0) > 0
+            {
+                buy_battlehorn_upgrade(game, &mut dlc.battlehorn, item);
+            }
+        }
+    }
+    game.oblivion_world.dlc = dlc;
+}
+
+/// Dispatch only actual inventory uses and combat deaths.
+#[derive(Clone, Copy)]
+pub enum IslesEvent {
+    Used(FormId),
+    Killed(FormId),
+}
+
+pub fn dispatch_isles_event(game: &mut Game<'_>, event: IslesEvent) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    let mut si = std::mem::take(&mut game.oblivion_world.dlc.shivering_isles);
+    let changed = match event {
+        IslesEvent::Used(INGR_SE04_FELLDEW) => consume_felldew(game, &mut si),
+        IslesEvent::Killed(FormId(0x435a2..=0x435a5 | 0x435ac..=0x435af)) => {
+            defeat_gatekeeper(game, &mut si)
+        }
+        _ => false,
+    };
+    game.oblivion_world.dlc.shivering_isles = si;
+    changed
+}
+
+pub fn deliver_carried_parts(game: &mut Game<'_>) {
+    if !game.is_oblivion() {
+        return;
+    }
+    let mut state = std::mem::take(&mut game.oblivion_world.dlc.orrery);
+    for part in ORRERY_PARTS {
+        let Some(id) = part.resolve_in(game.data) else {
+            continue;
+        };
+        if !state.delivered_parts.contains(&id)
+            && game.world.item_count(FormId::PLAYER_REF, id).unwrap_or(0) > 0
+            && game.world.remove_item(FormId::PLAYER_REF, id, 1).is_ok()
+        {
+            deliver_orrery_part(game, &mut state, id);
+        }
+    }
+    game.oblivion_world.dlc.orrery = state;
+}
+
+pub fn craft_carried_matrix(game: &mut Game<'_>, material: SiSmithMaterial) -> bool {
+    let prefix = match material {
+        SiSmithMaterial::Amber => "SEAmberMagic",
+        SiSmithMaterial::MadnessOre => "SEMadnessMagic",
+    };
+    let level = game.player.oblivion.as_ref().map_or(1, |o| o.level);
+    let tier = ((level.saturating_sub(1) / 5) + 1).min(5);
+    for slot in SiSmithSlot::ALL {
+        let name = match (slot, material) {
+            (SiSmithSlot::HammerOrClaymore, SiSmithMaterial::Amber) => "Hammer".into(),
+            (SiSmithSlot::HammerOrClaymore, _) => "Claymore".into(),
+            (SiSmithSlot::MaceOrAxe, SiSmithMaterial::Amber) => "Mace".into(),
+            (SiSmithSlot::MaceOrAxe, _) => "WarAxe".into(),
+            _ => format!("{slot:?}"),
+        };
+        if let Some(output) = game.data.by_edid(&format!("{prefix}{name}{tier}")) {
+            if craft_si_matrix_item(game, material, slot, true, output) {
+                return true;
+            }
+        }
+    }
+    false
 }

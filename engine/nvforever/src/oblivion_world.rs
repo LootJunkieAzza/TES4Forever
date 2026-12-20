@@ -334,6 +334,8 @@ impl Plugin for OblivionWorldPlugin {
                     sync_oblivion_sky_and_weather_vfx,
                     sync_oblivion_cell_leveled_spawns,
                     tick_oblivion_rpg_and_stealth,
+                    tick_live_contacts,
+                    consume_dlc_events,
                     handle_oblivion_world_activations,
                     consume_thieves_den_skeleton_deaths,
                     sync_oblivion_horse_mount,
@@ -1533,7 +1535,7 @@ fn resolve_m2_world_event(
     target_form: FormId,
 ) -> Option<OblivionM2WorldEvent> {
     use fnv_game::oblivion_dlc::{
-        dlc_mod_index, ArmoredHorseSlot, HorseArmorKind, ACTI_BATTLEHORN_DWEMER_FORGE,
+        dlc_mod_index, ACTI_BATTLEHORN_DWEMER_FORGE,
         ACTI_FONT_OF_RENEWAL, ACTI_FROSTCRAG_ALCHEMY_STATION, ACTI_FROSTCRAG_ATRONACH_ALTAR,
         ACTI_SE_OBELISK_NEW, ACTI_SHRINE_OF_SITHIS, INGR_DL9_BEATING_HEART, PLUGIN_SPELL_TOMES,
     };
@@ -1564,54 +1566,9 @@ fn resolve_m2_world_event(
         return Some(OblivionM2WorldEvent::MehrunesRazorBeatingHeart);
     }
 
-    // 2. Real DLCSpellTomes.esp BOOK item + resolved mapped SPEL FormID (never tome == spell).
-    if let Some(spell_tomes_idx) = dlc_mod_index(game.data, PLUGIN_SPELL_TOMES) {
-        if (base_form.0 >> 24) == u32::from(spell_tomes_idx) {
-            let is_book = world_data
-                .and_then(|wd| wd.lo.winner(base_form.0))
-                .is_some_and(|(_, rec)| &rec.header.sig == b"BOOK");
-            if is_book {
-                if let (Some(wd), (Some(edid), _)) =
-                    (world_data, record_edid_and_model(world_data, base_form))
-                {
-                    let spell_edid = edid.replace("Tome", "");
-                    let mapped_spell = game
-                        .data
-                        .by_edid(&spell_edid)
-                        .filter(|fid| {
-                            wd.lo
-                                .winner(fid.0)
-                                .is_some_and(|(_, r)| &r.header.sig == b"SPEL")
-                        });
-                    if let Some(spell_form) = mapped_spell {
-                        if spell_form != base_form {
-                            return Some(OblivionM2WorldEvent::SpellTome {
-                                tome_form: base_form,
-                                spell_form,
-                            });
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // 3. Horse Armor strictly requires an actually owned horse slot.
-    if let Some(horse_id) = game.oblivion_scripts.last_ridden_horse {
-        if game.oblivion_scripts.owned_horses.contains(&horse_id) {
-            if let Some(slot) = ArmoredHorseSlot::from_form_id(game.data, horse_id) {
-                if let Some((Some(e), _)) = world_data.map(|_| record_edid_and_model(world_data, base_form)) {
-                    let low = e.to_ascii_lowercase();
-                    if low.starts_with("dlchorsearmor") {
-                        let kind = if low.contains("steel") {
-                            HorseArmorKind::Steel
-                        } else {
-                            HorseArmorKind::Elven
-                        };
-                        return Some(OblivionM2WorldEvent::HorseArmor { slot, kind });
-                    }
-                }
-            }
+    if dlc_mod_index(game.data, PLUGIN_SPELL_TOMES) == Some((base_form.0 >> 24) as u8) {
+        if let Some(spell_form) = tome_spell(world_data?, base_form) {
+            return Some(OblivionM2WorldEvent::SpellTome { tome_form: base_form, spell_form });
         }
     }
 
@@ -1817,6 +1774,19 @@ fn handle_oblivion_world_activations(
                         is_owned,
                         is_shadowmere,
                     );
+                    if is_owned {
+                        use fnv_game::oblivion_dlc::{ArmoredHorseSlot, HorseArmorKind};
+                        use fnv_game::oblivion_living_world::{equip_horse_armor, HorseArmorKind as Equipped};
+                        if let Some(kind) = script.as_deref().and_then(|s| s.rt.as_ref()).and_then(|rt| {
+                            let slot = ArmoredHorseSlot::from_form_id(rt.game.data, base_fid)?;
+                            rt.game.oblivion_world.dlc.horse_armor.equipped_armor.get(&slot)
+                        }) {
+                            equip_horse_armor(&mut hs, match kind {
+                                HorseArmorKind::Steel => Equipped::Steel,
+                                HorseArmorKind::Elven => Equipped::Elven,
+                            });
+                        }
+                    }
                     if can_open_shadowmere_storage(&hs, unconscious) {
                         horse.shadowmere_storage_open = true;
                         // Materialize persisted saddlebag items onto Shadowmere's container inventory
@@ -1872,6 +1842,11 @@ fn handle_oblivion_world_activations(
                             h.show(msg);
                         }
                         continue;
+                    }
+                    if is_owned {
+                        if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                            rt.game.oblivion_scripts.last_ridden_horse = Some(fid);
+                        }
                     }
                     horse.mounted = true;
                     horse.mount_form_id = Some(ev.reference);
@@ -2119,34 +2094,6 @@ fn handle_oblivion_world_activations(
                 }
             }
         }
-        if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-            let typed_ev = resolve_m2_world_event(&rt.game, world_data.as_deref(), base_fid, fid);
-            if let Some(typed_ev) = typed_ev {
-                let m2_msg = if let Some(s) = sim.as_deref_mut() {
-                    nvf_play::script::with_world(rt, s, |rt| {
-                        dispatch_oblivion_m2_world_hook(
-                            &mut rt.game,
-                            typed_ev,
-                            current_day as f32,
-                            game_hour,
-                        )
-                    })
-                } else {
-                    dispatch_oblivion_m2_world_hook(
-                        &mut rt.game,
-                        typed_ev,
-                        current_day as f32,
-                        game_hour,
-                    )
-                };
-                if let Some(m2_msg) = m2_msg {
-                    interactables.last_activated_summary = Some(m2_msg.clone());
-                    if let Some(h) = hud.as_deref_mut() {
-                        h.show(m2_msg);
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -2230,6 +2177,7 @@ pub fn dispatch_oblivion_m2_world_hook(
     if !game.is_oblivion() {
         return None;
     }
+    use fnv_game::oblivion_dlc::*;
     match event {
         OblivionM2WorldEvent::ChapelAltar => {
             let out = dispatch_chapel_altar_activation(game)?;
@@ -2281,16 +2229,42 @@ pub fn dispatch_oblivion_m2_world_hook(
             Some(format!("Shrine {prince:?}: {check:?}"))
         }
         OblivionM2WorldEvent::HorseArmor { slot, kind } => {
+            let mounted = game.oblivion_scripts.last_ridden_horse;
             let applied = fnv_game::oblivion_quests_dlc::dispatch_horse_armor_apply(
                 game, slot, kind, 2,
             )?;
+            // Keep the placed horse reference as the mount identity.
+            if let Some(reference) = mounted {
+                game.oblivion_scripts.last_ridden_horse = Some(reference);
+                if let Some(mut horse) = game.oblivion_world.horses.remove(&applied.0) {
+                    horse.form_id = reference;
+                    game.oblivion_world.horses.insert(reference, horse);
+                }
+            }
             Some(format!(
                 "Horse armor applied (crea=0x{:08X}, mult={:.2})",
                 applied.0 .0, applied.1
             ))
         }
         OblivionM2WorldEvent::FrostcragAtronachAltar => {
-            Some("Frostcrag Atronach Altar ready".to_string())
+            let (cell,mut pos) = game.world.get(FormId::PLAYER_REF).ok().map(|p|(p.cell,p.pos))?;
+            pos[0] += 96.;
+            let mut tower = std::mem::take(&mut game.oblivion_world.dlc.frostcrag);
+            let prior = tower.active_atronach;
+            let summoned = [(AtronachKind::Flame,0x33675),(AtronachKind::Frost,0x22e5b),(AtronachKind::Storm,0x3369f)]
+                .into_iter().find(|&(kind,salt)|summon_frostcrag_atronach(game,&mut tower,kind,FormId(salt)));
+            if let Some((kind,salt)) = summoned {
+                let spawned = kind.creature_form_id().resolve_in(game.data)
+                    .and_then(|base| game.world.place(base,cell,pos,[0.;3],1).ok());
+                if spawned.is_none() {
+                    let _ = game.world.add_item(FormId::PLAYER_REF,FormId(salt),FROSTCRAG_ATRONACH_SALT_COST);
+                    tower.active_atronach = prior;
+                    game.oblivion_world.dlc.frostcrag = tower;
+                    return None;
+                }
+            }
+            game.oblivion_world.dlc.frostcrag = tower;
+            summoned.map(|(kind,_)|format!("Summoned {kind:?} atronach"))
         }
         OblivionM2WorldEvent::FrostcragAlchemyStation => {
             let eff = fnv_game::oblivion_quests_dlc::brewing_alchemy_skill_on_game(
@@ -2300,18 +2274,26 @@ pub fn dispatch_oblivion_m2_world_hook(
                     .as_ref()
                     .map_or(15, |o| o.skill(OblivionSkill::Alchemy)),
                 0,
-                true,
+                game.oblivion_world.dlc.frostcrag.alchemy_buff_active,
             )?;
             Some(format!("Frostcrag Alchemy Station active (skill={eff})"))
         }
         OblivionM2WorldEvent::BattlehornDwemerForge => {
-            Some("Battlehorn Dwemer Forge ready".to_string())
+            game.oblivion_world.dlc.battlehorn.forge_buff_active.then(||format!("Armorer +{BATTLEHORN_ARMORER_BUFF_AMOUNT}"))
         }
         OblivionM2WorldEvent::VileLairFontOfRenewal => {
-            Some("Font of Renewal activated".to_string())
+            let salts = INGR_PURGEBLOOD_SALTS.resolve_in(game.data)?;
+            let mut lair = std::mem::take(&mut game.oblivion_world.dlc.vile_lair);
+            let cured = use_font_of_renewal(game,&mut lair,salts);
+            game.oblivion_world.dlc.vile_lair = lair;
+            cured.then(||"Vampirism cured".into())
         }
         OblivionM2WorldEvent::VileLairShrineOfSithis => {
-            Some("Shrine of Sithis activated".to_string())
+            let ichor = MISC_ICHOR_OF_SITHIS.resolve_in(game.data)?;
+            let mut lair = std::mem::take(&mut game.oblivion_world.dlc.vile_lair);
+            let blessing = pray_shrine_of_sithis(game,&mut lair,ichor,current_day);
+            game.oblivion_world.dlc.vile_lair = lair;
+            blessing.map(|_|"Blessing of Sithis".into())
         }
         OblivionM2WorldEvent::MehrunesRazorBeatingHeart => {
             let eff = fnv_game::oblivion_quests_dlc::consume_beating_heart_on_game(game)?;
@@ -2371,6 +2353,17 @@ fn sync_oblivion_horse_mount(
     }
     let Some(target_ref) = horse.mount_form_id else {
         return;
+    };
+    use fnv_game::oblivion_dlc::{ArmoredHorseSlot, HorseArmorKind};
+    let kind = script.as_deref().and_then(|s| s.rt.as_ref()).and_then(|rt| {
+        let base = sim.as_deref()?.refs.get(FormId(target_ref))?.base;
+        let slot = ArmoredHorseSlot::from_form_id(rt.game.data,base)?;
+        rt.game.oblivion_world.dlc.horse_armor.equipped_armor.get(&slot)
+    });
+    horse.armor_kind = match kind {
+        Some(HorseArmorKind::Elven) => OblivionHorseArmorKind::Elven,
+        Some(HorseArmorKind::Steel) => OblivionHorseArmorKind::Steel,
+        None => OblivionHorseArmorKind::None,
     };
     let dt = time.delta_secs().max(0.0);
 
@@ -2543,3 +2536,364 @@ fn sync_oblivion_horse_mount(
     }
 }
 
+
+fn tome_spell(wd: &WorldData, book: FormId) -> Option<FormId> {
+    let mut id = book.0;
+    for (source, field, target) in [(b"BOOK", b"SCRI", b"SCPT"), (b"SCPT", b"SCRO", b"SPEL")] {
+        let (plugin, record) = wd.lo.winner(id)?;
+        if &record.header.sig != source {
+            return None;
+        }
+        let index = wd.lo.plugins.iter().position(|p| std::ptr::eq(p, plugin))?;
+        let mut found = None;
+        let _ = record.visit_subrecords(|sig, bytes| {
+            if sig == field && bytes.len() == 4 {
+                let local = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+                found = found.or_else(|| {
+                    wd.lo.to_global(index, local).filter(|g| {
+                        wd.lo
+                            .winner(*g)
+                            .is_some_and(|(_, r)| &r.header.sig == target)
+                    })
+                });
+            }
+        });
+        id = found?;
+    }
+    Some(FormId(id))
+}
+
+#[derive(Default)]
+struct ContactCache {
+    cell: Option<u32>,
+    positions: std::collections::BTreeMap<FormId, [f32; 3]>,
+    doors: std::collections::BTreeMap<FormId, bool>,
+    fixtures: Vec<(FormId, FormId, [f32; 3], f32)>,
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct LiveWorld<'w, 's> {
+    player: Option<Res<'w, Player>>,
+    wd: Option<Res<'w, WorldData>>,
+    sim: Option<ResMut<'w, SimState>>,
+    script: Option<ResMut<'w, ScriptState>>,
+    actors: Query<'w, 's, (&'static ActorRig, &'static Transform)>,
+    objects: ResMut<'w, OblivionInteractablesState>,
+}
+
+fn tick_live_contacts(
+    gate: OblivionPlayGate,
+    time: Res<Time>,
+    mut cache: Local<ContactCache>,
+    loc: Option<Res<Location>>,
+    live: LiveWorld,
+    mut doors: Option<ResMut<nvf_play::doors::Doors>>,
+    mut sound: MessageWriter<nvf_play::sfx::PlaySound>,
+) {
+    let LiveWorld { player, wd, sim, script, actors, mut objects } = live;
+    use fnv_game::oblivion_dlc::*;
+    if !nvf_assets::data::oblivion_game() || !gate.is_playing() {
+        return;
+    }
+    let (Some(loc), Some(player), Some(wd), Some(mut sim), Some(mut script)) =
+        (loc, player, wd, sim, script)
+    else {
+        return;
+    };
+    let Some(rt) = script.rt.as_mut() else { return };
+    let ops = &rt.game.oblivion_scripts;
+    apply_script_objects(ops, &mut cache.doors, &mut sim.world, |id, open| {
+        if let Some(d) = doors.as_deref_mut() {
+            d.set_open(id.0, open);
+        }
+    });
+    let cell = loc.interior.or_else(|| {
+        wd.index
+            .worldspaces
+            .get(&loc.world)?
+            .grid
+            .get(&fnv_world::cell_of(player.feet[0], player.feet[1]))
+            .copied()
+    });
+    if cache.cell != cell {
+        cache.cell = cell;
+        cache.positions.clear();
+        cache.fixtures.clear();
+        let alchemy = ACTI_FROSTCRAG_ALCHEMY_STATION.resolve_in(rt.game.data);
+        let forge = ACTI_BATTLEHORN_DWEMER_FORGE.resolve_in(rt.game.data);
+        if let Some(c) = cell.and_then(|id| wd.index.cells.get(&id)) {
+            for &raw in &c.refs {
+                let id = FormId(raw);
+                let Some(r) = sim.refs.get(id) else { continue };
+                if Some(r.base) == alchemy || Some(r.base) == forge || trap_sound(r.base).is_some()
+                {
+                    cache
+                        .fixtures
+                        .push((id, r.base, r.pos, r.scale.unwrap_or(1.)));
+                }
+            }
+        }
+    }
+    let mut positions = std::collections::BTreeMap::from([(FormId::PLAYER_REF, player.feet)]);
+    if cache.fixtures.is_empty() {
+        cache.positions.clear();
+        nvf_play::script::with_world(rt, &mut sim, |rt| {
+            tick_live_dlc(&mut rt.game, time.delta_secs(), f32::INFINITY, f32::INFINITY);
+        });
+        return;
+    }
+    for (rig, t) in &actors {
+        let id = FormId(rig.reference);
+        if id != FormId::PLAYER_REF
+            && sim.world.is_enabled(id).unwrap_or(false)
+            && sim
+                .world
+                .peek(id)
+                .and_then(|r| r.cell)
+                .or_else(|| sim.refs.get(id)?.cell)
+                .is_none_or(|c| Some(c.0) == cell)
+        {
+            positions.insert(id, space::to_game(t.translation));
+        }
+    }
+    let (mut alchemy, mut forge) = (f32::INFINITY, f32::INFINITY);
+    let mut hits = Vec::new();
+    for &(id, base, pos, scale) in &cache.fixtures {
+        if !sim.world.is_enabled(id).unwrap_or(false) {
+            continue;
+        }
+        let center = sim.world.peek(id).map_or(pos, |r| r.pos);
+        let distance = Vec3::from(center).distance(player.feet.into());
+        let Some((name, sfx, radius)) = trap_sound(base) else {
+            if ACTI_FROSTCRAG_ALCHEMY_STATION.matches(rt.game.data, base) {
+                alchemy = alchemy.min(distance);
+            } else {
+                forge = forge.min(distance);
+            }
+            continue;
+        };
+        let trap = objects.traps.entry(id).or_insert_with(|| {
+            AyleidTrapState::new(classify_ayleid_trap_kind(Some(name), None), 35., 5.)
+        });
+        if !trap.armed {
+            continue;
+        }
+        let mut damage = None;
+        for (&actor, &feet) in &positions {
+            if enters_trap(
+                cache.positions.get(&actor).copied(),
+                feet,
+                center,
+                radius * scale,
+            ) {
+                if damage.is_none() {
+                    damage = trap.trigger();
+                }
+                if let Some(dmg) = damage {
+                    hits.push((actor, dmg));
+                }
+            }
+        }
+        if damage.is_some() {
+            sound.write(nvf_play::sfx::PlaySound {
+                sound: FormId(sfx),
+                at: Some(center),
+            });
+        }
+    }
+    cache.positions = positions;
+    nvf_play::script::with_world(rt, &mut sim, |rt| {
+        for (actor, damage) in hits {
+            if actor == FormId::PLAYER_REF {
+                let o = rt.game.player.oblivion.get_or_insert_with(Default::default);
+                o.health = (o.health - damage).max(0.);
+            } else {
+                rt.game.hit(actor, f64::from(damage), Default::default());
+            }
+        }
+        tick_live_dlc(&mut rt.game, time.delta_secs(), alchemy, forge);
+    });
+}
+
+// Oblivion.esm ACTI and SOUN pairs. Radii are in game units.
+fn trap_sound(base: FormId) -> Option<(&'static str, u32, f32)> {
+    match base.0 {
+        0x4bc6e | 0x715f6 | 0x6b6e8 => Some(("PressurePlate", 0xf25, 48.)),
+        0x4bc6c | 0x4bc70 | 0x4cae0 | 0x4cae2 | 0x5202a | 0x67ea2 => {
+            Some(("SwingBlade", 0x84a96, 100.))
+        }
+        0x4bc6a | 0x4bc72 | 0x4cae7 => Some(("SpikePit", 0x18ae2f, 96.)),
+        0x345f1 | 0x4cadd | 0x4cadf => Some(("GasEmitter", 0x97c11, 110.)),
+        _ => None,
+    }
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct DlcEvents<'w, 's> {
+    activated: MessageReader<'w, 's, nvf_play::world_sounds::Activated>,
+    special: MessageReader<'w, 's, OblivionActivateEvent>,
+    used: MessageReader<'w, 's, nvf_play::ItemUsed>,
+    hits: MessageReader<'w, 's, nvf_play::combat::ActorHit>,
+}
+
+fn consume_dlc_events(
+    mut book_serial: Local<Option<u64>>,
+    events: DlcEvents,
+    live: LiveWorld,
+    sky: Option<Res<SkyState>>,
+    mut hud: Option<ResMut<HudMessage>>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+) {
+    let LiveWorld { player, wd, sim, script, actors, mut objects } = live;
+    let DlcEvents { mut activated, mut special, mut used, mut hits } = events;
+    use fnv_game::{oblivion_dlc::*, oblivion_quests_dlc as quests};
+    if !nvf_assets::data::oblivion_game() {
+        return;
+    }
+    let (Some(mut script), Some(mut sim), Some(wd)) = (script, sim, wd) else {
+        return;
+    };
+    let Some(rt) = script.rt.as_mut() else { return };
+    let (day, hour) = sky
+        .as_deref()
+        .map_or((0., 12.), |s| (s.days_passed, s.hour));
+    let mut refs = std::collections::BTreeMap::new();
+    for event in activated.read() {
+        let id = FormId(event.reference);
+        if let Some(base) = sim
+            .refs
+            .get(id)
+            .map(|r| r.base)
+            .or_else(|| sim.world.peek(id).map(|s| s.base))
+        {
+            refs.insert(id, base);
+        }
+    }
+    for event in special.read() {
+        refs.insert(FormId(event.reference), FormId(event.base));
+    }
+    let mut items = std::collections::BTreeSet::new();
+    let open = rt.game.open_book.as_ref();
+    if *book_serial != open.map(|b| b.serial) {
+        *book_serial = open.map(|b| b.serial);
+        if let Some(book) = open.filter(|b| b.reference.is_none()) {
+            items.insert(book.book);
+        }
+    }
+    for event in used.read() {
+        let item = FormId(event.item);
+        dispatch_isles_event(&mut rt.game, IslesEvent::Used(item));
+        items.insert(item);
+    }
+    for hit in hits.read() {
+        if hit.died {
+            if let Some(base) = sim.base_of(hit.form_id) {
+                nvf_play::script::with_world(rt, &mut sim, |rt| {
+                    dispatch_isles_event(&mut rt.game, IslesEvent::Killed(base));
+                });
+            }
+        }
+        if hit.by != Some(FormId::PLAYER_REF) || hit.weapon != Some(quests::SI_STAFF_OF_SHEOGORATH)
+        {
+            continue;
+        }
+        let Some(p) = player.as_deref() else { continue };
+        let targets: Vec<_> = actors
+            .iter()
+            .filter(|(r, _)| r.reference != FormId::PLAYER_REF.0)
+            .map(|(r, t)| {
+                let actor = FormId(r.reference);
+                quests::StaffTargetCandidate {
+                    actor,
+                    distance_ft: Vec3::from(space::to_game(t.translation)).distance(p.feet.into())
+                        / 21.33,
+                    is_actively_fighting: actor.0 == hit.form_id
+                        || rt
+                            .game
+                            .awareness
+                            .get(actor)
+                            .is_some_and(|a| a.combat_target().is_some()),
+                    is_immune_boss: matches!(r.base, 0x435a2..=0x435af),
+                }
+            })
+            .collect();
+        let mut staff = std::mem::take(&mut rt.game.oblivion_world.dlc.staff);
+        quests::cast_staff_of_sheogorath_on_game(&rt.game, &mut staff, &targets);
+        rt.game.oblivion_world.dlc.staff = staff;
+    }
+    // The book UI and activation can report the same read in one frame.
+    refs.retain(|_,base| !items.contains(base));
+    if refs.is_empty() && items.is_empty() {
+        return;
+    }
+    let purchase = keys.as_deref().and_then(|k| {
+        if k.pressed(KeyCode::ShiftLeft) {
+            Some(HorseArmorKind::Steel)
+        } else if k.pressed(KeyCode::ControlLeft) {
+            Some(HorseArmorKind::Elven)
+        } else {
+            None
+        }
+    });
+    nvf_play::script::with_world(rt, &mut sim, |rt| {
+        let game = &mut rt.game;
+        for (id, base) in refs.into_iter().chain(items.into_iter().map(|i| (i, i))) {
+            let event = if base == NPC_SNAK_GRA_BURA {
+                purchase_horse_armor(game, purchase)
+            } else {
+                resolve_m2_world_event(game, Some(&wd), base, id)
+            };
+            let msg = if let Some(event) = event {
+                dispatch_oblivion_m2_world_hook(game, event, day, hour)
+            } else if base == NPC_SNAK_GRA_BURA
+                && purchase.is_none()
+                && dlc_mod_index(game.data, PLUGIN_HORSE_ARMOR).is_some()
+            {
+                Some("Horse armor costs 500 gold. Hold left Shift for steel or left Ctrl for elven when speaking.".into())
+            } else {
+                let (edid, _) = record_edid_and_model(Some(&wd), base);
+                fnv_game::oblivion_quests_dlc::dispatch_dlc_fixture(
+                    game,
+                    base,
+                    edid.as_deref().unwrap_or_default(),
+                    day,
+                )
+            };
+            if let Some(msg) = msg {
+                objects.last_activated_summary = Some(msg.clone());
+                if let Some(h) = hud.as_deref_mut() {
+                    h.show(msg);
+                }
+            }
+        }
+    });
+}
+
+fn purchase_horse_armor(
+    game: &mut fnv_game::Game<'_>,
+    kind: Option<fnv_game::oblivion_dlc::HorseArmorKind>,
+) -> Option<OblivionM2WorldEvent> {
+    use fnv_game::oblivion_dlc::*;
+    let kind = kind?;
+    dlc_mod_index(game.data, PLUGIN_HORSE_ARMOR)?;
+    let horse = game.oblivion_scripts.last_ridden_horse?;
+    if !game.oblivion_scripts.owned_horses.contains(&horse) {
+        return None;
+    }
+    let base = game.world.get(horse).map_or(horse, |s| s.base);
+    let slot = ArmoredHorseSlot::from_form_id(game.data, base)?;
+    let gold = fnv_game::oblivion_scripts::GOLD_001;
+    if game
+        .oblivion_world
+        .dlc
+        .horse_armor
+        .equipped_armor
+        .get(&slot)
+        == Some(&kind)
+        || game.world.item_count(FormId::PLAYER_REF, gold).ok()? < 500
+    {
+        return None;
+    }
+    game.world.remove_item(FormId::PLAYER_REF, gold, 500).ok()?;
+    Some(OblivionM2WorldEvent::HorseArmor { slot, kind })
+}
