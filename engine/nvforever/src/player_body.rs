@@ -314,6 +314,7 @@ const TAG_SPECIAL: u32 = 1000;
 
 /// Biped slots of headgear hidden in first person when the third-person body has to stand
 /// in for the first-person rig ([`first_person::HEAD_SLOTS`]).
+#[cfg(test)]
 const HEAD_SLOTS: u32 = first_person::HEAD_SLOTS;
 
 /// Time in the air before the jump loop plays, and the shortest fall that plays a
@@ -4407,13 +4408,14 @@ fn build_rig(commands: &mut Commands, parent: Entity, world: &ActorWorld, ctx: &
         .collect();
     // Per shape, whether it is of the head: the head, the hair and headgear whole; of a
     // suit with a hood, the hood alone (#6525).
+    let head_slots = first_person::head_slots(nvf_assets::data::oblivion_game());
     let hide: Vec<Vec<bool>> = uses
         .iter_mut()
         .map(|(i, u)| {
             let p = &a.parts[*i];
             let slots = world.actors.armors.get(&p.form).map_or(0, |ar| ar.slots);
-            let whole = p.role.starts_with("head") || p.role == "hair" || slots & HEAD_SLOTS != 0;
-            let by_shape = view == View::Third && p.role == "armor" && first_person::head_by_shape(slots);
+            let whole = p.role.starts_with("head") || p.role == "hair" || slots & head_slots != 0;
+            let by_shape = view == View::Third && p.role == "armor" && whole && first_person::head_by_shape(slots);
             let head = body_head_shapes(u, &mut ctx.models.meshes, whole, by_shape);
             if by_shape {
                 let kept: Vec<&str> = u.part.shapes.iter().zip(&head).filter(|(s, &h)| !h && !s.cap).filter_map(|(s, _)| s.name.as_deref()).collect();

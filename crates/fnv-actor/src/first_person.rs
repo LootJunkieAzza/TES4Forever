@@ -240,6 +240,18 @@ pub fn hidden_arm_partitions(name: &str, by_partition: bool, parts: &[(u16, bool
 /// person the body's head and what it wears there are hidden (player-body.md §1.5).
 pub const HEAD_SLOTS: u32 = 1 | 1 << 1 | 0x7E << 8 | 1 << 16;
 
+/// TES4 BMDT has only Head and Hair here. Bits 9..=14 carry equipment.
+pub const OBLIVION_HEAD_SLOTS: u32 = slot::HEAD | slot::HAIR;
+
+/// Select by the loaded actor forms' header format.
+pub const fn head_slots(tes4: bool) -> u32 {
+    if tes4 {
+        OBLIVION_HEAD_SLOTS
+    } else {
+        HEAD_SLOTS
+    }
+}
+
 /// Whether a worn piece covering biped slots `slots` is hidden by its shapes rather than
 /// whole when the body's head is hidden: it covers the upper body as well as a head slot
 /// ([`HEAD_SLOTS`]). The Radiation Suit and the Advanced Radiation Suit (Upper Body,
