@@ -1440,7 +1440,7 @@ fn setup_obl_desktop_ui_aid(app: &mut App) {
                 | "spell_buy"
                 | "training"
                 | "levelup"
-                | "race_only"
+                | "race_only" | "birthsign" | "class" | "sewer_review" | "long_toast"
                 | "main_menu"
         );
         if handled {
@@ -1469,6 +1469,7 @@ fn setup_obl_desktop_ui_aid(app: &mut App) {
 
 #[allow(clippy::too_many_arguments)]
 fn run_obl_desktop_ui_aid(
+    mut corner: Option<ResMut<crate::corner_messages::CornerMessages>>,
     mut commands: Commands,
     time: Res<Time<Real>>,
     mut aid: ResMut<OblDesktopUiAid>,
@@ -1552,12 +1553,25 @@ fn run_obl_desktop_ui_aid(
                     rt.game.menu = Some(fnv_game::game::menus::LEVEL_UP);
                 }
             }
-            "race_only" => {
+            "long_toast" => {
+                if let Some(queue) = corner.as_deref_mut() {
+                    queue.show_now(crate::script_events::Note {
+                        text: "Quest Updated: Deliver the Amulet of Kings to Jauffre at Weynon Priory and tell him what happened in the Imperial Prison.".into(),
+                        seconds: Some(6.0),
+                        ..default()
+                    });
+                }
+            }
+            "race_only" | "birthsign" | "class" | "sewer_review" => {
+                use fnv_game::oblivion_chargen::OblivionMenuKind;
                 if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-                    let _ = fnv_game::oblivion_chargen::enqueue_oblivion_menu(
-                        &mut rt.game,
-                        fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu,
-                    );
+                    let kind = match screen.as_str() {
+                        "birthsign" => OblivionMenuKind::BirthsignMenu,
+                        "class" => OblivionMenuKind::ClassMenu,
+                        "sewer_review" => OblivionMenuKind::SewerExitReview,
+                        _ => OblivionMenuKind::RaceMenu,
+                    };
+                    let _ = fnv_game::oblivion_chargen::enqueue_oblivion_menu(&mut rt.game, kind);
                 }
             }
             "main_menu" => {

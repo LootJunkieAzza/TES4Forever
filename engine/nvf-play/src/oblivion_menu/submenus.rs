@@ -374,7 +374,7 @@ fn outlined_text(
 
 /// Spawn a real BSA Oblivion parchment button (`BUTTON_SHORT/LONG_OFF/ON` or `CONT_BTN_*`)
 /// cropped to its painted plate so text sits centered on the real parchment button.
-fn spawn_real_button(
+pub(crate) fn spawn_real_button(
     p: &mut ChildSpawnerCommands,
     bsa: Option<&OblivionBsaAssets>,
     tex_path: &str,
@@ -442,7 +442,7 @@ pub(crate) fn spawn_scroll_part(p: &mut ChildSpawnerCommands, bsa: Option<&Obliv
 ///
 /// Uses flex spacers so the marker stays strictly between the left and right arrow caps at
 /// every track width.
-fn spawn_bsa_hscroll(
+pub(crate) fn spawn_bsa_hscroll(
     p: &mut ChildSpawnerCommands,
     bsa: Option<&OblivionBsaAssets>,
     frac: f32,
@@ -2920,7 +2920,7 @@ fn spawn_alchemy_inner(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::new(Val::Px(58.0), Val::Px(58.0), Val::Px(48.0), Val::Px(56.0)),
+        padding: UiRect::new(Val::Px(122.0), Val::Px(122.0), Val::Px(104.0), Val::Px(65.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -2928,68 +2928,33 @@ fn spawn_alchemy_inner(
     .with_children(|root| {
         bg(root, paths::ALCHEMY_BG);
 
-        // Header + 4 apparatus sockets bound to carried `APPA.ICON` textures (`T113 P0`).
+        // [design] Align the apparatus with the four sockets painted into ALCHEMY_BG.
+        spawn_title(root, kit, view.result_name.as_deref().unwrap_or("Alchemy"), 21.0, INK_DARK);
         root.spawn(Node {
             width: Val::Percent(100.0),
-            flex_direction: FlexDirection::Row,
-            justify_content: JustifyContent::SpaceBetween,
+            height: Val::Px(74.0),
+            justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
+            column_gap: Val::Px(16.0),
             ..default()
-        })
-        .with_children(|hdr| {
-            hdr.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(2.0),
-                ..default()
-            })
-            .with_children(|t| {
-                spawn_title(t, kit, "Alchemy", 22.0, INK_DARK);
-                t.spawn(body_text(format!("Mortar: {}", view.mortar_tier), 12.0, INK_MUTED));
-            });
-
-            let labels = ["Mortar", "Alembic", "Calcinator", "Retort"];
-            hdr.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(8.0),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|sockets| {
-                for i in 0..4 {
-                    let has_icon = view.apparatus_icons[i].is_some() || view.apparatus_names[i].is_some();
-                    let icon_path = view.apparatus_icons[i]
-                        .as_deref()
-                        .map(normalize_icon_path)
-                        .unwrap_or_else(|| paths::DEFAULT_POTION_ICON.to_string());
-                    sockets
-                        .spawn(Node {
-                            width: Val::Px(64.0),
-                            height: Val::Px(58.0),
-                            position_type: PositionType::Relative,
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            padding: UiRect::all(Val::Px(3.0)),
-                            row_gap: Val::Px(2.0),
-                            ..default()
-                        })
-                        .with_children(|sock| {
-                            bg(sock, paths::CONT_SELECT_FRAME);
-                            let tint = if has_icon {
-                                Color::WHITE
-                            } else {
-                                Color::srgba(0.65, 0.58, 0.48, 0.40)
-                            };
-                            img(sock, &icon_path, 28.0, 28.0, tint);
-                            sock.spawn(body_text(labels[i], 10.0, if has_icon { INK_DARK } else { INK_MUTED }));
-                        });
-                }
-            });
+        }).with_children(|sockets| {
+            for (i, label) in ["Mortar", "Alembic", "Calcinator", "Retort"].iter().enumerate() {
+                sockets.spawn(Node {
+                    width: Val::Px(60.0),
+                    height: Val::Px(62.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    overflow: Overflow::clip(),
+                    ..default()
+                }).with_children(|sock| {
+                    if let Some(icon) = view.apparatus_icons[i].as_deref() {
+                        img(sock, &normalize_icon_path(icon), 33.0, 33.0, Color::WHITE);
+                    }
+                    sock.spawn(body_text(*label, 11.0, INK_MUTED));
+                });
+            }
         });
-
-        spawn_rule(root);
-
-        // Two-column paper inset: vertical ingredient stack (left) & selected slots/effects (right).
         root.spawn(Node {
             width: Val::Percent(100.0),
             flex_grow: 1.0,
@@ -3010,7 +2975,7 @@ fn spawn_alchemy_inner(
             })
             .with_children(|left| {
                 left.spawn(body_text("Ingredients", 14.0, INK_DARK));
-                spawn_rule(left);
+
                 if view.available_ingredients.is_empty() {
                     left.spawn(body_text("No ingredients carried.", 12.5, INK_MUTED));
                 } else {
@@ -3078,7 +3043,7 @@ fn spawn_alchemy_inner(
             })
             .with_children(|right| {
                 right.spawn(body_text("Selected Ingredients", 14.0, INK_DARK));
-                spawn_rule(right);
+
                 for (i, ing) in view.ingredients.iter().enumerate() {
                     right
                         .spawn(Node {
@@ -3092,17 +3057,13 @@ fn spawn_alchemy_inner(
                             ..default()
                         })
                         .with_children(|s| {
-                            bg(s, paths::CONT_SELECT_FRAME);
+
                             s.spawn(body_text(format!("{}.", i + 1), 11.5, INK_MUTED));
                             s.spawn(body_text(ing.as_deref().unwrap_or("Empty"), 12.5, INK_DARK));
                         });
                 }
-                spawn_rule(right);
-                let preview = view
-                    .result_name
-                    .as_deref()
-                    .unwrap_or("Combine 2–4 matching ingredients");
-                right.spawn(body_text(format!("Preview: {preview}"), 13.5, MAGICKA_BLUE));
+
+
                 for eff in &view.result_effects {
                     right.spawn(body_text(format!("- {eff}"), 12.5, INK_BODY));
                 }
@@ -3116,7 +3077,7 @@ fn spawn_alchemy_inner(
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
-            column_gap: Val::Px(18.0),
+            column_gap: Val::Px(124.0),
             flex_shrink: 0.0,
             ..default()
         })
@@ -3195,6 +3156,10 @@ pub fn spawn_spellmaking_altar_bsa(
 /// View model for the Enchanting Altar (`ENCHANTING_BG`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EnchantingView {
+    pub item_icon: Option<String>,
+    pub item_label: Option<String>,
+    pub source_icon: Option<String>,
+    pub sigil_uses: Option<u32>,
     pub item_name: String,
     pub soul_gem_name: String,
     pub charge_cost: u32,
@@ -3411,6 +3376,7 @@ fn spawn_altar_effect_config_popup(
 fn spawn_altar_effect_columns(
     root: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
+    known_label: &str,
     known: &[AltarEffectRow],
     added: &[AltarEffectRow],
 ) {
@@ -3426,10 +3392,13 @@ fn spawn_altar_effect_columns(
         ..default()
     })
     .with_children(|cols| {
-        for (idx, (heading, rows)) in [("Known Effects", known), ("Added Effects", added)]
+        for (idx, (heading, rows)) in [(known_label, known), (if known_label == "Sigil stone effects" { "Effects to be applied" } else { "Added Effects" }, added)]
             .into_iter()
             .enumerate()
         {
+            if idx == 1 && known_label == "Known Effects" {
+                spawn_bsa_img_or_load(cols, bsa, r"textures\menus\shared\shared_border_vertical_1.dds", Val::Px(10.0), Val::Percent(100.0), Color::WHITE);
+            }
             cols.spawn(Node {
                 flex_grow: 1.0,
                 flex_basis: Val::Px(0.0),
@@ -3440,7 +3409,7 @@ fn spawn_altar_effect_columns(
                 ..default()
             })
             .with_children(|col| {
-                col.spawn(body_text(heading, 14.5, INK_DARK));
+                col.spawn(body_text(heading, 14.5, super::style::INK_ROYAL_BLUE));
                 spawn_rule(col);
                 for eff in rows.iter().take(7) {
                     let mut ec = col.spawn(Node {
@@ -3451,7 +3420,7 @@ fn spawn_altar_effect_columns(
                         padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
                         ..default()
                     });
-                    if idx == 0 {
+                    if idx == 0 && known_label != "Sigil stone effects" {
                         ec.insert((
                             super::live_submenus::SubmenuAction::AltarAddEffect(
                                 eff.name.clone(),
@@ -3492,7 +3461,7 @@ fn spawn_spellmaking_altar_inner(
     bsa: &OblivionBsaAssets,
     view: &SpellmakingView,
 ) {
-    let title = if view.spell_name.is_empty() {
+    let title = if view.spell_name.is_empty() || view.spell_name == "Custom Spell" {
         "Name Spell"
     } else {
         &view.spell_name
@@ -3503,7 +3472,7 @@ fn spawn_spellmaking_altar_inner(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::new(Val::Px(68.0), Val::Px(68.0), Val::Px(106.0), Val::Px(70.0)),
+        padding: UiRect::new(Val::Px(80.0), Val::Px(80.0), Val::Px(121.0), Val::Px(70.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -3537,7 +3506,7 @@ fn spawn_spellmaking_altar_inner(
             Pickable::default(),
         ))
         .with_children(|hdr| {
-            spawn_title(hdr, kit, title, 22.0, MAGICKA_BLUE);
+            spawn_title(hdr, kit, title, 22.0, super::style::INK_ROYAL_BLUE);
         });
 
         root.spawn(Node {
@@ -3550,7 +3519,7 @@ fn spawn_spellmaking_altar_inner(
         .with_children(|metrics| {
             for (icon, value) in [
                 (paths::SMALL_SPELL_COST, view.magicka_cost),
-                (paths::SMALL_MAGNITUDE, view.spell_value),
+                (r"textures\menus\icons\icon_small_value.dds", view.spell_value),
                 (paths::INV_SMALL_VALUE, view.player_gold),
             ] {
                 metrics
@@ -3566,7 +3535,7 @@ fn spawn_spellmaking_altar_inner(
             }
         });
 
-        spawn_altar_effect_columns(root, bsa, &view.known_effects, &view.added_effects);
+        spawn_altar_effect_columns(root, bsa, "Known Effects", &view.known_effects, &view.added_effects);
 
         if let Some(msg) = view.notice.as_deref() {
             root.spawn(Node {
@@ -3580,38 +3549,14 @@ fn spawn_spellmaking_altar_inner(
             });
         }
 
-        // Always emit in-frame `Add Effect` + `Rename` + `Create` + `Exit` immediately on open (`T113 P1`).
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
-            column_gap: Val::Px(12.0),
+            column_gap: Val::Px(124.0),
             flex_shrink: 0.0,
             ..default()
         })
         .with_children(|btns| {
-            let add_action = view.known_effects.first().map(|eff| {
-                super::live_submenus::SubmenuAction::AltarAddEffect(eff.name.clone(), eff.school)
-            });
-            spawn_real_button_with_action(
-                btns,
-                Some(bsa),
-                paths::BUTTON_LONG_OFF,
-                "Add Effect",
-                122.0,
-                32.0,
-                INK_DARK,
-                add_action,
-            );
-            spawn_real_button_with_action(
-                btns,
-                Some(bsa),
-                paths::BUTTON_SHORT_OFF,
-                "Rename",
-                94.0,
-                32.0,
-                INK_DARK,
-                Some(super::live_submenus::SubmenuAction::AltarOpenNameInput),
-            );
             spawn_real_button_with_action(
                 btns,
                 Some(bsa),
@@ -3643,12 +3588,12 @@ fn spawn_enchanting_altar_inner(
     view: &EnchantingView,
 ) {
     let header = if view.item_name.is_empty() {
-        "Select Item to Enchant"
+        "Name Enchanted Item"
     } else {
         &view.item_name
     };
     let gem_label = if view.soul_gem_name.is_empty() {
-        "Soul Gem: None"
+        "Add Soul Gem"
     } else {
         &view.soul_gem_name
     };
@@ -3659,7 +3604,7 @@ fn spawn_enchanting_altar_inner(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::new(Val::Px(112.0), Val::Px(112.0), Val::Px(108.0), Val::Px(116.0)),
+        padding: UiRect::new(Val::Px(112.0), Val::Px(112.0), Val::Px(76.0), Val::Px(95.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -3689,11 +3634,12 @@ fn spawn_enchanting_altar_inner(
             ..default()
         })
         .with_children(|metrics| {
-            for (icon, value) in [
-                (paths::SMALL_CHARGE, view.charge_cost),
-                (paths::SMALL_MAGNITUDE, view.enchant_cost),
-                (paths::INV_SMALL_VALUE, view.player_gold),
-            ] {
+            let counters = if let Some(uses) = view.sigil_uses {
+                [(paths::SMALL_SPELL_COST, view.charge_cost), (paths::SMALL_CHARGE, uses)]
+            } else {
+                [(r"textures\menus\icons\icon_small_value.dds", view.enchant_cost), (paths::INV_SMALL_VALUE, view.player_gold)]
+            };
+            for (icon, value) in counters {
                 metrics
                     .spawn(Node {
                         align_items: AlignItems::Center,
@@ -3711,6 +3657,8 @@ fn spawn_enchanting_altar_inner(
         root.spawn((
             Node {
                 width: Val::Percent(100.0),
+                height: Val::Px(42.0),
+                align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 ..default()
             },
@@ -3718,106 +3666,52 @@ fn spawn_enchanting_altar_inner(
             Pickable::default(),
         ))
         .with_children(|hdr| {
-            spawn_title(hdr, kit, header, 21.0, MAGICKA_BLUE);
+            spawn_title(hdr, kit, header, 21.0, super::style::INK_ROYAL_BLUE);
         });
 
-        // Working in-frame `Add Item` + `Add Soul Gem` selectors trimmed strictly inside the silver/serpent frame.
+        // The silver frame already contains the two ruled slot outlines.
         root.spawn(Node {
             width: Val::Percent(100.0),
-            min_width: Val::Px(0.0),
-            flex_direction: FlexDirection::Row,
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(10.0),
-            padding: UiRect::horizontal(Val::Px(4.0)),
-            flex_shrink: 0.0,
-            overflow: Overflow::clip(),
+            height: Val::Px(48.0),
+            column_gap: Val::Px(14.0),
             ..default()
-        })
-        .with_children(|selectors| {
-            selectors
-                .spawn(Node {
+        }).with_children(|slots| {
+            use super::live_submenus::SubmenuAction;
+            for (label, icon, action) in [
+                (view.item_label.as_deref().unwrap_or("Add Item"), view.item_icon.as_deref(), SubmenuAction::EnchantCycleItem),
+                (gem_label, view.source_icon.as_deref(), SubmenuAction::EnchantCycleSoulGem),
+            ] {
+                slots.spawn((Node {
                     flex_grow: 1.0,
                     flex_basis: Val::Px(0.0),
-                    min_width: Val::Px(0.0),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
+                    justify_content: JustifyContent::Center,
                     overflow: Overflow::clip(),
                     ..default()
-                })
-                .with_children(|it_row| {
-                    spawn_real_button_with_action(
-                        it_row,
-                        Some(bsa),
-                        paths::BUTTON_LONG_OFF,
-                        "Add Item",
-                        98.0,
-                        28.0,
-                        INK_DARK,
-                        Some(super::live_submenus::SubmenuAction::EnchantCycleItem),
-                    );
-                    it_row.spawn(body_text(header, 11.5, INK_MUTED));
+                }, action, Pickable::default())).with_children(|slot| {
+                    if let Some(path) = icon {
+                        spawn_bsa_img_or_load(slot, bsa, &normalize_icon_path(path), Val::Px(34.0), Val::Px(34.0), Color::WHITE);
+                    }
+                    if label.len() > 17 {
+                        slot.spawn(body_text(label, 16.0, INK_DARK));
+                    } else {
+                        spawn_title(slot, kit, label, 20.0, INK_DARK);
+                    }
                 });
-            selectors
-                .spawn(Node {
-                    flex_grow: 1.0,
-                    flex_basis: Val::Px(0.0),
-                    min_width: Val::Px(0.0),
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(6.0),
-                    overflow: Overflow::clip(),
-                    ..default()
-                })
-                .with_children(|gem_row| {
-                    spawn_real_button_with_action(
-                        gem_row,
-                        Some(bsa),
-                        paths::BUTTON_LONG_OFF,
-                        "Add Soul Gem",
-                        116.0,
-                        28.0,
-                        INK_DARK,
-                        Some(super::live_submenus::SubmenuAction::EnchantCycleSoulGem),
-                    );
-                    gem_row.spawn(body_text(gem_label, 11.5, INK_MUTED));
-                });
+            }
         });
-
-        spawn_altar_effect_columns(root, bsa, &view.known_effects, &view.added_effects);
+        spawn_altar_effect_columns(root, bsa, if view.sigil_uses.is_some() { "Sigil stone effects" } else { "Applicable Effects" }, &view.known_effects, &view.added_effects);
 
         // Single in-frame button bar inset well clear of the lower altar jewel.
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
-            column_gap: Val::Px(10.0),
+            column_gap: Val::Px(124.0),
             padding: UiRect::bottom(Val::Px(6.0)),
             flex_shrink: 0.0,
             ..default()
         })
         .with_children(|btns| {
-            let add_action = view.known_effects.first().map(|eff| {
-                super::live_submenus::SubmenuAction::AltarAddEffect(eff.name.clone(), eff.school)
-            });
-            spawn_real_button_with_action(
-                btns,
-                Some(bsa),
-                paths::BUTTON_LONG_OFF,
-                "Add Effect",
-                114.0,
-                30.0,
-                INK_DARK,
-                add_action,
-            );
-            spawn_real_button_with_action(
-                btns,
-                Some(bsa),
-                paths::BUTTON_SHORT_OFF,
-                "Rename",
-                88.0,
-                30.0,
-                INK_DARK,
-                Some(super::live_submenus::SubmenuAction::AltarOpenNameInput),
-            );
             spawn_real_button_with_action(
                 btns,
                 Some(bsa),
@@ -4341,6 +4235,7 @@ fn spawn_level_up_inner(
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChargenCardView {
+    pub draft: Option<crate::chargen::ClassDraft>,
     pub player_name: String,
     pub female: bool,
     pub races: Vec<String>,
@@ -4408,6 +4303,21 @@ fn race_lore_summary(race_name: &str) -> &'static str {
     }
 }
 
+use crate::chargen::CardAction;
+
+fn card_button(
+    parent: &mut ChildSpawnerCommands,
+    bsa: Option<&OblivionBsaAssets>,
+    label: &str,
+    action: CardAction,
+) {
+    let wide = label == "Custom Class";
+    parent.spawn((Node::default(), Pickable::default(), action)).with_children(|slot| {
+        let path = if wide { paths::BUTTON_LONG_OFF } else { paths::BUTTON_SHORT_OFF };
+        spawn_real_button(slot, bsa, path, label, if wide { 160.0 } else { 100.0 }, 32.0, INK_DARK);
+    });
+}
+
 fn spawn_race_only_chargen_panel(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
@@ -4420,14 +4330,15 @@ fn spawn_race_only_chargen_panel(
         .get(view.selected_race)
         .map(String::as_str)
         .unwrap_or("Imperial");
-    let arrow_img = |parent: &mut ChildSpawnerCommands, path: &str| {
+    let arrow_img = |parent: &mut ChildSpawnerCommands, path: &str, action: CardAction| {
         parent
             .spawn(Node {
-                width: Val::Px(22.0),
+                width: Val::Px(65.0),
                 height: Val::Px(22.0),
                 flex_shrink: 0.0,
                 ..default()
             })
+            .insert((Pickable::default(), action))
             .with_children(|slot| {
                 spawn_scroll_part(slot, bsa, path);
             });
@@ -4454,16 +4365,15 @@ fn spawn_race_only_chargen_panel(
                     ..default()
                 })
                 .with_children(|row| {
-                    spawn_bsa_bg_cropped(row, bsa, paths::CONT_SELECT_FRAME, 287.0 / 512.0, 88.0 / 128.0, Color::WHITE);
-                    arrow_img(row, paths::HSCROLL_LEFT);
-                    row.spawn(body_text(value, 15.0, INK_DARK));
-                    arrow_img(row, paths::HSCROLL_RIGHT);
+                    arrow_img(row, paths::HSCROLL_LEFT, if label == "Gender" { CardAction::Gender } else { CardAction::Race(-1) });
+                    spawn_title(row, kit, value, 19.0, INK_DARK);
+                    arrow_img(row, paths::HSCROLL_RIGHT, if label == "Gender" { CardAction::Gender } else { CardAction::Race(1) });
                 });
             });
     };
 
     // Dedicated Race-only left panel (`T115 P0`) leaving the 3D character fully visible on the right.
-    spawn_gen_nine_slice(p, bsa, Val::Px(380.0), Val::Px(520.0), 18.0, Color::WHITE, |c| {
+    spawn_gen_nine_slice(p, bsa, Val::Px(420.0), Val::Px(550.0), 18.0, Color::WHITE, |c| {
         c.spawn(Node {
             width: Val::Percent(100.0),
             flex_grow: 1.0,
@@ -4483,7 +4393,7 @@ fn spawn_race_only_chargen_panel(
                     ..default()
                 })
                 .with_children(|top| {
-                    spawn_title(top, kit, heading, 24.0, MAGICKA_BLUE);
+                    spawn_title(top, kit, heading, 21.0, INK_DARK);
                     spawn_rule(top);
 
                     // Name input recess.
@@ -4505,7 +4415,6 @@ fn spawn_race_only_chargen_panel(
                                 ..default()
                             })
                             .with_children(|box_node| {
-                                spawn_bsa_bg_cropped(box_node, bsa, paths::CONT_SELECT_FRAME, 287.0 / 512.0, 88.0 / 128.0, Color::WHITE);
                                 box_node.spawn(body_text(&view.player_name, 15.0, INK_DARK));
                             });
                     });
@@ -4523,33 +4432,43 @@ fn spawn_race_only_chargen_panel(
                         ..default()
                     })
                     .with_children(|lore| {
-                        lore.spawn(body_text("Lore", 13.5, INK_MUTED));
                         spawn_rule(lore);
-                        lore.spawn(body_text(race_lore_summary(sel_race), 13.0, INK_BODY));
+                        lore.spawn(body_text(race_lore_summary(sel_race), 18.0, INK_BODY));
                     });
                 });
 
             inner
                 .spawn(Node {
                     width: Val::Percent(100.0),
-                    justify_content: JustifyContent::Center,
+                    justify_content: JustifyContent::FlexEnd,
                     padding: UiRect::top(Val::Px(4.0)),
                     ..default()
                 })
                 .with_children(|btns| {
-                    spawn_real_button_with_action(
-                        btns,
-                        bsa,
-                        paths::BUTTON_SHORT_OFF,
-                        "Return",
-                        116.0,
-                        32.0,
-                        INK_DARK,
-                        Some(super::live_submenus::SubmenuAction::Close),
-                    );
+                    card_button(btns, bsa, "Return", CardAction::Accept);
                 });
         });
     });
+}
+
+// [documented: UESP Oblivion:Birthsigns, original game sign effects]
+fn sign_description(sign: &str) -> &'static str {
+    match sign {
+        "The Apprentice" => "The Apprentice grants 100 extra points of Magicka, but makes you 100% weaker to magic.",
+        "The Atronach" => "Gain 150 Magicka and absorb 50% of incoming spells. Your Magicka no longer regenerates naturally.",
+        "The Lady" => "The Lady grants 10 points each to Willpower and Endurance.",
+        "The Lord" => "Blood of the North restores Health. Trollkin makes you 25% weaker to fire.",
+        "The Lover" => "Lover's Kiss paralyzes a foe for 10 seconds at the cost of 120 Fatigue.",
+        "The Mage" => "The Mage grants 50 extra points of Magicka.",
+        "The Ritual" => "Mara's Gift restores Health. Blessed Word turns the undead.",
+        "The Serpent" => "The Serpent damages a foe, cures poison and dispels magic at the cost of Fatigue.",
+        "The Shadow" => "Moonshadow grants 60 seconds of invisibility once a day.",
+        "The Steed" => "The Steed grants 20 points of Speed.",
+        "The Thief" => "The Thief grants 10 points each to Agility, Speed and Luck.",
+        "The Tower" => "Tower Key opens an average lock. Tower Warden reflects damage.",
+        "The Warrior" => "The Warrior grants 10 points each to Strength and Endurance.",
+        _ => "",
+    }
 }
 
 fn spawn_chargen_inner(
@@ -4564,7 +4483,7 @@ fn spawn_chargen_inner(
     if sewer_choice_idx.is_none()
         && active_menu.is_some_and(|m| m.eq_ignore_ascii_case("race"))
     {
-        spawn_race_only_chargen_panel(p, kit, bsa, view, "Race");
+        spawn_race_only_chargen_panel(p, kit, bsa, view, "Enter character name.");
         return;
     }
 
@@ -4593,6 +4512,162 @@ fn spawn_chargen_inner(
         .get(view.selected_class)
         .map(String::as_str)
         .unwrap_or("Warrior");
+    let blue = super::style::INK_ROYAL_BLUE;
+    if let Some(cursor) = sewer_choice_idx {
+        spawn_gen_nine_slice(p, bsa, Val::Px(590.0), Val::Px(265.0), 22.0, Color::WHITE, |card| {
+            card.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceEvenly,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                ..default()
+            }).with_children(|list| {
+                spawn_title(list, kit, "Before exiting the sewers, you may revise", 19.0, INK_BODY);
+                spawn_title(list, kit, "your character.", 19.0, INK_BODY);
+                for (i, label) in ["Edit Race", "Edit Birthsign", "Edit Class", "Finished - Exit Sewers"].iter().enumerate() {
+                    list.spawn((Node::default(), Pickable::default(), CardAction::Choose(i))).with_children(|entry| {
+                        spawn_title(entry, kit, label, 20.0, if cursor == i { blue } else { INK_DARK });
+                    });
+                }
+            });
+        });
+        return;
+    }
+    if let Some(draft) = &view.draft {
+        let choices = draft.options();
+        let Some(&current) = choices.get(draft.cursor) else { return };
+        let (heading, selected, art) = match draft.page {
+            0 => {
+                let class = match current { "Combat" => "warrior", "Magic" => "mage", _ => "thief" };
+                ("Choose your specialization.", &[][..], format!(r"textures\menus\level_up\class_creation\class_creation_{class}.dds"))
+            }
+            1 => ("Choose two favored attributes.", draft.attributes.as_slice(),
+                format!(r"textures\menus\level_up\attributes_icons\attributes_icon_large_{}.dds", current.to_ascii_lowercase())),
+            _ => ("Choose seven major skills.", draft.skills.as_slice(),
+                format!(r"textures\menus\class\attributes\load_image_{}.dds", current.to_ascii_lowercase().replace(" armor", "_armor"))),
+        };
+        spawn_gen_nine_slice(p, bsa, Val::Px(790.0), Val::Px(540.0), 24.0, Color::WHITE, |card| {
+            spawn_title(card, kit, heading, 20.0, INK_DARK);
+            card.spawn(Node {
+                flex_grow: 1.0, column_gap: Val::Px(22.0), padding: UiRect::all(Val::Px(16.0)), ..default()
+            }).with_children(|row| {
+                row.spawn(Node {
+                    width: Val::Px(230.0), flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), ..default()
+                }).with_children(|list| {
+                    let first = draft.cursor.saturating_sub(5).min(choices.len().saturating_sub(11));
+                    for (i, label) in choices.iter().enumerate().skip(first).take(11) {
+                        list.spawn(Node { height: Val::Px(28.0), ..default() }).insert((Pickable::default(), CardAction::Choose(i))).with_children(|entry| {
+                            if draft.cursor == i { bg(entry, paths::SHARED_PAPER_SELECTOR); }
+                            spawn_title(entry, kit, label, 20.0, if selected.contains(&i) { CRIMSON } else { blue });
+                        });
+                    }
+                });
+                img(row, r"textures\menus\shared\shared_border_vertical_1.dds", Val::Px(12.0), Val::Px(370.0));
+                row.spawn(Node {
+                    flex_grow: 1.0, flex_direction: FlexDirection::Column, align_items: AlignItems::Center,
+                    row_gap: Val::Px(12.0), ..default()
+                }).with_children(|detail| {
+                    // [observed: Oblivion - Textures - Compressed.bsa, menus/class/attributes]
+                    // The cards occupy the top 352 pixels. Conjuration uses a narrower atlas.
+                    let (u, v) = match draft.page {
+                        0 => (368.0 / 512.0, 1.0),
+                        1 => (1.0, 1.0),
+                        _ => (if current == "Conjuration" { 1.0 } else { 0.5 }, 352.0 / 512.0),
+                    };
+                    detail.spawn(Node {
+                        width: Val::Px(224.0), height: Val::Px(if draft.page == 1 { 224.0 } else { 308.0 }),
+                        ..default()
+                    }).with_children(|slot| spawn_bsa_bg_cropped(slot, bsa, &art, u, v, Color::WHITE));
+                    spawn_title(detail, kit, current, 21.0, INK_DARK);
+                    if draft.page != 0 {
+                        detail.spawn(body_text(format!("Space to select or remove ({})", selected.len()), 16.0, INK_BODY));
+                    }
+                });
+            });
+            card.spawn(Node {
+                justify_content: JustifyContent::FlexEnd, column_gap: Val::Px(14.0), ..default()
+            }).with_children(|bar| {
+                card_button(bar, bsa, "Back", CardAction::Back);
+                card_button(bar, bsa, "Ok", CardAction::Accept);
+            });
+        });
+        return;
+    }
+    let birth = active_menu == Some("Birthsign");
+    if birth || active_menu == Some("Class") {
+        let (items, selected) = if birth { (&view.birthsigns, view.selected_birthsign) } else { (&view.classes, view.selected_class) };
+        spawn_gen_nine_slice(p, bsa, Val::Px(830.0), Val::Px(560.0), 24.0, Color::WHITE, |card| {
+            if !birth {
+                spawn_title(card, kit, "Select a class or create a custom class.", 20.0, INK_DARK);
+            }
+            card.spawn(Node {
+                width: Val::Percent(100.0), flex_grow: 1.0, column_gap: Val::Px(18.0),
+                padding: UiRect::all(Val::Px(12.0)), ..default()
+            }).with_children(|row| {
+                row.spawn(Node {
+                    width: Val::Px(220.0), flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(7.0), ..default()
+                }).with_children(|list| {
+                    let first = selected.saturating_sub(6).min(items.len().saturating_sub(12));
+                    for (idx, label) in items.iter().enumerate().skip(first).take(12) {
+                        list.spawn(Node {
+                            height: Val::Px(28.0), align_items: AlignItems::Center,
+                            padding: UiRect::horizontal(Val::Px(5.0)), ..default()
+                        }).insert((Pickable::default(), CardAction::Choose(idx))).with_children(|entry| {
+                            if idx == selected { bg(entry, paths::SHARED_PAPER_SELECTOR); }
+                            spawn_title(entry, kit, label, 21.0, blue);
+                        });
+                    }
+                });
+                img(row, r"textures\menus\shared\shared_border_vertical_1.dds", Val::Px(12.0), Val::Px(404.0));
+                if birth {
+                    row.spawn(Node {
+                        flex_direction: FlexDirection::Column, width: Val::Px(474.0),
+                        align_items: AlignItems::Center, row_gap: Val::Px(16.0), ..default()
+                    }).with_children(|detail| {
+                        if let Some(path) = birthsign_large_icon_path(sel_birthsign) {
+                            img(detail, path, Val::Px(456.0), Val::Px(300.0));
+                        }
+                        super::style::spawn_bitmap_multiline(
+                            detail, kit.body_face.as_ref().or(kit.subhead_face.as_ref()),
+                            sign_description(sel_birthsign), 18.0, Some(430.0), INK_BODY,
+                        );
+                    });
+                } else if let Some(class) = crate::chargen::canonical_oblivion_classes().into_iter().find(|c| c.name == sel_class) {
+                    let path = format!(r"textures\menus\level_up\class_creation\class_creation_{}.dds", class.name.to_ascii_lowercase());
+                    // [observed: Oblivion - Textures - Compressed.bsa, menus/level_up/class_creation]
+                    // The 21 paintings end by column 368 in their 512px textures.
+                    row.spawn(Node { width: Val::Px(268.0), height: Val::Px(374.0), ..default() })
+                        .with_children(|slot| spawn_bsa_bg_cropped(slot, bsa, &path, 368.0 / 512.0, 1.0, Color::WHITE));
+                    row.spawn(Node {
+                        flex_direction: FlexDirection::Column, align_items: AlignItems::FlexEnd,
+                        flex_grow: 1.0, row_gap: Val::Px(5.0), ..default()
+                    }).with_children(|stats| {
+                        spawn_title(stats, kit, "Specialization", 20.0, blue);
+                        stats.spawn(body_text(class.specialization.name(), 17.0, INK_BODY));
+                        spawn_title(stats, kit, "Favored Attributes", 19.0, blue);
+                        for attr in class.favored_attributes {
+                            stats.spawn(body_text(attr.name(), 17.0, INK_BODY));
+                        }
+                        spawn_title(stats, kit, "Major Skills", 20.0, blue);
+                        for skill in class.major_skills {
+                            let name = skill.name();
+                            stats.spawn(body_text(name, 17.0, INK_BODY));
+                        }
+                    });
+                }
+            });
+            card.spawn(Node {
+                width: Val::Percent(100.0), justify_content: JustifyContent::FlexEnd,
+                column_gap: Val::Px(14.0), ..default()
+            }).with_children(|bar| {
+                if !birth { card_button(bar, bsa, "Custom Class", CardAction::Custom); }
+                card_button(bar, bsa, "Done", CardAction::Accept);
+            });
+        });
+        return;
+    }
     let heading = active_menu.unwrap_or("Character Chronicle");
 
     spawn_gen_nine_slice(p, bsa, Val::Percent(96.0), Val::Px(560.0), 18.0, Color::WHITE, |c| {
@@ -4607,37 +4682,6 @@ fn spawn_chargen_inner(
         .with_children(|inner| {
             spawn_title(inner, kit, heading, 24.0, MAGICKA_BLUE);
             spawn_rule(inner);
-            if let Some(cursor) = sewer_choice_idx {
-                let choices = ["Edit Race", "Edit Birthsign", "Edit Class", "Exit Sewers"];
-                inner
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        flex_direction: FlexDirection::Row,
-                        justify_content: JustifyContent::SpaceAround,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        for (i, label) in choices.iter().enumerate() {
-                            let selected = i == cursor;
-                            spawn_real_button(
-                                row,
-                                bsa,
-                                if selected {
-                                    paths::BUTTON_LONG_ON
-                                } else {
-                                    paths::BUTTON_LONG_OFF
-                                },
-                                label,
-                                150.0,
-                                30.0,
-                                if selected { CRIMSON } else { INK_DARK },
-                            );
-                        }
-                    });
-                spawn_rule(inner);
-            }
             inner
                 .spawn(Node {
                     width: Val::Percent(100.0),
@@ -4852,8 +4896,8 @@ pub fn spawn_quest_updated_popup_bsa(
 ) {
     const BORDER: f32 = 18.0;
     p.spawn(Node {
-        width: Val::Px(680.0),
-        min_height: Val::Px(290.0),
+        width: Val::Px(740.0),
+        min_height: Val::Px(264.0),
         position_type: PositionType::Relative,
         padding: UiRect::all(Val::Px(BORDER)),
         overflow: Overflow::clip(),
@@ -4873,8 +4917,8 @@ pub fn spawn_quest_updated_popup_bsa(
                 position_type: PositionType::Relative,
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::SpaceBetween,
-                padding: UiRect::axes(Val::Px(34.0), Val::Px(24.0)),
-                row_gap: Val::Px(14.0),
+                padding: UiRect::axes(Val::Px(24.0), Val::Px(16.0)),
+                row_gap: Val::Px(9.0),
                 overflow: Overflow::clip(),
                 ..default()
             })

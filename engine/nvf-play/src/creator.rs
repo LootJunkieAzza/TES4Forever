@@ -1199,7 +1199,10 @@ fn write_look(mut st: ResMut<CreatorMenu>, mut script: Option<ResMut<ScriptState
 /// pointer closely and a tab's new framing still glides].
 fn camera(mut st: ResMut<CreatorMenu>, real: Res<Time<Real>>, mut control: ResMut<crate::control::PlayerControl>) {
     let Some(m) = st.model.as_mut() else { return };
-    let want = m.camera();
+    let mut want = m.camera();
+    if nvf_assets::data::oblivion_game() {
+        want.shift = want.distance * 0.39;
+    }
     let k = 1.0 - (-real.delta_secs() / 0.1).exp();
     let now = control.portrait.unwrap_or(want);
     let mix = |a: f32, b: f32| a + (b - a) * k;
@@ -1229,9 +1232,10 @@ fn draw_oblivion(
     mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
     mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
 ) {
-    use crate::pipboy::oblivion_menu::style::{
-        spawn_bitmap_multiline, spawn_bitmap_text, spawn_bsa_popup_card, spawn_bsa_rule,
-        spawn_title, INK_BODY, INK_DARK, MAGICKA_BLUE,
+    use crate::pipboy::oblivion_menu::{
+        assets::{paths, spawn_bsa_nine_slice},
+        style::{spawn_bitmap_text, spawn_bsa_rule, spawn_title, INK_BODY, INK_DARK, MAGICKA_BLUE},
+        submenus::{spawn_bsa_hscroll, spawn_real_button, spawn_scroll_part},
     };
 
     if st.model.is_some() && !st.answered {
@@ -1252,28 +1256,6 @@ fn draw_oblivion(
     };
     kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
     bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    let races: Vec<String> = if m.data.catalogue.races.is_empty() {
-        vec![
-            "Imperial", "Breton", "Redguard", "Nord", "Dark Elf", "High Elf", "Wood Elf",
-            "Orc", "Khajiit", "Argonian",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect()
-    } else {
-        m.data.catalogue.races.iter().map(|r| r.name.clone()).collect()
-    };
-    let selected_race = m
-        .race()
-        .and_then(|r| m.data.catalogue.races.iter().position(|c| c.name == r.name))
-        .unwrap_or(0);
-    let active_race_name = races.get(selected_race).map(String::as_str).unwrap_or("Imperial");
-    let gender_label = if m.look.female { "<  Female  >" } else { "<  Male  >" };
-    let name_display = if m.preset_name.trim().is_empty() {
-        "Prisoner"
-    } else {
-        m.preset_name.trim()
-    };
     let kit_ref = &*kit;
     let bsa_ref = &*bsa;
 
@@ -1292,30 +1274,45 @@ fn draw_oblivion(
             Name::new("Oblivion real-BSA character creator"),
         ))
         .with_children(|r| {
-            spawn_bsa_popup_card(r, bsa_ref, 380.0, Val::Px(0.0), Val::Px(0.0), |col| {
-                let body_face = kit_ref.body_face.as_ref().or(kit_ref.subhead_face.as_ref());
-                spawn_title(col, kit_ref, "Character Race", 22.0, INK_DARK);
+            spawn_bsa_nine_slice(r, bsa_ref, Val::Px(430.0), Val::Px(568.0), 22.0, Color::WHITE, |col| {
+                let face = kit_ref.body_face.as_ref().or(kit_ref.subhead_face.as_ref());
+                spawn_title(col, kit_ref, "Enter character name.", 21.0, INK_DARK);
                 spawn_bsa_rule(col, bsa_ref);
-                spawn_bitmap_text(col, body_face, &format!("Name: {name_display}"), 15.0, INK_DARK);
-                spawn_bitmap_text(col, body_face, &format!("Gender: {gender_label}"), 14.0, INK_BODY);
-                spawn_bsa_rule(col, bsa_ref);
-                for (i, race) in races.iter().enumerate() {
-                    let is_sel = i == selected_race;
-                    let prefix = if is_sel { "> " } else { "  " };
-                    let color = if is_sel { MAGICKA_BLUE } else { INK_DARK };
-                    spawn_bitmap_text(col, body_face, &format!("{prefix}{race}"), 14.0, color);
+                let rows = m.rows();
+                let first = m.row().saturating_sub(3).min(rows.len().saturating_sub(7));
+                for (idx, row) in rows.into_iter().enumerate().skip(first).take(7) {
+                    let ink = if idx == m.row() { MAGICKA_BLUE } else { INK_BODY };
+                    match m.view(row) {
+                        RowView::Slider { label, fraction, .. } => {
+                            spawn_bitmap_text(col, face, &label, 15.0, ink);
+                            spawn_bsa_hscroll(col, Some(bsa_ref), fraction, 24.0);
+                        }
+                        view => {
+                            let (label, value) = match view {
+                                RowView::Choice { label, value, .. } | RowView::CustomPreset { label, value, .. } => (label, value),
+                                RowView::SavePreset { label, name, .. } => (label, name),
+                                RowView::Swatches { label, at, .. } => (label, at.map(|i| (i + 1).to_string()).unwrap_or_default()),
+                                RowView::Slider { .. } => continue,
+                            };
+                            spawn_bitmap_text(col, face, if label == "Sex" { "Gender" } else { &label }, 15.0, ink);
+                            col.spawn(Node {
+                                width: Val::Percent(100.0), height: Val::Px(34.0),
+                                align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween,
+                                overflow: Overflow::clip(), ..default()
+                            }).with_children(|line| {
+                                for path in [paths::HSCROLL_LEFT, paths::HSCROLL_RIGHT] {
+                                    if path == paths::HSCROLL_RIGHT { spawn_title(line, kit_ref, &value, 18.0, ink); }
+                                    line.spawn(Node { width: Val::Px(60.0), height: Val::Px(22.0), ..default() })
+                                        .with_children(|cap| spawn_scroll_part(cap, Some(bsa_ref), path));
+                                }
+                            });
+                        }
+                    }
                 }
-                spawn_bsa_rule(col, bsa_ref);
-                spawn_bitmap_multiline(
-                    col,
-                    body_face,
-                    &format!("{active_race_name}: adjust appearance in the live preview to the right."),
-                    12.5,
-                    Some(340.0),
-                    INK_BODY,
-                );
-                spawn_bsa_rule(col, bsa_ref);
-                spawn_bitmap_text(col, body_face, "[Enter] Done   [Esc] Return", 13.0, INK_DARK);
+                col.spawn(Node { flex_grow: 1.0, ..default() });
+                col.spawn(Node { justify_content: JustifyContent::FlexEnd, ..default() }).with_children(|bar| {
+                    spawn_real_button(bar, Some(bsa_ref), paths::BUTTON_SHORT_OFF, "Done", 108.0, 32.0, INK_DARK);
+                });
             });
         });
 }

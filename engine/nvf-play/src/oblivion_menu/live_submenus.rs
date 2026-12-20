@@ -715,6 +715,8 @@ fn run_obl_ui_test_aid(
                     warn!("test aid NVF_PLAY_TEST_OBL_UI: no CONT reference found in current cell");
                 }
             }
+            // Handled by the desktop test aid in test_aid.rs.
+            "race_only" | "birthsign" | "class" | "sewer_review" | "long_toast" => {}
             other => {
                 warn!("test aid NVF_PLAY_TEST_OBL_UI: unknown screen '{other}'");
             }
@@ -3134,7 +3136,6 @@ fn draw_submenu_overlay(
                         None
                     },
                 };
-                // All Spellmaking controls (`Add Effect`, `Rename`, `Create`, `Exit`, popup sliders) live inside the frame (`T113 P1`).
                 spawn_spellmaking_altar_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Enchanting(en) => {
@@ -3149,9 +3150,33 @@ fn draw_submenu_overlay(
                         summary: format!("{m} pts, {a} ft, {d}s"),
                     })
                     .collect();
+                let icon = |id| {
+                    let base = sim.as_deref()?.forms.get(id)?;
+                    match &base.data {
+                        fnv_sim::forms::BaseData::Item(item) => item.icon.clone(),
+                        _ => None,
+                    }
+                };
+                let stone = en.soul_gem_id.and_then(|id| cache.magic.sigil_stones.get(&id));
+                let (known, added) = if let Some(stone) = stone {
+                    let rows = stone.effects.iter().filter_map(|effect| {
+                        let def = cache.magic.effect_by_sig(effect.effect_sig)?;
+                        Some(AltarEffectRow {
+                            name: def.name.clone(),
+                            school: def.school,
+                            summary: format!("{} pts, {}s", effect.magnitude, effect.duration),
+                        })
+                    }).collect::<Vec<_>>();
+                    let applied = rows.first().cloned().into_iter().collect();
+                    (rows, applied)
+                } else { (known, added) };
                 let view = EnchantingView {
-                    item_name: en.item_name.clone(),
-                    soul_gem_name: en.soul_gem_name.clone(),
+                    item_icon: en.item_id.and_then(icon),
+                    source_icon: en.soul_gem_id.and_then(icon),
+                    item_label: en.item_id.and_then(|id| sim.as_deref()?.name(id).map(|n| n.into_owned())),
+                    sigil_uses: stone.map(|s| u32::from(s.uses)),
+                    item_name: if en.item_id.is_some() || en.item_name != "Enchanted Item" { en.item_name.clone() } else { String::new() },
+                    soul_gem_name: en.soul_gem_id.map(|_| en.soul_gem_name.clone()).unwrap_or_default(),
                     charge_cost: added.len() as u32 * 40,
                     enchant_cost: added.len() as u32 * 250,
                     player_gold,
@@ -3159,7 +3184,6 @@ fn draw_submenu_overlay(
                     added_effects: added,
                     active_config: en.editing.clone(),
                 };
-                // All Enchanting controls (`Add Item`, `Add Soul Gem`, `Add Effect`, `Rename`, `Create`, `Exit`) live inside the frame (`T113 P0`).
                 spawn_enchanting_altar_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Recharge(rc) => {

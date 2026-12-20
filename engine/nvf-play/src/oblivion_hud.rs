@@ -1667,6 +1667,9 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                 Pickable::IGNORE,
             ))
             .with_children(|banner| {
+                // [observed: Oblivion - Textures - Compressed.bsa, menus/message]
+                // The background and frame DDS files have transparent right and
+                // bottom padding. Stretch only their occupied texels to the text box.
                 if let Some(bg) = bsa.peek(paths::MSG_BG) {
                     banner.spawn((
                         NotifyTintLayer,
@@ -1681,6 +1684,7 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                         ImageNode {
                             color: Color::WHITE,
                             image_mode: NodeImageMode::Stretch,
+                            rect: Some(Rect::new(0.0, 0.0, 716.0, 778.0)),
                             ..ImageNode::new(bg)
                         },
                         Pickable::IGNORE,
@@ -1700,6 +1704,7 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                         ImageNode {
                             color: Color::WHITE,
                             image_mode: NodeImageMode::Stretch,
+                            rect: Some(Rect::new(0.0, 0.0, 675.0, 114.0)),
                             ..ImageNode::new(top_f)
                         },
                         Pickable::IGNORE,
@@ -1719,6 +1724,7 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                         ImageNode {
                             color: Color::WHITE,
                             image_mode: NodeImageMode::Stretch,
+                            rect: Some(Rect::new(0.0, 0.0, 673.0, 109.0)),
                             ..ImageNode::new(bot_f)
                         },
                         Pickable::IGNORE,
@@ -2255,6 +2261,42 @@ fn draw_activator_prompt(
     }
 }
 
+// [design] Hard-wrap names wider than the banner at character boundaries.
+fn notice_lines(text: &str, width: impl Fn(&str) -> f32, limit: f32) -> Vec<String> {
+    let mut rows = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            if !line.is_empty() {
+                if width(&format!("{line} {word}")) > limit {
+                    rows.push(std::mem::take(&mut line));
+                } else {
+                    line.push(' ');
+                }
+            }
+            if width(word) <= limit {
+                line.push_str(word);
+                continue;
+            }
+            for ch in word.chars() {
+                if !line.is_empty() && width(&format!("{line}{ch}")) > limit {
+                    rows.push(std::mem::take(&mut line));
+                }
+                line.push(ch);
+            }
+        }
+        rows.push(line);
+    }
+    rows
+}
+
+#[test]
+fn notice_wraps_words_newlines_and_long_names() {
+    assert_eq!(notice_lines("Quest updated\néééééé", |s| s.chars().count() as f32, 5.0),
+        ["Quest", "updat", "ed", "ééééé", "é"]);
+}
+
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn draw_notifications(
     mut commands: Commands,
@@ -2315,34 +2357,27 @@ fn draw_notifications(
         let body_scale = (16.0 / loaded.title.font.size.max(1.0)).clamp(0.35, 2.0);
         let body_w = loaded.title.font.width(&notice.body) * body_scale;
         let box_w = (head_w.max(body_w) + 6.0).clamp(160.0, NOTIFY_MAX_WIDTH - 34.0);
-        let box_h = if notice.heading.is_some() { 32.0 } else { 19.0 };
+        let limit = box_w - 6.0;
+        let head_scale = (10.5 / loaded.small.font.size.max(1.0)).clamp(0.35, 2.0);
+        let headings = notice.heading.as_deref().map(|h| {
+            notice_lines(h, |s| loaded.small.font.width(s) * head_scale, limit)
+        }).unwrap_or_default();
+        let lines = notice_lines(&notice.body, |s| loaded.title.font.width(s) * body_scale, limit);
         n.width = u(box_w);
-        n.height = u(box_h);
+        n.height = u(4.0 + 14.0 * headings.len() as f32 + 20.0 * lines.len() as f32);
+        n.overflow = Overflow::clip();
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
-            let mut y = 0.0;
-            if let Some(head) = notice.heading.as_deref() {
-                spawn_obl_text(
-                    p,
-                    &loaded.small,
-                    head,
-                    0.0,
-                    10.0,
-                    10.5,
-                    Color::srgba(0.50, 0.16, 0.08, alpha),
-                    None,
-                );
-                y = 14.0;
+            let mut y = 2.0;
+            for head in headings {
+                spawn_obl_text(p, &loaded.small, &head, 3.0, y + 10.0, 10.5,
+                    Color::srgba(0.50, 0.16, 0.08, alpha), None);
+                y += 14.0;
             }
-            spawn_obl_text(
-                p,
-                &loaded.title,
-                &notice.body,
-                0.0,
-                y + 14.5,
-                16.0,
-                BRONZE_DARK.with_alpha(alpha),
-                None,
-            );
+            for line in lines {
+                spawn_obl_text(p, &loaded.title, &line, 3.0, y + 14.5, 16.0,
+                    BRONZE_DARK.with_alpha(alpha), None);
+                y += 20.0;
+            }
         });
         *last_notice = Some(key);
         return;

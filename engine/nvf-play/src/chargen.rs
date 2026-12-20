@@ -139,6 +139,49 @@ pub struct OblivionBirthsignEntry {
     pub magicka_bonus: f32,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClassDraft {
+    pub page: usize,
+    pub cursor: usize,
+    pub specialization: usize,
+    pub attributes: Vec<usize>,
+    pub skills: Vec<usize>,
+}
+
+impl ClassDraft {
+    pub fn options(&self) -> Vec<&'static str> {
+        use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionSkill, OblivionSpecialization};
+        match self.page {
+            0 => OblivionSpecialization::ALL.map(|s| s.name()).to_vec(),
+            1 => OblivionAttribute::ALL.map(|a| a.name()).to_vec(),
+            _ => OblivionSkill::ALL.map(|s| s.name()).to_vec(),
+        }
+    }
+
+    fn toggle(&mut self) {
+        let (choices, limit) = match self.page {
+            0 => { self.specialization = self.cursor; return; }
+            1 => (&mut self.attributes, 2),
+            _ => (&mut self.skills, 7),
+        };
+        if let Some(i) = choices.iter().position(|&x| x == self.cursor) {
+            choices.remove(i);
+        } else if choices.len() < limit {
+            choices.push(self.cursor);
+        }
+    }
+
+    fn selection(&self) -> Option<fnv_game::oblivion_chargen::ClassSelection> {
+        use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionSkill, OblivionSpecialization};
+        Some(fnv_game::oblivion_chargen::ClassSelection {
+            class: None,
+            specialization: *OblivionSpecialization::ALL.get(self.specialization)?,
+            favored_attributes: self.attributes.iter().filter_map(|&i| OblivionAttribute::ALL.get(i).copied()).collect::<Vec<_>>().try_into().ok()?,
+            major_skills: self.skills.iter().filter_map(|&i| OblivionSkill::ALL.get(i).copied()).collect::<Vec<_>>().try_into().ok()?,
+        })
+    }
+}
+
 /// Active Oblivion chargen / sewer-exit review state driven by the single typed
 /// `fnv_game::oblivion_chargen` queue (`ShowClassMenu`, `ShowBirthsignMenu`,
 /// `RaceMenu`, and `SewerExitReview`).
@@ -157,6 +200,7 @@ pub struct OblivionChargenMenu {
     /// (`0=EditRace, 1=EditBirthsign, 2=EditClass, 3=ExitSewers`).
     pub sewer_choice_idx: usize,
     /// Whether the user toggled Custom Class validation mode.
+    pub draft: Option<ClassDraft>,
     pub custom_class: Option<fnv_game::oblivion_chargen::ClassSelection>,
     /// Last validation/commit error displayed without closing the menu.
     pub last_error: Option<String>,
@@ -219,6 +263,7 @@ impl OblivionChargenMenu {
             selected_class,
             selected_birthsign,
             sewer_choice_idx: 3, // default cursor on Exit Sewers
+            draft: None,
             custom_class: None,
             last_error: None,
         }
@@ -276,6 +321,9 @@ impl OblivionChargenMenu {
                     },
                 )
                 .map_err(|e| e.to_string())?;
+                if self.female != game.actor_female(FormId::PLAYER_REF) {
+                    game.sex_change(FormId::PLAYER_REF, Some(self.female), false);
+                }
                 Ok(true)
             }
             fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu => {
@@ -397,7 +445,7 @@ fn canonical_oblivion_birthsigns() -> Vec<OblivionBirthsignEntry> {
         .collect()
 }
 
-fn canonical_oblivion_classes() -> Vec<OblivionClassEntry> {
+pub(crate) fn canonical_oblivion_classes() -> Vec<OblivionClassEntry> {
     use fnv_game::oblivion_rpg::{
         OblivionAttribute as A, OblivionSkill as S, OblivionSpecialization as Sp,
     };
@@ -548,6 +596,55 @@ fn tile_ops(m: &ListMenu, act: TileAct) -> Vec<(Op, &'static str)> {
 #[derive(Component)]
 struct ChargenRoot;
 
+#[derive(Component, Clone, Copy)]
+pub(crate) enum CardAction {
+    Accept,
+    Back,
+    Custom,
+    Gender,
+    Race(i32),
+    Choose(usize),
+}
+
+fn click_card(
+    click: On<PointerClick>,
+    actions: Query<&CardAction>,
+    mut menus: ResMut<ChargenMenus>,
+    script: Option<ResMut<ScriptState>>,
+    sim: Option<ResMut<SimState>>,
+) {
+    if !nvf_assets::data::oblivion_game() || menus.answered { return; }
+    let (Ok(&action), Some(mut script), Some(mut sim)) = (actions.get(click.entity), script, sim) else { return };
+    let Some(OpenMenu::Oblivion(menu)) = menus.open.as_mut() else { return };
+    let op = match action {
+        CardAction::Accept => Op::Done,
+        CardAction::Back => Op::Reset,
+        CardAction::Custom => Op::Click,
+        CardAction::Gender => Op::Toggle,
+        CardAction::Race(delta) => Op::Step(delta),
+        CardAction::Choose(i) => {
+            use fnv_game::oblivion_chargen::OblivionMenuKind;
+            if let Some(draft) = menu.draft.as_mut() {
+                draft.cursor = i;
+                Op::Toggle
+            } else {
+                match menu.kind {
+                    OblivionMenuKind::ClassMenu => menu.selected_class = i,
+                    OblivionMenuKind::BirthsignMenu => menu.selected_birthsign = i,
+                    OblivionMenuKind::SewerExitReview => menu.sewer_choice_idx = i,
+                    _ => return,
+                }
+                if menu.kind != OblivionMenuKind::SewerExitReview {
+                    menus.dirty = true;
+                    return;
+                }
+                Op::Done
+            }
+        }
+    };
+    let _ = apply(&mut menus, &mut script, &mut sim, op, "pointer");
+}
+
 /// A change asked for by keys, the pointer or the test aid.
 #[derive(Debug, Clone, PartialEq)]
 enum Op {
@@ -608,6 +705,7 @@ impl Plugin for ChargenPlugin {
             Err(_) => Vec::new(),
         };
         app.init_resource::<ChargenMenus>()
+            .add_observer(click_card)
             .insert_resource(ChargenAid(aid))
             .add_plugins(vigor::VigorPlugin)
             .add_systems(
@@ -984,7 +1082,13 @@ fn input(
                 }
             }
         }
-        Some(OpenMenu::Oblivion(_)) => {
+        Some(OpenMenu::Oblivion(m)) => {
+            if keys.just_pressed(KeyC) && m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu && m.draft.is_none() {
+                ops.push((Op::Click, "key"));
+            }
+            if keys.just_pressed(Space) || keys.any_just_pressed([ArrowLeft, ArrowRight]) {
+                ops.push((Op::Toggle, "key"));
+            }
             if keys.any_just_pressed([ArrowUp, KeyW]) {
                 ops.push((Op::Step(-1), "key"));
             }
@@ -1099,6 +1203,42 @@ fn apply(st: &mut ChargenMenus, script: &mut ScriptState, sim: &mut SimState, op
         }
         OpenMenu::Oblivion(m) => {
             match op {
+                Op::Click if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu => {
+                    m.draft = Some(ClassDraft::default());
+                    st.dirty = true;
+                    Some(UiEvent::Focus)
+                }
+                Op::Toggle if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => {
+                    m.female = !m.female;
+                    st.dirty = true;
+                    Some(UiEvent::Focus)
+                }
+                Op::Toggle | Op::Step(_) | Op::Reset | Op::Done if m.draft.is_some() => {
+                    let draft = m.draft.as_mut()?;
+                    match op {
+                        Op::Step(delta) => draft.cursor = (draft.cursor as i32 + delta).rem_euclid(draft.options().len() as i32) as usize,
+                        Op::Toggle => draft.toggle(),
+                        Op::Reset if draft.page == 0 => m.draft = None,
+                        Op::Reset => {
+                            draft.page -= 1;
+                            draft.cursor = if draft.page == 0 { draft.specialization } else { 0 };
+                        }
+                        Op::Done if draft.page == 0 || (draft.page == 1 && draft.attributes.len() == 2) => {
+                            if draft.page == 0 { draft.specialization = draft.cursor; }
+                            draft.page += 1;
+                            draft.cursor = 0;
+                        }
+                        Op::Done if draft.page == 2 => {
+                            let selection = draft.selection()?;
+                            m.set_custom_class(selection);
+                            m.draft = None;
+                            return apply(st, script, sim, Op::Done, how);
+                        }
+                        _ => return Some(UiEvent::Refused),
+                    }
+                    st.dirty = true;
+                    Some(UiEvent::Focus)
+                }
                 Op::Step(delta) => {
                     m.step(delta);
                     st.dirty = true;
@@ -1259,6 +1399,8 @@ pub(crate) type FrameKey = (Vec2, crate::touch_safe_area::SafeInsets, f32, (f32,
 /// Oblivion-mode BSA Chargen & TextInput parchment drawer (leaves FNV `draw_menus` untouched).
 #[allow(clippy::too_many_arguments)]
 fn draw_oblivion_chargen(
+    mut control: Option<ResMut<crate::control::PlayerControl>>,
+    mut portrait_owned: Local<bool>,
     mut commands: Commands,
     mut st: ResMut<ChargenMenus>,
     roots: Query<Entity, With<ChargenRoot>>,
@@ -1274,6 +1416,17 @@ fn draw_oblivion_chargen(
         spawn_chargen_panel_bsa, spawn_text_input_bsa, ChargenCardView, TextInputView,
     };
 
+    if let Some(ctrl) = control.as_deref_mut() {
+        let race = !st.answered && matches!(&st.open, Some(OpenMenu::Oblivion(m))
+            if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu);
+        let portrait = crate::control::Portrait { yaw: -0.12, distance: 36.0, drop: 3.0, pitch: 0.0, shift: 14.0 };
+        if race {
+            ctrl.portrait = Some(portrait);
+        } else if *portrait_owned && ctrl.portrait == Some(portrait) {
+            ctrl.portrait = None;
+        }
+        *portrait_owned = race;
+    }
     if st.open.is_some() && !st.answered {
         if let Some(hv) = hud_view.as_deref_mut() {
             hv.shown = false;
@@ -1322,6 +1475,7 @@ fn draw_oblivion_chargen(
         }
         OpenMenu::Oblivion(m) => {
             let view = ChargenCardView {
+                draft: m.draft.clone(),
                 player_name: m.player_name.clone(),
                 female: m.female,
                 races: m.races.iter().map(|r| r.name.clone()).collect(),
@@ -1340,17 +1494,17 @@ fn draw_oblivion_chargen(
             };
             let sewer_cursor = (m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview)
                 .then_some(m.sewer_choice_idx);
+            let race = menu_label == "Race";
             commands
                 .spawn((
                     ChargenRoot,
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(20.0),
-                        top: Val::Px(28.0),
-                        width: Val::Percent(44.0),
-                        height: Val::Auto,
-                        align_items: AlignItems::FlexStart,
-                        justify_content: JustifyContent::FlexStart,
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        padding: UiRect::left(Val::Px(if race { 24.0 } else { 0.0 })),
+                        align_items: AlignItems::Center,
+                        justify_content: if race { JustifyContent::FlexStart } else { JustifyContent::Center },
                         ..default()
                     },
                     GlobalZIndex(crate::interface::TOP_MENU_Z),
@@ -1372,6 +1526,7 @@ fn draw_oblivion_chargen(
             let classes = canonical_oblivion_classes();
             let birthsigns = canonical_oblivion_birthsigns();
             let view = ChargenCardView {
+                draft: None,
                 player_name: "Prisoner".into(),
                 female: false,
                 races: races.into_iter().map(|r| r.name).collect(),
@@ -1673,6 +1828,22 @@ mod tests {
     }
 
     #[test]
+    fn custom_class_requires_distinct_choices() {
+        let mut draft = ClassDraft { page: 1, ..default() };
+        draft.toggle();
+        draft.cursor = 1;
+        draft.toggle();
+        draft.page = 2;
+        for i in 0..7 {
+            draft.cursor = i;
+            draft.toggle();
+        }
+        assert!(draft.selection().is_some());
+        draft.toggle();
+        assert!(draft.selection().is_none());
+    }
+
+    #[test]
     fn p0_1_oblivion_chargen_catalogs_and_step() {
         let races = canonical_oblivion_races();
         let classes = canonical_oblivion_classes();
@@ -1694,6 +1865,7 @@ mod tests {
             selected_class: 0,
             selected_birthsign: 0,
             sewer_choice_idx: 3,
+            draft: None,
             custom_class: None,
             last_error: None,
         };
