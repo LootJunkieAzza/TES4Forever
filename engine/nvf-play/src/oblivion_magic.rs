@@ -46,7 +46,6 @@ use crate::control::{PlayerControl, Pov};
 use crate::hitvol::HitVolumes;
 use crate::activate::HudMessage;
 use crate::phys::PhysState;
-use crate::player::MoveIntent;
 use crate::script::ScriptState;
 use crate::sim::SimState;
 use crate::{PlaySet, PlayState, PlayWorld};
@@ -341,6 +340,19 @@ pub struct OblivionStaffCastRequest {
     pub perspective: AnimPerspective,
 }
 
+/// Persistent custom player-created Spell FormID base (outside `0xFE00_0000` light-plugin sentinel space).
+pub const CUSTOM_SPELL_ID_BASE: u32 = 0xFD00_0001;
+/// Persistent custom player-created Enchantment FormID base (outside `0xFE00_0000` light-plugin sentinel space).
+pub const CUSTOM_ENCHANT_ID_BASE: u32 = 0xFD80_0001;
+/// Current schema version for serialized custom Spellmaking/Enchanting definition tables.
+pub const CUSTOM_DEFS_VERSION: u32 = 1;
+
+/// Returns `true` when `id` belongs to the persistent custom Spell/Enchantment ID range (`0xFD00_0000..=0xFDFF_FFFF`).
+#[inline]
+pub const fn is_custom_magic_id(id: u32) -> bool {
+    (id & 0xFF00_0000) == 0xFD00_0000
+}
+
 /// Live per-actor magic effect state tracked for NPCs & creatures (`M3`: Soul Trap,
 /// Paralyze, Illusion mind-control, Reanimate, Disintegrate, drained resources/stats).
 #[derive(Resource, Debug, Default, Clone)]
@@ -351,6 +363,8 @@ pub struct OblivionMagicActorEffects {
     pub paralyzed: HashMap<FormId, f32>,
     /// Active Illusion / Turn Undead AI effect events (`FormId -> (MagicAiEvent, remaining secs)`).
     pub ai_effects: HashMap<FormId, (MagicAiEvent, f32)>,
+    /// Remaining duration for target resource/attribute/skill delta maps (`FormId -> remaining secs`).
+    pub target_resource_timers: HashMap<FormId, f32>,
     /// Cumulative drained/damaged Magicka offsets per NPC/creature target.
     pub target_magicka_delta: HashMap<FormId, f32>,
     /// Cumulative drained/damaged Fatigue offsets per NPC/creature target.
@@ -368,6 +382,13 @@ pub struct OblivionMagicActorEffects {
 }
 
 impl OblivionMagicActorEffects {
+    /// Refreshes the expiry timer for a target's resource/attribute/skill deltas.
+    pub fn touch_target_resource_timer(&mut self, target: FormId, duration_secs: f32) {
+        let dur = duration_secs.max(1.0);
+        let entry = self.target_resource_timers.entry(target).or_insert(0.0);
+        *entry = entry.max(dur);
+    }
+
     pub fn tick(&mut self, dt_secs: f32) {
         if dt_secs <= 0.0 || !dt_secs.is_finite() {
             return;
@@ -384,6 +405,28 @@ impl OblivionMagicActorEffects {
             *rem -= dt_secs;
             *rem > 0.0
         });
+        let mut expired_targets = Vec::new();
+        self.target_resource_timers.retain(|&fid, rem| {
+            *rem -= dt_secs;
+            if *rem <= 0.0 {
+                expired_targets.push(fid);
+                false
+            } else {
+                true
+            }
+        });
+        for fid in expired_targets {
+            self.target_magicka_delta.remove(&fid);
+            self.target_fatigue_delta.remove(&fid);
+            self.target_attribute_deltas.remove(&fid);
+            self.target_skill_deltas.remove(&fid);
+        }
+        // Clean up any orphaned delta entries that never had a timer registered.
+        let active_timers = &self.target_resource_timers;
+        self.target_magicka_delta.retain(|fid, _| active_timers.contains_key(fid));
+        self.target_fatigue_delta.retain(|fid, _| active_timers.contains_key(fid));
+        self.target_attribute_deltas.retain(|fid, _| active_timers.contains_key(fid));
+        self.target_skill_deltas.retain(|fid, _| active_timers.contains_key(fid));
     }
 
     pub fn is_soul_trapped(&self, target: FormId) -> bool {
@@ -553,9 +596,15 @@ pub struct OblivionMagicRuntime {
     pub item_charges: BTreeMap<FormId, f32>,
     /// Player-created enchantments attached to real inventory FormIDs.
     pub custom_item_enchants: BTreeMap<FormId, CustomEnchantAttachment>,
+    /// Versioned persistent table of player-created custom Spellmaking spells (`0xFD00_0001..`).
+    pub custom_spells: BTreeMap<FormId, SpellDef>,
+    /// Versioned persistent table of player-created custom Enchanting definitions (`0xFD80_0001..`).
+    pub custom_enchantments: BTreeMap<FormId, EnchantmentDef>,
     pub soul_gems: Vec<InventorySoulGem>,
     pub race: Option<PlayableRace>,
     pub birthsign: Option<BirthsignKind>,
+    /// Revision guard so racial/birthsign profile is applied once per origin change.
+    pub last_origin_applied: Option<(Option<PlayableRace>, Option<BirthsignKind>)>,
     pub one_hand_weapon_out: bool,
     /// Cached signature of last synced apparel + weapon equipment to avoid redundant recomputes.
     pub last_synced_equip_hash: u64,
@@ -576,16 +625,34 @@ pub struct OblivionMagicRuntime {
 impl OblivionMagicRuntime {
     /// Applies verified passive racial & birthsign stats (including Atronach
     /// stunted Magicka regen + 50% Spell Absorption + +150 Magicka bonus).
+    /// Guarded so identical `(race, birthsign)` pairs are applied once per revision change.
     pub fn apply_race_and_birthsign(
         &mut self,
         character: &mut OblivionCharacterState,
         race: Option<PlayableRace>,
         birthsign: Option<BirthsignKind>,
     ) {
+        let key = (race, birthsign);
+        if self.last_origin_applied == Some(key) {
+            return;
+        }
         self.race = race;
         self.birthsign = birthsign;
+        self.last_origin_applied = Some(key);
         self.state.apply_race_and_birthsign(character, race, birthsign);
         self.sync_actor_from_character(character);
+    }
+
+    /// Merges all persistent player-created Spellmaking/Enchanting definitions into `self.data`.
+    pub fn merge_custom_defs_into_data(&mut self) {
+        if let Some(d) = self.data.as_mut() {
+            for (&id, def) in &self.custom_spells {
+                d.spells.insert(id, def.clone());
+            }
+            for (&id, def) in &self.custom_enchantments {
+                d.enchantments.insert(id, def.clone());
+            }
+        }
     }
 
     /// Synchronizes the runtime `EffectActorSnapshot` with `OblivionCharacterState`
@@ -651,6 +718,7 @@ impl OblivionMagicRuntime {
                     data.bound_items.len(),
                 );
                 self.data = Some(data);
+                self.merge_custom_defs_into_data();
             }
             Err(err) => {
                 warn!("OblivionMagicRuntime failed to load magic data: {err}");
@@ -1998,6 +2066,12 @@ pub struct OblivionMagicRuntimeSnapshot {
     pub item_charges: Vec<(u32, f32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_item_enchants: Vec<(u32, CustomEnchantAttachment)>,
+    #[serde(default)]
+    pub custom_defs_version: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_spells: Vec<SpellDef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_enchantments: Vec<EnchantmentDef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub soul_gems: Vec<InventorySoulGem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2006,6 +2080,8 @@ pub struct OblivionMagicRuntimeSnapshot {
     pub paralyzed_actors: Vec<(u32, f32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ai_effect_actors: Vec<(u32, MagicAiEvent, f32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub target_resource_timers: Vec<(u32, f32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub race: Option<PlayableRace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2043,14 +2119,19 @@ pub fn snapshot_oblivion_magic_state_with_actors(
         .iter()
         .map(|(&fid, att)| (fid.0, att.clone()))
         .collect();
-    let (soul_trapped_actors, paralyzed_actors, ai_effect_actors) = match actor_effects {
-        Some(ae) => (
-            ae.soul_trapped.iter().map(|(&id, &t)| (id.0, t)).collect(),
-            ae.paralyzed.iter().map(|(&id, &t)| (id.0, t)).collect(),
-            ae.ai_effects.iter().map(|(&id, &(ev, t))| (id.0, ev, t)).collect(),
-        ),
-        None => (Vec::new(), Vec::new(), Vec::new()),
-    };
+    let custom_spells: Vec<SpellDef> = runtime.custom_spells.values().cloned().collect();
+    let custom_enchantments: Vec<EnchantmentDef> =
+        runtime.custom_enchantments.values().cloned().collect();
+    let (soul_trapped_actors, paralyzed_actors, ai_effect_actors, target_resource_timers) =
+        match actor_effects {
+            Some(ae) => (
+                ae.soul_trapped.iter().map(|(&id, &t)| (id.0, t)).collect(),
+                ae.paralyzed.iter().map(|(&id, &t)| (id.0, t)).collect(),
+                ae.ai_effects.iter().map(|(&id, &(ev, t))| (id.0, ev, t)).collect(),
+                ae.target_resource_timers.iter().map(|(&id, &t)| (id.0, t)).collect(),
+            ),
+            None => (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+        };
     OblivionMagicRuntimeSnapshot {
         state: runtime.state.clone(),
         equipped_weapon_form: runtime.equipped_weapon_enchant.as_ref().map(|w| w.form_id.0),
@@ -2064,10 +2145,14 @@ pub fn snapshot_oblivion_magic_state_with_actors(
             .map_or(0.0, |w| w.max_charge),
         item_charges,
         custom_item_enchants,
+        custom_defs_version: CUSTOM_DEFS_VERSION,
+        custom_spells,
+        custom_enchantments,
         soul_gems: runtime.soul_gems.clone(),
         soul_trapped_actors,
         paralyzed_actors,
         ai_effect_actors,
+        target_resource_timers,
         race: runtime.race,
         birthsign: runtime.birthsign,
         max_active_potions: runtime.max_active_potions,
@@ -2081,6 +2166,18 @@ pub fn hydrate_oblivion_magic_state(
     runtime: &mut OblivionMagicRuntime,
     snap: &OblivionMagicRuntimeSnapshot,
 ) {
+    // Restore persistent custom definitions FIRST, before resolving equipped items or active spell!
+    runtime.custom_spells = snap
+        .custom_spells
+        .iter()
+        .map(|sp| (sp.form_id, sp.clone()))
+        .collect();
+    runtime.custom_enchantments = snap
+        .custom_enchantments
+        .iter()
+        .map(|en| (en.form_id, en.clone()))
+        .collect();
+    runtime.merge_custom_defs_into_data();
     runtime.state = snap.state.clone();
     runtime.item_charges = snap
         .item_charges
@@ -2095,6 +2192,7 @@ pub fn hydrate_oblivion_magic_state(
     runtime.soul_gems = snap.soul_gems.clone();
     runtime.race = snap.race;
     runtime.birthsign = snap.birthsign;
+    runtime.last_origin_applied = Some((snap.race, snap.birthsign));
     if snap.max_active_potions > 0 {
         runtime.max_active_potions = snap.max_active_potions;
     }
@@ -2134,9 +2232,12 @@ pub fn reset_oblivion_magic_runtime(runtime: &mut OblivionMagicRuntime) {
     runtime.equipped_apparel_enchants.clear();
     runtime.item_charges.clear();
     runtime.custom_item_enchants.clear();
+    runtime.custom_spells.clear();
+    runtime.custom_enchantments.clear();
     runtime.soul_gems.clear();
     runtime.race = None;
     runtime.birthsign = None;
+    runtime.last_origin_applied = None;
     runtime.last_synced_equip_hash = 0;
     runtime.carried_weight = 0.0;
     runtime.last_vitals_tick_secs = None;
@@ -2188,6 +2289,12 @@ fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
             .filter(|&&(_, _, t)| t > 0.0)
             .map(|&(id, ev, t)| (FormId(id), (ev, t)))
             .collect();
+        ae.target_resource_timers = snap
+            .target_resource_timers
+            .iter()
+            .filter(|&&(_, t)| t > 0.0)
+            .map(|&(id, t)| (FormId(id), t))
+            .collect();
     }
     if let Some(mut script) = world.get_resource_mut::<ScriptState>() {
         if let Some(rt) = script.rt.as_mut() {
@@ -2197,6 +2304,9 @@ fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
 }
 
 fn remap_u32_in_place(id: &mut u32, remap: &fnv_save::PluginRemap) {
+    if is_custom_magic_id(*id) {
+        return;
+    }
     if let Some(mapped) = remap.map(*id) {
         *id = mapped;
     }
@@ -2766,15 +2876,14 @@ fn process_oblivion_magic_item_requests(
     }
 }
 
-/// Live timer tick (`M2` + `M6`): passes live `OblivionCharacterState` (for Willpower
-/// Magicka regen + Atronach stunted regen), converts real `dt` to in-game seconds for
+/// Live timer tick (`M2` + `M6`): converts real `dt` to in-game seconds for
 /// 24h Greater Power cooldowns, reverts expired temporary buffs/debuffs, and ticks NPC timers.
+/// Note: Vitals regen is owned exclusively by the single pause-aware vitals tick (Blade14).
 fn tick_magic_timers(
     time: Res<Time>,
     mut runtime: ResMut<OblivionMagicRuntime>,
     mut actor_effects: ResMut<OblivionMagicActorEffects>,
     mut script: Option<ResMut<ScriptState>>,
-    intent: Option<Res<MoveIntent>>,
     mut summon_despawns: MessageWriter<OblivionSummonDespawnRequest>,
     mut bound_expires: MessageWriter<OblivionBoundExpireRequest>,
 ) {
@@ -2782,31 +2891,12 @@ fn tick_magic_timers(
     if dt <= 0.0 || !dt.is_finite() {
         return;
     }
-    let running = intent.as_deref().is_some_and(|i| !i.walk && (i.forward.abs() > 0.05 || i.right.abs() > 0.05));
     let scale = if runtime.timescale.is_finite() && runtime.timescale >= 0.0 {
         runtime.timescale
     } else {
         30.0
     };
     let game_dt = dt * scale;
-    let now_secs = time.elapsed_secs_f64();
-    let stunted = runtime.state.stunted_magicka;
-    let mut last_tick = runtime.last_vitals_tick_secs;
-    if let Some(ch) = script
-        .as_deref_mut()
-        .and_then(|s| s.rt.as_mut())
-        .and_then(|rt| rt.game.player.oblivion.as_mut())
-    {
-        // Single authoritative monotonic-clock vitals regen path (`P1-13`).
-        let _ = fnv_game::oblivion_living_world::tick_oblivion_vitals_guarded(
-            ch,
-            &mut last_tick,
-            now_secs,
-            running,
-            stunted,
-        );
-    }
-    runtime.last_vitals_tick_secs = last_tick;
     let character = script
         .as_deref_mut()
         .and_then(|s| s.rt.as_mut())
@@ -3002,6 +3092,41 @@ pub fn apply_magic_outcome_to_target(
     pos: [f32; 3],
     outcome: &EffectExecOutcome,
     actor_effects: &mut OblivionMagicActorEffects,
+    script: Option<&mut ScriptState>,
+    sim: Option<&mut SimState>,
+    stats: Option<&mut CombatStats>,
+    feedback: Option<&mut HitFeedback>,
+    hud: Option<&mut HudMessage>,
+    actor_hits: &mut MessageWriter<ActorHit>,
+) {
+    apply_magic_outcome_to_target_with_gmst(
+        target_id,
+        caster_id,
+        spell_id,
+        pos,
+        outcome,
+        F_DIFFICULTY_DAMAGE_MULT,
+        actor_effects,
+        script,
+        sim,
+        stats,
+        feedback,
+        hud,
+        actor_hits,
+    );
+}
+
+/// Variant of [`apply_magic_outcome_to_target`] accepting the live GMST
+/// `fDifficultyDamageMultiplier` instead of a hardcoded constant.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_magic_outcome_to_target_with_gmst(
+    target_id: FormId,
+    caster_id: FormId,
+    spell_id: FormId,
+    pos: [f32; 3],
+    outcome: &EffectExecOutcome,
+    difficulty_damage_mult: f32,
+    actor_effects: &mut OblivionMagicActorEffects,
     mut script: Option<&mut ScriptState>,
     sim: Option<&mut SimState>,
     stats: Option<&mut CombatStats>,
@@ -3019,7 +3144,13 @@ pub fn apply_magic_outcome_to_target(
         } else {
             DamageSourceKind::NpcVsNpc
         };
-        let scaled = raw_dmg * difficulty_damage_mult_with_gmst(slider, source, false, F_DIFFICULTY_DAMAGE_MULT);
+        let scaled = raw_dmg
+            * difficulty_damage_mult_with_gmst(
+                slider,
+                source,
+                false,
+                difficulty_damage_mult.max(1.0),
+            );
         if let (Some(sim_st), Some(st), Some(fb)) = (sim, stats, feedback) {
             let info = fnv_game::combat::HitInfo {
                 attacker: Some(caster_id),
@@ -3052,25 +3183,30 @@ pub fn apply_magic_outcome_to_target(
         }
     }
     // Debit/restore target Magicka, Fatigue, attributes, and skills on ABFA/ABSP/Drain/Damage/Absorb.
+    let res_dur = outcome.duration_secs.max(1.0);
     if outcome.target_magicka_delta.abs() > 1e-6 && target_id != FormId::PLAYER_REF {
         *actor_effects.target_magicka_delta.entry(target_id).or_insert(0.0) +=
             outcome.target_magicka_delta;
+        actor_effects.touch_target_resource_timer(target_id, res_dur);
     }
     if outcome.target_fatigue_delta.abs() > 1e-6 && target_id != FormId::PLAYER_REF {
         *actor_effects.target_fatigue_delta.entry(target_id).or_insert(0.0) +=
             outcome.target_fatigue_delta;
+        actor_effects.touch_target_resource_timer(target_id, res_dur);
     }
     if !outcome.attribute_deltas.is_empty() && target_id != FormId::PLAYER_REF {
         let map = actor_effects.target_attribute_deltas.entry(target_id).or_default();
         for &(attr, delta) in &outcome.attribute_deltas {
             *map.entry(attr.index() as u16).or_insert(0.0) += delta;
         }
+        actor_effects.touch_target_resource_timer(target_id, res_dur);
     }
     if !outcome.skill_deltas.is_empty() && target_id != FormId::PLAYER_REF {
         let map = actor_effects.target_skill_deltas.entry(target_id).or_default();
         for &(skill, delta) in &outcome.skill_deltas {
             *map.entry(skill.index() as u16).or_insert(0.0) += delta;
         }
+        actor_effects.touch_target_resource_timer(target_id, res_dur);
     }
     if let Some(dur) = outcome.soul_trap_duration {
         let entry = actor_effects.soul_trapped.entry(target_id).or_insert(0.0);
@@ -3296,12 +3432,13 @@ fn step_oblivion_projectiles(
                                         );
                                     }
                                 } else {
-                                    apply_magic_outcome_to_target(
+                                    apply_magic_outcome_to_target_with_gmst(
                                         proj.caster,
                                         target_id,
                                         proj.spell_id,
                                         hit.point,
                                         &refl_out,
+                                        runtime.difficulty_damage_mult,
                                         &mut actor_effects,
                                         script.as_deref_mut(),
                                         sim.as_deref_mut(),
@@ -3320,6 +3457,7 @@ fn step_oblivion_projectiles(
                         } => {
                             *actor_effects.target_magicka_delta.entry(target_id).or_insert(0.0) +=
                                 magicka_restored;
+                            actor_effects.touch_target_resource_timer(target_id, abs_out.duration_secs.max(1.0));
                             (proj.caster, target_id, abs_out)
                         }
                         HostileHitResolution::Applied { outcome: app_out } => {
@@ -3349,12 +3487,13 @@ fn step_oblivion_projectiles(
                                     runtime.sync_actor_from_character(ch);
                                 }
                             }
-                            apply_magic_outcome_to_target(
+                            apply_magic_outcome_to_target_with_gmst(
                                 target_id,
                                 proj.caster,
                                 proj.spell_id,
                                 hit.point,
                                 &app_out,
+                                runtime.difficulty_damage_mult,
                                 &mut actor_effects,
                                 script.as_deref_mut(),
                                 sim.as_deref_mut(),

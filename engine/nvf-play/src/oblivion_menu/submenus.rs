@@ -383,12 +383,28 @@ fn spawn_real_button(
     height_px: f32,
     text_color: Color,
 ) {
+    spawn_real_button_with_action(p, bsa, tex_path, label, width_px, height_px, text_color, None);
+}
+
+/// Variant of [`spawn_real_button`] that optionally attaches a clickable
+/// [`super::live_submenus::SubmenuAction`] directly onto the in-frame button.
+#[allow(clippy::too_many_arguments)]
+fn spawn_real_button_with_action(
+    p: &mut ChildSpawnerCommands,
+    bsa: Option<&OblivionBsaAssets>,
+    tex_path: &str,
+    label: &str,
+    width_px: f32,
+    height_px: f32,
+    text_color: Color,
+    action: Option<super::live_submenus::SubmenuAction>,
+) {
     let (u_frac, v_frac) = match tex_path {
         paths::BUTTON_LONG_OFF | paths::BUTTON_LONG_ON => (0.655, 0.635),
         paths::BUTTON_SHORT_OFF | paths::BUTTON_SHORT_ON => (0.72, 0.635),
         _ => (1.0, 1.0),
     };
-    p.spawn((
+    let mut ec = p.spawn((
         Node {
             width: Val::Px(width_px),
             height: Val::Px(height_px),
@@ -399,8 +415,11 @@ fn spawn_real_button(
             ..default()
         },
         Pickable::default(),
-    ))
-    .with_children(|btn| {
+    ));
+    if let Some(act) = action {
+        ec.insert(act);
+    }
+    ec.with_children(|btn| {
         spawn_bsa_bg_cropped(btn, bsa, tex_path, u_frac, v_frac, Color::WHITE);
         btn.spawn((
             Text::new(label),
@@ -475,9 +494,9 @@ fn spawn_bsa_hscroll(
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Percent((clamped * 92.0).clamp(0.0, 92.0)),
+                        left: Val::Percent((clamped * 90.0).clamp(0.0, 90.0)),
                         top: Val::Px(0.0),
-                        width: Val::Px(height_px * 0.9),
+                        width: Val::Px(height_px * 0.85),
                         height: Val::Px(height_px),
                         ..default()
                     },
@@ -660,7 +679,7 @@ pub fn spawn_container_menu_bsa(
                     width: Val::Percent(100.0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
-                    padding: UiRect::bottom(Val::Px(4.0)),
+                    padding: UiRect::new(Val::Px(4.0), Val::Px(4.0), Val::Px(0.0), Val::Px(4.0)),
                     flex_shrink: 0.0,
                     overflow: Overflow::clip(),
                     ..default()
@@ -682,6 +701,7 @@ pub fn spawn_container_menu_bsa(
                     flex_grow: 1.0,
                     min_height: Val::Px(0.0),
                     flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Stretch,
                     row_gap: Val::Px(3.0),
                     overflow: Overflow::clip(),
                     ..default()
@@ -706,8 +726,8 @@ pub fn spawn_container_menu_bsa(
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::SpaceBetween,
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
-                                column_gap: Val::Px(8.0),
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
+                                column_gap: Val::Px(6.0),
                                 border: UiRect::all(Val::Px(if is_sel { 1.5 } else { 0.0 })),
                                 overflow: Overflow::clip(),
                                 ..default()
@@ -727,6 +747,7 @@ pub fn spawn_container_menu_bsa(
                             row.spawn(Node {
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
+                                justify_content: JustifyContent::FlexStart,
                                 column_gap: Val::Px(8.0),
                                 flex_grow: 1.0,
                                 min_width: Val::Px(0.0),
@@ -750,19 +771,29 @@ pub fn spawn_container_menu_bsa(
                                 left.spawn(body_text(label, 13.5, INK_DARK));
                             });
                             row.spawn(Node {
-                                column_gap: Val::Px(12.0),
+                                width: Val::Px(168.0),
+                                flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
                                 flex_shrink: 0.0,
                                 ..default()
                             })
                             .with_children(|nums| {
-                                nums.spawn(body_text(format!("{}", item.value), 12.5, INK_BODY));
-                                nums.spawn(body_text(format!("{:.0}", item.weight), 12.5, INK_BODY));
-                                if let Some(v) = item.power {
-                                    nums.spawn(body_text(format!("{v}"), 12.5, INK_BODY));
-                                }
-                                if let Some(v) = item.condition {
-                                    nums.spawn(body_text(format!("{v}"), 12.5, INK_BODY));
+                                for cell in [
+                                    format!("{}", item.value),
+                                    format!("{:.1}", item.weight),
+                                    item.power.map_or_else(String::new, |v| format!("{v}")),
+                                    item.condition.map_or_else(String::new, |v| format!("{v}")),
+                                ] {
+                                    nums.spawn(Node {
+                                        width: Val::Px(42.0),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    })
+                                    .with_children(|c| {
+                                        c.spawn(body_text(cell, 12.5, INK_BODY));
+                                    });
                                 }
                             });
                         });
@@ -2074,23 +2105,30 @@ pub fn spawn_barter_menu_bsa(
                                 left.spawn(body_text(label, 14.0, INK_DARK));
                             });
                             row.spawn(Node {
-                                column_gap: Val::Px(14.0),
+                                width: Val::Px(168.0),
+                                flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
+                                flex_shrink: 0.0,
                                 ..default()
                             })
                             .with_children(|nums| {
-                                nums.spawn(body_text(format!("{}", item.value), 13.5, INK_BODY));
-                                nums.spawn(body_text(format!("{:.1}", item.weight), 13.5, INK_BODY));
-                                nums.spawn(body_text(
+                                for cell in [
+                                    format!("{}", item.value),
+                                    format!("{:.1}", item.weight),
                                     item.power.map_or_else(String::new, |v| format!("{v}")),
-                                    13.5,
-                                    INK_BODY,
-                                ));
-                                nums.spawn(body_text(
                                     item.condition.map_or_else(String::new, |v| format!("{v}")),
-                                    13.5,
-                                    INK_BODY,
-                                ));
+                                ] {
+                                    nums.spawn(Node {
+                                        width: Val::Px(42.0),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    })
+                                    .with_children(|c| {
+                                        c.spawn(body_text(cell, 13.5, INK_BODY));
+                                    });
+                                }
                             });
                         });
                     }
@@ -2472,11 +2510,26 @@ fn spawn_lockpick_inner(
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
         padding: UiRect::axes(Val::Px(32.0), Val::Px(24.0)),
-        overflow: Overflow::clip(),
+        overflow: Overflow::visible(),
         ..default()
     })
     .with_children(|root| {
-        spawn_bsa_bg_cropped(root, bsa, paths::LOCK_BASE, 0.833, 0.800, Color::WHITE);
+        // Clip only the wood door backdrop so the lockpick shaft can extend cleanly past the left edge (`T113 P1`).
+        root.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|bg_clip| {
+            spawn_bsa_bg_cropped(bg_clip, bsa, paths::LOCK_BASE, 0.833, 0.800, Color::WHITE);
+        });
 
         // Top wood-plank labels: `Lock Level: <tier>` (left) & `Picks Left: <n>` (right).
         root.spawn((
@@ -2627,10 +2680,10 @@ fn spawn_lockpick_inner(
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(482.0),
-                        top: Val::Px(132.0),
-                        width: Val::Px(58.0),
-                        height: Val::Px(170.0),
+                        left: Val::Px(486.0),
+                        top: Val::Px(136.0),
+                        width: Val::Px(54.0),
+                        height: Val::Px(162.0),
                         ..default()
                     },
                     ZIndex(5),
@@ -2797,12 +2850,26 @@ fn spawn_lockpick_inner(
 // 7. Alchemy (`ALCHEMY_BG` 1024×1024)
 // =============================================================================
 
+/// One selectable ingredient row displayed inside the Alchemy parchment inset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlchemyIngredientChoice {
+    pub id: fnv_sim::FormId,
+    pub name: String,
+    pub count: u32,
+    pub icon_raw: Option<String>,
+    pub selected: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AlchemyView {
     pub mortar_tier: String,
+    pub apparatus_icons: [Option<String>; 4],
+    pub apparatus_names: [Option<String>; 4],
     pub ingredients: [Option<String>; 4],
+    pub available_ingredients: Vec<AlchemyIngredientChoice>,
     pub result_name: Option<String>,
     pub result_effects: Vec<String>,
+    pub status: Option<String>,
 }
 
 pub fn spawn_alchemy_panel(p: &mut ChildSpawnerCommands, kit: &OblivionUiKit, view: &AlchemyView) {
@@ -2831,69 +2898,240 @@ fn spawn_alchemy_inner(
             queue_bsa_bg(parent, path, Color::WHITE);
         }
     };
+    let img = |parent: &mut ChildSpawnerCommands, path: &str, w: f32, h: f32, tint: Color| {
+        if let Some(cache) = bsa {
+            spawn_bsa_img_or_load(parent, cache, path, Val::Px(w), Val::Px(h), tint);
+        } else {
+            queue_bsa_img(parent, path, Val::Px(w), Val::Px(h), tint);
+        }
+    };
     p.spawn(Node {
-        width: Val::Px(640.0),
-        height: Val::Px(560.0),
+        width: Val::Px(680.0),
+        height: Val::Px(580.0),
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::all(Val::Px(38.0)),
-        row_gap: Val::Px(10.0),
+        padding: UiRect::new(Val::Px(46.0), Val::Px(46.0), Val::Px(42.0), Val::Px(40.0)),
+        row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
     })
     .with_children(|root| {
         bg(root, paths::ALCHEMY_BG);
-        spawn_title(root, kit, "Alchemy Apparatus", 22.0, INK_DARK);
-        root.spawn(body_text(
-            format!("Mortar & Pestle: {}  |  Alembic  |  Calcinator  |  Retort", view.mortar_tier),
-            13.0,
-            INK_MUTED,
-        ));
-        spawn_rule(root);
+
+        // Header + 4 apparatus sockets bound to carried `APPA.ICON` textures (`T113 P0`).
         root.spawn(Node {
             width: Val::Percent(100.0),
-            column_gap: Val::Px(8.0),
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
             ..default()
         })
-        .with_children(|slots| {
-            for (i, ing) in view.ingredients.iter().enumerate() {
-                slots
-                    .spawn(Node {
-                        width: Val::Percent(25.0),
-                        min_height: Val::Px(68.0),
-                        position_type: PositionType::Relative,
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        padding: UiRect::all(Val::Px(8.0)),
-                        ..default()
-                    })
-                    .with_children(|s| {
-                        bg(s, paths::CONT_SELECT_FRAME);
-                        s.spawn(body_text(format!("Slot {}", i + 1), 11.5, INK_MUTED));
-                        s.spawn(body_text(ing.as_deref().unwrap_or("Empty"), 13.0, INK_DARK));
-                    });
-            }
+        .with_children(|hdr| {
+            hdr.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(2.0),
+                ..default()
+            })
+            .with_children(|t| {
+                spawn_title(t, kit, "Alchemy", 22.0, INK_DARK);
+                t.spawn(body_text(format!("Mortar: {}", view.mortar_tier), 12.0, INK_MUTED));
+            });
+
+            let labels = ["Mortar", "Alembic", "Calcinator", "Retort"];
+            hdr.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: Val::Px(8.0),
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|sockets| {
+                for i in 0..4 {
+                    let has_icon = view.apparatus_icons[i].is_some() || view.apparatus_names[i].is_some();
+                    let icon_path = view.apparatus_icons[i]
+                        .as_deref()
+                        .map(normalize_icon_path)
+                        .unwrap_or_else(|| paths::DEFAULT_POTION_ICON.to_string());
+                    sockets
+                        .spawn(Node {
+                            width: Val::Px(64.0),
+                            height: Val::Px(58.0),
+                            position_type: PositionType::Relative,
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            padding: UiRect::all(Val::Px(3.0)),
+                            row_gap: Val::Px(2.0),
+                            ..default()
+                        })
+                        .with_children(|sock| {
+                            bg(sock, paths::CONT_SELECT_FRAME);
+                            let tint = if has_icon {
+                                Color::WHITE
+                            } else {
+                                Color::srgba(0.65, 0.58, 0.48, 0.40)
+                            };
+                            img(sock, &icon_path, 28.0, 28.0, tint);
+                            sock.spawn(body_text(labels[i], 10.0, if has_icon { INK_DARK } else { INK_MUTED }));
+                        });
+                }
+            });
         });
+
         spawn_rule(root);
-        let preview = view
-            .result_name
-            .as_deref()
-            .unwrap_or("Combine 2–4 matching ingredients");
-        root.spawn(body_text(format!("Potion Preview: {preview}"), 15.0, MAGICKA_BLUE));
-        for eff in &view.result_effects {
-            root.spawn(body_text(format!("- {eff}"), 13.0, INK_BODY));
-        }
+
+        // Two-column paper inset: vertical ingredient stack (left) & selected slots/effects (right).
+        root.spawn(Node {
+            width: Val::Percent(100.0),
+            flex_grow: 1.0,
+            min_height: Val::Px(0.0),
+            flex_direction: FlexDirection::Row,
+            column_gap: Val::Px(14.0),
+            overflow: Overflow::clip(),
+            ..default()
+        })
+        .with_children(|body| {
+            // Left: clickable vertical ingredient icons + counts + names.
+            body.spawn(Node {
+                width: Val::Percent(49.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(4.0),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|left| {
+                left.spawn(body_text("Ingredients", 14.0, INK_DARK));
+                spawn_rule(left);
+                if view.available_ingredients.is_empty() {
+                    left.spawn(body_text("No ingredients carried.", 12.5, INK_MUTED));
+                } else {
+                    for ing in view.available_ingredients.iter().take(9) {
+                        let icon_path = ing
+                            .icon_raw
+                            .as_deref()
+                            .map(normalize_icon_path)
+                            .unwrap_or_else(|| paths::DEFAULT_POTION_ICON.to_string());
+                        left.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                min_height: Val::Px(32.0),
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::SpaceBetween,
+                                padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+                                column_gap: Val::Px(6.0),
+                                border: UiRect::all(Val::Px(if ing.selected { 1.5 } else { 0.0 })),
+                                ..default()
+                            },
+                            BorderColor::all(if ing.selected {
+                                Color::srgb(0.45, 0.25, 0.09)
+                            } else {
+                                Color::NONE
+                            }),
+                            BackgroundColor(if ing.selected {
+                                Color::srgba(0.99, 0.96, 0.86, 0.88)
+                            } else {
+                                Color::NONE
+                            }),
+                            super::live_submenus::SubmenuAction::AlchemyToggleIngredient(
+                                ing.id,
+                                ing.name.clone(),
+                            ),
+                            Pickable::default(),
+                        ))
+                        .with_children(|row| {
+                            row.spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(6.0),
+                                min_width: Val::Px(0.0),
+                                flex_grow: 1.0,
+                                overflow: Overflow::clip(),
+                                ..default()
+                            })
+                            .with_children(|il| {
+                                img(il, &icon_path, 24.0, 24.0, Color::WHITE);
+                                il.spawn(body_text(&ing.name, 12.5, INK_DARK));
+                            });
+                            row.spawn(body_text(format!("x{}", ing.count), 12.0, INK_MUTED));
+                        });
+                    }
+                }
+            });
+
+            // Right: 4 selected slots + shared potion/poison effects.
+            body.spawn(Node {
+                width: Val::Percent(48.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(6.0),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|right| {
+                right.spawn(body_text("Selected Ingredients", 14.0, INK_DARK));
+                spawn_rule(right);
+                for (i, ing) in view.ingredients.iter().enumerate() {
+                    right
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            min_height: Val::Px(30.0),
+                            position_type: PositionType::Relative,
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::SpaceBetween,
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+                            ..default()
+                        })
+                        .with_children(|s| {
+                            bg(s, paths::CONT_SELECT_FRAME);
+                            s.spawn(body_text(format!("{}.", i + 1), 11.5, INK_MUTED));
+                            s.spawn(body_text(ing.as_deref().unwrap_or("Empty"), 12.5, INK_DARK));
+                        });
+                }
+                spawn_rule(right);
+                let preview = view
+                    .result_name
+                    .as_deref()
+                    .unwrap_or("Combine 2–4 matching ingredients");
+                right.spawn(body_text(format!("Preview: {preview}"), 13.5, MAGICKA_BLUE));
+                for eff in &view.result_effects {
+                    right.spawn(body_text(format!("- {eff}"), 12.5, INK_BODY));
+                }
+                if let Some(st) = view.status.as_deref() {
+                    right.spawn(body_text(st, 12.0, INK_MUTED));
+                }
+            });
+        });
+
+        // Single in-frame button row (`Create` / `Exit`) — zero duplicate external strip (`T113 P0`).
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
-            column_gap: Val::Px(14.0),
+            column_gap: Val::Px(18.0),
+            flex_shrink: 0.0,
             ..default()
         })
         .with_children(|btns| {
-            spawn_real_button(btns, bsa, paths::BUTTON_SHORT_OFF, "Create", 108.0, 34.0, INK_DARK);
-            spawn_real_button(btns, bsa, paths::BUTTON_SHORT_OFF, "Exit", 96.0, 34.0, INK_DARK);
+            spawn_real_button_with_action(
+                btns,
+                bsa,
+                paths::BUTTON_SHORT_OFF,
+                "Create",
+                112.0,
+                34.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::AlchemyCreate),
+            );
+            spawn_real_button_with_action(
+                btns,
+                bsa,
+                paths::BUTTON_SHORT_OFF,
+                "Exit",
+                100.0,
+                34.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::Close),
+            );
         });
     });
 }
@@ -2942,25 +3180,7 @@ pub fn spawn_spellmaking_altar_bsa(
     bsa: &OblivionBsaAssets,
     view: &SpellmakingView,
 ) {
-    spawn_altar_frame(
-        p,
-        kit,
-        bsa,
-        paths::SPELLMAKING_BG,
-        if view.spell_name.is_empty() {
-            "Name Spell"
-        } else {
-            &view.spell_name
-        },
-        view.magicka_cost,
-        view.spell_value,
-        view.player_gold,
-        &view.known_effects,
-        &view.added_effects,
-        view.active_config.as_ref(),
-        None,
-        view.notice.as_deref(),
-    );
+    spawn_spellmaking_altar_inner(p, kit, bsa, view);
 }
 
 /// View model for the Enchanting Altar (`ENCHANTING_BG`).
@@ -2976,8 +3196,434 @@ pub struct EnchantingView {
     pub active_config: Option<AltarEffectConfig>,
 }
 
-/// Draw the ornate Enchanting Altar (`ENCHANTING_BG`).
+/// Draw the ornate Enchanting Altar (`ENCHANTING_BG`) using dedicated geometry
+/// separated from Spellmaking (`T113 P0`): counters above name, working in-frame
+/// `Add Item` + `Add Soul Gem` selectors, and zero duplicate external controls.
 pub fn spawn_enchanting_altar_bsa(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &EnchantingView,
+) {
+    spawn_enchanting_altar_inner(p, kit, bsa, view);
+}
+
+/// Inner effect configuration popup matching `ref_15.jpg` with live clickable
+/// Attribute, Range, Magnitude/Area/Duration sliders, Ok, and Cancel controls.
+fn spawn_altar_effect_config_popup(
+    root: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    cfg: &AltarEffectConfig,
+    cost_or_charge: u32,
+    gold_cost: u32,
+    player_gold: u32,
+) {
+    spawn_gen_nine_slice(
+        root,
+        Some(bsa),
+        Val::Percent(100.0),
+        Val::Percent(100.0),
+        16.0,
+        Color::WHITE,
+        |pop| {
+            pop.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_grow: 1.0,
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                row_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|inner| {
+                inner
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|hdr| {
+                        spawn_bsa_img_or_load(
+                            hdr,
+                            bsa,
+                            magic_effect_icon_path(&cfg.effect_name, cfg.school),
+                            Val::Px(32.0),
+                            Val::Px(32.0),
+                            Color::WHITE,
+                        );
+                        spawn_title(hdr, kit, &cfg.effect_name, 22.0, INK_DARK);
+                    });
+
+                for (lbl, val, act) in [
+                    (
+                        "Attribute:",
+                        cfg.attribute_label.as_str(),
+                        super::live_submenus::SubmenuAction::AltarCycleAttribute,
+                    ),
+                    (
+                        "Range:",
+                        cfg.range_label.as_str(),
+                        super::live_submenus::SubmenuAction::AltarCycleRange,
+                    ),
+                ] {
+                    inner
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.95, 0.90, 0.78, 0.35)),
+                            act,
+                            Pickable::default(),
+                        ))
+                        .with_children(|r| {
+                            r.spawn(body_text(lbl, 15.0, INK_DARK));
+                            r.spawn(body_text(format!("{val}  < >"), 15.0, MAGICKA_BLUE));
+                        });
+                }
+
+                for (field, lbl, val, max) in [
+                    (0u8, "Magnitude:", cfg.magnitude, 100u32),
+                    (1u8, "Area:", cfg.area, 100u32),
+                    (2u8, "Duration:", cfg.duration, 120u32),
+                ] {
+                    inner
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Row,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|r| {
+                            r.spawn(Node { width: Val::Px(92.0), ..default() })
+                                .with_children(|l| { l.spawn(body_text(lbl, 14.5, INK_DARK)); });
+                            r.spawn(Node { width: Val::Px(34.0), ..default() })
+                                .with_children(|v| { v.spawn(body_text(format!("{val}"), 14.5, INK_BODY)); });
+                            spawn_real_button_with_action(
+                                r,
+                                Some(bsa),
+                                paths::BUTTON_SHORT_OFF,
+                                "-",
+                                30.0,
+                                24.0,
+                                INK_DARK,
+                                Some(super::live_submenus::SubmenuAction::AltarConfigDelta {
+                                    field,
+                                    delta: -5,
+                                }),
+                            );
+                            r.spawn(Node { flex_grow: 1.0, ..default() })
+                                .with_children(|s| {
+                                    spawn_bsa_hscroll(s, Some(bsa), val as f32 / max as f32, 22.0);
+                                });
+                            spawn_real_button_with_action(
+                                r,
+                                Some(bsa),
+                                paths::BUTTON_SHORT_OFF,
+                                "+",
+                                30.0,
+                                24.0,
+                                INK_DARK,
+                                Some(super::live_submenus::SubmenuAction::AltarConfigDelta {
+                                    field,
+                                    delta: 5,
+                                }),
+                            );
+                        });
+                }
+
+                inner
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::SpaceAround,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|stats| {
+                        for (icon, value) in [
+                            (paths::SMALL_SPELL_COST, cost_or_charge),
+                            (paths::INV_SMALL_VALUE, gold_cost),
+                            (paths::INV_SMALL_VALUE, player_gold),
+                        ] {
+                            stats
+                                .spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(4.0),
+                                    ..default()
+                                })
+                                .with_children(|s| {
+                                    spawn_bsa_img_or_load(s, bsa, icon, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
+                                    s.spawn(body_text(format!("{value}"), 14.0, INK_DARK));
+                                });
+                        }
+                    });
+
+                inner
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::Center,
+                        column_gap: Val::Px(16.0),
+                        ..default()
+                    })
+                    .with_children(|btns| {
+                        spawn_real_button_with_action(
+                            btns,
+                            Some(bsa),
+                            paths::BUTTON_SHORT_OFF,
+                            "Ok",
+                            96.0,
+                            32.0,
+                            INK_DARK,
+                            Some(super::live_submenus::SubmenuAction::AltarConfigOk),
+                        );
+                        spawn_real_button_with_action(
+                            btns,
+                            Some(bsa),
+                            paths::BUTTON_SHORT_OFF,
+                            "Cancel",
+                            104.0,
+                            32.0,
+                            INK_DARK,
+                            Some(super::live_submenus::SubmenuAction::AltarConfigCancel),
+                        );
+                    });
+            });
+        },
+    );
+}
+
+fn spawn_altar_effect_columns(
+    root: &mut ChildSpawnerCommands,
+    bsa: &OblivionBsaAssets,
+    known: &[AltarEffectRow],
+    added: &[AltarEffectRow],
+) {
+    root.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_grow: 1.0,
+        min_height: Val::Px(0.0),
+        flex_direction: FlexDirection::Row,
+        column_gap: Val::Px(18.0),
+        overflow: Overflow::clip(),
+        ..default()
+    })
+    .with_children(|cols| {
+        for (idx, (heading, rows)) in [("Known Effects", known), ("Added Effects", added)]
+            .into_iter()
+            .enumerate()
+        {
+            cols.spawn(Node {
+                width: Val::Percent(48.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(5.0),
+                overflow: Overflow::clip(),
+                ..default()
+            })
+            .with_children(|col| {
+                col.spawn(body_text(heading, 14.5, INK_DARK));
+                spawn_rule(col);
+                for eff in rows.iter().take(7) {
+                    let mut ec = col.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(8.0),
+                        padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
+                        ..default()
+                    });
+                    if idx == 0 {
+                        ec.insert((
+                            super::live_submenus::SubmenuAction::AltarAddEffect(
+                                eff.name.clone(),
+                                eff.school,
+                            ),
+                            Pickable::default(),
+                        ));
+                    }
+                    ec.with_children(|r| {
+                        spawn_bsa_img_or_load(
+                            r,
+                            bsa,
+                            magic_effect_icon_path(&eff.name, eff.school),
+                            Val::Px(24.0),
+                            Val::Px(24.0),
+                            Color::WHITE,
+                        );
+                        r.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            ..default()
+                        })
+                        .with_children(|t| {
+                            t.spawn(body_text(&eff.name, 13.0, INK_DARK));
+                            if !eff.summary.is_empty() {
+                                t.spawn(body_text(&eff.summary, 10.5, INK_MUTED));
+                            }
+                        });
+                    });
+                }
+            });
+        }
+    });
+}
+
+fn spawn_spellmaking_altar_inner(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &SpellmakingView,
+) {
+    let title = if view.spell_name.is_empty() {
+        "Name Spell"
+    } else {
+        &view.spell_name
+    };
+    p.spawn(Node {
+        width: Val::Px(740.0),
+        height: Val::Px(610.0),
+        position_type: PositionType::Relative,
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::SpaceBetween,
+        padding: UiRect::new(Val::Px(68.0), Val::Px(68.0), Val::Px(106.0), Val::Px(70.0)),
+        row_gap: Val::Px(8.0),
+        overflow: Overflow::clip(),
+        ..default()
+    })
+    .with_children(|root| {
+        spawn_bsa_bg_or_load(root, bsa, paths::SPELLMAKING_BG, Color::WHITE);
+
+        if let Some(cfg) = view.active_config.as_ref() {
+            spawn_altar_effect_config_popup(
+                root,
+                kit,
+                bsa,
+                cfg,
+                view.magicka_cost,
+                view.spell_value,
+                view.player_gold,
+            );
+            return;
+        }
+
+        // Spell name recess (clickable to rename) + baked cost metric row.
+        root.spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::Center,
+                padding: UiRect::top(Val::Px(8.0)),
+                ..default()
+            },
+            super::live_submenus::SubmenuAction::AltarOpenNameInput,
+            Pickable::default(),
+        ))
+        .with_children(|hdr| {
+            spawn_title(hdr, kit, title, 22.0, MAGICKA_BLUE);
+        });
+
+        root.spawn(Node {
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::SpaceAround,
+            align_items: AlignItems::Center,
+            padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+            ..default()
+        })
+        .with_children(|metrics| {
+            for (icon, value) in [
+                (paths::SMALL_SPELL_COST, view.magicka_cost),
+                (paths::SMALL_MAGNITUDE, view.spell_value),
+                (paths::INV_SMALL_VALUE, view.player_gold),
+            ] {
+                metrics
+                    .spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(5.0),
+                        ..default()
+                    })
+                    .with_children(|m| {
+                        spawn_bsa_img_or_load(m, bsa, icon, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
+                        m.spawn(body_text(format!("{value}"), 15.5, INK_DARK));
+                    });
+            }
+        });
+
+        spawn_altar_effect_columns(root, bsa, &view.known_effects, &view.added_effects);
+
+        if let Some(msg) = view.notice.as_deref() {
+            root.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|n| {
+                n.spawn(body_text(msg, 12.0, INK_MUTED));
+            });
+        }
+
+        // Always emit in-frame `Add Effect` + `Rename` + `Create` + `Exit` immediately on open (`T113 P1`).
+        root.spawn(Node {
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            column_gap: Val::Px(12.0),
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|btns| {
+            let add_action = view.known_effects.first().map(|eff| {
+                super::live_submenus::SubmenuAction::AltarAddEffect(eff.name.clone(), eff.school)
+            });
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_LONG_OFF,
+                "Add Effect",
+                122.0,
+                32.0,
+                INK_DARK,
+                add_action,
+            );
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_SHORT_OFF,
+                "Rename",
+                94.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::AltarOpenNameInput),
+            );
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_SHORT_OFF,
+                "Create",
+                98.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::AltarCreate),
+            );
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_SHORT_OFF,
+                "Exit",
+                88.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::Close),
+            );
+        });
+    });
+}
+
+fn spawn_enchanting_altar_inner(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
     bsa: &OblivionBsaAssets,
@@ -2988,299 +3634,187 @@ pub fn spawn_enchanting_altar_bsa(
     } else {
         &view.item_name
     };
-    spawn_altar_frame(
-        p,
-        kit,
-        bsa,
-        paths::ENCHANTING_BG,
-        header,
-        view.charge_cost,
-        view.enchant_cost,
-        view.player_gold,
-        &view.known_effects,
-        &view.added_effects,
-        view.active_config.as_ref(),
-        Some(if view.soul_gem_name.is_empty() {
-            "Soul Gem: None"
-        } else {
-            &view.soul_gem_name
-        }),
-        None,
-    );
-}
+    let gem_label = if view.soul_gem_name.is_empty() {
+        "Soul Gem: None"
+    } else {
+        &view.soul_gem_name
+    };
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_altar_frame(
-    p: &mut ChildSpawnerCommands,
-    kit: &OblivionUiKit,
-    bsa: &OblivionBsaAssets,
-    bg_path: &str,
-    title: &str,
-    cost_or_charge: u32,
-    gold_cost: u32,
-    player_gold: u32,
-    known: &[AltarEffectRow],
-    added: &[AltarEffectRow],
-    config: Option<&AltarEffectConfig>,
-    extra_label: Option<&str>,
-    notice: Option<&str>,
-) {
     p.spawn(Node {
         width: Val::Px(740.0),
-        height: Val::Px(610.0),
+        height: Val::Px(620.0),
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::new(Val::Px(64.0), Val::Px(64.0), Val::Px(104.0), Val::Px(68.0)),
+        padding: UiRect::new(Val::Px(66.0), Val::Px(66.0), Val::Px(96.0), Val::Px(66.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
     })
     .with_children(|root| {
-        spawn_bsa_bg_or_load(root, bsa, bg_path, Color::WHITE);
+        spawn_bsa_bg_or_load(root, bsa, paths::ENCHANTING_BG, Color::WHITE);
 
-        if let Some(cfg) = config {
-            // Inner effect slider popup matching `ref_15.jpg`.
-            spawn_gen_nine_slice(root, Some(bsa), Val::Percent(100.0), Val::Percent(100.0), 16.0, Color::WHITE, |pop| {
-                pop.spawn(Node {
-                    width: Val::Percent(100.0),
-                    flex_grow: 1.0,
-                    flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::SpaceBetween,
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-                    row_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|inner| {
-                    inner
-                        .spawn(Node {
-                            width: Val::Percent(100.0),
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            column_gap: Val::Px(8.0),
-                            ..default()
-                        })
-                        .with_children(|hdr| {
-                            spawn_bsa_img_or_load(
-                                hdr,
-                                bsa,
-                                magic_effect_icon_path(&cfg.effect_name, cfg.school),
-                                Val::Px(32.0),
-                                Val::Px(32.0),
-                                Color::WHITE,
-                            );
-                            spawn_title(hdr, kit, &cfg.effect_name, 22.0, INK_DARK);
-                        });
-
-                    for (lbl, val) in [
-                        ("Attribute:", cfg.attribute_label.as_str()),
-                        ("Range:", cfg.range_label.as_str()),
-                    ] {
-                        inner
-                            .spawn(Node {
-                                width: Val::Percent(100.0),
-                                justify_content: JustifyContent::SpaceBetween,
-                                align_items: AlignItems::Center,
-                                ..default()
-                            })
-                            .with_children(|r| {
-                                r.spawn(body_text(lbl, 15.0, INK_DARK));
-                                r.spawn(body_text(val, 15.0, MAGICKA_BLUE));
-                            });
-                    }
-
-                    for (lbl, val, max) in [
-                        ("Magnitude:", cfg.magnitude, 100u32),
-                        ("Area:", cfg.area, 100u32),
-                        ("Duration:", cfg.duration, 120u32),
-                    ] {
-                        inner
-                            .spawn(Node {
-                                width: Val::Percent(100.0),
-                                flex_direction: FlexDirection::Row,
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(10.0),
-                                ..default()
-                            })
-                            .with_children(|r| {
-                                r.spawn(Node {
-                                    width: Val::Px(96.0),
-                                    ..default()
-                                })
-                                .with_children(|l| { l.spawn(body_text(lbl, 14.5, INK_DARK)); });
-                                r.spawn(Node {
-                                    width: Val::Px(36.0),
-                                    ..default()
-                                })
-                                .with_children(|v| { v.spawn(body_text(format!("{val}"), 14.5, INK_BODY)); });
-                                r.spawn(Node {
-                                    flex_grow: 1.0,
-                                    ..default()
-                                })
-                                .with_children(|s| {
-                                    spawn_bsa_hscroll(s, Some(bsa), val as f32 / max as f32, 22.0);
-                                });
-                            });
-                    }
-
-                    inner
-                        .spawn(Node {
-                            width: Val::Percent(100.0),
-                            justify_content: JustifyContent::SpaceAround,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|stats| {
-                            stats.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(4.0), ..default() })
-                                .with_children(|s| {
-                                    spawn_bsa_img_or_load(s, bsa, paths::SMALL_SPELL_COST, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
-                                    s.spawn(body_text(format!("{cost_or_charge}"), 14.0, INK_DARK));
-                                });
-                            stats.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(4.0), ..default() })
-                                .with_children(|s| {
-                                    spawn_bsa_img_or_load(s, bsa, paths::INV_SMALL_VALUE, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
-                                    s.spawn(body_text(format!("{gold_cost}"), 14.0, INK_DARK));
-                                });
-                            stats.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(4.0), ..default() })
-                                .with_children(|s| {
-                                    spawn_bsa_img_or_load(s, bsa, paths::INV_SMALL_VALUE, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
-                                    s.spawn(body_text(format!("{player_gold}"), 14.0, INK_DARK));
-                                });
-                        });
-
-                    inner
-                        .spawn(Node {
-                            width: Val::Percent(100.0),
-                            justify_content: JustifyContent::Center,
-                            column_gap: Val::Px(16.0),
-                            ..default()
-                        })
-                        .with_children(|btns| {
-                            spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Ok", 96.0, 32.0, INK_DARK);
-                            spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Cancel", 104.0, 32.0, INK_DARK);
-                        });
-                });
-            });
+        if let Some(cfg) = view.active_config.as_ref() {
+            spawn_altar_effect_config_popup(
+                root,
+                kit,
+                bsa,
+                cfg,
+                view.charge_cost,
+                view.enchant_cost,
+                view.player_gold,
+            );
             return;
         }
 
-        // Standard Spellmaking / Enchanting altar spread (`ref_14.jpg`, `T107`):
-        // align title & cost row cleanly inside the baked recesses with legible labels.
+        // Counters placed ABOVE the item name (`T113 P0 Enchanting`).
         root.spawn(Node {
             width: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(6.0),
-            padding: UiRect::top(Val::Px(14.0)),
-            ..default()
-        })
-        .with_children(|hdr| {
-            spawn_title(hdr, kit, title, 22.0, MAGICKA_BLUE);
-            if let Some(sub) = extra_label {
-                hdr.spawn(body_text(sub, 14.0, INK_MUTED));
-            }
-        });
-
-        root.spawn(Node {
-            width: Val::Percent(100.0),
-            justify_content: JustifyContent::SpaceBetween,
+            justify_content: JustifyContent::SpaceAround,
             align_items: AlignItems::Center,
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+            padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
             ..default()
         })
         .with_children(|metrics| {
-            metrics.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(5.0), ..default() })
-                .with_children(|m| {
-                    spawn_bsa_img_or_load(m, bsa, paths::SMALL_SPELL_COST, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
-                    m.spawn(body_text(format!("{cost_or_charge}"), 16.0, INK_DARK));
-                });
-            metrics.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(5.0), ..default() })
-                .with_children(|m| {
-                    spawn_bsa_img_or_load(m, bsa, paths::SMALL_MAGNITUDE, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
-                    m.spawn(body_text(format!("{gold_cost}"), 16.0, INK_DARK));
-                });
-            metrics.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(5.0), ..default() })
-                .with_children(|m| {
-                    spawn_bsa_img_or_load(m, bsa, paths::INV_SMALL_VALUE, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
-                    m.spawn(body_text(format!("{player_gold}"), 16.0, INK_DARK));
-                });
-        });
-
-        root.spawn(Node {
-            width: Val::Percent(100.0),
-            flex_grow: 1.0,
-            min_height: Val::Px(0.0),
-            flex_direction: FlexDirection::Row,
-            column_gap: Val::Px(18.0),
-            overflow: Overflow::clip(),
-            ..default()
-        })
-        .with_children(|cols| {
-            for (heading, rows) in [("Known Effects", known), ("Added Effects", added)] {
-                cols.spawn(Node {
-                    width: Val::Percent(48.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(6.0),
-                    overflow: Overflow::clip(),
-                    ..default()
-                })
-                .with_children(|col| {
-                    col.spawn(body_text(heading, 14.5, INK_DARK));
-                    spawn_rule(col);
-                    for eff in rows.iter().take(7) {
-                        col.spawn(Node {
-                            width: Val::Percent(100.0),
-                            flex_direction: FlexDirection::Row,
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(8.0),
-                            ..default()
-                        })
-                        .with_children(|r| {
-                            spawn_bsa_img_or_load(
-                                r,
-                                bsa,
-                                magic_effect_icon_path(&eff.name, eff.school),
-                                Val::Px(26.0),
-                                Val::Px(26.0),
-                                Color::WHITE,
-                            );
-                            r.spawn(Node {
-                                flex_direction: FlexDirection::Column,
-                                ..default()
-                            })
-                            .with_children(|t| {
-                                t.spawn(body_text(&eff.name, 13.5, INK_DARK));
-                                if !eff.summary.is_empty() {
-                                    t.spawn(body_text(&eff.summary, 11.0, INK_MUTED));
-                                }
-                            });
-                        });
-                    }
-                });
+            for (icon, value) in [
+                (paths::SMALL_CHARGE, view.charge_cost),
+                (paths::SMALL_MAGNITUDE, view.enchant_cost),
+                (paths::INV_SMALL_VALUE, view.player_gold),
+            ] {
+                metrics
+                    .spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(5.0),
+                        ..default()
+                    })
+                    .with_children(|m| {
+                        spawn_bsa_img_or_load(m, bsa, icon, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
+                        m.spawn(body_text(format!("{value}"), 15.5, INK_DARK));
+                    });
             }
         });
 
-        if let Some(msg) = notice {
-            root.spawn(Node {
+        // Item name header (clickable to rename).
+        root.spawn((
+            Node {
                 width: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
-                flex_shrink: 0.0,
                 ..default()
-            })
-            .with_children(|n| {
-                n.spawn(body_text(msg, 12.5, INK_MUTED));
-            });
-        }
+            },
+            super::live_submenus::SubmenuAction::AltarOpenNameInput,
+            Pickable::default(),
+        ))
+        .with_children(|hdr| {
+            spawn_title(hdr, kit, header, 21.0, MAGICKA_BLUE);
+        });
 
+        // Working in-frame `Add Item` + `Add Soul Gem` selectors (`T113 P0 Enchanting`).
+        root.spawn(Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Row,
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(12.0),
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|selectors| {
+            selectors
+                .spawn(Node {
+                    width: Val::Percent(48.0),
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|it_row| {
+                    spawn_real_button_with_action(
+                        it_row,
+                        Some(bsa),
+                        paths::BUTTON_LONG_OFF,
+                        "Add Item",
+                        108.0,
+                        30.0,
+                        INK_DARK,
+                        Some(super::live_submenus::SubmenuAction::EnchantCycleItem),
+                    );
+                    it_row.spawn(body_text(header, 12.0, INK_MUTED));
+                });
+            selectors
+                .spawn(Node {
+                    width: Val::Percent(48.0),
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|gem_row| {
+                    spawn_real_button_with_action(
+                        gem_row,
+                        Some(bsa),
+                        paths::BUTTON_LONG_OFF,
+                        "Add Soul Gem",
+                        126.0,
+                        30.0,
+                        INK_DARK,
+                        Some(super::live_submenus::SubmenuAction::EnchantCycleSoulGem),
+                    );
+                    gem_row.spawn(body_text(gem_label, 12.0, INK_MUTED));
+                });
+        });
+
+        spawn_altar_effect_columns(root, bsa, &view.known_effects, &view.added_effects);
+
+        // Single in-frame button bar (zero duplicate external controls!).
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
-            column_gap: Val::Px(18.0),
+            column_gap: Val::Px(12.0),
             flex_shrink: 0.0,
             ..default()
         })
         .with_children(|btns| {
-            spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Create", 112.0, 34.0, INK_DARK);
-            spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Exit", 96.0, 34.0, INK_DARK);
+            let add_action = view.known_effects.first().map(|eff| {
+                super::live_submenus::SubmenuAction::AltarAddEffect(eff.name.clone(), eff.school)
+            });
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_LONG_OFF,
+                "Add Effect",
+                122.0,
+                32.0,
+                INK_DARK,
+                add_action,
+            );
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_SHORT_OFF,
+                "Rename",
+                94.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::AltarOpenNameInput),
+            );
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_SHORT_OFF,
+                "Create",
+                98.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::AltarCreate),
+            );
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_SHORT_OFF,
+                "Exit",
+                88.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::Close),
+            );
         });
     });
 }
@@ -3321,7 +3855,7 @@ fn spawn_repair_inner(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::all(Val::Px(36.0)),
+        padding: UiRect::new(Val::Px(46.0), Val::Px(46.0), Val::Px(48.0), Val::Px(40.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -3387,8 +3921,26 @@ fn spawn_repair_inner(
             ..default()
         })
         .with_children(|btns| {
-            spawn_real_button(btns, bsa, paths::BUTTON_LONG_OFF, "Repair All", 136.0, 32.0, INK_DARK);
-            spawn_real_button(btns, bsa, paths::BUTTON_SHORT_OFF, "Exit", 96.0, 32.0, INK_DARK);
+            spawn_real_button_with_action(
+                btns,
+                bsa,
+                paths::BUTTON_LONG_OFF,
+                "Repair All",
+                136.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::RepairAll),
+            );
+            spawn_real_button_with_action(
+                btns,
+                bsa,
+                paths::BUTTON_SHORT_OFF,
+                "Exit",
+                96.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::Close),
+            );
         });
     });
 }
@@ -3412,7 +3964,7 @@ pub fn spawn_recharge_panel_bsa(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::all(Val::Px(36.0)),
+        padding: UiRect::new(Val::Px(46.0), Val::Px(46.0), Val::Px(48.0), Val::Px(40.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -3463,8 +4015,26 @@ pub fn spawn_recharge_panel_bsa(
             ..default()
         })
         .with_children(|btns| {
-            spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Recharge", 116.0, 32.0, INK_DARK);
-            spawn_real_button(btns, Some(bsa), paths::BUTTON_SHORT_OFF, "Exit", 96.0, 32.0, INK_DARK);
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_SHORT_OFF,
+                "Recharge",
+                116.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::RechargeApply),
+            );
+            spawn_real_button_with_action(
+                btns,
+                Some(bsa),
+                paths::BUTTON_SHORT_OFF,
+                "Exit",
+                96.0,
+                32.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::Close),
+            );
         });
     });
 }
@@ -3514,7 +4084,7 @@ fn spawn_sleep_wait_inner(
             width: Val::Percent(100.0),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(10.0),
-            padding: UiRect::all(Val::Px(10.0)),
+            padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(14.0), Val::Px(12.0)),
             align_items: AlignItems::Center,
             ..default()
         })
@@ -4171,21 +4741,21 @@ pub fn spawn_loading_screen_bsa(
         // frame (no outer brown carved wrapper, no separate paper strip — `ref_22.jpg` / `T107`).
         spawn_bsa_bg_or_load(root, bsa, art, Color::WHITE);
 
-        // Tip overlaid inside the baked lower blank band of the loading artwork.
+        // Tip overlaid strictly inside the baked lower cream band using inner illustration coords (`T113 P1`).
         root.spawn(Node {
             position_type: PositionType::Absolute,
-            left: Val::Percent(10.0),
-            right: Val::Percent(10.0),
-            bottom: Val::Percent(13.5),
-            height: Val::Percent(14.5),
+            left: Val::Percent(14.0),
+            right: Val::Percent(14.0),
+            bottom: Val::Percent(15.0),
+            height: Val::Percent(13.0),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            padding: UiRect::axes(Val::Px(24.0), Val::Px(8.0)),
+            padding: UiRect::axes(Val::Px(22.0), Val::Px(8.0)),
             overflow: Overflow::clip(),
             ..default()
         })
         .with_children(|tip| {
-            tip.spawn(body_text(&view.tip_text, 22.0, Color::srgb(0.20, 0.10, 0.04)));
+            tip.spawn(body_text(&view.tip_text, 19.5, Color::srgb(0.20, 0.10, 0.04)));
         });
 
         // Shorter red ribbon progress bar with left/right brass terminals (`ref_22.jpg`).

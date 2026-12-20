@@ -4,13 +4,16 @@
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use fnv_combat::oblivion::is_verified_arrow_nif;
+use fnv_combat::oblivion::{bow_draw_tension, is_verified_arrow_nif, OblivionWeaponKind, BOW_FULL_DRAW_SECS};
+use fnv_sim::FormId;
 use nvf_assets::model::ModelCtx;
 use nvf_assets::GameData;
+use nvf_play::control::{PlayerControl, Pov};
 use nvf_play::oblivion_combat::{
     OblivionArrowImpact, OblivionArrowSpawnRequest, OblivionCombatState,
     OblivionShieldSparkRequest, MAX_ARROW_FLIGHT_SECS,
 };
+use nvf_play::player::Player;
 use nvf_play::sfx::SfxSet;
 use nvf_play::PlaySet;
 
@@ -25,14 +28,24 @@ pub use nvf_oblivion::combat_render::*;
 /// pose sync). Strictly gated on [`nvf_assets::data::oblivion_game`].
 pub struct OblivionCombatRenderPlugin;
 
+/// Currently nocked (drawn) arrow entity held on the player's bow before release (`T113 P0 R34`).
+#[derive(Resource, Debug, Default)]
+pub struct NockedBowArrow {
+    pub entity: Option<Entity>,
+    pub ammo_id: Option<FormId>,
+    pub nif_path: String,
+}
+
 impl Plugin for OblivionCombatRenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ActiveArrowEntities>()
             .init_resource::<PendingOblivionCombatAnims>()
+            .init_resource::<NockedBowArrow>()
             .add_systems(
                 Update,
                 (
                     handle_arrow_spawns,
+                    sync_nocked_bow_arrow,
                     handle_arrow_impacts,
                     step_flying_arrows,
                     age_stuck_arrows,
@@ -108,11 +121,97 @@ fn spawn_real_arrow_nif(
     Some(holder)
 }
 
+/// Drives the visible nocked arrow pose in 1P/3P from active `bow_draw_secs` BEFORE release
+/// (`T113 P0 R34`). Transfers cleanly into flight when `handle_arrow_spawns` consumes the release.
+#[allow(clippy::too_many_arguments)]
+fn sync_nocked_bow_arrow(
+    mut commands: Commands,
+    state: Option<Res<OblivionCombatState>>,
+    player: Option<Res<Player>>,
+    control: Option<Res<PlayerControl>>,
+    mut models: ModelCtx,
+    mut nocked: ResMut<NockedBowArrow>,
+    mut transforms: Query<&mut Transform>,
+    root: Query<Entity, With<WorldRoot>>,
+) {
+    let Ok(world_root) = root.single() else {
+        return;
+    };
+    let (Some(state), Some(player)) = (state.as_deref(), player.as_deref()) else {
+        if let Some(e) = nocked.entity.take() {
+            commands.entity(e).try_despawn();
+        }
+        nocked.ammo_id = None;
+        nocked.nif_path.clear();
+        return;
+    };
+    let draw_secs = state.bow_draw_secs;
+    let is_bow = state.active_weapon_kind() == OblivionWeaponKind::Bow;
+    let ammo = state.ammo.as_ref().filter(|a| a.count > 0);
+    let (Some(draw_secs), true, Some(ammo)) = (draw_secs, is_bow, ammo) else {
+        if let Some(e) = nocked.entity.take() {
+            commands.entity(e).try_despawn();
+        }
+        nocked.ammo_id = None;
+        nocked.nif_path.clear();
+        return;
+    };
+
+    let norm_path = normalize_arrow_nif(&ammo.nif_path);
+    let tension = bow_draw_tension(draw_secs, BOW_FULL_DRAW_SECS);
+    let look = player.look_dir();
+    let eye = player.eye();
+    let first_person = control.as_deref().is_none_or(|c| c.pov == Pov::First);
+
+    // Position the nocked arrow shaft aligned with the sight line, pulling smoothly backward with draw tension.
+    let fwd_vec = Vec3::from_array(look).normalize_or(Vec3::Y);
+    let world_up = Vec3::Z;
+    let right_vec = fwd_vec.cross(world_up).normalize_or(Vec3::X);
+    let up_vec = right_vec.cross(fwd_vec).normalize_or(Vec3::Z);
+    let pull_back = tension * 14.0;
+    let pos_arr = if first_person {
+        let p = Vec3::from_array(eye)
+            + fwd_vec * (28.0 - pull_back)
+            + right_vec * 6.0
+            - up_vec * 5.0;
+        p.to_array()
+    } else {
+        let p = Vec3::from_array(eye)
+            + fwd_vec * (34.0 - pull_back)
+            + right_vec * 10.0
+            - up_vec * 10.0;
+        p.to_array()
+    };
+
+    if nocked.ammo_id != Some(ammo.form_id) || nocked.nif_path != norm_path {
+        if let Some(prev) = nocked.entity.take() {
+            commands.entity(prev).try_despawn();
+        }
+        nocked.ammo_id = Some(ammo.form_id);
+        nocked.nif_path = norm_path;
+        nocked.entity = spawn_real_arrow_nif(
+            &mut commands,
+            &mut models,
+            world_root,
+            &ammo.nif_path,
+            pos_arr,
+            fwd_vec,
+        );
+    } else if let Some(e) = nocked.entity {
+        if let Ok(mut tr) = transforms.get_mut(e) {
+            tr.translation = Vec3::from_array(pos_arr);
+            tr.rotation = arrow_flight_rotation(fwd_vec);
+        }
+    }
+}
+
 fn handle_arrow_spawns(
     mut commands: Commands,
     mut spawns: MessageReader<OblivionArrowSpawnRequest>,
     mut models: ModelCtx,
     mut active: ResMut<ActiveArrowEntities>,
+    mut nocked: ResMut<NockedBowArrow>,
+    mut transforms: Query<&mut Transform>,
     root: Query<Entity, With<WorldRoot>>,
 ) {
     let Ok(world_root) = root.single() else {
@@ -121,12 +220,27 @@ fn handle_arrow_spawns(
     };
     for req in spawns.read() {
         let vel = Vec3::from_array(req.velocity);
-        let Some(entity) =
+        let norm_path = normalize_arrow_nif(&req.nif_path);
+        // Transfer the currently nocked arrow entity cleanly into flight ONCE (no duplicate spawn!).
+        let reused_entity = if nocked.ammo_id == Some(req.ammo_id) && nocked.nif_path == norm_path {
+            let e = nocked.entity.take();
+            nocked.ammo_id = None;
+            nocked.nif_path.clear();
+            if let Some(ent) = e {
+                if let Ok(mut tr) = transforms.get_mut(ent) {
+                    tr.translation = Vec3::from_array(req.origin);
+                    tr.rotation = arrow_flight_rotation(vel);
+                }
+            }
+            e
+        } else {
+            None
+        };
+        let Some(entity) = reused_entity.or_else(|| {
             spawn_real_arrow_nif(&mut commands, &mut models, world_root, &req.nif_path, req.origin, vel)
-        else {
+        }) else {
             continue;
         };
-        let norm_path = normalize_arrow_nif(&req.nif_path);
         active.in_flight.push(ActiveArrowEntity {
             entity,
             ammo_id: req.ammo_id,
@@ -136,8 +250,10 @@ fn handle_arrow_spawns(
             age_secs: 0.0,
         });
         info!(
-            "oblivion combat render: spawned arrow NIF {} (ammo={})",
-            req.nif_path, req.ammo_id
+            "oblivion combat render: spawned arrow NIF {} (ammo={}, transferred={})",
+            req.nif_path,
+            req.ammo_id,
+            reused_entity.is_some()
         );
     }
 }

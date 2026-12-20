@@ -121,6 +121,7 @@ impl Plugin for OblivionMagicRenderPlugin {
             .add_systems(
                 Update,
                 (
+                    restore_magic_presentation_on_load,
                     consume_cast_requests,
                     consume_projectile_spawns,
                     consume_impact_events,
@@ -268,7 +269,13 @@ fn live_cast_and_summon_hotkeys(
     let (Some(player), Some(rt_res)) = (player, runtime.as_deref_mut()) else {
         return;
     };
-    if rt_res.state.paralyzed {
+    let is_riding = script
+        .as_deref()
+        .and_then(|s| s.rt.as_ref())
+        .is_some_and(|rt| {
+            rt.game.oblivion_scripts.riding_horse || rt.game.other.drivables.horses.mounted.is_some()
+        });
+    if rt_res.state.paralyzed || is_riding {
         return;
     }
     let Some(data) = rt_res.data.clone() else {
@@ -319,10 +326,11 @@ fn live_cast_and_summon_hotkeys(
             .and_then(|p| p.ray(eye, look_dir, fnv_game::oblivion_magic::DEFAULT_TOUCH_REACH, Filter::default()))
             .and_then(|hit| match hit.owner {
                 Owner::Actor { form_id, .. } if form_id != FormId::PLAYER_REF.0 => Some(
-                    nvf_play::oblivion_magic::build_target_effect_snapshot(
+                    nvf_play::oblivion_magic::build_target_effect_snapshot_with_effects(
                         FormId(form_id),
                         sim.as_deref(),
                         script.as_deref(),
+                        actor_effects.as_deref(),
                     ),
                 ),
                 _ => None,
@@ -380,12 +388,13 @@ fn live_cast_and_summon_hotkeys(
             if let Some(ae) = actor_effects.as_deref_mut() {
                 for ev in &events.impacts {
                     if ev.target != FormId(0) && ev.target != FormId::PLAYER_REF {
-                        nvf_play::oblivion_magic::apply_magic_outcome_to_target(
+                        nvf_play::oblivion_magic::apply_magic_outcome_to_target_with_gmst(
                             ev.target,
                             ev.caster,
                             ev.spell_id,
                             ev.position,
                             &ev.outcome,
+                            rt_res.difficulty_damage_mult,
                             ae,
                             script.as_deref_mut(),
                             sim.as_deref_mut(),
@@ -812,6 +821,89 @@ fn load_bound_clip(
     let clip = ctx.clip(path?)?;
     let dur = (clip.length() / clip.frequency.max(1e-6)).max(0.15);
     Some((Arc::new(bind_clip(skel, clip)), dur))
+}
+
+/// Restores live visual presentation (summon actor & bone-attached bound gear)
+/// after loading a save whose `OblivionMagicRuntime::state` still carries an active
+/// summon or bound item whose 3D entities were discarded across save/load.
+#[allow(clippy::too_many_arguments)]
+fn restore_magic_presentation_on_load(
+    mut runtime: Option<ResMut<OblivionMagicRuntime>>,
+    active_summons: Res<ActiveOblivionSummons>,
+    active_bound: Res<ActiveOblivionBoundGear>,
+    game_data: Option<Res<nvf_assets::GameData>>,
+    mut summons_out: MessageWriter<OblivionSummonSpawnRequest>,
+    mut bound_out: MessageWriter<OblivionBoundEquipRequest>,
+) {
+    let Some(rt) = runtime.as_deref_mut() else {
+        return;
+    };
+    let Some(data) = rt.data.clone() else {
+        return;
+    };
+    let caster = FormId::PLAYER_REF;
+    let vfs = game_data.as_deref().map(|gd| gd.vfs.as_ref());
+
+    if let Some(sum) = rt.state.active_summon {
+        if sum.remaining_secs > 0.0 {
+            let key: SummonKey = (caster, sum.source_spell, sum.creature_id);
+            if !active_summons.entries.contains_key(&key) {
+                if let Some(sref) = data.summon_targets.values().find(|t| t.form_id == sum.creature_id) {
+                    let anim_folder =
+                        nvf_play::oblivion_magic::resolve_summon_anim_folder(sum.target_kind, &sref.model_path);
+                    let kf_clips = vfs
+                        .map(|v| nvf_play::oblivion_magic::scan_creature_kf_clips(v, &anim_folder))
+                        .unwrap_or_default();
+                    rt.active_summon = Some(nvf_play::oblivion_magic::OblivionSummonInstance {
+                        caster,
+                        source_spell: sum.source_spell,
+                        target_kind: sum.target_kind,
+                        target_form_id: sum.creature_id,
+                        target_edid: sref.edid.clone(),
+                        nif_path: sref.model_path.clone(),
+                        anim_folder: anim_folder.clone(),
+                        kf_clips: kf_clips.clone(),
+                        remaining_secs: sum.remaining_secs,
+                        allied_to_caster: true,
+                    });
+                    summons_out.write(OblivionSummonSpawnRequest {
+                        caster,
+                        source_spell: sum.source_spell,
+                        target_kind: sum.target_kind,
+                        target_form_id: sum.creature_id,
+                        target_edid: sref.edid.clone(),
+                        nif_path: sref.model_path.clone(),
+                        anim_folder,
+                        kf_clips,
+                        allied_to_caster: true,
+                        duration_secs: sum.remaining_secs,
+                    });
+                }
+            }
+        }
+    }
+
+    for (&slot, bound) in &rt.state.bound_items {
+        if bound.remaining_secs <= 0.0 {
+            continue;
+        }
+        let key: BoundGearKey = (caster, slot);
+        if active_bound.entries.contains_key(&key) {
+            continue;
+        }
+        if let Some(bdef) = data.bound_items.values().find(|b| b.form_id == bound.item_id) {
+            rt.equipped_bound_nifs.insert(slot, bdef.model_paths.clone());
+            bound_out.write(OblivionBoundEquipRequest {
+                caster,
+                source_spell: bound.source_spell,
+                slot,
+                item_form_id: bound.item_id,
+                item_edid: bdef.edid.clone(),
+                nif_paths: bdef.model_paths.clone(),
+                duration_secs: bound.remaining_secs,
+            });
+        }
+    }
 }
 
 /// M4: Spawns real animated `CREA`/`NPC_` summons equipped with [`ActiveSummonAi`]
@@ -1655,7 +1747,7 @@ fn sync_oblivion_mgef_world_effects(
             }
             for (&fid, &(ev, _)) in &ae.ai_effects {
                 if let Some(npc) = ai_state.npcs.get_mut(&fid) {
-                    ai_baselines
+                    let (base_agg, base_conf, _base_prov, _base_esc) = *ai_baselines
                         .entry(fid)
                         .or_insert((npc.aggression, npc.confidence, npc.provoked, npc.escort_target));
                     match ev {
@@ -1671,15 +1763,15 @@ fn sync_oblivion_mgef_world_effects(
                             npc.confidence = 0;
                         }
                         MagicAiEvent::Rally { confidence_bonus, .. } => {
-                            npc.confidence = npc
-                                .confidence
+                            // Frame-rate-independent: compute from saved baseline each frame.
+                            npc.confidence = base_conf
                                 .saturating_add(confidence_bonus.round() as u8)
                                 .min(100);
                         }
                         MagicAiEvent::Charm { disposition_bonus, .. } => {
+                            // Frame-rate-independent: compute from saved baseline each frame.
                             npc.provoked = false;
-                            npc.aggression = npc
-                                .aggression
+                            npc.aggression = base_agg
                                 .saturating_sub(disposition_bonus.round() as u8);
                         }
                         MagicAiEvent::CommandCreature { .. } | MagicAiEvent::CommandHumanoid { .. } => {
@@ -1691,8 +1783,19 @@ fn sync_oblivion_mgef_world_effects(
                 }
             }
             // P1-07: Wire Reanimate queue (Staff of Worms / Reanimate spell) onto AI state,
-            // enforcing `max_level` against the target actor's resolved level.
+            // enforcing dead simulation state and `max_level` against the target actor's level.
             for (target_fid, max_level) in ae.pending_reanimates.drain(..) {
+                let is_dead = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .is_some_and(|rt| rt.game.is_dead(target_fid));
+                if !is_dead {
+                    info!(
+                        "oblivion magic render: reanimate ignored on living actor 0x{:08X}",
+                        target_fid.0
+                    );
+                    continue;
+                }
                 let target_level = script
                     .as_deref()
                     .and_then(|s| s.rt.as_ref())
