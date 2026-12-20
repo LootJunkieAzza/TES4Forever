@@ -105,11 +105,9 @@ impl Plugin for OblivionMagicRenderPlugin {
         app.init_resource::<ActiveOblivionProjectiles>()
             .init_resource::<ActiveOblivionSummons>()
             .init_resource::<ActiveOblivionBoundGear>()
-            .init_resource::<ActiveOblivionEfshOverlays>()
             .init_resource::<OblivionNightEyeState>()
             .init_resource::<OblivionSpellLightState>()
             .init_resource::<OblivionTelekinesisState>()
-            .init_resource::<OblivionPlayerCloakState>()
             .init_resource::<OblivionMagicRenderStats>()
             .add_systems(
                 Update,
@@ -140,7 +138,6 @@ impl Plugin for OblivionMagicRenderPlugin {
                 (
                     consume_magic_sfx_requests,
                     consume_efsh_requests,
-                    tick_efsh_overlays,
                     step_rendered_projectiles,
                     step_magic_flashes_and_lights,
                     step_live_summon_ai,
@@ -1227,74 +1224,130 @@ fn collect_descendant_entities(root: Entity, children_q: &Query<&Children>, out:
     }
 }
 
-fn restore_efsh_entry(
-    entry: ActiveEfshEntry,
-    mat_q: &mut Query<&mut MeshMaterial3d<NifMaterial>>,
-) {
-    for (entity, original) in entry.restored_handles {
-        if let Ok(mut mat) = mat_q.get_mut(entity) {
-            mat.0 = original;
-        }
-    }
+type ShaderColors = ([u8; 4], [u8; 4]);
+type ImpactTints = std::collections::BTreeMap<FormId, (f32, ShaderColors)>;
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct ActorVisual {
+    shader: Option<ShaderColors>,
+    impact: Option<ShaderColors>,
+    alpha: Option<f32>,
 }
 
+struct AppliedVisual {
+    original: Handle<NifMaterial>,
+    displayed: Handle<NifMaterial>,
+    visual: ActorVisual,
+    seen: bool,
+}
+
+// Compose all three writers from the same original. Stopping a persistent shader
+// during a hit flash must neither cancel the flash nor resurrect the shader later.
 #[allow(clippy::too_many_arguments)]
 fn consume_efsh_requests(
+    time: Res<Time>,
     mut requests: MessageReader<OblivionEfshVisualRequest>,
-    mut overlays: ResMut<ActiveOblivionEfshOverlays>,
+    script: Option<Res<ScriptState>>,
+    magic: Option<Res<OblivionMagicRuntime>>,
+    body: Option<Res<PlayerBody>>,
     rigs: Query<(Entity, &ActorRig)>,
-    children_q: Query<&Children>,
-    mut mat_q: Query<&mut MeshMaterial3d<NifMaterial>>,
-    mut materials: Option<ResMut<Assets<NifMaterial>>>,
+    children: Query<&Children>,
+    mut handles: Query<&mut MeshMaterial3d<NifMaterial>>,
+    materials: Option<ResMut<Assets<NifMaterial>>>,
     mut stats: ResMut<OblivionMagicRenderStats>,
+    mut impacts: Local<ImpactTints>,
+    mut applied: Local<std::collections::HashMap<Entity, AppliedVisual>>,
 ) {
+    impacts.retain(|_, (left, _)| {
+        *left -= time.delta_secs();
+        *left > 0.0
+    });
     for msg in requests.read() {
-        if let Some(prev) = overlays.by_target.remove(&msg.target) {
-            restore_efsh_entry(prev, &mut mat_q);
-        }
-
-        let mut restored_handles = Vec::new();
-        if let Some(mats) = materials.as_deref_mut() {
-            if let Some((rig_entity, _)) = rigs.iter().find(|(_, r)| r.reference == msg.target.0) {
-                let mut descendants = Vec::new();
-                collect_descendant_entities(rig_entity, &children_q, &mut descendants);
-                for desc in descendants {
-                    if let Ok(mut mat_comp) = mat_q.get_mut(desc) {
-                        let original = mat_comp.0.clone();
-                        if let Some(base_mat) = mats.get(&original) {
-                            let tinted = efsh_tinted_material(base_mat, msg.fill_color, msg.edge_color);
-                            mat_comp.0 = mats.add(tinted);
-                            restored_handles.push((desc, original));
-                        }
-                    }
+        impacts.insert(msg.target, (msg.duration_secs.max(0.1), (msg.fill_color, msg.edge_color)));
+        stats.efsh_applied = stats.efsh_applied.saturating_add(1);
+    }
+    let Some(mut mats) = materials else { return };
+    let mut wanted = std::collections::BTreeMap::<FormId, ActorVisual>::new();
+    for (&target, &(_, colors)) in impacts.iter() {
+        wanted.entry(target).or_default().impact = Some(colors);
+    }
+    if let Some(rt) = script.as_deref().and_then(|s| s.rt.as_ref()) {
+        let state = &rt.game.oblivion_scripts;
+        if let Some(data) = magic.as_deref().and_then(|m| m.data.as_ref()) {
+            for (&target, shader) in &state.active_magic_shaders {
+                if let Some(def) = data.effect_shaders.get(shader) {
+                    wanted.entry(target).or_default().shader = Some((def.fill_color, def.edge_color));
                 }
             }
         }
-
-        overlays.by_target.insert(
-            msg.target,
-            ActiveEfshEntry {
-                remaining_secs: msg.duration_secs.max(0.1),
-                restored_handles,
-            },
-        );
-        stats.efsh_applied = stats.efsh_applied.saturating_add(1);
+        for (&target, &bits) in &state.actor_refraction_bits {
+            let strength = f32::from_bits(bits);
+            if strength.is_finite() && strength > 0.0 {
+                wanted.entry(target).or_default().alpha = Some(1.0 - 0.92 * strength.min(1.0));
+            }
+        }
     }
-}
-
-// ============================================================================
-// Per-Frame Update Systems (Projectiles, Live Summon AI, Core 145 MGEFs)
-// ============================================================================
-
-fn tick_efsh_overlays(
-    time: Res<Time>,
-    mut overlays: ResMut<ActiveOblivionEfshOverlays>,
-    mut mat_q: Query<&mut MeshMaterial3d<NifMaterial>>,
-) {
-    let expired = overlays.step(time.delta_secs());
-    for entry in expired {
-        restore_efsh_entry(entry, &mut mat_q);
+    if let Some(m) = magic.as_deref() {
+        if m.state.invisible || m.state.chameleon > 0.0 {
+            let alpha = if m.state.invisible { 0.14 } else {
+                (1.0 - m.state.chameleon * 0.0085).clamp(0.15, 0.95)
+            };
+            let player = wanted.entry(FormId::PLAYER_REF).or_default();
+            player.alpha = Some(alpha.min(player.alpha.unwrap_or(1.0)));
+        }
     }
+    if wanted.is_empty() && applied.is_empty() {
+        return;
+    }
+    let mut descendants = Vec::new();
+    let mut visit = |root, visual: ActorVisual| {
+        collect_descendant_entities(root, &children, &mut descendants);
+        for entity in descendants.drain(..) {
+            let Ok(mut handle) = handles.get_mut(entity) else { continue };
+            let mut original = handle.0.clone();
+            if let Some(prev) = applied.get_mut(&entity) {
+                if prev.displayed == handle.0 {
+                    if prev.visual == visual {
+                        prev.seen = true;
+                        continue;
+                    }
+                    original = prev.original.clone();
+                }
+            }
+            let Some(mut material) = mats.get(&original).cloned() else { continue };
+            for (fill, edge) in [visual.shader, visual.impact].into_iter().flatten() {
+                material = efsh_tinted_material(&material, fill, edge);
+            }
+            if let Some(alpha) = visual.alpha {
+                material = stealth_cloak_material(&material, alpha);
+            }
+            handle.0 = mats.add(material);
+            applied.insert(entity, AppliedVisual {
+                original, displayed: handle.0.clone(), visual, seen: true,
+            });
+        }
+    };
+    if let (Some(pb), Some(&visual)) = (body.as_deref(), wanted.get(&FormId::PLAYER_REF)) {
+        for root in pb.oblivion_rig_roots() {
+            visit(root, visual);
+        }
+    }
+    for (entity, rig) in &rigs {
+        if let Some(&visual) = wanted.get(&FormId(rig.reference)) {
+            visit(entity, visual);
+        }
+    }
+    applied.retain(|&entity, prev| {
+        if std::mem::take(&mut prev.seen) {
+            return true;
+        }
+        if let Ok(mut handle) = handles.get_mut(entity) {
+            if handle.0 == prev.displayed {
+                handle.0 = prev.original.clone();
+            }
+        }
+        false
+    });
 }
 
 fn step_rendered_projectiles(
@@ -1543,24 +1596,19 @@ fn sync_oblivion_mgef_world_effects(
         Option<ResMut<OblivionWaterEnvState>>,
         Option<ResMut<OblivionAiSystemState>>,
     ),
-    (mut player, intent, phys, hitvols, player_body): (
+    (mut player, intent, phys, hitvols): (
         Option<ResMut<Player>>,
         Option<Res<MoveIntent>>,
         Option<Res<PhysState>>,
         Option<Res<HitVolumes>>,
-        Option<Res<PlayerBody>>,
     ),
-    (mut night_eye, mut spell_light, mut telekinesis, mut cloak): (
+    (mut night_eye, mut spell_light, mut telekinesis): (
         ResMut<OblivionNightEyeState>,
         ResMut<OblivionSpellLightState>,
         ResMut<OblivionTelekinesisState>,
-        ResMut<OblivionPlayerCloakState>,
     ),
-    (world_root, children_q, mut mat_q, mut materials, mut transforms, mut efsh_out): (
+    (world_root, mut transforms, mut efsh_out): (
         Query<Entity, With<WorldRoot>>,
-        Query<&Children>,
-        Query<&mut MeshMaterial3d<NifMaterial>>,
-        Option<ResMut<Assets<NifMaterial>>>,
         Query<&mut Transform>,
         MessageWriter<OblivionEfshVisualRequest>,
     ),
@@ -1658,42 +1706,6 @@ fn sync_oblivion_mgef_world_effects(
         }
     } else if let Some(e) = night_eye.light_entity.take() {
         commands.entity(e).try_despawn();
-    }
-
-    // 6. Invisibility (`INVI`) & Chameleon (`CHML`): non-destructive translucent material fade on PlayerBody.
-    let want_alpha = if rt.state.invisible {
-        Some(0.14f32)
-    } else if rt.state.chameleon > 0.0 {
-        Some((1.0 - (rt.state.chameleon / 100.0) * 0.85).clamp(0.15, 0.95))
-    } else {
-        None
-    };
-    if want_alpha != cloak.applied_alpha {
-        // Restore prior original handles first.
-        for (ent, orig) in cloak.restored_handles.drain(..) {
-            if let Ok(mut mat) = mat_q.get_mut(ent) {
-                mat.0 = orig;
-            }
-        }
-        if let (Some(alpha), Some(pb), Some(mats)) =
-            (want_alpha, player_body.as_deref(), materials.as_deref_mut())
-        {
-            for root_e in pb.oblivion_rig_roots() {
-                let mut desc = Vec::new();
-                collect_descendant_entities(root_e, &children_q, &mut desc);
-                for d in desc {
-                    if let Ok(mut mc) = mat_q.get_mut(d) {
-                        let orig = mc.0.clone();
-                        if let Some(base) = mats.get(&orig) {
-                            let cloaked = stealth_cloak_material(base, alpha);
-                            mc.0 = mats.add(cloaked);
-                            cloak.restored_handles.push((d, orig));
-                        }
-                    }
-                }
-            }
-        }
-        cloak.applied_alpha = want_alpha;
     }
 
     // 7. Detect Life (`DTCT`): glowing purple-pink EFSH aura on living actors within current cell (`GAP-18`).

@@ -36,41 +36,20 @@ pub const SHIELD_BONE: &str = "Bip01 L Forearm";
 /// Alternate dedicated shield helper bone checked before [`SHIELD_BONE`].
 pub const SHIELD_ALT_BONE: &str = "Shield";
 
-/// Local transform offset and rotation applied to attached Oblivion shield shapes
-/// while actively blocking. Adjusted outward/forward so forearm fingers sit cleanly
-/// behind the rear grip strap without poking through the outer shield face in 1P blockidle.kf.
-const SHIELD_BLOCK_TRANSLATION: Vec3 = Vec3::new(-2.4, 5.8, 7.2);
-const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.12, -0.26, 0.06);
+// The Iron Shield Prn names the twist bone. Its face is on local -Y,
+// while the rear strap reaches +Y. BlockIdle already raises the forearm.
+const SHIELD_BLOCK_TRANSLATION: Vec3 = Vec3::new(0.0, -0.6, 0.0);
+const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.0, 0.11, 0.0);
 
-/// Rest-pose depth & angle offset applied in 1P so the forearm straps sit against the rear face
-/// of the shield instead of letting the left hand poke through the outer shield face (`T115 R33`).
-const SHIELD_1P_REST_OFFSET: Vec3 = Vec3::new(-1.6, 3.8, 3.6);
-const SHIELD_1P_REST_EULER_XYZ: (f32, f32, f32) = (0.04, -0.10, 0.02);
-
-/// Resolves the Oblivion left-hand shield bone on `skel`, preferring [`SHIELD_ALT_BONE`]
-/// (`Shield`) and falling back to [`SHIELD_BONE`] (`Bip01 L Forearm`).
 pub fn oblivion_shield_bone(skel: &PreparedSkeleton) -> Option<(usize, &'static str)> {
-    if let Some(&idx) = skel.by_name.get(SHIELD_ALT_BONE) {
-        Some((idx, SHIELD_ALT_BONE))
-    } else {
-        skel.by_name.get(SHIELD_BONE).map(|&idx| (idx, SHIELD_BONE))
-    }
+    [SHIELD_ALT_BONE, "Bip01 L ForearmTwist", SHIELD_BONE]
+        .into_iter()
+        .find_map(|name| skel.by_name.get(name).map(|&idx| (idx, name)))
 }
 
-/// Computes the rest-pose transform nudge for a 1P shield so the left hand sits behind the
-/// rear grip strap rather than poking through the outer shield face.
-pub fn oblivion_1p_shield_rest_transform(base: Transform) -> Transform {
-    let rest_rot = Quat::from_euler(
-        EulerRot::XYZ,
-        SHIELD_1P_REST_EULER_XYZ.0,
-        SHIELD_1P_REST_EULER_XYZ.1,
-        SHIELD_1P_REST_EULER_XYZ.2,
-    );
-    Transform {
-        translation: base.translation + SHIELD_1P_REST_OFFSET,
-        rotation: base.rotation * rest_rot,
-        scale: base.scale,
-    }
+pub fn oblivion_1p_shield_rest_transform(mut base: Transform) -> Transform {
+    base.translation.y -= 1.0;
+    base
 }
 
 /// Computes the local transform for an Oblivion shield shape given its rest `base`
