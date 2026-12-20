@@ -2937,25 +2937,75 @@ fn consume_oblivion_combat_anim_and_attachments(
     shield_holds: Query<(Entity, &crate::weapons::ShieldHold), With<crate::oblivion_combat_render::PlayerShield>>,
     mut transforms: Query<&mut Transform>,
     mut last_sheathe: Local<Option<(bool, fnv_combat::oblivion::OblivionWeaponKind)>>,
+    mut shield_block_loop_active: Local<bool>,
 ) {
     let third_layer = body.third_person_layer();
     let Some(b) = body.body.as_mut() else {
         return;
     };
 
+    let shield_active = combat_state
+        .as_deref()
+        .is_some_and(|obl| obl.shield_is_active_for_combat());
+    let shield_blocking = combat_state
+        .as_deref()
+        .is_some_and(|obl| obl.blocking && obl.shield_is_active_for_combat());
+
     // 1. Drain PendingOblivionCombatAnims and bind onto 1P/3P Rig animators (`C5` + `M6`).
+    //    When a shield is actively equipped, remap 1H weapon-only `onehandblockidle.kf` to
+    //    Oblivion's shield-guard `blockidle.kf` so the left forearm & shield raise cleanly
+    //    into the 1P frustum instead of parrying with the sword alone across the aim line.
     if let (Some(pending), Some(cache)) = (pending.as_deref_mut(), parts.as_deref_mut()) {
         let mut ctx = ActorCtx { cache, models: &mut models };
         while let Some(req) = crate::oblivion_combat_render::take_pending_anim(pending) {
+            let lower = req.clip_path.to_ascii_lowercase();
+            let is_1h_block_idle =
+                lower.ends_with("\\onehandblockidle.kf") || lower.ends_with("\\sneakonehandblockidle.kf");
+            let clip_path = if shield_active && is_1h_block_idle {
+                match req.perspective {
+                    fnv_combat::oblivion::AnimPerspective::FirstPerson => {
+                        r"meshes\characters\_1stperson\blockidle.kf"
+                    }
+                    fnv_combat::oblivion::AnimPerspective::ThirdPerson => {
+                        r"meshes\characters\_male\blockidle.kf"
+                    }
+                }
+            } else {
+                req.clip_path
+            };
             let target_rig = match req.perspective {
                 fnv_combat::oblivion::AnimPerspective::FirstPerson => b.first.as_mut().unwrap_or(&mut b.third),
                 fnv_combat::oblivion::AnimPerspective::ThirdPerson => &mut b.third,
             };
-            if let Some(clip) = ctx.clip(req.clip_path) {
+            if let Some(clip) = ctx.clip(clip_path) {
                 let mode = if req.looping { Mode::Loop } else { Mode::Once };
                 let _ = target_rig.animator.restart(&clip, TAG_ATTACK, 1.0, mode, ATTACK_FADE);
+                *shield_block_loop_active = shield_active && req.looping && (is_1h_block_idle || clip_path.to_ascii_lowercase().ends_with("\\blockidle.kf"));
             }
         }
+    }
+
+    // Ensure releasing right-mouse drops the looping shield-block guard cleanly, and
+    // equipping a shield while holding block immediately raises `blockidle.kf`.
+    if shield_blocking && !*shield_block_loop_active {
+        if let Some(cache) = parts.as_deref_mut() {
+            let mut ctx = ActorCtx { cache, models: &mut models };
+            if let Some(first) = b.first.as_mut() {
+                if let Some(clip) = ctx.clip(r"meshes\characters\_1stperson\blockidle.kf") {
+                    let _ = first.animator.restart(&clip, TAG_ATTACK, 1.0, Mode::Loop, ATTACK_FADE);
+                }
+            }
+            if let Some(clip) = ctx.clip(r"meshes\characters\_male\blockidle.kf") {
+                let _ = b.third.animator.restart(&clip, TAG_ATTACK, 1.0, Mode::Loop, ATTACK_FADE);
+            }
+            *shield_block_loop_active = true;
+        }
+    } else if !shield_blocking && *shield_block_loop_active {
+        if let Some(first) = b.first.as_mut() {
+            first.animator.cut(TAG_ATTACK);
+        }
+        b.third.animator.cut(TAG_ATTACK);
+        *shield_block_loop_active = false;
     }
 
     let Some(obl) = combat_state.as_deref() else {
@@ -3041,14 +3091,24 @@ fn consume_oblivion_combat_anim_and_attachments(
                                 heavy,
                                 active_weapon_kind,
                             ) {
+                                let bone_name = crate::weapons::oblivion_shield_bone(&first.animator.skel)
+                                    .map(|(_, n)| n)
+                                    .unwrap_or("unknown");
                                 for (s, &shape_e) in part.shapes.iter().filter(|s| !s.cap).zip(&hold.shapes) {
                                     let mat = arms_material(&mut models.materials, &s.material);
-                                    commands.entity(shape_e).insert((MeshMaterial3d(mat), RenderLayers::layer(ARMS_LAYER)));
+                                    commands.entity(shape_e).insert((
+                                        MeshMaterial3d(mat),
+                                        RenderLayers::layer(ARMS_LAYER),
+                                        NoFrustumCulling,
+                                    ));
                                 }
+                                let shape_count = hold.shapes.len();
                                 commands
                                     .entity(first.root)
                                     .insert((hold, crate::oblivion_combat_render::PlayerShield));
-                                info!("oblivion shield: attached 1P shield {shield_id} ({mesh_path})");
+                                info!(
+                                    "oblivion shield: attached 1P shield {shield_id} ({mesh_path}) to bone={bone_name} shapes={shape_count}"
+                                );
                             }
                         }
                     }

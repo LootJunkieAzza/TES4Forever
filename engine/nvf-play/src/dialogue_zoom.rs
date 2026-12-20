@@ -172,6 +172,15 @@ pub struct Framing {
     pub from_top: f32,
 }
 
+/// TES IV: Oblivion dialogue framing (`ref_25.jpg`, `ref_29.jpg`): closer bust shot where
+/// the head fills ~50% of viewport height with eye line seated slightly lower (`D125`).
+pub const OBLIVION_HEAD_SHARE: f32 = 0.50;
+pub const OBLIVION_FACE_FROM_TOP: f32 = 0.44;
+pub const OBLIVION_HUMAN_FRAMING: Framing = Framing {
+    view_height: HEAD_HEIGHT / OBLIVION_HEAD_SHARE,
+    from_top: OBLIVION_FACE_FROM_TOP,
+};
+
 /// A human-style speaker.
 pub const HUMAN_FRAMING: Framing = Framing { view_height: HUMAN_VIEW_HEIGHT, from_top: FACE_FROM_TOP };
 
@@ -524,7 +533,17 @@ pub(crate) fn track(
                 let drawn = phys.world.actor_volume(actor.0).filter(|_| creature || vats_target.is_some());
                 let framing = match (vats_target, drawn) {
                     (Some(_), v) => vats_framing(v.map_or(HUMAN_HEIGHT, |v| v.height)),
-                    (None, v) => v.map_or(HUMAN_FRAMING, |v| creature_framing(v.height, v.feet[2] + v.height - point[2])),
+                    (None, v) => {
+                        if nvf_assets::data::oblivion_game()
+                            && v.is_none_or(|d| d.height <= HUMAN_HEIGHT)
+                        {
+                            OBLIVION_HUMAN_FRAMING
+                        } else {
+                            v.map_or(HUMAN_FRAMING, |v| {
+                                creature_framing(v.height, v.feet[2] + v.height - point[2])
+                            })
+                        }
+                    }
                 };
                 zoom.framed = Some((actor, framing, drawn.map(|v| v.height)));
                 (framing, drawn.map(|v| v.height))

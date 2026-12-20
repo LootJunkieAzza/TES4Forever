@@ -924,25 +924,24 @@ pub fn format_tamrielic_date(year: i32, month: u32, day: u32, hour_f: f32) -> St
 // Live 3D Player Character Portrait Camera Constants
 // =============================================================================
 
-/// Classic left-book portrait: camera sits left of player (`shift > 0`), framing the
-/// full standing character head-to-sandals on the right side (~80% X) clear of the book
-/// and floating tooltip card, at a 3/4 angle facing left toward the panel.
+/// Classic left-book portrait: closer, larger 3/4 stance angled toward the journal page,
+/// framed cleanly across the right side on widescreen without drifting to the edge (`D125`).
 pub const PORTRAIT_CLASSIC: Portrait = Portrait {
-    yaw: 0.04,
-    distance: 152.0,
-    drop: 50.0,
-    pitch: 0.05,
-    shift: 84.0,
+    yaw: -0.26,
+    distance: 118.0,
+    drop: 38.0,
+    pitch: 0.04,
+    shift: 56.0,
 };
 
-/// Remastered layout portrait: heroic head-to-knee framing on the right half (~73% X)
-/// at a 3/4 angle facing left toward the panel.
+/// Remastered layout portrait: closer, higher guard waist/upper-thigh crop angled toward
+/// the panel on the right half (`D125`).
 pub const PORTRAIT_REMASTERED: Portrait = Portrait {
-    yaw: -0.02,
-    distance: 102.0,
-    drop: 26.0,
-    pitch: 0.03,
-    shift: 44.0,
+    yaw: -0.22,
+    distance: 82.0,
+    drop: 20.0,
+    pitch: 0.02,
+    shift: 34.0,
 };
 
 /// Update `PlayerControl::portrait` so the live 3D character is framed on the right half

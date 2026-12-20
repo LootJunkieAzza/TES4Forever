@@ -34,14 +34,14 @@ pub const PAGE_HIGHLIGHT: Color = Color::srgb(0.949, 0.898, 0.792);
 pub const ROW_SELECTED: Color = Color::srgba(0.686, 0.494, 0.184, 0.28);
 /// Subtle warm row stripe tint on parchment (like `ref_01` / `ref_12`).
 pub const ROW_ALT: Color = Color::srgba(0.420, 0.314, 0.188, 0.10);
-/// Deep sepia ink for headers and strong values (`#2A1A0B`).
-pub const INK_DARK: Color = Color::srgb(0.165, 0.102, 0.043);
-/// Standard sepia ink for body text (`#3B2814`).
-pub const INK_BODY: Color = Color::srgb(0.231, 0.157, 0.078);
-/// Muted brown ink for secondary labels and empty states (`#6B5030`).
-pub const INK_MUTED: Color = Color::srgb(0.420, 0.314, 0.188);
+/// Deep sepia ink for headers and strong values (dense dark serif curves).
+pub const INK_DARK: Color = Color::srgb(0.110, 0.067, 0.027);
+/// Standard sepia ink for body text.
+pub const INK_BODY: Color = Color::srgb(0.165, 0.102, 0.047);
+/// Muted brown ink for secondary labels and empty states.
+pub const INK_MUTED: Color = Color::srgb(0.365, 0.267, 0.157);
 /// Oblivion classic dark-blue header/value ink seen in `ref_07`–`ref_12`.
-pub const INK_ROYAL_BLUE: Color = Color::srgb(0.114, 0.212, 0.424);
+pub const INK_ROYAL_BLUE: Color = Color::srgb(0.082, 0.165, 0.445);
 /// Crimson wax-seal / Health bar / active bookmark accent (`#7A1F18`).
 pub const CRIMSON: Color = Color::srgb(0.478, 0.122, 0.094);
 /// Bright crimson fill for Health meter.
@@ -71,6 +71,7 @@ pub const PARCHMENT_CANDIDATES: &[&str] = &[
 /// Oblivion bitmap header font paths inside `Oblivion - Misc.bsa`.
 pub const KINGTHINGS_SHADOWED: &str = "fonts\\kingthings_shadowed.fnt";
 pub const KINGTHINGS_REGULAR: &str = "fonts\\kingthings_regular.fnt";
+pub const HANDWRITTEN_SCRIPT: &str = "fonts\\handwritten.fnt";
 pub const TAHOMA_BODY: &str = "fonts\\tahoma_bold_small.fnt";
 
 /// Cached runtime parchment texture and Oblivion fonts (lazy-loaded once).
@@ -81,6 +82,8 @@ pub struct OblivionUiKit {
     pub header_face: Option<Face>,
     pub subhead_face: Option<Face>,
     pub body_face: Option<Face>,
+    pub script_face: Option<Face>,
+    pub shadowed_face: Option<Face>,
 }
 
 impl OblivionUiKit {
@@ -112,6 +115,14 @@ impl OblivionUiKit {
             if body.image.is_some() {
                 self.body_face = Some(body);
             }
+            let script = face(HANDWRITTEN_SCRIPT, plain_font(26.0, 12.0), Some(d), images, bc);
+            if script.image.is_some() {
+                self.script_face = Some(script);
+            }
+            let sh = face(KINGTHINGS_SHADOWED, plain_font(26.0, 12.0), Some(d), images, bc);
+            if sh.image.is_some() {
+                self.shadowed_face = Some(sh);
+            }
         }
     }
 }
@@ -141,15 +152,107 @@ pub fn cardinal_label(heading_rad: f32) -> &'static str {
 }
 
 /// Crisp flex-safe body text (`TextFont` scaled to 960 virtual height units).
+/// Slightly bumped vs. raw 2006 XML point size so period parchment labels, blue numerals,
+/// and dark ink stay legible across modern widescreen aspect ratios (`D125`).
 pub fn body_text(text: impl Into<String>, size_u: f32, color: Color) -> (Text, TextFont, TextColor) {
     (
         Text::new(text.into()),
         TextFont {
-            font_size: font_units(size_u),
+            font_size: font_units(size_u * 1.12),
             ..default()
         },
         TextColor(color),
     )
+}
+
+/// Spawn a period Oblivion bitmap body/numeral run using the supplied face (falling back
+/// cleanly to [`body_text`] in headless tests or when bitmap fonts are unavailable).
+pub fn spawn_bitmap_text(
+    p: &mut ChildSpawnerCommands,
+    face_opt: Option<&Face>,
+    text: &str,
+    size_u: f32,
+    color: Color,
+) {
+    if let Some(face) = face_opt {
+        if let Some(line) = face.font.lines(text, None).into_iter().next() {
+            let scale = (size_u / face.font.size.max(1.0)).clamp(0.45, 1.8);
+            let h = face.font.size * scale;
+            let w = line.width * scale;
+            p.spawn(Node {
+                width: crate::interface::u(w.max(10.0)),
+                height: crate::interface::u(h.max(12.0)),
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|n| {
+                if (scale - 1.0).abs() < 0.05 {
+                    set_line(n, face, &line, 0.0, h * 0.74, color);
+                } else {
+                    let mut scaled = face.clone();
+                    scaled.font.size *= scale;
+                    for g in &mut scaled.font.glyphs {
+                        g.width *= scale;
+                        g.height *= scale;
+                        g.before *= scale;
+                        g.after *= scale;
+                        g.ascent *= scale;
+                    }
+                    if let Some(sline) = scaled.font.lines(text, None).into_iter().next() {
+                        set_line(n, &scaled, &sline, 0.0, h * 0.74, color);
+                    }
+                }
+            });
+            return;
+        }
+    }
+    p.spawn(body_text(text, size_u, color));
+}
+
+/// Spawn sloped Handwritten script lines (for Scrolls, `ref_26.jpg` / `B04`), wrapping cleanly
+/// inside `max_width_u` with fallback to crisp dark serif body text.
+pub fn spawn_script_block(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    text: &str,
+    size_u: f32,
+    color: Color,
+) {
+    if let Some(face) = kit.script_face.as_ref().or(kit.subhead_face.as_ref()) {
+        let scale = (size_u / face.font.size.max(1.0)).clamp(0.55, 1.65);
+        let mut scaled = face.clone();
+        scaled.font.size *= scale;
+        for g in &mut scaled.font.glyphs {
+            g.width *= scale;
+            g.height *= scale;
+            g.before *= scale;
+            g.after *= scale;
+            g.ascent *= scale;
+        }
+        let line_h = (scaled.font.size * 1.18).max(16.0);
+        for para in text.split('\n') {
+            let trimmed = para.trim();
+            if trimmed.is_empty() {
+                p.spawn(Node { height: Val::Px(line_h * 0.5), ..default() });
+                continue;
+            }
+            if let Some(line) = scaled.font.lines(trimmed, None).into_iter().next() {
+                p.spawn(Node {
+                    width: crate::interface::u(line.width.max(16.0)),
+                    max_width: Val::Percent(100.0),
+                    height: crate::interface::u(line_h),
+                    flex_shrink: 0.0,
+                    overflow: Overflow::clip(),
+                    ..default()
+                })
+                .with_children(|n| {
+                    set_line(n, &scaled, &line, 0.0, line_h * 0.72, color);
+                });
+            }
+        }
+        return;
+    }
+    p.spawn(body_text(text, size_u, color));
 }
 
 /// Spawn a Kingthings bitmap title when the Oblivion font atlas loaded, falling back to
@@ -582,20 +685,20 @@ pub fn spawn_bsa_book_shell<F>(
         .or_else(|| bsa.peek(paths::GEN_CENTER))
         .or_else(|| bsa.peek(paths::SHARED_MAIN_BG_1));
     let has_bsa_bg = bg_handle.is_some();
-    const OUTER_FRAME: f32 = 12.0;
+    const OUTER_FRAME: f32 = 6.0;
 
-    // Non-clipping outer wrapper so the top bronze clasp overlaps the carved wood rim.
+    // Non-clipping outer wrapper so the top bronze clasp overlaps the slim worn leather rim.
     p.spawn(Node {
         width,
         height,
-        max_height: Val::Px(860.0),
+        max_height: Val::Px(820.0),
         margin,
         position_type: PositionType::Relative,
         flex_shrink: 0.0,
         ..default()
     })
     .with_children(|outer| {
-        // Carved dark wood/bronze outer book frame surrounding the parchment sheet.
+        // Slimmer worn wood/bronze outer book frame matching `ref_01` / `ref_12` (`D125`).
         outer
             .spawn((
                 Node {
@@ -606,14 +709,14 @@ pub fn spawn_bsa_book_shell<F>(
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(Color::srgb(0.18, 0.12, 0.065)),
+                BackgroundColor(Color::srgb(0.22, 0.15, 0.08)),
             ))
             .with_children(|frame| {
                 spawn_bsa_carved_frame_edges(
                     frame,
                     bsa,
                     OUTER_FRAME,
-                    Color::srgb(0.82, 0.70, 0.56),
+                    Color::srgb(0.88, 0.78, 0.64),
                 );
 
                 // Inner aged parchment sheet with crisp ink borders.
@@ -1037,7 +1140,7 @@ pub fn spawn_bsa_inv_header(
 ) {
     p.spawn(Node {
         width: Val::Percent(100.0),
-        height: Val::Px(26.0),
+        height: Val::Px(32.0),
         justify_content: JustifyContent::SpaceBetween,
         align_items: AlignItems::Center,
         padding: UiRect::horizontal(Val::Px(6.0)),
@@ -1050,44 +1153,44 @@ pub fn spawn_bsa_inv_header(
             flex_grow: 1.0,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            column_gap: Val::Px(5.0),
+            column_gap: Val::Px(6.0),
             ..default()
         })
         .with_children(|center| {
             center.spawn((
                 Node {
                     flex_grow: 1.0,
-                    height: Val::Px(1.0),
+                    height: Val::Px(1.5),
                     min_width: Val::Px(10.0),
                     ..default()
                 },
-                BackgroundColor(INK_ROYAL_BLUE.with_alpha(0.38)),
+                BackgroundColor(INK_ROYAL_BLUE.with_alpha(0.45)),
             ));
             spawn_cropped_flourish(
                 center,
                 bsa,
                 paths::DECOR_BLUE_LEFT,
                 paths::STAT_TITLE_LEFT,
-                16.0,
-                9.0,
+                20.0,
+                11.0,
             );
-            center.spawn(body_text(label, 14.5, INK_ROYAL_BLUE));
+            center.spawn(body_text(label, 17.5, INK_ROYAL_BLUE));
             spawn_cropped_flourish(
                 center,
                 bsa,
                 paths::DECOR_BLUE_RIGHT,
                 paths::STAT_TITLE_RIGHT,
-                16.0,
-                9.0,
+                20.0,
+                11.0,
             );
             center.spawn((
                 Node {
                     flex_grow: 1.0,
-                    height: Val::Px(1.0),
+                    height: Val::Px(1.5),
                     min_width: Val::Px(10.0),
                     ..default()
                 },
-                BackgroundColor(INK_ROYAL_BLUE.with_alpha(0.38)),
+                BackgroundColor(INK_ROYAL_BLUE.with_alpha(0.45)),
             ));
         });
 
@@ -1101,14 +1204,15 @@ pub fn spawn_bsa_inv_header(
         .with_children(|cols| {
             for icon_path in column_icons {
                 if let Some(icon) = bsa.peek(icon_path) {
-                    spawn_bsa_image(cols, icon, Val::Px(18.0), Val::Px(18.0), Color::WHITE);
+                    spawn_bsa_image(cols, icon, Val::Px(22.0), Val::Px(22.0), Color::WHITE);
                 }
             }
         });
     });
 }
 
-/// Spawn one authentic bottom icon tab tile (`TAB_SEL_ON` / `TAB_SEL_OFF` + 64×64 icon DDS).
+/// Spawn one authentic bottom icon tab tile (`TAB_SEL_ON` / `TAB_SEL_OFF` + 64×64 icon DDS)
+/// with individual worn parchment edges and the active leaf visually joined to the page.
 pub fn spawn_bsa_tab_icon_tile(
     p: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
@@ -1122,13 +1226,31 @@ pub fn spawn_bsa_tab_icon_tile(
     let mut ec = p.spawn((
         Node {
             flex_grow: 1.0,
-            height: Val::Px(44.0),
+            height: Val::Px(48.0),
             position_type: PositionType::Relative,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             overflow: Overflow::clip(),
+            margin: UiRect::horizontal(Val::Px(1.5)),
+            border: UiRect::new(
+                Val::Px(1.2),
+                Val::Px(1.2),
+                Val::Px(if active { 0.0 } else { 1.5 }),
+                Val::Px(1.5),
+            ),
+            border_radius: BorderRadius::new(
+                Val::Px(0.0),
+                Val::Px(0.0),
+                Val::Px(4.0),
+                Val::Px(4.0),
+            ),
             ..default()
         },
+        BorderColor::all(if active {
+            GOLD_ACCENT.with_alpha(0.92)
+        } else {
+            BORDER_BRONZE.with_alpha(0.68)
+        }),
         BackgroundColor(if bg_tex.is_some() {
             Color::NONE
         } else if active {
@@ -1147,18 +1269,18 @@ pub fn spawn_bsa_tab_icon_tile(
             spawn_bsa_image(
                 tile,
                 icon,
-                Val::Px(34.0),
-                Val::Px(34.0),
+                Val::Px(38.0),
+                Val::Px(38.0),
                 if active {
                     Color::WHITE
                 } else {
-                    Color::srgba(0.85, 0.80, 0.72, 0.88)
+                    Color::srgba(0.84, 0.78, 0.68, 0.88)
                 },
             );
         } else {
             tile.spawn(body_text(
                 fallback_label,
-                11.5,
+                12.5,
                 if active { CRIMSON } else { INK_DARK },
             ));
         }

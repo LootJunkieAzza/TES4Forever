@@ -99,30 +99,30 @@ const OBLIVION_FONT_SMALL: &str = "fonts\\tahoma_bold_small.fnt";
 
 // ---- Layout constants (960-unit virtual screen height) -------------------------------
 
-const CLUSTER_LEFT: f32 = 24.0;
-const CLUSTER_BOTTOM: f32 = 22.0;
-const DOCK_HEIGHT: f32 = 76.0;
-const DOCK_WIDTH_CLASSIC: f32 = 592.0;
-const DOCK_WIDTH_REMASTERED: f32 = 304.0;
+const CLUSTER_LEFT: f32 = 40.0;
+const CLUSTER_BOTTOM: f32 = 26.0;
+const DOCK_HEIGHT: f32 = 102.0;
+const DOCK_WIDTH_CLASSIC: f32 = 820.0;
+const DOCK_WIDTH_REMASTERED: f32 = 340.0;
 
-const BAR_WIDTH: f32 = 98.0;
-const BAR_HEIGHT: f32 = 10.5;
-const BAR_GAP: f32 = 3.0;
-const CARD_SIZE: f32 = 36.0;
-const CARD_ICON_SIZE: f32 = 28.0;
+const BAR_WIDTH: f32 = 135.0;
+const BAR_HEIGHT: f32 = 13.5;
+const BAR_GAP: f32 = 4.0;
+const CARD_SIZE: f32 = 48.0;
+const CARD_ICON_SIZE: f32 = 40.0;
 const CARD_GAP: f32 = 6.0;
 
-const COMPASS_WIDTH: f32 = 186.0;
-const COMPASS_HEIGHT: f32 = 52.0;
-const COMPASS_VIEW_WIDTH: f32 = 106.0;
-const COMPASS_VIEW_HEIGHT: f32 = 30.0;
+const COMPASS_WIDTH: f32 = 216.0;
+const COMPASS_HEIGHT: f32 = 62.0;
+const COMPASS_VIEW_WIDTH: f32 = 148.0;
+const COMPASS_VIEW_HEIGHT: f32 = 46.0;
 /// Virtual width of one full 360-degree wrap of `HUD_COMPASS_FACE` (2048x64).
-/// With `COMPASS_VIEW_WIDTH` (~106u) showing ~90°, one full 360° cycle is ~424u.
+/// With `COMPASS_VIEW_WIDTH` (~148u) showing ~90°, one full 360° cycle is ~592u.
 const COMPASS_STRIP_360: f32 = COMPASS_VIEW_WIDTH * 4.0;
 const COMPASS_HALF_FOV_DEG: f32 = 45.0;
 const MAX_COMPASS_MARKERS: usize = 24;
 
-const RETICLE_SIZE: f32 = 26.0;
+const RETICLE_SIZE: f32 = 30.0;
 const EYE_SIZE: f32 = 34.0;
 
 const BREATH_TOP: f32 = 72.0;
@@ -820,6 +820,10 @@ fn spawn_obl_text(
         None => x,
     };
     if face.image.is_some() {
+        let outline_col = Color::srgba(0.0, 0.0, 0.0, (color.alpha() * 0.92).clamp(0.0, 0.96));
+        for (ox, oy) in [(-1.4, 0.0), (1.4, 0.0), (0.0, -1.4), (0.0, 1.4)] {
+            set_scaled_bitmap_line(p, face, &line, left + ox, base + oy, scale, outline_col, ());
+        }
         set_scaled_bitmap_line(p, face, &line, left, base, scale, color, ());
     } else {
         p.spawn((
@@ -831,10 +835,14 @@ fn spawn_obl_text(
             },
             Text::new(trimmed.to_string()),
             TextFont {
-                font_size: font_units(target_height * 0.85),
+                font_size: font_units(target_height * 0.95),
                 ..default()
             },
             TextColor(color),
+            TextShadow {
+                offset: Vec2::splat(2.0),
+                color: Color::srgba(0.0, 0.0, 0.0, 0.98),
+            },
             Pickable::IGNORE,
         ));
     }
@@ -1438,6 +1446,23 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
             ))
             .with_children(|mid| {
                 if let Some(reticle_tex) = bsa.peek(paths::HUD_RETICLE) {
+                    // Soft dark drop silhouette keeps the aim mark legible over bright sky/water (`D125`).
+                    mid.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: u(-RETICLE_SIZE * 0.5 + 1.5),
+                            top: u(-RETICLE_SIZE * 0.5 + 1.5),
+                            width: u(RETICLE_SIZE),
+                            height: u(RETICLE_SIZE),
+                            ..default()
+                        },
+                        ImageNode {
+                            color: Color::srgba(0.0, 0.0, 0.0, 0.72),
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(reticle_tex.clone())
+                        },
+                        Pickable::IGNORE,
+                    ));
                     mid.spawn((
                         Node {
                             position_type: PositionType::Absolute,
@@ -1448,10 +1473,11 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                             ..default()
                         },
                         ImageNode {
-                            color: Color::srgba(1.0, 0.96, 0.86, 0.88),
+                            color: Color::srgba(1.0, 0.97, 0.88, 0.96),
                             image_mode: NodeImageMode::Stretch,
                             ..ImageNode::new(reticle_tex)
                         },
+                        ZIndex(1),
                         Pickable::IGNORE,
                     ));
                 }
@@ -1929,38 +1955,17 @@ fn draw_bars_and_cards(
     let bc = bc_supported(formats.as_deref());
     let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
 
+    // Classic Oblivion omits tiny under-icon captions (`ref_03.jpg` / `D125`).
     if last.weapon_label.as_deref() != Some(state.weapon_label.as_str()) {
         if let Ok(e) = q.weapon_label.single() {
-            commands.entity(e).despawn_related::<Children>().with_children(|p| {
-                spawn_obl_text(
-                    p,
-                    &loaded.small,
-                    &state.weapon_label,
-                    0.0,
-                    8.0,
-                    8.5,
-                    PARCHMENT_TEXT.with_alpha(0.92),
-                    Some(CARD_SIZE + 8.0),
-                );
-            });
+            commands.entity(e).despawn_related::<Children>();
             last.weapon_label = Some(state.weapon_label.clone());
         }
     }
 
     if last.spell_label.as_deref() != Some(state.spell_label.as_str()) {
         if let Ok(e) = q.spell_label.single() {
-            commands.entity(e).despawn_related::<Children>().with_children(|p| {
-                spawn_obl_text(
-                    p,
-                    &loaded.small,
-                    &state.spell_label,
-                    0.0,
-                    8.0,
-                    8.5,
-                    PARCHMENT_TEXT.with_alpha(0.92),
-                    Some(CARD_SIZE + 8.0),
-                );
-            });
+            commands.entity(e).despawn_related::<Children>();
             last.spell_label = Some(state.spell_label.clone());
         }
     }
@@ -1972,13 +1977,13 @@ fn draw_bars_and_cards(
                     p.spawn((
                         Text::new(state.location_name.clone()),
                         TextFont {
-                            font_size: font_units(18.0),
+                            font_size: font_units(25.0),
                             ..default()
                         },
-                        TextColor(Color::srgba(0.98, 0.96, 0.89, 0.98)),
+                        TextColor(Color::srgba(0.99, 0.97, 0.90, 0.99)),
                         TextShadow {
-                            offset: Vec2::splat(1.3),
-                            color: Color::srgba(0.0, 0.0, 0.0, 0.94),
+                            offset: Vec2::splat(2.2),
+                            color: Color::srgba(0.0, 0.0, 0.0, 0.98),
                         },
                         Pickable::IGNORE,
                     ));

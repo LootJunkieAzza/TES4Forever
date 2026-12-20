@@ -922,7 +922,7 @@ pub fn draw_journal_map_bsa(
                         Val::Px(14.0),
                         Color::WHITE,
                     );
-                    spawn_title(row, kit, header_title, 22.0, MAGICKA_BLUE);
+                    spawn_title(row, kit, header_title, 26.0, MAGICKA_BLUE);
                     spawn_bsa_img_or_load(
                         row,
                         bsa,
@@ -932,7 +932,7 @@ pub fn draw_journal_map_bsa(
                         Color::WHITE,
                     );
                 });
-                hdr.spawn(body_text(&snap.date_time, 14.5, INK_DARK));
+                hdr.spawn(body_text(&snap.date_time, 17.5, INK_DARK));
             });
 
             // Middle content: either full double-wide Map (`ref_18`) or Quest spread (`ref_19`).
@@ -957,14 +957,25 @@ pub fn draw_journal_map_bsa(
                     let active = tab == sub_tab;
                     bar.spawn((
                         Node {
-                            width: Val::Px(if active { 76.0 } else { 58.0 }),
-                            height: Val::Px(46.0),
+                            width: Val::Px(if active { 84.0 } else { 64.0 }),
+                            height: Val::Px(50.0),
                             position_type: PositionType::Relative,
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             column_gap: Val::Px(2.0),
+                            border: UiRect::new(
+                                Val::Px(1.2),
+                                Val::Px(1.2),
+                                Val::Px(if active { 0.0 } else { 1.2 }),
+                                Val::Px(1.2),
+                            ),
                             ..default()
                         },
+                        BorderColor::all(if active {
+                            GOLD_ACCENT.with_alpha(0.92)
+                        } else {
+                            BORDER_BRONZE.with_alpha(0.55)
+                        }),
                         JournalSubTabButton(tab),
                         Pickable::default(),
                     ))
@@ -990,8 +1001,8 @@ pub fn draw_journal_map_bsa(
                             btn,
                             bsa,
                             tab.icon_path(),
-                            Val::Px(if active { 38.0 } else { 34.0 }),
-                            Val::Px(if active { 38.0 } else { 34.0 }),
+                            Val::Px(if active { 42.0 } else { 38.0 }),
+                            Val::Px(if active { 42.0 } else { 38.0 }),
                             if active {
                                 Color::WHITE
                             } else {
@@ -1057,17 +1068,34 @@ fn draw_bsa_map_viewport(
                 } else {
                     paths::MAP_CYRODIIL
                 };
+                // Regional zoomed crop for World Map (`ref_18.jpg` / `D125`): ~2.0× zoom centered
+                // around the player arrow so roads, nearby landmarks & player heading read clearly
+                // without compressing all of Cyrodiil into one unreadable patch.
+                let zoom_span: f32 = if is_cyrodiil { 0.52 } else { 1.0 };
+                let crop_u0 = if is_cyrodiil {
+                    (snap.player_u - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
+                } else {
+                    0.0
+                };
+                let crop_v0 = if is_cyrodiil {
+                    (snap.player_v - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
+                } else {
+                    0.0
+                };
+                let remap_u = |u: f32| (u - crop_u0) / zoom_span;
+                let remap_v = |v: f32| (v - crop_v0) / zoom_span;
+
                 if is_cyrodiil {
-                    // Crop the unused ~18.2% solid-black bottom padding of `cyrodiil_resized.dds`
-                    // inside the `Overflow::clip()` canvas so zero black strip appears.
+                    let full_w_pct = 100.0 / zoom_span;
+                    let full_h_pct = (100.0 / CYRODIIL_CONTENT_V) / zoom_span;
                     canvas
                         .spawn((
                             Node {
                                 position_type: PositionType::Absolute,
-                                left: Val::Px(0.0),
-                                top: Val::Px(0.0),
-                                width: Val::Percent(100.0),
-                                height: Val::Percent(100.0 / CYRODIIL_CONTENT_V),
+                                left: Val::Percent(-crop_u0 * full_w_pct),
+                                top: Val::Percent(-crop_v0 * (100.0 / zoom_span)),
+                                width: Val::Percent(full_w_pct),
+                                height: Val::Percent(full_h_pct),
                                 ..default()
                             },
                             Pickable::IGNORE,
@@ -1149,14 +1177,20 @@ fn draw_bsa_map_viewport(
                             });
                     }
                 } else {
-                    // Plot real discovered & undiscovered map markers using TES4 `REFR.TNAM` types.
+                    // Plot real discovered & undiscovered map markers using TES4 `REFR.TNAM` types
+                    // remapped into the regional crop viewport (`D125`).
                     for (idx, pin) in snap.markers.iter().enumerate() {
+                        let ru = remap_u(pin.u);
+                        let rv = remap_v(pin.v);
+                        if is_cyrodiil && (!(0.0..=1.0).contains(&ru) || !(0.0..=1.0).contains(&rv)) {
+                            continue;
+                        }
                         let icon_path =
                             map_marker_icon_path_for_tnam(pin.kind, &pin.name, pin.discovered);
                         let form = snap.marker_forms.get(idx).copied().flatten();
                         let is_quest_target = marker_matches_quest(&pin.name, active_quest);
-                        let left_pct = (pin.u * 100.0).clamp(2.0, 96.0);
-                        let top_pct = (pin.v * 100.0).clamp(3.0, 94.0);
+                        let left_pct = (ru * 100.0).clamp(2.0, 96.0);
+                        let top_pct = (rv * 100.0).clamp(3.0, 94.0);
 
                         if pin.discovered {
                             canvas
@@ -1271,16 +1305,16 @@ fn draw_bsa_map_viewport(
                     }
                 }
 
-                // Player arrow icon (`world_map_arrow_icon.dds`).
+                // Player arrow icon (`world_map_arrow_icon.dds`), enlarged and remapped into crop.
                 let pu = if is_local {
                     (snap.local_player_u * 100.0).clamp(4.0, 96.0)
                 } else {
-                    (snap.player_u * 100.0).clamp(4.0, 96.0)
+                    (remap_u(snap.player_u) * 100.0).clamp(4.0, 96.0)
                 };
                 let pv = if is_local {
                     (snap.local_player_v * 100.0).clamp(4.0, 96.0)
                 } else {
-                    (snap.player_v * 100.0).clamp(4.0, 96.0)
+                    (remap_v(snap.player_v) * 100.0).clamp(4.0, 96.0)
                 };
                 canvas
                     .spawn((
@@ -1288,12 +1322,12 @@ fn draw_bsa_map_viewport(
                             position_type: PositionType::Absolute,
                             left: Val::Percent(pu),
                             top: Val::Percent(pv),
-                            width: Val::Px(28.0),
-                            height: Val::Px(28.0),
+                            width: Val::Px(34.0),
+                            height: Val::Px(34.0),
                             margin: UiRect::new(
-                                Val::Px(-14.0),
+                                Val::Px(-17.0),
                                 Val::Auto,
-                                Val::Px(-14.0),
+                                Val::Px(-17.0),
                                 Val::Auto,
                             ),
                             ..default()
@@ -1421,6 +1455,119 @@ fn draw_bsa_quest_spread(
         _ => state.quest_filter,
     };
     let filtered = snap.filtered_quests(filter);
+
+    // Active Quest (`ref_19.jpg` / `D125`): header banner left + `Map` button right,
+    // followed by full-width narrative that flows naturally across the book fold with
+    // zero raw `Stage N` metadata clutter.
+    if sub_tab == JournalSubTab::ActiveQuest {
+        p.spawn(Node {
+            width: Val::Percent(100.0),
+            flex_grow: 1.0,
+            min_height: Val::Px(0.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(12.0),
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+            overflow: Overflow::clip(),
+            ..default()
+        })
+        .with_children(|col| {
+            // Header row: quest title banner left + centered `Map` button in right header.
+            col.spawn(Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::FlexStart,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            })
+            .with_children(|hdr| {
+                hdr.spawn(Node {
+                    width: Val::Percent(54.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::FlexStart,
+                    ..default()
+                })
+                .with_children(|left_hdr| {
+                    if let Some(q) = filtered.first() {
+                        spawn_quest_title_banner(left_hdr, kit, bsa, q, &snap.date_time);
+                    }
+                });
+                hdr.spawn(Node {
+                    width: Val::Percent(44.0),
+                    justify_content: JustifyContent::Center,
+                    padding: UiRect::top(Val::Px(4.0)),
+                    ..default()
+                })
+                .with_children(|right_hdr| {
+                    right_hdr
+                        .spawn((
+                            Node {
+                                width: Val::Px(104.0),
+                                height: Val::Px(36.0),
+                                position_type: PositionType::Relative,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            JournalSubTabButton(JournalSubTab::WorldMap),
+                            Pickable::default(),
+                        ))
+                        .with_children(|btn| {
+                            super::assets::spawn_bsa_button_inner(
+                                btn,
+                                bsa,
+                                "Map",
+                                false,
+                                false,
+                                INK_DARK,
+                            );
+                        })
+                        .observe(on_journal_sub_tab_click);
+                });
+            });
+
+            // Cross-fold narrative body spanning both pages (`ref_19.jpg`).
+            if let Some(q) = filtered.first() {
+                if q.history.is_empty() {
+                    let body = if q.log_text.trim().is_empty() {
+                        "Check the map marker for your next objective."
+                    } else {
+                        q.log_text.as_str()
+                    };
+                    col.spawn(body_text(body, 18.0, INK_DARK));
+                } else {
+                    for (i, (_st_num, text)) in q.history.iter().take(6).enumerate() {
+                        if i > 0 {
+                            spawn_rule(col);
+                        }
+                        col.spawn(body_text(
+                            text,
+                            if i == 0 { 18.0 } else { 16.0 },
+                            if i == 0 { INK_DARK } else { INK_BODY },
+                        ));
+                    }
+                }
+            } else {
+                col.spawn(Node {
+                    width: Val::Percent(55.0),
+                    flex_grow: 1.0,
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|empty| {
+                    spawn_title(empty, kit, "No Journal Entries", 20.0, INK_MUTED);
+                    empty.spawn(body_text(
+                        "Select a quest under Current Quests to track it.",
+                        15.0,
+                        INK_MUTED,
+                    ));
+                });
+            }
+        });
+        return;
+    }
 
     p.spawn(Node {
         width: Val::Percent(100.0),
@@ -1656,29 +1803,29 @@ fn spawn_quest_title_banner(
     let icon_path = quest_fallback_icon_path(&q.title);
     p.spawn((
         Node {
-            width: Val::Percent(100.0),
-            min_height: Val::Px(54.0),
+            min_height: Val::Px(56.0),
+            max_width: Val::Percent(100.0),
+            align_self: AlignSelf::FlexStart,
             position_type: PositionType::Relative,
             flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
             column_gap: Val::Px(10.0),
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
             ..default()
         },
         BackgroundColor(Color::srgba(0.62, 0.62, 0.72, 0.30)),
     ))
     .with_children(|banner| {
-        spawn_bsa_img_or_load(banner, bsa, icon_path, Val::Px(42.0), Val::Px(42.0), Color::WHITE);
+        spawn_bsa_img_or_load(banner, bsa, icon_path, Val::Px(44.0), Val::Px(44.0), Color::WHITE);
         banner
             .spawn(Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(2.0),
-                flex_grow: 1.0,
                 ..default()
             })
             .with_children(|txt| {
-                spawn_title(txt, kit, &q.title, 19.5, MAGICKA_BLUE);
-                txt.spawn(body_text(date_time, 12.0, CRIMSON));
+                spawn_title(txt, kit, &q.title, 22.0, MAGICKA_BLUE);
+                txt.spawn(body_text(date_time, 14.5, CRIMSON));
             });
     });
 }
