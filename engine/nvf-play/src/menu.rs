@@ -2003,48 +2003,43 @@ fn draw_oblivion_container_barter(
                 };
                 spawn_container_menu_bsa(root, kit_ref, bsa_ref, &view);
             }
-            // Live clickable controls wired directly into `MenuInput`.
-            root.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(8.0),
-                ..default()
-            })
-            .with_children(|bar| {
-                let actions: [(&str, Command); 4] = if is_barter {
-                    [
+            // Live clickable controls wired directly into `MenuInput` for Barter.
+            // Container already renders its inner Take All / toggle / Exit footer cleanly
+            // inside its parchment shell, and responds to E / A / Tab / Esc.
+            if is_barter {
+                root.spawn(Node {
+                    flex_direction: FlexDirection::Row,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|bar| {
+                    let actions: [(&str, Command); 4] = [
                         ("Queue Item (E)", Command::One),
                         ("Switch Side (A/D)", Command::Focus(other_side)),
                         ("Accept Trade (F)", Command::Accept),
                         ("Exit (Esc)", Command::Close),
-                    ]
-                } else {
-                    [
-                        ("Take / Store (E)", Command::One),
-                        ("Take All (A)", Command::TakeAll),
-                        ("Switch Side (Tab)", Command::Focus(other_side)),
-                        ("Exit (Esc)", Command::Close),
-                    ]
-                };
-                for (label, cmd) in actions {
-                    bar.spawn((
-                        Node {
-                            height: Val::Px(32.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                            position_type: PositionType::Relative,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                        OblivionMenuCmdBtn(cmd),
-                        Pickable::default(),
-                    ))
-                    .with_children(|b| {
-                        spawn_bsa_bg_or_load(b, bsa_ref, paths::BUTTON_SHORT_OFF, Color::WHITE);
-                        b.spawn(body_text(label, 12.5, INK_DARK));
-                    })
-                    .observe(on_oblivion_menu_cmd_click);
-                }
-            });
+                    ];
+                    for (label, cmd) in actions {
+                        bar.spawn((
+                            Node {
+                                height: Val::Px(32.0),
+                                padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
+                                position_type: PositionType::Relative,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            OblivionMenuCmdBtn(cmd),
+                            Pickable::default(),
+                        ))
+                        .with_children(|b| {
+                            spawn_bsa_bg_or_load(b, bsa_ref, paths::BUTTON_SHORT_OFF, Color::WHITE);
+                            b.spawn(body_text(label, 12.5, INK_DARK));
+                        })
+                        .observe(on_oblivion_menu_cmd_click);
+                    }
+                });
+            }
         });
 }
 

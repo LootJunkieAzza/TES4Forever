@@ -1160,7 +1160,7 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                         Node {
                             position_type: PositionType::Absolute,
                             left: Val::Percent(7.8),
-                            bottom: u(DOCK_HEIGHT - 2.0),
+                            bottom: u(DOCK_HEIGHT + 8.0),
                             height: u(20.0),
                             ..default()
                         },
@@ -1787,6 +1787,7 @@ fn preload_hud_bsa(
 fn sync_root(
     mut commands: Commands,
     state: Res<OblivionHudState>,
+    submenu: Option<Res<crate::pipboy::oblivion_menu::live_submenus::OblivionSubmenuOverlay>>,
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
@@ -1821,7 +1822,14 @@ fn sync_root(
         }
         return;
     }
-    let want = if state.shown {
+    let hide_for_submenu = submenu.as_deref().is_some_and(|ov| {
+        use crate::pipboy::oblivion_menu::live_submenus::ActiveOblivionSubmenu as A;
+        matches!(
+            ov.active,
+            Some(A::Scroll(_) | A::Book(_) | A::Spellmaking(_) | A::Enchanting(_) | A::Loading(_))
+        )
+    });
+    let want = if state.shown && !hide_for_submenu {
         Visibility::Inherited
     } else {
         Visibility::Hidden

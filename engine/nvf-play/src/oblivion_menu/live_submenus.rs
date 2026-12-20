@@ -565,6 +565,12 @@ fn run_obl_ui_test_aid(
                 menu_state.set_tab(super::OblivionTab::JournalMap);
                 open_inv.write(super::OpenInventory);
             }
+            "map" => {
+                super::journal_map::set_journal_sub_tab(super::journal_map::JournalSubTab::WorldMap);
+                menu_state.pending_tab = Some(super::OblivionTab::JournalMap);
+                menu_state.set_tab(super::OblivionTab::JournalMap);
+                open_inv.write(super::OpenInventory);
+            }
             "stats" => {
                 menu_state.pending_tab = Some(super::OblivionTab::Stats);
                 menu_state.set_tab(super::OblivionTab::Stats);
@@ -1134,6 +1140,12 @@ fn tick_submenus(
 
     match overlay.active.as_mut() {
         Some(ActiveOblivionSubmenu::Persuasion(p)) => {
+            if keys.just_pressed(KeyCode::KeyR) {
+                p.wheel.wedges.rotate_right(1);
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::PersuasionRotate));
+                p.status = Some("Rotated wheel".to_string());
+                changed = true;
+            }
             // UESP rule: disposition ticks downward continuously while wheel is open
             // (50% slower at Journeyman Speechcraft >= 50).
             let decay_period = if p.speechcraft >= 50 { 2.0 } else { 1.0 };
@@ -2466,6 +2478,11 @@ fn draw_submenu_overlay(
                     })
                     .collect();
                 let cost: u32 = sm.added.iter().map(|(_, _, m, a, d)| m * 3 + a * 2 + d * 4).sum();
+                let status_msg = if known.is_empty() && sm.status.is_none() {
+                    Some("No known spellmaking effects.")
+                } else {
+                    sm.status.as_deref()
+                };
                 let view = SpellmakingView {
                     spell_name: sm.spell_name.clone(),
                     magicka_cost: cost / 2,
@@ -2474,6 +2491,11 @@ fn draw_submenu_overlay(
                     known_effects: known.clone(),
                     added_effects: added,
                     active_config: sm.editing.clone(),
+                    notice: if sm.editing.is_none() {
+                        status_msg.map(str::to_string)
+                    } else {
+                        None
+                    },
                 };
                 spawn_spellmaking_altar_bsa(root, kit_ref, bsa_ref, &view);
                 if sm.editing.is_some() {
@@ -2489,23 +2511,6 @@ fn draw_submenu_overlay(
                             ("Cancel", SubmenuAction::AltarConfigCancel),
                         ],
                     );
-                } else {
-                    let mut btns: Vec<(&str, SubmenuAction)> = Vec::new();
-                    if let Some(first_eff) = known.first() {
-                        btns.push((
-                            "Add Effect",
-                            SubmenuAction::AltarAddEffect(first_eff.name.clone(), first_eff.school),
-                        ));
-                    }
-                    btns.push(("Rename", SubmenuAction::AltarOpenNameInput));
-                    btns.push(("Create", SubmenuAction::AltarCreate));
-                    btns.push(("Exit", SubmenuAction::Close));
-                    let status_msg = if known.is_empty() && sm.status.is_none() {
-                        Some("No known spellmaking effects.")
-                    } else {
-                        sm.status.as_deref()
-                    };
-                    spawn_action_bar(root, bsa_ref, status_msg, &btns);
                 }
             }
             ActiveOblivionSubmenu::Enchanting(en) => {

@@ -266,6 +266,39 @@ pub fn equip_item(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
     if g.world.equip_lock(actor, item) == Some(EquipLock::NoEquip) {
         g.world.lock_equip(actor, item, None).map_err(|e| e.to_string())?;
     }
+    // Oblivion carries equippable `LIGH` torches (e.g. Torch02 `0x0002CF9F`).
+    if g.is_oblivion()
+        && g.world
+            .resolve_item(item)
+            .is_some_and(|it| it.kind == fnv_sim::forms::ItemKind::Light)
+        && g.world.item_count(actor, item).unwrap_or(0) > 0
+    {
+        let prev_lights: Vec<FormId> = g
+            .world
+            .peek(actor)
+            .and_then(|s| s.inventory.as_ref())
+            .map(|inv| {
+                inv.equipped()
+                    .into_iter()
+                    .filter(|&o| {
+                        o != item
+                            && g.world
+                                .resolve_item(o)
+                                .is_some_and(|it| it.kind == fnv_sim::forms::ItemKind::Light)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Ok(inv) = g.world.inventory_mut(actor) {
+            for o in prev_lights {
+                inv.clear_equipped(o);
+            }
+            inv.set_equipped(item);
+        }
+        g.equip_events(actor, item, false);
+        g.sync_actor_effects(actor);
+        return Ok(Value::bool(true));
+    }
     g.itr_before_weapon_equip(actor, item, fnv_sim::inventory::Pick::ANY, true);
     let e = match g.world.equip_scripted(actor, item) {
         Ok(e) => e,

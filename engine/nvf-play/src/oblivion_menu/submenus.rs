@@ -638,37 +638,22 @@ pub fn spawn_container_menu_bsa(
     bsa: &OblivionBsaAssets,
     view: &ContainerMenuView,
 ) {
-    p.spawn(Node {
-        width: Val::Px(500.0),
-        height: Val::Px(640.0),
-        position_type: PositionType::Relative,
-        flex_direction: FlexDirection::Column,
-        padding: UiRect::all(Val::Px(24.0)),
-        row_gap: Val::Px(8.0),
-        overflow: Overflow::clip(),
-        ..default()
-    })
-    .with_children(|root| {
-        spawn_bsa_bg_or_load(root, bsa, paths::CONT_BG, Color::WHITE);
-        // Inner parchment sheet (`CONT_BOX_BG_1`).
-        root.spawn(Node {
-            width: Val::Percent(100.0),
-            flex_grow: 1.0,
-            min_height: Val::Px(0.0),
-            position_type: PositionType::Relative,
-            flex_direction: FlexDirection::Column,
-            padding: UiRect::all(Val::Px(14.0)),
-            row_gap: Val::Px(6.0),
-            overflow: Overflow::clip(),
-            ..default()
-        })
-        .with_children(|sheet| {
-            spawn_bsa_bg_or_load(sheet, bsa, paths::CONT_BOX_BG_1, Color::WHITE);
+    super::style::spawn_bsa_book_shell(
+        p,
+        bsa,
+        Val::Px(548.0),
+        Val::Px(620.0),
+        UiRect::ZERO,
+        paths::SHARED_PAPER_NO_TABS,
+        |sheet| {
             sheet
                 .spawn(Node {
                     width: Val::Percent(100.0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
+                    padding: UiRect::bottom(Val::Px(4.0)),
+                    flex_shrink: 0.0,
+                    overflow: Overflow::clip(),
                     ..default()
                 })
                 .with_children(|hdr| {
@@ -686,6 +671,7 @@ pub fn spawn_container_menu_bsa(
                 .spawn(Node {
                     width: Val::Percent(100.0),
                     flex_grow: 1.0,
+                    min_height: Val::Px(0.0),
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(3.0),
                     overflow: Overflow::clip(),
@@ -703,26 +689,39 @@ pub fn spawn_container_menu_bsa(
                             .as_deref()
                             .map(normalize_icon_path)
                             .unwrap_or_else(|| item.section.fallback_icon().to_string());
-                        list.spawn(Node {
-                            width: Val::Percent(100.0),
-                            min_height: Val::Px(38.0),
-                            position_type: PositionType::Relative,
-                            flex_direction: FlexDirection::Row,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::SpaceBetween,
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
-                            column_gap: Val::Px(8.0),
-                            ..default()
-                        })
+                        list.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                min_height: Val::Px(38.0),
+                                position_type: PositionType::Relative,
+                                flex_direction: FlexDirection::Row,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::SpaceBetween,
+                                padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                                column_gap: Val::Px(8.0),
+                                border: UiRect::all(Val::Px(if is_sel { 1.5 } else { 0.0 })),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            },
+                            BorderColor::all(if is_sel {
+                                Color::srgb(0.45, 0.25, 0.09)
+                            } else {
+                                Color::NONE
+                            }),
+                            BackgroundColor(if is_sel {
+                                Color::srgba(0.99, 0.96, 0.86, 0.88)
+                            } else {
+                                Color::NONE
+                            }),
+                        ))
                         .with_children(|row| {
-                            if is_sel {
-                                spawn_bsa_bg_or_load(row, bsa, paths::CONT_SELECT_FRAME, Color::WHITE);
-                            }
                             row.spawn(Node {
                                 flex_direction: FlexDirection::Row,
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(8.0),
                                 flex_grow: 1.0,
+                                min_width: Val::Px(0.0),
+                                overflow: Overflow::clip(),
                                 ..default()
                             })
                             .with_children(|left| {
@@ -730,8 +729,8 @@ pub fn spawn_container_menu_bsa(
                                     left,
                                     bsa,
                                     &icon_path,
-                                    Val::Px(28.0),
-                                    Val::Px(28.0),
+                                    Val::Px(26.0),
+                                    Val::Px(26.0),
                                     Color::WHITE,
                                 );
                                 let label = if item.count > 1 {
@@ -739,26 +738,23 @@ pub fn spawn_container_menu_bsa(
                                 } else {
                                     item.name.clone()
                                 };
-                                left.spawn(body_text(label, 14.0, INK_DARK));
+                                left.spawn(body_text(label, 13.5, INK_DARK));
                             });
                             row.spawn(Node {
-                                column_gap: Val::Px(14.0),
+                                column_gap: Val::Px(12.0),
                                 align_items: AlignItems::Center,
+                                flex_shrink: 0.0,
                                 ..default()
                             })
                             .with_children(|nums| {
-                                nums.spawn(body_text(format!("{}", item.value), 13.0, INK_BODY));
-                                nums.spawn(body_text(format!("{:.0}", item.weight), 13.0, INK_BODY));
-                                nums.spawn(body_text(
-                                    item.power.map_or_else(String::new, |v| format!("{v}")),
-                                    13.0,
-                                    INK_BODY,
-                                ));
-                                nums.spawn(body_text(
-                                    item.condition.map_or_else(String::new, |v| format!("{v}")),
-                                    13.0,
-                                    INK_BODY,
-                                ));
+                                nums.spawn(body_text(format!("{}", item.value), 12.5, INK_BODY));
+                                nums.spawn(body_text(format!("{:.0}", item.weight), 12.5, INK_BODY));
+                                if let Some(v) = item.power {
+                                    nums.spawn(body_text(format!("{v}"), 12.5, INK_BODY));
+                                }
+                                if let Some(v) = item.condition {
+                                    nums.spawn(body_text(format!("{v}"), 12.5, INK_BODY));
+                                }
                             });
                         });
                     }
@@ -770,6 +766,8 @@ pub fn spawn_container_menu_bsa(
                     width: Val::Percent(100.0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
+                    padding: UiRect::top(Val::Px(6.0)),
+                    flex_shrink: 0.0,
                     ..default()
                 })
                 .with_children(|foot| {
@@ -796,54 +794,56 @@ pub fn spawn_container_menu_bsa(
                         ));
                     });
                 });
-        });
 
-        // Bottom control bar: `Take All` + Inventory/Container toggle icons + `Exit` (`ref_05`, `ref_06`).
-        root.spawn(Node {
-            width: Val::Percent(100.0),
-            height: Val::Px(44.0),
-            flex_direction: FlexDirection::Row,
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            flex_shrink: 0.0,
-            ..default()
-        })
-        .with_children(|bar| {
-            spawn_real_button(bar, Some(bsa), paths::CONT_BTN_SHORT_OFF, "Take All", 112.0, 34.0, INK_DARK);
-            bar.spawn(Node {
-                column_gap: Val::Px(10.0),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|mid| {
-                spawn_bsa_img_or_load(
-                    mid,
-                    bsa,
-                    if view.showing_container {
-                        paths::CONT_ICON_INV_OFF
-                    } else {
-                        paths::CONT_ICON_INV_ON
-                    },
-                    Val::Px(38.0),
-                    Val::Px(38.0),
-                    Color::WHITE,
-                );
-                spawn_bsa_img_or_load(
-                    mid,
-                    bsa,
-                    if view.showing_container {
-                        paths::CONT_ICON_CONT_ON
-                    } else {
-                        paths::CONT_ICON_CONT_OFF
-                    },
-                    Val::Px(38.0),
-                    Val::Px(38.0),
-                    Color::WHITE,
-                );
-            });
-            spawn_real_button(bar, Some(bsa), paths::CONT_BTN_SHORT_OFF, "Exit", 96.0, 34.0, INK_DARK);
-        });
-    });
+            // Bottom control bar inside the parchment shell: `Take All` + toggle icons + `Exit`.
+            sheet
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(44.0),
+                    flex_direction: FlexDirection::Row,
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::top(Val::Px(6.0)),
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|bar| {
+                    spawn_real_button(bar, Some(bsa), paths::CONT_BTN_SHORT_OFF, "Take All", 112.0, 34.0, INK_DARK);
+                    bar.spawn(Node {
+                        column_gap: Val::Px(10.0),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|mid| {
+                        spawn_bsa_img_or_load(
+                            mid,
+                            bsa,
+                            if view.showing_container {
+                                paths::CONT_ICON_INV_OFF
+                            } else {
+                                paths::CONT_ICON_INV_ON
+                            },
+                            Val::Px(34.0),
+                            Val::Px(34.0),
+                            Color::WHITE,
+                        );
+                        spawn_bsa_img_or_load(
+                            mid,
+                            bsa,
+                            if view.showing_container {
+                                paths::CONT_ICON_CONT_ON
+                            } else {
+                                paths::CONT_ICON_CONT_OFF
+                            },
+                            Val::Px(34.0),
+                            Val::Px(34.0),
+                            Color::WHITE,
+                        );
+                    });
+                    spawn_real_button(bar, Some(bsa), paths::CONT_BTN_SHORT_OFF, "Exit", 96.0, 34.0, INK_DARK);
+                });
+        },
+    );
 }
 
 // =============================================================================
@@ -908,6 +908,7 @@ pub fn spawn_book_reader_bsa(
                                 kit,
                                 txt,
                                 22.0,
+                                520.0,
                                 Color::srgb(0.24, 0.11, 0.045),
                             );
                         });
@@ -2178,7 +2179,7 @@ pub fn spawn_barter_menu_bsa(
                 spread,
                 bsa,
                 156.0,
-                Val::Px(508.0),
+                Val::Px(578.0),
                 Val::Px(tip_top),
                 |card| {
                     card.spawn(Node {
@@ -2891,6 +2892,7 @@ pub struct SpellmakingView {
     pub known_effects: Vec<AltarEffectRow>,
     pub added_effects: Vec<AltarEffectRow>,
     pub active_config: Option<AltarEffectConfig>,
+    pub notice: Option<String>,
 }
 
 /// Draw the ornate winged-gold Spellmaking Altar (`SPELLMAKING_BG`, `ref_14.jpg`, `ref_15.jpg`).
@@ -2917,6 +2919,7 @@ pub fn spawn_spellmaking_altar_bsa(
         &view.added_effects,
         view.active_config.as_ref(),
         None,
+        view.notice.as_deref(),
     );
 }
 
@@ -2962,6 +2965,7 @@ pub fn spawn_enchanting_altar_bsa(
         } else {
             &view.soul_gem_name
         }),
+        None,
     );
 }
 
@@ -2979,6 +2983,7 @@ fn spawn_altar_frame(
     added: &[AltarEffectRow],
     config: Option<&AltarEffectConfig>,
     extra_label: Option<&str>,
+    notice: Option<&str>,
 ) {
     p.spawn(Node {
         width: Val::Px(740.0),
@@ -3203,10 +3208,23 @@ fn spawn_altar_frame(
             }
         });
 
+        if let Some(msg) = notice {
+            root.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|n| {
+                n.spawn(body_text(msg, 12.5, INK_MUTED));
+            });
+        }
+
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
             column_gap: Val::Px(18.0),
+            flex_shrink: 0.0,
             ..default()
         })
         .with_children(|btns| {

@@ -216,6 +216,7 @@ pub fn spawn_script_block(
     kit: &OblivionUiKit,
     text: &str,
     size_u: f32,
+    max_width_u: f32,
     color: Color,
 ) {
     if let Some(face) = kit.script_face.as_ref().or(kit.subhead_face.as_ref()) {
@@ -236,7 +237,7 @@ pub fn spawn_script_block(
                 p.spawn(Node { height: Val::Px(line_h * 0.5), ..default() });
                 continue;
             }
-            if let Some(line) = scaled.font.lines(trimmed, None).into_iter().next() {
+            for line in scaled.font.lines(trimmed, Some(max_width_u.max(80.0))) {
                 p.spawn(Node {
                     width: crate::interface::u(line.width.max(16.0)),
                     max_width: Val::Percent(100.0),
@@ -947,7 +948,7 @@ pub fn spawn_bsa_popup_card<F>(
             ..default()
         },
         BackgroundColor(if has_bg { Color::NONE } else { PAGE_HIGHLIGHT }),
-        GlobalZIndex(102),
+        ZIndex(20),
         Pickable::IGNORE,
     ))
     .with_children(|pop| {
