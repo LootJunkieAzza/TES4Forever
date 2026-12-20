@@ -73,6 +73,8 @@ pub const OP_GET_PC_INFAMY: u16 = 0x10FB;
 pub const OP_SET_PC_FAME: u16 = 0x10FC;
 pub const OP_SET_PC_INFAMY: u16 = 0x10FD;
 pub const OP_MOD_PC_SKILL: u16 = 0x110F;
+pub const OP_SET_CELL_FULL_NAME: u16 = 0x111B;
+pub const OP_SET_ACTOR_FULL_NAME: u16 = 0x111C;
 pub const OP_PLAY_MAGIC_SHADER_VISUALS: u16 = 0x1124;
 pub const OP_STOP_MAGIC_SHADER_VISUALS: u16 = 0x1126;
 pub const OP_ENABLE_LINKED_PATH_POINTS: u16 = 0x112A;
@@ -81,6 +83,8 @@ pub const OP_SET_INVESTMENT_GOLD: u16 = 0x1130;
 pub const OP_GET_INVESTMENT_GOLD: u16 = 0x1131;
 pub const OP_IS_ACTOR_USING_A_TORCH: u16 = 0x1132;
 pub const OP_RESET_FALL_DAMAGE_TIMER: u16 = 0x1134;
+pub const OP_MOD_PC_MISC_STAT: u16 = 0x1137;
+pub const OP_GET_PC_MISC_STAT: u16 = 0x1138;
 pub const OP_GET_LAST_PERSUASION: u16 = 0x113B;
 pub const OP_IS_CONTINUING_PACKAGE_PC_NEAR: u16 = 0x113E;
 pub const OP_SET_NO_RUMORS: u16 = 0x1141;
@@ -318,6 +322,8 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_SET_PC_FAME
             | OP_SET_PC_INFAMY
             | OP_MOD_PC_SKILL
+            | OP_SET_CELL_FULL_NAME
+            | OP_SET_ACTOR_FULL_NAME
             | OP_PLAY_MAGIC_SHADER_VISUALS
             | OP_STOP_MAGIC_SHADER_VISUALS
             | OP_ENABLE_LINKED_PATH_POINTS
@@ -326,6 +332,8 @@ pub fn is_override_opcode(opcode: u16) -> bool {
             | OP_GET_INVESTMENT_GOLD
             | OP_IS_ACTOR_USING_A_TORCH
             | OP_RESET_FALL_DAMAGE_TIMER
+            | OP_MOD_PC_MISC_STAT
+            | OP_GET_PC_MISC_STAT
             | OP_GET_LAST_PERSUASION
             | OP_IS_CONTINUING_PACKAGE_PC_NEAR
             | OP_SET_NO_RUMORS

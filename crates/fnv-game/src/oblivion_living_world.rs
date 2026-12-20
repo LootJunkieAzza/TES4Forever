@@ -153,6 +153,46 @@ pub fn try_dismount_horse(game: &mut Game<'_>, horse: &mut HorseState) -> bool {
     }
 }
 
+fn set_pc_vampire_global(game: &mut Game<'_>, value: f32) {
+    if let Some((id, _)) = game.world.forms.global_by_edid("PCVampire") {
+        let _ = game.world.set_global(id, value);
+    }
+}
+
+/// Synchronizes `game.oblivion_world.vampirism` and `game.oblivion_scripts` from the
+/// Oblivion `PCVampire` global (`0` = none, `1..=4` = vampirism stage, `-1` = permanently
+/// cured) `[documented: UESP CS PCVampire]`. Strictly gated on `game.is_oblivion()`.
+pub fn sync_pc_vampire_from_global(game: &mut Game<'_>, value: f32) {
+    if !game.is_oblivion() || !value.is_finite() {
+        return;
+    }
+    if value < 0.0 {
+        game.oblivion_scripts.is_vampire = false;
+        game.oblivion_scripts.vampire_has_fed = false;
+        game.oblivion_world.vampirism.stage = VampirismStage::None;
+        game.oblivion_world.vampirism.hours_since_feed = 0.0;
+        game.oblivion_world.vampirism.permanently_cured = true;
+    } else if value >= 1.0 {
+        let stage = if value >= 4.0 {
+            VampirismStage::Stage4_100
+        } else if value >= 3.0 {
+            VampirismStage::Stage3_75
+        } else if value >= 2.0 {
+            VampirismStage::Stage2_50
+        } else {
+            VampirismStage::Stage1_25
+        };
+        game.oblivion_scripts.is_vampire = true;
+        game.oblivion_world.vampirism.stage = stage;
+        game.oblivion_world.vampirism.permanently_cured = false;
+    } else {
+        game.oblivion_scripts.is_vampire = false;
+        game.oblivion_scripts.vampire_has_fed = false;
+        game.oblivion_world.vampirism.stage = VampirismStage::None;
+        game.oblivion_world.vampirism.hours_since_feed = 0.0;
+    }
+}
+
 /// Canonical vampire feeding on `Game`, shared by `OP_VAMPIRE_FEED`, sleeping-NPC feeding,
 /// and Vile Lair cattle feeding. Resets `game.oblivion_world.vampirism` to `Stage1_25` and
 /// increments `game.oblivion_scripts.vampire_feed_count`.
@@ -169,6 +209,7 @@ pub fn feed_vampire_on_game(game: &mut Game<'_>) -> bool {
         game.oblivion_scripts.vampire_has_fed = true;
         game.oblivion_scripts.vampire_feed_count =
             game.oblivion_scripts.vampire_feed_count.saturating_add(1);
+        set_pc_vampire_global(game, 1.0);
         true
     } else {
         // Still bump script counter if a script explicitly invoked VampireFeed while non-vampire.
@@ -192,6 +233,7 @@ pub fn cure_vampirism_on_game(game: &mut Game<'_>) -> bool {
     game.oblivion_world.vampirism.stage = VampirismStage::None;
     game.oblivion_world.vampirism.hours_since_feed = 0.0;
     game.oblivion_world.vampirism.permanently_cured = true;
+    set_pc_vampire_global(game, -1.0);
     was_vampire
 }
 

@@ -231,3 +231,11 @@ path = "tests/oblivion_parity_271.rs"
 [[test]]
 name = "oblivion_gmst_economy_parity"
 path = "tests/oblivion_gmst_economy_parity.rs"
+
+[[test]]
+name = "oblivion_w13_gaps"
+path = "tests/oblivion_w13_gaps.rs"
+
+[[test]]
+name = "oblivion_w13_pilot_fixes"
+path = "tests/oblivion_w13_pilot_fixes.rs"

@@ -142,7 +142,7 @@ pub const QUST_SE14_PRINCE_OF_MADNESS: FormId = FormId(0x0003_B819);
 pub const QUST_SE30_ANTIPODEAN_HAMMER: FormId = FormId(0x0001_5639);
 pub const QUST_SE_OBELISKS: FormId = FormId(0x0006_2D30);
 pub const GLOB_SE_CRIME_GOLD: FormId = FormId(0x0004_59CB);
-pub const GLOB_SE_OBELISK_MAX_HEARTS: u32 = 3;
+pub const GLOB_SE_OBELISK_MAX_HEARTS: u32 = fnv_oblivion::quests_dlc::SI_OBELISK_MAX_HEARTS;
 
 /// Strange Door, Gatekeeper keys, Obelisk heart, Felldew, and ores [observed: Oblivion.esm].
 pub const DOOR_SE01_STRANGE_DOOR: FormId = FormId(0x0001_33BC);
@@ -668,7 +668,8 @@ pub const CREA_FROSTCRAG_ATRONACH_FLAME: DlcFormId = DlcFormId::new(PLUGIN_FROST
 pub const CREA_FROSTCRAG_ATRONACH_FROST: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D26);
 pub const CREA_FROSTCRAG_ATRONACH_STORM: DlcFormId = DlcFormId::new(PLUGIN_FROSTCRAG, 0x00_0D27);
 
-pub const FROSTCRAG_ALCHEMY_BUFF_AMOUNT: i32 = 15;
+pub const FROSTCRAG_ALCHEMY_BUFF_AMOUNT: i32 =
+    fnv_oblivion::quests_dlc::FROSTCRAG_ALCHEMICAL_BRILLIANCE_BONUS;
 pub const FROSTCRAG_ATRONACH_SALT_COST: i32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1174,6 +1175,13 @@ pub const WEAP_MEHRUNES_RAZOR_01: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZ
 pub const MISC_DL9_BEZOAR_01: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZOR, 0x00_1A16);
 pub const ACTI_DL9_PEDESTAL_A: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZOR, 0x00_2037);
 pub const ACTI_DL9_PEDESTAL_B: DlcFormId = DlcFormId::new(PLUGIN_MEHRUNES_RAZOR, 0x00_253F);
+pub const INGR_DL9_BEATING_HEART: DlcFormId = DlcFormId::new(
+    PLUGIN_MEHRUNES_RAZOR,
+    fnv_oblivion::quests_dlc::BEATING_HEART_LOCAL_ID,
+);
+
+/// Canonical Spell Tomes scroll-loot replacement rate (`~25%`) [documented: UESP Oblivion:Spell Tomes].
+pub use fnv_oblivion::quests_dlc::SPELL_TOME_SCROLL_REPLACE_CHANCE;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MehrunesRazorState {
@@ -1184,7 +1192,7 @@ pub struct MehrunesRazorState {
 /// Instant-kill banish percent chance: `clamp(luck * 0.05, 1.0, 10.0)`
 /// [observed: DLCMehrunesRazor.esp `MehrunesRazorSCRIPT 0x01001AB2`].
 pub fn mehrunes_razor_banish_chance_pct(luck: u8) -> f32 {
-    (f32::from(luck) * 0.05).clamp(1.0, 10.0)
+    fnv_oblivion::quests_dlc::mehrunes_razor_banish_chance_pct(luck)
 }
 
 /// Rolls the Mehrunes' Razor instant-kill banish trigger:

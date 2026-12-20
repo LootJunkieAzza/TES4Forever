@@ -23,8 +23,11 @@ use super::submenus::{
 use super::{is_oblivion, OblivionMenuCache};
 use crate::dialogue::ViewInput;
 use crate::dialogue_menu::{live_oblivion_disposition, DialogueMenu};
+use crate::oblivion_gmsts::OblivionGmsts;
+use crate::ui_sounds::PlayOblivionUiSfx;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
+use fnv_game::oblivion_gmst::{BarterGmsts, PersuasionBribeGmsts, TrainingAndLuckGmsts};
 use fnv_game::oblivion_magic::MagicSchool;
 use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionSkill};
 use fnv_game::oblivion_scripts::GOLD_001;
@@ -34,11 +37,34 @@ use fnv_game::oblivion_systems::{
 };
 use fnv_sim::forms::ItemKind;
 use fnv_sim::FormId;
+use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use nvf_assets::GameData;
 
-/// Canonical UESP Oblivion Mercantile haggle acceptance formula
+/// GMST-driven UESP Oblivion Mercantile haggle acceptance formula
 /// [documented: UESP Oblivion:Commerce / Oblivion:Mercantile]:
-/// `AcceptanceValue = 0.5 * floor(0.4 * (min(disp, 100) - 10) / 4) + (100 + PlayerModMerc - MerchantModMerc) / 10 - slider * 0.55 >= 0`.
+/// `AcceptanceValue = 0.5 * floor(0.4 * (min(disp, 100) - 10) / 4) + (100 + PlayerModMerc - MerchantModMerc) / 10 - slider * fBarterHaggleBase >= 0`.
+pub fn uesp_haggle_accepted_with_gmst(
+    player_mercantile: u8,
+    player_luck: u8,
+    merchant_mercantile: u8,
+    merchant_luck: u8,
+    disposition: u8,
+    slider_pos: u8,
+    barter: BarterGmsts,
+) -> bool {
+    let max_slider = barter.haggle_max.max(0.0);
+    let slider = f32::from(slider_pos).min(max_slider);
+    if slider <= 0.0 {
+        return true;
+    }
+    let p_mod = (f32::from(player_mercantile) + 0.4 * (f32::from(player_luck) - 50.0)).clamp(0.0, 100.0);
+    let m_mod = (f32::from(merchant_mercantile) + 0.4 * (f32::from(merchant_luck) - 50.0)).clamp(0.0, 100.0);
+    let disp_term = 0.5 * (0.4 * (f32::from(disposition.min(100)) - 10.0) / 4.0).floor();
+    let merc_term = (100.0 + p_mod - m_mod) / 10.0;
+    (disp_term + merc_term - slider * barter.haggle_base) >= 0.0
+}
+
+/// Canonical UESP Oblivion Mercantile haggle acceptance formula using canonical TES4 defaults.
 pub fn uesp_haggle_accepted(
     player_mercantile: u8,
     player_luck: u8,
@@ -47,15 +73,20 @@ pub fn uesp_haggle_accepted(
     disposition: u8,
     slider_pos: u8,
 ) -> bool {
-    let slider = f32::from(slider_pos.min(40));
-    if slider <= 0.0 {
-        return true;
-    }
-    let p_mod = (f32::from(player_mercantile) + 0.4 * (f32::from(player_luck) - 50.0)).clamp(0.0, 100.0);
-    let m_mod = (f32::from(merchant_mercantile) + 0.4 * (f32::from(merchant_luck) - 50.0)).clamp(0.0, 100.0);
-    let disp_term = 0.5 * (0.4 * (f32::from(disposition.min(100)) - 10.0) / 4.0).floor();
-    let merc_term = (100.0 + p_mod - m_mod) / 10.0;
-    (disp_term + merc_term - slider * 0.55) >= 0.0
+    uesp_haggle_accepted_with_gmst(
+        player_mercantile,
+        player_luck,
+        merchant_mercantile,
+        merchant_luck,
+        disposition,
+        slider_pos,
+        OblivionGmsts::default().barter(),
+    )
+}
+
+/// GMST-driven UESP Oblivion Training gold cost (`fTrainingCostMult * CurrentEffectiveSkillLevel`).
+pub fn uesp_training_cost_with_gmst(effective_skill: u8, training: TrainingAndLuckGmsts) -> i32 {
+    (f32::from(effective_skill) * training.training_cost_mult).round() as i32
 }
 
 /// Canonical UESP Oblivion Training gold cost formula (`10 * CurrentEffectiveSkillLevel`)
@@ -64,12 +95,25 @@ pub const fn uesp_training_cost(effective_skill: u8) -> i32 {
     (effective_skill as i32) * 10
 }
 
+/// GMST-driven UESP Bribe gold cost scaled by NPC level & Speechcraft (`50%` off at Master 100)
+/// [documented: UESP CS Bribery].
+pub fn uesp_bribe_cost_with_gmst(
+    npc_level: u32,
+    speechcraft: u8,
+    bribe: PersuasionBribeGmsts,
+) -> i32 {
+    let base = 10.0
+        * bribe.bribe_scale
+        * (1.0 + (npc_level.max(1) as f32) * bribe.bribe_npc_level_mult)
+        * (1.50 - f32::from(speechcraft.min(100)) * 0.0075);
+    let master_mult = if speechcraft >= 100 { 0.5 } else { 1.0 };
+    (base * master_mult).round().max(10.0) as i32
+}
+
 /// Canonical UESP Bribe gold cost scaled by NPC level & Speechcraft (`50%` off at Master 100)
 /// [documented: UESP CS Bribery].
 pub fn uesp_bribe_cost(npc_level: u32, speechcraft: u8) -> i32 {
-    let base = 10.0 * (1.0 + (npc_level.max(1) as f32) * 0.10) * (1.50 - f32::from(speechcraft.min(100)) * 0.0075);
-    let master_mult = if speechcraft >= 100 { 0.5 } else { 1.0 };
-    (base * master_mult).round().max(10.0) as i32
+    uesp_bribe_cost_with_gmst(npc_level, speechcraft, OblivionGmsts::default().persuasion_bribe())
 }
 
 /// Message to open any Oblivion-native interactive BSA submenu.
@@ -606,6 +650,8 @@ fn open_submenus(
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     script: Option<Res<crate::script::ScriptState>>,
     sim: Option<Res<crate::sim::SimState>>,
+    gmsts: Option<Res<OblivionGmsts>>,
+    mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     let Some(req) = requests.read().last().cloned() else {
         return;
@@ -615,6 +661,23 @@ fn open_submenus(
     let speechcraft = obl.map_or(25, |o| o.skill(OblivionSkill::Speechcraft));
     let personality = obl.map_or(40, |o| o.attribute(OblivionAttribute::Personality));
     let mercantile = obl.map_or(25, |o| o.skill(OblivionSkill::Mercantile));
+    let extra_barter_gold = gmsts
+        .as_deref()
+        .map_or(500, |g| g.barter().extra_barter_gold_master.max(0) as u32);
+    match &req {
+        OpenOblivionSubmenu::Book(_) => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::BookOpen));
+        }
+        OpenOblivionSubmenu::Scroll(_) => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::ScrollOpen));
+        }
+        OpenOblivionSubmenu::QuestUpdated(_) => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::QuestUpdateDrum));
+        }
+        _ => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
+        }
+    }
 
     let next = match req {
         OpenOblivionSubmenu::Persuasion { actor, name } => {
@@ -635,7 +698,7 @@ fn open_submenus(
         OpenOblivionSubmenu::Barter { actor, name } => {
             let disp = g.map_or(50, |g| live_oblivion_disposition(g, actor));
             let base_cap = 800u32;
-            let master_bonus = if mercantile >= 100 { 500 } else { 0 };
+            let master_bonus = if mercantile >= 100 { extra_barter_gold } else { 0 };
             ActiveOblivionSubmenu::Barter(BarterLive {
                 actor,
                 merchant_name: name,
@@ -742,11 +805,18 @@ fn tick_submenus(
     keys: Res<ButtonInput<KeyCode>>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     mut script: Option<ResMut<crate::script::ScriptState>>,
+    mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     if overlay.active.is_none() {
         return;
     }
     if keys.just_pressed(KeyCode::Escape) {
+        let close_cue = match overlay.active.as_ref() {
+            Some(ActiveOblivionSubmenu::Book(_)) => OblivionUiSfx::BookClose,
+            Some(ActiveOblivionSubmenu::Scroll(_)) => OblivionUiSfx::ScrollClose,
+            _ => OblivionUiSfx::MenuCancel,
+        };
+        ui_sfx.write(PlayOblivionUiSfx::cue(close_cue));
         overlay.close();
         return;
     }
@@ -773,6 +843,18 @@ fn tick_submenus(
                     }
                     changed = true;
                 }
+            }
+        }
+        Some(ActiveOblivionSubmenu::Book(view)) => {
+            let max_page = view.pages.len().saturating_sub(1);
+            if keys.any_just_pressed([KeyCode::ArrowRight, KeyCode::KeyD]) && view.current_page < max_page {
+                view.current_page = (view.current_page + 2).min(max_page);
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::ParchmentPageTurn));
+                changed = true;
+            } else if keys.any_just_pressed([KeyCode::ArrowLeft, KeyCode::KeyA]) && view.current_page > 0 {
+                view.current_page = view.current_page.saturating_sub(2);
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::ParchmentPageTurn));
+                changed = true;
             }
         }
         Some(ActiveOblivionSubmenu::TextInput(ti)) => {
@@ -840,13 +922,25 @@ fn on_submenu_action_click(
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut script: Option<ResMut<crate::script::ScriptState>>,
+    gmsts: Option<Res<OblivionGmsts>>,
+    mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     let Ok(action) = btns.get(click.entity) else {
         return;
     };
+    let barter_g = gmsts.as_deref().map_or_else(|| OblivionGmsts::default().barter(), OblivionGmsts::barter);
+    let bribe_g = gmsts.as_deref().map_or_else(|| OblivionGmsts::default().persuasion_bribe(), OblivionGmsts::persuasion_bribe);
+    let train_g = gmsts.as_deref().map_or_else(|| OblivionGmsts::default().training_and_luck(), OblivionGmsts::training_and_luck);
+    let enchant_g = gmsts.as_deref().map_or_else(|| OblivionGmsts::default().enchanting(), OblivionGmsts::enchanting);
     let action = action.clone();
     match action {
         SubmenuAction::Close => {
+            let close_cue = match overlay.active.as_ref() {
+                Some(ActiveOblivionSubmenu::Book(_)) => OblivionUiSfx::BookClose,
+                Some(ActiveOblivionSubmenu::Scroll(_)) => OblivionUiSfx::ScrollClose,
+                _ => OblivionUiSfx::MenuCancel,
+            };
+            ui_sfx.write(PlayOblivionUiSfx::cue(close_cue));
             overlay.close();
             return;
         }
@@ -856,6 +950,7 @@ fn on_submenu_action_click(
                 if p.used_this_round[idx] {
                     return;
                 }
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::PersuasionRotate));
                 let res = p.wheel.pick(act, p.speechcraft, p.personality);
                 p.used_this_round[idx] = true;
                 if p.used_this_round.iter().all(|&u| u) {
@@ -880,10 +975,11 @@ fn on_submenu_action_click(
         }
         SubmenuAction::PersuadeBribe => {
             if let Some(ActiveOblivionSubmenu::Persuasion(p)) = overlay.active.as_mut() {
-                let cost = uesp_bribe_cost(p.npc_level, p.speechcraft);
+                let cost = uesp_bribe_cost_with_gmst(p.npc_level, p.speechcraft, bribe_g);
                 let have = player_gold_peek(sim.as_deref());
                 let res = p.wheel.bribe(have, cost, p.personality);
                 if res.accepted {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
                     if let Some(s) = sim.as_deref_mut() {
                         let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, res.gold_spent);
                     }
@@ -899,23 +995,28 @@ fn on_submenu_action_click(
                         res.gold_spent, res.disposition_delta, res.new_disposition
                     ));
                 } else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     p.status = Some(format!("Bribe refused (need {}g or already at max)", cost));
                 }
             }
         }
         SubmenuAction::BarterTab(buy) => {
             if let Some(ActiveOblivionSubmenu::Barter(b)) = overlay.active.as_mut() {
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuTab));
                 b.buy_tab = buy;
                 b.selected = 0;
             }
         }
         SubmenuAction::BarterHaggleDelta(delta) => {
             if let Some(ActiveOblivionSubmenu::Barter(b)) = overlay.active.as_mut() {
-                b.haggle_slider = (b.haggle_slider as i32 + i32::from(delta)).clamp(0, 40) as u8;
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
+                let max_haggle = barter_g.haggle_max.max(0.0).round() as i32;
+                b.haggle_slider = (b.haggle_slider as i32 + i32::from(delta)).clamp(0, max_haggle) as u8;
             }
         }
         SubmenuAction::BarterSelect(idx) => {
             if let Some(ActiveOblivionSubmenu::Barter(b)) = overlay.active.as_mut() {
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 b.selected = idx;
             }
         }
@@ -931,8 +1032,9 @@ fn on_submenu_action_click(
                             o.attribute(OblivionAttribute::Luck),
                         )
                     });
-                let accepted = uesp_haggle_accepted(p_merc, p_luck, 30, 50, b.disposition, b.haggle_slider);
+                let accepted = uesp_haggle_accepted_with_gmst(p_merc, p_luck, 30, 50, b.disposition, b.haggle_slider, barter_g);
                 if !accepted {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     // UESP: rejected barter offer lowers merchant disposition by -1.
                     b.disposition = b.disposition.saturating_sub(1);
                     if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
@@ -962,8 +1064,10 @@ fn on_submenu_action_click(
                         if b.buy_tab {
                             let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
                             if have < price {
+                                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                                 b.status = Some(format!("Need {price}g (have {have}g)"));
                             } else {
+                                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
                                 let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, price);
                                 let _ = s.world.remove_item(source, item_id, 1);
                                 let _ = s.world.add_item(dest, item_id, 1);
@@ -982,6 +1086,7 @@ fn on_submenu_action_click(
                                 b.status = Some(format!("Bought {name} for {price}g"));
                             }
                         } else {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinUp));
                             // UESP: merchant_gold_cap is per-transaction and NEVER depletes!
                             let _ = s.world.remove_item(source, item_id, 1);
                             let _ = s.world.add_item(dest, item_id, 1);
@@ -1008,9 +1113,12 @@ fn on_submenu_action_click(
             if let Some(ActiveOblivionSubmenu::SpellPurchase(sp)) = overlay.active.as_mut() {
                 let have = player_gold_peek(sim.as_deref());
                 if have < cost {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     // UESP: rejected Spell Purchase causes 0 disposition loss!
                     sp.status = Some(format!("Not enough gold for {name} (need {cost}g, 0 Disp penalty)"));
                 } else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SkillUpChime));
                     if let Some(s) = sim.as_deref_mut() {
                         let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost);
                     }
@@ -1034,13 +1142,16 @@ fn on_submenu_action_click(
                 if let (Some(sc), Some(s)) = (script.as_deref_mut(), sim.as_deref_mut()) {
                     if let Some(rt) = sc.rt.as_mut() {
                         let used = rt.game.oblivion_scripts.training_sessions_this_level;
-                        if used >= MAX_TRAINING_PER_LEVEL {
+                        let max_train = train_g.trainings_per_level.max(1).min(u8::MAX as u32) as u8;
+                        if used >= max_train {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                             tr.status = Some(format!(
-                                "Training cap reached ({used}/{MAX_TRAINING_PER_LEVEL} this level)"
+                                "Training cap reached ({used}/{max_train} this level)"
                             ));
                         } else if let Some(obl) = rt.game.player.oblivion.as_ref() {
                             let cur = obl.skill(tr.skill);
                             if cur >= tr.trainer_max {
+                                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                                 tr.status = Some(format!(
                                     "{} cannot train {} beyond {}",
                                     tr.trainer_name,
@@ -1048,11 +1159,14 @@ fn on_submenu_action_click(
                                     tr.trainer_max
                                 ));
                             } else {
-                                let cost = uesp_training_cost(cur);
+                                let cost = uesp_training_cost_with_gmst(cur, train_g);
                                 let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
                                 if have < cost {
+                                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                                     tr.status = Some(format!("Need {cost}g (have {have}g)"));
                                 } else {
+                                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
+                                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SkillUpChime));
                                     let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost);
                                     if let Some(obl) = rt.game.player.oblivion.as_mut() {
                                         let idx = tr.skill.index();
@@ -1067,7 +1181,7 @@ fn on_submenu_action_click(
                                         rt.game.oblivion_scripts.training_sessions_this_level =
                                             used.saturating_add(1);
                                         tr.status = Some(format!(
-                                            "Trained {} to {} for {cost}g ({}/{MAX_TRAINING_PER_LEVEL})",
+                                            "Trained {} to {} for {cost}g ({}/{max_train})",
                                             tr.skill.name(),
                                             obl.skills[idx],
                                             rt.game.oblivion_scripts.training_sessions_this_level
@@ -1083,8 +1197,10 @@ fn on_submenu_action_click(
         SubmenuAction::AlchemyToggleIngredient(id, name) => {
             if let Some(ActiveOblivionSubmenu::Alchemy(al)) = overlay.active.as_mut() {
                 if let Some(slot) = al.slots.iter_mut().find(|s| s.as_ref().is_some_and(|(fid, _)| *fid == id)) {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::AlchemyMortarDown));
                     *slot = None;
                 } else if let Some(slot) = al.slots.iter_mut().find(|s| s.is_none()) {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::AlchemyMortarUp));
                     *slot = Some((id, name));
                 }
             }
@@ -1093,8 +1209,10 @@ fn on_submenu_action_click(
             if let Some(ActiveOblivionSubmenu::Alchemy(al)) = overlay.active.as_mut() {
                 let picked: Vec<FormId> = al.slots.iter().filter_map(|s| s.as_ref().map(|(id, _)| *id)).collect();
                 if picked.len() < 2 {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     al.status = Some("Select at least 2 ingredients to brew.".to_string());
                 } else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::AlchemyPotionCreate));
                     if let Some(s) = sim.as_deref_mut() {
                         for id in &picked {
                             let _ = s.world.remove_item(FormId::PLAYER_REF, *id, 1);
@@ -1109,6 +1227,7 @@ fn on_submenu_action_click(
             }
         }
         SubmenuAction::AltarAddEffect(name, school) => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
             let cfg = AltarEffectConfig {
                 effect_name: name,
                 school,
@@ -1125,6 +1244,7 @@ fn on_submenu_action_click(
             }
         }
         SubmenuAction::AltarConfigDelta { field, delta } => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
             let cfg_opt = match overlay.active.as_mut() {
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => sm.editing.as_mut(),
                 Some(ActiveOblivionSubmenu::Enchanting(en)) => en.editing.as_mut(),
@@ -1140,6 +1260,7 @@ fn on_submenu_action_click(
             }
         }
         SubmenuAction::AltarConfigOk => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
             match overlay.active.as_mut() {
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => {
                     if let Some(cfg) = sm.editing.take() {
@@ -1155,6 +1276,7 @@ fn on_submenu_action_click(
             }
         }
         SubmenuAction::AltarConfigCancel => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
             match overlay.active.as_mut() {
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => sm.editing = None,
                 Some(ActiveOblivionSubmenu::Enchanting(en)) => en.editing = None,
@@ -1162,6 +1284,7 @@ fn on_submenu_action_click(
             }
         }
         SubmenuAction::AltarOpenNameInput => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
             let next = match overlay.active.as_ref() {
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => Some((
                     "Name Custom Spell".to_string(),
@@ -1190,6 +1313,7 @@ fn on_submenu_action_click(
             match overlay.active.as_mut() {
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => {
                     if sm.added.is_empty() {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         sm.status = Some("Add at least one effect first.".to_string());
                     } else {
                         let cost: i32 = sm
@@ -1199,8 +1323,10 @@ fn on_submenu_action_click(
                             .sum();
                         let have = player_gold_peek(sim.as_deref());
                         if have < cost {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                             sm.status = Some(format!("Need {cost}g to craft '{}'", sm.spell_name));
                         } else {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
                             if let Some(s) = sim.as_deref_mut() {
                                 let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost);
                             }
@@ -1211,8 +1337,10 @@ fn on_submenu_action_click(
                 }
                 Some(ActiveOblivionSubmenu::Enchanting(en)) => {
                     if en.added.is_empty() {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         en.status = Some("Add at least one enchantment effect first.".to_string());
                     } else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
                         if let (Some(s), Some(gem)) = (sim.as_deref_mut(), en.soul_gem_id) {
                             let _ = s.world.remove_item(FormId::PLAYER_REF, gem, 1);
                         }
@@ -1225,22 +1353,26 @@ fn on_submenu_action_click(
         }
         SubmenuAction::RechargeSelect(idx) => {
             if let Some(ActiveOblivionSubmenu::Recharge(rc)) = overlay.active.as_mut() {
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 rc.selected = idx;
             }
         }
         SubmenuAction::RechargeApply => {
             if let Some(ActiveOblivionSubmenu::Recharge(rc)) = overlay.active.as_mut() {
                 if let Some(gem) = rc.soul_gem.take() {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
                     if let Some(s) = sim.as_deref_mut() {
                         let _ = s.world.remove_item(FormId::PLAYER_REF, gem, 1);
                     }
                     rc.status = Some("Item recharged from Soul Gem!".to_string());
                 } else {
-                    let cost = 50i32;
+                    let cost = (50.0 * enchant_g.recharge_gold_mult).round().max(1.0) as i32;
                     let have = player_gold_peek(sim.as_deref());
                     if have < cost {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         rc.status = Some(format!("Need {cost}g to recharge."));
                     } else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
                         if let Some(s) = sim.as_deref_mut() {
                             let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost);
                         }
@@ -1251,11 +1383,13 @@ fn on_submenu_action_click(
         }
         SubmenuAction::RepairSelect(idx) => {
             if let Some(ActiveOblivionSubmenu::Repair(rp)) = overlay.active.as_mut() {
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 rp.selected = idx;
             }
         }
         SubmenuAction::RepairAll => {
             if let Some(ActiveOblivionSubmenu::Repair(rp)) = overlay.active.as_mut() {
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::RepairHammer));
                 if let Some(obl) = script
                     .as_deref_mut()
                     .and_then(|s| s.rt.as_mut())
@@ -1267,6 +1401,7 @@ fn on_submenu_action_click(
             }
         }
         SubmenuAction::TextConfirm => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
             let pending = match overlay.active.as_ref() {
                 Some(ActiveOblivionSubmenu::TextInput(ti)) => Some((ti.target, ti.value.clone())),
                 _ => None,

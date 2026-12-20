@@ -351,6 +351,10 @@ pub struct OblivionCombatState {
     pub reflect_damage_pct: f32,
     /// Weapon reach multiplier synced from TES4 `WEAP.DATA.reach` (default `1.0`).
     pub weapon_reach_mult: f32,
+    /// Live armor rating cap synced from TES4 `fMaxArmorRating` (`OblivionGmsts`).
+    pub max_armor_rating: f32,
+    /// Live difficulty multiplier synced from TES4 `fDifficultyDamageMultiplier` (`OblivionGmsts`).
+    pub difficulty_damage_mult: f32,
     pub blocking: bool,
     pub bow_draw_secs: Option<f32>,
     pub attack_hold_secs: Option<f32>,
@@ -384,6 +388,8 @@ impl Default for OblivionCombatState {
             magic_armor_rating_bonus: 0.0,
             reflect_damage_pct: 0.0,
             weapon_reach_mult: 1.0,
+            max_armor_rating: MAX_ARMOR_RATING,
+            difficulty_damage_mult: 5.0,
             blocking: false,
             bow_draw_secs: None,
             attack_hold_secs: None,
@@ -468,7 +474,7 @@ impl OblivionCombatState {
             }
         }
         let base = total_armor_rating(&pieces, self.skills.heavy_armor, self.skills.light_armor);
-        (base + self.magic_armor_rating_bonus.max(0.0)).clamp(0.0, MAX_ARMOR_RATING)
+        (base + self.magic_armor_rating_bonus.max(0.0)).clamp(0.0, self.max_armor_rating)
     }
 
     /// Coats the currently equipped poisonable weapon with a single-charge poison.
@@ -998,7 +1004,14 @@ fn sync_oblivion_combat_from_world(
     mut sim: Option<ResMut<SimState>>,
     script: Option<Res<ScriptState>>,
     magic: Option<Res<OblivionMagicRuntime>>,
+    gmsts: Option<Res<crate::oblivion_gmsts::OblivionGmsts>>,
 ) {
+    // 0. Sync live TES4 GMST caps/multipliers from `OblivionGmsts`.
+    if let Some(g) = gmsts.as_deref() {
+        state.max_armor_rating = g.float_or("fMaxArmorRating", MAX_ARMOR_RATING).max(0.0);
+        state.difficulty_damage_mult = g.float_or("fDifficultyDamageMultiplier", 5.0).max(1.0);
+    }
+
     // 1. Sync live RPG skills, attributes, and fatigue pools.
     if let Some(ch) = script
         .as_deref()

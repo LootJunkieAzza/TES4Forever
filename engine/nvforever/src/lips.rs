@@ -789,6 +789,8 @@ fn drive(
     rigs: Rigs,
     camera: Query<&GlobalTransform, crate::fly::WorldCamera>,
     p2c: Option<Res<nvf_play::codemod_p2c::Phase2cBridge>>,
+    play_world: Option<Res<nvf_play::PlayWorld>>,
+    mut obl_lip: Option<ResMut<nvf_play::oblivion_lip_sync::OblivionLipSyncState>>,
 ) {
     let st = &mut *state;
     let Some(world) = world else { return };
@@ -833,7 +835,28 @@ fn drive(
         let before = st.speaking.remove(speaker);
         let lip_path = fnv_voice::lip::lip_path(path);
         let who = script.as_ref().and_then(|s| s.rt.as_ref()).map_or_else(|| format!("{:08X}", speaker.0), |rt| rt.game.data.name(*speaker));
-        let lip = voice.bank.as_ref().and_then(|b| b.read(&lip_path)).map(|bytes| Lip::parse(&bytes));
+        let (lip_path, lip_bytes) = if let Some(bytes) = voice.bank.as_ref().and_then(|b| b.read(&lip_path)) {
+            (lip_path, Some(bytes))
+        } else if nvf_assets::data::oblivion_game() {
+            if let (Some(bank), Some(ol), Some(pw)) =
+                (voice.bank.as_ref(), obl_lip.as_deref_mut(), play_world.as_deref())
+            {
+                match ol.resolve_lip_bytes_for_path(bank, path, pw.0.lo) {
+                    Some((resolved, bytes, used_fb)) => {
+                        if used_fb {
+                            info!("lip: Oblivion RACE.VNAM fallback {lip_path} -> {resolved} (speaker {who})");
+                        }
+                        (resolved, Some(bytes))
+                    }
+                    None => (lip_path, None),
+                }
+            } else {
+                (lip_path, None)
+            }
+        } else {
+            (lip_path, None)
+        };
+        let lip = lip_bytes.map(|bytes| Lip::parse(&bytes));
         let lip = match lip {
             Some(Ok(l)) => Arc::new(l),
             Some(Err(e)) => {

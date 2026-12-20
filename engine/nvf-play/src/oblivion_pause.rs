@@ -21,7 +21,9 @@ use crate::pipboy::oblivion_menu::assets::{
     OblivionBsaAssets, OblivionUiSettings,
 };
 use crate::save::{LoadRequest, SaveConfig};
+use crate::ui_sounds::PlayOblivionUiSfx;
 use crate::{PlaySet, PlayState};
+use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use bevy::app::AppExit;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
@@ -249,12 +251,14 @@ fn handle_keys(
     mut ui_settings: Option<ResMut<OblivionUiSettings>>,
     mut to_main: MessageWriter<MainMenuRequest>,
     mut exit: MessageWriter<AppExit>,
+    mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     if !paused.0 {
         return;
     }
 
     if keys.just_pressed(KeyCode::Escape) {
+        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
         match state.page {
             OblivionPausePage::Main => commands.queue(request_resume),
             OblivionPausePage::Load | OblivionPausePage::Options | OblivionPausePage::Quit => {
@@ -277,11 +281,14 @@ fn handle_keys(
             if up {
                 state.selected = wrap_selection(state.selected, -1, MAIN_ITEMS.len());
                 state.bump();
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
             } else if down {
                 state.selected = wrap_selection(state.selected, 1, MAIN_ITEMS.len());
                 state.bump();
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
             } else if pick {
                 if let Some(&action) = MAIN_ITEMS.get(state.selected) {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
                     run_main_action(action, &mut state, &mut commands, &mut menu);
                 }
             }
@@ -292,11 +299,14 @@ fn handle_keys(
                 if up {
                     state.selected = wrap_selection(state.selected, -1, len);
                     state.bump();
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 } else if down {
                     state.selected = wrap_selection(state.selected, 1, len);
                     state.bump();
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 } else if pick {
                     if let Some((path, _)) = state.saves.get(state.selected) {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
                         menu.loads.write(LoadRequest { path: path.clone() });
                     }
                 }
@@ -307,18 +317,24 @@ fn handle_keys(
                 let delta = if up { -1 } else { 1 };
                 state.selected = wrap_selection(state.selected, delta, 3);
                 state.bump();
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
             } else if (left || right) && state.selected == 0 {
                 let step = if left { -5 } else { 5 };
                 let next = step_difficulty(current_difficulty(), step);
                 apply_difficulty(next, ui_settings.as_deref_mut());
                 state.bump();
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
             } else if pick {
                 match state.selected {
                     1 => {
                         toggle_ui_layout(ui_settings.as_deref_mut());
                         state.bump();
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
                     }
-                    2 => state.set_page(OblivionPausePage::Main),
+                    2 => {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        state.set_page(OblivionPausePage::Main);
+                    }
                     _ => {}
                 }
             }
@@ -328,7 +344,9 @@ fn handle_keys(
                 let delta = if up { -1 } else { 1 };
                 state.selected = wrap_selection(state.selected, delta, 3);
                 state.bump();
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
             } else if pick {
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
                 match state.selected {
                     0 => {
                         to_main.write(MainMenuRequest);
@@ -877,18 +895,24 @@ fn on_pause_btn_click(
     mut ui_settings: Option<ResMut<OblivionUiSettings>>,
     mut to_main: MessageWriter<MainMenuRequest>,
     mut exit: MessageWriter<AppExit>,
+    mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     let Ok((btn, rel)) = btns.get(click.entity) else {
         return;
     };
     match *btn {
-        PauseBtn::Main(action) => run_main_action(action, &mut state, &mut commands, &mut menu),
+        PauseBtn::Main(action) => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
+            run_main_action(action, &mut state, &mut commands, &mut menu);
+        }
         PauseBtn::LoadRow(idx) => {
             if let Some((path, _)) = state.saves.get(idx) {
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
                 menu.loads.write(LoadRequest { path: path.clone() });
             }
         }
         PauseBtn::DiffStep(delta) => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
             let next = step_difficulty(current_difficulty(), delta);
             apply_difficulty(next, ui_settings.as_deref_mut());
             state.selected = 0;
@@ -896,6 +920,7 @@ fn on_pause_btn_click(
         }
         PauseBtn::DiffTrack => {
             if let Some(norm) = rel.and_then(|r| r.normalized) {
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
                 let frac = norm.x + 0.5;
                 let next = difficulty_from_fraction(frac);
                 apply_difficulty(next, ui_settings.as_deref_mut());
@@ -904,15 +929,21 @@ fn on_pause_btn_click(
             }
         }
         PauseBtn::ToggleLayout => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
             toggle_ui_layout(ui_settings.as_deref_mut());
             state.selected = 1;
             state.bump();
         }
-        PauseBtn::BackToMain => state.set_page(OblivionPausePage::Main),
+        PauseBtn::BackToMain => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+            state.set_page(OblivionPausePage::Main);
+        }
         PauseBtn::QuitMainMenu => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
             to_main.write(MainMenuRequest);
         }
         PauseBtn::QuitExit => {
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
             exit.write(AppExit::Success);
         }
     }

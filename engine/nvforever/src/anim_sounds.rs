@@ -724,7 +724,7 @@ fn actor_keys(
     (mut out, mut by_actors, mut path_sounds): (MessageWriter<PlaySound>, MessageWriter<ActorSound>, MessageWriter<PlaySoundPath>),
     (mut loops, mut moved): (MessageWriter<SoundSource>, Local<HashMap<Entity, Vec3>>),
     mut seen: Local<Vec<(Playing, f32)>>,
-    mut p2b_hooks: Option<ResMut<nvf_play::codemod_p2b::Phase2bEventQueue>>,
+    (mut p2b_hooks, obl_audio): (Option<ResMut<nvf_play::codemod_p2b::Phase2bEventQueue>>, Option<Res<nvf_play::oblivion_audio::OblivionAudioCatalog>>),
 ) {
     let (Some(sfx), Some(player)) = (sfx, player) else { return };
     let s = &mut *s;
@@ -780,7 +780,7 @@ fn actor_keys(
         // A creature's sounds, and its loops while it lives and is awake: an out-cold one
         // (a robot switched off by SetUnconscious or the perk's Deactivate, #5519) sounds no
         // Conscious Loop [hypothesis: the type's name].
-        let creature = rig.and_then(|r| creature_list(s, &d, actor_world.as_deref(), r)).filter(|l| !l.is_empty());
+        let creature = rig.and_then(|r| creature_list(s, &d, actor_world.as_deref(), obl_audio.as_deref(), r)).filter(|l| !l.is_empty());
         let before = s.last_pos.get(&e).copied();
         moved.insert(e, feet);
         if let (Some(list), Some(r)) = (&creature, rig) {
@@ -873,7 +873,13 @@ fn actor_keys(
 
 /// The sounds a creature lists, by reference (see the module notes); `None` for one
 /// that is not a creature.
-fn creature_list(s: &mut AnimSounds, d: &PlayWorld, w: Option<&crate::actors::ActorWorld>, rig: &ActorRig) -> Option<Arc<Vec<CreatureSound>>> {
+fn creature_list(
+    s: &mut AnimSounds,
+    d: &PlayWorld,
+    w: Option<&crate::actors::ActorWorld>,
+    obl_audio: Option<&nvf_play::oblivion_audio::OblivionAudioCatalog>,
+    rig: &ActorRig,
+) -> Option<Arc<Vec<CreatureSound>>> {
     s.creatures
         .entry(rig.reference)
         .or_insert_with(|| {
@@ -892,6 +898,28 @@ fn creature_list(s: &mut AnimSounds, d: &PlayWorld, w: Option<&crate::actors::Ac
             let mut list = picked.as_ref().map(|c| creature_sounds(d.lo, d.schema, c.model_source.0).0).unwrap_or_default();
             if list.is_empty() && picked.is_none() {
                 list = creature_sounds(d.lo, d.schema, rig.base).0;
+            }
+            // Oblivion deep `CREA.CSCR` fallback (up to `MAX_CSCR_HOPS = 8` via `OblivionAudioCatalog`).
+            if list.is_empty() && nvf_assets::data::oblivion_game() {
+                if let Some(cat) = obl_audio.filter(|c| c.loaded) {
+                    let target_id = picked.as_ref().map_or(rig.base, |c| c.model_source.0);
+                    let entries = cat.creatures.resolve_entries(target_id);
+                    if !entries.is_empty() {
+                        list = entries
+                            .iter()
+                            .map(|e| CreatureSound {
+                                kind: e.sound_type.as_u32(),
+                                sound: e.sound_form_id,
+                                chance: e.chance,
+                            })
+                            .collect();
+                        debug!(
+                            "anim sounds: Oblivion CSCR catalog resolved {} sounds for creature {:08X}",
+                            list.len(),
+                            rig.reference
+                        );
+                    }
+                }
             }
             debug!("anim sounds: creature {:08X} lists {} sounds", rig.reference, list.len());
             Some(Arc::new(list))
@@ -923,13 +951,14 @@ fn creature_hits(
     mut hits: MessageReader<ActorHit>,
     d: Res<PlayWorld>,
     actor_world: Option<Res<crate::actors::ActorWorld>>,
+    obl_audio: Option<Res<nvf_play::oblivion_audio::OblivionAudioCatalog>>,
     actors: Query<(&ActorRig, &GlobalTransform)>,
     mut out: MessageWriter<ActorSound>,
 ) {
     let s = &mut *s;
     for h in hits.read() {
         let Some((rig, gt)) = actors.iter().find(|(r, _)| r.reference == h.form_id) else { continue };
-        let Some(list) = creature_list(s, &d, actor_world.as_deref(), rig).filter(|l| !l.is_empty()) else { continue };
+        let Some(list) = creature_list(s, &d, actor_world.as_deref(), obl_audio.as_deref(), rig).filter(|l| !l.is_empty()) else { continue };
         let kind = if h.died { creature_sound::DEATH } else { creature_sound::HIT };
         let (pick, roll) = (s.rng.next_f32(), s.rng.next_f32());
         let Some(sound) = pick_creature_sound(&list, kind, pick, roll) else { continue };
@@ -994,6 +1023,7 @@ fn actor_jumps(
     d: Res<PlayWorld>,
     location: Res<Location>,
     actor_world: Option<Res<crate::actors::ActorWorld>>,
+    obl_audio: Option<Res<nvf_play::oblivion_audio::OblivionAudioCatalog>>,
     rigs: Query<&ActorRig>,
     (mut out, mut by_actors): (MessageWriter<PlaySound>, MessageWriter<ActorSound>),
 ) {
@@ -1018,7 +1048,7 @@ fn actor_jumps(
             continue;
         }
         let Ok(rig) = rigs.get(m.actor) else { continue };
-        if creature_list(s, &d, actor_world.as_deref(), rig).is_some_and(|l| !l.is_empty()) {
+        if creature_list(s, &d, actor_world.as_deref(), obl_audio.as_deref(), rig).is_some_and(|l| !l.is_empty()) {
             continue;
         }
         let exclude = vec![Key::Actor(m.reference), Key::Character(m.reference)];

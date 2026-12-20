@@ -415,6 +415,20 @@
       "trailer": []
     },
     {
+      "opcode": "0x111B",
+      "name": "SetCellFullName",
+      "params": ["value", "string"],
+      "trailer": [],
+      "note": "TES4 SCDA encodes (cellRef, inline ASCII string) instead of FNV (cellRef, MESG)"
+    },
+    {
+      "opcode": "0x111C",
+      "name": "SetActorFullName",
+      "params": ["string"],
+      "trailer": [],
+      "note": "TES4 SCDA encodes (inline ASCII string) instead of FNV (MESG)"
+    },
+    {
       "opcode": "0x1124",
       "name": "PlayMagicShaderVisuals",
       "params": ["value", "value"],
@@ -466,6 +480,21 @@
       "name": "ResetFallDamageTimer",
       "params": [],
       "trailer": []
+    },
+    {
+      "opcode": "0x1137",
+      "name": "ModPCMiscStat",
+      "params": ["value", "value"],
+      "trailer": [],
+      "note": "TES4 SCDA encodes (statIndex, delta) instead of FNV (string, int)"
+    },
+    {
+      "opcode": "0x1138",
+      "name": "GetPCMiscStat",
+      "condition_index": 312,
+      "params": ["value"],
+      "trailer": [],
+      "note": "TES4 SCDA encodes (statIndex) instead of FNV (string)"
     },
     {
       "opcode": "0x113B",
@@ -643,6 +672,7 @@
     "249": [],
     "251": [],
     "305": [],
+    "312": ["ptInteger"],
     "315": [],
     "318": [],
     "323": [],

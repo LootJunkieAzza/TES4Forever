@@ -40,7 +40,9 @@ use self::style::{
 use crate::control::PlayerControl;
 use crate::menu::model::{Command, Mode};
 use crate::menu::{ActiveMenu, MenuInput, OpenInventory};
+use crate::ui_sounds::PlayOblivionUiSfx;
 use crate::PlayState;
+use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::OblivionMagicData;
@@ -282,6 +284,7 @@ fn journal_keys(
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut menu_out: MessageWriter<MenuInput>,
     mut open_sub: MessageWriter<live_submenus::OpenOblivionSubmenu>,
+    mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     let is_open = active.0.as_ref().is_some_and(|m| m.mode == Mode::Inventory);
     if !is_open {
@@ -310,6 +313,7 @@ fn journal_keys(
         && matches!(state.tab, OblivionTab::Inventory | OblivionTab::Magic)
     {
         wheel.toggle();
+        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuBracket));
         state.bump();
         return;
     }
@@ -325,6 +329,7 @@ fn journal_keys(
             if let Some(entry) = state.active_hotkey_candidate() {
                 wheel.assign(slot_idx, entry);
                 wheel.open = true;
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
                 state.bump();
                 return;
             }
@@ -365,6 +370,7 @@ fn journal_keys(
         0
     };
     if step_y != 0 {
+        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
         match state.tab {
             OblivionTab::Stats if state.stats_subtab == StatsSubTab::Skills => {
                 let max_scroll = fnv_game::oblivion_rpg::OblivionSkill::ALL
@@ -399,6 +405,7 @@ fn journal_keys(
         0
     };
     if step_sub != 0 {
+        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuTab));
         match state.tab {
             OblivionTab::Stats => {
                 state.stats_subtab = state.stats_subtab.step(step_sub);

@@ -280,17 +280,18 @@ const SCRIPT_FADE: f32 = 0.25;
 /// Oblivion music folders under `Data\Music\` [observed: Oblivion install].
 pub const OBLIVION_MUSIC_FOLDERS: [&str; 5] = ["explore\\", "battle\\", "dungeon\\", "public\\", "special\\"];
 
-/// Choose the Oblivion music folder matching the current play state.
+/// Choose the Oblivion music folder matching the current play state, delegating to
+/// [`fnv_voice::oblivion_sound_catalog::resolve_cell_music_folder`].
 pub fn oblivion_folder_for_place(in_combat: bool, is_interior: bool, is_public: bool) -> &'static str {
-    if in_combat {
-        "battle\\"
-    } else if is_interior && !is_public {
-        "dungeon\\"
-    } else if is_public {
-        "public\\"
+    use fnv_voice::oblivion_sound_catalog::{resolve_cell_music_folder, OblivionMusicType};
+    let xcmt = if is_public {
+        OblivionMusicType::Public
+    } else if is_interior {
+        OblivionMusicType::Dungeon
     } else {
-        "explore\\"
-    }
+        OblivionMusicType::Default
+    };
+    crate::oblivion_audio::music_subfolder(resolve_cell_music_folder(xcmt, is_interior, in_combat))
 }
 
 /// Synthetic `Key::Type` ID for Oblivion folder music so transitions restart cleanly.
@@ -996,7 +997,7 @@ fn play(
     (main_menu, intro): (Option<Res<crate::main_menu::MainMenu>>, Option<Res<crate::intro::Intro>>),
     tweaks: Option<Res<crate::tweaks::TweakSettings>>,
     sfx: Option<Res<crate::sfx::Sfx>>,
-    poker: Option<Res<crate::poker::PokerScreen>>,
+    (poker, obl_audio): (Option<Res<crate::poker::PokerScreen>>, Option<Res<crate::oblivion_audio::OblivionAudioCatalog>>),
     sinks: Query<&AudioSink, With<MusicSound>>,
     mut grids: Local<MarkerGrids>,
 ) {
@@ -1137,13 +1138,16 @@ fn play(
                     music.script = Some(t);
                     music.deaths += 1;
                 }
-            } else if nvf_assets::data::oblivion_game() && music.playable(&data.vfs, "special\\death.mp3") {
-                info!("music: the player died: playing Oblivion special\\death.mp3");
+            } else if nvf_assets::data::oblivion_game()
+                && music.playable(&data.vfs, crate::oblivion_audio::strip_music_root(fnv_voice::oblivion_sound_catalog::MUSIC_SPECIAL_DEATH))
+            {
+                let death_rel = crate::oblivion_audio::strip_music_root(fnv_voice::oblivion_sound_catalog::MUSIC_SPECIAL_DEATH);
+                info!("music: the player died: playing Oblivion {death_rel}");
                 if audible {
                     let w = Wanted {
                         key: Key::Type(0x0B11_DE47),
                         name: "oblivion:special/death".to_string(),
-                        files: [Some("special\\death.mp3".to_string()), None, None],
+                        files: [Some(death_rel.to_string()), None, None],
                         on: [true, false, false],
                         db: [0.0; 3],
                         fade: SCRIPT_FADE,
@@ -1195,8 +1199,11 @@ fn play(
                     music.level_ups += 1;
                 }
             }
-            None if nvf_assets::data::oblivion_game() && music.playable(&data.vfs, "special\\success.mp3") => {
-                info!("music: level up: playing Oblivion special\\success.mp3");
+            None if nvf_assets::data::oblivion_game()
+                && music.playable(&data.vfs, crate::oblivion_audio::strip_music_root(fnv_voice::oblivion_sound_catalog::MUSIC_SPECIAL_SUCCESS)) =>
+            {
+                let success_rel = crate::oblivion_audio::strip_music_root(fnv_voice::oblivion_sound_catalog::MUSIC_SPECIAL_SUCCESS);
+                info!("music: level up: playing Oblivion {success_rel}");
                 if audible {
                     if let Some(mut old) = music.script.take() {
                         old.target = [0.0; 3];
@@ -1206,7 +1213,7 @@ fn play(
                     let w = Wanted {
                         key: Key::Type(0x0B11_50CC),
                         name: "oblivion:special/success".to_string(),
-                        files: [Some("special\\success.mp3".to_string()), None, None],
+                        files: [Some(success_rel.to_string()), None, None],
                         on: [true, false, false],
                         db: [0.0; 3],
                         fade: SCRIPT_FADE,
@@ -1289,32 +1296,55 @@ fn play(
                     if !nvf_assets::data::oblivion_game() {
                         return None;
                     }
-                    // Read authentic TES4 `CELL.XCMT` byte (`1=Public`, `2=Dungeon`, `0=Default`)
+                    // Read authentic TES4 `CELL.XCMT` from cached `OblivionAudioCatalog`
+                    // (falling back to direct record read if catalog is not yet loaded)
                     // before falling back to cell-name keywords.
-                    let xcmt = cell.and_then(|c| {
-                        let (pi, rec) = fnv_world::fields::winner(d.lo, c)?;
-                        let fields = fnv_world::fields::Fields::new(rec, pi, d.schema).ok()?;
-                        fields.raw(b"XCMT").and_then(|s| s.data.first().copied())
-                    });
-                    let is_public = match xcmt {
-                        Some(1) => true,
-                        Some(2) => false,
-                        _ => cell
-                            .and_then(|c| d.index.cells.get(&c))
-                            .and_then(|c| c.name.as_deref())
-                            .is_some_and(|n| {
-                                let l = n.to_ascii_lowercase();
-                                [
-                                    "inn", "tavern", "market", "castle", "shop", "hall", "guild",
-                                    "temple", "chapel", "palace", "imperial city", "chorrol",
-                                    "skingrad", "anvil", "bruma", "bravil", "cheydinhal",
-                                    "leyawiin", "kvatch",
-                                ]
-                                .iter()
-                                .any(|kw| l.contains(kw))
-                            }),
+                    use fnv_voice::oblivion_sound_catalog::{resolve_cell_music_folder, OblivionMusicType};
+                    let xcmt_type = cell
+                        .and_then(|c| {
+                            obl_audio
+                                .as_deref()
+                                .filter(|a| a.loaded)
+                                .map(|a| a.cell_music_type(c))
+                                .filter(|&t| t != OblivionMusicType::Default)
+                        })
+                        .unwrap_or_else(|| {
+                            cell.and_then(|c| {
+                                let (pi, rec) = fnv_world::fields::winner(d.lo, c)?;
+                                let fields = fnv_world::fields::Fields::new(rec, pi, d.schema).ok()?;
+                                fields.raw(b"XCMT").and_then(|s| s.data.first().copied())
+                            })
+                            .map_or(OblivionMusicType::Default, OblivionMusicType::from_xcmt)
+                        });
+                    let effective_xcmt = match xcmt_type {
+                        OblivionMusicType::Default if loc.interior.is_some() => {
+                            let looks_public = cell
+                                .and_then(|c| d.index.cells.get(&c))
+                                .and_then(|c| c.name.as_deref())
+                                .is_some_and(|n| {
+                                    let l = n.to_ascii_lowercase();
+                                    [
+                                        "inn", "tavern", "market", "castle", "shop", "hall", "guild",
+                                        "temple", "chapel", "palace", "imperial city", "chorrol",
+                                        "skingrad", "anvil", "bruma", "bravil", "cheydinhal",
+                                        "leyawiin", "kvatch",
+                                    ]
+                                    .iter()
+                                    .any(|kw| l.contains(kw))
+                                });
+                            if looks_public {
+                                OblivionMusicType::Public
+                            } else {
+                                OblivionMusicType::Dungeon
+                            }
+                        }
+                        other => other,
                     };
-                    let folder = oblivion_folder_for_place(cues.combat, loc.interior.is_some(), is_public);
+                    let folder = crate::oblivion_audio::music_subfolder(resolve_cell_music_folder(
+                        effective_xcmt,
+                        loc.interior.is_some(),
+                        cues.combat,
+                    ));
                     let picked = music.path(&data.vfs, folder)?;
                     let rel = picked.strip_prefix("music\\").unwrap_or(&picked).to_string();
                     Some(Wanted {

@@ -1519,6 +1519,11 @@ fn step(g: &mut Game, st: &mut RunState, a: &Action) -> Result<Observed, String>
         Action::SetGlobal { name, value } => {
             let id = resolve(g, name)?;
             g.world.set_global(id, *value).map_err(|e| e.to_string())?;
+            if g.is_oblivion()
+                && g.world.forms.global_by_edid("PCVampire").map(|(v, _)| v) == Some(id)
+            {
+                crate::oblivion_living_world::sync_pc_vampire_from_global(g, *value);
+            }
             g.emit(crate::trace::EventKind::GlobalSet { global: id, value: *value });
         }
         Action::Activate { actor, target, run_on_activate, label: l } => {

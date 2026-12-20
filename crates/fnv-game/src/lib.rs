@@ -265,6 +265,7 @@ pub mod oblivion_gates;
 pub mod oblivion_gmst;
 pub mod oblivion_living_world;
 pub mod oblivion_magic;
+pub mod oblivion_quests_dlc;
 pub mod oblivion_rpg;
 pub mod oblivion_scripts;
 pub mod oblivion_systems;

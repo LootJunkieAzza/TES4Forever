@@ -7,5 +7,6 @@ pub mod economy_social;
 pub mod gmst;
 pub mod living_world;
 pub mod magic;
+pub mod quests_dlc;
 pub mod rpg;
 pub mod systems;

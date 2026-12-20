@@ -89,7 +89,7 @@ const OBLIVION_LOGO: &str = "textures\\menus\\loading\\tes_oblivion_logo_final.d
 /// The theme [documented: Fallout_default.ini `SMainMenuMusicTrack`].
 const THEME: &str = "music\\special\\maintitle.mp3";
 /// Oblivion's main menu theme [documented: Oblivion_default.ini `SMainMenuMusicTrack`].
-const OBLIVION_THEME: &str = "music\\special\\tes4title.mp3";
+const OBLIVION_THEME: &str = fnv_voice::oblivion_sound_catalog::MUSIC_SPECIAL_TITLE;
 /// Seconds the theme takes to fade out after New Game [design].
 pub const THEME_FADE: f32 = 1.5;
 

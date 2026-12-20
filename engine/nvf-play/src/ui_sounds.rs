@@ -284,39 +284,55 @@ pub enum Choice {
 /// The caps item [observed: MISC 0x0000000F `Caps001`, "Bottle Cap"].
 pub const CAPS: FormId = crate::menu::model::CAPS;
 
-/// Verified `Oblivion - Sounds.bsa` parchment, book, gold, and lockpick UI WAV paths
-/// used strictly when `nvf_assets::data::oblivion_game()` is true (FNV/TTW keeps `sound_for`).
-pub fn oblivion_ui_sound_path(menu: UiMenu, event: UiEvent) -> Option<&'static str> {
+/// Explicit Oblivion UI SFX trigger message routing any of the 40
+/// [`fnv_voice::oblivion_sound_catalog::OblivionUiSfx`] cues (56 verified BSA WAV
+/// variants) through the engine's existing `PlaySoundPath` -> `sfx.rs` audio pipeline.
+/// Strictly gated on `nvf_assets::data::oblivion_game()` at playback time.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayOblivionUiSfx {
+    pub cue: fnv_voice::oblivion_sound_catalog::OblivionUiSfx,
+    /// `None` cycles cleanly across the cue's verified BSA variants; `Some(i)` picks `i % len`.
+    pub variant: Option<usize>,
+}
+
+impl PlayOblivionUiSfx {
+    pub const fn cue(cue: fnv_voice::oblivion_sound_catalog::OblivionUiSfx) -> Self {
+        Self { cue, variant: None }
+    }
+}
+
+/// Map a `(UiMenu, UiEvent)` pair to its canonical [`fnv_voice::oblivion_sound_catalog::OblivionUiSfx`]
+/// cue (zero duplicated BSA WAV path strings).
+pub fn oblivion_ui_sfx(menu: UiMenu, event: UiEvent) -> Option<fnv_voice::oblivion_sound_catalog::OblivionUiSfx> {
+    use fnv_voice::oblivion_sound_catalog::OblivionUiSfx as O;
     use UiEvent::*;
     use UiMenu::*;
     match (menu, event) {
-        (Inventory, Opened) => Some("sound\\fx\\ui\\inventory\\open\\ui_inventory_open_01.wav"),
-        (Inventory, Closed) => Some("sound\\fx\\ui\\inventory\\close\\ui_inventory_close_01.wav"),
-        (Inventory, Switch) | (Container, Switch) | (Barter, Switch) => {
-            Some("sound\\fx\\ui\\menu\\tabs\\ui_menu_tab_01.wav")
-        }
-        (Lockpick, PinMoved) => Some("sound\\fx\\ui\\lock\\ui_lock_tumblernudge.wav"),
-        (Lockpick, Turning) => Some("sound\\fx\\ui\\lock\\ui_lock_tumblerlock.wav"),
-        (Lockpick, Stopped) => Some("sound\\fx\\ui\\lock\\ui_lock_tumblerfall.wav"),
-        (Lockpick, PinBroke) | (Lockpick, ForceFailed) => {
-            Some("sound\\fx\\ui\\lock\\ui_lock_pickbreak.wav")
-        }
-        (Lockpick, Unlocked) => Some("sound\\fx\\ui\\lock\\ui_lock_success.wav"),
-        (Barter, Traded { caps }) => Some(if caps >= 0 {
-            "sound\\fx\\itm\\itm_gold_up.wav"
-        } else {
-            "sound\\fx\\itm\\itm_gold_down.wav"
-        }),
-        (Repair, Picked) | (Repair, Accepted) => Some("sound\\fx\\ui\\ui_armorweapon_repair.wav"),
-        (LevelUp, Accepted) => Some("sound\\fx\\ui\\ui_stats_skillup.wav"),
-        (_, Focus) => Some("sound\\fx\\ui\\menu\\focus\\ui_menu_focus_01.wav"),
-        (_, Slider) | (_, Value { .. }) => Some("sound\\fx\\ui\\menu\\ui_menu_prevnext.wav"),
-        (_, Back) | (_, Closed) => Some("sound\\fx\\ui\\menu\\ui_menu_cancel.wav"),
+        (Inventory, Opened) => Some(O::InventoryOpen),
+        (Inventory, Closed) => Some(O::InventoryClose),
+        (Inventory, Switch) | (Container, Switch) | (Barter, Switch) => Some(O::MenuTab),
+        (Lockpick, PinMoved) => Some(O::LockpickTumblerNudge),
+        (Lockpick, Turning) => Some(O::LockpickTumblerLock),
+        (Lockpick, Stopped) => Some(O::LockpickTumblerFall),
+        (Lockpick, PinBroke) | (Lockpick, ForceFailed) => Some(O::LockpickBreak),
+        (Lockpick, Unlocked) => Some(O::LockpickUnlock),
+        (Barter, Traded { caps }) => Some(if caps >= 0 { O::GoldCoinUp } else { O::GoldCoinDown }),
+        (Repair, Picked) | (Repair, Accepted) => Some(O::RepairHammer),
+        (LevelUp, Accepted) => Some(O::SkillUpChime),
+        (_, Focus) => Some(O::MenuFocus),
+        (_, Slider) | (_, Value { .. }) => Some(O::MenuPrevNext),
+        (_, Back) | (_, Closed) => Some(O::MenuCancel),
         (_, Picked) | (_, Accepted) | (_, Answered) | (_, Opened) | (_, TakeAll) | (_, Flipped) => {
-            Some("sound\\fx\\ui\\menu\\ui_menu_ok.wav")
+            Some(O::MenuClick)
         }
         _ => None,
     }
+}
+
+/// Verified `Oblivion - Sounds.bsa` parchment, book, gold, and lockpick UI WAV paths
+/// used strictly when `nvf_assets::data::oblivion_game()` is true (FNV/TTW keeps `sound_for`).
+pub fn oblivion_ui_sound_path(menu: UiMenu, event: UiEvent) -> Option<&'static str> {
+    oblivion_ui_sfx(menu, event).map(|cue| cue.pick_path(0))
 }
 
 /// Which sound an event in a menu makes. Tags: see audio.md §12.2, where this table is
@@ -630,6 +646,8 @@ pub struct UiSounds {
     seen: Seen,
     pending_inventory_open: bool,
     by_edid: Option<HashMap<String, FormId>>,
+    /// Per-cue variant cursor cycling across all 56 verified Oblivion BSA UI WAVs.
+    oblivion_variants: HashMap<fnv_voice::oblivion_sound_catalog::OblivionUiSfx, usize>,
     pub stats: UiSoundStats,
 }
 
@@ -671,6 +689,13 @@ impl UiSounds {
 fn init(mut commands: Commands, d: Res<PlayWorld>) {
     let (records, consume) = consume_sounds(d.lo);
     info!("ui sounds: {records} ALCH records, {} name a consume sound", consume.len());
+    if nvf_assets::data::oblivion_game() {
+        info!(
+            "oblivion ui sfx: wired {} cues ({} verified BSA WAV paths)",
+            fnv_voice::oblivion_sound_catalog::OblivionUiSfx::ALL.len(),
+            fnv_voice::oblivion_sound_catalog::all_ui_sfx_bsa_paths().count()
+        );
+    }
     commands.insert_resource(UiSounds { consume, ..Default::default() });
 }
 
@@ -712,7 +737,7 @@ fn inventory_access(events: &mut Vec<UiSound>, pending: &mut bool, inventory: bo
 #[allow(clippy::too_many_arguments)]
 fn play(
     mut ui: ResMut<UiSounds>,
-    mut sent: MessageReader<UiSound>,
+    (mut sent, mut obl_sent): (MessageReader<UiSound>, MessageReader<PlayOblivionUiSfx>),
     active: Res<ActiveMenu>,
     pip: Option<Res<crate::pipboy::PipBoy>>,
     wait: Option<Res<crate::wait::WaitMenu>>,
@@ -762,12 +787,49 @@ fn play(
             }
         }
     }
-    let Some(sfx) = sfx.as_deref() else { return };
+    let Some(sfx) = sfx.as_deref() else {
+        obl_sent.clear();
+        return;
+    };
+    // Explicit Oblivion UI SFX cues (all 40 cues / 56 verified BSA WAV variants).
+    if nvf_assets::data::oblivion_game() {
+        for req in obl_sent.read() {
+            let is_focus = matches!(
+                req.cue,
+                fnv_voice::oblivion_sound_catalog::OblivionUiSfx::MenuFocus
+                    | fnv_voice::oblivion_sound_catalog::OblivionUiSfx::PersuasionRollover
+            );
+            if is_focus {
+                if let (Some(real), Some(gap)) = (real.as_deref(), gap.as_deref_mut()) {
+                    if !gap.allow(real.elapsed()) {
+                        continue;
+                    }
+                }
+            }
+            let idx = match req.variant {
+                Some(i) => i,
+                None => {
+                    let cur = ui.oblivion_variants.entry(req.cue).or_insert(0);
+                    let v = *cur;
+                    *cur = cur.wrapping_add(1);
+                    v
+                }
+            };
+            let path = req.cue.pick_path(idx);
+            *ui.stats.played.entry(path.to_string()).or_default() += 1;
+            if let Some(ref mut po) = paths_out {
+                po.write(crate::sfx::PlaySoundPath { path: path.to_string(), at: None });
+            }
+        }
+    } else {
+        obl_sent.clear();
+    }
     for UiSound { menu, event } in events {
         *ui.stats.by_menu.entry(menu).or_default() += 1;
-        // Oblivion mode: route UI events directly to verified `Oblivion - Sounds.bsa` parchment/lockpick WAVs.
+        // Oblivion mode: route UI events directly to verified `Oblivion - Sounds.bsa` WAVs
+        // via `fnv_voice::oblivion_sound_catalog::OblivionUiSfx` (rotating across variants).
         if nvf_assets::data::oblivion_game() {
-            if let Some(path) = oblivion_ui_sound_path(menu, event) {
+            if let Some(cue) = oblivion_ui_sfx(menu, event) {
                 if event == UiEvent::Focus {
                     if let (Some(real), Some(gap)) = (real.as_deref(), gap.as_deref_mut()) {
                         if !gap.allow(real.elapsed()) {
@@ -775,6 +837,9 @@ fn play(
                         }
                     }
                 }
+                let cur = ui.oblivion_variants.entry(cue).or_insert(0);
+                let path = cue.pick_path(*cur);
+                *cur = cur.wrapping_add(1);
                 *ui.stats.played.entry(path.to_string()).or_default() += 1;
                 if let Some(ref mut po) = paths_out {
                     po.write(crate::sfx::PlaySoundPath { path: path.to_string(), at: None });

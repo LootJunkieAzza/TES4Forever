@@ -293,6 +293,10 @@ impl FunctionTable {
     pub(crate) fn register_override(&mut self, fun: Function) {
         let op = fun.opcode;
         let low = fun.name.to_ascii_lowercase();
+        // Clear any FNV/xNVSE classic extender layout occupying this TES4 opcode so
+        // `classic_param_enc` uses the Oblivion override instead of FNV's signature.
+        self.classic_ext_params.remove(&op);
+        self.ext_names.remove(&op);
         if let Some(prev) = self.functions.insert(op, fun) {
             let prev_low = prev.name.to_ascii_lowercase();
             if prev_low != low && self.by_name.get(&prev_low) == Some(&op) {

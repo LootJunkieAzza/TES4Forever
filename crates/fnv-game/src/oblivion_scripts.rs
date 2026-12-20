@@ -450,9 +450,25 @@ fn is_turn_arrest(g: &Game) -> f64 {
     }
 }
 
+fn pc_vampire_global(g: &Game) -> Option<f32> {
+    let (id, _) = g.world.forms.global_by_edid("PCVampire")?;
+    g.world.global(id).ok()
+}
+
 fn is_vampire_actor(g: &Game, on: Option<FormId>) -> f64 {
     let who = on.unwrap_or(FormId::PLAYER_REF);
     if who == FormId::PLAYER_REF {
+        // [documented: UESP CS GetVampire / PCVampire]
+        // PCVampire: 0 = no vampire, 1..=4 = vampirism stage, -1 = permanently cured.
+        // GetVampire returns 1.0 when vampirism is active, 0.0 otherwise.
+        if let Some(pcv) = pc_vampire_global(g) {
+            if pcv > 0.0 {
+                return 1.0;
+            }
+            if pcv < 0.0 {
+                return 0.0;
+            }
+        }
         let active = g.oblivion_scripts.is_vampire
             || g.oblivion_world.vampirism.stage != crate::oblivion_living_world::VampirismStage::None;
         if active { 1.0 } else { 0.0 }
@@ -468,6 +484,10 @@ fn is_vampire_actor(g: &Game, on: Option<FormId>) -> f64 {
 /// [documented: UESP CS HasVampireFed].
 fn take_has_vampire_fed(g: &mut Game, on: Option<FormId>) -> f64 {
     if on.is_some_and(|r| r != FormId::PLAYER_REF) {
+        return 0.0;
+    }
+    if pc_vampire_global(g).is_some_and(|pcv| pcv < 0.0) {
+        g.oblivion_scripts.vampire_has_fed = false;
         return 0.0;
     }
     if std::mem::take(&mut g.oblivion_scripts.vampire_has_fed) {
@@ -1087,6 +1107,43 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         }
         // Safe engine-buffer / fall-timer resets in headless runtime.
         op::OP_PURGE_CELL_BUFFERS | op::OP_RESET_FALL_DAMAGE_TIMER => Some(Ok(Value::ZERO)),
+        op::OP_SET_CELL_FULL_NAME => {
+            if let Some(cell) = arg_form(args, 0) {
+                if crate::functions::fo3::exterior(g, cell) {
+                    return Some(Err(format!(
+                        "{} is an exterior cell: SetCellFullName refused",
+                        g.data.name(cell)
+                    )));
+                }
+                let name = arg_str(args, 1);
+                g.forms.names.remove(&cell);
+                g.forms.saved_names.insert(cell, name);
+                g.names_changed();
+            }
+            Some(Ok(Value::ZERO))
+        }
+        op::OP_SET_ACTOR_FULL_NAME => {
+            if let Some(r) = subject {
+                let b = crate::functions::base_of(g, r).unwrap_or(r);
+                let name = arg_str(args, 0);
+                g.forms.names.remove(&b);
+                g.forms.saved_names.insert(b, name);
+                g.names_changed();
+            }
+            Some(Ok(Value::ZERO))
+        }
+        op::OP_MOD_PC_MISC_STAT => {
+            if let Ok(code) = u16::try_from(arg_i32(args, 0)) {
+                *g.player.misc_stats.entry(code).or_default() += arg_f64(args, 1);
+            }
+            Some(Ok(Value::ZERO))
+        }
+        op::OP_GET_PC_MISC_STAT => {
+            let val = u16::try_from(arg_i32(args, 0))
+                .map(|code| g.misc_stat(code))
+                .unwrap_or(0.0);
+            Some(Ok(Value::Num(val)))
+        }
         _ => None,
     }
 }

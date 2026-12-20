@@ -8651,6 +8651,11 @@ impl<'a> Game<'a> {
         if let Some(from) = before {
             self.note_hour_jump(from, value);
         }
+        if self.is_oblivion()
+            && self.world.forms.global_by_edid("PCVampire").map(|(g, _)| g) == Some(id)
+        {
+            crate::oblivion_living_world::sync_pc_vampire_from_global(self, value);
+        }
         Ok(())
     }
 

@@ -538,6 +538,10 @@ pub struct OblivionMagicRuntime {
     pub last_synced_equip_hash: u64,
     /// Current carried weight synced for capped `Feather` calculation (`GAP-18`).
     pub carried_weight: f32,
+    /// Live potion cap synced from TES4 `iMagicMaxPotions*` (`OblivionGmsts`).
+    pub max_active_potions: usize,
+    /// Live recharge gold multiplier synced from TES4 `fRechargeGoldMult` (`OblivionGmsts`).
+    pub recharge_gold_mult: f32,
 }
 
 impl OblivionMagicRuntime {
@@ -1834,9 +1838,14 @@ fn init_oblivion_magic_data(
     mut runtime: ResMut<OblivionMagicRuntime>,
     play_world: Option<Res<PlayWorld>>,
     control: Option<Res<PlayerControl>>,
+    gmsts: Option<Res<crate::oblivion_gmsts::OblivionGmsts>>,
 ) {
     if let Some(ctrl) = control {
         runtime.one_hand_weapon_out = ctrl.weapon_out && ctrl.pov == Pov::First;
+    }
+    if let Some(g) = gmsts.as_deref() {
+        runtime.max_active_potions = g.int_or("iMagicMaxPotionsNovice", 4).max(1) as usize;
+        runtime.recharge_gold_mult = g.float_or("fRechargeGoldMult", 1.0).max(0.0);
     }
     if runtime.data.is_none() && !runtime.load_attempted {
         if let Some(pw) = play_world {

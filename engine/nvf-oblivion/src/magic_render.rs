@@ -600,6 +600,6 @@ mod tests {
         assert!((180.0..=320.0).contains(&r), "unexpected projectile light range: {r}");
         let (_, r_wide) = projectile_light_params(MagicSchool::Destruction, 50.0);
         assert_eq!(r_wide, 320.0);
-        assert!(LIVE_CAST_FORWARD_OFFSET >= 64.0);
+        const { assert!(LIVE_CAST_FORWARD_OFFSET >= 64.0) };
     }
 }

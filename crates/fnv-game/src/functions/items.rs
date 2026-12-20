@@ -52,7 +52,9 @@ pub fn add_item(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
 fn add_item_now(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
     let to = ctx.subject()?;
     let count = a.int(1)?;
-    if count == 0 {
+    // Vanilla Oblivion scripts pass negative counts (e.g. MQ05 Commentaries books -1,
+    // TG04Mistake Gold001 -3); ignore cleanly in TES4 mode while preserving FNV BadCount.
+    if count == 0 || (g.is_oblivion() && count < 0) {
         return none();
     }
     let silent = hide_flag(a, 2);
@@ -132,7 +134,9 @@ pub fn remove_item(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
 fn remove_item_now(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
     let from = ctx.subject()?;
     let count = a.int(1)?;
-    if count == 0 {
+    // Vanilla Oblivion scripts pass negative counts (e.g. Highwayman INFO 0x000A31C6/7/8
+    // `player.removeitem gold001 -100`); ignore cleanly in TES4 mode while preserving FNV BadCount.
+    if count == 0 || (g.is_oblivion() && count < 0) {
         return none();
     }
     let silent = hide_flag(a, 2);
