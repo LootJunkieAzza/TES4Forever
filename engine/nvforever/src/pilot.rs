@@ -470,7 +470,19 @@ impl Plugin for PilotPlugin {
     }
 }
 
+// TES4 ACBS has no Fallout SpeedMult. The shared actor reader supplies
+// zero, so the controller can jump but has no horizontal velocity. Use the
+// normal gait only for pilot input, without changing saved actor values.
+fn grid_pace(intent: Res<MoveIntent>, mut pace: ResMut<nvf_play::player::StatSpeed>) {
+    if pace.0 == 0.0 && (intent.forward != 0.0 || intent.right != 0.0) {
+        pace.0 = 1.0;
+    }
+}
+
 fn install(app: &mut App, pilot: Pilot) {
+    if nvf_assets::data::oblivion_game() {
+        app.add_systems(Update, grid_pace.in_set(PlaySet::Input).after(drive).before(nvf_play::control::enforce_locks));
+    }
     app.insert_resource(pilot)
         .add_systems(Update, (drive.in_set(PlaySet::Input).after(nvf_play::control::read_controls).before(nvf_play::control::enforce_locks), held, close_engine_menus, out_of_time))
         .add_systems(Last, report_on_exit);
@@ -2161,6 +2173,7 @@ fn walk_inner(
         p.finding("unreachable", "no navmesh graph in this run (--no-npc-packages?)".into());
         return Walked::No("no navmesh graph".into());
     };
+    let grid = nav.pathgrids.as_ref();
     let (mut feet, mut here) = (feet, here);
     if w.follower.is_none() {
         // The keys the player carries and the doors standing open, as an NPC's path has
@@ -2187,7 +2200,7 @@ fn walk_inner(
         // the Jefferson Memorial's intake pipe left the player with no triangle to start
         // from after the Enclave's arrival [observed: its vertibirds' obstacle cut, #2846],
         // and every later step failed there.
-        if nav.graph.locate(here.space, feet, 96.0).is_none() || nav.graph.nearest(here.space, feet, fnv_nav::path::SNAP_RADIUS).is_none() {
+        if grid.is_none() && (nav.graph.locate(here.space, feet, 96.0).is_none() || nav.graph.nearest(here.space, feet, fnv_nav::path::SNAP_RADIUS).is_none()) {
             if let Some((_, on)) = nav.graph.nearest(here.space, feet, 500.0).or_else(|| nav.graph.nearest(here.space, feet, 4096.0)) {
                 // The ray can land back on the ledge it was meant to leave. In that
                 // case the old pose gets a route search instead of another snap.
@@ -2212,7 +2225,12 @@ fn walk_inner(
         // No walk without them: the way with the navmesh's drops and climbs (ledge links),
         // as a player jumps down a ledge. Lonesome Road's Divide is ten walkable areas
         // joined by ledges: from its east door to the Temple of the Union none other leads.
-        let found = match nav.graph.find_path(here, w.goal, &params) {
+        let route = |goal, params: &fnv_nav::PathParams| match grid {
+            Some(g) => g.route(here, goal, params, &nav.graph),
+            None => nav.graph.find_path(here, goal, params),
+        };
+        let found = match route(w.goal, &params) {
+            Err(e) if grid.is_some() => Err(e),
             Err(e) => match nav.graph.find_path(here, w.goal, &fnv_nav::PathParams { ledges: true, ..params.clone() }) {
                 Ok(path) => {
                     info!("pilot: step {}: no way without the navmesh's ledges: the way takes its drops and climbs", p.i);
@@ -2249,7 +2267,7 @@ fn walk_inner(
             // gives them back 8 s later from her own script; cut away from Megaton before that,
             // her script stopped running and the controls never came back (Wasteland Survival
             // Guide, 13 soft locks [observed]). The walk waits where it is until they are back.
-            Ok(path) if path.length > WALK_MAX && !w.cut && !h.locks.movement && cut_at.is_some_and(|i| fast_travel_to(here.space, path.legs[i].space) || capital_world(h, path.legs[i].space)) => {
+            Ok(path) if grid.is_none() && path.length > WALK_MAX && !w.cut && !h.locks.movement && cut_at.is_some_and(|i| fast_travel_to(here.space, path.legs[i].space) || capital_world(h, path.legs[i].space)) => {
                 w.cut = true;
                 let leg = &path.legs[cut_at.expect("checked")];
                 let at = Place { space: leg.space, pos: tail_point(&leg.points, WALK_TAIL) };
@@ -2288,11 +2306,11 @@ fn walk_inner(
                 // Through a locked door, perhaps: then up to that door, as a player goes.
                 let mut forced = params.clone();
                 forced.open_locked = true;
-                match nav.graph.find_path(here, w.goal, &forced) {
+                match route(w.goal, &forced) {
                     // A long way up to the locked door: its stretch out of doors before the
                     // door is cut short as any long way is (from Goodsprings to the Nellis
                     // gate the player walked it all, fighting all the way).
-                    Ok(path) if path.length > WALK_MAX && !w.cut && !h.locks.movement => {
+                    Ok(path) if grid.is_none() && path.length > WALK_MAX && !w.cut && !h.locks.movement => {
                         w.cut = true;
                         let locked = |d: u32| nav.graph.door_locks.contains_key(&d);
                         let upto = h.game(|g| locked_door_cut(&path, locked, |door| door_scripted(g, door))).flatten();
@@ -2318,6 +2336,11 @@ fn walk_inner(
                         w.snapped = path.end();
                         w.follower = Some(Follower::new(path));
                         w.seen = (p.now, feet);
+                    }
+                    Err(_) if grid.is_some() => {
+                        let why = format!("no PGRD route from {here:?} to {:?}: {e:?}", w.goal);
+                        p.finding("unreachable", why.clone());
+                        return Walked::No(why);
                     }
                     Err(_) => {
                         // A door out of the world was refused: another one into the same place
@@ -2502,7 +2525,7 @@ fn walk_inner(
         }
         Steer::Walk { dir, target, .. } => {
             w.door_since = None;
-            if p.now - w.reported > WALK_REPORT_SECS {
+            if p.now - w.reported > if grid.is_some() { 0.25 } else { WALK_REPORT_SECS } {
                 w.reported = p.now;
                 let (leg, next, of) = w.follower.as_ref().map_or((0, 0, 0), |f| (f.leg, f.next, f.path.legs.get(f.leg).map_or(0, |l| l.points.len())));
                 info!("pilot: step {}: walking: at ({:.0}, {:.0}, {:.0}), leg {leg} point {next} of {of} at ({:.0}, {:.0}, {:.0}), {:.0} units on (movement locked {}, a menu {}, forward {:.1}, heading off by {:.2})", p.i, feet[0], feet[1], feet[2], target[0], target[1], target[2], hdist(feet, target), h.locks.movement, h.in_menu, h.intent.forward, heading_delta(h.player.heading, heading_of(dir)));
@@ -2584,7 +2607,7 @@ fn walk_inner(
                     remember_scripted_load_door(w, door, here, p.now, h.phys.travel_serial, r.as_ref());
                     info!("pilot: step {}: held up by load door {door:08X}, which leads where the path goes: uses it: {}", p.i, outcome(r.as_ref()));
                 }
-            } else if p.now - w.seen.0 > STUCK_SECS && w.replans >= 2 && w.skips < SKIPS {
+            } else if p.now - w.seen.0 > STUCK_SECS && grid.is_none() && w.replans >= 2 && w.skips < SKIPS {
                 // Two jumps and steps aside did not free it: moved on along its own path,
                 // past what it is caught on, as the engine moves a stuck NPC on
                 // (`fnv_nav::Follower::skip_ahead`). Within the leg: never past a door.
@@ -2600,6 +2623,16 @@ fn walk_inner(
                 }
             } else if p.now - w.seen.0 > STUCK_SECS {
                 w.seen = (p.now, feet);
+                // PGRD edges can run through a hinged door. Confirm the actual
+                // blocker before using it, and allow its animation time to clear.
+                if grid.is_some() {
+                    if let Some(door) = blocking_grid_door(h, feet, dir).filter(|&id| !w.poked.contains(&(id, id))) {
+                        w.poked.push((door, door));
+                        let r = h.activate(FormId(door));
+                        info!("pilot: step {}: opens PGRD door {door:08X}: {}", p.i, outcome(r.as_ref()));
+                        return Walked::Going;
+                    }
+                }
                 w.follower = None;
                 w.replans += 1;
                 w.stuck_at = Some(feet);
@@ -2774,7 +2807,7 @@ fn walk_inner(
     }
     if w.replans > REPLANS {
         let end = w.snapped.unwrap_or(w.goal.pos);
-        if here.space == w.goal.space && hdist(feet, end) <= PUT_WITHIN {
+        if grid.is_none() && here.space == w.goal.space && hdist(feet, end) <= PUT_WITHIN {
             p.finding("stuck", format!("could not walk the last {:.0} units to ({:.0}, {:.0}, {:.0}) from ({:.0}, {:.0}, {:.0}) after {REPLANS} new paths: set on the place", hdist(feet, end), end[0], end[1], end[2], feet[0], feet[1], feet[2]));
             h.put(Place { space: w.goal.space, pos: end });
             return Walked::Put;
@@ -2811,6 +2844,21 @@ fn try_off_mesh_snap(
     let snapped = distance(feet, on) <= OFF_MESH_PUT;
     *rejected = (!snapped).then_some(Place { space: here.space, pos: feet });
     Some((feet, snapped))
+}
+
+fn blocking_grid_door(h: &mut Hands, feet: [f32; 3], dir: [f32; 2]) -> Option<u32> {
+    use fnv_phys::world::{Filter, Owner};
+    let mut filter = Filter { no_actors: true, ..Default::default() };
+    filter.exclude_layers.insert(fnv_phys::layers::TRIGGER);
+    let hit = h.phys.ray([feet[0], feet[1], feet[2] + 64.0], [dir[0], dir[1], 0.0], 96.0, filter)?;
+    let Owner::Ref { form_id, .. } = hit.owner else { return None };
+    let door = h.doors.get(form_id)?;
+    if door.motion.phase != fnv_collide::anim::DoorPhase::Closed {
+        return None;
+    }
+    let pl = fnv_world::placed::placement(h.world.lo, h.world.schema, form_id)?;
+    fnv_world::placed::door_record(h.world.lo, h.world.schema, pl.base?)?;
+    (!pl.teleport).then_some(form_id)
 }
 
 /// What the player walks into: the first collider a knee-high and a chest-high ray
@@ -7166,6 +7214,9 @@ fn say_info_route(h: &mut Hands, to: Place) -> bool {
         (keys, open_doors)
     }).unwrap_or_default();
     let params = fnv_nav::PathParams { opens_doors: true, keys, open_doors, ..Default::default() };
+    if let Some(grid) = &nav.pathgrids {
+        return grid.route(h.here(), to, &params, &nav.graph).is_ok();
+    }
     nav.graph.find_path(h.here(), to, &params).is_ok_and(|path| path.goal_snap <= NEAR_TARGET)
 }
 
