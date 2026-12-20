@@ -2,11 +2,13 @@
 //!
 //! Pure types, arrow/spark math, standalone systems, and unit tests live in `nvf_oblivion::combat_render`.
 
+use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use fnv_combat::oblivion::{bow_draw_tension, is_verified_arrow_nif, OblivionWeaponKind, BOW_FULL_DRAW_SECS};
 use fnv_sim::FormId;
 use nvf_assets::model::ModelCtx;
+use nvf_assets::nif_material::NifMaterial;
 use nvf_assets::GameData;
 use nvf_play::control::{PlayerControl, Pov};
 use nvf_play::oblivion_combat::{
@@ -22,6 +24,116 @@ use crate::sky::light_unit;
 use crate::world::WorldRoot;
 
 pub use nvf_oblivion::combat_render::*;
+
+#[derive(Component)]
+struct ArrowWorldMaterial(Handle<NifMaterial>);
+
+#[derive(Component, Default)]
+pub(crate) struct FirstBow {
+    mesh: Option<Handle<Mesh>>,
+    base: Vec<[f32; 3]>,
+    offsets: Vec<[f32; 3]>,
+    string: Option<(f32, f32)>,
+    last: f32,
+}
+
+pub(crate) fn draw_fraction(seconds: f32) -> f32 {
+    (seconds / BOW_FULL_DRAW_SECS).clamp(0.0, 1.0)
+}
+
+// Keep a private vertex buffer. A bow in the world or portrait may share the
+// model cache entry and must never deform with the first-person instance.
+pub(crate) fn bind_bow(
+    commands: &mut Commands,
+    models: &mut ModelCtx,
+    path: &str,
+    holder: Entity,
+    shape: Entity,
+    source: &Handle<Mesh>,
+) {
+    let Some(bytes) = models.data.read(path) else { return };
+    let Ok(file) = fnv_nif::NifFile::parse(&bytes, Some(&models.data.schema)) else { return };
+    let dec = fnv_nif::scene::Decoded::new(&file, &bytes, &models.data.schema);
+    let Some(mut mesh) = models.meshes.get(source).cloned() else { return };
+    for morph in fnv_nif::anim::geom_morphers(&file, &dec) {
+        let Some(base) = morph.morphs.first() else { continue };
+        let Some(delta) = morph.morphs.iter().find(|m| m.name.as_deref() == Some("BowMorph")) else { continue };
+        if base.vectors.len() != mesh.count_vertices() || delta.vectors.len() != base.vectors.len() {
+            continue;
+        }
+        // The centre of the string travels furthest along -X. This varies
+        // across the eight stock bow meshes (25.29 to 29.02 units).
+        let string = base.vectors.iter().zip(&delta.vectors)
+            .min_by(|a, b| a.1[0].total_cmp(&b.1[0]))
+            .map(|(p, d)| (p[0], d[0]));
+        mesh.asset_usage = bevy::asset::RenderAssetUsages::all();
+        let handle = models.meshes.add(mesh);
+        commands.entity(shape).insert((Mesh3d(handle.clone()), NoFrustumCulling));
+        commands.entity(holder).insert(FirstBow {
+            mesh: Some(handle), string, base: base.vectors.clone(), offsets: delta.vectors.clone(), last: -1.0,
+        });
+        break;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pose_first_bow(
+    mut commands: Commands,
+    mut bows: Query<(Entity, &mut FirstBow)>,
+    state: Option<Res<OblivionCombatState>>,
+    control: Option<Res<PlayerControl>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    nocked: Res<NockedBowArrow>,
+    children: Query<&Children>,
+    mut arrows: Query<(&mut Transform, &ChildOf)>,
+    mut shapes: Query<(&mut MeshMaterial3d<NifMaterial>, &ArrowWorldMaterial)>,
+    mut materials: ResMut<Assets<NifMaterial>>,
+    world: Query<Entity, With<WorldRoot>>,
+) {
+    let seconds = state.as_deref().and_then(|s| s.bow_draw_secs);
+    let fraction = seconds.map_or(0.0, draw_fraction);
+    let first = control.as_deref().is_none_or(|c| c.pov == Pov::First && c.portrait.is_none());
+    let Ok((holder, mut bow)) = bows.single_mut() else { return };
+    if fraction != bow.last {
+        if let Some(mut mesh) = bow.mesh.as_ref().and_then(|h| meshes.get_mut(h)) {
+            let positions: Vec<_> = bow.base.iter().zip(&bow.offsets).map(|(&p, &d)| {
+                (Vec3::from(p) + fraction * Vec3::from(d)).to_array()
+            }).collect();
+            mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+        }
+        bow.last = fraction;
+    }
+    let Some(arrow) = nocked.entity else { return };
+    let Ok((mut tr, parent)) = arrows.get_mut(arrow) else { return };
+    if first {
+        // The arrow origin is the tip. Keep the tail on the moving string
+        // and pass the shaft just above the grip on the right of the riser.
+        let (rest, travel) = bow.string.unwrap_or((-15.62, -28.13));
+        let tail = Vec3::X * (rest + travel * fraction);
+        let shaft = (Vec3::new(0.0, 3.0, 1.8) - tail).normalize_or(Vec3::X);
+        tr.translation = tail + shaft * 46.56;
+        tr.rotation = Quat::from_rotation_arc(Vec3::Y, shaft);
+    }
+    let Ok(root) = world.single() else { return };
+    let desired = if first { holder } else { root };
+    if parent.parent() == desired {
+        return;
+    }
+    commands.entity(arrow).insert(ChildOf(desired));
+    if let Ok(parts) = children.get(arrow) {
+        for child in parts.iter() {
+            if let Ok((mut mat, original)) = shapes.get_mut(child) {
+                if first {
+                    mat.0 = crate::player_body::arms_material(&mut materials, &original.0);
+                    commands.entity(child).insert(RenderLayers::layer(crate::sky::ARMS_LAYER));
+                } else {
+                    mat.0 = original.0.clone();
+                    commands.entity(child).remove::<RenderLayers>();
+                }
+            }
+        }
+    }
+}
 
 /// Plugin wiring Oblivion combat message consumers (arrow NIFs, stuck arrows,
 /// shield spark lights, `.kf` animation queue, SFX forwarding, and shield block
@@ -46,6 +158,7 @@ impl Plugin for OblivionCombatRenderPlugin {
                 (
                     handle_arrow_spawns,
                     sync_nocked_bow_arrow,
+                    pose_first_bow,
                     handle_arrow_impacts,
                     step_flying_arrows,
                     age_stuck_arrows,
@@ -111,6 +224,7 @@ fn spawn_real_arrow_nif(
             .spawn((
                 Mesh3d(s.mesh.clone()),
                 MeshMaterial3d(s.material.clone()),
+                ArrowWorldMaterial(s.material.clone()),
                 Transform::from_matrix(Mat4::from(s.transform)),
                 Visibility::Inherited,
                 NotShadowCaster,
@@ -183,7 +297,7 @@ fn sync_nocked_bow_arrow(
         p.to_array()
     };
 
-    if nocked.ammo_id != Some(ammo.form_id) || nocked.nif_path != norm_path {
+    if nocked.entity.is_none_or(|e| !transforms.contains(e)) || nocked.ammo_id != Some(ammo.form_id) || nocked.nif_path != norm_path {
         if let Some(prev) = nocked.entity.take() {
             commands.entity(prev).try_despawn();
         }
@@ -205,9 +319,12 @@ fn sync_nocked_bow_arrow(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn handle_arrow_spawns(
+    originals: Query<&ArrowWorldMaterial>,
     mut commands: Commands,
     mut spawns: MessageReader<OblivionArrowSpawnRequest>,
+    children: Query<&Children>,
     mut models: ModelCtx,
     mut active: ResMut<ActiveArrowEntities>,
     mut nocked: ResMut<NockedBowArrow>,
@@ -223,10 +340,18 @@ fn handle_arrow_spawns(
         let norm_path = normalize_arrow_nif(&req.nif_path);
         // Transfer the currently nocked arrow entity cleanly into flight ONCE (no duplicate spawn!).
         let reused_entity = if nocked.ammo_id == Some(req.ammo_id) && nocked.nif_path == norm_path {
-            let e = nocked.entity.take();
+            let e = nocked.entity.take().filter(|&e| transforms.contains(e));
             nocked.ammo_id = None;
             nocked.nif_path.clear();
             if let Some(ent) = e {
+                commands.entity(ent).insert(ChildOf(world_root));
+                if let Ok(shapes) = children.get(ent) {
+                    for child in shapes.iter() {
+                        if let Ok(original) = originals.get(child) {
+                            commands.entity(child).insert(MeshMaterial3d(original.0.clone())).remove::<RenderLayers>();
+                        }
+                    }
+                }
                 if let Ok(mut tr) = transforms.get_mut(ent) {
                     tr.translation = Vec3::from_array(req.origin);
                     tr.rotation = arrow_flight_rotation(vel);
@@ -399,6 +524,7 @@ fn spawn_shield_sparks(
 
 
 fn sync_player_shield_block_pose(
+    control: Option<Res<PlayerControl>>,
     state: Option<Res<OblivionCombatState>>,
     mut holds: Query<&mut crate::weapons::ShieldHold, With<PlayerShield>>,
     mut transforms: Query<&mut Transform>,
@@ -406,7 +532,7 @@ fn sync_player_shield_block_pose(
     let Some(state) = state else {
         return;
     };
-    let raised = state.blocking && state.shield_is_active_for_combat();
+    let raised = state.blocking && state.shield_is_active_for_combat() && control.as_deref().is_none_or(|c| c.portrait.is_none());
     for mut hold in &mut holds {
         crate::weapons::set_oblivion_shield_blocking(&mut hold, raised, &mut transforms);
     }
