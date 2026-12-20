@@ -332,6 +332,9 @@ fn scripted_gate_records_departure_only_on_player_transfer_to_a_plane() {
         refs.refs.get_mut(&TEST_GATE_REF_2).unwrap().cell = Some(CELL_ARENA_MATCH);
         let gate = refs.refs.get_mut(&TEST_GATE_REF).unwrap();
         gate.base = DOOR_MS48_GATE;
+        gate.enable_parent = Some(fnv_sim::refs::EnableParent {
+            reference: TEST_OBELISK_REF, opposite: false, pop_in: false,
+        });
         gate.teleport = Some(fnv_sim::refs::Teleport {
             door: TEST_GATE_REF_2, pos: [900.0, 800.0, 700.0], rot: [0.0; 3], no_alarm: false,
         });
@@ -347,6 +350,20 @@ fn scripted_gate_records_departure_only_on_player_transfer_to_a_plane() {
         assert_eq!(state.return_anchor, expected.then_some(fnv_game::oblivion_gates::GateReturnAnchor {
             world: Some(tamriel), cell: Some(TEST_CELL), pos: [11.0, 22.0, 33.0], rot_z: 1.25,
         }));
+        if expected {
+            let outcome = fnv_game::oblivion_gates::activate_sigil_stone_on_game(
+                &mut g, fnv_game::oblivion_gates::ACTI_KVATCH_SIGIL_STONE, Some(SGST_ABS_AGI_FOR_AGI_1),
+            );
+            assert!(matches!(outcome, SigilCollapseOutcome::Collapsed { total_closed: 1, .. }));
+            assert!(g.present(TEST_OBELISK_REF));
+            assert!(!g.present(TEST_GATE_REF));
+            let again = g.activate(FormId::PLAYER_REF, TEST_GATE_REF, fnv_game::game::ActMode::Default).unwrap();
+            assert_ne!(again["result"], "teleported");
+            assert_eq!(g.world.peek(FormId::PLAYER_REF).unwrap().cell, Some(TEST_CELL));
+            let restored = Game::restore(&data, World::new(&forms, &refs, SimConfig::default()), GameConfig::default(), &g.snapshot()).unwrap();
+            assert!(!restored.present(TEST_GATE_REF));
+            assert!(restored.present(TEST_OBELISK_REF));
+        }
     }
 }
 

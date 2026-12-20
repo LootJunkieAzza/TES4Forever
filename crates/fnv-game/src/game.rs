@@ -9882,6 +9882,10 @@ impl<'a> Game<'a> {
     /// only doors and activators]. Other references (actors, containers, items) keep
     /// their activation: the wiki names only doors and activators.
     pub fn activation_refused(&self, target: FormId) -> bool {
+        // [design] Refuse even an explicit scripted Activate of a closed portal.
+        if self.is_oblivion() && self.oblivion_world.gates.closed_gates.contains(&target) {
+            return true;
+        }
         if !self.extra.get(&target).is_some_and(|e| e.destroyed) {
             return false;
         }
@@ -11573,6 +11577,11 @@ impl<'a> Game<'a> {
         g.player = s.player.clone();
         g.oblivion_scripts = s.oblivion_scripts.clone();
         g.oblivion_world = s.oblivion_world.clone();
+        if g.is_oblivion() {
+            for &gate in &g.oblivion_world.gates.closed_gates {
+                crate::oblivion_gates::disable_closed_portal(&mut g.world, gate);
+            }
+        }
         g.story_locked = g.player.reconcile_restored_controls();
         // The world does not save the level it rolls at.
         g.sync_player_level();

@@ -310,6 +310,16 @@ pub fn record_gate_entry_anchor_on_game(
     true
 }
 
+// [observed: Oblivion.esm REFR 0001E8A3 has XESP parent 00091229].
+// [design] Closure overrides inherited visibility without disabling the
+// parent's other children. Restore this runtime override from the closure set.
+pub(crate) fn disable_closed_portal(world: &mut fnv_sim::World<'_>, gate: FormId) {
+    match world.set_enabled(gate, false) {
+        Ok(()) => world.keep_own_enable(gate),
+        Err(err) => tracing::warn!(%gate, %err, "oblivion gate: failed to disable closed portal"),
+    }
+}
+
 /// Single idempotent gate-collapse transaction shared by interactive Sigil Stone
 /// activation (`activate_sigil_stone`) and scripted `CloseCurrentOblivionGate`
 /// (`oblivion_scripts.rs`).
@@ -408,13 +418,7 @@ fn collapse_gate_transaction(
 
     game.oblivion_scripts.current_gate_closed_count =
         game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
-    if let Err(err) = game.world.set_enabled(gate_ref, false) {
-        tracing::warn!(
-            gate_ref = %format_args!("0x{:08X}", gate_ref.0),
-            error = %err,
-            "oblivion gate: failed to disable gate reference during collapse"
-        );
-    }
+    disable_closed_portal(&mut game.world, gate_ref);
 
     if let Some(anchor) = return_anchor {
         if !no_reset {
@@ -552,7 +556,7 @@ pub fn close_specific_gate_idempotent_on_game(game: &mut Game<'_>, gate_ref: For
     if !a && !b {
         return false;
     }
-    let _ = game.world.set_enabled(gate_ref, false);
+    disable_closed_portal(&mut game.world, gate_ref);
     game.oblivion_scripts.current_gate_closed_count =
         game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
     if game.oblivion_world.gates.active_gate_ref == Some(gate_ref) {
@@ -621,7 +625,7 @@ pub fn force_close_all_gates_on_mq16(
         let a = state.closed_gates.insert(gate);
         let b = game.oblivion_scripts.closed_gates.insert(gate);
         if a || b {
-            let _ = game.world.set_enabled(gate, false);
+            disable_closed_portal(&mut game.world, gate);
             game.oblivion_scripts.current_gate_closed_count =
                 game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
             newly_closed = newly_closed.saturating_add(1);
@@ -631,7 +635,7 @@ pub fn force_close_all_gates_on_mq16(
         let a = state.closed_gates.insert(active);
         let b = game.oblivion_scripts.closed_gates.insert(active);
         if a || b {
-            let _ = game.world.set_enabled(active, false);
+            disable_closed_portal(&mut game.world, active);
             game.oblivion_scripts.current_gate_closed_count =
                 game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
             newly_closed = newly_closed.saturating_add(1);
