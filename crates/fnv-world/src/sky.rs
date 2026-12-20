@@ -317,6 +317,10 @@ pub fn weather(lo: &LoadOrder, schema: &Schema, fid: u32) -> Option<Weather> {
     if let Some(d) = f.get(b"DATA") {
         let b = |k: &str| num(&d, k).map_or(0, |v| v as u8);
         w.wind_speed = b("wind_speed");
+        if is_oblivion {
+            w.cloud_textures.swap(0, 1);
+            w.cloud_speeds = [b("cloud_lower_speed"), b("cloud_upper_speed"), 0, 0];
+        }
         w.trans_delta = Some(b("trans_delta"));
         w.sun_glare = Some(b("sun_glare"));
         w.precipitation_fade = (b("precipitation_begin_fade_in"), b("precipitation_end_fade_out"));
@@ -636,6 +640,9 @@ impl Weather {
         let slot_ov = overrides.and_then(|o| o.get(layer));
         let any_ov = slot_ov.is_some_and(|ov| ov.iter().any(Option::is_some));
         if self.is_oblivion && self.cloud_colors.is_empty() && !any_ov {
+            if layer == 1 && self.colors.get(9).is_some_and(|v| !v.is_empty()) {
+                return blend_with(self.colors.get(9), None, c, hour);
+            }
             // Oblivion WTHR records omit PNAM (0/37 in Oblivion.esm); fall back to
             // NAM0[2] (CloudsLower in TES4) when present, else SkyLower or Horizon.
             if let Some(clouds_lower) = self.colors.get(ColorType::Unused as usize).filter(|v| !v.is_empty()) {
@@ -1405,6 +1412,8 @@ mod tests {
         let mut w = Weather { colors, is_oblivion: true, ..Default::default() };
         let col = w.cloud_color(&c, 0, 12.0);
         assert!(col[0] > 0.3 && col[1] > 0.6 && col[2] > 0.4, "got {col:?}");
+        w.colors[9] = vec![[255, 0, 0]; 4];
+        assert_eq!(w.cloud_color(&c, 1, 12.0), [1.0, 0.0, 0.0]);
         // FNV keeps exact [0.0; 3] when PNAM is absent.
         w.is_oblivion = false;
         assert_eq!(w.cloud_color(&c, 0, 12.0), [0.0, 0.0, 0.0]);

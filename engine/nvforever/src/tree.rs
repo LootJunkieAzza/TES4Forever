@@ -237,7 +237,10 @@ fn wind(
     mut bark: ResMut<Assets<BarkMaterial>>,
     mut last: Local<(Vec4, usize)>,
 ) {
-    let dir = wind_vector(&sky);
+    let mut dir = wind_vector(&sky);
+    if nvf_assets::data::oblivion_game() {
+        dir.w *= nvf_oblivion::landscape::BREEZE;
+    }
     let built = cache.0.len();
     if *last == (dir, built) {
         return;
@@ -478,7 +481,8 @@ fn build(
         // Canopy shading (Physical lighting): cards near the crown's core darker, out to
         // their full colour at its rim, the core a third of the way up the crown [design,
         // tuned by eye on #3828's branch].
-        let canopy_depth = nvf_assets::authored::physical_pbr();
+        let oblivion = nvf_assets::data::oblivion_game();
+        let canopy_depth = oblivion || nvf_assets::authored::physical_pbr();
         let (crown_core, crown_max_dist) = if canopy_depth {
             let (mut c_min, mut c_max) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
             for l in &g.leaves {
@@ -523,7 +527,12 @@ fn build(
             let (x0, x1, y0, y1) = (x0 + s0 * (x1 - x0), x0 + s1 * (x1 - x0), y0 + t0 * (y1 - y0), y0 + t1 * (y1 - y0));
             let first = pos.len() as u32;
             cards.push((first, Vec3::from_array(l.position)));
-            let mut tint = dim_colour(rec.leaf_dimming.map_or(1.0, |d| g.brightness(d, l.position[2])));
+            let mut light = rec.leaf_dimming.map_or(1.0, |d| g.brightness(d, l.position[2]));
+            if oblivion {
+                let height = (l.position[2] / g.top().max(1.0)).clamp(0.0, 1.0);
+                light *= 0.74 + 0.26 * height;
+            }
+            let mut tint = dim_colour(light);
             if canopy_depth {
                 let r_norm = (Vec3::from_array(l.position).distance(crown_core) / crown_max_dist).clamp(0.0, 1.0);
                 let depth = 0.60 + 0.40 * r_norm.powf(0.75);
@@ -560,7 +569,7 @@ fn build(
         let mat = leaf_materials.add(LeafMaterial {
             base: StandardMaterial {
                 base_color_texture: Some(image),
-                alpha_mode: AlphaMode::Mask(0.5),
+                alpha_mode: AlphaMode::Mask(if oblivion { 0.42 } else { 0.5 }),
                 cull_mode: None,
                 double_sided: false,
                 perceptual_roughness: 1.0,

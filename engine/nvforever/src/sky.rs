@@ -3377,9 +3377,13 @@ pub struct Stars;
 /// The moon disc with one texture per phase (MOON_PHASES order).
 #[derive(Component)]
 pub struct MoonDisc {
+    secunda: bool,
     phases: Vec<Option<Handle<Image>>>,
     shown: Option<usize>,
 }
+
+#[path = "oblivion_sky.rs"]
+mod oblivion_sky;
 
 /// Geometry of one shape of a sky mesh, in game space (z up).
 struct SkyShape {
@@ -3511,6 +3515,7 @@ fn sky_transform(at: Vec3) -> Transform {
 
 #[allow(clippy::too_many_arguments)]
 pub fn setup_sky(
+    world: Option<Res<WorldData>>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SkyMaterial>>,
@@ -3558,7 +3563,13 @@ pub fn setup_sky(
         NotShadowCaster,
         NotShadowReceiver,
     ));
-    for (layer, shape) in sky_shapes(&data, "meshes\\sky\\clouds.nif").iter().take(4).enumerate() {
+    let clouds = if nvf_assets::data::oblivion_game() {
+        oblivion_sky::clouds(&data, world.as_deref())
+    } else {
+        sky_shapes(&data, r"meshes\sky\clouds.nif")
+    };
+    for (layer, shape) in clouds.iter().take(4).enumerate() {
+        let rank = if nvf_assets::data::oblivion_game() { clouds.len() - 1 - layer } else { layer };
         // Vertex alpha fades the layer out; the colour comes from the weather.
         let colors: Vec<[f32; 4]> = shape.colors.iter().map(|c| [1.0, 1.0, 1.0, c[3]]).collect();
         let mesh = meshes.add(sorted_sky_mesh(shape, colors));
@@ -3569,7 +3580,7 @@ pub fn setup_sky(
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(materials.add({
                     let mut m = sky_material(
-                        StandardMaterial { alpha_mode: AlphaMode::Blend, depth_bias: SKY_SORT_BIAS + (2 * layer + set) as f32, ..default() },
+                        StandardMaterial { alpha_mode: AlphaMode::Blend, depth_bias: SKY_SORT_BIAS + (2 * rank + set) as f32, ..default() },
                         1.0,
                     );
                     m.extension.glare_texture = glare_tex.clone();
@@ -3620,20 +3631,30 @@ pub fn setup_sky(
             ));
         }
     }
-    if sky.climate.has_moon() {
+    for secunda in [false, true] {
+        let enabled = if nvf_assets::data::oblivion_game() {
+            nvf_oblivion::landscape::moon_enabled(sky.climate.moons, secunda)
+        } else {
+            !secunda && sky.climate.has_moon()
+        };
+        if !enabled {
+            continue;
+        }
+        let size = if secunda { MOON_SIZE * 0.56 } else { MOON_SIZE };
         // A script's texture for a phase in place of the phase's own (SetMoonTexture).
         let phases = MOON_PHASES
             .iter()
             .zip(&sky.moon_textures)
             .map(|(p, set)| match set {
+                _ if secunda => textures.get(&format!("{}_{p}.dds", nvf_oblivion::landscape::SECUNDA), true, &data, &mut images, None),
                 Some(t) => textures.get(t, true, &data, &mut images, None),
                 None => textures.get(&format!("sky\\masser_{p}.dds"), true, &data, &mut images, None),
             })
             .collect();
         commands.spawn((
             Name::new("Moon disc"),
-            MoonDisc { phases, shown: None },
-            Mesh3d(meshes.add(Mesh::from(Rectangle::new(MOON_SIZE, MOON_SIZE)))),
+            MoonDisc { secunda, phases, shown: None },
+            Mesh3d(meshes.add(Mesh::from(Rectangle::new(size, size)))),
             MeshMaterial3d(materials.add({
                 let mut m = moon_material();
                 m.extension.smooth_sun = smooth_sun.clone();
@@ -4327,7 +4348,7 @@ pub fn update_night_sky(
         }
     }
     for (mut t, m, mut disc) in &mut moon {
-        let moon_dir = -sun_dir;
+        let moon_dir = if disc.secunda { Quat::from_rotation_z(0.32) * Quat::from_rotation_y(0.42) * -sun_dir } else { -sun_dir };
         if indoors || moon_vis <= 0.0 || moon_dir.y < MOON_HIDDEN_Y {
             t.scale = Vec3::ZERO;
             continue;
@@ -7678,7 +7699,7 @@ mod tests {
         let moon = app
             .world_mut()
             .spawn((
-                MoonDisc { phases: vec![None; MOON_PHASES.len()], shown: None },
+                MoonDisc { secunda: false, phases: vec![None; MOON_PHASES.len()], shown: None },
                 MeshMaterial3d(moon_mat),
                 Transform::IDENTITY,
             ))
