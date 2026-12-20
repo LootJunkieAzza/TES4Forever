@@ -1750,29 +1750,54 @@ fn step_oblivion_player_combat(
                 }
             }
             // P1-19 / P1-12: Mehrunes' Razor Luck-scaled banish roll on Razor strike
-            // (checks both extra & base essential flags, immune/ethereal targets, and
-            // uses a real advancing RNG roll rather than a fixed hit-position hash).
+            // (checks all DLCMehrunesRazor.esp leveled tiers, both extra & base essential flags,
+            // immune/ethereal/Oblivion-creature targets, and uses an advancing RNG roll).
             let mut razor_banished = false;
             if let (Some(wid), Some(sc)) = (weapon_id, script.as_deref_mut()) {
                 let base_opt = sim.as_deref().and_then(|s| s.base_of(target_fid.0));
+                let target_name_immune = base_opt
+                    .and_then(|b| sim.as_deref()?.forms.get(b))
+                    .is_some_and(|f| {
+                        let el = f.edid.as_deref().unwrap_or("").to_ascii_lowercase();
+                        let nl = f.name.as_deref().unwrap_or("").to_ascii_lowercase();
+                        el.contains("mehrunes")
+                            || el.contains("dagon")
+                            || el.contains("oblivion")
+                            || nl.contains("mehrunes dagon")
+                    });
+                let weapon_is_razor_edid = sim
+                    .as_deref()
+                    .and_then(|s| s.forms.get(wid))
+                    .is_some_and(|f| {
+                        let el = f.edid.as_deref().unwrap_or("").to_ascii_lowercase();
+                        let nl = f.name.as_deref().unwrap_or("").to_ascii_lowercase();
+                        el.contains("mehrunesrazor")
+                            || el.contains("mehrunes_razor")
+                            || nl.contains("mehrunes' razor")
+                    });
                 if let Some(rt) = sc.rt.as_mut() {
                     let is_razor = fnv_game::oblivion_dlc::dlc_mod_index(
                         rt.game.data,
                         fnv_game::oblivion_dlc::PLUGIN_MEHRUNES_RAZOR,
                     )
                     .is_some_and(|mi| {
-                        wid == fnv_game::oblivion_dlc::WEAP_MEHRUNES_RAZOR_01.with_mod_index(mi)
+                        let same_mod = (wid.0 >> 24) as u8 == mi;
+                        let exact_base =
+                            wid == fnv_game::oblivion_dlc::WEAP_MEHRUNES_RAZOR_01.with_mod_index(mi);
+                        exact_base || (same_mod && weapon_is_razor_edid)
                     });
                     if is_razor && !target_ethereal {
-                        let base_essential = base_opt
-                            .and_then(|b| rt.game.data.actors.get(&b))
-                            .is_some_and(|d| d.essential);
+                        let actor_def = base_opt.and_then(|b| rt.game.data.actors.get(&b));
+                        let base_essential = actor_def.is_some_and(|d| d.essential);
                         let is_essential = rt
                             .game
                             .extra
                             .get(&target_fid)
                             .and_then(|e| e.essential)
                             .unwrap_or(base_essential);
+                        let is_daedra_type =
+                            actor_def.is_some_and(|d| d.creature_type == Some(1));
+                        let is_creature_immune = is_daedra_type || target_name_immune;
                         let luck = state.luck;
                         let roll = if let Ok(dur) =
                             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
@@ -1789,7 +1814,7 @@ fn step_oblivion_player_combat(
                         razor_banished = fnv_game::oblivion_quests_dlc::dispatch_mehrunes_razor_strike(
                             &mut rt.game,
                             is_essential,
-                            false,
+                            is_creature_immune,
                             luck,
                             roll,
                         );

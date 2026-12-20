@@ -838,70 +838,82 @@ fn restore_magic_presentation_on_load(
     let Some(rt) = runtime.as_deref_mut() else {
         return;
     };
-    let Some(data) = rt.data.clone() else {
+    let caster = FormId::PLAYER_REF;
+    let needs_summon = rt.state.active_summon.is_some_and(|sum| {
+        sum.remaining_secs > 0.0
+            && !active_summons
+                .entries
+                .contains_key(&(caster, sum.source_spell, sum.creature_id))
+    });
+    let needs_bound = rt.state.bound_items.iter().any(|(&slot, bound)| {
+        bound.remaining_secs > 0.0 && !active_bound.entries.contains_key(&(caster, slot))
+    });
+    if !needs_summon && !needs_bound {
+        return;
+    }
+    let rt_ref = &mut *rt;
+    let Some(data) = rt_ref.data.as_ref() else {
         return;
     };
-    let caster = FormId::PLAYER_REF;
     let vfs = game_data.as_deref().map(|gd| gd.vfs.as_ref());
 
-    if let Some(sum) = rt.state.active_summon {
-        if sum.remaining_secs > 0.0 {
-            let key: SummonKey = (caster, sum.source_spell, sum.creature_id);
-            if !active_summons.entries.contains_key(&key) {
-                if let Some(sref) = data.summon_targets.values().find(|t| t.form_id == sum.creature_id) {
-                    let anim_folder =
-                        nvf_play::oblivion_magic::resolve_summon_anim_folder(sum.target_kind, &sref.model_path);
-                    let kf_clips = vfs
-                        .map(|v| nvf_play::oblivion_magic::scan_creature_kf_clips(v, &anim_folder))
-                        .unwrap_or_default();
-                    rt.active_summon = Some(nvf_play::oblivion_magic::OblivionSummonInstance {
-                        caster,
-                        source_spell: sum.source_spell,
-                        target_kind: sum.target_kind,
-                        target_form_id: sum.creature_id,
-                        target_edid: sref.edid.clone(),
-                        nif_path: sref.model_path.clone(),
-                        anim_folder: anim_folder.clone(),
-                        kf_clips: kf_clips.clone(),
-                        remaining_secs: sum.remaining_secs,
-                        allied_to_caster: true,
-                    });
-                    summons_out.write(OblivionSummonSpawnRequest {
-                        caster,
-                        source_spell: sum.source_spell,
-                        target_kind: sum.target_kind,
-                        target_form_id: sum.creature_id,
-                        target_edid: sref.edid.clone(),
-                        nif_path: sref.model_path.clone(),
-                        anim_folder,
-                        kf_clips,
-                        allied_to_caster: true,
-                        duration_secs: sum.remaining_secs,
-                    });
-                }
+    if needs_summon {
+        if let Some(sum) = rt_ref.state.active_summon {
+            if let Some(sref) = data.summon_targets.values().find(|t| t.form_id == sum.creature_id) {
+                let anim_folder =
+                    nvf_play::oblivion_magic::resolve_summon_anim_folder(sum.target_kind, &sref.model_path);
+                let kf_clips = vfs
+                    .map(|v| nvf_play::oblivion_magic::scan_creature_kf_clips(v, &anim_folder))
+                    .unwrap_or_default();
+                rt_ref.active_summon = Some(nvf_play::oblivion_magic::OblivionSummonInstance {
+                    caster,
+                    source_spell: sum.source_spell,
+                    target_kind: sum.target_kind,
+                    target_form_id: sum.creature_id,
+                    target_edid: sref.edid.clone(),
+                    nif_path: sref.model_path.clone(),
+                    anim_folder: anim_folder.clone(),
+                    kf_clips: kf_clips.clone(),
+                    remaining_secs: sum.remaining_secs,
+                    allied_to_caster: true,
+                });
+                summons_out.write(OblivionSummonSpawnRequest {
+                    caster,
+                    source_spell: sum.source_spell,
+                    target_kind: sum.target_kind,
+                    target_form_id: sum.creature_id,
+                    target_edid: sref.edid.clone(),
+                    nif_path: sref.model_path.clone(),
+                    anim_folder,
+                    kf_clips,
+                    allied_to_caster: true,
+                    duration_secs: sum.remaining_secs,
+                });
             }
         }
     }
 
-    for (&slot, bound) in &rt.state.bound_items {
-        if bound.remaining_secs <= 0.0 {
-            continue;
-        }
-        let key: BoundGearKey = (caster, slot);
-        if active_bound.entries.contains_key(&key) {
-            continue;
-        }
-        if let Some(bdef) = data.bound_items.values().find(|b| b.form_id == bound.item_id) {
-            rt.equipped_bound_nifs.insert(slot, bdef.model_paths.clone());
-            bound_out.write(OblivionBoundEquipRequest {
-                caster,
-                source_spell: bound.source_spell,
-                slot,
-                item_form_id: bound.item_id,
-                item_edid: bdef.edid.clone(),
-                nif_paths: bdef.model_paths.clone(),
-                duration_secs: bound.remaining_secs,
-            });
+    if needs_bound {
+        for (&slot, bound) in &rt_ref.state.bound_items {
+            if bound.remaining_secs <= 0.0 {
+                continue;
+            }
+            let key: BoundGearKey = (caster, slot);
+            if active_bound.entries.contains_key(&key) {
+                continue;
+            }
+            if let Some(bdef) = data.bound_items.values().find(|b| b.form_id == bound.item_id) {
+                rt_ref.equipped_bound_nifs.insert(slot, bdef.model_paths.clone());
+                bound_out.write(OblivionBoundEquipRequest {
+                    caster,
+                    source_spell: bound.source_spell,
+                    slot,
+                    item_form_id: bound.item_id,
+                    item_edid: bdef.edid.clone(),
+                    nif_paths: bdef.model_paths.clone(),
+                    duration_secs: bound.remaining_secs,
+                });
+            }
         }
     }
 }

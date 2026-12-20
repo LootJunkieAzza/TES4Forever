@@ -3670,11 +3670,12 @@ fn ensure_body(
                     && crate::weapons::oblivion_weapon_kind_for_prefix(m.prefix)
                         == Some(fnv_combat::oblivion::OblivionWeaponKind::Bow)
                 {
-                    // Orient bow limbs upright in both 3P and 1P `ARMS_LAYER`, nudging 1P
-                    // slightly forward so the bow riser and draw stay cleanly inside the frustum.
+                    // Orient bow limbs upright in both 3P and 1P `ARMS_LAYER`, raising and centering
+                    // the 1P bow riser/limbs/string squarely inside the camera frustum during draw (`T115 P0 R34`).
                     rig.weapon_root.rotation *= nvf_oblivion::combat_render::oblivion_3p_bow_rotation();
                     if rig.view == View::First {
-                        rig.weapon_root.translation += Vec3::new(0.0, 2.5, 1.5);
+                        rig.weapon_root.rotation *= Quat::from_rotation_y(-0.18);
+                        rig.weapon_root.translation += Vec3::new(-6.0, 12.0, 10.5);
                     }
                 }
                 let holder = commands.spawn((Name::new(format!("Player weapon {path}")), rig.weapon_root, Visibility::Inherited)).id();
@@ -7117,10 +7118,10 @@ fn drive_body(
     let portrait_idle = nvf_assets::data::oblivion_game() && control.portrait.is_some();
     let real_dt = real.as_ref().map_or(0.0, |r| r.delta_secs());
     let third_root = if portrait_idle {
-        // Angle the portrait toward the open inventory book with a slight lateral shift
-        // so weapons/shields never clip through the character's face or double-rim.
+        // Turn slightly open so the sword arm stays clear of the character's face and
+        // the silhouette frames cleanly beside the open journal book.
         Transform {
-            rotation: root.rotation * Quat::from_rotation_z(-0.28),
+            rotation: root.rotation * Quat::from_rotation_z(0.12),
             ..root
         }
     } else {

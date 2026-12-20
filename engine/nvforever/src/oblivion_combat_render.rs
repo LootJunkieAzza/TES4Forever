@@ -168,12 +168,12 @@ fn sync_nocked_bow_arrow(
     let world_up = Vec3::Z;
     let right_vec = fwd_vec.cross(world_up).normalize_or(Vec3::X);
     let up_vec = right_vec.cross(fwd_vec).normalize_or(Vec3::Z);
-    let pull_back = tension * 14.0;
+    let pull_back = tension * 12.0;
     let pos_arr = if first_person {
         let p = Vec3::from_array(eye)
-            + fwd_vec * (28.0 - pull_back)
-            + right_vec * 6.0
-            - up_vec * 5.0;
+            + fwd_vec * (30.0 - pull_back)
+            + right_vec * 2.5
+            - up_vec * 2.2;
         p.to_array()
     } else {
         let p = Vec3::from_array(eye)
