@@ -1089,3 +1089,64 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     assert!(!i_ms.invisible);
     assert!((apply_feather_capped(30.0, 100.0) - 30.0).abs() < 1e-5);
 }
+
+#[test]
+fn w15_b17_1_gmst_potion_cap_above_four_and_preview_alchemy_zero_xp() {
+    let data = mk_data();
+    let mut ms = OblivionMagicState::default();
+    let make_pot = |id| PotionDef {
+        form_id: FormId(id),
+        edid: format!("TestPot{id}"),
+        name: "Test Potion".to_owned(),
+        model_path: String::new(),
+        icon_path: String::new(),
+        weight: 0.5,
+        value: 10,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"REHE",
+            magnitude: 5,
+            area: 0,
+            duration: 30,
+            delivery: CastDelivery::OnSelf,
+            actor_value: 0,
+        }],
+    };
+    // T103 M1: cap above 4 (e.g. GMST override = 6) must allow 6 active potions and reject the 7th.
+    for i in 1..=6 {
+        assert!(ms.drink_potion_with_cap(&make_pot(0x900 + i), &data, 6).is_ok());
+    }
+    assert_eq!(ms.active_potions.len(), 6);
+    assert!(matches!(
+        ms.drink_potion_with_cap(&make_pot(0x907), &data, 6),
+        Err(PotionError::PotionCapReached { active: 6, max: 6 })
+    ));
+
+    // Zero Alchemy XP on preview / rejected brew.
+    let ch = OblivionCharacterState::default();
+    let before_xp = ch.skill_xp[OblivionSkill::Alchemy.index()];
+    let ing_a = IngredientDef {
+        form_id: FormId(1),
+        edid: "IngA".to_owned(),
+        name: "IngA".to_owned(),
+        weight: 0.1,
+        value: 1,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"REHE",
+            magnitude: 1,
+            area: 0,
+            duration: 1,
+            delivery: CastDelivery::OnSelf,
+            actor_value: 0,
+        }],
+    };
+    let ing_b = ing_a.clone();
+    let loadout = ApparatusLoadout {
+        mortar_and_pestle: Some(0.5),
+        ..Default::default()
+    };
+    let preview = preview_craft_alchemy(&ch, &[&ing_a, &ing_b], &loadout, &data);
+    assert!(preview.is_ok());
+    assert_eq!(ch.skill_xp[OblivionSkill::Alchemy.index()], before_xp);
+}

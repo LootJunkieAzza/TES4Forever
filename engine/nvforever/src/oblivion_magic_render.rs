@@ -197,13 +197,15 @@ fn select_live_spell<'a>(
     }
     if let Some(id) = selected_id {
         if let Some(sp) = data.spells.get(&id) {
-            if debug_summon || known_spells.is_empty() || known_spells.contains(&id) {
+            if debug_summon || known_spells.contains(&id) {
                 return Some(sp);
             }
         }
     }
-    // Prefer a starter OnTarget Fire spell (Flare / Fireball) from Oblivion.esm when none is
-    // selected so live `C` launches a visible projectile, falling back to Heal Minor Wounds.
+    // Only allow silent starter fire/healing fallback when explicit debug flag is set (`P1-08`).
+    if !debug_summon {
+        return known_spells.iter().find_map(|id| data.spells.get(id));
+    }
     data.spells
         .values()
         .find(|s| s.edid.eq_ignore_ascii_case("StandardFireDamageTarget1Novice"))
@@ -1286,7 +1288,8 @@ fn step_live_summon_ai(
         ai.attack_cooldown = (ai.attack_cooldown - dt).max(0.0);
         ai.attack_anim_secs = (ai.attack_anim_secs - dt).max(0.0);
 
-        // P1-08: Restrict summon targeting strictly to hostile actors (never allies/neutral guards).
+        // P1-08: Restrict summon targeting strictly to actively hostile actors
+        // (never followers, friendly NPCs, or non-hostile neutral guards).
         let nearest_enemy = hitvols.as_deref().and_then(|hv| {
             hv.living
                 .iter()
@@ -1294,9 +1297,9 @@ fn step_live_summon_ai(
                 .filter(|&&(fid, _)| {
                     ai_sys.as_deref().is_some_and(|sys| {
                         sys.npcs.get(&FormId(fid)).is_some_and(|n| {
-                            n.current_disposition == nvf_oblivion::ai::OblivionCombatDisposition::Hostile
-                                || n.provoked
-                                || n.aggression >= 80
+                            n.escort_target != Some(FormId::PLAYER_REF)
+                                && (n.current_disposition == nvf_oblivion::ai::OblivionCombatDisposition::Hostile
+                                    || n.provoked)
                         })
                     })
                 })
@@ -1616,6 +1619,11 @@ fn sync_oblivion_mgef_world_effects(
     if let Some(ae) = actor_effects.as_deref_mut() {
         for (&fid, &rem) in &ae.paralyzed {
             if rem > 0.0 {
+                if let Some(ai_state) = ai_sys.as_deref_mut() {
+                    if let Some(npc) = ai_state.npcs.get_mut(&fid) {
+                        npc.unconscious_timer = npc.unconscious_timer.max(rem);
+                    }
+                }
                 efsh_out.write(OblivionEfshVisualRequest {
                     target: fid,
                     shader_id: FormId(0x0000_BA4A),
@@ -1682,15 +1690,59 @@ fn sync_oblivion_mgef_world_effects(
                     }
                 }
             }
-            // P1-07: Wire Reanimate queue (Staff of Worms / Reanimate spell) onto AI state.
+            // P1-07: Wire Reanimate queue (Staff of Worms / Reanimate spell) onto AI state,
+            // enforcing `max_level` against the target actor's resolved level.
             for (target_fid, max_level) in ae.pending_reanimates.drain(..) {
+                let target_level = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .and_then(|rt| {
+                        let base = rt
+                            .game
+                            .world
+                            .placed
+                            .get(target_fid)
+                            .map(|p| p.base)
+                            .unwrap_or(target_fid);
+                        let def = rt.game.data.actors.get(&base)?;
+                        let raw = if def.pc_level_mult {
+                            let plvl = rt
+                                .game
+                                .player
+                                .oblivion
+                                .as_ref()
+                                .map_or(1u32, |o| o.level)
+                                .max(1);
+                            let scaled = (f64::from(plvl) * (def.level_raw as f64 / 1000.0))
+                                .round() as i64;
+                            let lo = def.calc_min.max(1);
+                            let hi = if def.calc_max > 0 {
+                                def.calc_max.max(lo)
+                            } else {
+                                scaled.max(lo)
+                            };
+                            scaled.clamp(lo, hi) as u32
+                        } else {
+                            def.level_raw.max(1) as u32
+                        };
+                        Some(raw)
+                    })
+                    .unwrap_or(1);
+                let within_cap = max_level == 0 || target_level <= max_level;
+                if !within_cap {
+                    info!(
+                        "oblivion magic render: reanimate resisted on 0x{:08X} (level={target_level} > max_level={max_level})",
+                        target_fid.0
+                    );
+                    continue;
+                }
                 if let Some(npc) = ai_state.npcs.get_mut(&target_fid) {
                     npc.unconscious_timer = 0.0;
                     npc.hp_ratio = 1.0;
                     npc.provoked = false;
                     npc.escort_target = Some(FormId::PLAYER_REF);
                     info!(
-                        "oblivion magic render: reanimated 0x{:08X} (max_level={max_level}) as player follower",
+                        "oblivion magic render: reanimated 0x{:08X} (level={target_level}, max_level={max_level}) as player follower",
                         target_fid.0
                     );
                 }
