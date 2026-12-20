@@ -31,7 +31,7 @@ use crate::interface::{
 };
 use crate::pipboy::oblivion_menu::assets::{
     current_ui_layout, hud_ribbon_crop_uv, magic_effect_icon_path, normalize_icon_path, paths,
-    spawn_bsa_bg_layer, OblivionBsaAssets, OblivionUiLayout, OblivionUiSettings,
+    OblivionBsaAssets, OblivionUiLayout, OblivionUiSettings,
 };
 use crate::pipboy::oblivion_menu::{OblivionMenuCache, OblivionMenuState};
 use crate::quest_messages::{self, QuestMessages};
@@ -46,6 +46,11 @@ use fnv_game::oblivion_magic::MagicSchool;
 use nvf_assets::GameData;
 
 // ---- Verified Oblivion HUD BSA texture list (Gate 2 & Gate 4) ------------------------
+
+/// Oblivion 1024×64 crosshair activation icon strip (12 × 64×64 tiles):
+/// 0=Hand, 1=Container, 2=Sit, 3=Activate, 4=Bed, 5=Book, 6=Talk, 7=Door,
+/// 8=Horse, 9=Crown, 10=Creature, 11=Blocked (`Oblivion - Textures - Compressed.bsa`).
+const HUD_ACTIVATE_ICONS_SHEET: &str = "textures\\menus\\shared\\all_activate_icons.dds";
 
 const HUD_BSA_PATHS: &[&str] = &[
     paths::HUD_BACK,
@@ -66,6 +71,7 @@ const HUD_BSA_PATHS: &[&str] = &[
     paths::BREATH_FILL,
     paths::HUD_ENEMY_HEALTH,
     paths::HUD_ACTIVATE_HAND,
+    HUD_ACTIVATE_ICONS_SHEET,
     paths::HUD_RETICLE,
     paths::MSG_BG,
     paths::MSG_FRAME_TOP,
@@ -75,6 +81,8 @@ const HUD_BSA_PATHS: &[&str] = &[
 // ---- Color palette (tints & text only; no fake structural boxes) ---------------------
 
 const GOLD_BRIGHT: Color = Color::srgba(0.95, 0.84, 0.52, 0.98);
+/// Crime / steal prompt tint from Oblivion `hud_reticle.xml` (`red=208, green=0, blue=0`).
+const CRIME_RED: Color = Color::srgba(208.0 / 255.0, 0.0, 0.0, 0.98);
 const BRONZE_DARK: Color = Color::srgba(0.16, 0.11, 0.06, 0.96);
 const PARCHMENT_TEXT: Color = Color::srgba(0.96, 0.91, 0.78, 0.98);
 const CHARGE_BLUE: Color = Color::srgba(0.32, 0.68, 0.98, 0.98);
@@ -121,10 +129,23 @@ const MAX_COMPASS_MARKERS: usize = 24;
 
 const RETICLE_SIZE: f32 = 30.0;
 const EYE_SIZE: f32 = 34.0;
+const ACTIVATE_ICON_SIZE: f32 = 32.0;
+const ACTIVATE_PROMPT_WIDTH: f32 = 420.0;
+const ACTIVATE_PROMPT_TOP_OFFSET: f32 = 18.0;
 
+// Breath meter frame & fill pixel geometry from `breath_meter_menu.xml` and decoded BSA DDS:
+// `breath_meter_empty.dds` (512×64) has visible art in `0..304 × 0..64` (trough y=19..35);
+// `breath_meter_fill.dds` (512×64) has visible art in `0..279 × 0..36` (bar y=12..24)
+// inset at (11, 10) inside the gold frame so the bar sits centered in y=22..34.
 const BREATH_TOP: f32 = 72.0;
-const BREATH_WIDTH: f32 = 256.0;
-const BREATH_HEIGHT: f32 = 32.0;
+const BREATH_SRC_W: f32 = 304.0;
+const BREATH_SRC_H: f32 = 64.0;
+const BREATH_FILL_SRC_W: f32 = 279.0;
+const BREATH_FILL_SRC_H: f32 = 36.0;
+const BREATH_INSET_X: f32 = 11.0;
+const BREATH_INSET_Y: f32 = 10.0;
+const BREATH_WIDTH: f32 = 228.0;
+const BREATH_HEIGHT: f32 = 48.0;
 
 const ENEMY_TOP_CLASSIC: f32 = 28.0;
 const ENEMY_TOP_REMASTERED: f32 = 78.0;
@@ -154,6 +175,15 @@ pub(crate) struct EnemySnapshot {
     pub hostile: bool,
 }
 
+/// Snapshot of the active crosshair activation prompt (authentic centered Oblivion HUD).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ActivatorSnapshot {
+    pub action: String,
+    pub name: String,
+    pub icon_index: usize,
+    pub crime: bool,
+}
+
 /// Snapshot of everything the authentic Oblivion HUD renders each frame.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub(crate) struct OblivionHudState {
@@ -175,7 +205,7 @@ pub(crate) struct OblivionHudState {
     pub sneak: Option<Sneak>,
     pub location_name: String,
     pub enemy: Option<EnemySnapshot>,
-    pub activator: Option<(String, String)>,
+    pub activator: Option<ActivatorSnapshot>,
     pub notice: Option<NoticeSnapshot>,
 }
 
@@ -233,6 +263,72 @@ pub(crate) fn breath_ratio(under: bool, share: f32) -> Option<f32> {
     } else {
         None
     }
+}
+
+/// Computes `(left, top, clip_width, full_width, height)` in virtual HUD units for the
+/// underwater breath fill bar inside [`BREATH_WIDTH`] × [`BREATH_HEIGHT`].
+pub(crate) fn breath_fill_layout(ratio: f32) -> (f32, f32, f32, f32, f32) {
+    let sx = BREATH_WIDTH / BREATH_SRC_W;
+    let sy = BREATH_HEIGHT / BREATH_SRC_H;
+    let left = BREATH_INSET_X * sx;
+    let top = BREATH_INSET_Y * sy;
+    let full_w = BREATH_FILL_SRC_W * sx;
+    let clip_w = full_w * clamp_ratio(ratio);
+    let height = BREATH_FILL_SRC_H * sy;
+    (left, top, clip_w, full_w, height)
+}
+
+/// Source pixel rect of icon `index` (0..=11) in `all_activate_icons.dds` (1024×64).
+pub(crate) fn activate_icon_rect(index: usize) -> Rect {
+    let idx = index.min(11) as f32;
+    Rect::new(idx * 64.0, 0.0, (idx + 1.0) * 64.0, 64.0)
+}
+
+/// Maps a live activation target to its 0..=11 tile index in `all_activate_icons.dds`:
+/// `0=Hand, 1=Container, 2=Sit, 3=Activate, 4=Bed, 5=Book, 6=Talk, 7=Door, 8=Horse, 10=Creature, 11=Blocked`.
+pub(crate) fn activator_icon_index(
+    action: &crate::activate::Action,
+    sig: Option<[u8; 4]>,
+    kind: Option<crate::activate::OblivionActivateKind>,
+) -> usize {
+    use crate::activate::{Action, OblivionActivateKind};
+    if matches!(action, Action::Inaccessible) {
+        return 11;
+    }
+    if matches!(action, Action::Steal) {
+        return 0;
+    }
+    if matches!(kind, Some(OblivionActivateKind::Horse)) {
+        return 8;
+    }
+    if matches!(kind, Some(OblivionActivateKind::Bed)) {
+        return 4;
+    }
+    if matches!(action, Action::Travel { .. }) || sig == Some(*b"DOOR") {
+        return 7;
+    }
+    if matches!(action, Action::Talk) {
+        return 6;
+    }
+    if matches!(action, Action::Search) || sig == Some(*b"CONT") {
+        return 1;
+    }
+    if sig == Some(*b"BOOK") {
+        return 5;
+    }
+    if sig == Some(*b"FURN") {
+        return 2;
+    }
+    if matches!(kind, Some(OblivionActivateKind::Flora)) || sig == Some(*b"ACTI") {
+        return 3;
+    }
+    if sig == Some(*b"CREA") {
+        return 10;
+    }
+    if sig == Some(*b"NPC_") {
+        return 6;
+    }
+    0
 }
 
 /// Picks the Oblivion condition bar color for a weapon condition in `[0.0, 1.0]`.
@@ -459,7 +555,15 @@ struct EnemyBarLabel;
 struct ActivatorPromptRoot;
 
 #[derive(Component)]
+struct ActivatorPromptIcon {
+    is_sheet: bool,
+}
+
+#[derive(Component)]
 struct ActivatorPromptLabel;
+
+#[derive(Component)]
+struct ActivatorPromptAction;
 
 #[derive(Component)]
 struct LocationTitleLabel;
@@ -690,14 +794,35 @@ fn gather(
             hostile: th.hostile,
         });
 
-    // Live world activator prompt (herb, corpse, door, container, NPC) independent
-    // of enemy health bar (`ref_04/24`, `T107`).
+    // Live world activator prompt centered under crosshair (`hud_reticle.xml`).
     let activator = extra
         .activate
         .as_deref()
         .and_then(|t| t.0.as_ref())
         .filter(|a| a.prompted() && !a.name.trim().is_empty())
-        .map(|a| (activator_verb(&a.action).to_string(), compact_label(&a.name, 34)));
+        .map(|a| {
+            let sig = sim
+                .as_deref()
+                .and_then(|s| s.base_of(a.form_id).and_then(|b| s.forms.sig(b)));
+            let kind = sim
+                .as_deref()
+                .and_then(|s| crate::activate::classify_oblivion_target(s, game, a.form_id, &a.action));
+            let crime = a.crime || a.action == crate::activate::Action::Steal;
+            let raw_verb = activator_verb(&a.action);
+            let verb = if crime && raw_verb == "Take" {
+                "Steal"
+            } else if sig == Some(*b"BOOK") && raw_verb == "Take" {
+                "Read"
+            } else {
+                raw_verb
+            };
+            ActivatorSnapshot {
+                action: verb.to_string(),
+                name: compact_label(&a.name, 38),
+                icon_index: activator_icon_index(&a.action, sig, kind),
+                crime,
+            }
+        });
 
     // Active notification banner (quest notices take priority over corner notices).
     let notice = if !view.shown {
@@ -1438,7 +1563,7 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                     Node {
                         position_type: PositionType::Absolute,
                         left: u(-36.0),
-                        top: u(18.0),
+                        top: u(-52.0),
                         width: u(72.0),
                         height: u(46.0),
                         flex_direction: FlexDirection::Column,
@@ -1469,7 +1594,8 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                 });
             });
 
-            // ---- 3. Breath Meter (underwater only) -----------------------------------
+            // ---- 3. Breath Meter (underwater only, `breath_meter_menu.xml` inset) ----
+            let (bf_left, bf_top, _, bf_full_w, bf_h) = breath_fill_layout(1.0);
             root.spawn((
                 BreathMeterRoot,
                 Node {
@@ -1487,16 +1613,32 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
             ))
             .with_children(|bm| {
                 if let Some(empty) = bsa.peek(paths::BREATH_EMPTY) {
-                    spawn_bsa_bg_layer(bm, empty, Color::WHITE);
+                    bm.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: u(0.0),
+                            top: u(0.0),
+                            width: u(BREATH_WIDTH),
+                            height: u(BREATH_HEIGHT),
+                            ..default()
+                        },
+                        ImageNode {
+                            color: Color::WHITE,
+                            image_mode: NodeImageMode::Stretch,
+                            rect: Some(Rect::new(0.0, 0.0, BREATH_SRC_W, BREATH_SRC_H)),
+                            ..ImageNode::new(empty)
+                        },
+                        Pickable::IGNORE,
+                    ));
                 }
                 bm.spawn((
                     BreathMeterFill,
                     Node {
                         position_type: PositionType::Absolute,
-                        left: u(0.0),
-                        top: u(0.0),
-                        bottom: u(0.0),
-                        width: Val::Percent(100.0),
+                        left: u(bf_left),
+                        top: u(bf_top),
+                        width: u(bf_full_w),
+                        height: u(bf_h),
                         overflow: Overflow::clip(),
                         ..default()
                     },
@@ -1509,13 +1651,14 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                                 position_type: PositionType::Absolute,
                                 left: u(0.0),
                                 top: u(0.0),
-                                width: u(BREATH_WIDTH),
-                                height: u(BREATH_HEIGHT),
+                                width: u(bf_full_w),
+                                height: u(bf_h),
                                 ..default()
                             },
                             ImageNode {
                                 color: Color::WHITE,
                                 image_mode: NodeImageMode::Stretch,
+                                rect: Some(Rect::new(0.0, 0.0, BREATH_FILL_SRC_W, BREATH_FILL_SRC_H)),
                                 ..ImageNode::new(fill)
                             },
                             Pickable::IGNORE,
@@ -1603,34 +1746,46 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                 ));
             });
 
-            // ---- 5. Lower-Right Activator Prompt (`ref_04/24`, `T107`) ---------------
+            // ---- 5. Centered Crosshair Activator Icon & Prompt (`hud_reticle.xml`) ---
             root.spawn((
                 ActivatorPromptRoot,
                 Node {
                     position_type: PositionType::Absolute,
-                    right: u(52.0),
-                    bottom: u(42.0),
-                    flex_direction: FlexDirection::Row,
+                    left: Val::Percent(50.0),
+                    top: Val::Percent(50.0),
+                    margin: UiRect {
+                        left: u(-ACTIVATE_PROMPT_WIDTH * 0.5),
+                        top: u(ACTIVATE_PROMPT_TOP_OFFSET),
+                        ..default()
+                    },
+                    width: u(ACTIVATE_PROMPT_WIDTH),
+                    flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    column_gap: u(8.0),
+                    row_gap: u(3.0),
                     ..default()
                 },
                 Visibility::Hidden,
                 Pickable::IGNORE,
             ))
             .with_children(|ap| {
-                if let Some(hand_tex) = bsa.peek(paths::HUD_ACTIVATE_HAND) {
+                let is_sheet = bsa.peek(HUD_ACTIVATE_ICONS_SHEET).is_some();
+                let icon_tex = bsa
+                    .peek(HUD_ACTIVATE_ICONS_SHEET)
+                    .or_else(|| bsa.peek(paths::HUD_ACTIVATE_HAND));
+                if let Some(tex) = icon_tex {
                     ap.spawn((
+                        ActivatorPromptIcon { is_sheet },
                         Node {
-                            width: u(26.0),
-                            height: u(26.0),
+                            width: u(ACTIVATE_ICON_SIZE),
+                            height: u(ACTIVATE_ICON_SIZE),
                             flex_shrink: 0.0,
                             ..default()
                         },
                         ImageNode {
                             color: GOLD_BRIGHT,
                             image_mode: NodeImageMode::Stretch,
-                            ..ImageNode::new(hand_tex)
+                            rect: is_sheet.then(|| activate_icon_rect(0)),
+                            ..ImageNode::new(tex)
                         },
                         Pickable::IGNORE,
                     ));
@@ -1638,8 +1793,17 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                 ap.spawn((
                     ActivatorPromptLabel,
                     Node {
-                        height: u(24.0),
-                        align_items: AlignItems::Center,
+                        width: u(ACTIVATE_PROMPT_WIDTH),
+                        height: u(22.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+                ap.spawn((
+                    ActivatorPromptAction,
+                    Node {
+                        width: u(ACTIVATE_PROMPT_WIDTH),
+                        height: u(16.0),
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -2114,7 +2278,8 @@ fn draw_breath_meter(
     for mut v in &mut root {
         v.set_if_neq(Visibility::Inherited);
     }
-    let want_w = Val::Percent(clamp_ratio(ratio) * 100.0);
+    let (_, _, clip_w, _, _) = breath_fill_layout(ratio);
+    let want_w = u(clip_w);
     for mut node in &mut fill {
         if node.width != want_w {
             node.width = want_w;
@@ -2218,10 +2383,12 @@ fn draw_activator_prompt(
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
     mut fonts: Local<Kept<OblFonts>>,
-    mut last_prompt: Local<Option<(String, String)>>,
+    mut last_prompt: Local<Option<ActivatorSnapshot>>,
     respawned: Query<(), Added<OblivionHudRoot>>,
     mut root: Query<&mut Visibility, With<ActivatorPromptRoot>>,
-    label: Query<Entity, With<ActivatorPromptLabel>>,
+    mut icon: Query<(&ActivatorPromptIcon, &mut ImageNode)>,
+    label: Query<Entity, (With<ActivatorPromptLabel>, Without<ActivatorPromptAction>)>,
+    action_label: Query<Entity, (With<ActivatorPromptAction>, Without<ActivatorPromptLabel>)>,
 ) {
     if !nvf_assets::data::oblivion_game() || !state.shown {
         for mut v in &mut root {
@@ -2232,32 +2399,67 @@ fn draw_activator_prompt(
     if !respawned.is_empty() {
         *last_prompt = None;
     }
-    let Some((action, name)) = state.activator.as_ref() else {
+    let Some(snap) = state.activator.as_ref() else {
         for mut v in &mut root {
             v.set_if_neq(Visibility::Hidden);
         }
         *last_prompt = None;
         return;
     };
+    let _hud = crate::interface::hud_units();
     for mut v in &mut root {
         v.set_if_neq(Visibility::Inherited);
     }
-    let key = (action.clone(), name.clone());
-    if last_prompt.as_ref() != Some(&key) {
+    let tint = if snap.crime { CRIME_RED } else { GOLD_BRIGHT };
+    let name_col = if snap.crime { CRIME_RED } else { PARCHMENT_TEXT };
+    for (meta, mut img) in &mut icon {
+        if img.color != tint {
+            img.color = tint;
+        }
+        if meta.is_sheet {
+            let want_rect = Some(activate_icon_rect(snap.icon_index));
+            if img.rect != want_rect {
+                img.rect = want_rect;
+            }
+        }
+    }
+    if last_prompt.as_ref() != Some(snap) {
+        let bc = bc_supported(formats.as_deref());
+        let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
         if let Ok(e) = label.single() {
-            let bc = bc_supported(formats.as_deref());
-            let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
-            let text = if action.trim().is_empty() {
-                format!("[E] {name}")
+            commands.entity(e).despawn_related::<Children>().with_children(|p| {
+                spawn_obl_text(
+                    p,
+                    &loaded.title,
+                    &snap.name,
+                    0.0,
+                    17.0,
+                    17.0,
+                    name_col,
+                    Some(ACTIVATE_PROMPT_WIDTH),
+                );
+            });
+        }
+        if let Ok(e) = action_label.single() {
+            let verb_text = if snap.action.trim().is_empty() {
+                "[E]".to_string()
             } else {
-                format!("[E] {action}  {name}")
+                format!("[E] {}", snap.action)
             };
             commands.entity(e).despawn_related::<Children>().with_children(|p| {
-                spawn_obl_text(p, &loaded.title, &text, 1.5, 18.5, 17.0, Color::srgba(0.0, 0.0, 0.0, 0.85), Some(380.0));
-                spawn_obl_text(p, &loaded.title, &text, 0.0, 17.0, 17.0, GOLD_BRIGHT, Some(380.0));
+                spawn_obl_text(
+                    p,
+                    &loaded.small,
+                    &verb_text,
+                    0.0,
+                    12.5,
+                    12.5,
+                    tint,
+                    Some(ACTIVATE_PROMPT_WIDTH),
+                );
             });
-            *last_prompt = Some(key);
         }
+        *last_prompt = Some(snap.clone());
     }
 }
 
@@ -2486,5 +2688,33 @@ mod tests {
         assert_eq!(compact_label("Daedric Longsword", 9), "Daedric .");
         assert_eq!(compact_label("   ", 9), "");
         assert_eq!(compact_label("Sword", 0), "");
+    }
+
+    #[test]
+    fn breath_fill_layout_insets_inside_gold_frame_trough() {
+        let (left, top, clip_full, full_w, h) = breath_fill_layout(1.0);
+        let (_, _, clip_half, _, _) = breath_fill_layout(0.5);
+        let (_, _, clip_zero, _, _) = breath_fill_layout(0.0);
+        assert!(left > 0.0 && left + full_w < BREATH_WIDTH);
+        assert!(top > 0.0 && top + h < BREATH_HEIGHT);
+        assert!((clip_full - full_w).abs() < 1e-4);
+        assert!((clip_half - full_w * 0.5).abs() < 1e-4);
+        assert_eq!(clip_zero, 0.0);
+    }
+
+    #[test]
+    fn activator_icons_match_oblivion_sprite_sheet() {
+        use crate::activate::{Action, OblivionActivateKind};
+        assert_eq!(activator_icon_index(&Action::Take { count: 1 }, Some(*b"BOOK"), None), 5);
+        assert_eq!(activator_icon_index(&Action::Take { count: 1 }, Some(*b"WEAP"), None), 0);
+        assert_eq!(activator_icon_index(&Action::Travel { to: Some("Market".into()) }, Some(*b"DOOR"), None), 7);
+        assert_eq!(activator_icon_index(&Action::Talk, Some(*b"NPC_"), None), 6);
+        assert_eq!(activator_icon_index(&Action::Steal, Some(*b"NPC_"), None), 0);
+        assert_eq!(activator_icon_index(&Action::Search, Some(*b"CONT"), None), 1);
+        assert_eq!(activator_icon_index(&Action::Activate, Some(*b"FURN"), Some(OblivionActivateKind::Bed)), 4);
+        assert_eq!(activator_icon_index(&Action::Activate, Some(*b"CREA"), Some(OblivionActivateKind::Horse)), 8);
+        assert_eq!(activator_icon_index(&Action::Inaccessible, Some(*b"DOOR"), None), 11);
+        assert_eq!(activate_icon_rect(5), Rect::new(320.0, 0.0, 384.0, 64.0));
+        assert_eq!(activate_icon_rect(99), Rect::new(704.0, 0.0, 768.0, 64.0));
     }
 }

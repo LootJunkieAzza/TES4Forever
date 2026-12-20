@@ -308,6 +308,30 @@ pub struct OblivionAiSystemState {
     pub applied_linked_pathpoints: BTreeMap<FormId, bool>,
 }
 
+/// Returns `true` for TES4 placed actor record signatures (`ACHR` NPCs and `ACRE` creatures).
+pub fn is_tes4_resident_sig(sig: &[u8; 4]) -> bool {
+    matches!(sig, b"ACHR" | b"ACRE")
+}
+
+/// Synchronizes external cell changes or large position teleports (e.g., script `MoveTo` or
+/// knockback) from `Game::world` into an [`OblivionNpcAiState`] without disturbing smooth
+/// frame-to-frame PGRD walks.
+pub fn sync_external_pose(npc: &mut OblivionNpcAiState, cell_id: u32, auth_pos: [f32; 3]) -> bool {
+    let cell_changed = npc.cell_id != cell_id;
+    let dx = auth_pos[0] - npc.pos[0];
+    let dy = auth_pos[1] - npc.pos[1];
+    let dz = auth_pos[2] - npc.pos[2];
+    let jumped = dx * dx + dy * dy + dz * dz > 128.0 * 128.0;
+    npc.cell_id = cell_id;
+    if cell_changed || jumped {
+        npc.pos = auth_pos;
+        npc.path_waypoints.clear();
+        npc.waypoint_idx = 0;
+        return true;
+    }
+    false
+}
+
 /// Plans an A* route across enabled nodes of a TES4 `PGRD` pathgrid.
 pub fn plan_pgrd_route(grid: &PathGrid, from: [f32; 3], to: [f32; 3]) -> Option<Vec<[f32; 3]>> {
     grid.find_path(from, to)
@@ -1188,4 +1212,35 @@ fn script_pause_and_run_restore_package_speed() {
     assert_eq!(state.npcs[&id].pos[0], 125.);
     step_scripted_ai(&mut state, 0.5, |_| (false, false));
     assert_eq!(state.npcs[&id].pos[0], 187.5);
+}
+
+#[cfg(test)]
+#[test]
+fn tes4_resident_sigs_and_external_pose_sync() {
+    assert!(is_tes4_resident_sig(b"ACHR"));
+    assert!(is_tes4_resident_sig(b"ACRE"));
+    assert!(!is_tes4_resident_sig(b"REFR"));
+
+    let mut npc = OblivionNpcAiState {
+        form_id: FormId(0x0001_FC43), // Valen Dreth
+        cell_id: 0x0002_1F25,
+        pos: [100.0, 200.0, 0.0],
+        path_waypoints: vec![[150.0, 200.0, 0.0]],
+        waypoint_idx: 0,
+        ..Default::default()
+    };
+    // Small drift during normal PGRD walk does not wipe waypoints.
+    assert!(!sync_external_pose(&mut npc, 0x0002_1F25, [112.0, 200.0, 0.0]));
+    assert_eq!(npc.pos, [100.0, 200.0, 0.0]);
+    assert_eq!(npc.path_waypoints.len(), 1);
+
+    // Script MoveTo teleport adopts new pose and clears stale waypoints.
+    assert!(sync_external_pose(&mut npc, 0x0002_1F25, [600.0, 200.0, 0.0]));
+    assert_eq!(npc.pos, [600.0, 200.0, 0.0]);
+    assert!(npc.path_waypoints.is_empty());
+
+    // Cell change adopts new cell + pose.
+    assert!(sync_external_pose(&mut npc, 0x0002_C108, [605.0, 200.0, 0.0]));
+    assert_eq!(npc.cell_id, 0x0002_C108);
+    assert_eq!(npc.pos, [605.0, 200.0, 0.0]);
 }

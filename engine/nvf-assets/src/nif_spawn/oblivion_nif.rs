@@ -1,11 +1,82 @@
 use super::{Decoded, NifMaterial, Props, TextureSource};
+use bevy::math::Affine3A;
 use bevy::prelude::*;
 use fnv_nif::flip::FlipController;
 
 #[derive(Default, Clone, Debug)]
 pub(super) struct Surface {
     diffuse: Option<[f32; 3]>,
+    specular_color: Option<[f32; 3]>,
     flips: Vec<FlipController>,
+}
+
+/// Returns the root `NiNode` rotation to bake into TES4 Oblivion static shapes when a
+/// pre-20.0.0.5 NIF stores a non-identity rotation on its root node (e.g.
+/// `ICWallDoor01.NIF`, `BenirusDoor01.NIF`, `AnvilDoorFrame01.NIF`, `ICDomeStairs01.NIF`),
+/// leaving FNV/TTW models and landscape LOD chunks untouched.
+pub(crate) fn root_rotation_for_shapes(
+    version: fnv_nif::header::Version,
+    is_oblivion: bool,
+    is_lod: bool,
+    root: Affine3A,
+) -> Option<Affine3A> {
+    if !is_oblivion || version > fnv_nif::header::V20_0_0_5 || is_lod {
+        return None;
+    }
+    let m = Mat3::from(root.matrix3);
+    // Extract orthonormal rotation (strip any uniform scale if present).
+    let (scale, rot, _) = root.to_scale_rotation_translation();
+    if !scale.is_finite() || !rot.is_finite() {
+        return None;
+    }
+    // Identity check: angle > ~0.05 degrees.
+    let diff = (m - Mat3::IDENTITY).abs();
+    let max_err = diff.x_axis.max_element().max(diff.y_axis.max_element()).max(diff.z_axis.max_element());
+    if max_err <= 1e-3 {
+        return None;
+    }
+    Some(Affine3A::from_quat(rot.normalize()))
+}
+
+/// Oblivion PBR specular/roughness override for shapes using `NiTexturingProperty` + sibling
+/// `_n.dds` normal maps. Oblivion meshes store specular intensity in the `_n.dds` alpha
+/// channel and rarely attach `NiSpecularProperty`, so ignoring `_n.dds` alpha leaves
+/// cobblestones, stone walls, doors, and armor dead-flat matte.
+pub(super) fn specular_override(
+    props: &Props,
+    has_normal_map: bool,
+    unmasked: bool,
+    gloss: f32,
+) -> Option<(f32, bool, f32)> {
+    if props.shader || !props.oblivion_texturing || !has_normal_map || props.hair || props.eye || props.unlit {
+        return None;
+    }
+    let spec_col = props
+        .tes4
+        .as_deref()
+        .and_then(|s| s.specular_color)
+        .unwrap_or([0.0; 3]);
+    let spec_peak = spec_col[0].max(spec_col[1]).max(spec_col[2]).clamp(0.0, 1.0);
+    let has_authored_spec = props.specular || spec_peak > 0.05;
+    if unmasked {
+        let refl = if has_authored_spec { super::UNMASKED_SPECULAR } else { 0.28 };
+        let rough = super::gloss_roughness(gloss).clamp(0.55, 0.90);
+        return Some((refl, false, rough));
+    }
+    // Masked `_n.dds` (DXT5/DXT3 alpha carries per-texel specular intensity):
+    // bind `specular_texture` so `_n.dds` alpha modulates reflectance across bricks, wood,
+    // metal studs, and cobblestones without plastic glare.
+    let refl = if has_authored_spec {
+        (1.25 + 0.75 * spec_peak).min(2.0)
+    } else {
+        1.15
+    };
+    let rough = if has_authored_spec {
+        super::gloss_roughness(gloss).clamp(0.32, 0.82)
+    } else {
+        super::gloss_roughness(gloss).clamp(0.48, 0.84)
+    };
+    Some((refl, true, rough))
 }
 
 #[derive(Component, Debug)]
@@ -62,7 +133,8 @@ pub(super) fn apply(p: &mut Props, dec: &Decoded, chain: &[usize]) {
                     p.unlit = s.int("lighting_mode") == Some(0);
                 }
                 Some("NiMaterialProperty") => {
-                    surface.diffuse = s.floats("diffuse_color").and_then(|v| v.try_into().ok())
+                    surface.diffuse = s.floats("diffuse_color").and_then(|v| v.try_into().ok());
+                    surface.specular_color = s.floats("specular_color").and_then(|v| v.try_into().ok());
                 }
                 Some("NiTexturingProperty") => {
                     p.glow = s

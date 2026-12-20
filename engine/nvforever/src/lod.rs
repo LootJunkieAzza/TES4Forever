@@ -678,7 +678,11 @@ impl LodState {
 
     fn terrain_path(&self, (l, x, y): Chunk) -> String {
         if nvf_assets::data::oblivion_game() && self.world_name == "tamriel" {
-            return format!(r"meshes\landscape\lod\60.{x:02}.{y:02}.32.nif");
+            return if l == 32 {
+                nvf_oblivion::landscape::lod_tile_mesh(60, x, y)
+            } else {
+                String::new()
+            };
         }
         format!("meshes\\landscape\\lod\\{0}\\{0}.level{l}.x{x}.y{y}.nif", self.world_name)
     }
@@ -990,7 +994,7 @@ pub fn update_lod(
         let p = g.truncate();
         let s = lod.settings;
         lod.chosen = if nvf_assets::data::oblivion_game() && lod.world_name == "tamriel" {
-            oblivion_lod::tiles(p, s.terrain_reach())
+            oblivion_lod::tiles(p, s.terrain_reach(), o, gen_radius)
         } else {
             select_chunks(p, &s, o)
         };
@@ -1037,8 +1041,11 @@ pub fn update_lod(
     let budget_ms = pace.time(std::time::Duration::from_secs_f32(REBUILD_BUDGET_MS / 1000.0)).as_secs_f32() * 1000.0;
     let over_budget = |rebuilt: usize| rebuilt > 0 && started.elapsed().as_secs_f32() * 1000.0 >= budget_ms;
     let chosen = std::mem::take(&mut lod.chosen);
+    let obl_tamriel = nvf_assets::data::oblivion_game() && lod.world_name == "tamriel";
     for &chunk in &chosen {
-        let mut cut: Vec<Grid> = full.iter().filter(|&&c| in_chunk(c, chunk)).copied().collect();
+        let tile_full = obl_tamriel.then(|| oblivion_lod::tile_cut(chunk, &full, lod.gen.as_ref())).flatten();
+        let active_full = tile_full.as_ref().unwrap_or(&full);
+        let mut cut: Vec<Grid> = active_full.iter().filter(|&&c| in_chunk(c, chunk)).copied().collect();
         cut.sort_unstable();
         let generated = chunk.0 == LEVEL
             && near_gen(&(chunk.1, chunk.2))
@@ -1053,13 +1060,13 @@ pub fn update_lod(
         // colour (spawn_terrain).
         if !generated {
             let tp = lod.terrain_path(chunk);
-            if models.data.vfs.exists(&tp) {
+            if !tp.is_empty() && models.data.vfs.exists(&tp) {
                 let Some(model) = models.model_with_cpu_ready(&tp) else {
                     lod.block_stats.terrain_waited += 1;
                     continue;
                 };
                 // A model that did not load draws nothing, as before.
-                let trim = (!key.full.is_empty()).then_some(&full);
+                let trim = (!key.full.is_empty()).then_some(active_full);
                 let surface = model.as_deref().map_or(Surface::Empty, |m| chunk_surface(m, &models.materials, &models.images, trim));
                 if !admit(&surface) {
                     lod.surfaces.texture_waits += 1;
@@ -1074,7 +1081,7 @@ pub fn update_lod(
         if let Some(old) = lod.terrain.remove(&chunk) {
             despawn_all(&mut commands, old.entities);
         }
-        let spawned = spawn_terrain(&mut commands, root, &mut lod, &mut models, chunk, key, &full);
+        let spawned = spawn_terrain(&mut commands, root, &mut lod, &mut models, chunk, key, active_full);
         lod.terrain.insert(chunk, spawned);
         lod.terrain_rebuilds += 1;
         changed = true;
@@ -1289,7 +1296,7 @@ fn spawn_terrain(
     }
     let tp = lod.terrain_path(chunk);
     // Chunks exist only inside the worldspace's LOD grid; skip the rest quietly.
-    let Some(model) = models.data.vfs.exists(&tp).then(|| models.model_with_cpu(&tp)).flatten() else { return out };
+    let Some(model) = (!tp.is_empty() && models.data.vfs.exists(&tp)).then(|| models.model_with_cpu(&tp)).flatten() else { return out };
     let skirt = skirt_depth(level);
     if !overlaps && !lod.meshes.contains_key(&chunk) {
         // The GPU mesh cannot be read back once uploaded; derive from the CPU copy.

@@ -94,3 +94,44 @@ fn oblivion_nif_properties_and_frames() {
     oblivion_nif::apply(&mut shader, &d, &[0]);
     assert!(!shader.vertex_alpha && !shader.unlit && shader.tes4.is_none());
 }
+
+#[test]
+fn tes4_root_rotation_bakes_icwalldoor_and_skips_fnv_or_lod() {
+    use fnv_nif::header::V20_0_0_5;
+    // ICWallDoor01.NIF (v10.2.0.0) stores a 90° Z rotation on root NiNode[0].
+    let v10_2 = 0x0A02_0000;
+    let v20_2 = 0x1402_0007;
+    let rot90 = Affine3A::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    let baked = oblivion_nif::root_rotation_for_shapes(v10_2, true, false, rot90);
+    assert!(baked.is_some(), "TES4 non-identity root rotation must bake into shapes");
+    let v = baked.unwrap().transform_point3(Vec3::new(64.0, 0.0, 0.0));
+    assert!(v.x.abs() < 1e-4 && (v.y - 64.0).abs() < 1e-4);
+    assert!(oblivion_nif::root_rotation_for_shapes(V20_0_0_5, true, false, rot90).is_some());
+
+    // Identity root, FNV NIF (v20.2.0.7), non-Oblivion game, and LOD NIFs stay untouched.
+    assert!(oblivion_nif::root_rotation_for_shapes(v10_2, true, false, Affine3A::IDENTITY).is_none());
+    assert!(oblivion_nif::root_rotation_for_shapes(v20_2, true, false, rot90).is_none());
+    assert!(oblivion_nif::root_rotation_for_shapes(v10_2, false, false, rot90).is_none());
+    assert!(oblivion_nif::root_rotation_for_shapes(v10_2, true, true, rot90).is_none());
+}
+
+#[test]
+fn tes4_normal_alpha_specular_override_activates_only_with_normal_map() {
+    let mut p = Props {
+        oblivion_texturing: true,
+        specular: true,
+        ..default()
+    };
+    let with_mask = oblivion_nif::specular_override(&p, true, false, 32.0);
+    assert!(with_mask.is_some());
+    let (refl, bind_spec, rough) = with_mask.unwrap();
+    assert!(bind_spec && refl > 1.0 && rough < 0.85, "masked specular should bind alpha mask: refl={refl} rough={rough}");
+
+    let unmasked = oblivion_nif::specular_override(&p, true, true, 32.0).unwrap();
+    assert!(!unmasked.1 && unmasked.0 > 0.0 && unmasked.0 < 1.0);
+
+    // Without normal map or with FNV shader property, returns None.
+    assert!(oblivion_nif::specular_override(&p, false, false, 32.0).is_none());
+    p.shader = true;
+    assert!(oblivion_nif::specular_override(&p, true, false, 32.0).is_none());
+}

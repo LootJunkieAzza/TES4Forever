@@ -1670,7 +1670,12 @@ impl PhysState {
             _ => Default::default(),
         };
         let models = refs.iter().filter_map(|r| self.destruction_models.get(r).map(|m| (*r, m.clone()))).collect();
-        Job { cell, refs, land, lands, surface: crate::smooth_terrain::spec(), poses: Vec::new(), scales: Vec::new(), models }
+        let surface = if nvf_assets::data::oblivion_game() && record.is_some_and(|c| c.land_of_parent) {
+            fnv_world::land_surface::SurfaceSpec::Stored
+        } else {
+            crate::smooth_terrain::spec()
+        };
+        Job { cell, refs, land, lands, surface, poses: Vec::new(), scales: Vec::new(), models }
     }
 
     fn source(&self, ctx: &LoadCtx) -> Source {

@@ -187,7 +187,8 @@ impl WorldData {
     /// The landscape surface of grid square `g` as this run draws and collides it (smoothed
     /// or as stored, `nvf_play::smooth_terrain::spec`); `None` without landscape.
     pub fn land_surface(&self, g: (i32, i32)) -> Option<fnv_world::land_surface::Surface> {
-        fnv_world::land_surface::load_surface(self.lo, self.schema, &self.land_ids(g), nvf_play::smooth_terrain::spec())
+        let spec = terrain_surface_spec(self.grid_cell(g));
+        fnv_world::land_surface::load_surface(self.lo, self.schema, &self.land_ids(g), spec)
     }
 
     /// Whether a reference is enabled at the start of a game: not deleted, and its enable
@@ -196,6 +197,17 @@ impl WorldData {
     /// own flag does not count, as `fnv_sim::World::is_enabled` has it (simulation.md §1).
     pub fn enabled(&self, p: &Placement, depth: usize) -> bool {
         enabled(self.lo, self.schema, p, depth)
+    }
+}
+
+/// Uses stored LAND heights on Oblivion child-worldspace cells inheriting parent terrain
+/// (e.g. Imperial City districts where road meshes clear stored LAND by ~1.5 units) so
+/// cubic terrain smoothing never pokes upward through cobblestone streets.
+fn terrain_surface_spec(cell: Option<&fnv_world::Cell>) -> fnv_world::land_surface::SurfaceSpec {
+    if nvf_assets::data::oblivion_game() && cell.is_some_and(|c| c.land_of_parent) {
+        fnv_world::land_surface::SurfaceSpec::Stored
+    } else {
+        nvf_play::smooth_terrain::spec()
     }
 }
 
@@ -1564,10 +1576,17 @@ fn read_ahead_cells_with(
             refs.extend(world.persistent_by_grid.get(&c).into_iter().flatten());
             let land = cell.land;
             let around = world.land_ids(c);
-            let (spec, draw) = (nvf_play::smooth_terrain::spec(), crate::terrain_lod::first_draw());
+            let (spec, draw) = (terrain_surface_spec(Some(cell)), crate::terrain_lod::first_draw());
             let (lo, schema, index, hide) = (world.lo, world.schema, world.index, hide.to_vec());
             // The water type its surface is drawn with (`spawn_water`), before any remap.
-            let cell_water = cell.has_water().then(|| cell.water_type.or(world.index.worldspaces.get(&world.world).and_then(|w| w.water))).flatten();
+            let cell_water = cell
+                .has_water()
+                .then(|| {
+                    cell.water_type
+                        .or(world.index.worldspaces.get(&world.world).and_then(|w| w.water))
+                        .or_else(|| nvf_assets::data::oblivion_game().then_some(0x0000_0018))
+                })
+                .flatten();
             let warmer = warmer.get_or_insert_with(|| models.texture_warmer()).clone();
             let cell_overrides = shared_overrides.get_or_insert_with(|| overrides.filter(|m| !m.is_empty()).map(|m| std::sync::Arc::new(m.clone()))).clone();
             let priority = cell_priority(c, centre, near);
@@ -3057,7 +3076,7 @@ fn begin_cell(
         if let Some((c, land_id)) = cell.and_then(|c| Some((c, c.land?))) {
             let prep = prep.or_else(|| {
                 let _span = info_span!("world::cell_terrain_unprepared").entered();
-                prepare_terrain(world.lo, world.schema, land_id, g, tile, world.land_ids(g), nvf_play::smooth_terrain::spec(), crate::terrain_lod::first_draw())
+                prepare_terrain(world.lo, world.schema, land_id, g, tile, world.land_ids(g), terrain_surface_spec(Some(c)), crate::terrain_lod::first_draw())
             });
             if let Some(prep) = prep {
                 // Grass grows on the landscape's textures (grass.rs), once the terrain is
@@ -3096,7 +3115,7 @@ pub(crate) fn spawn_cell_terrain(
     draw_only: bool,
 ) -> Option<(u32, fnv_world::land::Land, fnv_world::land_surface::Surface)> {
     let land_id = c.land?;
-    let prep = prep.or_else(|| prepare_terrain(world.lo, world.schema, land_id, g, tile, world.land_ids(g), nvf_play::smooth_terrain::spec(), crate::terrain_lod::first_draw()))?;
+    let prep = prep.or_else(|| prepare_terrain(world.lo, world.schema, land_id, g, tile, world.land_ids(g), terrain_surface_spec(Some(c)), crate::terrain_lod::first_draw()))?;
     let tm = &mut TerrainCtx { tm: terrain, assets: models };
     let (land, surface) = if draw_only { crate::terrain::spawn_terrain_draw_only(commands, cell_e, world, prep, tm) } else { crate::terrain::spawn_terrain(commands, cell_e, world, prep, tm) };
     Some((land_id, land, surface))
@@ -3907,7 +3926,13 @@ fn spawn_water(
     let ws = world.index.worldspaces.get(&world.world);
     // The same surface the physics swims in (`Cell::water_surface`, physics.md §6.6).
     let Some(height) = c.water_surface(ws.and_then(|w| w.default_water_height)) else { return };
-    let Some(wid) = c.water_type.or(ws.and_then(|w| w.water)) else { return };
+    let Some(wid) = c
+        .water_type
+        .or(ws.and_then(|w| w.water))
+        .or_else(|| nvf_assets::data::oblivion_game().then_some(0x0000_0018))
+    else {
+        return;
+    };
     let Some(mat) = water_material(world, wid, true, false, c.grid.map(|grid| cell_water_center(grid, height)), models, water) else { return };
     let s = CELL_SIZE;
     let mesh = water.plane(&mut models.meshes);

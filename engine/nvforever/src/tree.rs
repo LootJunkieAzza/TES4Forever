@@ -530,12 +530,13 @@ fn build(
             let mut light = rec.leaf_dimming.map_or(1.0, |d| g.brightness(d, l.position[2]));
             if oblivion {
                 let height = (l.position[2] / g.top().max(1.0)).clamp(0.0, 1.0);
-                light *= 0.74 + 0.26 * height;
+                light *= 0.86 + 0.14 * height;
             }
             let mut tint = dim_colour(light);
             if canopy_depth {
                 let r_norm = (Vec3::from_array(l.position).distance(crown_core) / crown_max_dist).clamp(0.0, 1.0);
-                let depth = 0.60 + 0.40 * r_norm.powf(0.75);
+                let (floor, span) = if oblivion { (0.80, 0.20) } else { (0.60, 0.40) };
+                let depth = floor + span * r_norm.powf(0.75);
                 tint[0] *= depth;
                 tint[1] *= depth;
                 tint[2] *= depth;
