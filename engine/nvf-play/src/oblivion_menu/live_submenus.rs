@@ -13,7 +13,7 @@ use super::style::{body_text, spawn_rule, spawn_title, OblivionUiKit, BACKDROP_S
 use super::submenus::{
     spawn_alchemy_panel_bsa, spawn_barter_menu_bsa, spawn_book_reader_bsa, spawn_bsa_bg_or_load,
     spawn_enchanting_altar_bsa, spawn_loading_screen_bsa, spawn_persuasion_wheel_bsa,
-    spawn_quest_updated_popup_bsa, spawn_recharge_panel_bsa, spawn_repair_panel_bsa,
+    spawn_quest_updated_popup_bsa, spawn_recharge_panel_bsa,
     spawn_spellmaking_altar_bsa, spawn_text_input_bsa, AlchemyIngredientChoice, AlchemyView,
     AltarEffectConfig, AltarEffectRow, BarterMenuView, BookReaderView, ContainerItemRow,
     ContainerSection, EnchantingView, LoadingScreenView, OblivionDialogServiceButton,
@@ -673,6 +673,27 @@ fn run_obl_ui_test_aid(
             "spellmaking" => {
                 open_sub.write(OpenOblivionSubmenu::Spellmaking);
             }
+            "alchemy" => {
+                let mortar_tier = sim
+                    .as_deref()
+                    .and_then(|s| {
+                        let inv = s.world.peek(FormId::PLAYER_REF)?.inventory.as_ref()?;
+                        inv.iter()
+                            .filter(|&(_, c)| c > 0)
+                            .find_map(|(id, _)| {
+                                s.forms.get(id).and_then(|b| match &b.data {
+                                    fnv_sim::forms::BaseData::Item(it)
+                                        if it.kind == ItemKind::Apparatus =>
+                                    {
+                                        b.name.clone().or_else(|| b.edid.clone())
+                                    }
+                                    _ => None,
+                                })
+                            })
+                    })
+                    .unwrap_or_else(|| "Mortar & Pestle".to_string());
+                open_sub.write(OpenOblivionSubmenu::Alchemy { mortar_tier });
+            }
             "container" => {
                 // Find the first real placed CONT reference in the player's current cell.
                 let found = sim.as_deref().and_then(|s| {
@@ -725,12 +746,43 @@ fn personality_for_actor(actor: FormId) -> NpcPersonality {
     NpcPersonality::new(p[0], p[1], p[2], p[3])
 }
 
+/// Canonical gold-recharge rate per point derived from `fRechargeGoldMult` GMST.
+pub(crate) fn recharge_gold_rate(enchant_g: fnv_game::oblivion_gmst::EnchantingGmsts) -> f32 {
+    if enchant_g.recharge_gold_mult.is_finite() {
+        enchant_g.recharge_gold_mult.max(0.0)
+    } else {
+        1.0
+    }
+}
+
+/// Canonical gold-recharge total cost sharing [`recharge_gold_rate`] and `.max(0.0)` floor.
+pub(crate) fn recharge_gold_cost(
+    missing_charge: f32,
+    enchant_g: fnv_game::oblivion_gmst::EnchantingGmsts,
+) -> i32 {
+    let missing = missing_charge.max(0.0);
+    if missing <= 0.0 {
+        return 0;
+    }
+    (missing * recharge_gold_rate(enchant_g)).ceil().max(0.0) as i32
+}
+
+fn format_recharge_rate_label(enchant_g: fnv_game::oblivion_gmst::EnchantingGmsts) -> String {
+    let rate = recharge_gold_rate(enchant_g);
+    if (rate - rate.round()).abs() < 0.005 {
+        format!("{:.0}g/pt", rate)
+    } else {
+        format!("{rate:.2}g/pt")
+    }
+}
+
 /// Global click observer for the 6 Oblivion Dialogue service icons + Goodbye button.
 fn on_dialogue_service_click(
     click: On<PointerClick>,
     btns: Query<&OblivionDialogServiceButton>,
     menu: Res<DialogueMenu>,
     mut view_input: Option<ResMut<ViewInput>>,
+    gmsts: Option<Res<OblivionGmsts>>,
     mut open_sub: MessageWriter<OpenOblivionSubmenu>,
 ) {
     let Ok(btn) = btns.get(click.entity) else {
@@ -769,10 +821,13 @@ fn on_dialogue_service_click(
             });
         }
         OblivionServiceKind::Recharge => {
+            let enchant_g = gmsts
+                .as_deref()
+                .map_or_else(|| OblivionGmsts::default().enchanting(), OblivionGmsts::enchanting);
             open_sub.write(OpenOblivionSubmenu::Recharge {
                 actor: Some(btn.actor),
                 soul_gem: None,
-                name: format!("{speaker} — Recharge (1g/pt)"),
+                name: format!("{speaker} — Recharge ({})", format_recharge_rate_label(enchant_g)),
             });
         }
         OblivionServiceKind::Repair => {
@@ -2581,7 +2636,7 @@ fn on_submenu_action_click(
                     ));
                 } else {
                     let missing = (max_charge - cur_charge).max(0.0);
-                    let cost = (missing * enchant_g.recharge_gold_mult.max(0.01)).ceil().max(1.0) as i32;
+                    let cost = recharge_gold_cost(missing, enchant_g);
                     let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
                     if have < cost {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -2589,7 +2644,7 @@ fn on_submenu_action_click(
                             g.oblivion_scripts.service_refusal_reason = 1;
                         }
                         rc.status = Some(format!("Need {cost}g to recharge (have {have}g)."));
-                    } else if s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok() != Some(cost) {
+                    } else if cost > 0 && s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok() != Some(cost) {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         rc.status = Some("Gold payment failed.".to_string());
                     } else {
@@ -3173,10 +3228,13 @@ fn draw_submenu_overlay(
                     armorer_skill: armorer,
                     items,
                 };
-                spawn_repair_panel_bsa(root, kit_ref, bsa_ref, &view);
-                if let Some(msg) = rp.status.as_deref() {
-                    spawn_action_bar(root, bsa_ref, Some(msg), &[]);
-                }
+                super::submenus::spawn_repair_panel_with_status_bsa(
+                    root,
+                    kit_ref,
+                    bsa_ref,
+                    &view,
+                    rp.status.as_deref(),
+                );
             }
             ActiveOblivionSubmenu::TextInput(ti) => {
                 let view = TextInputView {
@@ -3365,5 +3423,25 @@ mod tests {
         assert_eq!(uesp_training_cost(70), 700);
         // Master Speechcraft (100) halves bribe cost.
         assert!(uesp_bribe_cost(10, 100) <= uesp_bribe_cost(10, 50));
+    }
+
+    #[test]
+    fn recharge_quote_and_debit_share_gmst_floor() {
+        let mut g = OblivionGmsts::default().enchanting();
+        g.recharge_gold_mult = 0.0;
+        assert_eq!(recharge_gold_rate(g), 0.0);
+        assert_eq!(recharge_gold_cost(250.0, g), 0);
+        assert_eq!(format_recharge_rate_label(g), "0g/pt");
+
+        g.recharge_gold_mult = 1.5;
+        assert_eq!(recharge_gold_rate(g), 1.5);
+        assert_eq!(recharge_gold_cost(10.0, g), 15);
+        assert_eq!(recharge_gold_cost(0.0, g), 0);
+        assert_eq!(format_recharge_rate_label(g), "1.50g/pt");
+
+        g.recharge_gold_mult = f32::NAN;
+        assert_eq!(recharge_gold_rate(g), 1.0);
+        assert_eq!(recharge_gold_cost(10.0, g), 10);
+        assert_eq!(format_recharge_rate_label(g), "1g/pt");
     }
 }

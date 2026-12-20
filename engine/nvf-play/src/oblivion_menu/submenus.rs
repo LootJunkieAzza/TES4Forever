@@ -435,6 +435,9 @@ fn spawn_real_button_with_action(
 
 /// Spawn an authentic gold horizontal slider (`HSCROLL_LEFT` + `HSCROLL_LINE` + `HSCROLL_MARKER`
 /// + `HSCROLL_RIGHT`) matching `ref_15.jpg`.
+///
+/// Uses flex spacers so the marker stays strictly between the left and right arrow caps at
+/// every track width.
 fn spawn_bsa_hscroll(
     p: &mut ChildSpawnerCommands,
     bsa: Option<&OblivionBsaAssets>,
@@ -446,12 +449,23 @@ fn spawn_bsa_hscroll(
     } else {
         0.0
     };
-    let img = |parent: &mut ChildSpawnerCommands, path: &str, w: Val, h: Val| {
-        if let Some(cache) = bsa {
-            spawn_bsa_img_or_load(parent, cache, path, w, h, Color::WHITE);
-        } else {
-            queue_bsa_img(parent, path, w, h, Color::WHITE);
-        }
+    let cap_px = (height_px * 0.78).round();
+    let knob_px = (height_px * 0.85).round();
+    let img = |parent: &mut ChildSpawnerCommands, path: &str, w: f32, h: f32| {
+        parent
+            .spawn(Node {
+                width: Val::Px(w),
+                height: Val::Px(h),
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|slot| {
+                if let Some(cache) = bsa {
+                    spawn_bsa_bg_or_load(slot, cache, path, Color::WHITE);
+                } else {
+                    queue_bsa_bg(slot, path, Color::WHITE);
+                }
+            });
     };
     let bg = |parent: &mut ChildSpawnerCommands, path: &str| {
         if let Some(cache) = bsa {
@@ -465,15 +479,20 @@ fn spawn_bsa_hscroll(
         height: Val::Px(height_px),
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
+        column_gap: Val::Px(0.0),
+        overflow: Overflow::clip(),
         ..default()
     })
     .with_children(|row| {
-        img(row, paths::HSCROLL_LEFT, Val::Px(height_px * 0.8), Val::Px(height_px * 0.8));
+        img(row, paths::HSCROLL_LEFT, cap_px, cap_px);
         row.spawn(Node {
             flex_grow: 1.0,
+            min_width: Val::Px(0.0),
             height: Val::Px(height_px),
             position_type: PositionType::Relative,
+            flex_direction: FlexDirection::Row,
             align_items: AlignItems::Center,
+            overflow: Overflow::clip(),
             ..default()
         })
         .with_children(|track| {
@@ -483,28 +502,40 @@ fn spawn_bsa_hscroll(
                         position_type: PositionType::Absolute,
                         left: Val::Px(0.0),
                         right: Val::Px(0.0),
-                        top: Val::Percent(34.0),
+                        top: Val::Px(((height_px - 6.0) * 0.5).max(0.0)),
                         height: Val::Px(6.0),
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
                 .with_children(|line| bg(line, paths::HSCROLL_LINE));
+            // Flex spacers clamp the marker cleanly between 0% and right cap edge.
+            track.spawn(Node {
+                flex_grow: clamped,
+                flex_basis: Val::Px(0.0),
+                min_width: Val::Px(0.0),
+                ..default()
+            });
             track
                 .spawn((
                     Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent((clamped * 90.0).clamp(0.0, 90.0)),
-                        top: Val::Px(0.0),
-                        width: Val::Px(height_px * 0.85),
+                        width: Val::Px(knob_px),
                         height: Val::Px(height_px),
+                        flex_shrink: 0.0,
+                        position_type: PositionType::Relative,
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
                 .with_children(|knob| bg(knob, paths::HSCROLL_MARKER));
+            track.spawn(Node {
+                flex_grow: (1.0 - clamped).max(0.0),
+                flex_basis: Val::Px(0.0),
+                min_width: Val::Px(0.0),
+                ..default()
+            });
         });
-        img(row, paths::HSCROLL_RIGHT, Val::Px(height_px * 0.8), Val::Px(height_px * 0.8));
+        img(row, paths::HSCROLL_RIGHT, cap_px, cap_px);
     });
 }
 
@@ -2911,7 +2942,7 @@ fn spawn_alchemy_inner(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::new(Val::Px(46.0), Val::Px(46.0), Val::Px(42.0), Val::Px(40.0)),
+        padding: UiRect::new(Val::Px(58.0), Val::Px(58.0), Val::Px(48.0), Val::Px(56.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -3409,8 +3440,10 @@ fn spawn_altar_effect_columns(
         width: Val::Percent(100.0),
         flex_grow: 1.0,
         min_height: Val::Px(0.0),
+        min_width: Val::Px(0.0),
         flex_direction: FlexDirection::Row,
-        column_gap: Val::Px(18.0),
+        column_gap: Val::Px(14.0),
+        padding: UiRect::horizontal(Val::Px(6.0)),
         overflow: Overflow::clip(),
         ..default()
     })
@@ -3420,7 +3453,9 @@ fn spawn_altar_effect_columns(
             .enumerate()
         {
             cols.spawn(Node {
-                width: Val::Percent(48.0),
+                flex_grow: 1.0,
+                flex_basis: Val::Px(0.0),
+                min_width: Val::Px(0.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(5.0),
                 overflow: Overflow::clip(),
@@ -3646,7 +3681,7 @@ fn spawn_enchanting_altar_inner(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::new(Val::Px(66.0), Val::Px(66.0), Val::Px(96.0), Val::Px(66.0)),
+        padding: UiRect::new(Val::Px(88.0), Val::Px(88.0), Val::Px(104.0), Val::Px(88.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -3708,22 +3743,28 @@ fn spawn_enchanting_altar_inner(
             spawn_title(hdr, kit, header, 21.0, MAGICKA_BLUE);
         });
 
-        // Working in-frame `Add Item` + `Add Soul Gem` selectors (`T113 P0 Enchanting`).
+        // Working in-frame `Add Item` + `Add Soul Gem` selectors trimmed strictly inside the silver/serpent frame.
         root.spawn(Node {
             width: Val::Percent(100.0),
+            min_width: Val::Px(0.0),
             flex_direction: FlexDirection::Row,
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            column_gap: Val::Px(12.0),
+            column_gap: Val::Px(10.0),
+            padding: UiRect::horizontal(Val::Px(4.0)),
             flex_shrink: 0.0,
+            overflow: Overflow::clip(),
             ..default()
         })
         .with_children(|selectors| {
             selectors
                 .spawn(Node {
-                    width: Val::Percent(48.0),
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    min_width: Val::Px(0.0),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
+                    column_gap: Val::Px(6.0),
+                    overflow: Overflow::clip(),
                     ..default()
                 })
                 .with_children(|it_row| {
@@ -3732,18 +3773,21 @@ fn spawn_enchanting_altar_inner(
                         Some(bsa),
                         paths::BUTTON_LONG_OFF,
                         "Add Item",
-                        108.0,
-                        30.0,
+                        98.0,
+                        28.0,
                         INK_DARK,
                         Some(super::live_submenus::SubmenuAction::EnchantCycleItem),
                     );
-                    it_row.spawn(body_text(header, 12.0, INK_MUTED));
+                    it_row.spawn(body_text(header, 11.5, INK_MUTED));
                 });
             selectors
                 .spawn(Node {
-                    width: Val::Percent(48.0),
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    min_width: Val::Px(0.0),
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
+                    column_gap: Val::Px(6.0),
+                    overflow: Overflow::clip(),
                     ..default()
                 })
                 .with_children(|gem_row| {
@@ -3752,22 +3796,23 @@ fn spawn_enchanting_altar_inner(
                         Some(bsa),
                         paths::BUTTON_LONG_OFF,
                         "Add Soul Gem",
-                        126.0,
-                        30.0,
+                        116.0,
+                        28.0,
                         INK_DARK,
                         Some(super::live_submenus::SubmenuAction::EnchantCycleSoulGem),
                     );
-                    gem_row.spawn(body_text(gem_label, 12.0, INK_MUTED));
+                    gem_row.spawn(body_text(gem_label, 11.5, INK_MUTED));
                 });
         });
 
         spawn_altar_effect_columns(root, bsa, &view.known_effects, &view.added_effects);
 
-        // Single in-frame button bar (zero duplicate external controls!).
+        // Single in-frame button bar inset well clear of the lower altar jewel.
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
-            column_gap: Val::Px(12.0),
+            column_gap: Val::Px(10.0),
+            padding: UiRect::bottom(Val::Px(6.0)),
             flex_shrink: 0.0,
             ..default()
         })
@@ -3780,8 +3825,8 @@ fn spawn_enchanting_altar_inner(
                 Some(bsa),
                 paths::BUTTON_LONG_OFF,
                 "Add Effect",
-                122.0,
-                32.0,
+                114.0,
+                30.0,
                 INK_DARK,
                 add_action,
             );
@@ -3790,8 +3835,8 @@ fn spawn_enchanting_altar_inner(
                 Some(bsa),
                 paths::BUTTON_SHORT_OFF,
                 "Rename",
-                94.0,
-                32.0,
+                88.0,
+                30.0,
                 INK_DARK,
                 Some(super::live_submenus::SubmenuAction::AltarOpenNameInput),
             );
@@ -3800,8 +3845,8 @@ fn spawn_enchanting_altar_inner(
                 Some(bsa),
                 paths::BUTTON_SHORT_OFF,
                 "Create",
-                98.0,
-                32.0,
+                90.0,
+                30.0,
                 INK_DARK,
                 Some(super::live_submenus::SubmenuAction::AltarCreate),
             );
@@ -3810,8 +3855,8 @@ fn spawn_enchanting_altar_inner(
                 Some(bsa),
                 paths::BUTTON_SHORT_OFF,
                 "Exit",
-                88.0,
-                32.0,
+                82.0,
+                30.0,
                 INK_DARK,
                 Some(super::live_submenus::SubmenuAction::Close),
             );
@@ -3831,7 +3876,7 @@ pub struct RepairView {
 }
 
 pub fn spawn_repair_panel(p: &mut ChildSpawnerCommands, kit: &OblivionUiKit, view: &RepairView) {
-    spawn_repair_inner(p, kit, None, view);
+    spawn_repair_inner(p, kit, None, view, None);
 }
 
 pub fn spawn_repair_panel_bsa(
@@ -3840,7 +3885,19 @@ pub fn spawn_repair_panel_bsa(
     bsa: &OblivionBsaAssets,
     view: &RepairView,
 ) {
-    spawn_repair_inner(p, kit, Some(bsa), view);
+    spawn_repair_inner(p, kit, Some(bsa), view, None);
+}
+
+/// Renders the Repair panel with an optional status line inset strictly inside the
+/// inner parchment opening clear of the left brass chain/column trim.
+pub fn spawn_repair_panel_with_status_bsa(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &RepairView,
+    status: Option<&str>,
+) {
+    spawn_repair_inner(p, kit, Some(bsa), view, status);
 }
 
 fn spawn_repair_inner(
@@ -3848,14 +3905,16 @@ fn spawn_repair_inner(
     kit: &OblivionUiKit,
     bsa: Option<&OblivionBsaAssets>,
     view: &RepairView,
+    status: Option<&str>,
 ) {
     p.spawn(Node {
-        width: Val::Px(540.0),
+        width: Val::Px(580.0),
         height: Val::Px(520.0),
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::new(Val::Px(46.0), Val::Px(46.0), Val::Px(48.0), Val::Px(40.0)),
+        // Inset ALL text strictly inside the inner opening clear of the left brass chain/column trim (`T115 P0`).
+        padding: UiRect::new(Val::Px(104.0), Val::Px(66.0), Val::Px(56.0), Val::Px(50.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -3879,6 +3938,7 @@ fn spawn_repair_inner(
         root.spawn(Node {
             width: Val::Percent(100.0),
             flex_grow: 1.0,
+            min_width: Val::Px(0.0),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(6.0),
             overflow: Overflow::clip(),
@@ -3903,6 +3963,7 @@ fn spawn_repair_inner(
                         row.spawn(Node {
                             width: Val::Percent(100.0),
                             justify_content: JustifyContent::SpaceBetween,
+                            column_gap: Val::Px(8.0),
                             ..default()
                         })
                         .with_children(|r| {
@@ -3912,6 +3973,9 @@ fn spawn_repair_inner(
                         spawn_real_ribbon(row, bsa, paths::RIBBON_FULL_GREEN, *cond, 12.0);
                     });
                 }
+            }
+            if let Some(msg) = status {
+                list.spawn(body_text(msg, 12.5, CRIMSON));
             }
         });
         root.spawn(Node {
@@ -4060,7 +4124,7 @@ pub fn spawn_sleep_wait_panel(
     kit: &OblivionUiKit,
     view: &SleepWaitView,
 ) {
-    spawn_sleep_wait_inner(p, kit, None, view);
+    spawn_sleep_wait_inner(p, kit, None, view, None);
 }
 
 pub fn spawn_sleep_wait_panel_bsa(
@@ -4069,7 +4133,18 @@ pub fn spawn_sleep_wait_panel_bsa(
     bsa: &OblivionBsaAssets,
     view: &SleepWaitView,
 ) {
-    spawn_sleep_wait_inner(p, kit, Some(bsa), view);
+    spawn_sleep_wait_inner(p, kit, Some(bsa), view, None);
+}
+
+/// Renders the Sleep/Wait panel with an optional weekday/time/date line cleanly below the hours readout.
+pub fn spawn_sleep_wait_panel_with_date_bsa(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &SleepWaitView,
+    date_label: Option<&str>,
+) {
+    spawn_sleep_wait_inner(p, kit, Some(bsa), view, date_label);
 }
 
 fn spawn_sleep_wait_inner(
@@ -4077,14 +4152,16 @@ fn spawn_sleep_wait_inner(
     kit: &OblivionUiKit,
     bsa: Option<&OblivionBsaAssets>,
     view: &SleepWaitView,
+    date_label: Option<&str>,
 ) {
     let hrs = view.clamped_hours();
+    let slider_frac = (hrs.saturating_sub(1) as f32 / 23.0).clamp(0.0, 1.0);
     spawn_gen_nine_slice(p, bsa, Val::Px(460.0), Val::Auto, 18.0, Color::WHITE, |c| {
         c.spawn(Node {
             width: Val::Percent(100.0),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(10.0),
-            padding: UiRect::new(Val::Px(16.0), Val::Px(16.0), Val::Px(14.0), Val::Px(12.0)),
+            padding: UiRect::new(Val::Px(18.0), Val::Px(18.0), Val::Px(14.0), Val::Px(12.0)),
             align_items: AlignItems::Center,
             ..default()
         })
@@ -4100,12 +4177,25 @@ fn spawn_sleep_wait_inner(
                 20.0,
                 INK_DARK,
             );
-            inner.spawn(body_text(
-                format!("{hrs} hour{}", if hrs == 1 { "" } else { "s" }),
-                16.0,
-                MAGICKA_BLUE,
-            ));
-            spawn_bsa_hscroll(inner, bsa, hrs as f32 / 24.0, 24.0);
+            spawn_bsa_hscroll(inner, bsa, slider_frac, 24.0);
+            inner
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(2.0),
+                    ..default()
+                })
+                .with_children(|readout| {
+                    readout.spawn(body_text(
+                        format!("{hrs} hour{}", if hrs == 1 { "" } else { "s" }),
+                        16.0,
+                        MAGICKA_BLUE,
+                    ));
+                    if let Some(date) = date_label.filter(|d| !d.trim().is_empty()) {
+                        readout.spawn(body_text(date, 13.0, INK_MUTED));
+                    }
+                });
             inner
                 .spawn(Node {
                     width: Val::Percent(100.0),
@@ -4311,6 +4401,194 @@ pub fn spawn_chargen_panel_for_kind_bsa(
     spawn_chargen_inner(p, kit, Some(bsa), view, active_menu, sewer_choice_idx);
 }
 
+fn race_lore_summary(race_name: &str) -> &'static str {
+    let low = race_name.to_ascii_lowercase();
+    if low.contains("argonian") {
+        "Reptilian inhabitants of Black Marsh, naturally resistant to disease and poison, able to breathe underwater."
+    } else if low.contains("breton") {
+        "Human-elf descendants of High Rock with innate affinity for magic and strong resistance to hostile spells."
+    } else if low.contains("dark") || low.contains("dunmer") {
+        "Ashen-skinned elves of Morrowind known for agility, fire resistance, and balanced skill in blade and magic."
+    } else if low.contains("high") || low.contains("altmer") {
+        "Golden elves of Summerset Isle gifted with vast magicka reserves, though vulnerable to elemental damage."
+    } else if low.contains("imperial") {
+        "Cosmopolitan natives of Cyrodiil prized for diplomacy, commerce, discipline, and martial versatility."
+    } else if low.contains("khajiit") {
+        "Feline people of Elsweyr blessed with keen night vision, stealth, speed, and agile unarmed combat."
+    } else if low.contains("nord") {
+        "Hardy northern warriors of Skyrim hardened against frost and skilled with heavy blades and blunt weapons."
+    } else if low.contains("orc") || low.contains("orsimer") {
+        "Proud stronghold smiths and berserkers famed for unmatched endurance, armor craft, and spell resistance."
+    } else if low.contains("redguard") {
+        "Swarthy warriors of Hammerfell admired as the finest natural swordfighters in Tamriel, immune to most toxins."
+    } else if low.contains("wood") || low.contains("bosmer") {
+        "Forest folk of Valenwood unmatched in archery, stealth, and woodcraft, with resistance to natural diseases."
+    } else {
+        "A proud citizen of Tamriel ready to forge their destiny across the Imperial Province."
+    }
+}
+
+fn spawn_race_only_chargen_panel(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: Option<&OblivionBsaAssets>,
+    view: &ChargenCardView,
+    heading: &str,
+) {
+    let sel_race = view
+        .races
+        .get(view.selected_race)
+        .map(String::as_str)
+        .unwrap_or("Imperial");
+    let arrow_img = |parent: &mut ChildSpawnerCommands, path: &str| {
+        parent
+            .spawn(Node {
+                width: Val::Px(22.0),
+                height: Val::Px(22.0),
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|slot| {
+                if let Some(cache) = bsa {
+                    spawn_bsa_bg_or_load(slot, cache, path, Color::WHITE);
+                } else {
+                    queue_bsa_bg(slot, path, Color::WHITE);
+                }
+            });
+    };
+    let selector_row = |parent: &mut ChildSpawnerCommands, label: &str, value: &str| {
+        parent
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(4.0),
+                ..default()
+            })
+            .with_children(|grp| {
+                grp.spawn(body_text(label, 13.5, INK_MUTED));
+                grp.spawn(Node {
+                    width: Val::Percent(100.0),
+                    min_height: Val::Px(34.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    column_gap: Val::Px(8.0),
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                    position_type: PositionType::Relative,
+                    ..default()
+                })
+                .with_children(|row| {
+                    if let Some(cache) = bsa {
+                        spawn_bsa_bg_or_load(row, cache, paths::CONT_SELECT_FRAME, Color::WHITE);
+                    } else {
+                        queue_bsa_bg(row, paths::CONT_SELECT_FRAME, Color::WHITE);
+                    }
+                    arrow_img(row, paths::HSCROLL_LEFT);
+                    row.spawn(body_text(value, 15.0, INK_DARK));
+                    arrow_img(row, paths::HSCROLL_RIGHT);
+                });
+            });
+    };
+
+    // Dedicated Race-only left panel (`T115 P0`) leaving the 3D character fully visible on the right.
+    spawn_gen_nine_slice(p, bsa, Val::Px(380.0), Val::Px(520.0), 18.0, Color::WHITE, |c| {
+        c.spawn(Node {
+            width: Val::Percent(100.0),
+            flex_grow: 1.0,
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::SpaceBetween,
+            row_gap: Val::Px(12.0),
+            padding: UiRect::all(Val::Px(12.0)),
+            overflow: Overflow::clip(),
+            ..default()
+        })
+        .with_children(|inner| {
+            inner
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(12.0),
+                    ..default()
+                })
+                .with_children(|top| {
+                    spawn_title(top, kit, heading, 24.0, MAGICKA_BLUE);
+                    spawn_rule(top);
+
+                    // Name input recess.
+                    top.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(4.0),
+                        ..default()
+                    })
+                    .with_children(|name_grp| {
+                        name_grp.spawn(body_text("Name", 13.5, INK_MUTED));
+                        name_grp
+                            .spawn(Node {
+                                width: Val::Percent(100.0),
+                                min_height: Val::Px(34.0),
+                                align_items: AlignItems::Center,
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                position_type: PositionType::Relative,
+                                ..default()
+                            })
+                            .with_children(|box_node| {
+                                if let Some(cache) = bsa {
+                                    spawn_bsa_bg_or_load(
+                                        box_node,
+                                        cache,
+                                        paths::CONT_SELECT_FRAME,
+                                        Color::WHITE,
+                                    );
+                                } else {
+                                    queue_bsa_bg(box_node, paths::CONT_SELECT_FRAME, Color::WHITE);
+                                }
+                                box_node.spawn(body_text("Prisoner", 15.0, INK_DARK));
+                            });
+                    });
+
+                    // Gender & Race arrow selectors.
+                    selector_row(top, "Gender", "Male");
+                    selector_row(top, "Race", sel_race);
+
+                    // Race Lore parchment box.
+                    top.spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(4.0),
+                        padding: UiRect::all(Val::Px(8.0)),
+                        ..default()
+                    })
+                    .with_children(|lore| {
+                        lore.spawn(body_text("Lore", 13.5, INK_MUTED));
+                        spawn_rule(lore);
+                        lore.spawn(body_text(race_lore_summary(sel_race), 13.0, INK_BODY));
+                    });
+                });
+
+            inner
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::Center,
+                    padding: UiRect::top(Val::Px(4.0)),
+                    ..default()
+                })
+                .with_children(|btns| {
+                    spawn_real_button_with_action(
+                        btns,
+                        bsa,
+                        paths::BUTTON_SHORT_OFF,
+                        "Return",
+                        116.0,
+                        32.0,
+                        INK_DARK,
+                        Some(super::live_submenus::SubmenuAction::Close),
+                    );
+                });
+        });
+    });
+}
+
 fn spawn_chargen_inner(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
@@ -4319,6 +4597,14 @@ fn spawn_chargen_inner(
     active_menu: Option<&str>,
     sewer_choice_idx: Option<usize>,
 ) {
+    // Dedicated Race-only left panel instead of 3 crowded columns when `ChargenKind::Race` is active (`T115 P0`).
+    if sewer_choice_idx.is_none()
+        && active_menu.is_some_and(|m| m.eq_ignore_ascii_case("race"))
+    {
+        spawn_race_only_chargen_panel(p, kit, bsa, view, "Race");
+        return;
+    }
+
     let img = |parent: &mut ChildSpawnerCommands, path: &str, w: Val, h: Val| {
         if let Some(cache) = bsa {
             spawn_bsa_img_or_load(parent, cache, path, w, h, Color::WHITE);
@@ -4728,99 +5014,113 @@ pub fn spawn_loading_screen_bsa(
         width: Val::Percent(100.0),
         height: Val::Percent(100.0),
         position_type: PositionType::Relative,
-        flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
-        justify_content: JustifyContent::FlexEnd,
-        padding: UiRect::bottom(Val::Percent(4.0)),
-        row_gap: Val::Px(10.0),
+        justify_content: JustifyContent::Center,
         overflow: Overflow::clip(),
         ..default()
     })
     .with_children(|root| {
-        // Already-framed Oblivion loading art fills the screen with a SINGLE ornate
-        // frame (no outer brown carved wrapper, no separate paper strip — `ref_22.jpg` / `T107`).
-        spawn_bsa_bg_or_load(root, bsa, art, Color::WHITE);
+        // Sepia parchment backdrop fills widescreen edges around the fitted 4:3 loading illustration.
+        spawn_bsa_bg_or_load(root, bsa, paths::LOADING_BG, Color::WHITE);
 
-        // Tip overlaid strictly inside the baked lower cream band using inner illustration coords (`T113 P1`).
+        // Fitted 4:3 illustration frame so the inner cream band & tip text stay locked inside
+        // the illustration's own bounds at every aspect ratio (`T115 P1`).
         root.spawn(Node {
-            position_type: PositionType::Absolute,
-            left: Val::Percent(14.0),
-            right: Val::Percent(14.0),
-            bottom: Val::Percent(15.0),
-            height: Val::Percent(13.0),
+            height: Val::Percent(100.0),
+            max_width: Val::Percent(100.0),
+            aspect_ratio: Some(4.0 / 3.0),
+            position_type: PositionType::Relative,
+            flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            padding: UiRect::axes(Val::Px(22.0), Val::Px(8.0)),
+            justify_content: JustifyContent::FlexEnd,
+            padding: UiRect::bottom(Val::Percent(4.2)),
             overflow: Overflow::clip(),
             ..default()
         })
-        .with_children(|tip| {
-            tip.spawn(body_text(&view.tip_text, 19.5, Color::srgb(0.20, 0.10, 0.04)));
-        });
+        .with_children(|illu| {
+            spawn_bsa_bg_or_load(illu, bsa, art, Color::WHITE);
 
-        // Shorter red ribbon progress bar with left/right brass terminals (`ref_22.jpg`).
-        root.spawn(Node {
-            width: Val::Px(188.0),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: Val::Px(8.0),
-            ..default()
-        })
-        .with_children(|prog| {
-            prog.spawn(Node {
-                width: Val::Percent(100.0),
-                height: Val::Px(20.0),
-                position_type: PositionType::Relative,
+            // Tip overlaid strictly inside the fitted illustration's inner cream band.
+            illu.spawn(Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(13.5),
+                right: Val::Percent(13.5),
+                bottom: Val::Percent(16.5),
+                height: Val::Percent(10.5),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(4.0)),
                 overflow: Overflow::clip(),
                 ..default()
             })
-            .with_children(|bar| {
-                spawn_real_ribbon(bar, Some(bsa), paths::RIBBON_FULL_RED, pct, 20.0);
-                // Left & right brass terminal caps (`RIBBON_SLIDER`).
-                bar.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Px(0.0),
-                        top: Val::Px(0.0),
-                        width: Val::Px(14.0),
-                        height: Val::Px(20.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|cap| {
-                    spawn_bsa_bg_cropped(cap, Some(bsa), paths::RIBBON_SLIDER, 0.75, 0.875, Color::WHITE);
-                });
-                bar.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        right: Val::Px(0.0),
-                        top: Val::Px(0.0),
-                        width: Val::Px(14.0),
-                        height: Val::Px(20.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|cap| {
-                    spawn_bsa_bg_cropped(cap, Some(bsa), paths::RIBBON_SLIDER, 0.75, 0.875, Color::WHITE);
-                });
-                bar.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent((pct * 88.0).clamp(0.0, 88.0)),
-                        top: Val::Px(-1.0),
-                        width: Val::Px(20.0),
-                        height: Val::Px(22.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|clasp| {
-                    spawn_bsa_bg_cropped(clasp, Some(bsa), paths::RIBBON_SLIDER, 0.75, 0.875, Color::WHITE);
-                });
+            .with_children(|tip| {
+                tip.spawn(body_text(&view.tip_text, 17.5, Color::srgb(0.20, 0.10, 0.04)));
             });
-            spawn_title(prog, kit, "Loading...", 23.0, Color::srgb(0.22, 0.11, 0.04));
+
+            // Shorter red ribbon progress bar with left/right brass terminals (`ref_22.jpg`).
+            illu.spawn(Node {
+                width: Val::Px(188.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|prog| {
+                prog.spawn(Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(20.0),
+                    position_type: PositionType::Relative,
+                    overflow: Overflow::clip(),
+                    ..default()
+                })
+                .with_children(|bar| {
+                    spawn_real_ribbon(bar, Some(bsa), paths::RIBBON_FULL_RED, pct, 20.0);
+                    // Left & right brass terminal caps (`RIBBON_SLIDER`).
+                    bar.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Px(14.0),
+                            height: Val::Px(20.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|cap| {
+                        spawn_bsa_bg_cropped(cap, Some(bsa), paths::RIBBON_SLIDER, 0.75, 0.875, Color::WHITE);
+                    });
+                    bar.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            right: Val::Px(0.0),
+                            top: Val::Px(0.0),
+                            width: Val::Px(14.0),
+                            height: Val::Px(20.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|cap| {
+                        spawn_bsa_bg_cropped(cap, Some(bsa), paths::RIBBON_SLIDER, 0.75, 0.875, Color::WHITE);
+                    });
+                    bar.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent((pct * 88.0).clamp(0.0, 88.0)),
+                            top: Val::Px(-1.0),
+                            width: Val::Px(20.0),
+                            height: Val::Px(22.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|clasp| {
+                        spawn_bsa_bg_cropped(clasp, Some(bsa), paths::RIBBON_SLIDER, 0.75, 0.875, Color::WHITE);
+                    });
+                });
+                spawn_title(prog, kit, "Loading...", 23.0, Color::srgb(0.22, 0.11, 0.04));
+            });
         });
     });
 }

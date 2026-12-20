@@ -2510,45 +2510,48 @@ fn sync_oblivion_magic_equipment(
             runtime.actor.level = ch.level as u16;
             runtime.sync_actor_from_character(ch);
         }
-        rt.game.player.oblivion_magic = Some(runtime.state.clone());
+        if rt.game.player.oblivion_magic.as_ref() != Some(&runtime.state) {
+            rt.game.player.oblivion_magic = Some(runtime.state.clone());
+        }
     }
-    let Some(data) = runtime.data.clone() else {
-        return;
-    };
     let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
         return;
     };
     let equipped = inv.equipped();
+    let rt_ref = &mut *runtime;
+    let Some(data) = rt_ref.data.as_ref() else {
+        return;
+    };
     let mut hash = 0x9E37_79B9_7F4A_7C15u64;
     for &id in &equipped {
         hash = hash.rotate_left(7) ^ u64::from(id.0);
     }
-    hash ^= (runtime.custom_item_enchants.len() as u64).rotate_left(19);
+    hash ^= (rt_ref.custom_item_enchants.len() as u64).rotate_left(19);
     let slgm_count: u64 = inv
         .iter()
         .filter(|&(id, c)| c > 0 && data.soul_gems.contains_key(&id))
         .map(|(id, c)| u64::from(id.0) ^ (c as u64))
         .sum();
     hash ^= slgm_count.rotate_left(13);
-    if hash == runtime.last_synced_equip_hash {
+    if hash == rt_ref.last_synced_equip_hash {
         return;
     }
-    runtime.last_synced_equip_hash = hash;
+    rt_ref.last_synced_equip_hash = hash;
 
     // Persist outgoing equipped weapon's remaining charge across gear swaps!
-    if let Some((prev_id, prev_charge)) = runtime
+    if let Some((prev_id, prev_charge)) = rt_ref
         .equipped_weapon_enchant
         .as_ref()
         .map(|w| (w.form_id, w.current_charge))
     {
-        runtime.item_charges.insert(prev_id, prev_charge);
+        rt_ref.item_charges.insert(prev_id, prev_charge);
     }
 
     // 1. Recompute constant-effect apparel enchantments (including worn shield even with 2H/Bow!).
     let mut next_apparel = BTreeMap::new();
     let mut next_weapon_ench: Option<EquippedEnchantedItem> = None;
     for &item_id in &equipped {
-        let custom_att = runtime.custom_item_enchants.get(&item_id).cloned();
+        let custom_att = rt_ref.custom_item_enchants.get(&item_id).cloned();
         let (enam, anam) = if let Some(ref att) = custom_att {
             (Some(att.enchant_id), Some(att.max_charge.round().max(1.0) as u16))
         } else {
@@ -2567,12 +2570,12 @@ fn sync_oblivion_magic_equipment(
                     .filter(|&c| c > 0.0)
                     .or_else(|| anam.map(f32::from).filter(|&c| c > 0.0))
                     .unwrap_or_else(|| (ench_def.charge_amount as f32).max(100.0));
-                let cur_charge = runtime
+                let cur_charge = rt_ref
                     .item_charges
                     .get(&item_id)
                     .copied()
                     .or_else(|| {
-                        runtime
+                        rt_ref
                             .equipped_weapon_enchant
                             .as_ref()
                             .filter(|w| w.form_id == item_id)
@@ -2580,7 +2583,7 @@ fn sync_oblivion_magic_equipment(
                     })
                     .unwrap_or(max_charge)
                     .clamp(0.0, max_charge);
-                runtime.item_charges.insert(item_id, cur_charge);
+                rt_ref.item_charges.insert(item_id, cur_charge);
                 next_weapon_ench = Some(EquippedEnchantedItem {
                     form_id: item_id,
                     enchantment: ench_def.clone(),
@@ -2591,14 +2594,13 @@ fn sync_oblivion_magic_equipment(
             EnchantmentType::Scroll => {}
         }
     }
-    runtime.equipped_apparel_enchants = next_apparel;
-    runtime.equipped_weapon_enchant = next_weapon_ench;
-    recompute_oblivion_apparel_enchants(&mut runtime);
+    rt_ref.equipped_apparel_enchants = next_apparel;
+    rt_ref.equipped_weapon_enchant = next_weapon_ench;
 
     // 2. Reconcile carried Soul Gems without truncating stacks > 32, preserving
     //    any already-captured souls in existing runtime slots.
     let mut existing_by_id: HashMap<FormId, Vec<InventorySoulGem>> = HashMap::new();
-    for gem in runtime.soul_gems.drain(..) {
+    for gem in rt_ref.soul_gems.drain(..) {
         existing_by_id.entry(gem.form_id).or_default().push(gem);
     }
     let mut reconciled = Vec::new();
@@ -2621,7 +2623,8 @@ fn sync_oblivion_magic_equipment(
             }
         }
     }
-    runtime.soul_gems = reconciled;
+    rt_ref.soul_gems = reconciled;
+    recompute_oblivion_apparel_enchants(&mut runtime);
 }
 
 /// Processes live Potion drinking (max-4 cap), Poison coating, Soul Gem weapon recharging,

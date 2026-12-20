@@ -302,6 +302,9 @@ pub fn read_snapshot(
 
     if let Some(magic_state) = g.player.oblivion_magic.as_ref() {
         for eff in &magic_state.active_effects {
+            if !eff.permanent && eff.remaining_secs <= 0.0 {
+                continue;
+            }
             let eff_name = cache
                 .magic
                 .effect_by_sig(eff.effect_sig)
@@ -309,11 +312,7 @@ pub fn read_snapshot(
                 .filter(|n| !n.trim().is_empty())
                 .unwrap_or_else(|| String::from_utf8_lossy(&eff.effect_sig).into_owned());
             let icon_path = magic_effect_icon_path(&eff_name, eff.school);
-            let remaining = if eff.permanent {
-                "Permanent".to_string()
-            } else {
-                format!("{:.0}s", eff.remaining_secs.max(0.0))
-            };
+            let remaining = format_active_effect_remaining(eff.permanent, eff.remaining_secs);
             snap.active_effects.push(ActiveEffectRow {
                 name: eff_name,
                 school: eff.school,
@@ -327,6 +326,30 @@ pub fn read_snapshot(
     }
 
     snap
+}
+
+/// Format an active spell effect's live remaining duration cleanly for the Magic tab.
+pub(crate) fn format_active_effect_remaining(permanent: bool, remaining_secs: f32) -> String {
+    if permanent {
+        return "Permanent".to_string();
+    }
+    let clamped = if remaining_secs.is_finite() {
+        remaining_secs.max(0.0)
+    } else {
+        0.0
+    };
+    let total = clamped.ceil().max(1.0) as u32;
+    if total >= 60 {
+        let mins = total / 60;
+        let secs = total % 60;
+        if secs == 0 {
+            format!("{mins}m")
+        } else {
+            format!("{mins}m {secs}s")
+        }
+    } else {
+        format!("{total}s")
+    }
 }
 
 /// Clickable marker for magic sub-tab buttons.
@@ -458,6 +481,9 @@ pub fn draw_bsa(
                             r.spawn(Node {
                                 align_items: AlignItems::Center,
                                 column_gap: Val::Px(8.0),
+                                min_width: Val::Px(0.0),
+                                flex_grow: 1.0,
+                                overflow: Overflow::clip(),
                                 ..default()
                             })
                             .with_children(|left| {
@@ -480,7 +506,14 @@ pub fn draw_bsa(
                                     if eff.hostile { CRIMSON } else { INK_DARK },
                                 ));
                             });
-                            r.spawn(body_text(&eff.remaining, 13.5, INK_MUTED));
+                            r.spawn(Node {
+                                flex_shrink: 0.0,
+                                padding: UiRect::left(Val::Px(8.0)),
+                                ..default()
+                            })
+                            .with_children(|dur| {
+                                dur.spawn(body_text(&eff.remaining, 13.5, INK_MUTED));
+                            });
                         });
                     }
                 }
@@ -692,4 +725,19 @@ pub fn draw_spell_popup(
         };
         pop.spawn(body_text(status, 10.5, INK_MUTED));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_active_effect_remaining;
+
+    #[test]
+    fn active_effect_duration_formats_cleanly() {
+        assert_eq!(format_active_effect_remaining(true, 0.0), "Permanent");
+        assert_eq!(format_active_effect_remaining(false, 0.2), "1s");
+        assert_eq!(format_active_effect_remaining(false, 44.1), "45s");
+        assert_eq!(format_active_effect_remaining(false, 120.0), "2m");
+        assert_eq!(format_active_effect_remaining(false, 135.0), "2m 15s");
+        assert_eq!(format_active_effect_remaining(false, f32::NAN), "1s");
+    }
 }
