@@ -407,32 +407,66 @@ struct OblUiTestAid {
     elapsed: f32,
 }
 
-fn split_book_pages(text: &str, max_chars: usize) -> Vec<String> {
+/// Splits cleaned book text into balanced facing pages using a measured line budget
+/// (`max_chars_per_line` × `max_lines_per_page`, reserving space for paragraph breaks and
+/// the title heading on page 1) instead of arbitrary raw character cuts (`ref_31.jpg`, `T107`).
+fn split_book_pages(text: &str, _max_chars_legacy: usize) -> Vec<String> {
+    const LINE_CHARS: usize = 36;
+    const LINES_PER_PAGE: usize = 16;
+    const PAGE1_LINES: usize = 13;
+
     let clean = crate::book_menu::parse_book_text(text);
     if clean.trim().is_empty() {
         return vec![String::new()];
     }
     let mut pages = Vec::new();
     let mut cur = String::new();
+    let mut used_lines = 0usize;
+    let mut cur_line_len = 0usize;
+
+    let line_cap = |page_count: usize| {
+        if page_count == 0 {
+            PAGE1_LINES
+        } else {
+            LINES_PER_PAGE
+        }
+    };
+
     for para in clean.split("\n\n") {
         let p = para.trim();
         if p.is_empty() {
             continue;
         }
-        if !cur.is_empty() && cur.len() + p.len() + 2 > max_chars {
-            pages.push(std::mem::take(&mut cur));
+        if !cur.is_empty() {
+            if used_lines + 2 >= line_cap(pages.len()) {
+                pages.push(std::mem::take(&mut cur).trim_end().to_string());
+                used_lines = 0;
+                cur_line_len = 0;
+            } else {
+                cur.push_str("\n\n");
+                used_lines += 2;
+                cur_line_len = 0;
+            }
         }
         for word in p.split_whitespace() {
-            if !cur.is_empty() && cur.len() + word.len() + 1 > max_chars {
-                pages.push(std::mem::take(&mut cur));
-            }
-            if !cur.is_empty() && !cur.ends_with('\n') {
+            let wlen = word.chars().count();
+            let add_space = usize::from(cur_line_len > 0);
+            if cur_line_len > 0 && cur_line_len + add_space + wlen > LINE_CHARS {
+                if used_lines + 1 >= line_cap(pages.len()) {
+                    pages.push(std::mem::take(&mut cur).trim_end().to_string());
+                    used_lines = 0;
+                    cur_line_len = 0;
+                } else {
+                    cur.push(' ');
+                    used_lines += 1;
+                    cur_line_len = 0;
+                }
+            } else if cur_line_len > 0 {
                 cur.push(' ');
+                cur_line_len += 1;
             }
             cur.push_str(word);
-        }
-        if !cur.is_empty() && cur.len() < max_chars {
-            cur.push_str("\n\n");
+            cur_line_len += wlen;
         }
     }
     if !cur.trim().is_empty() {
