@@ -547,7 +547,7 @@ fn extract_with(file: &NifFile, dec: &Decoded, render: bool) -> Extracted {
             node_to_root: to_root.get(&i).copied().unwrap_or(Similarity::IDENTITY),
             body_block: body_ref as usize,
             body_type,
-            layer: body.strukt("havok_filter").and_then(|f| f.int("layer")),
+            layer: body.strukt("havok_filter").and_then(|f| f.int("layer")).map(|id| oblivion_layers::canonical(file.header.version, file.header.bs_version(), id)),
             motion_system: info.and_then(|s| s.int("motion_system")),
             quality_type: info.and_then(|s| s.int("quality_type")),
             mass: info.and_then(|s| s.float("mass")),
@@ -1016,3 +1016,6 @@ mod tests {
         assert_eq!((b.extent(), b.center()), ([2.0, 4.0, 2.0], [0.0, 0.0, 4.0]));
     }
 }
+
+#[path = "oblivion_layers.rs"]
+pub mod oblivion_layers;

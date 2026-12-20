@@ -278,11 +278,12 @@ fn object_bounds(f: &Fields) -> Option<([f32; 3], [f32; 3])> {
 pub fn base_object(lo: &LoadOrder, schema: &Schema, fid: u32) -> Option<BaseObject> {
     let (pi, r) = winner(lo, fid)?;
     let f = Fields::new(r, pi, schema).ok()?;
-    let world_sub = world_model_sub(&r.header.sig).filter(|s| f.string(s).as_deref().and_then(archive_path).is_some());
+    let clothing = &r.header.sig == b"CLOT" && lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4);
+    let world_sub = oblivion_placed::model_sub(&r.header.sig, clothing).filter(|s| f.string(s).as_deref().and_then(archive_path).is_some());
     let world_model = world_sub.and_then(|s| f.string(s));
     let world_alt_textures = crate::alt_textures::alt_textures(lo, schema, &f, world_sub.unwrap_or(b"MODL"));
     let general_flags = f.get(b"BMDT").and_then(|b| b.get("general_flags").and_then(|g| crate::fields::num(g, "value"))).map(|v| v as u64);
-    let worn_only = worn_only(&r.header.sig, world_model.is_some(), general_flags);
+    let worn_only = (clothing && world_model.is_none()) || worn_only(&r.header.sig, world_model.is_some(), general_flags);
     let bounds = object_bounds(&f);
     Some(BaseObject { form_id: fid, sig: r.header.sig, edid: f.string(b"EDID"), model: f.string(b"MODL"), world_model, world_alt_textures, worn_only, flags: r.header.flags, bounds })
 }
@@ -450,3 +451,6 @@ mod tests {
         assert_eq!((world_model_sub(b"ARMO"), world_model_sub(b"WEAP"), world_model_sub(b"MISC")), (Some(b"MOD2"), Some(b"MOD4"), None));
     }
 }
+
+#[path = "oblivion_placed.rs"]
+pub mod oblivion_placed;
