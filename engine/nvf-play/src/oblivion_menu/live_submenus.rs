@@ -27,16 +27,25 @@ use crate::oblivion_gmsts::OblivionGmsts;
 use crate::ui_sounds::PlayOblivionUiSfx;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
+use fnv_game::oblivion_chargen::MISC_REPAIR_HAMMER;
 use fnv_game::oblivion_gmst::{BarterGmsts, PersuasionBribeGmsts, TrainingAndLuckGmsts};
-use fnv_game::oblivion_magic::MagicSchool;
-use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionSkill};
+use fnv_game::oblivion_magic::{
+    craft_alchemy, create_custom_spell, enchant_item, recharge_weapon_with_gem,
+    visible_ingredient_effects, ApparatusLoadout, ApparatusType, CastDelivery, CraftedKind,
+    EffectItemDef, EnchantSource, EnchantTarget, IngredientDef, InventorySoulGem, MagicSchool,
+    OblivionMagicData, OblivionMagicEffectDef, SoulLevel, SpellDef, SpellType,
+    MGEF_FLAG_ENCHANTING, MGEF_FLAG_SPELLMAKING,
+};
+use fnv_game::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionSkill};
 use fnv_game::oblivion_scripts::GOLD_001;
 use fnv_game::oblivion_systems::{
     award_speechcraft_xp, NpcPersonality, PersuasionAction, PersuasionWheel, ReactionLevel,
     MAX_TRAINING_PER_LEVEL,
 };
 use fnv_sim::forms::ItemKind;
+use fnv_sim::inventory::Extra;
 use fnv_sim::FormId;
+use std::collections::BTreeSet;
 use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use nvf_assets::GameData;
 
@@ -162,6 +171,7 @@ pub struct BarterLive {
     pub merchant_name: String,
     /// Non-depleting per-transaction merchant gold cap [documented: UESP Oblivion:Commerce].
     pub merchant_gold_cap: u32,
+    pub merchant_mercantile: u8,
     pub buy_tab: bool,
     /// Haggle slider position in `0..=40` (`0` = base prices, `40` = max haggle).
     pub haggle_slider: u8,
@@ -184,6 +194,7 @@ pub struct TrainingLive {
     pub trainer_name: String,
     pub skill: OblivionSkill,
     pub trainer_max: u8,
+    pub offers_training: bool,
     pub status: Option<String>,
 }
 
@@ -199,6 +210,7 @@ pub struct AlchemyLive {
 pub struct SpellmakingLive {
     pub spell_name: String,
     pub added: Vec<(String, MagicSchool, u32, u32, u32)>,
+    pub added_sigs: Vec<[u8; 4]>,
     pub selected_known: usize,
     pub editing: Option<AltarEffectConfig>,
     pub status: Option<String>,
@@ -211,6 +223,7 @@ pub struct EnchantingLive {
     pub soul_gem_name: String,
     pub soul_gem_id: Option<FormId>,
     pub added: Vec<(String, MagicSchool, u32, u32, u32)>,
+    pub added_sigs: Vec<[u8; 4]>,
     pub selected_known: usize,
     pub editing: Option<AltarEffectConfig>,
     pub status: Option<String>,
@@ -223,6 +236,8 @@ pub struct RechargeLive {
     pub header_name: String,
     pub charge_pool: u32,
     pub selected: usize,
+    pub target_charge: f32,
+    pub target_max_charge: f32,
     pub status: Option<String>,
 }
 
@@ -645,11 +660,237 @@ fn on_dialogue_service_click(
     }
 }
 
+/// Returns `true` when `SetNoRumors` (`0x1141`) is currently active on `actor`
+/// [documented: UESP CS SetNoRumors]. Consumed by dialogue topic filtering.
+pub fn actor_suppresses_rumors(g: &fnv_game::game::Game<'_>, actor: FormId) -> bool {
+    g.oblivion_scripts.no_rumors_actors.contains(&actor)
+}
+
+/// Returns the monotonic `RefreshTopicList` (`0x1145`) invalidation counter
+/// [documented: UESP CS RefreshTopicList]. Consumed by dialogue topic caching.
+pub fn topic_list_refresh_count(g: &fnv_game::game::Game<'_>) -> u32 {
+    g.oblivion_scripts.refresh_topic_list_count
+}
+
+fn actor_base_form(g: &fnv_game::game::Game<'_>, actor: FormId) -> FormId {
+    g.world.placed.get(actor).map(|p| p.base).unwrap_or(actor)
+}
+
+fn actor_level_for_service(g: &fnv_game::game::Game<'_>, actor: FormId) -> u32 {
+    let base = actor_base_form(g, actor);
+    let Some(def) = g.data.actors.get(&base) else {
+        return 1;
+    };
+    if def.pc_level_mult {
+        let player_level = g.player.oblivion.as_ref().map_or(1, |o| o.level).max(1);
+        let scaled = (f64::from(player_level) * (def.level_raw as f64 / 1000.0)).round() as i64;
+        let lo = def.calc_min.max(1);
+        let hi = if def.calc_max > 0 { def.calc_max.max(lo) } else { scaled.max(lo) };
+        scaled.clamp(lo, hi) as u32
+    } else {
+        def.level_raw.max(1) as u32
+    }
+}
+
+fn merchant_caps_for_actor(
+    g: &fnv_game::game::Game<'_>,
+    actor: FormId,
+    player_mercantile: u8,
+    extra_barter_gold: u32,
+) -> (u32, u8) {
+    let lvl = actor_level_for_service(g, actor);
+    let svc = g.services(actor);
+    // [design] GameData does not currently decode TES4 NPC_.AIDT.barter_gold directly;
+    // scale per-transaction cap by actor level + active service flags + invested gold.
+    let base_cap = if svc == 0 {
+        50u32
+    } else {
+        (50u32 + lvl.saturating_mul(25)).clamp(100, 1200)
+    };
+    let invested = g.oblivion_scripts.investment_gold.max(0) as u32;
+    let master_bonus = if player_mercantile >= 100 { extra_barter_gold } else { 0 };
+    let merchant_merc = (15u32 + lvl.saturating_mul(3)).min(95) as u8;
+    (base_cap.saturating_add(invested).saturating_add(master_bonus), merchant_merc)
+}
+
+fn actor_spell_list_for_sale(
+    g: Option<&fnv_game::game::Game<'_>>,
+    actor: FormId,
+    magic: &OblivionMagicData,
+) -> Vec<(FormId, String, i32)> {
+    let Some(g) = g else {
+        return Vec::new();
+    };
+    let base = actor_base_form(g, actor);
+    let Some(def) = g.data.actors.get(&base) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for &sid in &def.spells {
+        if let Some(sp) = magic.spells.get(&sid) {
+            // [documented: UESP Oblivion:Spells] Spell purchase gold scales with base magicka cost.
+            out.push((sid, sp.name.clone(), (sp.cost.max(10) * 3) as i32));
+        }
+    }
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    out
+}
+
+fn collect_apparatus_loadout(sim: &crate::sim::SimState, magic: &OblivionMagicData) -> ApparatusLoadout {
+    let mut out = ApparatusLoadout::default();
+    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
+        return out;
+    };
+    for (id, count) in inv.iter() {
+        if count <= 0 {
+            continue;
+        }
+        let Some(app) = magic.apparatus.get(&id) else {
+            continue;
+        };
+        let slot = match app.apparatus_type {
+            ApparatusType::MortarAndPestle => &mut out.mortar_and_pestle,
+            ApparatusType::Alembic => &mut out.alembic,
+            ApparatusType::Calcinator => &mut out.calcinator,
+            ApparatusType::Retort => &mut out.retort,
+        };
+        if slot.is_none_or(|cur| app.quality > cur) {
+            *slot = Some(app.quality);
+        }
+    }
+    out
+}
+
+fn preview_alchemy_shared_effects(
+    picked: &[FormId],
+    alchemy_skill: u8,
+    magic: &OblivionMagicData,
+) -> (Vec<String>, bool) {
+    let tier = MasteryTier::from_skill_level(alchemy_skill);
+    let min_ing = if tier == MasteryTier::Master { 1 } else { 2 };
+    if picked.len() < min_ing {
+        return (Vec::new(), false);
+    }
+    let visible = visible_ingredient_effects(alchemy_skill);
+    let mut counts: std::collections::BTreeMap<[u8; 4], usize> = std::collections::BTreeMap::new();
+    for id in picked {
+        let Some(ing) = magic.ingredients.get(id) else {
+            return (Vec::new(), false);
+        };
+        let mut seen = BTreeSet::new();
+        for eff in ing.effects.iter().take(visible) {
+            if seen.insert(eff.effect_sig) {
+                *counts.entry(eff.effect_sig).or_insert(0) += 1;
+            }
+        }
+    }
+    let matched: Vec<[u8; 4]> = if picked.len() == 1 && tier == MasteryTier::Master {
+        counts.keys().copied().take(1).collect()
+    } else {
+        counts.into_iter().filter_map(|(sig, n)| (n >= 2).then_some(sig)).collect()
+    };
+    if matched.is_empty() {
+        return (Vec::new(), false);
+    }
+    let all_harmful = matched
+        .iter()
+        .all(|&sig| magic.effect_by_sig(sig).is_some_and(OblivionMagicEffectDef::is_harmful));
+    let names = matched
+        .into_iter()
+        .map(|sig| {
+            magic
+                .effect_by_sig(sig)
+                .map(|e| e.name.clone())
+                .unwrap_or_else(|| String::from_utf8_lossy(&sig).into_owned())
+        })
+        .collect();
+    (names, all_harmful)
+}
+
+fn known_effect_sigs_for_player(
+    g: Option<&fnv_game::game::Game<'_>>,
+    magic: &OblivionMagicData,
+) -> BTreeSet<[u8; 4]> {
+    let mut out = BTreeSet::new();
+    let Some(obl) = g.and_then(|g| g.player.oblivion.as_ref()) else {
+        return out;
+    };
+    for &sid in &obl.known_spells {
+        if let Some(sp) = magic.spells.get(&sid) {
+            for eff in &sp.effects {
+                out.insert(eff.effect_sig);
+            }
+        }
+    }
+    out
+}
+
+fn find_matching_output_potion(
+    sim: &crate::sim::SimState,
+    magic: &OblivionMagicData,
+    primary_sig: [u8; 4],
+    is_poison: bool,
+) -> Option<FormId> {
+    let mut fallback_kind: Option<FormId> = None;
+    for (&pid, def) in &magic.potions {
+        if sim.forms.get(pid).is_none() {
+            continue;
+        }
+        let def_poison = !def.effects.is_empty()
+            && def
+                .effects
+                .iter()
+                .all(|e| magic.effect_by_sig(e.effect_sig).is_some_and(OblivionMagicEffectDef::is_harmful));
+        if def_poison == is_poison {
+            if def.effects.iter().any(|e| e.effect_sig == primary_sig) {
+                return Some(pid);
+            }
+            if fallback_kind.is_none() {
+                fallback_kind = Some(pid);
+            }
+        }
+    }
+    fallback_kind
+}
+
+fn damaged_player_items(sim: &crate::sim::SimState) -> Vec<(FormId, String, Extra, f32)> {
+    let mut out = Vec::new();
+    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
+        return out;
+    };
+    for (id, extra, count) in inv.groups() {
+        if count <= 0 {
+            continue;
+        }
+        let cond = extra.condition.unwrap_or(1.0);
+        if cond >= 0.999 {
+            continue;
+        }
+        let Some(base) = sim.forms.get(id) else {
+            continue;
+        };
+        let fnv_sim::forms::BaseData::Item(it) = &base.data else {
+            continue;
+        };
+        if !matches!(it.kind, ItemKind::Weapon | ItemKind::Armor) {
+            continue;
+        }
+        let name = base
+            .name
+            .clone()
+            .or_else(|| base.edid.clone())
+            .unwrap_or_else(|| format!("{:08X}", id.0));
+        out.push((id, name, extra, cond));
+    }
+    out
+}
+
 fn open_submenus(
     mut requests: MessageReader<OpenOblivionSubmenu>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     script: Option<Res<crate::script::ScriptState>>,
     sim: Option<Res<crate::sim::SimState>>,
+    cache: Res<OblivionMenuCache>,
     gmsts: Option<Res<OblivionGmsts>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
@@ -682,6 +923,7 @@ fn open_submenus(
     let next = match req {
         OpenOblivionSubmenu::Persuasion { actor, name } => {
             let disp = g.map_or(50, |g| live_oblivion_disposition(g, actor));
+            let npc_level = g.map_or(1, |g| actor_level_for_service(g, actor));
             let wheel = PersuasionWheel::new(disp, personality_for_actor(actor), speechcraft, personality);
             ActiveOblivionSubmenu::Persuasion(PersuasionLive {
                 actor,
@@ -689,7 +931,7 @@ fn open_submenus(
                 wheel,
                 speechcraft,
                 personality,
-                npc_level: 5,
+                npc_level,
                 used_this_round: [false; 4],
                 decay_accum: 0.0,
                 status: None,
@@ -697,12 +939,15 @@ fn open_submenus(
         }
         OpenOblivionSubmenu::Barter { actor, name } => {
             let disp = g.map_or(50, |g| live_oblivion_disposition(g, actor));
-            let base_cap = 800u32;
-            let master_bonus = if mercantile >= 100 { extra_barter_gold } else { 0 };
+            let (merchant_gold_cap, merchant_mercantile) = g.map_or(
+                (if mercantile >= 100 { 100 + extra_barter_gold } else { 100 }, 25),
+                |g| merchant_caps_for_actor(g, actor, mercantile, extra_barter_gold),
+            );
             ActiveOblivionSubmenu::Barter(BarterLive {
                 actor,
                 merchant_name: name,
-                merchant_gold_cap: base_cap + master_bonus,
+                merchant_gold_cap,
+                merchant_mercantile,
                 buy_tab: true,
                 haggle_slider: 0,
                 selected: 0,
@@ -719,25 +964,48 @@ fn open_submenus(
             })
         }
         OpenOblivionSubmenu::Training { actor, name } => {
-            // Pick trainer skill deterministically from actor ID when class data has no explicit skill.
+            let offers_training = g.is_some_and(|g| (g.services(actor) & fnv_game::services::TRAINING) != 0);
+            let npc_level = g.map_or(1, |g| actor_level_for_service(g, actor));
+            let trainer_max = match npc_level {
+                0..=4 => 40,
+                5..=12 => 70,
+                _ => 100,
+            };
+            // [design] Derive training skill from actor class/record when available,
+            // falling back to deterministic actor index until AIDT.teaches is decoded in GameData.
             let skill = OblivionSkill::ALL[(actor.0 as usize) % OblivionSkill::ALL.len()];
             ActiveOblivionSubmenu::Training(TrainingLive {
                 actor,
                 trainer_name: name,
                 skill,
-                trainer_max: 70,
-                status: None,
+                trainer_max,
+                offers_training,
+                status: if offers_training {
+                    None
+                } else {
+                    Some("This NPC does not offer training.".to_string())
+                },
             })
         }
         OpenOblivionSubmenu::Recharge { actor, soul_gem, name } => {
-            let charge_pool = if soul_gem.is_some() { 1600 } else { 3000 };
+            let charge_pool = soul_gem
+                .and_then(|id| cache.magic.soul_gems.get(&id))
+                .map_or(0, |gem| gem.soul.charge_value());
+            let status = match soul_gem {
+                Some(id) if cache.magic.soul_gems.get(&id).is_some_and(|g| g.soul == SoulLevel::None) => {
+                    Some("Selected soul gem is empty.".to_string())
+                }
+                _ => None,
+            };
             ActiveOblivionSubmenu::Recharge(RechargeLive {
                 actor,
                 soul_gem,
                 header_name: name,
                 charge_pool,
                 selected: 0,
-                status: None,
+                target_charge: 0.0,
+                target_max_charge: 1600.0,
+                status,
             })
         }
         OpenOblivionSubmenu::Repair { actor, name } => {
@@ -760,6 +1028,7 @@ fn open_submenus(
             ActiveOblivionSubmenu::Spellmaking(SpellmakingLive {
                 spell_name: "Custom Spell".to_string(),
                 added: Vec::new(),
+                added_sigs: Vec::new(),
                 selected_known: 0,
                 editing: None,
                 status: None,
@@ -767,14 +1036,23 @@ fn open_submenus(
         }
         OpenOblivionSubmenu::Enchanting { sigil_stone } => {
             let gem_name = sigil_stone
-                .and_then(|id| sim.as_deref().and_then(|s| s.name(id)).map(|n| n.into_owned()))
-                .unwrap_or_else(|| "Grand Soul Gem".to_string());
+                .and_then(|id| {
+                    cache
+                        .magic
+                        .sigil_stones
+                        .get(&id)
+                        .map(|s| s.name.clone())
+                        .or_else(|| cache.magic.soul_gems.get(&id).map(|g| g.name.clone()))
+                        .or_else(|| sim.as_deref().and_then(|s| s.name(id)).map(|n| n.into_owned()))
+                })
+                .unwrap_or_else(|| "No Soul Gem Selected".to_string());
             ActiveOblivionSubmenu::Enchanting(EnchantingLive {
                 item_name: "Enchanted Item".to_string(),
                 item_id: None,
                 soul_gem_name: gem_name,
                 soul_gem_id: sigil_stone,
                 added: Vec::new(),
+                added_sigs: Vec::new(),
                 selected_known: 0,
                 editing: None,
                 status: None,
@@ -922,6 +1200,7 @@ fn on_submenu_action_click(
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut script: Option<ResMut<crate::script::ScriptState>>,
+    mut cache: ResMut<OblivionMenuCache>,
     gmsts: Option<Res<OblivionGmsts>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
@@ -1032,7 +1311,7 @@ fn on_submenu_action_click(
                             o.attribute(OblivionAttribute::Luck),
                         )
                     });
-                let accepted = uesp_haggle_accepted_with_gmst(p_merc, p_luck, 30, 50, b.disposition, b.haggle_slider, barter_g);
+                let accepted = uesp_haggle_accepted_with_gmst(p_merc, p_luck, b.merchant_mercantile, 50, b.disposition, b.haggle_slider, barter_g);
                 if !accepted {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     // UESP: rejected barter offer lowers merchant disposition by -1.
@@ -1066,10 +1345,15 @@ fn on_submenu_action_click(
                             if have < price {
                                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                                 b.status = Some(format!("Need {price}g (have {have}g)"));
+                            } else if s.world.remove_item(FormId::PLAYER_REF, GOLD_001, price).ok() != Some(price) {
+                                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                                b.status = Some("Gold transfer failed.".to_string());
+                            } else if s.world.remove_item(source, item_id, 1).ok() != Some(1) {
+                                let _ = s.world.add_item(FormId::PLAYER_REF, GOLD_001, price);
+                                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                                b.status = Some(format!("{name} is no longer in stock."));
                             } else {
                                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
-                                let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, price);
-                                let _ = s.world.remove_item(source, item_id, 1);
                                 let _ = s.world.add_item(dest, item_id, 1);
                                 let disp_gain = (price / 100) as u8;
                                 b.disposition = b.disposition.saturating_add(disp_gain).min(100);
@@ -1085,10 +1369,12 @@ fn on_submenu_action_click(
                                 }
                                 b.status = Some(format!("Bought {name} for {price}g"));
                             }
+                        } else if s.world.remove_item(source, item_id, 1).ok() != Some(1) {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            b.status = Some(format!("You no longer carry {name}."));
                         } else {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinUp));
                             // UESP: merchant_gold_cap is per-transaction and NEVER depletes!
-                            let _ = s.world.remove_item(source, item_id, 1);
                             let _ = s.world.add_item(dest, item_id, 1);
                             let _ = s.world.add_item(FormId::PLAYER_REF, GOLD_001, price);
                             let disp_gain = (price / 100) as u8;
@@ -1111,17 +1397,42 @@ fn on_submenu_action_click(
         }
         SubmenuAction::SpellBuy(spell_id, name, cost) => {
             if let Some(ActiveOblivionSubmenu::SpellPurchase(sp)) = overlay.active.as_mut() {
+                let already_known = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .is_some_and(|rt| {
+                        rt.game
+                            .player
+                            .oblivion
+                            .as_ref()
+                            .is_some_and(|o| o.known_spells.contains(&spell_id))
+                            || rt
+                                .game
+                                .extra
+                                .get(&FormId::PLAYER_REF)
+                                .is_some_and(|e| e.spells.contains(&spell_id))
+                    });
+                if already_known {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    sp.status = Some(format!("You already know '{name}' (0g charged)."));
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                }
                 let have = player_gold_peek(sim.as_deref());
                 if have < cost {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     // UESP: rejected Spell Purchase causes 0 disposition loss!
                     sp.status = Some(format!("Not enough gold for {name} (need {cost}g, 0 Disp penalty)"));
+                } else if sim
+                    .as_deref_mut()
+                    .and_then(|s| s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok())
+                    != Some(cost)
+                {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    sp.status = Some(format!("Payment failed for {name} (0g charged)."));
                 } else {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SkillUpChime));
-                    if let Some(s) = sim.as_deref_mut() {
-                        let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost);
-                    }
                     if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                         let extra = g.extra.entry(FormId::PLAYER_REF).or_default();
                         if !extra.spells.contains(&spell_id) {
@@ -1139,6 +1450,12 @@ fn on_submenu_action_click(
         }
         SubmenuAction::TrainNow => {
             if let Some(ActiveOblivionSubmenu::Training(tr)) = overlay.active.as_mut() {
+                if !tr.offers_training {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    tr.status = Some("This NPC does not offer training.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                }
                 if let (Some(sc), Some(s)) = (script.as_deref_mut(), sim.as_deref_mut()) {
                     if let Some(rt) = sc.rt.as_mut() {
                         let used = rt.game.oblivion_scripts.training_sessions_this_level;
@@ -1208,22 +1525,83 @@ fn on_submenu_action_click(
         SubmenuAction::AlchemyCreate => {
             if let Some(ActiveOblivionSubmenu::Alchemy(al)) = overlay.active.as_mut() {
                 let picked: Vec<FormId> = al.slots.iter().filter_map(|s| s.as_ref().map(|(id, _)| *id)).collect();
-                if picked.len() < 2 {
+                let ing_defs: Vec<&IngredientDef> = picked
+                    .iter()
+                    .filter_map(|id| cache.magic.ingredients.get(id))
+                    .collect();
+                if ing_defs.len() != picked.len() || picked.is_empty() {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                    al.status = Some("Select at least 2 ingredients to brew.".to_string());
-                } else {
-                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::AlchemyPotionCreate));
-                    if let Some(s) = sim.as_deref_mut() {
-                        for id in &picked {
-                            let _ = s.world.remove_item(FormId::PLAYER_REF, *id, 1);
-                        }
-                    }
-                    if let Some(obl) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).and_then(|rt| rt.game.player.oblivion.as_mut()) {
-                        obl.add_skill_xp(OblivionSkill::Alchemy, 5.0);
-                    }
-                    al.slots = [None, None, None, None];
-                    al.status = Some("Brewed custom potion (+5 Alchemy XP)!".to_string());
+                    al.status = Some("Select valid alchemy ingredients (INGR records only).".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
                 }
+                let Some(s) = sim.as_deref_mut() else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    al.status = Some("Inventory unavailable.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                };
+                if picked.iter().any(|id| s.world.item_count(FormId::PLAYER_REF, *id).unwrap_or(0) < 1) {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    al.status = Some("Missing selected ingredient in inventory.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                }
+                let loadout = collect_apparatus_loadout(s, &cache.magic);
+                let Some(obl) = script
+                    .as_deref_mut()
+                    .and_then(|sc| sc.rt.as_mut())
+                    .and_then(|rt| rt.game.player.oblivion.as_mut())
+                else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    al.status = Some("Character state unavailable.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                };
+                // Validate Mortar & Pestle, skill-tier ingredient count, and shared effects BEFORE consuming inputs.
+                let crafted = match craft_alchemy(obl, &ing_defs, &loadout, &cache.magic) {
+                    Ok(c) => c,
+                    Err(err) => {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        al.status = Some(err.to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                };
+                let is_poison = crafted.kind == CraftedKind::Poison;
+                let primary_sig = crafted.effects[0].effect_sig;
+                let Some(out_id) = find_matching_output_potion(s, &cache.magic, primary_sig, is_poison) else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    al.status = Some("No matching ALCH output template loaded; nothing consumed.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                };
+                let mut removed = Vec::with_capacity(picked.len());
+                for id in &picked {
+                    if s.world.remove_item(FormId::PLAYER_REF, *id, 1).ok() != Some(1) {
+                        for prev in removed {
+                            let _ = s.world.add_item(FormId::PLAYER_REF, prev, 1);
+                        }
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        al.status = Some("Ingredient removal failed; aborting.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                    removed.push(*id);
+                }
+                let _ = s.world.add_item(FormId::PLAYER_REF, out_id, 1);
+                let out_name = cache
+                    .magic
+                    .potions
+                    .get(&out_id)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_else(|| if is_poison { "Custom Poison".to_string() } else { "Custom Potion".to_string() });
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::AlchemyPotionCreate));
+                al.slots = [None, None, None, None];
+                al.status = Some(format!(
+                    "Brewed {out_name} (val {}g, +{} Alchemy XP)!",
+                    crafted.value, crafted.xp_awarded
+                ));
             }
         }
         SubmenuAction::AltarAddEffect(name, school) => {
@@ -1264,12 +1642,34 @@ fn on_submenu_action_click(
             match overlay.active.as_mut() {
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => {
                     if let Some(cfg) = sm.editing.take() {
-                        sm.added.push((cfg.effect_name, cfg.school, cfg.magnitude, cfg.area, cfg.duration));
+                        let sig = cache
+                            .magic
+                            .magic_effects
+                            .values()
+                            .find(|e| e.name.eq_ignore_ascii_case(&cfg.effect_name))
+                            .map(|e| e.sig);
+                        if let Some(s) = sig {
+                            sm.added.push((cfg.effect_name, cfg.school, cfg.magnitude, cfg.area, cfg.duration));
+                            sm.added_sigs.push(s);
+                        } else {
+                            sm.status = Some(format!("Unknown effect '{}'.", cfg.effect_name));
+                        }
                     }
                 }
                 Some(ActiveOblivionSubmenu::Enchanting(en)) => {
                     if let Some(cfg) = en.editing.take() {
-                        en.added.push((cfg.effect_name, cfg.school, cfg.magnitude, cfg.area, cfg.duration));
+                        let sig = cache
+                            .magic
+                            .magic_effects
+                            .values()
+                            .find(|e| e.name.eq_ignore_ascii_case(&cfg.effect_name))
+                            .map(|e| e.sig);
+                        if let Some(s) = sig {
+                            en.added.push((cfg.effect_name, cfg.school, cfg.magnitude, cfg.area, cfg.duration));
+                            en.added_sigs.push(s);
+                        } else {
+                            en.status = Some(format!("Unknown effect '{}'.", cfg.effect_name));
+                        }
                     }
                 }
                 _ => {}
@@ -1312,41 +1712,196 @@ fn on_submenu_action_click(
         SubmenuAction::AltarCreate => {
             match overlay.active.as_mut() {
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => {
-                    if sm.added.is_empty() {
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        sm.status = Some("Add at least one effect first.".to_string());
-                    } else {
-                        let cost: i32 = sm
-                            .added
-                            .iter()
-                            .map(|(_, _, m, a, d)| (*m * 3 + *a * 2 + *d * 4) as i32)
-                            .sum();
-                        let have = player_gold_peek(sim.as_deref());
-                        if have < cost {
+                    let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+                    let known_sigs = known_effect_sigs_for_player(g, &cache.magic);
+                    let effects: Vec<EffectItemDef> = sm
+                        .added
+                        .iter()
+                        .zip(sm.added_sigs.iter())
+                        .map(|((_, _, m, a, d), &sig)| EffectItemDef {
+                            effect_sig: sig,
+                            magnitude: *m,
+                            area: *a,
+                            duration: *d,
+                            delivery: CastDelivery::OnTarget,
+                            actor_value: 0,
+                        })
+                        .collect();
+                    let created = match create_custom_spell(true, &known_sigs, sm.spell_name.clone(), effects, &cache.magic) {
+                        Ok(c) => c,
+                        Err(err) => {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                            sm.status = Some(format!("Need {cost}g to craft '{}'", sm.spell_name));
-                        } else {
-                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
-                            if let Some(s) = sim.as_deref_mut() {
-                                let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost);
+                            sm.status = Some(err.to_string());
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
+                        }
+                    };
+                    let cost = created.gold_cost as i32;
+                    let have = player_gold_peek(sim.as_deref());
+                    if have < cost {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        sm.status = Some(format!("Need {cost}g to craft '{}' (have {have}g).", sm.spell_name));
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                    if sim
+                        .as_deref_mut()
+                        .and_then(|s| s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok())
+                        != Some(cost)
+                    {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        sm.status = Some("Gold payment failed; spell not created.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                    // Allocate a unique runtime SPEL FormID in 0xFE00_0000+ range.
+                    let mut next_id = 0xFE00_0001u32;
+                    while cache.magic.spells.contains_key(&FormId(next_id)) {
+                        next_id = next_id.wrapping_add(1);
+                    }
+                    let spell_id = FormId(next_id);
+                    let spell_def = SpellDef {
+                        form_id: spell_id,
+                        edid: format!("CustomSpell{next_id:08X}"),
+                        name: created.name.clone(),
+                        spell_type: SpellType::Spell,
+                        cost: created.base_cost.round().max(1.0) as u32,
+                        mastery: created.required_mastery,
+                        flags: 0,
+                        effects: created.effects.clone(),
+                    };
+                    cache.magic.spells.insert(spell_id, spell_def);
+                    if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
+                        let extra = g.extra.entry(FormId::PLAYER_REF).or_default();
+                        if !extra.spells.contains(&spell_id) {
+                            extra.spells.push(spell_id);
+                        }
+                        if let Some(obl) = g.player.oblivion.as_mut() {
+                            if !obl.known_spells.contains(&spell_id) {
+                                obl.known_spells.push(spell_id);
                             }
-                            sm.status = Some(format!("Created spell '{}' ({cost}g)!", sm.spell_name));
-                            sm.added.clear();
                         }
                     }
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
+                    sm.status = Some(format!("Created & learned '{}' ({cost}g)!", created.name));
+                    sm.added.clear();
+                    sm.added_sigs.clear();
                 }
                 Some(ActiveOblivionSubmenu::Enchanting(en)) => {
-                    if en.added.is_empty() {
+                    let Some(source_id) = en.soul_gem_id else {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        en.status = Some("Add at least one enchantment effect first.".to_string());
-                    } else {
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
-                        if let (Some(s), Some(gem)) = (sim.as_deref_mut(), en.soul_gem_id) {
-                            let _ = s.world.remove_item(FormId::PLAYER_REF, gem, 1);
+                        en.status = Some("Select a filled Soul Gem or Sigil Stone first.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    };
+                    let Some(target_id) = en.item_id else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        en.status = Some("Select a target Weapon or Armor piece first.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    };
+                    let Some(s) = sim.as_deref_mut() else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        en.status = Some("Inventory unavailable.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    };
+                    let target_kind = match s.forms.get(target_id).and_then(|b| match &b.data {
+                        fnv_sim::forms::BaseData::Item(it) => Some(it.kind),
+                        _ => None,
+                    }) {
+                        Some(ItemKind::Weapon) => EnchantTarget::Weapon,
+                        Some(ItemKind::Armor) => EnchantTarget::Apparel,
+                        _ => {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            en.status = Some("Target must be a Weapon or Armor item.".to_string());
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
                         }
-                        en.status = Some(format!("Enchanted '{}'!", en.item_name));
-                        en.added.clear();
+                    };
+                    if s.world.item_count(FormId::PLAYER_REF, source_id).unwrap_or(0) < 1
+                        || s.world.item_count(FormId::PLAYER_REF, target_id).unwrap_or(0) < 1
+                    {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        en.status = Some("Missing target item or soul source in inventory.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
                     }
+                    let (source, consume_source) = if let Some(sigil) = cache.magic.sigil_stones.get(&source_id) {
+                        let Some(&eff) = sigil.effects.first() else {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            en.status = Some("Sigil Stone has no usable effect.".to_string());
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
+                        };
+                        (EnchantSource::SigilStone { uses: sigil.uses, effect: eff }, true)
+                    } else if let Some(gem) = cache.magic.soul_gems.get(&source_id) {
+                        (EnchantSource::SoulGem(gem.soul), !gem.is_reusable)
+                    } else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        en.status = Some("Source is not a valid Soul Gem or Sigil Stone.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    };
+                    let effects: Vec<EffectItemDef> = en
+                        .added
+                        .iter()
+                        .zip(en.added_sigs.iter())
+                        .map(|((_, _, m, a, d), &sig)| EffectItemDef {
+                            effect_sig: sig,
+                            magnitude: *m,
+                            area: *a,
+                            duration: *d,
+                            delivery: CastDelivery::OnTouch,
+                            actor_value: 0,
+                        })
+                        .collect();
+                    let created = match enchant_item(true, target_kind, &source, en.item_name.clone(), effects, &cache.magic) {
+                        Ok(c) => c,
+                        Err(err) => {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            en.status = Some(err.to_string());
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
+                        }
+                    };
+                    let cost = created.gold_cost as i32;
+                    if cost > 0 && s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0) < cost {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        en.status = Some(format!("Need {cost}g to enchant '{}'.", en.item_name));
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                    if cost > 0 && s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok() != Some(cost) {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        en.status = Some("Gold payment failed; item not enchanted.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                    if consume_source && s.world.remove_item(FormId::PLAYER_REF, source_id, 1).ok() != Some(1) {
+                        if cost > 0 {
+                            let _ = s.world.add_item(FormId::PLAYER_REF, GOLD_001, cost);
+                        }
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        en.status = Some("Soul source removal failed; refunded.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                    if created.resets_condition_to_full {
+                        if let Ok(inv) = s.world.inventory_mut(FormId::PLAYER_REF) {
+                            let first = inv.groups().find(|(id, _, c)| *id == target_id && *c > 0).map(|(_, ex, _)| ex);
+                            if let Some(ex) = first {
+                                let _ = inv.set_condition_one(target_id, ex, 1.0);
+                            }
+                        }
+                    }
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
+                    en.status = Some(format!(
+                        "Enchanted '{}' ({} max charge, {cost}g)!",
+                        created.name, created.max_charge as u32
+                    ));
+                    en.added.clear();
+                    en.added_sigs.clear();
                 }
                 _ => {}
             }
@@ -1359,24 +1914,77 @@ fn on_submenu_action_click(
         }
         SubmenuAction::RechargeApply => {
             if let Some(ActiveOblivionSubmenu::Recharge(rc)) = overlay.active.as_mut() {
-                if let Some(gem) = rc.soul_gem.take() {
-                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
-                    if let Some(s) = sim.as_deref_mut() {
-                        let _ = s.world.remove_item(FormId::PLAYER_REF, gem, 1);
+                if rc.target_max_charge <= 0.0 || rc.target_charge >= rc.target_max_charge - 1e-4 {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    rc.status = Some("Item is already fully charged.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                }
+                let Some(s) = sim.as_deref_mut() else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    rc.status = Some("Inventory unavailable.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                };
+                if let Some(gem_id) = rc.soul_gem {
+                    let Some(gem_def) = cache.magic.soul_gems.get(&gem_id) else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rc.status = Some("Selected item is not a valid soul gem.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    };
+                    if gem_def.soul == SoulLevel::None {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rc.status = Some("Soul gem is empty.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
                     }
-                    rc.status = Some("Item recharged from Soul Gem!".to_string());
+                    if s.world.item_count(FormId::PLAYER_REF, gem_id).unwrap_or(0) < 1 {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rc.status = Some("Soul gem is no longer in inventory.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                    let mut gem = InventorySoulGem::from_def(gem_def);
+                    let Some(outcome) = recharge_weapon_with_gem(rc.target_charge, rc.target_max_charge, &mut gem) else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rc.status = Some("No charge needed.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    };
+                    if outcome.gem_consumed {
+                        if s.world.remove_item(FormId::PLAYER_REF, gem_id, 1).ok() != Some(1) {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            rc.status = Some("Soul gem consumption failed.".to_string());
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
+                        }
+                        rc.soul_gem = None;
+                    }
+                    rc.target_charge = outcome.new_charge;
+                    rc.charge_pool = outcome.new_charge.round() as u32;
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
+                    rc.status = Some(format!(
+                        "Recharged +{} pts ({}/{})!",
+                        outcome.charge_restored.round() as u32,
+                        rc.target_charge.round() as u32,
+                        rc.target_max_charge.round() as u32
+                    ));
                 } else {
-                    let cost = (50.0 * enchant_g.recharge_gold_mult).round().max(1.0) as i32;
-                    let have = player_gold_peek(sim.as_deref());
+                    let missing = (rc.target_max_charge - rc.target_charge).max(0.0);
+                    let cost = (missing * enchant_g.recharge_gold_mult.max(0.01)).ceil().max(1.0) as i32;
+                    let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
                     if have < cost {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        rc.status = Some(format!("Need {cost}g to recharge."));
+                        rc.status = Some(format!("Need {cost}g to recharge (have {have}g)."));
+                    } else if s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok() != Some(cost) {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rc.status = Some("Gold payment failed.".to_string());
                     } else {
+                        rc.target_charge = rc.target_max_charge;
+                        rc.charge_pool = rc.target_max_charge.round() as u32;
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
-                        if let Some(s) = sim.as_deref_mut() {
-                            let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost);
-                        }
-                        rc.status = Some(format!("Recharged enchanted gear for {cost}g!"));
+                        rc.status = Some(format!("Recharged +{} pts for {cost}g!", missing.round() as u32));
                     }
                 }
             }
@@ -1389,15 +1997,92 @@ fn on_submenu_action_click(
         }
         SubmenuAction::RepairAll => {
             if let Some(ActiveOblivionSubmenu::Repair(rp)) = overlay.active.as_mut() {
-                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::RepairHammer));
-                if let Some(obl) = script
-                    .as_deref_mut()
-                    .and_then(|s| s.rt.as_mut())
-                    .and_then(|rt| rt.game.player.oblivion.as_mut())
-                {
-                    obl.add_skill_xp(OblivionSkill::Armorer, 3.0);
+                let Some(s) = sim.as_deref_mut() else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    rp.status = Some("Inventory unavailable.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                };
+                let damaged = damaged_player_items(s);
+                if damaged.is_empty() {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    rp.status = Some("Nothing needs repair.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
                 }
-                rp.status = Some("Repaired equipment (+Armorer XP)!".to_string());
+                if rp.actor.is_none() {
+                    let hammers = s.world.item_count(FormId::PLAYER_REF, MISC_REPAIR_HAMMER).unwrap_or(0);
+                    if hammers < 1 {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rp.status = Some("Need a Repair Hammer.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                    let armorer = script
+                        .as_deref()
+                        .and_then(|sc| sc.rt.as_ref())
+                        .and_then(|rt| rt.game.player.oblivion.as_ref())
+                        .map_or(25, |o| o.skill(OblivionSkill::Armorer));
+                    let max_cond = if armorer >= 75 { 1.25 } else { 1.0 };
+                    let restore_frac = ((20.0 + f32::from(armorer) * 0.8) / 100.0).clamp(0.2, 1.0);
+                    let mut repaired = 0usize;
+                    if let Ok(inv) = s.world.inventory_mut(FormId::PLAYER_REF) {
+                        for (id, _, extra, cond) in damaged {
+                            let target = (cond + restore_frac).min(max_cond);
+                            if target > cond + 1e-4 && inv.set_condition_one(id, extra, target) {
+                                repaired += 1;
+                            }
+                        }
+                    }
+                    if repaired > 0 {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::RepairHammer));
+                        if let Some(obl) = script
+                            .as_deref_mut()
+                            .and_then(|sc| sc.rt.as_mut())
+                            .and_then(|rt| rt.game.player.oblivion.as_mut())
+                        {
+                            obl.add_skill_xp(OblivionSkill::Armorer, 1.5 * repaired as f32);
+                        }
+                        rp.status = Some(format!("Repaired {repaired} item(s) (+Armorer XP)!"));
+                    } else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rp.status = Some("No items could be repaired.".to_string());
+                    }
+                } else {
+                    let mut total_cost = 0i32;
+                    for (id, _, _, cond) in &damaged {
+                        let base_val = s
+                            .forms
+                            .get(*id)
+                            .and_then(|b| match &b.data {
+                                fnv_sim::forms::BaseData::Item(it) => it.value,
+                                _ => None,
+                            })
+                            .unwrap_or(10)
+                            .max(1);
+                        let missing = (1.0 - cond.clamp(0.0, 1.0)).max(0.0);
+                        total_cost += ((base_val as f32) * 0.5 * missing).round().max(1.0) as i32;
+                    }
+                    let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
+                    if have < total_cost {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rp.status = Some(format!("Need {total_cost}g to repair (have {have}g)."));
+                    } else if s.world.remove_item(FormId::PLAYER_REF, GOLD_001, total_cost).ok() != Some(total_cost) {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rp.status = Some("Gold payment failed.".to_string());
+                    } else {
+                        let mut repaired = 0usize;
+                        if let Ok(inv) = s.world.inventory_mut(FormId::PLAYER_REF) {
+                            for (id, _, extra, _) in damaged {
+                                if inv.set_condition_one(id, extra, 1.0) {
+                                    repaired += 1;
+                                }
+                            }
+                        }
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::RepairHammer));
+                        rp.status = Some(format!("Repaired {repaired} item(s) for {total_cost}g!"));
+                    }
+                }
             }
         }
         SubmenuAction::TextConfirm => {
@@ -1605,14 +2290,8 @@ fn draw_submenu_overlay(
                 spawn_barter_menu_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::SpellPurchase(sp) => {
-                let mut spells: Vec<(FormId, String, i32)> = cache
-                    .magic
-                    .spells
-                    .iter()
-                    .take(8)
-                    .map(|(&id, s)| (id, s.name.clone(), (s.cost.max(10) * 3) as i32))
-                    .collect();
-                spells.sort_by(|a, b| a.1.cmp(&b.1));
+                let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+                let spells = actor_spell_list_for_sale(g, sp.actor, &cache.magic);
                 spawn_simple_parchment_card(
                     root,
                     kit_ref,
@@ -1620,6 +2299,9 @@ fn draw_submenu_overlay(
                     &format!("{} — Spells ({}g)", sp.merchant_name, player_gold),
                     sp.status.as_deref(),
                     |body| {
+                        if spells.is_empty() {
+                            body.spawn(body_text("No spells for sale.", 14.0, INK_MUTED));
+                        }
                         for (id, name, cost) in &spells {
                             body.spawn((
                                 Node {
@@ -1681,16 +2363,34 @@ fn draw_submenu_overlay(
                 );
             }
             ActiveOblivionSubmenu::Alchemy(al) => {
+                let alchemy_skill = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .and_then(|rt| rt.game.player.oblivion.as_ref())
+                    .map_or(25, |o| o.skill(OblivionSkill::Alchemy));
+                let picked_ids: Vec<FormId> = al
+                    .slots
+                    .iter()
+                    .filter_map(|s| s.as_ref().map(|(id, _)| *id))
+                    .collect();
+                let (shared_effects, all_harmful) =
+                    preview_alchemy_shared_effects(&picked_ids, alchemy_skill, &cache.magic);
+                let result_name = (!shared_effects.is_empty()).then(|| {
+                    if all_harmful {
+                        "Custom Poison".to_string()
+                    } else {
+                        "Custom Potion".to_string()
+                    }
+                });
                 let view = AlchemyView {
                     mortar_tier: al.mortar_tier.clone(),
                     ingredients: std::array::from_fn(|i| al.slots[i].as_ref().map(|(_, n)| n.clone())),
-                    result_name: (al.slots.iter().filter(|s| s.is_some()).count() >= 2)
-                        .then(|| "Restore Health / Custom Potion".to_string()),
-                    result_effects: al
-                        .status
-                        .clone()
-                        .into_iter()
-                        .collect(),
+                    result_name,
+                    result_effects: if shared_effects.is_empty() {
+                        al.status.clone().into_iter().collect()
+                    } else {
+                        shared_effects
+                    },
                 };
                 spawn_alchemy_panel_bsa(root, kit_ref, bsa_ref, &view);
                 let mut btns: Vec<(String, SubmenuAction)> = Vec::new();
@@ -1700,23 +2400,18 @@ fn draw_submenu_overlay(
                             if c <= 0 {
                                 continue;
                             }
-                            if let Some(base) = s.forms.get(id) {
-                                if matches!(
-                                    &base.data,
-                                    fnv_sim::forms::BaseData::Item(it) if it.kind == ItemKind::Aid || it.kind == ItemKind::Misc
-                                ) {
-                                    let name = base
-                                        .name
-                                        .clone()
-                                        .or_else(|| base.edid.clone())
-                                        .unwrap_or_else(|| format!("{id}"));
-                                    btns.push((
-                                        name.clone(),
-                                        SubmenuAction::AlchemyToggleIngredient(id, name),
-                                    ));
-                                    if btns.len() >= 4 {
-                                        break;
-                                    }
+                            if let Some(ing) = cache.magic.ingredients.get(&id) {
+                                let name = if ing.name.is_empty() {
+                                    ing.edid.clone()
+                                } else {
+                                    ing.name.clone()
+                                };
+                                btns.push((
+                                    name.clone(),
+                                    SubmenuAction::AlchemyToggleIngredient(id, name),
+                                ));
+                                if btns.len() >= 4 {
+                                    break;
                                 }
                             }
                         }
@@ -1729,7 +2424,8 @@ fn draw_submenu_overlay(
                 spawn_action_bar(root, bsa_ref, al.status.as_deref(), &refs);
             }
             ActiveOblivionSubmenu::Spellmaking(sm) => {
-                let known = default_known_effects(&cache);
+                let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+                let known = known_altar_effects(g, &cache.magic, MGEF_FLAG_SPELLMAKING);
                 let added: Vec<AltarEffectRow> = sm
                     .added
                     .iter()
@@ -1764,26 +2460,27 @@ fn draw_submenu_overlay(
                         ],
                     );
                 } else {
-                    let first_eff = known.first().cloned().unwrap_or(AltarEffectRow {
-                        name: "Fire Damage".to_string(),
-                        school: MagicSchool::Destruction,
-                        summary: String::new(),
-                    });
-                    spawn_action_bar(
-                        root,
-                        bsa_ref,
-                        sm.status.as_deref(),
-                        &[
-                            ("Add Effect", SubmenuAction::AltarAddEffect(first_eff.name, first_eff.school)),
-                            ("Rename", SubmenuAction::AltarOpenNameInput),
-                            ("Create", SubmenuAction::AltarCreate),
-                            ("Exit", SubmenuAction::Close),
-                        ],
-                    );
+                    let mut btns: Vec<(&str, SubmenuAction)> = Vec::new();
+                    if let Some(first_eff) = known.first() {
+                        btns.push((
+                            "Add Effect",
+                            SubmenuAction::AltarAddEffect(first_eff.name.clone(), first_eff.school),
+                        ));
+                    }
+                    btns.push(("Rename", SubmenuAction::AltarOpenNameInput));
+                    btns.push(("Create", SubmenuAction::AltarCreate));
+                    btns.push(("Exit", SubmenuAction::Close));
+                    let status_msg = if known.is_empty() && sm.status.is_none() {
+                        Some("No known spellmaking effects.")
+                    } else {
+                        sm.status.as_deref()
+                    };
+                    spawn_action_bar(root, bsa_ref, status_msg, &btns);
                 }
             }
             ActiveOblivionSubmenu::Enchanting(en) => {
-                let known = default_known_effects(&cache);
+                let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+                let known = known_altar_effects(g, &cache.magic, MGEF_FLAG_ENCHANTING);
                 let added: Vec<AltarEffectRow> = en
                     .added
                     .iter()
@@ -1817,29 +2514,54 @@ fn draw_submenu_overlay(
                         ],
                     );
                 } else {
-                    let first_eff = known.first().cloned().unwrap_or(AltarEffectRow {
-                        name: "Fire Damage".to_string(),
-                        school: MagicSchool::Destruction,
-                        summary: String::new(),
-                    });
-                    spawn_action_bar(
-                        root,
-                        bsa_ref,
-                        en.status.as_deref(),
-                        &[
-                            ("Add Effect", SubmenuAction::AltarAddEffect(first_eff.name, first_eff.school)),
-                            ("Rename", SubmenuAction::AltarOpenNameInput),
-                            ("Create", SubmenuAction::AltarCreate),
-                            ("Exit", SubmenuAction::Close),
-                        ],
-                    );
+                    let mut btns: Vec<(&str, SubmenuAction)> = Vec::new();
+                    if let Some(first_eff) = known.first() {
+                        btns.push((
+                            "Add Effect",
+                            SubmenuAction::AltarAddEffect(first_eff.name.clone(), first_eff.school),
+                        ));
+                    }
+                    btns.push(("Rename", SubmenuAction::AltarOpenNameInput));
+                    btns.push(("Create", SubmenuAction::AltarCreate));
+                    btns.push(("Exit", SubmenuAction::Close));
+                    let status_msg = if known.is_empty() && en.status.is_none() {
+                        Some("No known enchanting effects.")
+                    } else {
+                        en.status.as_deref()
+                    };
+                    spawn_action_bar(root, bsa_ref, status_msg, &btns);
                 }
             }
             ActiveOblivionSubmenu::Recharge(rc) => {
+                let ratio = if rc.target_max_charge > 0.0 {
+                    (rc.target_charge / rc.target_max_charge).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                };
+                let items: Vec<(String, f32)> = sim
+                    .as_deref()
+                    .and_then(|s| {
+                        let inv = s.world.peek(FormId::PLAYER_REF)?.inventory.as_ref()?;
+                        Some(
+                            inv.iter()
+                                .filter(|(id, c)| {
+                                    *c > 0
+                                        && s.forms.get(*id).is_some_and(|b| {
+                                            matches!(
+                                                &b.data,
+                                                fnv_sim::forms::BaseData::Item(it) if it.kind == ItemKind::Weapon
+                                            )
+                                        })
+                                })
+                                .filter_map(|(id, _)| Some((s.name(id)?.into_owned(), ratio)))
+                                .collect(),
+                        )
+                    })
+                    .unwrap_or_default();
                 let view = RechargeView {
                     soul_gem_name: rc.header_name.clone(),
                     soul_charge: rc.charge_pool,
-                    items: vec![("Enchanted Weapon".to_string(), 0.45)],
+                    items,
                 };
                 spawn_recharge_panel_bsa(root, kit_ref, bsa_ref, &view);
                 spawn_action_bar(
@@ -1855,29 +2577,27 @@ fn draw_submenu_overlay(
                     .and_then(|s| s.rt.as_ref())
                     .and_then(|rt| rt.game.player.oblivion.as_ref())
                     .map_or(25, |o| o.skill(OblivionSkill::Armorer));
-                let items: Vec<(String, f32)> = sim
+                let hammer_count = sim
                     .as_deref()
                     .and_then(|s| {
-                        let inv = s.world.peek(FormId::PLAYER_REF)?.inventory.as_ref()?;
-                        Some(
-                            inv.iter()
-                                .filter_map(|(id, c)| {
-                                    if c <= 0 {
-                                        return None;
-                                    }
-                                    let cond = inv.condition_in_use(id)?;
-                                    if cond >= 0.999 {
-                                        return None;
-                                    }
-                                    let name = s.name(id)?.into_owned();
-                                    Some((name, cond))
-                                })
-                                .collect(),
-                        )
+                        s.world
+                            .peek(FormId::PLAYER_REF)?
+                            .inventory
+                            .as_ref()
+                            .map(|inv| inv.count(MISC_REPAIR_HAMMER).max(0) as u32)
+                    })
+                    .unwrap_or(0);
+                let items: Vec<(String, f32)> = sim
+                    .as_deref()
+                    .map(|s| {
+                        damaged_player_items(s)
+                            .into_iter()
+                            .map(|(_, name, _, cond)| (name, cond))
+                            .collect()
                     })
                     .unwrap_or_default();
                 let view = RepairView {
-                    hammer_count: 1,
+                    hammer_count,
                     armorer_skill: armorer,
                     items,
                 };
@@ -1914,35 +2634,25 @@ fn draw_submenu_overlay(
         });
 }
 
-fn default_known_effects(cache: &OblivionMenuCache) -> Vec<AltarEffectRow> {
-    let mut rows: Vec<AltarEffectRow> = cache
-        .magic
-        .magic_effects
-        .values()
-        .take(7)
+/// Derives Altar Spellmaking/Enchanting effect rows strictly from effects the player
+/// actually knows and that carry `required_flag` (`MGEF_FLAG_SPELLMAKING` / `MGEF_FLAG_ENCHANTING`).
+fn known_altar_effects(
+    g: Option<&fnv_game::game::Game<'_>>,
+    magic: &OblivionMagicData,
+    required_flag: u32,
+) -> Vec<AltarEffectRow> {
+    let known_sigs = known_effect_sigs_for_player(g, magic);
+    let mut rows: Vec<AltarEffectRow> = known_sigs
+        .into_iter()
+        .filter_map(|sig| magic.effect_by_sig(sig))
+        .filter(|e| e.has_flag(required_flag))
         .map(|e| AltarEffectRow {
             name: e.name.clone(),
             school: e.school,
             summary: format!("Base {:.1}", e.base_cost),
         })
         .collect();
-    if rows.is_empty() {
-        rows.push(AltarEffectRow {
-            name: "Fire Damage".to_string(),
-            school: MagicSchool::Destruction,
-            summary: "Base 7.5".to_string(),
-        });
-        rows.push(AltarEffectRow {
-            name: "Restore Health".to_string(),
-            school: MagicSchool::Restoration,
-            summary: "Base 10.0".to_string(),
-        });
-        rows.push(AltarEffectRow {
-            name: "Shield".to_string(),
-            school: MagicSchool::Alteration,
-            summary: "Base 0.45".to_string(),
-        });
-    }
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
     rows
 }
 

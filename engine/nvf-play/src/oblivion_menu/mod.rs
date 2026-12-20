@@ -273,12 +273,95 @@ pub fn tab_key_action(current: OblivionTab, key: KeyCode) -> Option<OblivionTab>
     }
 }
 
+/// Record-typed inventory action router shared by keyboard (`Enter`/`Space`) and mouse
+/// (`InvActionButton::EquipUse`) so utility items route by ESM record signature (`APPA`,
+/// `SGST`, `SLGM`, `MISC_REPAIR_HAMMER`) rather than English display-name substrings.
+fn dispatch_inventory_item_action(
+    item_id: FormId,
+    sim_state: &mut crate::sim::SimState,
+    cache: &OblivionMenuCache,
+    open_sub: &mut MessageWriter<live_submenus::OpenOblivionSubmenu>,
+) -> bool {
+    let item_kind = sim_state.forms.get(item_id).and_then(|b| match &b.data {
+        fnv_sim::forms::BaseData::Item(it) => Some(it.kind),
+        _ => None,
+    });
+    let display_name = || {
+        sim_state
+            .name(item_id)
+            .map(|n| n.into_owned())
+            .unwrap_or_else(|| format!("{:08X}", item_id.0))
+    };
+    if item_kind == Some(fnv_sim::forms::ItemKind::Apparatus)
+        || cache.magic.apparatus.contains_key(&item_id)
+    {
+        let tier = cache
+            .magic
+            .apparatus
+            .get(&item_id)
+            .map(|a| a.name.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(display_name);
+        open_sub.write(live_submenus::OpenOblivionSubmenu::Alchemy { mortar_tier: tier });
+        return true;
+    }
+    if item_id == fnv_game::oblivion_chargen::MISC_REPAIR_HAMMER {
+        open_sub.write(live_submenus::OpenOblivionSubmenu::Repair {
+            actor: None,
+            name: display_name(),
+        });
+        return true;
+    }
+    if item_kind == Some(fnv_sim::forms::ItemKind::SigilStone)
+        || cache.magic.sigil_stones.contains_key(&item_id)
+    {
+        open_sub.write(live_submenus::OpenOblivionSubmenu::Enchanting {
+            sigil_stone: Some(item_id),
+        });
+        return true;
+    }
+    if item_kind == Some(fnv_sim::forms::ItemKind::SoulGem)
+        || cache.magic.soul_gems.contains_key(&item_id)
+    {
+        open_sub.write(live_submenus::OpenOblivionSubmenu::Recharge {
+            actor: None,
+            soul_gem: Some(item_id),
+            name: display_name(),
+        });
+        return true;
+    }
+    match item_kind {
+        Some(
+            fnv_sim::forms::ItemKind::Weapon
+            | fnv_sim::forms::ItemKind::Armor
+            | fnv_sim::forms::ItemKind::Light
+            | fnv_sim::forms::ItemKind::Ammo,
+        ) => {
+            let player = FormId::PLAYER_REF;
+            let worn = sim_state
+                .world
+                .peek(player)
+                .and_then(|r| r.inventory.as_ref())
+                .is_some_and(|inv| inv.equipped().contains(&item_id));
+            let _ = if worn {
+                sim_state.world.unequip(player, item_id)
+            } else {
+                sim_state.world.equip(player, item_id).map(|_| true)
+            };
+            true
+        }
+        // Non-equippable records (INGR, ALCH, MISC, KEYM, BOOK) must not call world.equip.
+        _ => false,
+    }
+}
+
 /// Keyboard input handler while the Oblivion parchment journal is open.
 #[allow(clippy::too_many_arguments)]
 fn journal_keys(
     keys: Res<ButtonInput<KeyCode>>,
     active: Res<ActiveMenu>,
     mut state: ResMut<OblivionMenuState>,
+    cache: Res<OblivionMenuCache>,
     mut ui_settings: ResMut<OblivionUiSettings>,
     mut wheel: ResMut<HotkeyWheelState>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
@@ -455,57 +538,9 @@ fn journal_keys(
                 if let (Some(item_id), Some(sim_state)) =
                     (state.selected_item_id, sim.as_deref_mut())
                 {
-                    // Dispatch Oblivion special utility items (Mortar & Pestle, Repair Hammer,
-                    // Soul Gem, Sigil Stone) directly to their live BSA submenus.
-                    let item_name_low = sim_state
-                        .name(item_id)
-                        .map(|n| n.to_ascii_lowercase())
-                        .unwrap_or_default();
-                    if item_name_low.contains("mortar")
-                        || item_name_low.contains("alembic")
-                        || item_name_low.contains("calcinator")
-                        || item_name_low.contains("retort")
-                    {
-                        let tier = sim_state
-                            .name(item_id)
-                            .map(|n| n.into_owned())
-                            .unwrap_or_else(|| "Novice Mortar & Pestle".to_string());
-                        open_sub.write(live_submenus::OpenOblivionSubmenu::Alchemy {
-                            mortar_tier: tier,
-                        });
-                    } else if item_name_low.contains("repair hammer") {
-                        open_sub.write(live_submenus::OpenOblivionSubmenu::Repair {
-                            actor: None,
-                            name: "Repair Hammer".to_string(),
-                        });
-                    } else if item_name_low.contains("sigil stone") {
-                        open_sub.write(live_submenus::OpenOblivionSubmenu::Enchanting {
-                            sigil_stone: Some(item_id),
-                        });
-                    } else if item_name_low.contains("soul gem") || item_name_low.contains("azura's star") {
-                        let name = sim_state
-                            .name(item_id)
-                            .map(|n| n.into_owned())
-                            .unwrap_or_else(|| "Soul Gem".to_string());
-                        open_sub.write(live_submenus::OpenOblivionSubmenu::Recharge {
-                            actor: None,
-                            soul_gem: Some(item_id),
-                            name,
-                        });
-                    } else {
-                        let player = FormId::PLAYER_REF;
-                        let worn = sim_state
-                            .world
-                            .peek(player)
-                            .and_then(|r| r.inventory.as_ref())
-                            .is_some_and(|inv| inv.equipped().contains(&item_id));
-                        let _ = if worn {
-                            sim_state.world.unequip(player, item_id)
-                        } else {
-                            sim_state.world.equip(player, item_id).map(|_| true)
-                        };
+                    if dispatch_inventory_item_action(item_id, sim_state, &cache, &mut open_sub) {
+                        state.bump();
                     }
-                    state.bump();
                 }
             }
             OblivionTab::Magic => {
@@ -1022,25 +1057,18 @@ pub(crate) fn on_inv_action_click(
     click: On<PointerClick>,
     btns: Query<&InvActionButton>,
     mut state: ResMut<OblivionMenuState>,
+    cache: Res<OblivionMenuCache>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut menu_out: MessageWriter<MenuInput>,
+    mut open_sub: MessageWriter<live_submenus::OpenOblivionSubmenu>,
 ) {
     let Ok(btn) = btns.get(click.entity) else { return };
     match *btn {
         InvActionButton::EquipUse => {
             if let (Some(item_id), Some(sim_state)) = (state.selected_item_id, sim.as_deref_mut()) {
-                let player = FormId::PLAYER_REF;
-                let worn = sim_state
-                    .world
-                    .peek(player)
-                    .and_then(|r| r.inventory.as_ref())
-                    .is_some_and(|inv| inv.equipped().contains(&item_id));
-                let _ = if worn {
-                    sim_state.world.unequip(player, item_id)
-                } else {
-                    sim_state.world.equip(player, item_id).map(|_| true)
-                };
-                state.bump();
+                if dispatch_inventory_item_action(item_id, sim_state, &cache, &mut open_sub) {
+                    state.bump();
+                }
             }
         }
         InvActionButton::Drop => {
@@ -1048,6 +1076,10 @@ pub(crate) fn on_inv_action_click(
             state.bump();
         }
         InvActionButton::Repair => {
+            open_sub.write(live_submenus::OpenOblivionSubmenu::Repair {
+                actor: None,
+                name: "Repair Hammer".to_string(),
+            });
             state.bump();
         }
     }

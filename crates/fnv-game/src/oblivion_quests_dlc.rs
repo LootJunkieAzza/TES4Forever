@@ -149,13 +149,20 @@ pub fn cast_staff_of_sheogorath_on_game(
     cast_staff_of_sheogorath(state, candidates)
 }
 
-/// Consumes Mehrunes' Razor DLC *Beating Heart* (`xx001AF2`): adds `+4` Infamy and returns
-/// the applied disease descriptors (`Porphyric Hemophilia` + `Cannibal's Prion`).
+/// Consumes Mehrunes' Razor DLC *Beating Heart* (`xx001AF2`): adds `+4` Infamy and resolves
+/// the secondary `DLCMehrunesRazor.esp` disease FormID strictly from `game.data.edids` via the
+/// plugin's runtime load-order index (never guessing a local FormID).
 pub fn consume_beating_heart_on_game(game: &mut Game<'_>) -> Option<BeatingHeartEffect> {
     if !game.is_oblivion() {
         return None;
     }
-    let eff = beating_heart_consumption_effect();
+    let razor_idx = dlc_mod_index(game.data, PLUGIN_MEHRUNES_RAZOR);
+    let secondary_disease_form_id = resolve_beating_heart_disease_id(
+        razor_idx,
+        game.data.edids.iter().map(|(k, &v)| (k.as_str(), v)),
+    );
+    let mut eff = beating_heart_consumption_effect();
+    eff.secondary_disease_form_id = secondary_disease_form_id;
     game.oblivion_scripts.infamy = game.oblivion_scripts.infamy.saturating_add(eff.infamy_gain);
     Some(eff)
 }
@@ -240,4 +247,121 @@ pub fn brewing_alchemy_skill_on_game(
         fortify_alchemy_ignored,
         alchemical_brilliance_active,
     ))
+}
+
+// ============================================================================
+// Phase B Unified Idempotent Engine Dispatch Helpers (`GAP-34/35/37/38`, P1-19)
+// ============================================================================
+
+/// Single-call Phase B dispatch for a Spell Tome read using canonical `game.oblivion_world.dlc.spell_tomes`.
+/// Idempotent: returns `None` if already consumed or outside Oblivion.
+pub fn dispatch_spell_tome_read(
+    game: &mut Game<'_>,
+    tome_form_id: FormId,
+    mapped_spell_id: FormId,
+) -> Option<bool> {
+    if !game.is_oblivion() {
+        return None;
+    }
+    let mut state = std::mem::take(&mut game.oblivion_world.dlc.spell_tomes);
+    let result = consume_spell_tome_even_if_known_on_game(game, &mut state, tome_form_id, mapped_spell_id);
+    game.oblivion_world.dlc.spell_tomes = state;
+    result
+}
+
+/// Single-call Phase B dispatch for a Thieves Den skeleton kill against canonical DLC state.
+pub fn dispatch_thieves_den_skeleton_kill(game: &mut Game<'_>) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    let mut state = std::mem::take(&mut game.oblivion_world.dlc.thieves_den);
+    let cleared = crate::oblivion_dlc::record_thieves_den_skeleton_kill(game, &mut state);
+    game.oblivion_world.dlc.thieves_den = state;
+    cleared
+}
+
+/// Single-call Phase B dispatch for collecting Thieves Den pirate plunder against canonical DLC state.
+pub fn dispatch_thieves_den_plunder_collect(game: &mut Game<'_>, current_day: f32) -> i32 {
+    if !game.is_oblivion() {
+        return 0;
+    }
+    let mut state = std::mem::take(&mut game.oblivion_world.dlc.thieves_den);
+    let payout = crate::oblivion_dlc::collect_pirate_plunder(game, &mut state, current_day);
+    game.oblivion_world.dlc.thieves_den = state;
+    payout
+}
+
+/// Single-call Phase B dispatch for activating the Imperial Orrery console against canonical DLC state.
+pub fn dispatch_orrery_console_activate(
+    game: &mut Game<'_>,
+    game_days_passed: f32,
+) -> Option<(FormId, &'static str)> {
+    if !game.is_oblivion() {
+        return None;
+    }
+    let mut state = std::mem::take(&mut game.oblivion_world.dlc.orrery);
+    let res = crate::oblivion_dlc::activate_orrery_console(game, &mut state, game_days_passed);
+    game.oblivion_world.dlc.orrery = state;
+    res
+}
+
+/// Single-call Phase B dispatch for a Mehrunes' Razor strike roll against canonical DLC state.
+pub fn dispatch_mehrunes_razor_strike(
+    game: &mut Game<'_>,
+    is_essential: bool,
+    is_oblivion_creature: bool,
+    luck: u8,
+    roll_0_to_99: f32,
+) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    let mut state = std::mem::take(&mut game.oblivion_world.dlc.mehrunes_razor);
+    let triggered = crate::oblivion_dlc::try_mehrunes_razor_banish(
+        game,
+        &mut state,
+        is_essential,
+        is_oblivion_creature,
+        luck,
+        roll_0_to_99,
+    );
+    game.oblivion_world.dlc.mehrunes_razor = state;
+    triggered
+}
+
+/// Single-call Phase B dispatch for applying Horse Armor against canonical DLC state.
+pub fn dispatch_horse_armor_apply(
+    game: &mut Game<'_>,
+    slot: crate::oblivion_dlc::ArmoredHorseSlot,
+    kind: crate::oblivion_dlc::HorseArmorKind,
+    fallback_mod_index: u8,
+) -> Option<(FormId, f32)> {
+    if !game.is_oblivion() {
+        return None;
+    }
+    let mut state = std::mem::take(&mut game.oblivion_world.dlc.horse_armor);
+    let res = crate::oblivion_dlc::apply_horse_armor(game, &mut state, slot, kind, fallback_mod_index);
+    game.oblivion_world.dlc.horse_armor = state;
+    res
+}
+
+/// Single-call Phase B dispatch for Daedric Shrine activation.
+pub fn dispatch_shrine_activation(
+    game: &mut Game<'_>,
+    prince: DaedricPrince,
+    player_level: u16,
+    player_personality: i32,
+    game_hour: f32,
+    mq08_started: bool,
+    completed_shrines: &BTreeSet<DaedricPrince>,
+) -> Option<DaedricShrineCheck> {
+    check_shrine_on_game(
+        game,
+        prince,
+        player_level,
+        player_personality,
+        game_hour,
+        mq08_started,
+        completed_shrines,
+    )
 }

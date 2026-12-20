@@ -56,6 +56,9 @@ pub struct OblivionLipSyncState {
     pub loaded_clips: u64,
     pub fallback_resolutions: u64,
     pub missing_clips: u64,
+    /// Corrupt or unsupported `.lip` payloads that resolved in VFS but failed parsing
+    /// (counted separately from `missing_clips` to avoid double-counting).
+    pub parse_errors: u64,
 }
 
 impl OblivionLipSyncState {
@@ -121,8 +124,12 @@ impl OblivionLipSyncState {
         if let Some(Some(clip)) = self.clips.get(&direct) {
             return Some((direct, Arc::clone(clip), false));
         }
-        let (resolved_path, bytes, used_fallback) =
-            self.resolve_lip_bytes_for_path(bank, sound_path, lo)?;
+        let Some((resolved_path, bytes, used_fallback)) =
+            self.resolve_lip_bytes_for_path(bank, sound_path, lo)
+        else {
+            self.missing_clips += 1;
+            return None;
+        };
         if let Some(cached) = self.clips.get(&resolved_path) {
             return cached
                 .as_ref()
@@ -138,7 +145,7 @@ impl OblivionLipSyncState {
             Err(err) => {
                 warn!("oblivion lip: failed to parse {resolved_path}: {err}");
                 self.clips.insert(resolved_path, None);
-                self.missing_clips += 1;
+                self.parse_errors += 1;
                 None
             }
         }
@@ -176,8 +183,15 @@ impl OblivionLipSyncState {
     }
 
     /// Current sampled 16-viseme pose for `speaker`, if actively speaking a loaded `.lip`.
+    /// Exposed as the single shared diagnostic/FaceGen pose feed so downstream head/mouth
+    /// morph drivers never re-decode `.lip` files independently.
     pub fn active_pose(&self, speaker: FormId) -> Option<&OblivionVisemePose> {
         self.active.get(&speaker).map(|a| &a.pose)
+    }
+
+    /// Dominant active viseme for `speaker` at the current frame, if speaking a loaded `.lip`.
+    pub fn dominant_viseme(&self, speaker: FormId) -> Option<OblivionViseme> {
+        self.active.get(&speaker).and_then(|a| a.pose.dominant_viseme)
     }
 
     /// Full active clip + pose entry for `speaker`.
@@ -286,7 +300,8 @@ fn step_oblivion_lip_sync(
                 );
             }
             None => {
-                state.missing_clips += 1;
+                // `missing_clips` / `parse_errors` are incremented inside `load_clip_for_spoken`
+                // so parse failures are never double-counted.
                 debug!(
                     "oblivion lip: no .lip found for {sound_path} (speaker {:08X})",
                     spoken.speaker.0
