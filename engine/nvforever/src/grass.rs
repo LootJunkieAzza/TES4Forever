@@ -659,8 +659,10 @@ fn wind(
 ) {
     let dir = crate::tree::wind_vector(&sky);
     let magnitude = wind_magnitude(dir.w);
-    let wind = dir.truncate().extend(if nvf_assets::data::oblivion_game() { magnitude * nvf_oblivion::landscape::BREEZE } else { magnitude });
-    let fade = Vec2::new(config.fade_start, config.fade_range.max(1.0));
+    let obl = nvf_assets::data::oblivion_game();
+    let wind = dir.truncate().extend(if obl { magnitude * nvf_oblivion::landscape::BREEZE } else { magnitude });
+    let fade_range = if obl { config.fade_range.max(nvf_oblivion::landscape::GRASS_FADE_RANGE_MIN) } else { config.fade_range.max(1.0) };
+    let fade = Vec2::new(config.fade_start, fade_range);
     let built = cache.models.len();
     if *last == (wind, fade, built) {
         return;
@@ -775,7 +777,8 @@ fn cull(
 ) {
     let Ok(cam) = camera.single() else { return };
     let eye = bevy_to_game(cam.translation());
-    let reach = config.fade_start + config.fade_range;
+    let fade_range = if nvf_assets::data::oblivion_game() { config.fade_range.max(nvf_oblivion::landscape::GRASS_FADE_RANGE_MIN) } else { config.fade_range };
+    let reach = config.fade_start + fade_range;
     let (mut plants, mut near) = (0, 0);
     for (c, mut v) in &mut chunks {
         let show = config.enabled && eye.distance(c.centre) - c.radius <= reach;
@@ -819,10 +822,13 @@ impl GrassCtx<'_> {
             return m.clone();
         }
         let g = &self.cache.types[kind];
+        let obl = nvf_assets::data::oblivion_game();
+        let fade_range = if obl { self.config.fade_range.max(nvf_oblivion::landscape::GRASS_FADE_RANGE_MIN) } else { self.config.fade_range.max(1.0) };
+        let light = if obl { nvf_oblivion::landscape::GRASS_LIGHT } else { self.config.light };
         let params = GrassParams {
             wind: Vec4::ZERO,
-            motion: Vec4::new(wave_speed(g.wave_period), self.config.fade_start, self.config.fade_range.max(1.0), 0.0),
-            light: Vec4::new(self.config.light.0, self.config.light.1, 0.0, 0.0),
+            motion: Vec4::new(wave_speed(g.wave_period), self.config.fade_start, fade_range, 0.0),
+            light: Vec4::new(light.0, light.1, 0.0, 0.0),
             ..default()
         };
         let name = g.edid.clone().unwrap_or_else(|| format!("{:08X}", g.form_id));

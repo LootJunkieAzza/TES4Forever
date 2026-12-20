@@ -4004,6 +4004,11 @@ pub(crate) fn casts_sun_shadows(on: bool, distance: f32) -> bool {
 /// The sun's shadow cascades, in game units ([`shadow_cascade_layout`]), for shadow maps
 /// `map` texels on a side.
 pub(crate) fn shadow_cascades(distance: f32, reach: f32, layout: CascadeLayout, map: usize) -> CascadeShadowConfig {
+    let distance = if nvf_assets::data::oblivion_game() && distance > 0.0 {
+        distance.max(nvf_oblivion::landscape::EXTERIOR_SHADOW_MIN_DISTANCE)
+    } else {
+        distance
+    };
     let (bounds, overlap_proportion) = shadow_cascade_layout(distance, reach, layout, map);
     CascadeShadowConfig { bounds, overlap_proportion, minimum_distance: SHADOW_MINIMUM_DISTANCE }
 }
@@ -4764,7 +4769,8 @@ pub fn update_sky(
             .as_deref()
             .and_then(|o| o.directional_intensity)
             .unwrap_or(1.0);
-        let base_full = PI * unit * sky.sun_scale() * sun_mod * dir_mult;
+        let obl_sun = if nvf_assets::data::oblivion_game() { nvf_oblivion::landscape::EXTERIOR_SUN_GAIN } else { 1.0 };
+        let base_full = PI * unit * sky.sun_scale() * sun_mod * dir_mult * obl_sun;
         let full = if preset_light.sun == 1.0 { base_full } else { base_full * preset_light.sun };
         aim_sun(&mut light, &mut t, light_dir, to_bevy.rotation * Vec3::Y, full, moon_mult);
         // The display lighting's illuminance, whatever the mode (DisplayLights).
@@ -4888,8 +4894,9 @@ pub fn update_sky(
         .as_deref()
         .and_then(|o| o.ambient_intensity)
         .unwrap_or(1.0);
+    let obl_amb = if nvf_assets::data::oblivion_game() { nvf_oblivion::landscape::EXTERIOR_AMBIENT_GAIN } else { 1.0 };
     ambient.color = crate::lights::display_ambient([amb[0] + flash.x, amb[1] + flash.y, amb[2] + flash.z].map(crate::lights::linear_to_display));
-    ambient.brightness = if preset_light.ambient == 1.0 { unit * AMBIENT_SHARE * amb_mult } else { unit * AMBIENT_SHARE * preset_light.ambient * amb_mult };
+    ambient.brightness = if preset_light.ambient == 1.0 { unit * AMBIENT_SHARE * amb_mult * obl_amb } else { unit * AMBIENT_SHARE * preset_light.ambient * amb_mult * obl_amb };
     (sky.display_lights.ambient_color, sky.display_lights.ambient_brightness) = (ambient.color, ambient.brightness);
 
     // No fog: the fog colour's alpha scales the whole effect, so zero turns it off.

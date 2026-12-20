@@ -317,11 +317,20 @@ impl WorldIndex {
             w.default_land_height = num(&d, "default_land_height").map(|v| v as f32);
             w.default_water_height = num(&d, "default_water_height").map(|v| v as f32);
         }
-        // Oblivion (TES4) WRLD records omit DNAM (0/84 in Oblivion.esm); exterior sea level is 0.0.
-        if w.default_water_height.is_none()
-            && lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4)
-        {
-            w.default_water_height = Some(0.0);
+        // Oblivion (TES4) WRLD records omit DNAM (0/84 in Oblivion.esm) and PNAM
+        // (child worldspaces inherit parent land, LOD, map, water, and climate via WNAM).
+        let is_tes4 = lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4);
+        if is_tes4 {
+            if w.default_water_height.is_none() {
+                w.default_water_height = Some(0.0);
+            }
+            if w.parent.is_some() && w.parent_flags == 0 {
+                w.parent_flags = parent_use::LAND
+                    | parent_use::LOD
+                    | parent_use::MAP
+                    | parent_use::WATER
+                    | parent_use::CLIMATE;
+            }
         }
     }
 
@@ -415,4 +424,77 @@ impl WorldIndex {
 /// Convenience for callers that hold a plugin-local FormID value from a decoded field.
 pub fn global_of(lo: &LoadOrder, plugin: usize, v: &serde_json::Value) -> Option<u32> {
     global(lo, plugin, formid_of(v)?)
+}
+
+#[cfg(test)]
+mod tes4_child_world_tests {
+    use super::*;
+
+    #[test]
+    fn tes4_child_world_inherits_parent_land_water_climate_and_lod() {
+        let mut ix = WorldIndex::default();
+        // Parent worldspace (Tamriel 0x3C): owns water type 0x18, climate 0x688E2, and cell (8, 17) LAND 0xAAA1.
+        let mut parent = Worldspace {
+            form_id: 0x3C,
+            edid: Some("Tamriel".into()),
+            water: Some(0x18),
+            climate: Some(0x688E2),
+            default_water_height: Some(0.0),
+            ..Default::default()
+        };
+        parent.grid.insert((8, 17), 0x1001);
+        parent.grid.insert((8, 16), 0x1002);
+        ix.worldspaces.insert(0x3C, parent);
+        ix.cells.insert(
+            0x1001,
+            Cell { form_id: 0x1001, world: Some(0x3C), grid: Some((8, 17)), land: Some(0xAAA1), ..Default::default() },
+        );
+        ix.cells.insert(
+            0x1002,
+            Cell { form_id: 0x1002, world: Some(0x3C), grid: Some((8, 16)), land: Some(0xAAA2), ..Default::default() },
+        );
+
+        // Child worldspace (ICMarketDistrict 0x2C108): WNAM = 0x3C, no NAM2/CNAM, stale child LANDs,
+        // and cell (8, 16) HAS_WATER with XCLW = 3450.0.
+        let mut child = Worldspace {
+            form_id: 0x2C108,
+            edid: Some("ICMarketDistrict".into()),
+            parent: Some(0x3C),
+            parent_flags: parent_use::LAND | parent_use::LOD | parent_use::MAP | parent_use::WATER | parent_use::CLIMATE,
+            default_water_height: Some(0.0),
+            ..Default::default()
+        };
+        child.grid.insert((8, 17), 0x2001);
+        child.grid.insert((8, 16), 0x2002);
+        ix.worldspaces.insert(0x2C108, child);
+        ix.cells.insert(
+            0x2001,
+            Cell { form_id: 0x2001, world: Some(0x2C108), grid: Some((8, 17)), land: Some(0xBBB1), ..Default::default() },
+        );
+        ix.cells.insert(
+            0x2002,
+            Cell {
+                form_id: 0x2002,
+                world: Some(0x2C108),
+                grid: Some((8, 16)),
+                data_flags: 2,
+                water_height: Some(3450.0),
+                land: Some(0xBBB2),
+                ..Default::default()
+            },
+        );
+
+        ix.take_parent_data();
+
+        let ws = &ix.worldspaces[&0x2C108];
+        assert_eq!(ws.water, Some(0x18), "child inherits parent DefaultWater NAM2");
+        assert_eq!(ws.climate, Some(0x688E2), "child inherits parent climate CNAM");
+        assert_eq!(ix.lod_world(0x2C108), 0x3C, "child uses parent Tamriel LOD");
+        let c17 = &ix.cells[&0x2001];
+        assert_eq!(c17.land, Some(0xAAA1), "stale child LAND replaced by parent Tamriel LAND");
+        assert!(c17.land_of_parent);
+        let c16 = &ix.cells[&0x2002];
+        assert_eq!(c16.land, Some(0xAAA2));
+        assert_eq!(c16.water_surface(ws.default_water_height), Some(3450.0), "cell XCLW preserved");
+    }
 }

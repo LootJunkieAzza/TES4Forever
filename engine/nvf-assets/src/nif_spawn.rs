@@ -1842,7 +1842,7 @@ fn shape_material_inner(props: &Props, mesh: &mut Mesh, textures: &mut impl Text
         .or(implicit_glow.as_deref())
         .filter(|_| bind_glow)
         .and_then(|t| textures.texture(t, true));
-    let (reflectance, masked) = specular(props, normal.is_some(), unmasked);
+    let (mut reflectance, mut masked) = specular(props, normal.is_some(), unmasked);
     let physical = crate::authored::physical_pbr();
     let sss = crate::authored::sss_enabled();
     // Skin under subsurface scattering: the per-vertex curvature the pre-integrated
@@ -1854,7 +1854,7 @@ fn shape_material_inner(props: &Props, mesh: &mut Mesh, textures: &mut impl Text
     // strand range under subsurface scattering; shapes without the specular flag (or hair)
     // are rough, at least 0.86, so the sky's image-based light does not gloss them [design,
     // tuned by eye on #3828's branch].
-    let perceptual_roughness = if props.eye && physical {
+    let mut perceptual_roughness = if props.eye && physical {
         gloss_roughness(gloss).clamp(0.28, 0.45)
     } else if physical && props.skin {
         gloss_roughness(gloss).clamp(0.58, 0.72)
@@ -1867,6 +1867,9 @@ fn shape_material_inner(props: &Props, mesh: &mut Mesh, textures: &mut impl Text
     } else {
         gloss_roughness(gloss)
     };
+    if let Some((r, m, rough)) = oblivion_nif::specular_override(props, normal.is_some(), unmasked, gloss) {
+        (reflectance, masked, perceptual_roughness) = (r, m, rough);
+    }
     let (double_sided, cull_mode) = props_cull(props);
     let material = StandardMaterial {
         base_color: Color::srgba(1.0, 1.0, 1.0, props.material_alpha.unwrap_or(1.0)),

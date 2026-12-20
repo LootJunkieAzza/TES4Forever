@@ -1,7 +1,22 @@
 use super::*;
 
-pub(super) fn tiles(p: Vec2, reach: f32) -> Vec<Chunk> {
+pub(super) fn tiles(p: Vec2, reach: f32, o: Grid, gen_radius: i32) -> Vec<Chunk> {
     let mut tiles = Vec::new();
+    // Schedule generated level-4 chunks around the camera so `lodgen` renders crisp
+    // multi-texture near/mid terrain on Cyrodiil while level-32 tiles cover far horizons.
+    if gen_radius >= 0 {
+        let c = cell_of(p.x, p.y);
+        let cc = ((c.0 - o.0).div_euclid(LEVEL), (c.1 - o.1).div_euclid(LEVEL));
+        for dx in -gen_radius..=gen_radius {
+            for dy in -gen_radius..=gen_radius {
+                let x = o.0 + (cc.0 + dx) * LEVEL;
+                let y = o.1 + (cc.1 + dy) * LEVEL;
+                if square_distance(p, (x, y), LEVEL) < reach.max(DEFAULT_FAR) {
+                    tiles.push((LEVEL, x, y));
+                }
+            }
+        }
+    }
     for x in (-96..96).step_by(32) {
         for y in (-96..96).step_by(32) {
             if square_distance(p, (x, y), 32) < reach.max(DEFAULT_FAR) {
@@ -9,23 +24,54 @@ pub(super) fn tiles(p: Vec2, reach: f32) -> Vec<Chunk> {
             }
         }
     }
-    tiles.sort_by(|&(_, x, y), &(_, u, v)| {
-        square_distance(p, (x, y), 32).total_cmp(&square_distance(p, (u, v), 32))
+    tiles.sort_by(|&(la, x, y), &(lb, u, v)| {
+        square_distance(p, (x, y), la).total_cmp(&square_distance(p, (u, v), lb))
     });
     tiles
 }
 
-// TES4 ships bare NiTriStrips with a separate per-tile diffuse.
+/// Extends `full` with the 16 cells of every ready generated level-4 chunk overlapping
+/// an Oblivion level-32 tile so level-32 and generated level-4 terrain never Z-fight.
+pub(super) fn tile_cut(chunk: Chunk, full: &HashSet<Grid>, gen: Option<&GenState>) -> Option<HashSet<Grid>> {
+    if chunk.0 != 32 {
+        return None;
+    }
+    let gen = gen?;
+    if gen.ready.is_empty() {
+        return None;
+    }
+    let mut merged: Option<HashSet<Grid>> = None;
+    for &(gx, gy) in gen.ready.keys() {
+        if !in_chunk((gx, gy), chunk) {
+            continue;
+        }
+        let set = merged.get_or_insert_with(|| full.clone());
+        for i in 0..CELLS {
+            set.insert(chunk_cell((gx, gy), i));
+        }
+    }
+    merged
+}
+
+// TES4 ships bare NiTriStrips with separate per-tile diffuse and `_fn.dds` normal maps.
 pub(super) fn texture(models: &mut ModelCtx, handle: &Handle<NifMaterial>, x: i32, y: i32) {
-    let path = format!(r"textures\landscapelod\generated\60.{x:02}.{y:02}.32.dds");
-    let Some(image) = models
+    let (diffuse_path, normal_path) = nvf_oblivion::landscape::lod_tile_textures(60, x, y);
+    let formats = models.formats.as_deref();
+    let diffuse = models
         .textures
-        .get(&path, true, &models.data, &mut models.images, None)
-    else {
-        return;
-    };
+        .get(&diffuse_path, true, &models.data, &mut models.images, formats);
+    let normal = models
+        .textures
+        .normal(&normal_path, &models.data, &mut models.images, formats)
+        .map(|(img, _)| img);
     if let Some(mut m) = models.materials.get_mut(handle) {
-        m.base.base_color_texture = Some(image);
+        if let Some(image) = diffuse {
+            m.base.base_color_texture = Some(image);
+        }
+        if let Some(norm) = normal {
+            m.base.normal_map_texture = Some(norm);
+            m.base.flip_normal_map_y = false;
+        }
     }
 }
 
@@ -72,6 +118,7 @@ impl Distant {
                 .filter(|g| !full.contains(g) && !self.drawn.contains_key(g))
                 .collect();
         }
+        let physical = nvf_assets::authored::physical_pbr();
         for _ in 0..12 {
             let Some(g) = self.pending.pop_front() else {
                 break;
@@ -109,6 +156,13 @@ impl Distant {
                 let Some(model) = models.model(&path) else {
                     continue;
                 };
+                for s in &model.shapes {
+                    if models.materials.get(&s.material).is_some_and(|m| lod_surface_needs_matte(m, physical)) {
+                        if let Some(mut mat) = models.materials.get_mut(&s.material) {
+                            apply_lod_matte_surface(&mut mat, physical);
+                        }
+                    }
+                }
                 let t = crate::world::ref_affine(&p) * model.root;
                 for s in &model.shapes {
                     entities.push(spawn_entity(

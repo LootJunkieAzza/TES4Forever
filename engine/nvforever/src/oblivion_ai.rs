@@ -197,7 +197,7 @@ fn tick_oblivion_ai(
             essential: is_essential,
             ..Default::default()
         });
-        entry.cell_id = cell_id;
+        sync_external_pose(entry, cell_id, auth_pos);
         entry.essential = is_essential;
         // Sync authoritative factions and active `PACK` directly from `Game`.
         if let Some(rt) = rt_opt {
