@@ -1,0 +1,77 @@
+name: release
+
+# Builds every program NVForever has (fnvtool, nvforever, nvf-viewer) for Windows and
+# Linux and publishes them as a GitHub release. Runs when a version tag (v*) is pushed,
+# or by hand (Actions tab > release > Run workflow, naming the tag): a hand run builds
+# the chosen branch's head and creates the tag there if it does not exist yet.
+# No game data is packaged: the archives hold our programs, the schemas they read and
+# the licence files only (CLAUDE.md charter), with THIRD-PARTY-LICENSES.txt listing the
+# notices of every package the programs are built from (tools/release/third_party_licenses.py).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish (e.g. v0.1.0); created at the branch head if new"
+        required: true
+
+# Read only for every job; the publish job alone may write (it creates the release and
+# uploads its files). The build jobs run every dependency's build script, so they hold no
+# token that can push or change a release (#1999). Third-party actions are pinned to
+# commit SHAs, their tag in a comment (Dependabot moves tag pins; rust-toolchain's follows
+# its `stable` branch, which may need a hand update). tools/release/check_workflows.py
+# checks both rules.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  # Builds and packs every program, the Windows ones signed when the repository has a
+  # certificate (#6163): build.yml, shared with nightly.yml (#7914). The signing secrets
+  # go there by name and reach its package job alone; see build.yml.
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      archive_name: NVForever-${{ inputs.tag || github.ref_name }}
+    secrets:
+      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          # The archives only, not the build jobs' loose programs.
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt
+      # The tag's notes, then the note on code signing (#6163): which one follows from
+      # whether build.yml's package job had a certificate to sign with. Only whether the secret is
+      # set reaches this job, never its value.
+      - name: Release notes
+        shell: bash
+        env:
+          SIGNED: ${{ secrets.WINDOWS_CERT_PFX_BASE64 != '' }}
+        run: |
+          if [ "$SIGNED" = "true" ]; then note=windows-signed.md; else note=windows-unsigned.md; fi
+          { cat "tools/release/notes/${TAG}.md"; echo; cat "tools/release/notes-footer/$note"; } > "$RUNNER_TEMP/notes.md"
+          echo "Release notes end with tools/release/notes-footer/$note"
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: NVForever ${{ env.TAG }}
+          body_path: ${{ runner.temp }}/notes.md
+          prerelease: true
+          files: dist/*

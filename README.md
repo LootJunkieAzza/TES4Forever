@@ -9,8 +9,9 @@ Gamebryo or Creation Engine code.
 TES4Forever is not affiliated with or endorsed by Bethesda Softworks, ZeniMax Media or
 Microsoft.
 
-**Status: just started.** There is no playable build yet. This page says how the project
-is meant to work; each part below is marked as planned until it exists.
+**Status: early.** No builds are published yet. The code starts from NVForever's engine,
+with native Oblivion support added on top (see Credits); this page says how the project is
+meant to work, and each part below is marked as planned until it exists.
 
 ## Getting started
 
@@ -40,8 +41,20 @@ without the plugin `.dll` files, which TES4Forever will never load.
 
 ## Building from source
 
-Nothing to build yet. The engine will be written in [Rust](https://rustup.rs), like
-NVForever's.
+The engine is written in [Rust](https://rustup.rs) and, having started from NVForever's
+code, builds the same way for now: see [docs/development.md](docs/development.md).
+
+## Credits
+
+The native Oblivion work this repository starts from was written by
+**[jojokengly](https://github.com/jojokengly)**, on the
+[`feat/native-oblivion`](https://github.com/jojokengly/NVForever/tree/feat/native-oblivion)
+branch of their NVForever fork: Oblivion record reading, FaceGen, character creation,
+combat, magic and spell effects, Oblivion gates, quests, scripts, the economy, the DLC and
+the interface, in the `crates/fnv-oblivion` and `engine/nvf-oblivion` crates and the
+`oblivion_*` modules beside them. Their commits are kept here unchanged, under their name,
+as is the history of everyone who built NVForever before them (`git shortlog -sn` lists
+them all).
 
 ## Community
 

@@ -1,0 +1,63 @@
+{
+ "format": "fnv.script.actions/1",
+ "title": "Headless Nelson explorer challenge (nvNelsonExplorerBark): the player approaches a Legion explorer (10) and takes him to the Decanus (100, complete)",
+ "given": [],
+ "actions": [
+  {
+   "op": "note",
+   "text": "The explorers drop their pending StartConversation walk-up when they evaluate their packages (#4919). The player approaches an explorer, says they are passing through (Topic009), and agrees to see the Decanus (Topic010: stage 10 and talkedto). The quest script moves the player to NelsonBarracksDeadSeaMarkerREF and completes the quest (100)."
+  },
+  {
+   "op": "move_player",
+   "to": "nvNelsonExplorer01REF"
+  },
+  {
+   "op": "player_activate",
+   "target": "NVNelsonExplorer01REF",
+   "label": "approach the explorer"
+  },
+  {
+   "op": "choose",
+   "topic": "nvNelsonExplorerBarknvNelsonLegionaryExplorerTopic009",
+   "label": "explorer passing"
+  },
+  {
+   "op": "choose",
+   "topic": "nvNelsonExplorerBarknvNelsonLegionaryExplorerTopic010",
+   "label": "explorer decanus"
+  },
+  {
+   "op": "wait_talk",
+   "label": "explorer done"
+  },
+  {
+   "op": "advance_seconds",
+   "seconds": 2
+  },
+  {
+   "op": "get_quest",
+   "quest": "nvNelsonExplorerBark",
+   "fields": [
+    "running",
+    "done.10"
+   ],
+   "label": "milestone: nvNelsonExplorerBark 10"
+  },
+  {
+   "op": "get_quest",
+   "quest": "nvNelsonExplorerBark",
+   "fields": [
+    "stage",
+    "done.100",
+    "completed",
+    "var.talkedto"
+   ],
+   "label": "final: nvNelsonExplorerBark 100"
+  },
+  {
+   "op": "get_ref",
+   "of": "player",
+   "label": "player at the barracks"
+  }
+ ]
+}
