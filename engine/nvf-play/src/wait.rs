@@ -1191,11 +1191,8 @@ fn draw_oblivion(
     mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
     mut last_key: Local<Option<(bool, u32, bool)>>,
 ) {
-    use crate::pipboy::oblivion_menu::assets::paths;
-    use crate::pipboy::oblivion_menu::style::{body_text, BACKDROP_SCRIM, INK_DARK};
-    use crate::pipboy::oblivion_menu::submenus::{
-        spawn_bsa_bg_or_load, spawn_sleep_wait_panel_bsa, SleepWaitView,
-    };
+    use crate::pipboy::oblivion_menu::style::BACKDROP_SCRIM;
+    use crate::pipboy::oblivion_menu::submenus::{spawn_sleep_wait_panel_bsa, SleepWaitView};
 
     let key = menu.0.as_ref().map(|m| (m.sleep, m.hours, m.passing.is_some()));
     if key == *last_key && (!roots.is_empty() || key.is_none()) {
@@ -1234,36 +1231,6 @@ fn draw_oblivion(
         ))
         .with_children(|root| {
             spawn_sleep_wait_panel_bsa(root, kit_ref, bsa_ref, &view);
-            root.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(8.0),
-                ..default()
-            })
-            .with_children(|bar| {
-                for (label, cmd) in [
-                    ("-1h (A)", Command::Step(-1)),
-                    ("+1h (D)", Command::Step(1)),
-                    (if m.sleep { "Sleep (E)" } else { "Wait (E)" }, Command::Accept),
-                    ("Cancel (Esc)", Command::Cancel),
-                ] {
-                    bar.spawn((
-                        Button,
-                        WaitButton(cmd),
-                        Node {
-                            height: Val::Px(32.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                            position_type: PositionType::Relative,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                    ))
-                    .with_children(|b| {
-                        spawn_bsa_bg_or_load(b, bsa_ref, paths::BUTTON_SHORT_OFF, Color::WHITE);
-                        b.spawn(body_text(label, 12.5, INK_DARK));
-                    });
-                }
-            });
         });
 }
 

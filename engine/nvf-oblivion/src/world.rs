@@ -77,7 +77,8 @@ pub fn torch_flicker_intensity(time_secs: f32, base_intensity: f32) -> f32 {
     base_intensity * ratio
 }
 
-/// Runtime state of the player's left-hand equipped torch.
+/// Runtime state of the player's left-hand equipped torch, tracking burn time per
+/// torch instance so re-equipping an exhausted torch never refills it.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct OblivionTorchState {
     pub equipped_left_hand: bool,
@@ -85,6 +86,8 @@ pub struct OblivionTorchState {
     pub base_intensity: f32,
     pub current_intensity: f32,
     pub remaining_burn_secs: f32,
+    pub active_instance_id: u32,
+    pub remaining_by_instance: BTreeMap<u32, f32>,
     pub active_spec: TorchPointLightSpec,
     pub pending_sfx: Option<&'static str>,
 }
@@ -97,19 +100,40 @@ impl Default for OblivionTorchState {
             base_intensity: 1.0,
             current_intensity: 0.0,
             remaining_burn_secs: DEFAULT_TORCH_BURN_SECS,
+            active_instance_id: 0,
+            remaining_by_instance: BTreeMap::new(),
             active_spec: torch_point_light_spec(false, 0.0),
             pending_sfx: None,
         }
     }
 }
 
-/// Resets burn/extinguish state when equipping a fresh torch outside water.
-pub fn reset_fresh_torch(torch: &mut OblivionTorchState, eye_submerged: bool) {
-    if !eye_submerged {
+/// Switches the active torch instance while preserving per-instance burn time.
+/// An exhausted instance (`<= 0.0` seconds left) is never refilled on re-equip.
+pub fn equip_torch_instance(torch: &mut OblivionTorchState, instance_id: u32, eye_submerged: bool) {
+    torch
+        .remaining_by_instance
+        .insert(torch.active_instance_id, torch.remaining_burn_secs.max(0.0));
+    torch.active_instance_id = instance_id;
+    let remaining = *torch
+        .remaining_by_instance
+        .entry(instance_id)
+        .or_insert(DEFAULT_TORCH_BURN_SECS);
+    torch.remaining_burn_secs = if remaining.is_finite() && remaining >= 0.0 {
+        remaining
+    } else {
+        0.0
+    };
+    if !eye_submerged && torch.remaining_burn_secs > 0.0 {
         torch.submerged_extinguished = false;
-        if torch.remaining_burn_secs <= 0.0 {
-            torch.remaining_burn_secs = DEFAULT_TORCH_BURN_SECS;
-        }
+    }
+}
+
+/// Clears water-extinguish state on re-equip outside water without refilling an
+/// exhausted torch instance.
+pub fn reset_fresh_torch(torch: &mut OblivionTorchState, eye_submerged: bool) {
+    if !eye_submerged && torch.remaining_burn_secs > 0.0 {
+        torch.submerged_extinguished = false;
     }
 }
 
@@ -1092,16 +1116,29 @@ pub struct OblivionWorldCacheSnapshot {
     pub pickpocket_cooldowns: PickpocketCooldownTracker,
     pub torch_remaining_burn_secs: f32,
     pub torch_submerged_extinguished: bool,
+    pub torch_active_instance_id: u32,
+    pub torch_remaining_by_instance: BTreeMap<u32, f32>,
 }
 
 /// Captures `OblivionTorchState` burn/extinguish state into an existing snapshot.
 pub fn snapshot_torch_into(snap: &mut OblivionWorldCacheSnapshot, torch: &OblivionTorchState) {
     snap.torch_remaining_burn_secs = torch.remaining_burn_secs;
     snap.torch_submerged_extinguished = torch.submerged_extinguished;
+    snap.torch_active_instance_id = torch.active_instance_id;
+    snap.torch_remaining_by_instance = torch.remaining_by_instance.clone();
+    snap.torch_remaining_by_instance
+        .insert(torch.active_instance_id, torch.remaining_burn_secs.max(0.0));
 }
 
 /// Restores `OblivionTorchState` burn/extinguish state from a loaded snapshot.
 pub fn hydrate_torch_from(snap: &OblivionWorldCacheSnapshot, torch: &mut OblivionTorchState) {
+    torch.active_instance_id = snap.torch_active_instance_id;
+    torch.remaining_by_instance = snap
+        .torch_remaining_by_instance
+        .iter()
+        .filter(|(_, v)| v.is_finite() && **v >= 0.0)
+        .map(|(&k, &v)| (k, v))
+        .collect();
     torch.remaining_burn_secs = if snap.torch_remaining_burn_secs.is_finite()
         && snap.torch_remaining_burn_secs >= 0.0
     {
@@ -1109,6 +1146,10 @@ pub fn hydrate_torch_from(snap: &OblivionWorldCacheSnapshot, torch: &mut Oblivio
     } else {
         DEFAULT_TORCH_BURN_SECS
     };
+    torch
+        .remaining_by_instance
+        .entry(torch.active_instance_id)
+        .or_insert(torch.remaining_burn_secs);
     torch.submerged_extinguished = snap.torch_submerged_extinguished;
 }
 
@@ -1170,6 +1211,8 @@ pub fn snapshot_oblivion_world_caches(
         pickpocket_cooldowns: stealth.pickpocket_cooldowns.clone(),
         torch_remaining_burn_secs: DEFAULT_TORCH_BURN_SECS,
         torch_submerged_extinguished: false,
+        torch_active_instance_id: 0,
+        torch_remaining_by_instance: BTreeMap::new(),
     }
 }
 
@@ -1354,6 +1397,11 @@ pub fn step_torch_state(torch: &mut OblivionTorchState, elapsed_secs: f32, dt: f
         if torch.remaining_burn_secs <= 0.0 {
             torch.pending_sfx = Some(TORCH02_SFX_EXTINGUISH);
         }
+    }
+    if torch.equipped_left_hand {
+        torch
+            .remaining_by_instance
+            .insert(torch.active_instance_id, torch.remaining_burn_secs.max(0.0));
     }
     let now_lit = torch.equipped_left_hand && !torch.submerged_extinguished && torch.remaining_burn_secs > 0.0;
     torch.current_intensity = if now_lit {
@@ -1618,5 +1666,50 @@ mod tests {
         assert_eq!(l2.active_cell_id, None);
         assert!(i2.harvested_refs.is_empty());
         assert!(!s2.sneaking);
+    }
+
+    #[test]
+    fn torch_burn_is_tracked_per_instance_and_never_refills_exhausted() {
+        let mut torch = OblivionTorchState::default();
+        torch.equipped_left_hand = true;
+        equip_torch_instance(&mut torch, 1, false);
+        assert_eq!(torch.remaining_burn_secs, DEFAULT_TORCH_BURN_SECS);
+
+        // Burn instance 1 down to exhaustion.
+        step_torch_state(&mut torch, 1.0, DEFAULT_TORCH_BURN_SECS + 5.0, false);
+        assert_eq!(torch.remaining_burn_secs, 0.0);
+        assert_eq!(torch.active_spec.intensity, 0.0);
+        assert_eq!(torch.pending_sfx, Some(TORCH02_SFX_EXTINGUISH));
+
+        // Unequip and re-equip instance 1: must stay exhausted (no free refill).
+        torch.equipped_left_hand = false;
+        reset_fresh_torch(&mut torch, false);
+        equip_torch_instance(&mut torch, 1, false);
+        assert_eq!(torch.remaining_burn_secs, 0.0);
+
+        // Switching to a brand-new instance 2 starts fresh while instance 1 remains exhausted.
+        equip_torch_instance(&mut torch, 2, false);
+        assert_eq!(torch.remaining_burn_secs, DEFAULT_TORCH_BURN_SECS);
+        torch.equipped_left_hand = true;
+        step_torch_state(&mut torch, 2.0, 12.5, false);
+        assert!((torch.remaining_burn_secs - (DEFAULT_TORCH_BURN_SECS - 12.5)).abs() < 1e-3);
+
+        // Round-trip snapshot preserves both instances.
+        let mut snap = snapshot_oblivion_world_caches(
+            &OblivionHorseMountState::default(),
+            &OblivionLeveledWorldState::default(),
+            &OblivionInteractablesState::default(),
+            &OblivionStealthState::default(),
+        );
+        snapshot_torch_into(&mut snap, &torch);
+        let mut restored = OblivionTorchState::default();
+        hydrate_torch_from(&snap, &mut restored);
+        assert_eq!(restored.active_instance_id, 2);
+        assert_eq!(restored.remaining_by_instance.get(&1), Some(&0.0));
+        assert!(
+            (restored.remaining_by_instance[&2] - (DEFAULT_TORCH_BURN_SECS - 12.5)).abs() < 1e-3
+        );
+        equip_torch_instance(&mut restored, 1, false);
+        assert_eq!(restored.remaining_burn_secs, 0.0);
     }
 }

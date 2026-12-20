@@ -181,11 +181,13 @@ impl Plugin for LevelUpPlugin {
         };
         app.init_resource::<LevelUpMenu>()
             .init_resource::<OblivionLevelUpState>()
+            .init_resource::<OblivionLevelUpAid>()
             .insert_resource(LevelUpAid(aid))
             .add_observer(on_oblivion_levelup_click)
             .add_systems(
                 Update,
                 (
+                    oblivion_levelup_test_aid.run_if(nvf_assets::data::oblivion_game),
                     sync,
                     input.run_if(|| !nvf_assets::data::oblivion_game()),
                     oblivion_levelup_input.run_if(nvf_assets::data::oblivion_game),
@@ -596,6 +598,55 @@ fn or_none(s: &str) -> &str {
 }
 
 #[derive(Resource, Default)]
+struct OblivionLevelUpAid {
+    loaded: bool,
+    elapsed: f32,
+    pending: Vec<f32>,
+}
+
+fn oblivion_levelup_test_aid(
+    time: Res<Time<Real>>,
+    mut aid: ResMut<OblivionLevelUpAid>,
+    mut script: Option<ResMut<ScriptState>>,
+    mut next_state: Option<ResMut<NextState<crate::PlayState>>>,
+) {
+    if !aid.loaded {
+        aid.loaded = true;
+        if let Ok(raw) = std::env::var("NVF_PLAY_TEST_OBL_UI") {
+            for part in raw.split(',') {
+                let Some((t_str, screen)) = part.trim().split_once(':') else {
+                    continue;
+                };
+                if screen.trim().eq_ignore_ascii_case("levelup") {
+                    if let Ok(secs) = t_str.trim().parse::<f32>() {
+                        aid.pending.push(secs);
+                    }
+                }
+            }
+            aid.pending.sort_by(f32::total_cmp);
+        }
+    }
+    if aid.pending.is_empty() {
+        return;
+    }
+    aid.elapsed += time.delta_secs();
+    if aid.elapsed < aid.pending[0] {
+        return;
+    }
+    let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) else {
+        return;
+    };
+    aid.pending.remove(0);
+    if rt.game.menu != Some(menus::LEVEL_UP) {
+        rt.game.open_menu(menus::LEVEL_UP);
+    }
+    if let Some(ns) = next_state.as_deref_mut() {
+        ns.set(crate::PlayState::Menu);
+    }
+    info!("test aid NVF_PLAY_TEST_OBL_UI: opening 'levelup' at {:.2}s", aid.elapsed);
+}
+
+#[derive(Resource, Default)]
 struct OblivionLevelUpState {
     chosen: Vec<fnv_game::oblivion_rpg::OblivionAttribute>,
     revision: u64,
@@ -753,7 +804,9 @@ fn draw_oblivion(
     mut last_key: Local<Option<(bool, u64)>>,
 ) {
     use crate::pipboy::oblivion_menu::assets::paths;
-    use crate::pipboy::oblivion_menu::style::{body_text, BACKDROP_SCRIM, CRIMSON, INK_DARK};
+    use crate::pipboy::oblivion_menu::style::{
+        body_text, BACKDROP_SCRIM, CRIMSON, INK_DARK, INK_MUTED,
+    };
     use crate::pipboy::oblivion_menu::submenus::{
         spawn_bsa_bg_or_load, spawn_level_up_panel_bsa, LevelUpView,
     };
@@ -859,6 +912,7 @@ fn draw_oblivion(
                         ));
                     });
                 }
+                let exit_ready = obl_lu.chosen.len() == 3;
                 bar.spawn((
                     Node {
                         height: Val::Px(30.0),
@@ -869,23 +923,35 @@ fn draw_oblivion(
                         ..default()
                     },
                     OblivionLevelUpBtn::Confirm,
-                    Pickable::default(),
+                    if exit_ready {
+                        Pickable::default()
+                    } else {
+                        Pickable::IGNORE
+                    },
                 ))
                 .with_children(|b| {
                     spawn_bsa_bg_or_load(
                         b,
                         bsa_ref,
-                        if obl_lu.chosen.len() == 3 {
+                        if exit_ready {
                             paths::BUTTON_SHORT_ON
                         } else {
                             paths::BUTTON_SHORT_OFF
                         },
-                        Color::WHITE,
+                        if exit_ready {
+                            Color::WHITE
+                        } else {
+                            Color::srgba(0.65, 0.62, 0.56, 0.72)
+                        },
                     );
                     b.spawn(body_text(
-                        format!("Confirm ({}/3)", obl_lu.chosen.len()),
+                        if exit_ready {
+                            "Exit".to_string()
+                        } else {
+                            format!("Exit ({}/3)", obl_lu.chosen.len())
+                        },
                         12.5,
-                        INK_DARK,
+                        if exit_ready { INK_DARK } else { INK_MUTED },
                     ));
                 });
                 bar.spawn((
