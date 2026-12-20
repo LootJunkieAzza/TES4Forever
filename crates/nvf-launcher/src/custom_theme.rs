@@ -235,7 +235,9 @@ impl Custom {
     pub fn from_json(folder: &str, text: &str) -> Result<Custom, String> {
         let v: Value = serde_json::from_str(text).map_err(|e| format!("theme.json is not readable: {e}"))?;
         let Value::Object(mut o) = v else { return Err("theme.json is not a JSON object".into()) };
-        let based_on = builtin(o.get("based_on").and_then(Value::as_str).unwrap_or_default()).id;
+        // No `based_on`: Classic, the base every theme had before TES4Forever red became the
+        // default (#10), so an older theme file keeps its colours.
+        let based_on = builtin(o.get("based_on").and_then(Value::as_str).unwrap_or("classic")).id;
         let mut palette = builtin(based_on).palette;
         let version = o.get("version").and_then(Value::as_u64).unwrap_or(0);
         let mut filled = false;
@@ -385,7 +387,7 @@ pub fn suggest_name(base: &str, taken: &[&str]) -> String {
 pub enum Lookup<'a> {
     Builtin(&'static crate::theme::Theme),
     Custom(&'a Custom),
-    /// A custom theme that is not there (its folder as the INI spells it): Classic is shown
+    /// A custom theme that is not there (its folder as the INI spells it): the default theme is shown
     /// and the INI is left as it is.
     Missing(String),
 }
@@ -592,7 +594,7 @@ mod tests {
         assert_eq!(lookup(&all, &t.id()), Lookup::Custom(&all[0]));
         assert_eq!(lookup(&all, "custom:hot pink"), Lookup::Custom(&all[0]));
         assert_eq!(lookup(&all, "custom:Gone"), Lookup::Missing("Gone".into()));
-        assert_eq!(lookup(&all, "phosphor"), Lookup::Builtin(&THEMES[2]));
+        assert_eq!(lookup(&all, "phosphor"), Lookup::Builtin(builtin("phosphor")));
         assert_eq!(lookup(&all, "Hot Pink"), Lookup::Builtin(&THEMES[0]));
         assert_eq!(lookup(&all, ""), Lookup::Builtin(&THEMES[0]));
         // The INI keeps what Save & Apply writes.

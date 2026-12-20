@@ -1,5 +1,6 @@
-//! The launcher's look: a table of themes (docs/design/launcher-themes.md). **Classic** is the
-//! site's gold on dark blue; the others bring the feel of the game's menus. The theme in use
+//! The launcher's look: a table of themes (docs/design/launcher-themes.md). **TES4Forever red**,
+//! the default, is tes4-forever.com's orange-red on dark blue (#10); **Classic** is NVForever's
+//! site's gold on the same dark blue; the others bring the feel of the game's menus. The theme in use
 //! is read through [`p`] every frame, so a change shows at once.
 //!
 //! Player-made themes (docs/design/launcher-custom-themes.md) are palettes too: the palette in
@@ -152,6 +153,27 @@ const CLASSIC: Palette = Palette {
     scanlines: false,
 };
 
+/// tes4-forever.com's look (TES4Forever-Site `assets/css/style.css` `:root`, #10): Classic's dark
+/// blue (the site uses the same neutrals) with the site's orange-red `--accent` `#f0602a`, its
+/// `--accent-hover` and its `--accent-text` on accent fills. The dim, text and selection tones are
+/// the accent's, as Classic's are its gold's; `bad` is a rose so an error never reads as the
+/// accent. Keeps egui's frame, as Classic does ([`own_frame`]).
+#[cfg(feature = "desktop")]
+const TES4_RED: Palette = Palette {
+    gold: rgb(0xF0602A),
+    on_gold: rgb(0x1A0904),
+    accent_text: rgb(0xF0602A),
+    on_bad: rgb(0x1A0904),
+    gold_hover: rgb(0xFF8752),
+    gold_dim: rgb(0xC04E22),
+    gold_text: rgb(0xE8622E),
+    selected: rgb(0x2A2222),
+    selection: rgb(0x6A2A16),
+    bad: rgb(0xFF5C7A),
+    separator: rgb(0xF0602A),
+    ..CLASSIC
+};
+
 /// Warm amber on near-black. The accent is the engine's own in-game amber
 /// (`engine/nvf-play/src/interface.rs` `AMBER_RGB`).
 #[cfg(feature = "desktop")]
@@ -218,9 +240,10 @@ const PHOSPHOR: Palette = Palette {
     scanlines: true,
 };
 
-/// Every theme, Classic first (the default).
+/// Every theme, the default first: TES4Forever red (#10), then Classic.
 #[cfg(feature = "desktop")]
 pub const THEMES: &[Theme] = &[
+    Theme { id: "tes4red", name: "TES4Forever red", inspired_by: None, author: "TES4Forever", palette: TES4_RED },
     Theme { id: "classic", name: "Classic", inspired_by: None, author: "TES4Forever", palette: CLASSIC },
     Theme { id: "mojave", name: "Mojave amber", inspired_by: Some("Fallout: New Vegas"), author: "Original None (Discord)", palette: MOJAVE },
     Theme { id: "phosphor", name: "Phosphor green", inspired_by: Some("Fallout 3"), author: "Original None (Discord)", palette: PHOSPHOR },
@@ -728,11 +751,12 @@ pub fn luminance(c: Color32) -> f32 {
 }
 
 /// Whether `p` draws egui's frame in its own colours and corners: every palette but Classic's
-/// (a player's theme too, unless it is an unedited copy of Classic). Classic keeps egui's own
-/// window and menu frame, hover and press greys, as it always had.
+/// and TES4Forever red's, which is Classic with another accent (a player's theme too, unless it
+/// is an unedited copy of one of them). Those keep egui's own window and menu frame, hover and
+/// press greys, as Classic always had.
 #[cfg(feature = "desktop")]
 pub fn own_frame(p: &Palette) -> bool {
-    *p != CLASSIC
+    *p != CLASSIC && *p != TES4_RED
 }
 
 /// `base` with the launcher's fonts, spacing and `p`'s colours. For a player's theme egui's own
@@ -816,7 +840,7 @@ mod tests {
 
     #[test]
     fn classic_matches_old_constants() {
-        let c = &THEMES[0];
+        let c = builtin("classic");
         assert_eq!(c.id, "classic");
         assert_eq!(c.palette.gold, Color32::from_rgb(0xF0, 0xA3, 0x2A));
         assert_eq!(c.palette.bg, Color32::from_rgb(0x0F, 0x11, 0x15));
@@ -833,7 +857,7 @@ mod tests {
             assert!(!t.author.is_empty() && !t.name.is_empty(), "{}", t.id);
             assert!(THEMES[i + 1..].iter().all(|o| o.id != t.id), "{}", t.id);
         }
-        assert_eq!(tooltip(&THEMES[1]), "Inspired by Fallout: New Vegas. Theme by Original None (Discord)");
+        assert_eq!(tooltip(builtin("mojave")), "Inspired by Fallout: New Vegas. Theme by Original None (Discord)");
         assert_eq!(tooltip(&THEMES[0]), "Theme by TES4Forever");
     }
 
@@ -912,10 +936,22 @@ mod tests {
     }
 
     #[test]
-    fn unknown_is_classic() {
-        for (id, want) in [("phosphor", "phosphor"), ("Mojave", "classic"), ("x", "classic"), ("", "classic"), ("mojave", "mojave")] {
+    fn unknown_is_the_default() {
+        for (id, want) in [("phosphor", "phosphor"), ("Mojave", "tes4red"), ("x", "tes4red"), ("", "tes4red"), ("mojave", "mojave"), ("classic", "classic")] {
             assert_eq!(builtin(id).id, want, "{id}");
         }
+    }
+
+    /// #10: the default is tes4-forever.com's look, its accents as the site's CSS has them.
+    #[test]
+    fn the_default_is_the_sites_red() {
+        let d = &THEMES[0];
+        assert_eq!((d.id, d.name), ("tes4red", "TES4Forever red"));
+        assert_eq!(d.palette.gold, Color32::from_rgb(0xF0, 0x60, 0x2A), "--accent");
+        assert_eq!(d.palette.gold_hover, Color32::from_rgb(0xFF, 0x87, 0x52), "--accent-hover");
+        assert_eq!(d.palette.on_gold, Color32::from_rgb(0x1A, 0x09, 0x04), "--accent-text");
+        assert_eq!((d.palette.bg, d.palette.card, d.palette.text), (CLASSIC.bg, CLASSIC.card, CLASSIC.text), "the site's neutrals are Classic's");
+        assert!(!own_frame(&d.palette));
     }
 
     #[test]

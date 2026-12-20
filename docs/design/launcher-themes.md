@@ -12,7 +12,8 @@ picked from a small dropdown, bring the feel of the game's own menus: a warm amb
 
 ## Goals
 
-- Three themes: **Classic** (today's look, the default), **Mojave amber**, **Phosphor green**.
+- Four themes: **TES4Forever red** (tes4-forever.com's orange-red on Classic's dark blue, the
+  default since TES4Forever #10), **Classic** (NVForever's gold), **Mojave amber**, **Phosphor green**.
 - A dropdown in the top bar's upper left, under the "NVForever" title, that switches the
   theme live (no restart), with a **Scanlines** choice (Off, Subtle, Strong) in the same dropdown.
 - Each theme carries its author and, where it has one, the game it is inspired by, shown in

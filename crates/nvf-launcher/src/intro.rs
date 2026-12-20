@@ -75,7 +75,7 @@ pub fn pages() -> Vec<Page> {
         Page {
             title: "Welcome to TES4Forever",
             body: vec![
-                "TES4Forever plays Oblivion or Fallout: New Vegas from your own copy of the game on a new engine. It only reads the game folder: its settings, load order, saves, mods, logs and photos are kept in a home folder of its own.",
+                "TES4Forever plays The Elder Scrolls IV: Oblivion from your own copy of the game on a new engine. It only reads the game folder: its settings, load order, saves, mods, logs and photos are kept in a home folder of its own.",
                 "These few pages show what TES4Forever adds and where to find it. Skip whenever you like; INTRODUCTION in the left column opens them again.",
             ],
             goto: vec![],
