@@ -110,7 +110,7 @@ impl App {
         self.themes.scanned = true;
     }
 
-    /// Uses the theme `TES4Forever.ini` names: a built-in, a custom theme, or the default with a
+    /// Uses the theme `TES4Forever.ini` names: a built-in, a custom theme, or Classic with a
     /// lasting note when the named custom theme is not there (the INI is left as it is).
     pub(super) fn resolve_theme(&mut self) {
         if !self.themes.scanned {
@@ -122,8 +122,8 @@ impl App {
             custom::Lookup::Custom(c) => (c.id(), c.palette),
             custom::Lookup::Builtin(t) => (t.id.to_string(), t.palette),
             custom::Lookup::Missing(folder) => {
-                self.themes.note = Some(format!("The theme \"{folder}\" named in TES4Forever.ini was not found, so {} is shown.", THEMES[0].name));
-                (THEMES[0].id.to_string(), THEMES[0].palette)
+                self.themes.note = Some(format!("The theme \"{folder}\" named in TES4Forever.ini was not found, so Classic is shown."));
+                ("classic".to_string(), THEMES[0].palette)
             }
         };
         theme::set_palette(palette);
