@@ -528,7 +528,9 @@ pub fn opening(g: &mut Game, reference: FormId, skill: f32) -> Opening {
         return Opening::NotLocked;
     }
     // The player's tweak: the skill is not asked for (the lock itself plays as before) [design: docs/design/tweaks.md].
-    let asked = if g.tweaks.pick_locks_without_skill { skill.max(100.0) } else { skill };
+    // In Oblivion (`g.is_oblivion()`), any lock tier (Very Easy..Very Hard) may be attempted at
+    // any Security skill [documented: UESP Oblivion:Security].
+    let asked = if g.tweaks.pick_locks_without_skill || g.is_oblivion() { skill.max(100.0) } else { skill };
     match may_pick(level, asked, n, broken && !again) {
         Ok(()) => Opening::Pick { level, skill, pins: n },
         Err(r) => Opening::Refused(r),

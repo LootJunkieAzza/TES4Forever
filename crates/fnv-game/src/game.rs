@@ -4401,7 +4401,15 @@ impl<'a> Game<'a> {
             quests: BTreeMap::new(),
             instances: BTreeMap::new(),
             extra: ExtraState::default(),
-            player: PlayerState::default(),
+            player: {
+                let mut player = PlayerState::default();
+                if data.is_oblivion() {
+                    player.oblivion = Some(crate::oblivion_rpg::OblivionCharacterState::default());
+                    player.oblivion_magic =
+                        Some(crate::oblivion_magic::OblivionMagicState::default());
+                }
+                player
+            },
             coop: Vec::new(),
             coop_actors: BTreeMap::new(),
             coop_player_perks: BTreeMap::new(),

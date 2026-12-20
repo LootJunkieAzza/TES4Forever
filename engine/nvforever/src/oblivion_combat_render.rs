@@ -20,6 +20,7 @@
 
 use std::collections::VecDeque;
 
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use fnv_combat::oblivion::{is_verified_arrow_nif, step_arrow_ballistics, ARROW_GRAVITY};
 use fnv_sim::FormId;
@@ -291,7 +292,35 @@ fn spawn_real_arrow_nif(
     };
     let place = Transform::from_translation(Vec3::from_array(pos))
         .with_rotation(arrow_flight_rotation(vel));
-    Some(crate::shot_fx::spawn_model(commands, world_root, &pm, place))
+    // Oblivion `AMMO.MODL` NIFs (`arrow.nif`) bundle both the flying `Arrow:0` shaft and the
+    // hip `ArrowQuiver` container; spawn only the flying arrow shapes so arrows fly cleanly.
+    let has_non_quiver = pm.shapes.iter().any(|s| {
+        let is_q = |n: &str| n.to_ascii_lowercase().contains("quiver");
+        !s.name.as_deref().is_some_and(is_q) && !s.ancestors.iter().any(|a| is_q(a))
+    });
+    if !has_non_quiver {
+        return Some(crate::shot_fx::spawn_model(commands, world_root, &pm, place));
+    }
+    let holder = commands
+        .spawn((place, Visibility::Inherited, ChildOf(world_root)))
+        .id();
+    for s in &pm.shapes {
+        let is_q = |n: &str| n.to_ascii_lowercase().contains("quiver");
+        if s.name.as_deref().is_some_and(is_q) || s.ancestors.iter().any(|a| is_q(a)) {
+            continue;
+        }
+        let shape_e = commands
+            .spawn((
+                Mesh3d(s.mesh.clone()),
+                MeshMaterial3d(s.material.clone()),
+                Transform::from_matrix(Mat4::from(s.transform)),
+                Visibility::Inherited,
+                NotShadowCaster,
+            ))
+            .id();
+        commands.entity(holder).add_child(shape_e);
+    }
+    Some(holder)
 }
 
 fn handle_arrow_spawns(

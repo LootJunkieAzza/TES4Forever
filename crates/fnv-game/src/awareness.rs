@@ -1179,9 +1179,11 @@ impl Game<'_> {
             if !self.world.is_enabled(other).unwrap_or(false) {
                 return Some(Hostile::No);
             }
-            // A Frenzied actor (Aggression >= 3) attacks members of its own faction too
-            // [observed: npc-behaviour-compare.md §16.7; documented: GECK wiki AI Data Tab].
-            if self.kin_in_round(actor, other) && aggression(actor)? < 3 {
+            // A Frenzied actor attacks members of its own faction too (FNV Aggression >= 3
+            // [observed: npc-behaviour-compare.md §16.7; documented: GECK wiki AI Data Tab];
+            // Oblivion uses a 0..=100 scale where 100 is frenzied [documented: UESP CS Aggression]).
+            let frenzied = if self.is_oblivion() { 100 } else { 3 };
+            if self.kin_in_round(actor, other) && aggression(actor)? < frenzied {
                 return Some(Hostile::No);
             }
             // "Defensive Combat": "The actor will not attack an NPC or creature, unless he
@@ -1198,15 +1200,31 @@ impl Game<'_> {
         // "Cannot be set to be Friend or Ally to anyone" [documented: GECK wiki AI Data
         // Tab]: a Frenzied target loses Ally/Friend protection here as well as in
         // `Game::reaction_to`.
-        if matches!(relation, 2 | 3) && other != FormId::PLAYER_REF && aggression(other).is_some_and(|a| a >= 3) {
+        let frenzied = if self.is_oblivion() { 100 } else { 3 };
+        if matches!(relation, 2 | 3) && other != FormId::PLAYER_REF && aggression(other).is_some_and(|a| a >= frenzied) {
             relation = 0;
         }
         let aggression = aggression(actor)?;
-        let hostile = match aggression {
-            a if a >= 3 => true,
-            2 => relation != 2 && relation != 3,
-            1 => relation == 1,
-            _ => false,
+        let hostile = if self.is_oblivion() {
+            // Oblivion AIDT.aggression is 0..=100 [documented: UESP CS Aggression]:
+            // <= 5 never initiates unprovoked combat; > disposition attacks (neutral ~50,
+            // enemy faction attacks when > 5, ally/friend only at 100).
+            if aggression <= 5 {
+                false
+            } else if aggression >= 100 || relation == 1 {
+                true
+            } else if matches!(relation, 2 | 3) {
+                false
+            } else {
+                aggression > 50
+            }
+        } else {
+            match aggression {
+                a if a >= 3 => true,
+                2 => relation != 2 && relation != 3,
+                1 => relation == 1,
+                _ => false,
+            }
         };
         Some(Hostile::of(hostile, Hostile::Aggression { aggression, relation }))
     }

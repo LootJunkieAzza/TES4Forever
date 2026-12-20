@@ -639,6 +639,18 @@ impl<'a> Resolver<'a> {
             }
         }
         for &w in &drawn {
+            // Oblivion shields (TES4 BMDT bit 13 = 0x2000) are rigid NIFs attached onto the
+            // dedicated `Shield` / `Bip01 L Forearm` bone by `weapons::attach_oblivion_shield`,
+            // never skinned body armor parts on the actor skeleton.
+            if tes4
+                && self
+                    .actors
+                    .armors
+                    .get(&w)
+                    .is_some_and(|a| a.slots & (1 << 13) != 0 && a.slots & !(1 << 13) == 0)
+            {
+                continue;
+            }
             if let Some(m) = armor_model(&w) {
                 parts.push(Part { role: "armor".into(), form: w, model: mesh_path(m), texture: None });
             }

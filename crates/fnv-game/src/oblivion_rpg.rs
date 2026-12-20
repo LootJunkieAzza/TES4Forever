@@ -939,7 +939,7 @@ impl Default for OblivionCharacterState {
             OblivionSkill::Block,
             OblivionSkill::Armorer,
             OblivionSkill::HeavyArmor,
-            OblivionSkill::Athletics,
+            OblivionSkill::Conjuration,
             OblivionSkill::Destruction,
             OblivionSkill::Restoration,
         ];

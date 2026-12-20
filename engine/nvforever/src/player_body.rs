@@ -2937,6 +2937,7 @@ fn consume_oblivion_combat_anim_and_attachments(
     shield_holds: Query<(Entity, &crate::weapons::ShieldHold), With<crate::oblivion_combat_render::PlayerShield>>,
     mut last_sheathe: Local<Option<(bool, fnv_combat::oblivion::OblivionWeaponKind)>>,
 ) {
+    let third_layer = body.third_person_layer();
     let Some(b) = body.body.as_mut() else {
         return;
     };
@@ -2997,6 +2998,9 @@ fn consume_oblivion_combat_anim_and_attachments(
                         heavy,
                         active_weapon_kind,
                     ) {
+                        for &shape_e in &hold.shapes {
+                            commands.entity(shape_e).insert((PlayerThirdLayer, third_layer.clone()));
+                        }
                         commands
                             .entity(b.third.root)
                             .insert((hold, crate::oblivion_combat_render::PlayerShield));
@@ -3605,7 +3609,19 @@ fn ensure_body(
                     info!("player weapon model (First person): {}", if rig.sighting.is_some() { "a sighting node: aimed with the down-the-sights clips" } else { "no sighting node: aimed with the hip clips, the view zoomed" });
                 }
                 let mut shapes = 0usize;
+                let hide_oblivion_scb = nvf_assets::data::oblivion_game() && rig.view == View::First;
                 for s in &pm.shapes {
+                    if hide_oblivion_scb {
+                        let is_scb = |n: &str| {
+                            let l = n.to_ascii_lowercase();
+                            l == "scb" || l.starts_with("scb:")
+                        };
+                        if s.name.as_deref().is_some_and(is_scb)
+                            || s.ancestors.iter().any(|a| is_scb(a))
+                        {
+                            continue;
+                        }
+                    }
                     let bone = s.ancestors.iter().find_map(|a| nvf_assets::actor::upb_bone(&bones, a, &skel.by_name));
                     if bone.is_some() && rig.view == View::First {
                         // On the body, behind the first-person view.

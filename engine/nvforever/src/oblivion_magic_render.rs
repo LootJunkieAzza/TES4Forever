@@ -630,20 +630,24 @@ fn select_live_spell(
         return data
             .spells
             .values()
-            .find(|s| {
+            .filter(|s| {
                 s.effects.iter().any(|e| {
                     fnv_game::oblivion_magic::MgefKind::from_sig(e.effect_sig)
                         .is_some_and(fnv_game::oblivion_magic::MgefKind::is_summon)
                         && &e.effect_sig == b"ZSKE"
                 })
             })
+            .min_by_key(|s| (s.cost, s.form_id.0))
             .or_else(|| {
-                data.spells.values().find(|s| {
-                    s.effects.iter().any(|e| {
-                        fnv_game::oblivion_magic::MgefKind::from_sig(e.effect_sig)
-                            .is_some_and(fnv_game::oblivion_magic::MgefKind::is_summon)
+                data.spells
+                    .values()
+                    .filter(|s| {
+                        s.effects.iter().any(|e| {
+                            fnv_game::oblivion_magic::MgefKind::from_sig(e.effect_sig)
+                                .is_some_and(fnv_game::oblivion_magic::MgefKind::is_summon)
+                        })
                     })
-                })
+                    .min_by_key(|s| (s.cost, s.form_id.0))
             });
     }
     if let Some(id) = selected_id {
@@ -651,16 +655,22 @@ fn select_live_spell(
             return Some(sp);
         }
     }
-    // Prefer a starter OnSelf Heal or OnTarget Flare spell from Oblivion.esm when none is selected.
+    // Prefer a starter OnTarget Fire spell (Flare / Fireball) from Oblivion.esm when none is
+    // selected so live `C` launches a visible projectile, falling back to Heal Minor Wounds.
     data.spells
         .values()
-        .find(|s| s.edid.eq_ignore_ascii_case("StandardRestoreHealth1Novice"))
+        .find(|s| s.edid.eq_ignore_ascii_case("StandardFireDamageTarget1Novice"))
         .or_else(|| {
             data.spells.values().find(|s| {
                 s.effects
                     .iter()
                     .any(|e| e.delivery == CastDelivery::OnTarget && &e.effect_sig == b"FIDG")
             })
+        })
+        .or_else(|| {
+            data.spells
+                .values()
+                .find(|s| s.edid.eq_ignore_ascii_case("StandardRestoreHealth1Novice"))
         })
         .or_else(|| data.spells.values().next())
 }
@@ -763,6 +773,8 @@ fn live_cast_and_summon_hotkeys(
     };
 
     let vfs = game_data.as_deref().map(|gd| gd.vfs.as_ref());
+    let magicka_before = character.magicka;
+    let magicka_max = character.max_magicka();
     match cast_oblivion_spell(
         rt_res,
         character,
@@ -777,6 +789,10 @@ fn live_cast_and_summon_hotkeys(
         0.99,
     ) {
         Ok((_outcome, events)) => {
+            info!(
+                "oblivion magic render: live cast {} (0x{:08X}) magicka {:.1} -> {:.1} / {:.1}",
+                spell.edid, spell.form_id.0, magicka_before, character.magicka, magicka_max
+            );
             for ev in events.cast_requests {
                 casts.write(ev);
             }
@@ -803,6 +819,10 @@ fn live_cast_and_summon_hotkeys(
             }
         }
         Err(err) => {
+            info!(
+                "oblivion magic render: live cast {} (0x{:08X}) blocked: {:?}",
+                spell.edid, spell.form_id.0, err
+            );
             let school = spell
                 .effects
                 .first()
@@ -844,10 +864,18 @@ fn spawn_prepared_model(
     parent: Option<Entity>,
     pm: &PreparedModel,
     place: Transform,
+    particle_nif_path: Option<&str>,
+    materials: Option<&mut Assets<NifMaterial>>,
+    emissive_boost: Option<[f32; 3]>,
 ) -> Entity {
     let mut ecmd = commands.spawn((place, Visibility::Inherited));
     if let Some(p) = parent {
         ecmd.insert(ChildOf(p));
+    }
+    if pm.particles {
+        if let Some(path) = particle_nif_path {
+            ecmd.insert(crate::particles::ModelEmitter::new(path));
+        }
     }
     let holder = ecmd.id();
     let nodes: Vec<Entity> = pm
@@ -865,11 +893,23 @@ fn spawn_prepared_model(
     for (n, e) in pm.nodes.iter().zip(&nodes) {
         commands.entity(n.parent.map_or(holder, |p| nodes[p])).add_child(*e);
     }
+    let mut mats = materials;
     for s in &pm.shapes {
+        let mat_handle = if let (Some(rgb), Some(mat_assets)) = (emissive_boost, mats.as_deref_mut()) {
+            if let Some(base) = mat_assets.get(&s.material).cloned() {
+                let mut boosted = base;
+                boosted.base.emissive = LinearRgba::rgb(rgb[0] * 4.5, rgb[1] * 4.5, rgb[2] * 4.5);
+                mat_assets.add(boosted)
+            } else {
+                s.material.clone()
+            }
+        } else {
+            s.material.clone()
+        };
         let shape_e = commands
             .spawn((
                 Mesh3d(s.mesh.clone()),
-                MeshMaterial3d(s.material.clone()),
+                MeshMaterial3d(mat_handle),
                 Transform::from_matrix(Mat4::from(s.own)),
                 Visibility::Inherited,
                 NotShadowCaster,
@@ -989,9 +1029,25 @@ fn consume_projectile_spawns(
             }
         };
 
+        let rgb = school_light_color(msg.school, Some(msg.effect_sig));
         let entity = if !msg.nif_path.is_empty() {
             if let Some(pm) = models.model(&msg.nif_path) {
-                spawn_prepared_model(&mut commands, root, &pm, place)
+                info!(
+                    "oblivion magic render: spawned projectile NIF {} (id={}, particles={}, shapes={})",
+                    msg.nif_path,
+                    msg.projectile_id,
+                    pm.particles,
+                    pm.shapes.len()
+                );
+                spawn_prepared_model(
+                    &mut commands,
+                    root,
+                    &pm,
+                    place,
+                    Some(&msg.nif_path),
+                    Some(&mut models.materials),
+                    Some(rgb),
+                )
             } else {
                 let mut ec = commands.spawn((place, Visibility::Inherited));
                 if let Some(r) = root {
@@ -1007,8 +1063,7 @@ fn consume_projectile_spawns(
             ec.id()
         };
 
-        let rgb = school_light_color(msg.school, Some(msg.effect_sig));
-        let intensity = crate::lights::lumens(school_brightness(msg.school), crate::sky::light_unit());
+        let intensity = crate::lights::lumens(school_brightness(msg.school) * 2.0, crate::sky::light_unit());
         let range = (msg.area_radius * 24.0).max(280.0);
         commands.entity(entity).insert(OblivionMagicProjectileEntity).with_child((
             PointLight {
@@ -1054,7 +1109,15 @@ fn consume_impact_events(
         if !msg.nif_path.is_empty() {
             if let Some(pm) = models.model(&msg.nif_path) {
                 let place = place_transform(msg.position, Quat::IDENTITY, root.is_some());
-                let flash_e = spawn_prepared_model(&mut commands, root, &pm, place);
+                let flash_e = spawn_prepared_model(
+                    &mut commands,
+                    root,
+                    &pm,
+                    place,
+                    Some(&msg.nif_path),
+                    None,
+                    None,
+                );
                 commands.entity(flash_e).insert(MagicFlash {
                     remaining_secs: IMPACT_FLASH_DURATION_SECS,
                 });
@@ -1108,10 +1171,16 @@ fn consume_summon_spawns(
         }
 
         let (spawn_pos, heading) = player.as_deref().map_or(([0.0; 3], 0.0), |p| {
-            (summon_spawn_position(p.feet, p.heading), p.heading)
+            (summon_spawn_position(p.feet, p.heading), p.heading + std::f32::consts::PI)
         });
         let rot = Quat::from_rotation_z(-heading);
         let place = place_transform(spawn_pos, rot, in_world_root);
+        info!(
+            "oblivion magic render: spawned summon {} NIF {} (clips={})",
+            msg.target_edid,
+            msg.nif_path,
+            msg.kf_clips.len()
+        );
 
         let mut spawned_entity: Option<Entity> = None;
         let mut rig_scale = 1.0f32;
@@ -1192,7 +1261,7 @@ fn consume_summon_spawns(
             e
         } else if !msg.nif_path.is_empty() {
             if let Some(pm) = models.model(&msg.nif_path) {
-                spawn_prepared_model(&mut commands, root, &pm, place)
+                spawn_prepared_model(&mut commands, root, &pm, place, Some(&msg.nif_path), None, None)
             } else {
                 let mut ec = commands.spawn((place, Visibility::Inherited));
                 if let Some(r) = root {
@@ -1304,7 +1373,7 @@ fn consume_bound_equips(
                 continue;
             };
             let entity = if let Some(bone_e) = attach_bone {
-                let e = spawn_prepared_model(&mut commands, Some(bone_e), &pm, Transform::IDENTITY);
+                let e = spawn_prepared_model(&mut commands, Some(bone_e), &pm, Transform::IDENTITY, Some(nif), None, None);
                 commands.entity(e).insert(Name::new(format!("Bound {}", msg.item_edid)));
                 e
             } else {
@@ -1312,7 +1381,7 @@ fn consume_bound_equips(
                 let place = player.as_deref().map_or(Transform::IDENTITY, |p| {
                     place_transform(p.feet, Quat::from_rotation_z(-p.heading), in_world_root)
                 });
-                let e = spawn_prepared_model(&mut commands, root, &pm, place);
+                let e = spawn_prepared_model(&mut commands, root, &pm, place, Some(nif), None, None);
                 commands.entity(e).insert((
                     Name::new(format!("Bound {}", msg.item_edid)),
                     BoundGearFallbackVisual { slot: msg.slot, in_world_root },

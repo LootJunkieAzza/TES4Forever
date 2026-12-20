@@ -3974,8 +3974,19 @@ fn equip_sync_step(c: &mut Combat, sim: &mut SimState, anim: &mut WeaponAnim, ke
 }
 
 fn sync_equipment(c: &mut Combat, sim: &mut SimState, anim: &mut WeaponAnim, keep_chosen: bool, script: Option<&mut ScriptState>) {
-    let equipped = sim.world.peek(FormId::PLAYER_REF).and_then(|s| s.inventory.as_ref()).map(|i| i.equipped()).unwrap_or_default();
-    let mut equipped = equipped.into_iter().find(|id| c.forms.weapons.contains_key(id));
+    let equipped_all = sim.world.peek(FormId::PLAYER_REF).and_then(|s| s.inventory.as_ref()).map(|i| i.equipped()).unwrap_or_default();
+    let oblivion = nvf_assets::data::oblivion_game();
+    let oblivion_equipped_ammo = if oblivion {
+        equipped_all.iter().copied().find(|id| c.forms.ammo.contains_key(id)).or_else(|| {
+            sim.world
+                .peek(FormId::PLAYER_REF)
+                .and_then(|s| s.inventory.as_ref())
+                .and_then(|inv| inv.iter().find_map(|(id, n)| (n > 0 && c.forms.ammo.contains_key(&id)).then_some(id)))
+        })
+    } else {
+        None
+    };
+    let mut equipped = equipped_all.into_iter().find(|id| c.forms.weapons.contains_key(id));
     // A weapon at zero condition does not stay in the hand, however it got there (a
     // script's SetWeaponHealthPerc) (§17); under the player's Equip Broken Items or Keep
     // Broken Items Equipped tweak it does, and does not fire (`broken_in_hand`).
@@ -3988,7 +3999,12 @@ fn sync_equipment(c: &mut Combat, sim: &mut SimState, anim: &mut WeaponAnim, kee
         equipped = None;
     }
     let mods = equipped.and_then(|id| sim.world.peek(FormId::PLAYER_REF).and_then(|s| s.inventory.as_ref()).map(|i| i.equipped_mods(id))).unwrap_or(0);
-    if c.equipped == Some(equipped) && c.mods == mods {
+    let oblivion_bow_ammo_changed = oblivion
+        && equipped
+            .and_then(|id| c.forms.weapon(id))
+            .is_some_and(|w| w.skill.as_deref() == Some("Marksman"))
+        && c.ammo != oblivion_equipped_ammo;
+    if c.equipped == Some(equipped) && c.mods == mods && !oblivion_bow_ammo_changed {
         return;
     }
     // A mod put on the weapon in hand (`crate::pipboy::item_mod`): its rounds stay in.
@@ -4008,16 +4024,19 @@ fn sync_equipment(c: &mut Combat, sim: &mut SimState, anim: &mut WeaponAnim, kee
         return;
     };
     let w = c.player_stats(id).expect("weapon present");
-    let ammo = c.pick_equip_ammo(id, &w, keep_chosen, |a| player_count(sim, Some(a)) > 0);
+    let oblivion_bow = oblivion && w.skill.as_deref() == Some("Marksman");
+    let ammo = c
+        .pick_equip_ammo(id, &w, keep_chosen, |a| player_count(sim, Some(a)) > 0)
+        .or_else(|| oblivion_bow.then_some(oblivion_equipped_ammo).flatten());
     let chain = c.forms.chain_with(id, &w, ammo);
     let melee = AttackKind::of(&w) != AttackKind::Gun;
     c.melee = melee && chain.projectile.is_none();
-    c.self_ammo = !melee && chain.ammo_choices.is_empty() && chain.projectile.is_some();
-    c.ammo = chain.ammo;
+    c.self_ammo = !melee && !oblivion_bow && chain.ammo_choices.is_empty() && chain.projectile.is_some();
+    c.ammo = chain.ammo.or_else(|| oblivion_bow.then_some(ammo).flatten());
     let carried = player_count(sim, c.ammo);
     let timing = Timing::of(&w, &anim.timing, &c.tuning);
     // Ranged weapons without a projectile (the detonator, binoculars) use no ammo.
-    let no_ammo = melee || c.self_ammo || (chain.projectile.is_none() && chain.ammo_choices.is_empty());
+    let no_ammo = melee || c.self_ammo || (!oblivion_bow && chain.projectile.is_none() && chain.ammo_choices.is_empty());
     c.cycle = Some(Cycle::new(&w, timing, no_ammo, carried));
     if let (Some(n), Some(cy)) = (kept, c.cycle.as_mut()) {
         cy.magazine = n.min(cy.clip_size).min(carried);
@@ -4971,6 +4990,11 @@ pub(crate) fn fire(
     let god = god_mode();
     // Before the weapon's readiness: a holstered gun, the HUD and VATS mode see the same count.
     cycle.magazine = magazine_in_hand(cycle.magazine, player_count(&sim, c.ammo), cycle.no_ammo, cycle.regen.is_some(), god);
+    // Native Oblivion bows are drawn, released, and spend arrows exclusively in `oblivion_combat.rs`.
+    if nvf_assets::data::oblivion_game() && w.skill.as_deref() == Some("Marksman") {
+        c.vats_cone = None;
+        return;
+    }
     if !anim.ready {
         if vats_shot.is_some() {
             info!("combat: the VATS mode shot could not leave (the weapon is not out)");

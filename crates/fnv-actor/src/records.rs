@@ -452,7 +452,8 @@ impl ActorForms {
             return None;
         }
         let decoded = extract::decode(r, schema).ok()?;
-        Some(weapon(lo, pi, id, &decoded, &mut Issues::default()))
+        let tes4 = lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4);
+        Some(weapon(lo, pi, id, &decoded, tes4, &mut Issues::default()))
     }
 
     pub fn build(lo: &LoadOrder, schema: &Schema) -> ActorForms {
@@ -697,7 +698,7 @@ fn load_one(lo: &LoadOrder, pi: usize, id: FormId, sig: &[u8; 4], d: &[Decoded],
         // Oblivion clothing (CLOT): worn like armor with 0 DT/DR and no BIPL list.
         b"CLOT" if tes4 => Loaded::Armor(armor(d, true)),
         b"WEAP" => {
-            let mut w = weapon(lo, pi, id, d, issues);
+            let mut w = weapon(lo, pi, id, d, tes4, issues);
             let list = fid(lo, pi, id, "BIPL", first(d, b"BIPL"), issues);
             w.addons = list.map(|l| crate::furniture::list_members(lo, l)).unwrap_or_default();
             Loaded::Weapon(Box::new(w))
@@ -946,17 +947,57 @@ pub fn hand_grip(name: &str) -> Option<u8> {
     name.strip_prefix("HandGrip")?.parse::<u8>().ok().filter(|n| (1..=6).contains(n))
 }
 
-fn weapon(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], issues: &mut Issues) -> Weapon {
+/// Maps a TES4 (`Oblivion.esm`) `WEAP.DATA.type` enum value to NVF's canonical
+/// `AnimType` label (`1hm` / `2hm` / `2hr` -> `bow`) and Oblivion combat skill.
+pub fn tes4_weapon_anim_and_skill(data: Option<&Value>) -> (Option<&'static str>, Option<&'static str>) {
+    let Some(t) = data.and_then(|v| v.get("type")) else {
+        return (None, None);
+    };
+    if let Some(lbl) = text(t) {
+        return match lbl.as_str() {
+            "Blade One Hand" => (Some("Melee (1 Hand)"), Some("Blade")),
+            "Blade Two Hand" => (Some("Melee (2 Hand)"), Some("Blade")),
+            "Blunt One Hand" => (Some("Melee (1 Hand)"), Some("Blunt")),
+            "Blunt Two Hand" => (Some("Melee (2 Hand)"), Some("Blunt")),
+            "Staff" => (Some("Melee (2 Hand)"), Some("Blunt")),
+            "Bow" => (Some("Rifle - Ballistic (2 Hand)"), Some("Marksman")),
+            _ => (None, None),
+        };
+    }
+    match int(t, "value").or_else(|| t.as_i64()) {
+        Some(0) => (Some("Melee (1 Hand)"), Some("Blade")),
+        Some(1) => (Some("Melee (2 Hand)"), Some("Blade")),
+        Some(2) => (Some("Melee (1 Hand)"), Some("Blunt")),
+        Some(3) => (Some("Melee (2 Hand)"), Some("Blunt")),
+        Some(4) => (Some("Melee (2 Hand)"), Some("Blunt")),
+        Some(5) => (Some("Rifle - Ballistic (2 Hand)"), Some("Marksman")),
+        _ => (None, None),
+    }
+}
+
+fn weapon(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], tes4: bool, issues: &mut Issues) -> Weapon {
     let dnam = first(d, b"DNAM");
+    let data = first(d, b"DATA");
     let flags = dnam.and_then(|v| v.get("flags1"));
+    let (tes4_anim, tes4_skill) = if tes4 && dnam.is_none() {
+        tes4_weapon_anim_and_skill(data)
+    } else {
+        (None, None)
+    };
     Weapon {
         edid: first(d, b"EDID").and_then(text),
         model: path(first(d, b"MODL")),
-        anim_type: dnam.and_then(|v| v.get("animation_type")).and_then(text),
-        damage: first(d, b"DATA").and_then(|v| int(v, "base_damage")).unwrap_or(0) as i32,
+        anim_type: dnam
+            .and_then(|v| v.get("animation_type"))
+            .and_then(text)
+            .or_else(|| tes4_anim.map(str::to_string)),
+        damage: data.and_then(|v| int(v, "base_damage")).unwrap_or(0) as i32,
         projectile: fid(lo, pi, id, "DNAM projectile", dnam.and_then(|v| v.get("projectile")), issues),
         explosion_damage: 0.0,
-        skill: dnam.and_then(|v| v.get("skill")).and_then(text),
+        skill: dnam
+            .and_then(|v| v.get("skill"))
+            .and_then(text)
+            .or_else(|| tes4_skill.map(str::to_string)),
         embedded: flags.is_some_and(|f| has_flag(f, "Embedded Weapon")),
         non_playable: flags.is_some_and(|f| has_flag(f, "Non-Playable")),
         not_for_npcs: dnam.and_then(|v| v.get("flags2")).is_some_and(|f| has_flag(f, "Player Only") || has_flag(f, "Not Used In Normal Combat")),

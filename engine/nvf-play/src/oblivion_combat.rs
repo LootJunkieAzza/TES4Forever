@@ -1051,10 +1051,10 @@ fn sync_oblivion_combat_from_world(
             hash ^= u64::from(c.to_bits());
         }
     }
-    let arrow_count_hash: u64 = equipped
+    let arrow_count_hash: u64 = inv
         .iter()
-        .map(|&id| inv.count(id) as u64)
-        .fold(0u64, |acc, n| acc.rotate_left(5) ^ n);
+        .filter(|&(id, n)| n > 0 && decode_tes4_ammo(pw.lo, id).is_some())
+        .fold(0u64, |acc, (id, n)| acc.rotate_left(7) ^ u64::from(id.0) ^ (n as u64));
     hash ^= arrow_count_hash;
     if hash == state.last_synced_equip_hash {
         return;
@@ -1126,6 +1126,29 @@ fn sync_oblivion_combat_from_world(
                 bypasses_normal_resist: bypasses_normal,
                 enchanted,
             });
+        }
+    }
+
+    // Fallback: in `fnv-sim`, `AMMO` forms may remain in inventory rather than `equipped()`;
+    // resolve the first carried TES4 `AMMO` stack so Oblivion bows always have arrows ready.
+    if next_ammo.is_none() {
+        for (id, n) in inv.iter() {
+            if n <= 0 {
+                continue;
+            }
+            if let Some((nif_path, base_damage, bypasses_normal, enchanted)) =
+                decode_tes4_ammo(pw.lo, id)
+            {
+                next_ammo = Some(EquippedOblivionAmmo {
+                    form_id: id,
+                    nif_path,
+                    base_damage,
+                    count: n as u32,
+                    bypasses_normal_resist: bypasses_normal,
+                    enchanted,
+                });
+                break;
+            }
         }
     }
 
@@ -1485,6 +1508,10 @@ fn step_oblivion_player_combat(
                     material,
                     poison,
                 };
+                info!(
+                    "oblivion combat: bow fired {} (ammo={}, speed={:.0}, tension={:.2})",
+                    req.nif_path, req.ammo_id, speed, tension
+                );
                 arrows.arrows.push(OblivionArrowFlight {
                     pos: req.origin,
                     vel: req.velocity,
