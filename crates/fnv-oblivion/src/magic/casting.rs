@@ -16,7 +16,7 @@ use super::{
     MIN_SPELL_COST_MULT, POISON_APPLY_SOUND_VFS, POTION_DRINK_SOUND_VFS, SPELL_CAST_FATIGUE_COST,
     SPELL_COST_MULT_BASE, SPELL_COST_MULT_PER_SKILL, UNITS_PER_FOOT,
 };
-use crate::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill};
+use crate::rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill};
 
 // ---- 1. School Mastery, Cost Scaling & Armor Spell Effectiveness -------------
 

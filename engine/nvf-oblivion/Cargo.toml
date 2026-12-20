@@ -1,0 +1,18 @@
+[package]
+name = "nvf-oblivion"
+description = "Native Oblivion (TES4) Bevy state, pure render/AI/world/combat/magic helpers, standalone systems, and unit tests decoupled from monolithic nvforever"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+bevy.workspace = true
+fnv-combat.workspace = true
+fnv-esm.workspace = true
+fnv-game.workspace = true
+fnv-oblivion.workspace = true
+fnv-sim.workspace = true
+fnv-world.workspace = true
+nvf-assets.workspace = true
+nvf-play.workspace = true

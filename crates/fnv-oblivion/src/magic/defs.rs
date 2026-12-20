@@ -15,7 +15,7 @@ use super::{
     SoulLevel, SpellType, MGEF_FLAG_DETRIMENTAL, MGEF_FLAG_HOSTILE,
     SPEL_FLAG_DISABLE_ABSORB_REFLECT, SPEL_FLAG_IGNORE_LOS, SPEL_FLAG_NO_AUTO_CALC,
 };
-use crate::oblivion_rpg::{DecodeError, MasteryTier};
+use crate::rpg::{DecodeError, MasteryTier};
 
 // ---- Verified VFS Path Normalization Helpers [observed: Oblivion BSAs] --------
 

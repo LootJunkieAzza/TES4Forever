@@ -14,7 +14,7 @@ use super::{
     ResistProfile, SpellCuePaths, SummonTargetKind, AV_RESIST_DISEASE, AV_RESIST_FIRE,
     AV_RESIST_FROST, AV_RESIST_MAGIC, AV_RESIST_PARALYSIS, AV_RESIST_SHOCK,
 };
-use crate::oblivion_rpg::{OblivionAttribute, OblivionSkill};
+use crate::rpg::{OblivionAttribute, OblivionSkill};
 
 /// Canonical duration for 24-hour Greater Powers in game seconds
 /// `[documented: UESP Oblivion Powers]`.

@@ -12,7 +12,7 @@ use super::{
     ENCHANTING_GOLD_MULT, MAX_WEAPON_ENCHANT_STRIKE_COST, MGEF_FLAG_ENCHANTING,
     MGEF_FLAG_SPELLMAKING, SOUL_CAPACITY_GRAND, SPELLMAKING_GOLD_MULT,
 };
-use crate::oblivion_rpg::{MasteryTier, OblivionCharacterState};
+use crate::rpg::{MasteryTier, OblivionCharacterState};
 
 // ---- 6. Soul Trap, Soul Gems, Azura's Star, Varla & Welkynd Stones -----------
 

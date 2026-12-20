@@ -13,6 +13,7 @@ fnv-nav = { path = "../fnv-nav" }
 fnv-sim = { path = "../fnv-sim" }
 fnv-world = { path = "../fnv-world" }
 fnv-script = { path = "../fnv-script" }
+fnv-oblivion = { path = "../fnv-oblivion" }
 fnv-util = { path = "../fnv-util" }
 fnv-ui = { path = "../fnv-ui" }
 fnv-vfs = { path = "../fnv-vfs" }

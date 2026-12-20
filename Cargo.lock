@@ -1538,6 +1538,7 @@ dependencies = [
  "fnv-esm",
  "fnv-install",
  "fnv-nav",
+ "fnv-oblivion",
  "fnv-save",
  "fnv-script",
  "fnv-sim",
@@ -1607,6 +1608,17 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "fnv-oblivion"
+version = "0.10.0"
+dependencies = [
+ "fnv-esm",
+ "fnv-sim",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use fnv_esm::LoadOrder;
 
 use super::*;
-use crate::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState};
+use fnv_sim::FormId;
+use crate::rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState};
 
 fn mk_mgef(sig: [u8; 4], school: MagicSchool, base_cost: f32, flags: u32, resist_value: i32) -> OblivionMagicEffectDef {
     OblivionMagicEffectDef {
@@ -137,8 +138,7 @@ fn active_effects_dispel_reflect_absorb_and_resist() {
     };
 
     let mut ms = OblivionMagicState::default();
-    let mut ch = OblivionCharacterState::default();
-    ch.magicka = 10.0;
+    let mut ch = OblivionCharacterState { magicka: 10.0, ..Default::default() };
 
     // Reflect takes priority.
     ms.resists.spell_reflect = 50.0;
@@ -294,8 +294,7 @@ fn soul_trap_azuras_star_varla_and_welkynd_stones() {
     assert_eq!(items[2].0, 200.0);
 
     // Welkynd Stone restores full Magicka.
-    let mut ch = OblivionCharacterState::default();
-    ch.magicka = 5.0;
+    let mut ch = OblivionCharacterState { magicka: 5.0, ..Default::default() };
     let restored = use_welkynd_stone(&mut ch);
     assert!((ch.magicka - ch.max_magicka()).abs() < 1e-4);
     assert!(restored > 0.0);
@@ -962,8 +961,7 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
 
     // GAP-12: Single-reflect cap & 50% Spell Absorption penalty on reflected spells.
     let mut ms = OblivionMagicState::default();
-    let mut ch = OblivionCharacterState::default();
-    ch.magicka = 0.0;
+    let mut ch = OblivionCharacterState { magicka: 0.0, ..Default::default() };
     ms.resists.spell_reflect = 100.0;
     ms.resists.spell_absorb = 100.0;
     let fire = EffectItemDef {
@@ -1084,8 +1082,7 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     assert!(is_shade_of_the_revenant_day(17));
 
     // GAP-18: Invisibility breaks on actions except Z-grab, Feather caps at carried weight.
-    let mut i_ms = OblivionMagicState::default();
-    i_ms.invisible = true;
+    let mut i_ms = OblivionMagicState { invisible: true, ..Default::default() };
     assert!(!i_ms.break_invisibility_on_action(true));
     assert!(i_ms.invisible);
     assert!(i_ms.break_invisibility_on_action(false));

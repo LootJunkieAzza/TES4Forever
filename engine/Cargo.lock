@@ -3744,6 +3744,7 @@ dependencies = [
  "fnv-esm",
  "fnv-install",
  "fnv-nav",
+ "fnv-oblivion",
  "fnv-save",
  "fnv-script",
  "fnv-sim",
@@ -3805,6 +3806,17 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "fnv-oblivion"
+version = "0.10.0"
+dependencies = [
+ "fnv-esm",
+ "fnv-sim",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5881,6 +5893,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "nvf-oblivion"
+version = "0.10.0"
+dependencies = [
+ "bevy",
+ "fnv-combat",
+ "fnv-esm",
+ "fnv-game",
+ "fnv-oblivion",
+ "fnv-sim",
+ "fnv-world",
+ "nvf-assets",
+ "nvf-play",
+]
+
+[[package]]
 name = "nvf-play"
 version = "0.10.0"
 dependencies = [
@@ -6051,6 +6078,7 @@ dependencies = [
  "nvf-build",
  "nvf-coop",
  "nvf-dlss-files",
+ "nvf-oblivion",
  "nvf-play",
  "nvf-rtgi",
  "nvf-rtgi-live",

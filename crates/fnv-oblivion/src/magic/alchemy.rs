@@ -8,7 +8,7 @@ use super::{
     IngredientDef, OblivionMagicData, OblivionMagicEffectDef, MGEF_FLAG_NO_DURATION,
     MGEF_FLAG_NO_MAGNITUDE, XP_ALCHEMY_BREW,
 };
-use crate::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill};
+use crate::rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill};
 
 // ---- 5. Alchemy Potion & Poison Crafting (4-Apparatus System) ----------------
 
