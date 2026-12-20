@@ -164,8 +164,15 @@ fn settings_page() -> super::Page {
     super::Page::Settings { selected: None }
 }
 
+pub(super) fn owns_page(page: super::Page) -> bool {
+    is_oblivion() && matches!(page, super::Page::Main | super::Page::Settings { .. })
+}
+
 pub(super) fn shared_page(page: Res<super::Page>, request: Res<super::PageRequest>) -> bool {
-    !is_oblivion() || *page != super::Page::Main || request.0.is_some()
+    !is_oblivion()
+        || (!matches!(*page, super::Page::Main | super::Page::Settings { .. })
+            && !matches!(request.0, Some(super::Page::Settings { .. })))
+        || matches!(request.0, Some(super::Page::Load { .. } | super::Page::Save { .. } | super::Page::Mods))
 }
 
 fn parchment(page: Res<super::Page>, menu: Option<Res<crate::main_menu::MainMenu>>, intro: Option<Res<crate::intro::Intro>>) -> bool {
@@ -208,6 +215,7 @@ pub(super) fn install(app: &mut App) {
                 .run_if(is_oblivion),
         )
         .add_systems(OnExit(PlayState::Menu), close_pause);
+    super::oblivion_options::install(app);
 }
 
 fn preload_pause_bsa(
@@ -258,7 +266,7 @@ fn toggle_ui_layout(ui_settings: Option<&mut OblivionUiSettings>) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn handle_keys(
+pub(super) fn handle_keys(
     keys: Res<ButtonInput<KeyCode>>,
     paused: Res<Paused>,
     mut state: ResMut<OblivionPauseState>,

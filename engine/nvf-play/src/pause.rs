@@ -259,6 +259,8 @@
 //! `release` (the left mouse button) [design: #1953].
 
 mod codemod_settings;
+#[path = "oblivion_options.rs"]
+pub mod oblivion_options;
 #[path = "oblivion_pause.rs"]
 pub mod oblivion_pause;
 mod touch;
@@ -2611,7 +2613,7 @@ fn band(root: &mut ChildSpawnerCommands, look: &PauseLook, node: Node) {
 
 /// Draw the page `d` (the one before it is gone already).
 fn spawn_page(commands: &mut Commands, d: &Drawn, look: &PauseLook, settings: &[Setting], list: &LoadList, glyphs: &crate::pad::PadGlyphs) {
-    if (d.under_main || nvf_assets::data::oblivion_game()) && d.page == Page::Main {
+    if (d.under_main && d.page == Page::Main) || oblivion_pause::owns_page(d.page) {
         return;
     }
     let f = &look.faces;
