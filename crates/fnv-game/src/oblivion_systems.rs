@@ -635,3 +635,44 @@ pub fn dismount_horse(game: &mut Game<'_>) -> bool {
     true
 }
 
+// ============================================================================
+// 6. Phase B Boundary Helpers (Witness / Theft / Guard Yield / Radiant Package)
+// ============================================================================
+
+/// Evaluates a theft/pickpocket attempt against the detected witness set:
+/// unwitnessed crimes add **0** bounty and fire **0** `OnAlarm` events; witnessed
+/// crimes commit bounty, faction counters, and `OnAlarm` through [`report_crime_with_alarm`].
+pub fn evaluate_theft_crime(
+    game: &mut Game<'_>,
+    kind: CrimeKind,
+    criminal: FormId,
+    item_value: i32,
+    faction: Option<FormId>,
+    detected_witnesses: &[FormId],
+) -> i32 {
+    if !game.is_oblivion() || detected_witnesses.is_empty() {
+        return 0;
+    }
+    report_crime_with_alarm(game, kind, criminal, item_value, faction, detected_witnesses)
+}
+
+/// Unified Phase B guard arrest/yield dispatch wrapper over [`resolve_arrest`].
+pub fn dispatch_guard_interaction(
+    game: &mut Game<'_>,
+    guard: FormId,
+    choice: ArrestChoice,
+    disposition: u8,
+    guards_nearby: &[FormId],
+    rng_seed: u64,
+) -> ArrestOutcome {
+    resolve_arrest(game, guard, choice, disposition, guards_nearby, rng_seed)
+}
+
+/// Unified Phase B Radiant AI package selection wrapper over [`select_actor_oblivion_package`].
+pub fn select_next_radiant_package(
+    game: &mut Game<'_>,
+    actor: FormId,
+) -> Option<(FormId, OblivionPackageType)> {
+    select_actor_oblivion_package(game, actor)
+}
+

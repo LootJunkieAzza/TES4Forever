@@ -7465,6 +7465,54 @@ impl<'a> Game<'a> {
         self.is_oblivion() && self.oblivion_scripts.yielding_actors.contains(&actor)
     }
 
+    /// Oblivion CTDA `IsHorseStolen` (`282`): returns `true` when the target horse
+    /// (or player's `last_ridden_horse` when `on` is `None`/player) is registered in
+    /// `oblivion_world.horses` as unowned and not in `oblivion_scripts.owned_horses`.
+    /// Always `false` for non-Oblivion (FNV/TTW) sessions.
+    pub fn is_horse_stolen(&self, on: Option<FormId>) -> bool {
+        if !self.is_oblivion() {
+            return false;
+        }
+        let target = on
+            .filter(|&id| id != FormId::PLAYER_REF)
+            .or(self.oblivion_scripts.last_ridden_horse);
+        let Some(horse) = target else {
+            return false;
+        };
+        if self.oblivion_scripts.owned_horses.contains(&horse) {
+            return false;
+        }
+        self.oblivion_world
+            .horses
+            .get(&horse)
+            .is_some_and(|st| !st.owned)
+    }
+
+    /// Oblivion CTDA `GetUsedItemLevel` (`258`): returns `0.0` for FNV/TTW and for
+    /// ground pick-up idles (`None`/player), or the referenced non-player actor's
+    /// level when present in `data.actors`.
+    pub fn used_item_level(&self, on: Option<FormId>) -> f64 {
+        if !self.is_oblivion() {
+            return 0.0;
+        }
+        let Some(target) = on.filter(|&id| id != FormId::PLAYER_REF) else {
+            return 0.0;
+        };
+        let base = self.world.placed.get(target).map(|p| p.base).unwrap_or(target);
+        let Some(def) = self.data.actors.get(&base) else {
+            return 0.0;
+        };
+        if def.pc_level_mult {
+            let player_level = self.player.oblivion.as_ref().map_or(1, |o| o.level).max(1);
+            let scaled = (f64::from(player_level) * (def.level_raw as f64 / 1000.0)).round();
+            let lo = def.calc_min.max(1) as f64;
+            let hi = if def.calc_max > 0 { def.calc_max.max(def.calc_min.max(1)) as f64 } else { scaled.max(lo) };
+            scaled.clamp(lo, hi)
+        } else {
+            def.level_raw.max(0) as f64
+        }
+    }
+
     /// An actor equipped `item`: OnActorEquip on the actor's own script, then, unless the
     /// item was used up (an aid item), OnEquip on the item's script.
     pub fn equip_events(&mut self, actor: FormId, item: FormId, consumed: bool) {
@@ -11043,16 +11091,13 @@ impl<'a> Game<'a> {
         if c.function == cond::IS_GREETING_PLAYER {
             return if on.is_some_and(|a| self.is_greeting_player(a)) { 1.0 } else { 0.0 };
         }
-        // What "the used item's level" counts is not documented; 0 keeps the only
-        // conditions on it (the ground pick-up idles, `== 0`) passing, as they did before
-        // the index was named [hypothesis: a level of 0 is the ground, the idles' case].
-        // IsHorseStolen: New Vegas has no horses, so none is stolen [hypothesis: a check
-        // left from the engine's earlier game; the name is xEdit's, #3617].
+        // GetUsedItemLevel (258) / IsHorseStolen (282): FNV keeps 0.0 unchanged;
+        // Oblivion evaluates against canonical horse ownership / actor state.
         if c.function == cond::IS_HORSE_STOLEN {
-            return 0.0;
+            return if self.is_horse_stolen(on) { 1.0 } else { 0.0 };
         }
         if c.function == cond::GET_USED_ITEM_LEVEL {
-            return 0.0;
+            return self.used_item_level(on);
         }
         // The VATS area functions have condition indices only, too (`crate::vats`).
         if crate::vats::is_area_function(c.function) {

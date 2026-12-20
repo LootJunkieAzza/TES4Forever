@@ -154,6 +154,18 @@ impl OblivionWeaponKind {
         }
     }
 
+    /// Maps an optional TES4 `WEAP.DATA.type` to its weapon kind, defaulting unarmed /
+    /// missing weapon types to [`Self::HandToHand`] instead of misclassifying as `Blade1H`.
+    pub const fn from_tes4_type_or_unarmed(raw: Option<u32>) -> Self {
+        match raw {
+            Some(code) => match Self::from_tes4_type(code) {
+                Some(kind) => kind,
+                None => Self::HandToHand,
+            },
+            None => Self::HandToHand,
+        }
+    }
+
     /// Governing TES4 skill actor-value code (`None` for staves).
     pub const fn governing_skill_av(self) -> Option<u16> {
         match self {
@@ -2587,5 +2599,17 @@ mod tests {
         assert!(!is_over_encumbered(200.0, 40.0));
         assert!(is_over_encumbered(200.1, 40.0));
         assert!(!is_over_encumbered(f32::NAN, 40.0));
+    }
+
+    #[test]
+    fn weapon_type_classification_maps_all_tes4_kinds_and_unarmed() {
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(0)).governing_skill_av(), Some(skill_av::BLADE));
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(1)), OblivionWeaponKind::Blade2H);
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(2)).governing_skill_av(), Some(skill_av::BLUNT));
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(3)), OblivionWeaponKind::Blunt2H);
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(4)).governing_skill_av(), None);
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(5)).governing_skill_av(), Some(skill_av::MARKSMAN));
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(None), OblivionWeaponKind::HandToHand);
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(None).governing_skill_av(), Some(skill_av::HAND_TO_HAND));
     }
 }

@@ -258,6 +258,11 @@ pub fn pray_at_chapel_altar_on_game(game: &mut Game<'_>) -> Option<ChapelPrayerO
     ))
 }
 
+/// Phase B single-call dispatch alias for Chapel Altar activation (strictly `is_oblivion()`-gated).
+pub fn dispatch_chapel_altar_activation(game: &mut Game<'_>) -> Option<ChapelPrayerOutcome> {
+    pray_at_chapel_altar_on_game(game)
+}
+
 impl From<crate::oblivion_dlc::WayshrineDeity> for NineDivine {
     fn from(d: crate::oblivion_dlc::WayshrineDeity) -> Self {
         use crate::oblivion_dlc::WayshrineDeity as W;

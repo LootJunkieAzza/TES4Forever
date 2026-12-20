@@ -399,6 +399,10 @@ pub fn resolve_leveled_list(def: &LeveledListDef, player_level: u16, seed: u64) 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CellRespawnTracker {
     last_visited_hour: BTreeMap<FormId, f64>,
+    /// Tracks actual cell *departure* hour so staying inside a cell for days never
+    /// triggers respawn from arrival timestamp (`P1-16`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    last_departed_hour: BTreeMap<FormId, f64>,
     cleared_cells: BTreeSet<FormId>,
 }
 
@@ -412,6 +416,18 @@ impl CellRespawnTracker {
         if current_hour.is_finite() {
             self.last_visited_hour.insert(cell_id, current_hour);
         }
+    }
+
+    /// Records that the player actually **departed** `cell_id` at `current_hour`
+    /// (used for the exact next-whole-hour absence clock).
+    pub fn mark_departed(&mut self, cell_id: FormId, current_hour: f64) {
+        if current_hour.is_finite() {
+            self.last_departed_hour.insert(cell_id, current_hour);
+        }
+    }
+
+    pub fn last_departed(&self, cell_id: FormId) -> Option<f64> {
+        self.last_departed_hour.get(&cell_id).copied()
     }
 
     /// Marks `cell_id` as cleared at `current_hour`.
@@ -444,19 +460,35 @@ impl CellRespawnTracker {
     /// cells respawn 72 whole hours after the next whole hour of player absence
     /// [documented: UESP Oblivion:Respawning — `iHoursToRespawnCell = 72`].
     pub fn should_respawn_next_whole_hour(&self, cell_id: FormId, current_hour: f64) -> bool {
-        let Some(&last) = self.last_visited_hour.get(&cell_id) else {
+        self.should_respawn_after_departure(cell_id, current_hour, 72.0)
+    }
+
+    /// Exact next-whole-hour respawn check anchored on `last_departed_hour` (falling back
+    /// to `last_visited_hour` for cells saved before departure tracking existed).
+    pub fn should_respawn_after_departure(
+        &self,
+        cell_id: FormId,
+        current_hour: f64,
+        respawn_hours: f64,
+    ) -> bool {
+        let Some(&anchor) = self
+            .last_departed_hour
+            .get(&cell_id)
+            .or_else(|| self.last_visited_hour.get(&cell_id))
+        else {
             return false;
         };
-        if !current_hour.is_finite() || !last.is_finite() {
+        if !current_hour.is_finite() || !anchor.is_finite() || !respawn_hours.is_finite() {
             return false;
         }
-        let next_whole_hour = last.floor() + 1.0;
-        current_hour >= next_whole_hour + 72.0
+        let next_whole_hour = anchor.floor() + 1.0;
+        current_hour >= next_whole_hour + respawn_hours.max(0.0)
     }
 
     /// Clears the respawned flag for `cell_id` and resets its visit timestamp.
     pub fn mark_respawned(&mut self, cell_id: FormId, current_hour: f64) {
         self.cleared_cells.remove(&cell_id);
+        self.last_departed_hour.remove(&cell_id);
         self.mark_visited(cell_id, current_hour);
     }
 }
@@ -1025,6 +1057,33 @@ pub fn tick_oblivion_vitals(
         CONSTANT_FATIGUE_REGEN_PER_SEC
     };
     state.fatigue = (state.fatigue + f_rate * dt_secs).clamp(0.0, max_f);
+}
+
+/// Single-owner monotonic-clock wrapper around [`tick_oblivion_vitals`] so overlapping
+/// simulation systems cannot double-regenerate Magicka or Fatigue on the same timestamp (`P1-13`).
+/// Returns the actual elapsed `dt_secs` applied (`0.0` when skipped).
+pub fn tick_oblivion_vitals_guarded(
+    state: &mut OblivionCharacterState,
+    last_tick_secs: &mut Option<f64>,
+    now_secs: f64,
+    running: bool,
+    stunted_magicka: bool,
+) -> f32 {
+    if !now_secs.is_finite() {
+        return 0.0;
+    }
+    let Some(prev) = *last_tick_secs else {
+        *last_tick_secs = Some(now_secs);
+        return 0.0;
+    };
+    let dt = now_secs - prev;
+    if !dt.is_finite() || dt <= 0.0 {
+        return 0.0;
+    }
+    *last_tick_secs = Some(now_secs);
+    let dt_f32 = dt as f32;
+    tick_oblivion_vitals(state, dt_f32, running, stunted_magicka);
+    dt_f32
 }
 
 /// Effective worn weight contributing to movement slowdown after Armor mastery perks:
