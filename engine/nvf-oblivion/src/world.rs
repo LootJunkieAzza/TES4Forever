@@ -15,6 +15,18 @@ use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionCharacterState};
 use fnv_sim::FormId;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Actor rigs inherit the root rotation and cell offset. Keep their scale intact.
+pub fn set_cell_actor_pose(
+    local: &mut Transform,
+    cell: &GlobalTransform,
+    pos: [f32; 3],
+    heading: f32,
+) {
+    let origin = nvf_play::space::to_game(cell.translation());
+    local.translation = Vec3::from(pos) - Vec3::from(origin);
+    local.rotation = Quat::from_rotation_z(-heading);
+}
+
 pub const TORCH02_FORM_ID: u32 = 0x0002_CF9F;
 pub const TORCH02_MESH_LIT: &str = "meshes\\lights\\torch02.nif";
 pub const TORCH02_MESH_UNLIT: &str = "meshes\\lights\\torch02noflame.nif";
@@ -1444,6 +1456,32 @@ pub fn step_weather_state(weather: &mut OblivionWeatherState, dt: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn check_actor_pose(origin: Vec3, pos: [f32; 3]) {
+        let root = GlobalTransform::from(Transform::from_rotation(Quat::from_rotation_x(
+            -std::f32::consts::FRAC_PI_2,
+        )));
+        let cell = root * Transform::from_translation(origin);
+        let mut local = Transform::from_scale(Vec3::splat(1.2));
+        let heading = 0.73_f32;
+        set_cell_actor_pose(&mut local, &cell, pos, heading);
+        assert_eq!(local.scale, Vec3::splat(1.2));
+        assert!((local.rotation * Vec3::Z).abs_diff_eq(Vec3::Z, 1e-6));
+        let forward = Vec3::new(heading.sin(), heading.cos(), 0.0);
+        assert!((local.rotation * Vec3::Y).abs_diff_eq(forward, 1e-6));
+        let world = nvf_play::space::to_game((cell * local).translation());
+        assert!(Vec3::from(world).abs_diff_eq(Vec3::from(pos), 0.002));
+    }
+
+    #[test]
+    fn interior_actor_pose_round_trip() {
+        check_actor_pose(Vec3::ZERO, [119.1, -438.4, -189.5]);
+    }
+
+    #[test]
+    fn exterior_actor_pose_round_trip() {
+        check_actor_pose(Vec3::new(-4096.0, 8192.0, 0.0), [-3500.0, 8448.0, 123.5]);
+    }
 
     #[test]
     fn torch02_spec_and_flicker_bounds() {
