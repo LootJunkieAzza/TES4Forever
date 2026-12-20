@@ -195,6 +195,8 @@ pub fn consume_spell_tome_even_if_known_on_game(
     if !game.is_oblivion() {
         return None;
     }
+    // Validate player Oblivion character state strictly BEFORE removing the tome item.
+    game.player.oblivion.as_ref()?;
     let count = game
         .world
         .item_count(FormId::PLAYER_REF, tome_form_id)

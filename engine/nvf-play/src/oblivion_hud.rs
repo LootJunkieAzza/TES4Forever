@@ -983,7 +983,8 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
     };
 
     p.spawn((container_node, Pickable::IGNORE)).with_children(|box_node| {
-        // Clipped scrolling compass face (`HUD_COMPASS_FACE` 2048x64, two tiled strips).
+        // Clipped scrolling compass face (`HUD_COMPASS_FACE` 2048x64, two tiled strips)
+        // over a translucent dark backing pill for crisp contrast over bright water/sky.
         box_node
             .spawn((
                 Node {
@@ -993,6 +994,7 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                     overflow: Overflow::clip(),
                     ..default()
                 },
+                BackgroundColor(Color::srgba(0.08, 0.06, 0.04, 0.62)),
                 Pickable::IGNORE,
             ))
             .with_children(|viewport| {
@@ -1021,7 +1023,7 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                                         ..default()
                                     },
                                     ImageNode {
-                                        color: Color::WHITE,
+                                        color: Color::srgba(1.0, 0.98, 0.92, 1.0),
                                         image_mode: NodeImageMode::Stretch,
                                         ..ImageNode::new(face_tex.clone())
                                     },
@@ -1029,6 +1031,29 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                                 ));
                             }
                         });
+                }
+
+                // Crisp dark-bronze edge caps so scrolling bearings and pinned edge markers
+                // remain legible against bright water or sky.
+                for is_right in [false, true] {
+                    let mut cap = Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(0.0),
+                        bottom: Val::Px(0.0),
+                        width: u(6.0),
+                        ..default()
+                    };
+                    if is_right {
+                        cap.right = Val::Px(0.0);
+                    } else {
+                        cap.left = Val::Px(0.0);
+                    }
+                    viewport.spawn((
+                        cap,
+                        BackgroundColor(Color::srgba(0.06, 0.04, 0.02, 0.72)),
+                        ZIndex(3),
+                        Pickable::IGNORE,
+                    ));
                 }
 
                 // Dynamic non-quest marker pips offset along the lower tick rail so they
@@ -1761,6 +1786,7 @@ fn sync_root(
     mut commands: Commands,
     state: Res<OblivionHudState>,
     submenu: Option<Res<crate::pipboy::oblivion_menu::live_submenus::OblivionSubmenuOverlay>>,
+    dialogue: Option<Res<crate::dialogue_menu::DialogueMenu>>,
     chargen: Option<Res<crate::chargen::ChargenMenus>>,
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
@@ -1796,22 +1822,10 @@ fn sync_root(
         }
         return;
     }
-    let hide_for_submenu = submenu.as_deref().is_some_and(|ov| {
-        use crate::pipboy::oblivion_menu::live_submenus::ActiveOblivionSubmenu as A;
-        matches!(
-            ov.active,
-            Some(
-                A::Scroll(_)
-                    | A::Book(_)
-                    | A::Spellmaking(_)
-                    | A::Enchanting(_)
-                    | A::QuestUpdated(_)
-                    | A::Loading(_)
-            )
-        )
-    });
+    let hide_for_submenu = submenu.as_deref().is_some_and(|ov| ov.active.is_some());
+    let hide_for_dialogue = dialogue.as_deref().is_some_and(|d| d.view.is_some());
     let hide_for_chargen = chargen.as_deref().is_some_and(|c| c.progress().is_some());
-    let want = if state.shown && !hide_for_submenu && !hide_for_chargen {
+    let want = if state.shown && !hide_for_submenu && !hide_for_dialogue && !hide_for_chargen {
         Visibility::Inherited
     } else {
         Visibility::Hidden

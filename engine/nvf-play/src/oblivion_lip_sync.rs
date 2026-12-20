@@ -34,6 +34,7 @@ use crate::{PlaySet, PlayWorld};
 pub struct ActiveOblivionLip {
     pub speaker: FormId,
     pub sound_path: String,
+    pub started_at: f64,
     pub lip_path: String,
     pub used_fallback_race: bool,
     pub frame_count: usize,
@@ -162,6 +163,30 @@ impl OblivionLipSyncState {
         clip: Arc<OblivionLip>,
         position_seconds: f64,
     ) -> Option<&OblivionVisemePose> {
+        self.update_active_pose_at(
+            speaker,
+            sound_path,
+            0.0,
+            lip_path,
+            used_fallback_race,
+            clip,
+            position_seconds,
+        )
+    }
+
+    /// Step active pose sampling keyed by `(speaker, sound_path, started_at)` so
+    /// restarting the same voice line path resets and resamples cleanly.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_active_pose_at(
+        &mut self,
+        speaker: FormId,
+        sound_path: String,
+        started_at: f64,
+        lip_path: String,
+        used_fallback_race: bool,
+        clip: Arc<OblivionLip>,
+        position_seconds: f64,
+    ) -> Option<&OblivionVisemePose> {
         let pose = clip.sample_visemes(position_seconds)?;
         let frame_count = clip.frame_count();
         let duration_seconds = clip.duration_seconds();
@@ -170,6 +195,7 @@ impl OblivionLipSyncState {
             ActiveOblivionLip {
                 speaker,
                 sound_path,
+                started_at,
                 lip_path,
                 used_fallback_race,
                 frame_count,
@@ -245,9 +271,11 @@ fn step_oblivion_lip_sync(
     mut state: ResMut<OblivionLipSyncState>,
 ) {
     let (Some(voice), Some(pw)) = (voice.as_deref(), play_world.as_deref()) else {
+        state.prune_inactive(&HashSet::new());
         return;
     };
     let Some(bank) = voice.bank.as_deref() else {
+        state.prune_inactive(&HashSet::new());
         return;
     };
     let _ = state.ensure_resolver(pw.0.lo);
@@ -261,10 +289,9 @@ fn step_oblivion_lip_sync(
         speaking_now.insert(spoken.speaker);
         let pos = spoken.position(now).max(0.0);
 
-        let same_line = state
-            .active
-            .get(&spoken.speaker)
-            .is_some_and(|a| a.sound_path == sound_path);
+        let same_line = state.active.get(&spoken.speaker).is_some_and(|a| {
+            a.sound_path == sound_path && (a.started_at - spoken.started_at).abs() < 1e-6
+        });
         if same_line {
             if let Some(entry) = state.active.get_mut(&spoken.speaker) {
                 if let Some(pose) = entry.clip.sample_visemes(pos) {
@@ -293,9 +320,10 @@ fn step_oblivion_lip_sync(
             Some((resolved_lip, clip, used_fallback)) => {
                 let frames = clip.frame_count();
                 let dur = clip.duration_seconds();
-                let pose = state.update_active_pose(
+                let pose = state.update_active_pose_at(
                     spoken.speaker,
                     sound_path.to_string(),
+                    spoken.started_at,
                     resolved_lip.clone(),
                     used_fallback,
                     clip,
@@ -304,10 +332,20 @@ fn step_oblivion_lip_sync(
                 let dom = pose
                     .and_then(|p| p.dominant_viseme)
                     .map_or("rest", |v| v.morph_name());
-                info!(
-                    "oblivion lip: loaded {resolved_lip} ({frames} frames, {dur:.2} s, fallback_race={used_fallback}, dominant={dom}) for speaker {:08X}",
-                    spoken.speaker.0
-                );
+                let nonzero_visemes = pose
+                    .map(|p| p.visemes.iter().filter(|&&w| w > 1e-4).count())
+                    .unwrap_or(0);
+                if used_fallback {
+                    info!(
+                        "oblivion lip: shared-race fallback {resolved_lip} ({frames} frames, {dur:.2} s, dominant={dom}, nonzero_visemes={nonzero_visemes}) for speaker {:08X}",
+                        spoken.speaker.0
+                    );
+                } else {
+                    info!(
+                        "oblivion lip: loaded {resolved_lip} ({frames} frames, {dur:.2} s, fallback_race=false, dominant={dom}, nonzero_visemes={nonzero_visemes}) for speaker {:08X}",
+                        spoken.speaker.0
+                    );
+                }
             }
             None => {
                 // `missing_clips` / `parse_errors` are incremented inside `load_clip_for_spoken`
@@ -321,4 +359,38 @@ fn step_oblivion_lip_sync(
     }
 
     state.prune_inactive(&speaking_now);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_inactive_clears_active_and_logged_lines() {
+        let mut st = OblivionLipSyncState::default();
+        let speaker = FormId(0x0001_2345);
+        st.logged_lines
+            .insert(speaker, ("sound\\voice\\test.mp3".to_string(), 1.5));
+        st.prune_inactive(&HashSet::new());
+        assert_eq!(st.active_count(), 0);
+        assert!(st.logged_lines.is_empty());
+    }
+
+    #[test]
+    fn same_path_restart_is_detected_by_started_at() {
+        let mut st = OblivionLipSyncState::default();
+        let speaker = FormId(0x0001_2345);
+        let path = "sound\\voice\\oblivion.esm\\imperial\\m\\test.mp3";
+        st.logged_lines.insert(speaker, (path.to_string(), 10.0));
+        let same_start = st
+            .logged_lines
+            .get(&speaker)
+            .is_some_and(|(p, t)| p == path && (*t - 10.0).abs() < 1e-6);
+        let restarted = st
+            .logged_lines
+            .get(&speaker)
+            .is_some_and(|(p, t)| p == path && (*t - 15.0).abs() < 1e-6);
+        assert!(same_start);
+        assert!(!restarted);
+    }
 }
