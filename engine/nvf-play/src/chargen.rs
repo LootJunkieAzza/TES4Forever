@@ -84,13 +84,13 @@ pub fn finish(script: &mut ScriptState, sim: &mut SimState, code: u16, how: &str
 }
 
 /// Run `f` on the game with the simulation's world in it.
-pub(crate) fn with_game<R>(script: &mut ScriptState, sim: &mut SimState, f: impl FnOnce(&mut Game) -> R) -> Option<R> {
+pub fn with_game<R>(script: &mut ScriptState, sim: &mut SimState, f: impl FnOnce(&mut Game) -> R) -> Option<R> {
     let rt = script.rt.as_mut()?;
     Some(crate::script::with_world(rt, sim, |rt| f(&mut rt.game)))
 }
 
 /// The open menu drawn here.
-enum OpenMenu {
+pub enum OpenMenu {
     Name(NameMenu),
     List(ListMenu),
     Oblivion(OblivionChargenMenu),
@@ -388,7 +388,7 @@ impl OblivionChargenMenu {
     }
 }
 
-fn canonical_oblivion_races() -> Vec<OblivionRaceEntry> {
+pub fn canonical_oblivion_races() -> Vec<OblivionRaceEntry> {
     use fnv_game::oblivion_magic::PlayableRace;
     // Male base attributes [STR, INT, WIL, AGI, SPD, END, PER, LCK] from
     // [documented: UESP Oblivion:Races].
@@ -415,7 +415,7 @@ fn canonical_oblivion_races() -> Vec<OblivionRaceEntry> {
         .collect()
 }
 
-fn canonical_oblivion_birthsigns() -> Vec<OblivionBirthsignEntry> {
+pub fn canonical_oblivion_birthsigns() -> Vec<OblivionBirthsignEntry> {
     use fnv_game::oblivion_magic::BirthsignKind;
     BirthsignKind::ALL
         .into_iter()
@@ -445,7 +445,7 @@ fn canonical_oblivion_birthsigns() -> Vec<OblivionBirthsignEntry> {
         .collect()
 }
 
-pub(crate) fn canonical_oblivion_classes() -> Vec<OblivionClassEntry> {
+pub fn canonical_oblivion_classes() -> Vec<OblivionClassEntry> {
     use fnv_game::oblivion_rpg::{
         OblivionAttribute as A, OblivionSkill as S, OblivionSpecialization as Sp,
     };
@@ -486,11 +486,11 @@ pub(crate) fn canonical_oblivion_classes() -> Vec<OblivionClassEntry> {
 
 #[derive(Resource, Default)]
 pub struct ChargenMenus {
-    open: Option<OpenMenu>,
+    pub open: Option<OpenMenu>,
     /// Redraw on the next frame.
-    dirty: bool,
+    pub dirty: bool,
     /// Done was pressed; the runtime closes the menu after this frame's scripts.
-    answered: bool,
+    pub answered: bool,
     /// Counted up each time a menu opens, so nothing a drawing queued for one acts on the next.
     generation: u64,
     /// Counted up each time the keys or the test aid move the chosen row: a tile list brings
@@ -594,10 +594,10 @@ fn tile_ops(m: &ListMenu, act: TileAct) -> Vec<(Op, &'static str)> {
 }
 
 #[derive(Component)]
-struct ChargenRoot;
+pub struct ChargenRoot;
 
 #[derive(Component, Clone, Copy)]
-pub(crate) enum CardAction {
+pub enum CardAction {
     Accept,
     Back,
     Custom,
@@ -714,7 +714,6 @@ impl Plugin for ChargenPlugin {
                     sync,
                     input,
                     draw_menus.run_if(|| !nvf_assets::data::oblivion_game()),
-                    draw_oblivion_chargen.run_if(nvf_assets::data::oblivion_game),
                 )
                     .chain()
                     .in_set(ChargenSet)
@@ -736,52 +735,12 @@ fn sync(
     script: Option<ResMut<ScriptState>>,
     sim: Option<ResMut<SimState>>,
     vigor: Option<Res<vigor::VigorMenu>>,
-    mut open_obl_sub: Option<MessageWriter<crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu>>,
 ) {
     let (Some(mut script), Some(mut sim)) = (script, sim) else { return };
     // Native Oblivion typed menu queue (`fnv_game::oblivion_chargen`): RaceMenu,
     // ClassMenu, BirthsignMenu, and SewerExitReview consume straight from
-    // `Game::oblivion_scripts.menu_requests`; SpellMaking and Enchantment forward
-    // directly into `OpenOblivionSubmenu` so script-opened altars reach live UI.
+    // `Game::oblivion_scripts.menu_requests` (SpellMaking/Enchantment are forwarded in `nvf_oblivion`).
     if nvf_assets::data::oblivion_game() {
-        let altar_reqs: Vec<fnv_game::oblivion_chargen::OblivionMenuKind> = with_game(
-            &mut script,
-            &mut sim,
-            |g| {
-                let mut out = Vec::new();
-                g.oblivion_scripts.menu_requests.retain(|s| {
-                    match fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(s) {
-                        Some(
-                            k @ (fnv_game::oblivion_chargen::OblivionMenuKind::SpellMaking
-                            | fnv_game::oblivion_chargen::OblivionMenuKind::Enchantment),
-                        ) => {
-                            out.push(k);
-                            false
-                        }
-                        _ => true,
-                    }
-                });
-                out
-            },
-        )
-        .unwrap_or_default();
-        if let Some(writer) = open_obl_sub.as_mut() {
-            for k in altar_reqs {
-                match k {
-                    fnv_game::oblivion_chargen::OblivionMenuKind::SpellMaking => {
-                        info!("oblivion chargen: forwarding ShowSpellmaking to live altar");
-                        writer.write(crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::Spellmaking);
-                    }
-                    fnv_game::oblivion_chargen::OblivionMenuKind::Enchantment => {
-                        info!("oblivion chargen: forwarding ShowEnchantment to live altar");
-                        writer.write(crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::Enchanting {
-                            sigil_stone: None,
-                        });
-                    }
-                    _ => {}
-                }
-            }
-        }
         let obl_open = matches!(st.open, Some(OpenMenu::Oblivion(_)));
         if obl_open && st.answered {
             st.open = None;
@@ -1395,168 +1354,6 @@ enum View {
 /// the units' scale and the view's pixels (`crate::interface::view_px`); the level-up menu's
 /// too.
 pub(crate) type FrameKey = (Vec2, crate::touch_safe_area::SafeInsets, f32, (f32, f32));
-
-/// Oblivion-mode BSA Chargen & TextInput parchment drawer (leaves FNV `draw_menus` untouched).
-#[allow(clippy::too_many_arguments)]
-fn draw_oblivion_chargen(
-    mut control: Option<ResMut<crate::control::PlayerControl>>,
-    mut portrait_owned: Local<bool>,
-    mut commands: Commands,
-    mut st: ResMut<ChargenMenus>,
-    roots: Query<Entity, With<ChargenRoot>>,
-    mut hud_view: Option<ResMut<crate::hud::HudView>>,
-    data: Option<Res<GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<CompressedImageFormatSupport>>,
-    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
-    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
-) {
-    use crate::pipboy::oblivion_menu::style::BACKDROP_SCRIM;
-    use crate::pipboy::oblivion_menu::submenus::{
-        spawn_chargen_panel_bsa, spawn_text_input_bsa, ChargenCardView, TextInputView,
-    };
-
-    if let Some(ctrl) = control.as_deref_mut() {
-        let race = !st.answered && matches!(&st.open, Some(OpenMenu::Oblivion(m))
-            if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu);
-        let portrait = crate::control::Portrait { yaw: -0.12, distance: 36.0, drop: 3.0, pitch: 0.0, shift: 14.0 };
-        if race {
-            ctrl.portrait = Some(portrait);
-        } else if *portrait_owned && ctrl.portrait == Some(portrait) {
-            ctrl.portrait = None;
-        }
-        *portrait_owned = race;
-    }
-    if st.open.is_some() && !st.answered {
-        if let Some(hv) = hud_view.as_deref_mut() {
-            hv.shown = false;
-        }
-    }
-    if !st.dirty && (!roots.is_empty() || st.open.is_none()) {
-        return;
-    }
-    st.dirty = false;
-    for e in &roots {
-        commands.entity(e).despawn();
-    }
-    let Some(open) = st.open.as_ref().filter(|_| !st.answered) else {
-        return;
-    };
-
-    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
-    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    let kit_ref = &*kit;
-    let bsa_ref = &*bsa;
-
-    match open {
-        OpenMenu::Name(n) => {
-            let view = TextInputView {
-                prompt: n.prompt.clone(),
-                value: n.text.clone(),
-            };
-            commands
-                .spawn((
-                    ChargenRoot,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    BackgroundColor(BACKDROP_SCRIM),
-                    GlobalZIndex(crate::interface::TOP_MENU_Z),
-                    Name::new("Oblivion real-BSA name input"),
-                ))
-                .with_children(|r| {
-                    spawn_text_input_bsa(r, kit_ref, bsa_ref, &view);
-                });
-        }
-        OpenMenu::Oblivion(m) => {
-            let view = ChargenCardView {
-                draft: m.draft.clone(),
-                player_name: m.player_name.clone(),
-                female: m.female,
-                races: m.races.iter().map(|r| r.name.clone()).collect(),
-                classes: m.classes.iter().map(|c| c.name.clone()).collect(),
-                birthsigns: m.birthsigns.iter().map(|b| b.name.clone()).collect(),
-                selected_race: m.selected_race,
-                selected_class: m.selected_class,
-                selected_birthsign: m.selected_birthsign,
-            };
-            let menu_label = match m.kind {
-                fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => "Race",
-                fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu => "Class",
-                fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu => "Birthsign",
-                fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview => "Sewer Exit Review",
-                _ => "Character Chronicle",
-            };
-            let sewer_cursor = (m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview)
-                .then_some(m.sewer_choice_idx);
-            let race = menu_label == "Race";
-            commands
-                .spawn((
-                    ChargenRoot,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        padding: UiRect::left(Val::Px(if race { 24.0 } else { 0.0 })),
-                        align_items: AlignItems::Center,
-                        justify_content: if race { JustifyContent::FlexStart } else { JustifyContent::Center },
-                        ..default()
-                    },
-                    GlobalZIndex(crate::interface::TOP_MENU_Z),
-                    Name::new("Oblivion real-BSA chargen"),
-                ))
-                .with_children(|r| {
-                    crate::pipboy::oblivion_menu::submenus::spawn_chargen_panel_for_kind_bsa(
-                        r,
-                        kit_ref,
-                        bsa_ref,
-                        &view,
-                        Some(menu_label),
-                        sewer_cursor,
-                    );
-                });
-        }
-        _ => {
-            let races = canonical_oblivion_races();
-            let classes = canonical_oblivion_classes();
-            let birthsigns = canonical_oblivion_birthsigns();
-            let view = ChargenCardView {
-                draft: None,
-                player_name: "Prisoner".into(),
-                female: false,
-                races: races.into_iter().map(|r| r.name).collect(),
-                classes: classes.into_iter().map(|c| c.name).collect(),
-                birthsigns: birthsigns.into_iter().map(|b| b.name).collect(),
-                selected_race: 0,
-                selected_class: 0,
-                selected_birthsign: 0,
-            };
-            commands
-                .spawn((
-                    ChargenRoot,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    BackgroundColor(BACKDROP_SCRIM),
-                    GlobalZIndex(crate::interface::TOP_MENU_Z),
-                    Name::new("Oblivion real-BSA chargen"),
-                ))
-                .with_children(|r| {
-                    spawn_chargen_panel_bsa(r, kit_ref, bsa_ref, &view);
-                });
-        }
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 fn draw_menus(

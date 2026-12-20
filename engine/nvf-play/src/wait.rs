@@ -99,8 +99,6 @@ pub fn fade_step(fade: f32, sleeping: bool, dt: f32) -> f32 {
     if sleeping { (fade + step).min(1.0) } else { (fade - step).max(0.0) }
 }
 
-#[path = "oblivion_wait_controls.rs"]
-mod oblivion_wait_controls;
 
 /// The open Wait or Sleep menu, if any.
 #[derive(Resource, Default)]
@@ -269,7 +267,6 @@ impl Plugin for WaitPlugin {
                         mouse,
                         apply,
                         (draw, set_glyphs).chain().run_if(|| !nvf_assets::data::oblivion_game()),
-                        oblivion_wait_controls::draw_oblivion.run_if(nvf_assets::data::oblivion_game),
                     )
                         .chain()
                         .run_if(in_state(PlayState::Menu)),
@@ -672,7 +669,7 @@ fn keys(
     }
 }
 
-fn mouse(
+pub fn mouse(
     menu: Res<WaitMenu>,
     track: Query<(&PointerState, &RelativeCursorPosition), With<SliderTrack>>,
     buttons: Query<(&PointerState, &WaitButton), Changed<PointerState>>,
@@ -709,7 +706,7 @@ fn mouse(
     }
 }
 
-fn apply(mut input: MessageReader<WaitInput>, mut menu: ResMut<WaitMenu>, mut next: ResMut<NextState<PlayState>>, mut script: Option<ResMut<ScriptState>>) {
+pub fn apply(mut input: MessageReader<WaitInput>, mut menu: ResMut<WaitMenu>, mut next: ResMut<NextState<PlayState>>, mut script: Option<ResMut<ScriptState>>) {
     for &WaitInput(cmd) in input.read() {
         let Some(m) = menu.0.as_mut() else { return };
         let before = m.clone();
@@ -919,7 +916,7 @@ fn report(mut exit: MessageReader<AppExit>, stats: Res<WaitStats>) {
 // item 51: the menu looked faded beside the HUD].
 
 #[derive(Component)]
-struct WaitRoot;
+pub struct WaitRoot;
 
 #[derive(Component)]
 struct TitleText;
@@ -936,10 +933,10 @@ struct Marker;
 
 /// The slider's clickable length: from its first end mark to its last.
 #[derive(Component)]
-struct SliderTrack;
+pub struct SliderTrack;
 
 #[derive(Component, Clone, Copy)]
-struct WaitButton(Command);
+pub struct WaitButton(pub Command);
 
 /// The HUD's colour (`crate::interface::AMBER`) [documented: `&hudmain;`]. The first
 /// colour, the slider's line in the screenshot (179, 140, 65), was the HUD colour dimmed

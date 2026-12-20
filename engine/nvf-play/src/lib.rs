@@ -149,8 +149,7 @@ pub mod holotape;
 pub mod interface;
 pub mod intro;
 pub mod levelup;
-pub mod oblivion_actor_fire;
-pub mod oblivion_functional_probe;
+pub mod oblivion_options_filter;
 pub mod oblivion_session;
 pub mod hotkeys;
 pub mod hud;
@@ -202,10 +201,6 @@ pub mod moved;
 pub mod music;
 pub mod occlusion;
 pub mod oblivion_audio;
-pub mod oblivion_combat;
-pub mod oblivion_gmsts;
-pub mod oblivion_lip_sync;
-pub mod oblivion_magic;
 pub mod os_key_layout;
 pub mod pad;
 pub mod full_screen_key;
@@ -265,7 +260,7 @@ pub mod tutorial_menu;
 pub mod tweaks;
 pub mod ui_pointer;
 pub mod credits;
-mod test_aid;
+pub mod test_aid;
 pub use test_aid::melee_knockback::MeleeKnockbackAid;
 pub use test_aid::{drives_run, AidPad, MEASURING_AIDS};
 pub mod sfx;
@@ -665,7 +660,7 @@ impl Plugin for PlayPlugin {
             .init_resource::<furniture::PlayerSeat>()
             .configure_sets(Update, (PlaySet::Input, PlaySet::Physics, PlaySet::Activation, PlaySet::Scripts, PlaySet::Ui, PlaySet::Sync).chain())
             .add_plugins((sim::SimPlugin, phys::PhysPlugin, player::PlayerPlugin, activate::ActivatePlugin, menu::MenuPlugin, dropped::DroppedPlugin, moved::MovedPlugin, pause::PausePlugin, wait::WaitPlugin, flashlight::FlashlightPlugin))
-            .add_plugins((script::ScriptPlugin, codemod_p2a::CodemodPhase2aPlugin, codemod_audio_live::CodemodAudioLivePlugin, hitvol::HitVolumePlugin, combat::CombatPlugin, oblivion_gmsts::OblivionGmstsPlugin, oblivion_audio::OblivionAudioPlugin, oblivion_lip_sync::OblivionLipSyncPlugin, oblivion_combat::OblivionCombatPlugin, oblivion_magic::OblivionMagicPlugin, bullet_snap::BulletSnapPlugin, sfx::SfxPlugin, music::MusicPlugin, ambient::AmbientPlugin))
+            .add_plugins((script::ScriptPlugin, codemod_p2a::CodemodPhase2aPlugin, codemod_audio_live::CodemodAudioLivePlugin, hitvol::HitVolumePlugin, combat::CombatPlugin, oblivion_audio::OblivionAudioPlugin, bullet_snap::BulletSnapPlugin, sfx::SfxPlugin, music::MusicPlugin, ambient::AmbientPlugin))
             .add_plugins((radio::RadioPlugin, voice::VoicePlugin, holotape::HolotapePlugin, loading::LoadingPlugin, dialogue_look::DialogueLookPlugin, hud::HudPlugin, compass::CompassPlugin))
             .add_plugins(coop_voice::CoopVoicePlugin)
             .add_plugins((world_sounds::WorldSoundsPlugin, effect_sounds::EffectSoundsPlugin, reticle::ReticlePlugin, quick_loot::QuickLootPlugin, xp_meter::XpMeterPlugin, radiation::RadiationPlugin, borders::BordersPlugin))

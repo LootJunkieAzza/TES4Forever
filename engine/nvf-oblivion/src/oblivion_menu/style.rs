@@ -5,7 +5,7 @@
 //! vanilla Oblivion BSAs via [`OblivionBsaAssets`] and [`OblivionUiKit`].
 
 use super::assets::{paths, spawn_bsa_bg_layer, spawn_bsa_image, spawn_bsa_ribbon_meter, OblivionBsaAssets};
-use crate::interface::{bc_supported, face, font_units, plain_font, set_line, texture, Face};
+use nvf_play::interface::{bc_supported, face, font_units, plain_font, set_line, texture, Face};
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use nvf_assets::GameData;
@@ -186,10 +186,10 @@ pub(super) fn draw_serif_labels(
             };
             // These parchment controls use logical pixels. Bound the glyph
             // scale on tall windows so fixed-height buttons retain their margins.
-            let (height, dpi) = crate::interface::view_px();
+            let (height, dpi) = nvf_play::interface::view_px();
             let size = label.size * (960.0 * dpi / height.max(1.0)).min(1.0);
             let scale = size / face.font.size.max(1.0);
-            let u = crate::interface::u;
+            let u = nvf_play::interface::u;
             parent.spawn((
                 Node {
                     flex_direction: FlexDirection::Column,
@@ -220,7 +220,7 @@ pub(super) fn draw_serif_labels(
                                 Pickable::IGNORE,
                             )).with_children(|glyphs| {
                                 let base = size * 0.86;
-                                let mut paint = |x, y, color| crate::interface::set_scaled_bitmap_line(
+                                let mut paint = |x, y, color| nvf_play::interface::set_scaled_bitmap_line(
                                     glyphs, face, &line, x, base + y, scale, color, Pickable::IGNORE,
                                 );
                                 if label.outlined {
@@ -294,7 +294,7 @@ pub fn spawn_bitmap_multiline(
         for para in text.split('\n') {
             if para.trim().is_empty() {
                 p.spawn(Node {
-                    height: crate::interface::u(line_h * 0.45),
+                    height: nvf_play::interface::u(line_h * 0.45),
                     flex_shrink: 0.0,
                     ..default()
                 });
@@ -303,9 +303,9 @@ pub fn spawn_bitmap_multiline(
             for line in scaled.font.lines(para, max_width_u) {
                 any_line = true;
                 p.spawn(Node {
-                    width: crate::interface::u(line.width.max(10.0)),
+                    width: nvf_play::interface::u(line.width.max(10.0)),
                     max_width: Val::Percent(100.0),
-                    height: crate::interface::u(line_h),
+                    height: nvf_play::interface::u(line_h),
                     flex_shrink: 0.0,
                     ..default()
                 })
@@ -351,9 +351,9 @@ pub fn spawn_script_block(
             }
             for line in scaled.font.lines(trimmed, Some(max_width_u.max(80.0))) {
                 p.spawn(Node {
-                    width: crate::interface::u(line.width.max(16.0)),
+                    width: nvf_play::interface::u(line.width.max(16.0)),
                     max_width: Val::Percent(100.0),
-                    height: crate::interface::u(line_h),
+                    height: nvf_play::interface::u(line_h),
                     flex_shrink: 0.0,
                     overflow: Overflow::clip(),
                     ..default()
@@ -383,8 +383,8 @@ pub fn spawn_title(
             let h = face.font.size * scale;
             let w = line.width * scale;
             p.spawn(Node {
-                width: crate::interface::u(w.max(24.0)),
-                height: crate::interface::u(h.max(18.0)),
+                width: nvf_play::interface::u(w.max(24.0)),
+                height: nvf_play::interface::u(h.max(18.0)),
                 flex_shrink: 0.0,
                 ..default()
             })

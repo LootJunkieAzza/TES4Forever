@@ -436,6 +436,10 @@ impl Loading {
 #[derive(Resource)]
 struct Screens(Vec<LoadScreen>);
 
+/// Oblivion loading-screen tip consumed by `nvf_oblivion::oblivion_title`.
+#[derive(Component, Clone, Debug)]
+pub struct OblivionLoadingHint(pub String);
+
 #[derive(Component)]
 struct LoadingRoot;
 
@@ -767,7 +771,7 @@ fn spawn_screen(commands: &mut Commands, loading: &mut Loading, art: &mut Art, t
         let style = screen.and_then(|s| s.tip).unwrap_or(TipStyle::FALLBACK);
         let node = Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(0.0), width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() };
         if nvf_assets::data::oblivion_game() {
-            crate::main_menu::oblivion_title::hint(commands, root, text);
+            commands.entity(root).insert(OblivionLoadingHint(text.to_string()));
         } else {
             commands.spawn((look::Tip { text: text.to_string(), style, drawn_for: None }, node, ChildOf(root)));
         }

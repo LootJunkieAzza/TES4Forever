@@ -10,30 +10,28 @@
 //! Accessible identically from **Main Menu -> Options** and **Pause Menu -> Options**,
 //! returning cleanly to whichever screen opened it. Strictly gated on
 //! [`nvf_assets::data::oblivion_game`] so Fallout: New Vegas and TTW stay 100% unchanged.
-//! Also provides the thin-hook FNV setting filters called by `crate::settings_view` so
+//! Also provides the thin-hook FNV setting filters called by `nvf_play::settings_view` so
 //! `NVF Features`, Stewie's `Tweaks`, Pip-Boy, VATS, Hardcore, Radio, and other FNV-only
 //! rows are never shown in Oblivion.
 
-use crate::bindings::{
+use nvf_play::bindings::{
     self, key_name, mouse_name, sensitivity_at_part, sensitivity_part, step_sensitivity, Bindings,
     Control, Input, InputDevice, KEY_NAMES, RESERVED_KEYS,
 };
-use crate::main_menu::MainMenu;
-use crate::pad::PadInput;
-use crate::pause::{Page, PageRequest, Paused};
-use crate::pipboy::oblivion_menu::assets::{
+use nvf_play::main_menu::MainMenu;
+use nvf_play::pad::PadInput;
+use nvf_play::pause::{Page, PageRequest, Paused};
+use crate::oblivion_menu::assets::{
     current_difficulty, current_ui_layout, paths, set_difficulty, set_ui_layout,
     spawn_bsa_button_inner, spawn_bsa_image, spawn_bsa_nine_slice, OblivionBsaAssets,
     OblivionUiLayout, OblivionUiSettings,
 };
-use crate::pipboy::oblivion_menu::style::{body_text, SerifLabel};
-use crate::pipboy::oblivion_menu::submenus::spawn_scroll_part;
-use crate::settings::{self, Settings, StartStates};
-use crate::settings_layout::{NVF_FEATURES_KEYS, NVF_FEATURES_TAB, TWEAKS_TAB};
-use crate::settings_view::ControlRow;
-use crate::ui_pointer::{Button as UiButton, PointerState};
-use crate::ui_sounds::PlayOblivionUiSfx;
-use crate::{PlaySet, PlayState};
+use crate::oblivion_menu::style::{body_text, SerifLabel};
+use crate::oblivion_menu::submenus::spawn_scroll_part;
+use nvf_play::settings::{self, Settings, StartStates};
+use nvf_play::ui_pointer::{Button as UiButton, PointerState};
+use nvf_play::ui_sounds::PlayOblivionUiSfx;
+use nvf_play::{PlaySet, PlayState};
 use bevy::image::CompressedImageFormatSupport;
 use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
@@ -100,131 +98,12 @@ const CLASSIC_REMAP_VISIBLE_ROWS: usize = 14;
 const CLASSIC_FEATURES_VISIBLE_ROWS: usize = 10;
 const REMASTERED_VISIBLE_ROWS: usize = 11;
 
-// =============================================================================
-// Thin-Hook FNV Setting Hiding (called by `crate::settings_view`)
-// =============================================================================
-
-/// Pure predicate: returns `true` for shared settings tabs that belong exclusively to
-/// Fallout: New Vegas and must never appear in Oblivion.
-pub fn is_fnv_only_tab(tab: &str) -> bool {
-    tab == NVF_FEATURES_TAB || tab == TWEAKS_TAB
-}
-
-/// Pure predicate: returns `true` for shared settings rows that belong exclusively to
-/// Fallout: New Vegas (Stewie's Tweaks, NVF Features, Pip-Boy, VATS, Hardcore, Radio,
-/// Guns/Iron Sights/Ammo/DT/DR/Weapon Mods, Caravan/Poker, Flashlight, FNV HUD colours).
-pub fn is_fnv_only_setting(key: &str) -> bool {
-    if key.starts_with("tweak-")
-        || key.starts_with("flashlight-")
-        || key.starts_with("pipboy-")
-        || key.starts_with("touch-pipboy-")
-        || key.starts_with("touch-vats-")
-        || key.starts_with("vats-")
-        || key.starts_with("aim-shoulder-camera")
-        || key.starts_with("workbench-")
-        || key.starts_with("touch-workbench-")
-        || key.starts_with("hud-red")
-        || key.starts_with("hud-green")
-        || key.starts_with("hud-blue")
-    {
-        return true;
-    }
-    if NVF_FEATURES_KEYS.contains(&key) {
-        return true;
-    }
-    matches!(
-        key,
-        "UsePipBoy"
-            | "PipBoyGlance"
-            | "hardcore"
-            | "volume-radio"
-            | "kill-camera"
-            | "reload-slows"
-            | "npc-weapon-mods"
-            | "localized-dt-dr"
-            | "true-iron-sights"
-            | "aim-down-sights"
-            | "caravan-tips"
-            | "poker-tables"
-            | "desert-haze"
-            | "heat-haze"
-            | "neon-glow"
-            | "hud-colour"
-            | "touch-direct-pipboy-v1"
-            | "touch-terminal-v1"
-            | "crosshair-shotguns"
-            | "crosshair-shotgun-style"
-            | "crosshair-scoped"
-            | "crosshair-aim-first-person"
-            | "crosshair-aim-third-person"
-            | "crosshair-aim-no-sights"
-            | "crosshair-no-gun"
-    )
-}
-
-/// Pure predicate: returns `true` for `Control` entries that are strictly FNV-only
-/// (VATS, Ammo Swap, Pip-Boy shortcuts, Radio, Flashlight, Iron Sights).
-pub fn is_fnv_only_control_enum(c: Control) -> bool {
-    matches!(
-        c,
-        Control::Vats
-            | Control::AmmoSwap
-            | Control::PipBoyGlance
-            | Control::GlancePagePrev
-            | Control::GlancePageNext
-            | Control::PipBoyStats
-            | Control::PipBoyItems
-            | Control::PipBoyData
-            | Control::OpenRadio
-            | Control::ToggleLight
-            | Control::ToggleIronSights
-            | Control::ToggleSightingNode
-            | Control::RadioVolumeUp
-            | Control::RadioVolumeDown
-            | Control::SkipRadioSong
-    )
-}
-
-/// Pure predicate for `settings_layout` `controls:<name>` entries.
-pub fn is_fnv_only_control_table_name(table_name: &str) -> bool {
-    let raw = table_name
-        .strip_prefix("bind:")
-        .or_else(|| table_name.strip_prefix("padbind:"))
-        .unwrap_or(table_name);
-    Bindings::by_name(raw).is_some_and(is_fnv_only_control_enum)
-}
-
-/// Pure predicate for `settings_view::ControlRow`.
-pub fn is_fnv_only_control_row(row: ControlRow) -> bool {
-    match row {
-        ControlRow::Binding(c, _) => is_fnv_only_control_enum(c),
-        _ => false,
-    }
-}
-
-/// Thin hook for `settings_view::rail` / `project`: hides FNV-only tabs in Oblivion only.
-#[inline]
-pub fn hide_shared_tab(tab: &str) -> bool {
-    nvf_assets::data::oblivion_game() && is_fnv_only_tab(tab)
-}
-
-/// Thin hook for `settings_view::Visibility::shows` / `parent_of` / `search`.
-#[inline]
-pub fn hide_shared_setting(key: &str) -> bool {
-    nvf_assets::data::oblivion_game() && is_fnv_only_setting(key)
-}
-
-/// Thin hook for `settings_view::Visibility::shows_item`.
-#[inline]
-pub fn hide_shared_control(table_name: &str) -> bool {
-    nvf_assets::data::oblivion_game() && is_fnv_only_control_table_name(table_name)
-}
-
-/// Thin hook for `settings_view::shown_as` / `search`.
-#[inline]
-pub fn hide_shared_control_row(row: ControlRow) -> bool {
-    nvf_assets::data::oblivion_game() && is_fnv_only_control_row(row)
-}
+// Re-export thin FNV-hiding predicates owned by `nvf_play::oblivion_options_filter`.
+pub use nvf_play::oblivion_options_filter::{
+    hide_shared_control, hide_shared_control_row, hide_shared_setting, hide_shared_tab,
+    is_fnv_only_control_enum, is_fnv_only_control_row, is_fnv_only_control_table_name,
+    is_fnv_only_setting, is_fnv_only_tab,
+};
 
 // =============================================================================
 // Authentic Oblivion Options Model (Shared by Classic 2006 + Remastered Views)
@@ -516,7 +395,7 @@ impl OblivionAction {
         }
     }
 
-    /// Corresponding shared `crate::bindings::Control`, or `None` for Oblivion-specific `Cast`.
+    /// Corresponding shared `nvf_play::bindings::Control`, or `None` for Oblivion-specific `Cast`.
     pub const fn engine_control(self) -> Option<Control> {
         match self {
             Self::Forward => Some(Control::Forward),
@@ -858,7 +737,7 @@ impl OptionId {
         }
     }
 
-    /// Primary live `crate::settings::Settings` registry key (when one exists).
+    /// Primary live `nvf_play::settings::Settings` registry key (when one exists).
     pub const fn engine_key(self) -> Option<&'static str> {
         match self {
             Self::Resolution => Some("resolution"),
@@ -1331,7 +1210,7 @@ struct LiveSliderTrack(OptionId);
 struct HoverRowIndex(usize);
 
 /// Install Oblivion Options resources and systems (called by `oblivion_pause::install`).
-pub(super) fn install(app: &mut App) {
+pub(crate) fn install(app: &mut App) {
     app.init_resource::<OblivionOptionsState>()
         .init_resource::<OblivionExtraSettings>()
         .add_systems(
@@ -1344,11 +1223,11 @@ pub(super) fn install(app: &mut App) {
                 draw_options,
             )
                 .chain()
-                .after(super::oblivion_pause::handle_keys)
-                .after(crate::main_menu::MenuChoice)
+                .after(crate::oblivion_pause::handle_keys)
+                .after(nvf_play::main_menu::MenuChoice)
                 .in_set(PlaySet::Ui)
                 .run_if(in_state(PlayState::Menu))
-                .run_if(super::oblivion_pause::is_oblivion),
+                .run_if(crate::oblivion_pause::is_oblivion),
         )
         .add_systems(OnExit(PlayState::Menu), close_options);
 }
@@ -1460,9 +1339,9 @@ fn format_oblivion_pad(p: Option<PadInput>) -> String {
             GamepadButton::RightThumb => "Button 10".into(),
             GamepadButton::Select => "Button 11".into(),
             GamepadButton::Start => "Button 12".into(),
-            other => crate::pad::pad_shown(PadInput::Button(other)).to_string(),
+            other => nvf_play::pad::pad_shown(PadInput::Button(other)).to_string(),
         },
-        Some(other) => crate::pad::pad_shown(other).to_string(),
+        Some(other) => nvf_play::pad::pad_shown(other).to_string(),
     }
 }
 
@@ -1973,7 +1852,7 @@ fn apply_toggle(world: &mut World, id: OptionId) {
             let next = !cur;
             world.resource_mut::<OblivionExtraSettings>().general_subtitles = next;
             if !write_engine_bool(world, "general-subtitles", next) {
-                crate::voice::set_general_subtitles(next);
+                nvf_play::voice::set_general_subtitles(next);
             }
         }
         OptionId::DialogueSubtitles => {
@@ -1982,7 +1861,7 @@ fn apply_toggle(world: &mut World, id: OptionId) {
             let next = !cur;
             world.resource_mut::<OblivionExtraSettings>().dialogue_subtitles = next;
             if !write_engine_bool(world, "dialogue-subtitles", next) {
-                crate::voice::set_dialogue_subtitles(next);
+                nvf_play::voice::set_dialogue_subtitles(next);
             }
         }
         OptionId::Crosshair => {
@@ -2047,7 +1926,7 @@ fn apply_toggle(world: &mut World, id: OptionId) {
             if let Some(mut b) = world.get_resource_mut::<Bindings>() {
                 b.always_run_by_default = next;
             }
-            if let Some(mut pc) = world.get_resource_mut::<crate::control::PlayerControl>() {
+            if let Some(mut pc) = world.get_resource_mut::<nvf_play::control::PlayerControl>() {
                 pc.always_run = next;
             }
             write_engine_bool(world, "sprint", next);
@@ -2148,7 +2027,7 @@ fn apply_step(world: &mut World, id: OptionId, delta: i32) {
             }
         }
         OptionId::Difficulty => {
-            let next = super::oblivion_pause::step_difficulty(current_difficulty(), (dir * 5) as i8);
+            let next = crate::oblivion_pause::step_difficulty(current_difficulty(), (dir * 5) as i8);
             set_difficulty(next);
             if let Some(mut s) = world.get_resource_mut::<OblivionUiSettings>() {
                 s.set_difficulty(next);
@@ -2219,7 +2098,7 @@ fn apply_slider(world: &mut World, id: OptionId, frac: f32) {
         }
         OptionId::SpecularDist => world.resource_mut::<OblivionExtraSettings>().specular_dist = f,
         OptionId::Difficulty => {
-            let d = super::oblivion_pause::difficulty_from_fraction(f);
+            let d = crate::oblivion_pause::difficulty_from_fraction(f);
             set_difficulty(d);
             if let Some(mut s) = world.get_resource_mut::<OblivionUiSettings>() {
                 s.set_difficulty(d);
@@ -2415,7 +2294,7 @@ fn apply_reset_page(world: &mut World, page: OptionsPage, device: Option<RemapDe
             if let Some(mut b) = world.get_resource_mut::<Bindings>() {
                 b.always_run_by_default = def.auto_sprint;
             }
-            if let Some(mut pc) = world.get_resource_mut::<crate::control::PlayerControl>() {
+            if let Some(mut pc) = world.get_resource_mut::<nvf_play::control::PlayerControl>() {
                 pc.always_run = def.auto_sprint;
             }
             let keys: Vec<&str> = FEATURES_OPTIONS.iter().filter_map(|o| o.engine_key()).collect();
@@ -2661,12 +2540,12 @@ fn handle_options_input(
         || keys.just_pressed(KeyCode::Space);
 
     if up && len > 0 {
-        state.selected = super::oblivion_pause::wrap_selection(state.selected, -1, len);
+        state.selected = crate::oblivion_pause::wrap_selection(state.selected, -1, len);
         state.clamp_scroll(layout);
         state.bump();
         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
     } else if down && len > 0 {
-        state.selected = super::oblivion_pause::wrap_selection(state.selected, 1, len);
+        state.selected = crate::oblivion_pause::wrap_selection(state.selected, 1, len);
         state.clamp_scroll(layout);
         state.bump();
         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
@@ -2760,7 +2639,7 @@ fn handle_options_input(
 
 fn preview_slider_text(id: OptionId, frac: f32) -> String {
     match id {
-        OptionId::Difficulty => format!("{}", super::oblivion_pause::difficulty_from_fraction(frac)),
+        OptionId::Difficulty => format!("{}", crate::oblivion_pause::difficulty_from_fraction(frac)),
         OptionId::MouseSensitivity => bindings::sensitivity_text(sensitivity_at_part(frac)),
         OptionId::FieldOfView => format!("{:.0}°", 60.0 + frac.clamp(0.0, 1.0) * 50.0),
         _ => pct(frac),
@@ -3145,6 +3024,7 @@ fn spawn_ornate_strips(panel: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_classic_button(
     parent: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
@@ -3246,8 +3126,7 @@ fn draw_classic_setting_list(
                 ..default()
             })
             .with_children(|list| {
-                for idx in start..end {
-                    let id = options[idx];
+                for (idx, &id) in options.iter().enumerate().take(end).skip(start) {
                     let snap = state.snapshot(id);
                     let val_text = snap.map(|s| s.value_text.as_str()).unwrap_or("--");
                     let frac = snap.map_or(0.5, |s| s.slider_frac);
@@ -3879,11 +3758,11 @@ fn draw_remastered_options(
                                 ..default()
                             })
                             .with_children(|list| {
-                                for idx in start..end {
+                                for (idx, &row) in rows.iter().enumerate().take(end).skip(start) {
                                     let selected = idx == state.selected;
                                     let bg = if selected { REM_ROW_SELECTED } else { REM_ROW_BG };
                                     let ink = if selected { REM_INK_ON_HL } else { REM_IVORY };
-                                    match rows[idx] {
+                                    match row {
                                         RemasteredRow::Setting(id) => {
                                             let snap = state.snapshot(id);
                                             let val_text =
@@ -4430,9 +4309,10 @@ fn spawn_interactive_vscroll(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{add_choice_list, add_setting, ChoiceList, Setting, Slider};
-    use crate::settings_layout::resolve_layout;
-    use crate::settings_view::{project, rail, search, Folding, Found, SettingsScope, Visibility};
+    use nvf_play::settings_layout::{NVF_FEATURES_TAB, TWEAKS_TAB};
+    use nvf_play::settings::{add_choice_list, add_setting, ChoiceList, Setting, Slider};
+    use nvf_play::settings_layout::resolve_layout;
+    use nvf_play::settings_view::{project, rail, search, Folding, Found, SettingsScope, Visibility};
 
     #[test]
     fn authentic_categories_match_2006_oblivion_screens_and_tes4f_features() {
@@ -4538,8 +4418,8 @@ mod tests {
             let list = s.list().to_vec();
             let layout = resolve_layout(&list);
             let items = rail(&layout);
-            assert!(items.contains(&crate::settings_view::RailItem::Tab(NVF_FEATURES_TAB)));
-            assert!(items.contains(&crate::settings_view::RailItem::Tab(TWEAKS_TAB)));
+            assert!(items.contains(&nvf_play::settings_view::RailItem::Tab(NVF_FEATURES_TAB)));
+            assert!(items.contains(&nvf_play::settings_view::RailItem::Tab(TWEAKS_TAB)));
             let vis = Visibility::default();
             let gp = project(&layout, &list, SettingsScope::Tab("Gameplay"), &vis, &Found::default(), &Folding::default());
             assert!(!gp.is_empty());
@@ -4784,10 +4664,10 @@ mod tests {
         let list = s.list().to_vec();
         let layout = resolve_layout(&list);
         let items = rail(&layout);
-        assert!(!items.contains(&crate::settings_view::RailItem::Tab(NVF_FEATURES_TAB)));
-        assert!(!items.contains(&crate::settings_view::RailItem::Tab(TWEAKS_TAB)));
-        assert!(items.contains(&crate::settings_view::RailItem::Tab("Gameplay")));
-        assert!(items.contains(&crate::settings_view::RailItem::Tab("Audio")));
+        assert!(!items.contains(&nvf_play::settings_view::RailItem::Tab(NVF_FEATURES_TAB)));
+        assert!(!items.contains(&nvf_play::settings_view::RailItem::Tab(TWEAKS_TAB)));
+        assert!(items.contains(&nvf_play::settings_view::RailItem::Tab("Gameplay")));
+        assert!(items.contains(&nvf_play::settings_view::RailItem::Tab("Audio")));
 
         let vis = Visibility::default();
         assert!(project(&layout, &list, SettingsScope::Tab(NVF_FEATURES_TAB), &vis, &Found::default(), &Folding::default()).is_empty());
@@ -4803,8 +4683,8 @@ mod tests {
         assert!(!search(&layout, &list, "resolution", |c| c.name()).is_empty());
         assert!(!search(&layout, &list, "bind:Jump", |c| c.name()).is_empty());
 
-        assert!(super::super::oblivion_pause::owns_page(Page::Main));
-        assert!(super::super::oblivion_pause::owns_page(Page::Settings { selected: None }));
-        assert!(!super::super::oblivion_pause::owns_page(Page::Load { selected: 0 }));
+        assert!(crate::oblivion_pause::owns_page(Page::Main));
+        assert!(crate::oblivion_pause::owns_page(Page::Settings { selected: None }));
+        assert!(!crate::oblivion_pause::owns_page(Page::Load { selected: 0 }));
     }
 }

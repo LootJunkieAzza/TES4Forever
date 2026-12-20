@@ -28,10 +28,11 @@ use super::submenus::{
     ScrollViewport, SpellmakingView, TextInputView,
 };
 use super::{is_oblivion, OblivionMenuCache};
-use crate::dialogue::ViewInput;
-use crate::dialogue_menu::{live_oblivion_disposition, DialogueMenu};
+use nvf_play::dialogue::ViewInput;
+use crate::oblivion_draw_hooks::live_oblivion_disposition;
+use nvf_play::dialogue_menu::DialogueMenu;
 use crate::oblivion_gmsts::OblivionGmsts;
-use crate::ui_sounds::PlayOblivionUiSfx;
+use nvf_play::ui_sounds::PlayOblivionUiSfx;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
@@ -391,7 +392,7 @@ fn sync_dialogue_rumors_and_refresh(
     mut sync_state: ResMut<DialogueTopicSyncState>,
     mut menu: Option<ResMut<DialogueMenu>>,
     svc_btns: Query<&OblivionDialogServiceButton>,
-    script: Option<Res<crate::script::ScriptState>>,
+    script: Option<Res<nvf_play::script::ScriptState>>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
 ) {
     let Some(g) = script
@@ -445,7 +446,7 @@ pub fn install(app: &mut App) {
             )
                 .chain()
                 .run_if(is_oblivion)
-                .in_set(crate::PlaySet::Ui),
+                .in_set(nvf_play::PlaySet::Ui),
         );
 }
 
@@ -464,7 +465,7 @@ fn split_book_pages(text: &str, _max_chars_legacy: usize) -> Vec<String> {
     const LINES_PER_PAGE: usize = 16;
     const PAGE1_LINES: usize = 13;
 
-    let clean = crate::book_menu::parse_book_text(text);
+    let clean = nvf_play::book_menu::parse_book_text(text);
     if clean.trim().is_empty() {
         return vec![String::new()];
     }
@@ -536,12 +537,12 @@ fn run_obl_ui_test_aid(
     mut aid: ResMut<OblUiTestAid>,
     dialogue: Option<Res<DialogueMenu>>,
     svc_btns: Query<&OblivionDialogServiceButton>,
-    script: Option<Res<crate::script::ScriptState>>,
-    sim: Option<Res<crate::sim::SimState>>,
+    script: Option<Res<nvf_play::script::ScriptState>>,
+    sim: Option<Res<nvf_play::sim::SimState>>,
     mut open_sub: MessageWriter<OpenOblivionSubmenu>,
     mut menu_state: ResMut<super::OblivionMenuState>,
     mut open_inv: MessageWriter<super::OpenInventory>,
-    mut open_container: MessageWriter<crate::OpenContainer>,
+    mut open_container: MessageWriter<nvf_play::OpenContainer>,
 ) {
     if !aid.loaded {
         aid.loaded = true;
@@ -614,7 +615,7 @@ fn run_obl_ui_test_aid(
                         )
                     })
                     .unwrap_or_else(|| ("Letter to Mother".to_string(), String::new()));
-                let cleaned = crate::book_menu::parse_book_text(&body);
+                let cleaned = nvf_play::book_menu::parse_book_text(&body);
                 open_sub.write(OpenOblivionSubmenu::Scroll(BookReaderView {
                     title,
                     is_scroll: true,
@@ -753,7 +754,7 @@ fn run_obl_ui_test_aid(
                     })
                 });
                 if let Some(cont_id) = found {
-                    open_container.write(crate::OpenContainer { container: cont_id.0 });
+                    open_container.write(nvf_play::OpenContainer { container: cont_id.0 });
                 } else {
                     warn!("test aid NVF_PLAY_TEST_OBL_UI: no CONT reference found in current cell");
                 }
@@ -770,7 +771,7 @@ fn run_obl_ui_test_aid(
     }
 }
 
-fn player_gold_peek(sim: Option<&crate::sim::SimState>) -> i32 {
+fn player_gold_peek(sim: Option<&nvf_play::sim::SimState>) -> i32 {
     sim.and_then(|s| s.world.peek(FormId::PLAYER_REF))
         .and_then(|r| r.inventory.as_ref())
         .and_then(|inv| inv.iter().find(|(id, _)| *id == GOLD_001).map(|(_, c)| c))
@@ -966,7 +967,7 @@ fn actor_spell_list_for_sale(
     out
 }
 
-fn collect_apparatus_loadout(sim: &crate::sim::SimState, magic: &OblivionMagicData) -> ApparatusLoadout {
+fn collect_apparatus_loadout(sim: &nvf_play::sim::SimState, magic: &OblivionMagicData) -> ApparatusLoadout {
     let mut out = ApparatusLoadout::default();
     let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
         return out;
@@ -994,7 +995,7 @@ fn collect_apparatus_loadout(sim: &crate::sim::SimState, magic: &OblivionMagicDa
 /// Returns `(icons, names)` for the player's best carried Mortar & Pestle, Alembic,
 /// Calcinator, and Retort using real TES4 `ICON` DDS paths from `SimState::forms`.
 fn collect_apparatus_visuals(
-    sim: &crate::sim::SimState,
+    sim: &nvf_play::sim::SimState,
     magic: &OblivionMagicData,
 ) -> ([Option<String>; 4], [Option<String>; 4]) {
     let mut best_q = [None::<f32>; 4];
@@ -1056,7 +1057,7 @@ fn resolve_captured_soul_gem(
         .map(|g| (g.soul, g.is_reusable, None))
 }
 
-fn enchantable_player_items(sim: &crate::sim::SimState) -> Vec<(FormId, String)> {
+fn enchantable_player_items(sim: &nvf_play::sim::SimState) -> Vec<(FormId, String)> {
     let mut out = Vec::new();
     let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
         return out;
@@ -1087,7 +1088,7 @@ fn enchantable_player_items(sim: &crate::sim::SimState) -> Vec<(FormId, String)>
 }
 
 fn available_soul_sources(
-    sim: &crate::sim::SimState,
+    sim: &nvf_play::sim::SimState,
     magic: &OblivionMagicData,
     magic_rt: Option<&crate::oblivion_magic::OblivionMagicRuntime>,
 ) -> Vec<(FormId, String)> {
@@ -1219,8 +1220,8 @@ fn known_effect_sigs_for_player(
 fn open_submenus(
     mut requests: MessageReader<OpenOblivionSubmenu>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
-    script: Option<Res<crate::script::ScriptState>>,
-    sim: Option<Res<crate::sim::SimState>>,
+    script: Option<Res<nvf_play::script::ScriptState>>,
+    sim: Option<Res<nvf_play::sim::SimState>>,
     magic_rt: Option<Res<crate::oblivion_magic::OblivionMagicRuntime>>,
     cache: Res<OblivionMenuCache>,
     gmsts: Option<Res<OblivionGmsts>>,
@@ -1499,11 +1500,11 @@ fn tick_submenus(
     keys: Res<ButtonInput<KeyCode>>,
     mut wheel: MessageReader<MouseWheel>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
-    mut script: Option<ResMut<crate::script::ScriptState>>,
-    sim: Option<Res<crate::sim::SimState>>,
+    mut script: Option<ResMut<nvf_play::script::ScriptState>>,
+    sim: Option<Res<nvf_play::sim::SimState>>,
     magic_rt: Option<Res<crate::oblivion_magic::OblivionMagicRuntime>>,
     cache: Res<OblivionMenuCache>,
-    play_world: Option<Res<crate::PlayWorld>>,
+    play_world: Option<Res<nvf_play::PlayWorld>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     if overlay.active.is_none() {
@@ -1715,12 +1716,12 @@ fn on_submenu_action_click(
     click: On<PointerClick>,
     btns: Query<&SubmenuAction>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
-    mut sim: Option<ResMut<crate::sim::SimState>>,
-    mut script: Option<ResMut<crate::script::ScriptState>>,
+    mut sim: Option<ResMut<nvf_play::sim::SimState>>,
+    mut script: Option<ResMut<nvf_play::script::ScriptState>>,
     mut magic_rt: Option<ResMut<crate::oblivion_magic::OblivionMagicRuntime>>,
     mut cache: ResMut<OblivionMenuCache>,
     gmsts: Option<Res<OblivionGmsts>>,
-    play_world: Option<Res<crate::PlayWorld>>,
+    play_world: Option<Res<nvf_play::PlayWorld>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     let Ok(action) = btns.get(click.entity) else {
@@ -2063,7 +2064,7 @@ fn on_submenu_action_click(
                 ) {
                     let disp = live_oblivion_disposition(&rt.game, ga.guard);
                     let guard = ga.guard;
-                    let outcome = crate::script::with_world(rt, s, |rt| {
+                    let outcome = nvf_play::script::with_world(rt, s, |rt| {
                         resolve_arrest(&mut rt.game, guard, choice, disp, &[], 0xA1E5_7001)
                     });
                     match outcome {
@@ -3042,7 +3043,7 @@ fn on_submenu_action_click(
                     };
                     rp.repair_seed = rp.repair_seed.wrapping_add(1);
                     let seed = rp.repair_seed;
-                    let summary = crate::script::with_world(rt, s, |rt| {
+                    let summary = nvf_play::script::with_world(rt, s, |rt| {
                         execute_hammer_repair_batch(&mut rt.game, &candidates, seed)
                     });
                     if summary.repaired_count > 0 {
@@ -3077,7 +3078,7 @@ fn on_submenu_action_click(
                 } else if let Some(rt) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()) {
                     let merchant_id = rp.actor.unwrap_or(FormId(0));
                     let disp = live_oblivion_disposition(&rt.game, merchant_id);
-                    let result = crate::script::with_world(rt, s, |rt| {
+                    let result = nvf_play::script::with_world(rt, s, |rt| {
                         execute_merchant_repair_batch(&mut rt.game, &candidates, 50, disp)
                     });
                     match result {
@@ -3130,11 +3131,11 @@ fn draw_submenu_overlay(
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
-    sim: Option<Res<crate::sim::SimState>>,
-    script: Option<Res<crate::script::ScriptState>>,
+    sim: Option<Res<nvf_play::sim::SimState>>,
+    script: Option<Res<nvf_play::script::ScriptState>>,
     magic_rt: Option<Res<crate::oblivion_magic::OblivionMagicRuntime>>,
     gmsts: Option<Res<OblivionGmsts>>,
-    play_world: Option<Res<crate::PlayWorld>>,
+    play_world: Option<Res<nvf_play::PlayWorld>>,
     mut last_rev: Local<Option<u64>>,
 ) {
     let lo = play_world.as_deref().map(|pw| pw.lo);

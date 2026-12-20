@@ -533,7 +533,7 @@ pub struct TickStats {
 /// Oblivion capture steps share the world aid clock, including WAIT_READY.
 /// Example: 1:tcl,2:goto 10 20 300 90 -15,4:shot view.png,5:obl_ui repair,7:shot repair.png,8:obl_ui close
 #[derive(Debug, PartialEq)]
-pub(crate) enum Capture {
+pub enum Capture {
     Ui(String),
     Console(String),
     Goto([f32; 3], Option<(f32, f32)>),
@@ -541,7 +541,7 @@ pub(crate) enum Capture {
     Proof(String),
 }
 
-pub(crate) fn parse_capture(item: &str) -> Option<(f32, Capture)> {
+pub fn parse_capture(item: &str) -> Option<(f32, Capture)> {
     let (time, command) = item.trim().split_once(':')?;
     let time = time.trim().parse::<f32>().ok().filter(|t| t.is_finite() && *t >= 0.0)?;
     let command = command.trim();
@@ -571,6 +571,10 @@ pub(crate) fn parse_capture(item: &str) -> Option<(f32, Capture)> {
     Some((time, step))
 }
 
+/// Stashed Oblivion capture steps consumed by `nvf_oblivion::oblivion_test_aid`.
+#[derive(Resource, Default)]
+pub struct OblivionCaptureSteps(pub Vec<(f32, Capture)>);
+
 fn capture_script(app: &mut App, raw: &str) -> String {
     if !nvf_assets::data::oblivion_game() {
         return raw.into();
@@ -586,7 +590,7 @@ fn capture_script(app: &mut App, raw: &str) -> String {
     }
     if !steps.is_empty() {
         steps.sort_by(|a, b| a.0.total_cmp(&b.0));
-        crate::test_aid::install_captures(app, steps);
+        app.insert_resource(OblivionCaptureSteps(steps));
     }
     normal.join(",")
 }

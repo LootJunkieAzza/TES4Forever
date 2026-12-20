@@ -17,8 +17,6 @@
 //! - A bar's pips are set on whole pixels, all as wide as each other, whatever the
 //!   view's size (§4).
 
-#[path = "oblivion_hud.rs"]
-mod oblivion_hud;
 
 use crate::combat::{Combat, HudWeapon};
 use crate::compass_strip::{StripNode, StripTexels, StripWindow};
@@ -760,8 +758,7 @@ impl Plugin for HudPlugin {
             // compass's, the experience and radiation meters'.
             .add_systems(PostUpdate, (crate::vector_hud::follow_decor, crate::vector_hud::follow_sharp_fills).before(bevy::ui::UiSystems::Layout))
             .add_systems(PostUpdate, crate::vector_hud::follow_sharp_parts.before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate))
-            .add_systems(PostUpdate, hide_parts.before(crate::tiles::vanilla::hide_hand_built).before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate));
-        oblivion_hud::add_systems(app);
+            .add_systems(PostUpdate, hide_parts.in_set(HudHidePartsSet).before(crate::tiles::vanilla::hide_hand_built).before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate));
     }
 }
 
@@ -819,7 +816,7 @@ struct EnemyRoot;
 
 /// The health and compass pieces, bottom left (separately scaled, hidden together).
 #[derive(Component)]
-struct HpPiece;
+pub struct HpPiece;
 
 /// The name of the place ahead, over the health and compass piece (the HUD Marker Name
 /// tweak).
@@ -925,7 +922,7 @@ fn place_name(
 
 /// The action points, condition and ammo piece, bottom right.
 #[derive(Component)]
-struct ApPiece;
+pub struct ApPiece;
 
 /// The parts of the HUD the player's Hide HUD key has hidden: `on` while hidden, and which
 /// parts it hides (the tweak's switches, set by `crate::tweaks`) [design:
@@ -950,6 +947,10 @@ impl HudHidden {
         }
     }
 }
+
+/// SystemSet for `hud::hide_parts` so `nvf_oblivion::oblivion_hud` orders after it.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct HudHidePartsSet;
 
 /// The Hide HUD key's parts hidden, after every drawer has set its pieces: the corner
 /// pieces and the sneak word given back (`Inherited`) otherwise, as nothing else sets
@@ -1240,7 +1241,7 @@ struct EnemyStats;
 
 /// Holds the sneak word's letters.
 #[derive(Component)]
-struct SneakText;
+pub struct SneakText;
 
 /// A bar's row of ticks at `x`, `y` (`width` long); the ticks are set in it on whole
 /// pixels by [`pips`].

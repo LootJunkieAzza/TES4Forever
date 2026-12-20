@@ -27,8 +27,8 @@ use fnv_phys::{Filter, Owner};
 use fnv_sim::forms::{BaseData, ItemKind};
 use fnv_sim::FormId;
 
-use crate::activate::HudMessage;
-use crate::combat::{
+use nvf_play::activate::HudMessage;
+use nvf_play::combat::{
     apply_hit, ActorFire, ActorHit, Combat, CombatStats, ForcedHitReaction, HitFeedback,
 };
 use crate::oblivion_combat::{
@@ -36,10 +36,10 @@ use crate::oblivion_combat::{
     OblivionArrowImpact, OblivionArrowSpawnRequest, OblivionCombatSfxRequest,
     OblivionCombatState, OblivionShieldSparkRequest,
 };
-use crate::phys::PhysState;
-use crate::script::ScriptState;
-use crate::sim::SimState;
-use crate::PlayWorld;
+use nvf_play::phys::PhysState;
+use nvf_play::script::ScriptState;
+use nvf_play::sim::SimState;
+use nvf_play::PlayWorld;
 
 /// Default effective range (game units) for TES4 bows in `npc_combat` `[design]`.
 pub const TES4_BOW_RANGE: f32 = 2400.0;
@@ -272,11 +272,13 @@ pub(crate) fn oblivion_actor_fire(
 
         // Consume 1 arrow strictly from the shooter's own inventory (never from PLAYER_REF
         // unless PLAYER_REF itself is the scripted shooter).
-        if ammo.from_inventory && !scripted && !s.harmless {
-            if sim.world.remove_item(s.shooter, ammo.ammo_id, 1).ok() != Some(1) {
-                fire_stats.rejected_no_ammo += 1;
-                continue;
-            }
+        if ammo.from_inventory
+            && !scripted
+            && !s.harmless
+            && sim.world.remove_item(s.shooter, ammo.ammo_id, 1).ok() != Some(1)
+        {
+            fire_stats.rejected_no_ammo += 1;
+            continue;
         }
 
         let origin = s.muzzle.unwrap_or(s.origin);
@@ -553,14 +555,14 @@ pub(crate) fn resolve_npc_arrow_impact(
                             ..fnv_game::combat::HitInfo::default()
                         };
                         let _ = apply_hit(
-                            script.as_deref_mut(),
+                            script,
                             sim_st,
                             target_fid,
                             final_damage,
                             info,
                             st,
                             fb,
-                            hud.as_deref_mut(),
+                            hud,
                             actor_hits,
                             &[],
                             false,
@@ -595,7 +597,7 @@ pub(crate) fn resolve_npc_arrow_impact(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::activate::tests::{base, item, placed};
+    use crate::test_fixtures::{base, item, placed};
     use bevy::ecs::system::RunSystemOnce;
     use fnv_combat::data::{CombatForms, WeaponStats};
     use fnv_sim::forms::{ActorBase, BaseData, BaseForm, FormStore, ItemKind};

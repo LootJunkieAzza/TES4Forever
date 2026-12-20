@@ -5,25 +5,25 @@
 //!
 //! Pages:
 //! - **Main**: Return, Save, Load, Options, Difficulty & Layout, Quit (plus live status line from `PauseStatus`)
-//! - **Load**: real saves from `fnv_save::list` forwarding into `crate::save::LoadRequest`
+//! - **Load**: real saves from `fnv_save::list` forwarding into `nvf_play::save::LoadRequest`
 //! - **Options** opens the shared settings page.
 //! - **Difficulty & Layout**: live Difficulty slider (`0..=100`, real `HSCROLL_LINE`/`HSCROLL_MARKER`)
 //!   and `Oblivion UI Layout: Classic (2006) / Remastered` toggle syncing `OblivionUiSettings`
 //! - **Quit**: Main Menu (`MainMenuRequest`), Exit Game (`AppExit::Success`), Cancel
 
-use super::{
+use nvf_play::pause::{
     new_save_name, queue_manual_save, request_resume, MainMenuRequest, PauseStatus, Paused,
     SaveMenu,
 };
-use crate::pipboy::oblivion_menu::style::{body_text, SerifLabel};
-use crate::pipboy::oblivion_menu::assets::{
+use crate::oblivion_menu::style::{body_text, SerifLabel};
+use crate::oblivion_menu::assets::{
     current_difficulty, current_ui_layout, format_tamrielic_date, paths, set_difficulty,
     set_ui_layout, spawn_bsa_button_inner, spawn_bsa_nine_slice,
     OblivionBsaAssets, OblivionUiSettings,
 };
-use crate::save::{LoadRequest, SaveConfig};
-use crate::ui_sounds::PlayOblivionUiSfx;
-use crate::{PlaySet, PlayState};
+use nvf_play::save::{LoadRequest, SaveConfig};
+use nvf_play::ui_sounds::PlayOblivionUiSfx;
+use nvf_play::{PlaySet, PlayState};
 use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use bevy::app::AppExit;
 use bevy::image::CompressedImageFormatSupport;
@@ -160,23 +160,14 @@ pub fn is_oblivion() -> bool {
 
 /// Main menu and pause menu share one settings implementation.
 #[inline]
-fn settings_page() -> super::Page {
-    super::Page::Settings { selected: None }
+fn settings_page() -> nvf_play::pause::Page {
+    nvf_play::pause::Page::Settings { selected: None }
 }
 
-pub(super) fn owns_page(page: super::Page) -> bool {
-    is_oblivion() && matches!(page, super::Page::Main | super::Page::Settings { .. })
-}
+pub use nvf_play::pause::{oblivion_owns_page as owns_page, oblivion_shared_page as shared_page};
 
-pub(super) fn shared_page(page: Res<super::Page>, request: Res<super::PageRequest>) -> bool {
-    !is_oblivion()
-        || (!matches!(*page, super::Page::Main | super::Page::Settings { .. })
-            && !matches!(request.0, Some(super::Page::Settings { .. })))
-        || matches!(request.0, Some(super::Page::Load { .. } | super::Page::Save { .. } | super::Page::Mods))
-}
-
-fn parchment(page: Res<super::Page>, menu: Option<Res<crate::main_menu::MainMenu>>, intro: Option<Res<crate::intro::Intro>>) -> bool {
-    *page == super::Page::Main && !menu.is_some_and(|m| m.open) && !intro.is_some_and(|i| i.holds_game())
+fn parchment(page: Res<nvf_play::pause::Page>, menu: Option<Res<nvf_play::main_menu::MainMenu>>, intro: Option<Res<nvf_play::intro::Intro>>) -> bool {
+    *page == nvf_play::pause::Page::Main && !menu.is_some_and(|m| m.open) && !intro.is_some_and(|i| i.holds_game())
 }
 
 /// Pure helper: clamp and step difficulty within `0..=100`.
@@ -202,20 +193,20 @@ pub(crate) fn wrap_selection(current: usize, delta: i32, len: usize) -> usize {
 }
 
 /// Install Oblivion pause/system menu resources and systems onto `PausePlugin`'s `App`.
-pub(super) fn install(app: &mut App) {
+pub(crate) fn install(app: &mut App) {
     app.init_resource::<OblivionPauseState>()
         .init_resource::<OblivionBsaAssets>()
         .init_resource::<OblivionUiSettings>()
         .add_systems(
             Update,
-            (handle_keys.run_if(parchment).before(super::choose), draw_pause, sync_status_text)
+            (handle_keys.run_if(parchment).before(nvf_play::pause::PauseChooseSet), draw_pause, sync_status_text)
                 .chain()
                 .in_set(PlaySet::Ui)
                 .run_if(in_state(PlayState::Menu))
                 .run_if(is_oblivion),
         )
         .add_systems(OnExit(PlayState::Menu), close_pause);
-    super::oblivion_options::install(app);
+    crate::oblivion_options::install(app);
 }
 
 fn preload_pause_bsa(
@@ -266,7 +257,7 @@ fn toggle_ui_layout(ui_settings: Option<&mut OblivionUiSettings>) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn handle_keys(
+pub(crate) fn handle_keys(
     keys: Res<ButtonInput<KeyCode>>,
     paused: Res<Paused>,
     mut state: ResMut<OblivionPauseState>,
@@ -402,7 +393,7 @@ fn run_main_action(
             refresh_saves(state, &menu.cfg);
             state.set_page(OblivionPausePage::Load);
         }
-        MainAction::Options => commands.insert_resource(super::PageRequest(Some(settings_page()))),
+        MainAction::Options => commands.insert_resource(nvf_play::pause::PageRequest(Some(settings_page()))),
         MainAction::Character => state.set_page(OblivionPausePage::Options),
         MainAction::Quit => state.set_page(OblivionPausePage::Quit),
     }
@@ -419,9 +410,9 @@ fn draw_pause(
     formats: Option<Res<CompressedImageFormatSupport>>,
     mut bsa: ResMut<OblivionBsaAssets>,
     roots: Query<Entity, With<OblivionPauseRoot>>,
-    page: Res<super::Page>,
-    main: Option<Res<crate::main_menu::MainMenu>>,
-    intro: Option<Res<crate::intro::Intro>>,
+    page: Res<nvf_play::pause::Page>,
+    main: Option<Res<nvf_play::main_menu::MainMenu>>,
+    intro: Option<Res<nvf_play::intro::Intro>>,
 ) {
     if !paused.0 || !parchment(page, main, intro) {
         for e in &roots { commands.entity(e).try_despawn(); }
@@ -724,7 +715,7 @@ fn draw_options_page(
     body: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
     difficulty: u8,
-    layout: crate::pipboy::oblivion_menu::assets::OblivionUiLayout,
+    layout: crate::oblivion_menu::assets::OblivionUiLayout,
     selected: usize,
 ) {
     // Difficulty Slider (0..=100) using real `HSCROLL_LEFT` / `HSCROLL_LINE` / `HSCROLL_MARKER` / `HSCROLL_RIGHT`.
@@ -761,7 +752,7 @@ fn draw_options_page(
                 Pickable::default(),
             ))
             .with_children(|arrow| {
-                crate::pipboy::oblivion_menu::submenus::spawn_scroll_part(arrow, Some(bsa), paths::HSCROLL_LEFT);
+                crate::oblivion_menu::submenus::spawn_scroll_part(arrow, Some(bsa), paths::HSCROLL_LEFT);
             })
             .observe(on_pause_btn_click);
 
@@ -835,7 +826,7 @@ fn draw_options_page(
                 Pickable::default(),
             ))
             .with_children(|arrow| {
-                crate::pipboy::oblivion_menu::submenus::spawn_scroll_part(arrow, Some(bsa), paths::HSCROLL_RIGHT);
+                crate::oblivion_menu::submenus::spawn_scroll_part(arrow, Some(bsa), paths::HSCROLL_RIGHT);
             })
             .observe(on_pause_btn_click);
         });
@@ -962,7 +953,7 @@ mod tests {
 
     #[test]
     fn options_uses_shared_settings() {
-        assert!(matches!(settings_page(), super::super::Page::Settings { .. }));
+        assert!(matches!(settings_page(), nvf_play::pause::Page::Settings { .. }));
     }
 
     #[test]

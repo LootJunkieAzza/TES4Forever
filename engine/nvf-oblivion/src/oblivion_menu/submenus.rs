@@ -1480,9 +1480,9 @@ pub struct OblivionDialogView {
 pub fn spawn_dialogue_parchment(
     commands: &mut Commands,
     kit: &OblivionUiKit,
-    view: &crate::dialogue_menu::MenuView,
+    view: &nvf_play::dialogue_menu::MenuView,
     selected: usize,
-    list_id: Option<&crate::dialogue::ListId>,
+    list_id: Option<&nvf_play::dialogue::ListId>,
     disposition: u8,
 ) {
     let default_services = OblivionDialogServices {
@@ -1509,9 +1509,9 @@ pub fn spawn_dialogue_parchment_services_bsa(
     commands: &mut Commands,
     kit: &OblivionUiKit,
     bsa: Option<&OblivionBsaAssets>,
-    view: &crate::dialogue_menu::MenuView,
+    view: &nvf_play::dialogue_menu::MenuView,
     selected: usize,
-    list_id: Option<&crate::dialogue::ListId>,
+    list_id: Option<&nvf_play::dialogue::ListId>,
     disposition: u8,
     services: OblivionDialogServices,
 ) {
@@ -1551,9 +1551,9 @@ pub fn spawn_dialogue_parchment_bsa(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
     bsa: &OblivionBsaAssets,
-    view: &crate::dialogue_menu::MenuView,
+    view: &nvf_play::dialogue_menu::MenuView,
     selected: usize,
-    list_id: Option<&crate::dialogue::ListId>,
+    list_id: Option<&nvf_play::dialogue::ListId>,
     disposition: u8,
 ) {
     let default_services = OblivionDialogServices {
@@ -1578,9 +1578,9 @@ fn spawn_dialogue_parchment_inner(
     root: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
     bsa: Option<&OblivionBsaAssets>,
-    view: &crate::dialogue_menu::MenuView,
+    view: &nvf_play::dialogue_menu::MenuView,
     selected: usize,
-    list_id: Option<&crate::dialogue::ListId>,
+    list_id: Option<&nvf_play::dialogue::ListId>,
     disposition: u8,
     services: OblivionDialogServices,
 ) {
@@ -1734,8 +1734,8 @@ fn spawn_dialogue_parchment_inner(
                                     for (idx, row) in view.choices.iter().enumerate().skip(start).take(6) {
                                         let is_sel = idx == selected;
                                         list.spawn((
-                                            crate::ui_pointer::Button,
-                                            crate::dialogue::ChoiceButton(idx, list_id.cloned()),
+                                            nvf_play::ui_pointer::Button,
+                                            nvf_play::dialogue::ChoiceButton(idx, list_id.cloned()),
                                             Node {
                                                 padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
                                                 ..default()
@@ -2307,6 +2307,7 @@ pub struct BarterMenuView {
 /// or `menu::MenuInput` cleanly without double dispatch (`T141` / `P1-B2`).
 #[derive(Default)]
 pub struct BarterControlHooks<'a> {
+    #[allow(clippy::type_complexity)]
     pub on_row: Option<&'a mut dyn FnMut(&mut EntityCommands, usize)>,
     pub on_buy_tab: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
     pub on_sell_tab: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
@@ -2772,11 +2773,11 @@ pub struct TumblerLockView {
 pub struct OblivionLockpickRoot;
 
 /// Live Bevy UI system rendering Oblivion's real-BSA 1–5 pin tumbler lockpicking mechanism
-/// backed by real [`crate::lockpick::OblivionTumblerState`] spring physics (hooked in `lockpick.rs`).
+/// backed by real [`nvf_play::lockpick::OblivionTumblerState`] spring physics (hooked in `lockpick.rs`).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_lockpick(
     mut commands: Commands,
-    screen: Res<crate::lockpick::LockpickScreen>,
+    screen: Res<nvf_play::lockpick::LockpickScreen>,
     roots: Query<Entity, With<OblivionLockpickRoot>>,
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
@@ -2874,7 +2875,7 @@ pub fn draw_lockpick(
             auto_chance: obl.auto_chance(),
         }
     } else {
-        let tier = crate::lockpick::OblivionTumblerState::tier_from_level(s.game.level);
+        let tier = nvf_play::lockpick::OblivionTumblerState::tier_from_level(s.game.level);
         TumblerLockView {
             lock_name: s.name.clone(),
             tier_label: format!("{tier:?}"),
@@ -3065,8 +3066,8 @@ fn spawn_lockpick_inner(
                             Color::srgba(0.90, 0.84, 0.72, 0.94)
                         };
                         pins.spawn((
-                            crate::ui_pointer::Button,
-                            crate::lockpick::oblivion_lockpick_input::OblivionTumblerPinHit(
+                            nvf_play::ui_pointer::Button,
+                            crate::oblivion_lockpick_input::OblivionTumblerPinHit(
                                 pin.index,
                             ),
                             Pickable::default(),
@@ -3238,9 +3239,9 @@ fn spawn_lockpick_inner(
                     })
                     .with_children(|btns| {
                         btns.spawn((
-                            crate::ui_pointer::Button,
-                            crate::lockpick::screen::LockButton(
-                                crate::lockpick::LockpickInput::Force(None),
+                            nvf_play::ui_pointer::Button,
+                            nvf_play::lockpick::screen::LockButton(
+                                nvf_play::lockpick::LockpickInput::Force(None),
                             ),
                             Node {
                                 width: Val::Px(198.0),
@@ -3256,8 +3257,8 @@ fn spawn_lockpick_inner(
                         });
 
                         btns.spawn((
-                            crate::ui_pointer::Button,
-                            crate::lockpick::screen::LockButton(crate::lockpick::LockpickInput::Exit),
+                            nvf_play::ui_pointer::Button,
+                            nvf_play::lockpick::screen::LockButton(nvf_play::lockpick::LockpickInput::Exit),
                             Node {
                                 width: Val::Px(106.0),
                                 height: Val::Px(34.0),
@@ -4548,7 +4549,7 @@ impl SleepWaitView {
     }
 }
 
-/// Interactive entity hooks injected by `crate::wait::oblivion_wait_controls` (`T141` / `P1-B3`).
+/// Interactive entity hooks injected by `crate::oblivion_wait_controls` (`T141` / `P1-B3`).
 #[derive(Default)]
 pub struct SleepWaitControlHooks<'a> {
     pub on_track: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
@@ -4851,7 +4852,7 @@ fn spawn_level_up_inner(
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChargenCardView {
-    pub draft: Option<crate::chargen::ClassDraft>,
+    pub draft: Option<nvf_play::chargen::ClassDraft>,
     pub player_name: String,
     pub female: bool,
     pub races: Vec<String>,
@@ -4919,7 +4920,7 @@ fn race_lore_summary(race_name: &str) -> &'static str {
     }
 }
 
-use crate::chargen::CardAction;
+use nvf_play::chargen::CardAction;
 
 fn card_button(
     parent: &mut ChildSpawnerCommands,
@@ -5250,7 +5251,7 @@ fn spawn_chargen_inner(
                             sign_description(sel_birthsign), 18.0, Some(430.0), INK_BODY,
                         );
                     });
-                } else if let Some(class) = crate::chargen::canonical_oblivion_classes().into_iter().find(|c| c.name == sel_class) {
+                } else if let Some(class) = nvf_play::chargen::canonical_oblivion_classes().into_iter().find(|c| c.name == sel_class) {
                     let path = format!(r"textures\menus\level_up\class_creation\class_creation_{}.dds", class.name.to_ascii_lowercase());
                     // [observed: Oblivion - Textures - Compressed.bsa, menus/level_up/class_creation]
                     // The 21 paintings end by column 368 in their 512px textures.
@@ -5786,8 +5787,8 @@ enum SackAction {
 }
 
 impl SackAction {
-    fn commands(self) -> [Option<crate::menu::model::Command>; 2] {
-        use crate::menu::model::{Command, Side};
+    fn commands(self) -> [Option<nvf_play::menu::model::Command>; 2] {
+        use nvf_play::menu::model::{Command, Side};
         match self {
             Self::Switch(container) => [Some(Command::Focus(if container {Side::Player} else {Side::Container})), None],
             Self::Row(container, i) => [
@@ -5800,18 +5801,18 @@ impl SackAction {
     }
 }
 
-fn sack_click(click: On<PointerClick>, buttons: Query<&SackAction>, mut out: MessageWriter<crate::menu::MenuInput>) {
+fn sack_click(click: On<PointerClick>, buttons: Query<&SackAction>, mut out: MessageWriter<nvf_play::menu::MenuInput>) {
     if click.button != PointerButton::Primary { return; }
     if let Ok(action) = buttons.get(click.entity) {
         for command in action.commands().into_iter().flatten() {
-            out.write(crate::menu::MenuInput(command));
+            out.write(nvf_play::menu::MenuInput(command));
         }
     }
 }
 
 #[test]
 fn sack_mouse_commands() {
-    use crate::menu::model::{Command, Side};
+    use nvf_play::menu::model::{Command, Side};
     assert!(matches!(SackAction::Row(true,1).commands(),[Some(Command::Hover(Side::Container,1)),Some(Command::OneSingle)]));
     assert!(matches!(SackAction::TakeAll.commands()[0],Some(Command::TakeAll)));
     assert!(matches!(SackAction::Exit.commands()[0],Some(Command::Close)));

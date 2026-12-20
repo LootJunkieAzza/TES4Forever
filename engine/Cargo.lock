@@ -5901,10 +5901,20 @@ dependencies = [
  "fnv-esm",
  "fnv-game",
  "fnv-oblivion",
+ "fnv-phys",
+ "fnv-save",
+ "fnv-script",
  "fnv-sim",
+ "fnv-util",
+ "fnv-vfs",
+ "fnv-voice",
  "fnv-world",
  "nvf-assets",
  "nvf-play",
+ "nvf-settings-layout",
+ "png",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

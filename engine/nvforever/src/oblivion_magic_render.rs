@@ -20,8 +20,8 @@ use nvf_play::combat::ActorStrike;
 use nvf_play::control::{PlayerControl, Pov};
 use nvf_play::hitvol::HitVolumes;
 use nvf_play::activate::HudMessage;
-use nvf_play::oblivion_combat::{OblivionAnimRequest, OblivionCombatState};
-use nvf_play::oblivion_magic::{
+use nvf_oblivion::oblivion_combat::{OblivionAnimRequest, OblivionCombatState};
+use nvf_oblivion::oblivion_magic::{
     cast_oblivion_spell, school_fail_sfx, MagicSfxKind, OblivionBoundEquipRequest,
     OblivionBoundExpireRequest, OblivionEfshVisualRequest, OblivionMagicActorEffects,
     OblivionMagicImpactEvent, OblivionMagicProjectileSpawn, OblivionMagicRuntime,
@@ -29,7 +29,7 @@ use nvf_play::oblivion_magic::{
     OblivionSummonSpawnRequest, RuntimeCastError,
 };
 use nvf_play::phys::PhysState;
-use nvf_play::pipboy::oblivion_menu::OblivionMenuState;
+use nvf_oblivion::oblivion_menu::OblivionMenuState;
 use nvf_play::player::{MoveIntent, Player};
 use nvf_play::script::ScriptState;
 use nvf_play::sfx::PlaySoundPath;
@@ -95,7 +95,7 @@ struct BoundGearFallbackVisual {
 // Bevy Plugin & Schedule Registration
 // ============================================================================
 
-/// Plugin consuming all `nvf_play::oblivion_magic` messages, wiring real `C`/`Shift+C`
+/// Plugin consuming all `nvf_oblivion::oblivion_magic` messages, wiring real `C`/`Shift+C`
 /// casting through [`cast_oblivion_spell`], driving live AI summons & bone-attached bound
 /// gear, and applying core 145 MGEF visual/gameplay consumers.
 pub struct OblivionMagicRenderPlugin;
@@ -323,7 +323,7 @@ fn live_cast_and_summon_hotkeys(
             .and_then(|p| p.ray(eye, look_dir, fnv_game::oblivion_magic::DEFAULT_TOUCH_REACH, Filter::default()))
             .and_then(|hit| match hit.owner {
                 Owner::Actor { form_id, .. } if form_id != FormId::PLAYER_REF.0 => Some(
-                    nvf_play::oblivion_magic::build_target_effect_snapshot_with_effects(
+                    nvf_oblivion::oblivion_magic::build_target_effect_snapshot_with_effects(
                         FormId(form_id),
                         sim.as_deref(),
                         script.as_deref(),
@@ -385,7 +385,7 @@ fn live_cast_and_summon_hotkeys(
             if let Some(ae) = actor_effects.as_deref_mut() {
                 for ev in &events.impacts {
                     if ev.target != FormId(0) && ev.target != FormId::PLAYER_REF {
-                        nvf_play::oblivion_magic::apply_magic_outcome_to_target_with_gmst(
+                        nvf_oblivion::oblivion_magic::apply_magic_outcome_to_target_with_gmst(
                             ev.target,
                             ev.caster,
                             ev.spell_id,
@@ -858,11 +858,11 @@ fn restore_magic_presentation_on_load(
         if let Some(sum) = rt_ref.state.active_summon {
             if let Some(sref) = data.summon_targets.values().find(|t| t.form_id == sum.creature_id) {
                 let anim_folder =
-                    nvf_play::oblivion_magic::resolve_summon_anim_folder(sum.target_kind, &sref.model_path);
+                    nvf_oblivion::oblivion_magic::resolve_summon_anim_folder(sum.target_kind, &sref.model_path);
                 let kf_clips = vfs
-                    .map(|v| nvf_play::oblivion_magic::scan_creature_kf_clips(v, &anim_folder))
+                    .map(|v| nvf_oblivion::oblivion_magic::scan_creature_kf_clips(v, &anim_folder))
                     .unwrap_or_default();
-                rt_ref.active_summon = Some(nvf_play::oblivion_magic::OblivionSummonInstance {
+                rt_ref.active_summon = Some(nvf_oblivion::oblivion_magic::OblivionSummonInstance {
                     caster,
                     source_spell: sum.source_spell,
                     target_kind: sum.target_kind,
@@ -1719,7 +1719,7 @@ fn sync_oblivion_mgef_world_effects(
                     efsh_out.write(OblivionEfshVisualRequest {
                         target: FormId(fid),
                         shader_id: FormId(0x0000_D7C7),
-                        usage: nvf_play::oblivion_magic::EfshUsage::Hit,
+                        usage: nvf_oblivion::oblivion_magic::EfshUsage::Hit,
                         fill_texture: String::new(),
                         edge_texture: String::new(),
                         fill_color: [220, 70, 210, 180],
@@ -1744,7 +1744,7 @@ fn sync_oblivion_mgef_world_effects(
                 efsh_out.write(OblivionEfshVisualRequest {
                     target: fid,
                     shader_id: FormId(0x0000_BA4A),
-                    usage: nvf_play::oblivion_magic::EfshUsage::Hit,
+                    usage: nvf_oblivion::oblivion_magic::EfshUsage::Hit,
                     fill_texture: String::new(),
                     edge_texture: String::new(),
                     fill_color: [160, 210, 50, 170],

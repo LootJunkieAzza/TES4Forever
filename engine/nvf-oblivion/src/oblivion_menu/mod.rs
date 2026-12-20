@@ -41,11 +41,11 @@ use self::stats::{StatsSubTab, StatsSubTabButton};
 use self::style::{
     body_text, spawn_bsa_book_shell, spawn_bsa_hud_dock, OblivionUiKit, INK_MUTED,
 };
-use crate::control::PlayerControl;
-use crate::menu::model::{Command, Mode, Side};
-use crate::menu::{ActiveMenu, MenuInput, OpenInventory};
-use crate::ui_sounds::PlayOblivionUiSfx;
-use crate::PlayState;
+use nvf_play::control::PlayerControl;
+use nvf_play::menu::model::{Command, Mode, Side};
+use nvf_play::menu::{ActiveMenu, MenuInput, OpenInventory};
+use nvf_play::ui_sounds::PlayOblivionUiSfx;
+use nvf_play::PlayState;
 use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
@@ -180,7 +180,7 @@ pub struct OblivionMenuCache {
 }
 
 impl OblivionMenuCache {
-    pub fn ensure_loaded(&mut self, play: Option<&crate::PlayWorld>) {
+    pub fn ensure_loaded(&mut self, play: Option<&nvf_play::PlayWorld>) {
         if self.loaded {
             return;
         }
@@ -233,7 +233,7 @@ pub fn install(app: &mut App) {
                     .run_if(in_state(PlayState::Playing)),
                 (journal_keys, field_wheel, draw_journal).chain().run_if(is_oblivion),
             )
-                .in_set(crate::PlaySet::Ui),
+                .in_set(nvf_play::PlaySet::Ui),
         );
 }
 
@@ -241,7 +241,7 @@ pub fn install(app: &mut App) {
 /// `F4`/`J` Map & Quests). Ignores keys when console is open.
 fn open_hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
-    console: Option<Res<crate::console::Console>>,
+    console: Option<Res<nvf_play::console::Console>>,
     mut state: ResMut<OblivionMenuState>,
     mut open_inv: MessageWriter<OpenInventory>,
 ) {
@@ -285,7 +285,7 @@ pub fn tab_key_action(current: OblivionTab, key: KeyCode) -> Option<OblivionTab>
 /// `ALCH`, `SGST`, `SLGM`, `MISC_REPAIR_HAMMER`) rather than English display-name substrings.
 fn dispatch_inventory_item_action(
     item_id: FormId,
-    sim_state: &mut crate::sim::SimState,
+    sim_state: &mut nvf_play::sim::SimState,
     cache: &OblivionMenuCache,
     open_sub: &mut MessageWriter<live_submenus::OpenOblivionSubmenu>,
     potion_drinks: &mut MessageWriter<crate::oblivion_magic::OblivionPotionDrinkRequest>,
@@ -395,8 +395,8 @@ fn journal_keys(
     mut ui_settings: ResMut<OblivionUiSettings>,
     mut wheel: ResMut<HotkeyWheelState>,
     play: Res<State<PlayState>>,
-    console: Option<Res<crate::console::Console>>,
-    mut sim: Option<ResMut<crate::sim::SimState>>,
+    console: Option<Res<nvf_play::console::Console>>,
+    mut sim: Option<ResMut<nvf_play::sim::SimState>>,
     mut menu_out: MessageWriter<MenuInput>,
     mut open_sub: MessageWriter<live_submenus::OpenOblivionSubmenu>,
     mut potion_drinks: MessageWriter<crate::oblivion_magic::OblivionPotionDrinkRequest>,
@@ -650,15 +650,15 @@ fn draw_journal(
         ResMut<Assets<Image>>,
         Option<Res<CompressedImageFormatSupport>>,
     ),
-    play: Option<Res<crate::PlayWorld>>,
-    mut sim: Option<ResMut<crate::sim::SimState>>,
-    mut script: Option<ResMut<crate::script::ScriptState>>,
-    combat: Option<Res<crate::combat::Combat>>,
+    play: Option<Res<nvf_play::PlayWorld>>,
+    mut sim: Option<ResMut<nvf_play::sim::SimState>>,
+    mut script: Option<ResMut<nvf_play::script::ScriptState>>,
+    combat: Option<Res<nvf_play::combat::Combat>>,
     (location, player, data_state, mut phys): (
-        Option<Res<crate::Location>>,
-        Option<Res<crate::player::Player>>,
-        Option<Res<crate::pipboy::data::DataState>>,
-        Option<ResMut<crate::phys::PhysState>>,
+        Option<Res<nvf_play::Location>>,
+        Option<Res<nvf_play::player::Player>>,
+        Option<Res<nvf_play::pipboy::data::DataState>>,
+        Option<ResMut<nvf_play::phys::PhysState>>,
     ),
     (mut last_key, mut book_preloaded): (Local<Option<DrawKey>>, Local<bool>),
 ) {
@@ -1133,7 +1133,7 @@ pub(crate) fn on_inv_row_click(
     btns: Query<&InvActionButton>,
     mut state: ResMut<OblivionMenuState>,
     cache: Res<OblivionMenuCache>,
-    mut sim: Option<ResMut<crate::sim::SimState>>,
+    mut sim: Option<ResMut<nvf_play::sim::SimState>>,
     mut menu_out: MessageWriter<MenuInput>,
     mut open_sub: MessageWriter<live_submenus::OpenOblivionSubmenu>,
     mut potion_drinks: MessageWriter<crate::oblivion_magic::OblivionPotionDrinkRequest>,

@@ -197,9 +197,16 @@ pub fn add_save_hook(app: &mut App, h: SaveHook) {
     app.world_mut().resource_mut::<SaveHooks>().0.push(h);
 }
 
+#[derive(Resource, Default)]
+struct ResetHooks(Vec<fn(&mut World)>);
+
+/// Register a callback invoked during `save::reset_world` (e.g. `nvf-oblivion` runtime reset).
+pub fn add_reset_hook(app: &mut App, f: fn(&mut World)) {
+    app.init_resource::<ResetHooks>();
+    app.world_mut().resource_mut::<ResetHooks>().0.push(f);
+}
+
 pub use fnv_save::{CoopEngine, EngineSnapshot};
-#[path = "../../nvf-oblivion/src/oblivion_ai_save.rs"]
-pub mod oblivion_ai_save;
 
 /// Players 2–4's engine part: kept from the save loaded and written into the next one
 /// (nothing plays them yet; the game layer keeps the rest, `fnv_game::Game::coop`).
@@ -336,8 +343,10 @@ pub fn reload_for_pilot(world: &mut World, load: PendingLoad, start: crate::Play
     reset::<crate::menu::ActiveMenu>(world);
     reset::<crate::terminal::TerminalScreen>(world);
     reset::<crate::wait::WaitMenu>(world);
-    if nvf_assets::data::oblivion_game() {
-        oblivion_ai_save::reset_runtime(world);
+    if let Some(hooks) = world.get_resource::<ResetHooks>().map(|h| h.0.clone()) {
+        for f in hooks {
+            f(world);
+        }
     }
     reset::<crate::combat::CombatStats>(world);
     reset::<crate::combat::WeaponAnim>(world);

@@ -15,7 +15,7 @@ use fnv_game::oblivion_gmst::{
     StealthGmsts, TrainingAndLuckGmsts,
 };
 
-use crate::{PlaySet, PlayWorld};
+use nvf_play::{PlaySet, PlayWorld};
 
 /// Bevy resource holding the live layered TES4 [`OblivionGmstTable`].
 #[derive(Resource, Clone, Debug, Default)]

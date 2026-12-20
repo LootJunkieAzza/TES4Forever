@@ -1,10 +1,60 @@
-use super::*;
-use crate::pipboy::oblivion_menu::{assets::paths, style::body_text};
-use bevy::window::{CursorGrabMode, CursorOptions};
+use crate::oblivion_menu::{assets::paths, style::body_text};
+use bevy::image::CompressedImageFormatSupport;
+use bevy::prelude::*;
+#[inline]
+fn percent(v: i32) -> Val {
+    Val::Percent(v as f32)
+}
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use nvf_assets::GameData;
+use nvf_play::loading::OblivionLoadingHint;
+use nvf_play::main_menu::{Entry, EntryNode, Logo, MainMenu, MenuRoot, OBLIVION_LOGO, OBLIVION_LOGO_SE};
+use nvf_play::pause::Page;
+use nvf_play::ui_pointer::Button;
+use nvf_play::PlaySet;
 
 const INK: Color = Color::srgb(0.24, 0.12, 0.05);
 
-pub(super) fn cursor(
+pub(crate) fn install(app: &mut App) {
+    app.add_systems(
+        Update,
+        (sync_title, spawn_loading_hints)
+            .in_set(PlaySet::Ui)
+            .run_if(nvf_assets::data::oblivion_game),
+    )
+    .add_systems(Last, cursor.run_if(nvf_assets::data::oblivion_game));
+}
+
+fn sync_title(
+    mut commands: Commands,
+    menu: Option<Res<MainMenu>>,
+    roots: Query<Entity, With<MenuRoot>>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+) {
+    let Some(menu) = menu.as_deref() else { return };
+    if !menu.open || !roots.is_empty() {
+        return;
+    }
+    let bc = nvf_play::interface::bc_supported(formats.as_deref());
+    let logo = data.as_deref().and_then(|d| {
+        nvf_play::interface::texture(OBLIVION_LOGO, d, &mut images, bc)
+            .or_else(|| nvf_play::interface::texture(OBLIVION_LOGO_SE, d, &mut images, bc))
+    });
+    spawn(&mut commands, logo, menu, data.as_deref(), &mut images, bc);
+}
+
+fn spawn_loading_hints(
+    mut commands: Commands,
+    added: Query<(Entity, &OblivionLoadingHint), Added<OblivionLoadingHint>>,
+) {
+    for (root, h) in &added {
+        hint(&mut commands, root, &h.0);
+    }
+}
+
+pub(crate) fn cursor(
     menu: Res<MainMenu>,
     mut windows: Query<&mut CursorOptions, With<PrimaryWindow>>,
     page: Res<Page>,
@@ -46,7 +96,7 @@ pub(super) fn cursor(
     }
 }
 
-pub(super) fn spawn(
+pub(crate) fn spawn(
     commands: &mut Commands,
     logo: Option<(Handle<Image>, Vec2)>,
     menu: &MainMenu,
@@ -68,7 +118,7 @@ pub(super) fn spawn(
         },
     ));
     if let Some((image, _)) =
-        data.and_then(|d| crate::interface::texture(paths::MAIN_BACKGROUND, d, images, bc))
+        data.and_then(|d| nvf_play::interface::texture(paths::MAIN_BACKGROUND, d, images, bc))
     {
         root.insert(ImageNode::new(image));
     }
@@ -137,7 +187,7 @@ pub(super) fn spawn(
 }
 
 #[derive(Component)]
-pub(super) struct Label(usize);
+pub(crate) struct Label(usize);
 
 fn band() -> Node {
     Node {

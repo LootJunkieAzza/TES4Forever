@@ -3,7 +3,7 @@ use super::*;
 use serde::Deserialize;
 use serde_json::Value;
 
-pub(super) const HOOK: crate::save::SaveHook = crate::save::SaveHook {
+pub(super) const HOOK: nvf_play::save::SaveHook = nvf_play::save::SaveHook {
     key: "oblivion_combat_v1",
     save: |world| {
         if !nvf_assets::data::oblivion_game() {

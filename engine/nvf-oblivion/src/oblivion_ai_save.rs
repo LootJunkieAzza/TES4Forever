@@ -50,8 +50,8 @@ pub trait AiPersistence: Resource<Mutability = bevy::ecs::component::Mutable> {
     fn restore_payload(&mut self, payload: AiPayload);
 }
 
-pub fn hook<T: AiPersistence>() -> super::SaveHook {
-    super::SaveHook {
+pub fn hook<T: AiPersistence>() -> nvf_play::save::SaveHook {
+    nvf_play::save::SaveHook {
         key: "oblivion_ai_v1",
         save: |world| {
             if !nvf_assets::data::oblivion_game() {
@@ -80,13 +80,21 @@ pub fn hook<T: AiPersistence>() -> super::SaveHook {
     }
 }
 
-pub(super) fn reset_runtime(world: &mut World) {
+pub(crate) fn reset_runtime(world: &mut World) {
+    if !nvf_assets::data::oblivion_game() {
+        return;
+    }
     use crate::{oblivion_combat::*, oblivion_magic::*};
-    super::reset::<OblivionCombatState>(world);
-    super::reset::<OblivionActiveArrows>(world);
-    super::reset::<OblivionMagicRuntime>(world);
-    super::reset::<OblivionMagicActorEffects>(world);
-    if let Some(mut menu) = world.get_resource_mut::<crate::pipboy::oblivion_menu::OblivionMenuState>() {
+    fn reset_res<T: Resource + Default>(world: &mut World) {
+        if world.contains_resource::<T>() {
+            world.insert_resource(T::default());
+        }
+    }
+    reset_res::<OblivionCombatState>(world);
+    reset_res::<OblivionActiveArrows>(world);
+    reset_res::<OblivionMagicRuntime>(world);
+    reset_res::<OblivionMagicActorEffects>(world);
+    if let Some(mut menu) = world.get_resource_mut::<crate::oblivion_menu::OblivionMenuState>() {
         menu.active_spell = None;
     }
 }

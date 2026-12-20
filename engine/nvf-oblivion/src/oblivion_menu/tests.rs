@@ -433,7 +433,7 @@ fn tnam_map_marker_icons_and_oblivion_gate_resolve_without_name_guessing() {
 
 #[test]
 fn tumbler_physics_pin_counts_and_uesp_speed_persistence() {
-    use crate::lockpick::{OblivionTumblerState, TumblerPhase};
+    use nvf_play::lockpick::{OblivionTumblerState, TumblerPhase};
     use fnv_game::lockpick::Level;
     // Pin counts match 1..=5 per lock tier.
     assert_eq!(OblivionTumblerState::new(Level::VeryEasy, 25, 50, 5, false, 1).active_count(), 1);
@@ -457,7 +457,7 @@ fn tumbler_physics_pin_counts_and_uesp_speed_persistence() {
 
 #[test]
 fn oblivion_havok_stairs_do_not_map_to_fnv_clutter() {
-    use crate::world_sounds::{havok_name_for, phy_sound_for};
+    use nvf_play::world_sounds::{havok_name_for, phy_sound_for};
     // Code 15: Oblivion STONE_STAIRS vs FNV ELEVATOR.
     assert_eq!(havok_name_for(15, true), "STONE_STAIRS");
     assert_eq!(havok_name_for(15, false), "ELEVATOR");
@@ -477,7 +477,7 @@ fn oblivion_havok_stairs_do_not_map_to_fnv_clutter() {
 #[test]
 fn dialogue_service_flags_and_parchment_ui_sounds() {
     use super::submenus::{OblivionDialogServices, OblivionServiceKind};
-    use crate::ui_sounds::{oblivion_ui_sound_path, UiEvent, UiMenu};
+    use nvf_play::ui_sounds::{oblivion_ui_sound_path, UiEvent, UiMenu};
     let mask = fnv_game::services::WEAPONS
         | fnv_game::services::REPAIR
         | fnv_game::services::TRAINING

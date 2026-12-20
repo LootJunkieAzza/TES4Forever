@@ -41,14 +41,14 @@ use fnv_game::oblivion_rpg::OblivionCharacterState;
 use fnv_phys::{Filter, Owner};
 use fnv_sim::FormId;
 
-use crate::combat::{apply_hit, ActorHit, CombatStats, HitFeedback};
-use crate::control::{PlayerControl, Pov};
-use crate::hitvol::HitVolumes;
-use crate::activate::HudMessage;
-use crate::phys::PhysState;
-use crate::script::ScriptState;
-use crate::sim::SimState;
-use crate::{PlaySet, PlayState, PlayWorld};
+use nvf_play::combat::{apply_hit, ActorHit, CombatStats, HitFeedback};
+use nvf_play::control::{PlayerControl, Pov};
+use nvf_play::hitvol::HitVolumes;
+use nvf_play::activate::HudMessage;
+use nvf_play::phys::PhysState;
+use nvf_play::script::ScriptState;
+use nvf_play::sim::SimState;
+use nvf_play::{PlaySet, PlayState, PlayWorld};
 
 /// Maximum lifetime (seconds) for an unresolved in-flight spell projectile.
 /// `[design]`
@@ -2393,7 +2393,7 @@ pub fn reset_oblivion_magic_runtime(runtime: &mut OblivionMagicRuntime) {
 }
 
 /// Save hook persisting live Oblivion magic runtime state into `EngineSnapshot::extra`.
-pub const SAVE_HOOK: crate::save::SaveHook = crate::save::SaveHook {
+pub const SAVE_HOOK: nvf_play::save::SaveHook = nvf_play::save::SaveHook {
     key: "oblivion_magic_v1",
     save: save_oblivion_magic_hook,
     load: load_oblivion_magic_hook,
@@ -2407,7 +2407,7 @@ fn save_oblivion_magic_hook(world: &World) -> Option<serde_json::Value> {
     let runtime = world.get_resource::<OblivionMagicRuntime>()?;
     let actor_effects = world.get_resource::<OblivionMagicActorEffects>();
     let mut snap = snapshot_oblivion_magic_state_with_actors(runtime, actor_effects);
-    snap.active_spell = world.get_resource::<crate::pipboy::oblivion_menu::OblivionMenuState>()
+    snap.active_spell = world.get_resource::<crate::oblivion_menu::OblivionMenuState>()
         .and_then(|menu| menu.active_spell);
     serde_json::to_value(snap).ok()
 }
@@ -2424,14 +2424,14 @@ fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
     }
     if !snap.custom_potions.is_empty() {
         if let Some(mut cache) =
-            world.get_resource_mut::<crate::pipboy::oblivion_menu::OblivionMenuCache>()
+            world.get_resource_mut::<crate::oblivion_menu::OblivionMenuCache>()
         {
             for pot in &snap.custom_potions {
                 cache.magic.potions.insert(pot.form_id, pot.clone());
             }
         }
     }
-    if let Some(mut menu) = world.get_resource_mut::<crate::pipboy::oblivion_menu::OblivionMenuState>() {
+    if let Some(mut menu) = world.get_resource_mut::<crate::oblivion_menu::OblivionMenuState>() {
         menu.active_spell = snap.active_spell;
     }
     if let Some(mut ae) = world.get_resource_mut::<OblivionMagicActorEffects>() {
@@ -2570,7 +2570,7 @@ pub struct OblivionMagicPlugin;
 
 impl Plugin for OblivionMagicPlugin {
     fn build(&self, app: &mut App) {
-        crate::save::add_save_hook(app, SAVE_HOOK);
+        nvf_play::save::add_save_hook(app, SAVE_HOOK);
         app.init_resource::<OblivionMagicRuntime>()
             .init_resource::<OblivionMagicActorEffects>()
             .add_message::<OblivionSpellCastRequest>()
@@ -3102,7 +3102,7 @@ fn tick_magic_timers(
 /// the normalized formula slider (`-1.0..=1.0`, default `0.0`).
 #[inline]
 pub fn live_difficulty_slider() -> f32 {
-    (f32::from(crate::pipboy::oblivion_menu::assets::current_difficulty()) - 50.0) / 50.0
+    (f32::from(crate::oblivion_menu::assets::current_difficulty()) - 50.0) / 50.0
 }
 
 /// Resolves an actor's canonical Oblivion soul size and NPC flag from live

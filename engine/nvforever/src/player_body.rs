@@ -2936,7 +2936,7 @@ fn consume_oblivion_combat_anim_and_attachments(
     mut commands: Commands,
     mut body: ResMut<PlayerBody>,
     mut pending: Option<ResMut<crate::oblivion_combat_render::PendingOblivionCombatAnims>>,
-    combat_state: Option<Res<nvf_play::oblivion_combat::OblivionCombatState>>,
+    combat_state: Option<Res<nvf_oblivion::oblivion_combat::OblivionCombatState>>,
     control: Option<Res<PlayerControl>>,
     world: Option<Res<ActorWorld>>,
     mut parts: Option<ResMut<ActorParts>>,

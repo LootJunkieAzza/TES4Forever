@@ -1604,8 +1604,8 @@ impl GunReach {
 /// A gun's [`GunReach`] from its data: the projectile its default ammo fires (as
 /// [`is_gun`] reads it) and that projectile's explosion.
 pub(crate) fn gun_reach_of(c: &Combat, id: FormId, ws: &WeaponStats, range_mult: f32) -> GunReach {
-    if nvf_assets::data::oblivion_game() && nvf_play::oblivion_actor_fire::is_tes4_ranged_weapon(ws) {
-        return gun_reach(ws.max_range.max(nvf_play::oblivion_actor_fire::TES4_BOW_RANGE), range_mult, nvf_play::oblivion_actor_fire::TES4_BOW_RANGE, 0.0);
+    if nvf_assets::data::oblivion_game() && nvf_oblivion::oblivion_actor_fire::is_tes4_ranged_weapon(ws) {
+        return gun_reach(ws.max_range.max(nvf_oblivion::oblivion_actor_fire::TES4_BOW_RANGE), range_mult, nvf_oblivion::oblivion_actor_fire::TES4_BOW_RANGE, 0.0);
     }
     let chain = c.forms.chain(id, None);
     let projectile = chain.as_ref().and_then(|ch| ch.projectile).and_then(|p| c.forms.projectiles.get(&p));
@@ -1688,7 +1688,7 @@ fn reach_of(c: &Combat, arm: &Arm, scale: f32) -> f32 {
 
 pub(crate) fn is_gun(c: &Combat, w: &WeaponStats, id: FormId) -> bool {
     if nvf_assets::data::oblivion_game() {
-        return nvf_play::oblivion_actor_fire::is_tes4_ranged_weapon(w);
+        return nvf_oblivion::oblivion_actor_fire::is_tes4_ranged_weapon(w);
     }
     AttackKind::of(w) == AttackKind::Gun && c.forms.chain(id, None).is_some_and(|ch| ch.projectile.is_some())
 }
@@ -3443,7 +3443,7 @@ pub(crate) fn fight(
                                 // up on the low arc that lands it on the aim point; any other
                                 // along the line ([`gun_shot`]).
                                 let ballistics = if nvf_assets::data::oblivion_game() {
-                                    nvf_play::oblivion_actor_fire::tes4_bow_ballistics(ws)
+                                    nvf_oblivion::oblivion_actor_fire::tes4_bow_ballistics(ws)
                                 } else {
                                     c.projectile_ballistics(&g.world, Some(g), me, *w, gravity)
                                 };

@@ -36,8 +36,8 @@ use super::style::{
     CRIMSON, FATIGUE_GREEN, MAGICKA_BLUE, MAIN_TOP_CLIP_UV,
 };
 use super::{JournalTabButton, OblivionMenuCache, OblivionMenuState, OblivionTab};
-use crate::menu::model::Command;
-use crate::menu::MenuInput;
+use nvf_play::menu::model::Command;
+use nvf_play::menu::MenuInput;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_rpg::{
@@ -410,9 +410,9 @@ struct RemInvSnapshot {
 }
 
 fn read_footer_metrics(
-    sim: Option<&crate::sim::SimState>,
-    combat: Option<&crate::combat::Combat>,
-    script: Option<&crate::script::ScriptState>,
+    sim: Option<&nvf_play::sim::SimState>,
+    combat: Option<&nvf_play::combat::Combat>,
+    script: Option<&nvf_play::script::ScriptState>,
 ) -> RemFooterMetrics {
     let mut m = RemFooterMetrics::default();
 
@@ -470,9 +470,9 @@ fn read_footer_metrics(
 }
 
 fn read_inv_immutable(
-    sim: Option<&crate::sim::SimState>,
-    combat: Option<&crate::combat::Combat>,
-    script: Option<&crate::script::ScriptState>,
+    sim: Option<&nvf_play::sim::SimState>,
+    combat: Option<&nvf_play::combat::Combat>,
+    script: Option<&nvf_play::script::ScriptState>,
     cache: &OblivionMenuCache,
 ) -> RemInvSnapshot {
     let footer = read_footer_metrics(sim, combat, script);
@@ -587,13 +587,13 @@ pub fn draw_remastered_journal(
     data: Option<&GameData>,
     images: &mut Assets<Image>,
     formats: Option<&CompressedImageFormatSupport>,
-    sim: Option<&crate::sim::SimState>,
-    combat: Option<&crate::combat::Combat>,
-    script: Option<&crate::script::ScriptState>,
-    play: Option<&crate::PlayWorld>,
-    location: Option<&crate::Location>,
-    player: Option<&crate::player::Player>,
-    data_state: Option<&crate::pipboy::data::DataState>,
+    sim: Option<&nvf_play::sim::SimState>,
+    combat: Option<&nvf_play::combat::Combat>,
+    script: Option<&nvf_play::script::ScriptState>,
+    play: Option<&nvf_play::PlayWorld>,
+    location: Option<&nvf_play::Location>,
+    player: Option<&nvf_play::player::Player>,
+    data_state: Option<&nvf_play::pipboy::data::DataState>,
     local_cache: Option<&journal_map::OblivionLocalMapCache>,
 ) {
     let tab = state.tab;

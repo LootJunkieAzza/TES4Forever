@@ -7,8 +7,8 @@
 //! `DLCShiveringIsles - Textures.bsa`) — zero guessed paths and zero binary assets
 //! copied or embedded in git (100% runtime VFS loading via `interface::texture`).
 
-use crate::control::{PlayerControl, Portrait};
-use crate::interface::{bc_supported, texture};
+use nvf_play::control::{PlayerControl, Portrait};
+use nvf_play::interface::{bc_supported, texture};
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::MagicSchool;

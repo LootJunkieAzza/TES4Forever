@@ -259,10 +259,18 @@
 //! `release` (the left mouse button) [design: #1953].
 
 mod codemod_settings;
-#[path = "oblivion_options.rs"]
-pub mod oblivion_options;
-#[path = "oblivion_pause.rs"]
-pub mod oblivion_pause;
+/// Thin gate: pages owned by `nvf_oblivion::oblivion_pause` / `oblivion_options`.
+pub fn oblivion_owns_page(page: Page) -> bool {
+    nvf_assets::data::oblivion_game() && matches!(page, Page::Main | Page::Settings { .. })
+}
+
+/// Thin gate: pages handled by shared `nvf_play::pause` in Oblivion mode.
+pub fn oblivion_shared_page(page: Res<Page>, request: Res<PageRequest>) -> bool {
+    !nvf_assets::data::oblivion_game()
+        || (!matches!(*page, Page::Main | Page::Settings { .. })
+            && !matches!(request.0, Some(Page::Settings { .. })))
+        || matches!(request.0, Some(Page::Load { .. } | Page::Save { .. } | Page::Mods))
+}
 mod touch;
 pub use touch::SettingsTouch;
 
@@ -777,7 +785,7 @@ pub struct ReportEntry {
 /// The report entry's words [design: NVForever's own].
 const REPORT_LABEL: &str = "Report a Bug";
 
-pub(crate) fn no_form(form: Option<Res<FormOver>>) -> bool {
+pub fn no_form(form: Option<Res<FormOver>>) -> bool {
     !form.is_some_and(|f| f.0)
 }
 
@@ -962,9 +970,9 @@ impl LoadList {
 
 /// The line under the main page's buttons: how the save asked from this menu went.
 #[derive(Resource, Default)]
-struct PauseStatus {
+pub struct PauseStatus {
     waiting_for: Option<PathBuf>,
-    line: String,
+    pub line: String,
 }
 
 #[derive(Component)]
@@ -1003,12 +1011,12 @@ fn resume_line_now(world: &World) -> Option<ResumeLine> {
 
 /// What the Save button and the load page use.
 #[derive(SystemParam)]
-struct SaveMenu<'w> {
+pub struct SaveMenu<'w> {
     list: ResMut<'w, LoadList>,
     images: ResMut<'w, Assets<Image>>,
-    cfg: Res<'w, crate::save::SaveConfig>,
+    pub cfg: Res<'w, crate::save::SaveConfig>,
     saves: MessageWriter<'w, crate::save::SaveRequest>,
-    loads: MessageWriter<'w, crate::save::LoadRequest>,
+    pub loads: MessageWriter<'w, crate::save::LoadRequest>,
     script: Option<Res<'w, crate::script::ScriptState>>,
     code_mods: Option<Res<'w, crate::codemods::Launch>>,
     status: ResMut<'w, PauseStatus>,
@@ -2419,8 +2427,8 @@ impl Plugin for PausePlugin {
                 (
                     open.run_if(in_state(PlayState::Playing).or_else(in_state(PlayState::Dialogue)).and_then(crate::menu::no_menu)),
                     (
-                        crate::settings_view::update_hidden_rows.run_if(oblivion_pause::shared_page),
-                        choose.run_if(no_form).run_if(oblivion_pause::shared_page),
+                        crate::settings_view::update_hidden_rows.run_if(oblivion_shared_page),
+                        choose.in_set(PauseChooseSet).run_if(no_form).run_if(oblivion_shared_page),
                         finish_resume,
                         show_status,
                         draw,
@@ -2431,7 +2439,6 @@ impl Plugin for PausePlugin {
                     .in_set(PlaySet::Ui),
             )
             .add_systems(OnExit(PlayState::Menu), close);
-        oblivion_pause::install(app);
         restart_prompt::add(app);
         add_setting(
             app,
@@ -2613,7 +2620,7 @@ fn band(root: &mut ChildSpawnerCommands, look: &PauseLook, node: Node) {
 
 /// Draw the page `d` (the one before it is gone already).
 fn spawn_page(commands: &mut Commands, d: &Drawn, look: &PauseLook, settings: &[Setting], list: &LoadList, glyphs: &crate::pad::PadGlyphs) {
-    if (d.under_main && d.page == Page::Main) || oblivion_pause::owns_page(d.page) {
+    if (d.under_main && d.page == Page::Main) || oblivion_owns_page(d.page) {
         return;
     }
     let f = &look.faces;
@@ -4065,7 +4072,7 @@ fn save_page(root: &mut ChildSpawnerCommands, d: &Drawn, look: &PauseLook, list:
 
 /// Queue a manual save through the regular save writer safeguards (`fnv_save::check_manual_name`,
 /// `SaveConfig::path_of`, and `SaveRequest` with `SaveKind::Manual`).
-fn queue_manual_save(menu: &mut SaveMenu, name: String, overwrite: bool) {
+pub fn queue_manual_save(menu: &mut SaveMenu, name: String, overwrite: bool) {
     if let Err(e) = fnv_save::check_manual_name(&name) {
         menu.status.line = format!("Cannot save: {e}");
         return;
@@ -4958,6 +4965,10 @@ fn log_inspect(list: &[Setting], view: &PauseView, selected: Option<RowId>, entr
     info!("pause menu: inspect: hovered {}", view.rail_hover.map_or("none", |r| r.name()));
     info!("pause menu: inspect: back {}", back_label());
 }
+
+/// SystemSet for `pause::choose` so `nvf_oblivion::oblivion_pause` can order before it.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PauseChooseSet;
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn choose(
@@ -7362,7 +7373,7 @@ pub(crate) fn resume_game(world: &mut World) {
 
 /// Both Continue/Esc and the timed aid request the same release [design: this file].
 /// A request while a wait runs keeps that wait and its cap; the status line acknowledges it.
-fn request_resume(world: &mut World) {
+pub fn request_resume(world: &mut World) {
     let now = world.resource::<Time<Real>>().elapsed_secs_f64();
     if world.resource_mut::<crate::graphics_resume::GraphicsResume>().nudge(now) {
         info!("pause menu: resume asked again, still waiting for graphics");

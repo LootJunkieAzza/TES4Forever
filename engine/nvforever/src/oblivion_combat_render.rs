@@ -11,7 +11,7 @@ use nvf_assets::model::ModelCtx;
 use nvf_assets::nif_material::NifMaterial;
 use nvf_assets::GameData;
 use nvf_play::control::{PlayerControl, Pov};
-use nvf_play::oblivion_combat::{
+use nvf_oblivion::oblivion_combat::{
     OblivionArrowImpact, OblivionArrowSpawnRequest, OblivionCombatState,
     OblivionShieldSparkRequest, MAX_ARROW_FLIGHT_SECS,
 };
@@ -389,7 +389,7 @@ fn handle_arrow_impacts(
     mut impacts: MessageReader<OblivionArrowImpact>,
     mut models: ModelCtx,
     mut active: ResMut<ActiveArrowEntities>,
-    mut actor_effects: Option<ResMut<nvf_play::oblivion_magic::OblivionMagicActorEffects>>,
+    mut actor_effects: Option<ResMut<nvf_oblivion::oblivion_magic::OblivionMagicActorEffects>>,
     mut transforms: Query<&mut Transform>,
     root: Query<Entity, With<WorldRoot>>,
 ) {

@@ -38,20 +38,20 @@ use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionSkill};
 use fnv_phys::{Filter, Owner};
 use fnv_sim::FormId;
 
-use crate::combat::{apply_hit, ActorHit, CombatStats, HitFeedback};
-use crate::control::{PlayerControl, Pov};
-use crate::hitvol::HitVolumes;
-use crate::activate::HudMessage;
+use nvf_play::combat::{apply_hit, ActorHit, CombatStats, HitFeedback};
+use nvf_play::control::{PlayerControl, Pov};
+use nvf_play::hitvol::HitVolumes;
+use nvf_play::activate::HudMessage;
 use crate::oblivion_magic::{
     build_target_effect_snapshot_with_effects, on_weapon_strike_magic, resolve_actor_soul,
     OblivionBoundExpireRequest, OblivionEfshVisualRequest, OblivionMagicActorEffects,
     OblivionMagicRuntime, OblivionMagicSfxRequest, OblivionStaffCastRequest,
 };
-use crate::phys::PhysState;
-use crate::player::{MoveIntent, Player};
-use crate::script::ScriptState;
-use crate::sim::SimState;
-use crate::{PlaySet, PlayState, PlayWorld};
+use nvf_play::phys::PhysState;
+use nvf_play::player::{MoveIntent, Player};
+use nvf_play::script::ScriptState;
+use nvf_play::sim::SimState;
+use nvf_play::{PlaySet, PlayState, PlayWorld};
 
 /// Base arrow launch speed in game units/sec at full bow draw tension.
 /// [design: pairs with `ARROW_GRAVITY = 686.7` units/sec^2]
@@ -69,12 +69,12 @@ pub const POWER_ATTACK_HOLD_SECS: f32 = 0.28;
 /// Every system is gated on [`nvf_assets::data::oblivion_game`].
 pub struct OblivionCombatPlugin;
 
-#[path = "../../nvf-oblivion/src/oblivion_save_state.rs"]
+#[path = "oblivion_save_state.rs"]
 mod oblivion_save_state;
 
 impl Plugin for OblivionCombatPlugin {
     fn build(&self, app: &mut App) {
-        crate::save::add_save_hook(app, oblivion_save_state::HOOK);
+        nvf_play::save::add_save_hook(app, oblivion_save_state::HOOK);
         app.init_resource::<OblivionCombatState>()
             .init_resource::<OblivionActiveArrows>()
             .add_message::<OblivionArrowSpawnRequest>()
@@ -2007,7 +2007,6 @@ fn step_oblivion_player_combat(
 /// application (`1.0x` difficulty-exempt), live difficulty slider scaling (`P1-11`),
 /// `apply_hit` damage/essential knockout, 50% non-enchanted arrow recovery (`GAP-06`),
 /// and Marksman XP gain!
-#[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn step_oblivion_arrows(
     time: Res<Time>,
@@ -2031,7 +2030,7 @@ fn step_oblivion_arrows(
     ),
     (mut actor_hits, mut forced, mut impacts, mut sfx, mut sparks): (
         MessageWriter<ActorHit>,
-        MessageWriter<crate::combat::ForcedHitReaction>,
+        MessageWriter<nvf_play::combat::ForcedHitReaction>,
         MessageWriter<OblivionArrowImpact>,
         MessageWriter<OblivionCombatSfxRequest>,
         MessageWriter<OblivionShieldSparkRequest>,

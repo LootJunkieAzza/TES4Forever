@@ -61,8 +61,6 @@ pub mod scrollbar;
 pub mod gesture;
 pub mod item_mod;
 pub mod labels;
-#[path = "oblivion_menu/mod.rs"]
-pub mod oblivion_menu;
 pub mod repair;
 pub mod sounds;
 pub mod stats;
@@ -646,7 +644,6 @@ impl Plugin for PipBoyPlugin {
     fn build(&self, app: &mut App) {
         crate::ScriptStep::PipBoy.configure(app);
         gesture::install(app);
-        oblivion_menu::install(app);
         app.add_plugins(touch_scroll::TouchPointerPlugin);
         touch_presentation::install(app);
         app.init_resource::<scrollbar::ItemsScroll>().add_plugins(scrollbar::ScrollbarPlugin);

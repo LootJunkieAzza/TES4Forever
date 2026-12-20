@@ -1343,15 +1343,15 @@ impl Console {
 
 /// `NVF_PLAY_TEST_CONSOLE`: (seconds, line), soonest first.
 #[derive(Resource, Default)]
-pub(crate) struct ConsoleAid(Vec<(f32, String)>);
+pub struct ConsoleAid(Vec<(f32, String)>);
 
 impl ConsoleAid {
-    pub(crate) fn capture_line(&mut self, line: String) {
+    pub fn capture_line(&mut self, line: String) {
         let at = self.0.partition_point(|(t, _)| *t <= 0.0);
         self.0.splice(at..at, [(0.0, line), (0.0, "close".into())]);
     }
 
-    pub(crate) fn capture_pending(&self) -> bool {
+    pub fn capture_pending(&self) -> bool {
         self.0.first().is_some_and(|(t, _)| *t <= 0.0)
     }
 }

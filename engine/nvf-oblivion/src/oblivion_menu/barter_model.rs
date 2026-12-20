@@ -5,7 +5,7 @@
 //! never substitutes player inventory when a merchant's stock is empty.
 
 use super::submenus::{ContainerItemRow, ContainerSection};
-use crate::sim::SimState;
+use nvf_play::sim::SimState;
 use fnv_game::oblivion_scripts::GOLD_001;
 use fnv_sim::forms::{BaseData, ItemKind};
 use fnv_sim::inventory::Extra;
@@ -185,7 +185,7 @@ pub fn resolve_selected_barter_row<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::activate::tests::{base, item, placed};
+    use crate::test_fixtures::{base, item, placed};
     use fnv_sim::forms::{ActorBase, BaseData, BaseForm, FormStore, ItemKind};
     use fnv_sim::refs::{PlacedRef, RefTable};
     use fnv_sim::SimConfig;

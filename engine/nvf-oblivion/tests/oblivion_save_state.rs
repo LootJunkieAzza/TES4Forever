@@ -2,9 +2,9 @@ use bevy::prelude::*;
 use fnv_sim::FormId;
 use nvf_oblivion::ai::{OblivionAiSystemState, OblivionNpcAiState};
 use nvf_oblivion::ai_save_plugin::AiSavePlugin;
-use nvf_play::oblivion_combat::{OblivionCombatPlugin, OblivionCombatState};
-use nvf_play::oblivion_magic::{OblivionMagicPlugin, OblivionMagicRuntime};
-use nvf_play::pipboy::oblivion_menu::OblivionMenuState;
+use nvf_oblivion::oblivion_combat::{OblivionCombatPlugin, OblivionCombatState};
+use nvf_oblivion::oblivion_magic::{OblivionMagicPlugin, OblivionMagicRuntime};
+use nvf_oblivion::oblivion_menu::OblivionMenuState;
 use nvf_play::save::SaveHooks;
 
 fn session() -> App {

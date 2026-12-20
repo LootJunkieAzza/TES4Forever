@@ -198,7 +198,7 @@ pub struct PhysState {
     left: HashMap<u32, ([f32; 3], f32)>,
     pub stats: PhysStats,
     /// Feet before the last fixed step (the camera interpolates from it).
-    pub(crate) prev_feet: [f32; 3],
+    pub prev_feet: [f32; 3],
     /// The worldspace's persistent references by the grid square they stand in (shared
     /// with a staged place's state in the same worldspace, [`PhysState::staged_like`]).
     persistent_by_grid: Arc<HashMap<(i32, i32), Vec<u32>>>,

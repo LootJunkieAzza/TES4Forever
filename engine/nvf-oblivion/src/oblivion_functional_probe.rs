@@ -137,7 +137,7 @@ pub(crate) fn install(app: &mut App) {
         .add_systems(Startup, move || {
             info!("NVF_PROOF_READY {ready_run} {ready_phase}");
         })
-        .add_systems(Update, step_probe_world.after(crate::PlaySet::Ui));
+        .add_systems(Update, step_probe_world.after(nvf_play::PlaySet::Ui));
 }
 
 /// Pure FIPS 180-4 SHA-256 returning a 64-character lowercase hex digest (zero external deps).
@@ -166,10 +166,10 @@ pub fn sha256_hex(data: &[u8]) -> String {
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
 
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
-        for (i, b) in chunk.chunks_exact(4).enumerate() {
-            w[i] = u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
+        for (i, b) in chunk.as_chunks::<4>().0.iter().enumerate() {
+            w[i] = u32::from_be_bytes(*b);
         }
         for i in 16..64 {
             let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
@@ -237,7 +237,7 @@ fn write_captured_png(image: &Image, path: &Path) -> Option<String> {
         TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
     );
     let mut rgba = Vec::with_capacity((w as usize) * (h as usize) * 4);
-    for px in data.chunks_exact(4).take((w as usize) * (h as usize)) {
+    for px in data.as_chunks::<4>().0.iter().take((w as usize) * (h as usize)) {
         if bgra {
             rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
         } else {
@@ -274,7 +274,7 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
 
     // 2. world: calendar + location + OblivionWorldState (gates/dlc/stolen)
     let cal_val = world
-        .get_resource::<crate::sim::SimState>()
+        .get_resource::<nvf_play::sim::SimState>()
         .and_then(|s| s.world.calendar().ok())
         .map(|c| {
             json!({
@@ -287,7 +287,7 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
         })
         .unwrap_or(Value::Null);
     let obl_world_val = world
-        .get_resource::<crate::script::ScriptState>()
+        .get_resource::<nvf_play::script::ScriptState>()
         .and_then(|s| s.rt.as_ref())
         .map(|rt| serde_json::to_value(&rt.game.oblivion_world).unwrap_or(Value::Null))
         .unwrap_or(Value::Null);
@@ -303,7 +303,7 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
 
     // 4. ai: crime_gold, completed daily packages, dispositions, linked pathpoints
     let ai_val = world
-        .get_resource::<crate::script::ScriptState>()
+        .get_resource::<nvf_play::script::ScriptState>()
         .and_then(|s| s.rt.as_ref())
         .map(|rt| {
             json!({
@@ -318,7 +318,7 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
 
     // 5. inventory: sorted PLAYER_REF inventory groups (base FormId, count, condition bits, equipped)
     let inv_val = world
-        .get_resource::<crate::sim::SimState>()
+        .get_resource::<nvf_play::sim::SimState>()
         .and_then(|s| s.world.peek(FormId::PLAYER_REF))
         .and_then(|r| r.inventory.as_ref())
         .map(|inv| {
@@ -335,7 +335,7 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
 
     // 6. quest: sorted active quest stages + Oblivion character RPG progression
     let quest_val = world
-        .get_resource::<crate::script::ScriptState>()
+        .get_resource::<nvf_play::script::ScriptState>()
         .and_then(|s| s.rt.as_ref())
         .map(|rt| {
             let mut quests: Vec<(u32, i32)> = rt
@@ -450,10 +450,10 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
             let is_obl = nvf_assets::data::oblivion_game();
             f.insert("game".into(), json!(if is_obl { "TES4" } else { "FNV" }));
             let place = world
-                .get_resource::<crate::Location>()
+                .get_resource::<nvf_play::Location>()
                 .and_then(|l| {
                     let fid = FormId(l.interior.unwrap_or(l.world));
-                    world.get_resource::<crate::sim::SimState>().and_then(|s| {
+                    world.get_resource::<nvf_play::sim::SimState>().and_then(|s| {
                         s.forms
                             .get(fid)
                             .and_then(|b| b.name.clone().or_else(|| b.edid.clone()))
@@ -463,7 +463,7 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
             f.insert("place".into(), json!(place));
             let walked = match (
                 baseline_feet,
-                world.get_resource::<crate::player::Player>().map(|p| p.feet),
+                world.get_resource::<nvf_play::player::Player>().map(|p| p.feet),
             ) {
                 (Some(a), Some(b)) => {
                     let dx = b[0] - a[0];
@@ -474,7 +474,7 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
             };
             f.insert("walked".into(), json!(walked));
             let activated = world
-                .get_resource::<crate::activate::Target>()
+                .get_resource::<nvf_play::activate::Target>()
                 .is_some_and(|t| t.0.is_some());
             f.insert("activated".into(), json!(activated));
             f.insert("tes4_systems".into(), json!(tes4_system_ticks()));
@@ -511,10 +511,10 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
         }
         "persuade" => {
             if let Some(ov) =
-                world.get_resource::<crate::pipboy::oblivion_menu::live_submenus::OblivionSubmenuOverlay>()
+                world.get_resource::<crate::oblivion_menu::live_submenus::OblivionSubmenuOverlay>()
             {
                 if let Some(
-                    crate::pipboy::oblivion_menu::live_submenus::ActiveOblivionSubmenu::Persuasion(p),
+                    crate::oblivion_menu::live_submenus::ActiveOblivionSubmenu::Persuasion(p),
                 ) = ov.active.as_ref()
                 {
                     f.insert("wedges".into(), json!(4));
@@ -527,16 +527,16 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
         }
         "wait" => {
             let closed = world
-                .get_resource::<crate::wait::WaitMenu>()
+                .get_resource::<nvf_play::wait::WaitMenu>()
                 .is_none_or(|m| !m.is_open());
             f.insert("closed".into(), json!(closed));
         }
         _ => {
             // Generic live telemetry for any scheduled `proof <id>` check.
-            if let Some(p) = world.get_resource::<crate::player::Player>() {
+            if let Some(p) = world.get_resource::<nvf_play::player::Player>() {
                 f.insert("feet".into(), json!(p.feet));
             }
-            if let Some(st) = world.get_resource::<crate::combat::CombatStats>() {
+            if let Some(st) = world.get_resource::<nvf_play::combat::CombatStats>() {
                 f.insert("actor_shots".into(), json!(st.actor_shots));
                 f.insert("actor_strikes".into(), json!(st.actor_strikes));
             }
@@ -574,12 +574,12 @@ fn step_probe_world(world: &mut World) {
     match runner.stage {
         StepStage::Prepare => {
             runner.baseline_feet = world
-                .get_resource::<crate::player::Player>()
+                .get_resource::<nvf_play::player::Player>()
                 .map(|p| p.feet);
             runner.step_fields.clear();
             if step_id == "save" {
                 // Trigger real console save to `t141` so `t141.nvfsave` is written to disk.
-                if let Some(mut aid) = world.get_resource_mut::<crate::console::ConsoleAid>() {
+                if let Some(mut aid) = world.get_resource_mut::<nvf_play::console::ConsoleAid>() {
                     aid.capture_line("save t141".to_string());
                 }
             }
@@ -594,7 +594,7 @@ fn step_probe_world(world: &mut World) {
         }
         StepStage::Drive => {
             if step_id == "goodsprings" {
-                if let Some(mut intent) = world.get_resource_mut::<crate::player::MoveIntent>() {
+                if let Some(mut intent) = world.get_resource_mut::<nvf_play::player::MoveIntent>() {
                     intent.forward = 1.0;
                 }
             }
@@ -602,7 +602,7 @@ fn step_probe_world(world: &mut World) {
         }
         StepStage::Observe => {
             if step_id == "goodsprings" {
-                if let Some(mut intent) = world.get_resource_mut::<crate::player::MoveIntent>() {
+                if let Some(mut intent) = world.get_resource_mut::<nvf_play::player::MoveIntent>() {
                     intent.forward = 0.0;
                 }
             }
@@ -718,7 +718,7 @@ mod tests {
 
     #[test]
     fn six_state_digests_are_deterministic_and_sensitive_to_mutations() {
-        use crate::activate::tests::{base, item};
+        use crate::test_fixtures::{base, item};
         use fnv_sim::forms::{ActorBase, BaseData, ItemKind};
 
         let mut forms = fnv_sim::forms::FormStore::default();
@@ -743,7 +743,7 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(crate::oblivion_magic::OblivionMagicRuntime::default());
         world.insert_resource(crate::oblivion_combat::OblivionCombatState::default());
-        world.insert_resource(crate::sim::SimState {
+        world.insert_resource(nvf_play::sim::SimState {
             forms,
             refs,
             world: fnv_sim::World::new(forms, refs, fnv_sim::SimConfig::default()),
@@ -759,7 +759,7 @@ mod tests {
 
         // Mutate inventory & combat -> ONLY those group digests change.
         world
-            .resource_mut::<crate::sim::SimState>()
+            .resource_mut::<nvf_play::sim::SimState>()
             .world
             .add_item(FormId::PLAYER_REF, FormId(0x0000_000F), 50)
             .unwrap();
@@ -775,11 +775,11 @@ mod tests {
 
     #[test]
     fn script_proof_alias_parses_cleanly() {
-        let parsed = crate::script::parse_capture("4.5:proof npc_bow");
+        let parsed = nvf_play::script::parse_capture("4.5:proof npc_bow");
         assert_eq!(
             parsed,
-            Some((4.5, crate::script::Capture::Proof("npc_bow".to_string())))
+            Some((4.5, nvf_play::script::Capture::Proof("npc_bow".to_string())))
         );
-        assert_eq!(crate::script::parse_capture("4.5:proof"), None);
+        assert_eq!(nvf_play::script::parse_capture("4.5:proof"), None);
     }
 }

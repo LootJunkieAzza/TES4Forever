@@ -12,7 +12,7 @@
 
 use crate::oblivion_combat::{decode_tes4_armor, decode_tes4_weapon};
 use crate::oblivion_magic::OblivionMagicRuntime;
-use crate::sim::SimState;
+use nvf_play::sim::SimState;
 use fnv_game::oblivion_chargen::{
     perform_repair_hammer, perform_service_repair, RepairOutcome, MISC_REPAIR_HAMMER,
 };
@@ -138,6 +138,39 @@ pub struct HammerRepairBatchSummary {
     pub armorer_levels_gained: u8,
 }
 
+/// Persists one item's Oblivion condition fraction (`0.0..=1.25`), preserving Expert
+/// Armorer over-repair values (`> 1.0`) that `Inventory::set_condition_one` clamps to `None`.
+fn set_oblivion_condition_one(
+    inv: &mut fnv_sim::inventory::Inventory,
+    form_id: FormId,
+    from: Extra,
+    new_frac: f32,
+) -> bool {
+    if new_frac <= 1.0 {
+        return inv.set_condition_one(form_id, from, new_frac);
+    }
+    let taken = inv.take_at(
+        form_id,
+        1,
+        fnv_sim::inventory::Pick::row(from.condition, from.mods),
+    );
+    let Some((ex, n)) = taken.into_iter().next() else {
+        return false;
+    };
+    if n <= 0 {
+        return false;
+    }
+    inv.add_extra(
+        form_id,
+        n,
+        Extra {
+            condition: Some(new_frac.clamp(0.0, 1.25)),
+            ..ex
+        },
+    );
+    true
+}
+
 /// Executes per-instance Oblivion hammer repair through `perform_repair_hammer`,
 /// enforcing Journeyman enchanted eligibility, hammer break rolls, `100->125%` Expert
 /// over-repair, and atomic condition readback onto `game.world` (`P1-B5`).
@@ -173,7 +206,7 @@ pub fn execute_hammer_repair_batch(
             } => {
                 let new_frac = (new_condition / 100.0).clamp(0.0, 1.25);
                 if let Ok(inv) = game.world.inventory_mut(FormId::PLAYER_REF) {
-                    if inv.set_condition_one(item.form_id, item.extra, new_frac) {
+                    if set_oblivion_condition_one(inv, item.form_id, item.extra, new_frac) {
                         summary.repaired_count += 1;
                     }
                 }
@@ -429,7 +462,7 @@ pub fn collect_rechargeable_items(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::activate::tests::{base, item};
+    use crate::test_fixtures::{base, item};
     use crate::oblivion_magic::{
         hydrate_oblivion_magic_state, snapshot_oblivion_magic_state, CustomEnchantAttachment,
     };

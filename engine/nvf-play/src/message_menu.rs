@@ -415,7 +415,6 @@ impl Plugin for MessageMenuPlugin {
                 (
                     point,
                     draw.run_if(|| !nvf_assets::data::oblivion_game()),
-                    draw_oblivion.run_if(nvf_assets::data::oblivion_game),
                 )
                     .chain()
                     .in_set(crate::PlaySet::Ui)
@@ -429,7 +428,7 @@ impl Plugin for MessageMenuPlugin {
 pub struct DrawBox;
 
 #[derive(Component)]
-struct BoxRoot;
+pub struct BoxRoot;
 
 /// The frame of a button (0-based), shown while the button is the chosen one.
 #[derive(Component)]
@@ -592,114 +591,6 @@ fn wheel_rows(left: &mut f32, delta: f32) -> i32 {
     n as i32
 }
 
-/// Oblivion-mode BSA MessageBox parchment drawer (leaves FNV `draw` untouched).
-#[allow(clippy::too_many_arguments)]
-fn draw_oblivion(
-    mut commands: Commands,
-    panel: Res<MessagePanel>,
-    data: Option<Res<GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<CompressedImageFormatSupport>>,
-    roots: Query<Entity, With<BoxRoot>>,
-    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
-    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
-    mut shown: Local<Option<(PanelView, usize)>>,
-) {
-    use crate::pipboy::oblivion_menu::assets::paths;
-    use crate::pipboy::oblivion_menu::style::{body_text, BACKDROP_SCRIM, INK_DARK};
-    use crate::pipboy::oblivion_menu::submenus::{
-        spawn_bsa_bg_or_load, spawn_message_box_bsa, MessageBoxView,
-    };
-
-    let key = panel.view.as_ref().map(|v| (v.clone(), panel.selected));
-    if key == *shown && (!roots.is_empty() || key.is_none()) {
-        return;
-    }
-    *shown = key;
-    for e in &roots {
-        commands.entity(e).despawn();
-    }
-    let Some(view) = panel.view.as_ref() else { return };
-    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
-    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    for tex in [
-        paths::MSG_BG,
-        paths::MSG_FRAME_TOP,
-        paths::MSG_FRAME_BOTTOM,
-        paths::BUTTON_SHORT_OFF,
-        paths::BUTTON_SHORT_ON,
-    ] {
-        let _ = bsa.get(tex, data.as_deref(), &mut images, formats.as_deref());
-    }
-
-    let buttons = if view.buttons.is_empty() {
-        vec!["OK".to_string()]
-    } else {
-        view.buttons.clone()
-    };
-    let msg_view = MessageBoxView {
-        title: view.title.clone().unwrap_or_default(),
-        body: view.text.clone(),
-        buttons: buttons.clone(),
-        selected: panel.selected,
-    };
-    let kit_ref = &*kit;
-    let bsa_ref = &*bsa;
-
-    commands
-        .spawn((
-            BoxRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
-                ..default()
-            },
-            BackgroundColor(BACKDROP_SCRIM),
-            GlobalZIndex(108),
-            Name::new("Oblivion real-BSA message box"),
-        ))
-        .with_children(|root| {
-            spawn_message_box_bsa(root, kit_ref, bsa_ref, &msg_view);
-            root.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                flex_wrap: FlexWrap::Wrap,
-                justify_content: JustifyContent::Center,
-                column_gap: Val::Px(8.0),
-                ..default()
-            })
-            .with_children(|bar| {
-                for (i, label) in buttons.iter().enumerate() {
-                    let tex = if i == panel.selected {
-                        paths::BUTTON_SHORT_ON
-                    } else {
-                        paths::BUTTON_SHORT_OFF
-                    };
-                    bar.spawn((
-                        Button,
-                        BoxButton(i),
-                        Node {
-                            min_width: Val::Px(96.0),
-                            height: Val::Px(32.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                            position_type: PositionType::Relative,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                    ))
-                    .with_children(|b| {
-                        spawn_bsa_bg_or_load(b, bsa_ref, tex, Color::WHITE);
-                        b.spawn(body_text(label, 13.0, INK_DARK));
-                    });
-                }
-            });
-        });
-}
 
 #[allow(clippy::too_many_arguments)]
 fn draw(

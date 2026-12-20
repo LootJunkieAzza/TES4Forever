@@ -62,9 +62,9 @@
 
 pub mod marker;
 pub mod touch_map;
-pub(crate) mod model;
-pub(crate) mod outline;
-pub(crate) mod read;
+pub mod model;
+pub mod outline;
+pub mod read;
 
 /// The name of the place at `loc` with the feet at `feet`, as the DATA tab names it
 /// ([`read::place_name`]: an interior's name, outdoors the map region's): for other
@@ -1458,7 +1458,7 @@ impl DataState {
 
     /// The active quest's targets marked now (shown objectives, not done, whose target
     /// conditions pass; `refresh_quest_targets`), for the compass (`crate::compass`).
-    pub(crate) fn marked_targets(&self) -> Vec<fnv_game::quest_targets::TargetCheck> {
+    pub fn marked_targets(&self) -> Vec<fnv_game::quest_targets::TargetCheck> {
         self.target_checks.iter().filter(|c| c.shown && Some(c.quest) == self.target_quest).copied().collect()
     }
 
@@ -3605,7 +3605,7 @@ fn advance_outline(st: &mut DataState, game: &mut Game, images: &mut Assets<Imag
     }
 }
 
-pub(crate) fn outline_filter(player_key: Option<fnv_phys::Key>) -> fnv_phys::Filter {
+pub fn outline_filter(player_key: Option<fnv_phys::Key>) -> fnv_phys::Filter {
     let mut filter = fnv_phys::Filter {
         exclude_layers: fnv_phys::layers::object_ignores().union(fnv_phys::layers::actor_volumes()),
         no_dynamic: true,
@@ -3617,7 +3617,7 @@ pub(crate) fn outline_filter(player_key: Option<fnv_phys::Key>) -> fnv_phys::Fil
 
 /// Cast independent rays in parallel when there is enough work, then resolve terrain
 /// misses on the calling thread in the outline's row order [design].
-pub(crate) fn advance_outline_batch(
+pub fn advance_outline_batch(
     outline: &mut Outline,
     count: usize,
     queries: &fnv_phys::world::Queries<'_>,

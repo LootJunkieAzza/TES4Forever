@@ -219,9 +219,9 @@ impl InventorySnapshot {
 /// Read live inventory rows AND resolve every item's real BSA DDS icon handle.
 #[allow(clippy::too_many_arguments)]
 pub fn read_snapshot_bsa(
-    sim: Option<&mut crate::sim::SimState>,
-    script: Option<&mut crate::script::ScriptState>,
-    combat: Option<&crate::combat::Combat>,
+    sim: Option<&mut nvf_play::sim::SimState>,
+    script: Option<&mut nvf_play::script::ScriptState>,
+    combat: Option<&nvf_play::combat::Combat>,
     cache: &OblivionMenuCache,
     category: InvCategory,
     bsa: &mut OblivionBsaAssets,
@@ -252,9 +252,9 @@ pub fn read_snapshot_bsa(
 /// weapon, armor, clothing (`CLOT`), potion (`ALCH`), book, key, and misc item appears
 /// regardless of FNV's active Pip-Boy category filter.
 pub fn read_snapshot(
-    sim: Option<&mut crate::sim::SimState>,
-    script: Option<&mut crate::script::ScriptState>,
-    combat: Option<&crate::combat::Combat>,
+    sim: Option<&mut nvf_play::sim::SimState>,
+    script: Option<&mut nvf_play::script::ScriptState>,
+    combat: Option<&nvf_play::combat::Combat>,
     cache: &OblivionMenuCache,
     category: InvCategory,
 ) -> (InventorySnapshot, Vec<InvItemRow>) {

@@ -3,7 +3,7 @@
 //! Activated strictly when [`nvf_assets::data::oblivion_game`] is true; Fallout:
 //! New Vegas and TTW leave every system in this module idle and spawn zero nodes.
 //!
-//! Elements (100% runtime VFS textures from `crate::pipboy::oblivion_menu::assets::paths`):
+//! Elements (100% runtime VFS textures from `crate::oblivion_menu::assets::paths`):
 //! 1. Bottom-left ornate dock (`HUD_BACK`, `HUD_FRAME`):
 //!    - Health / Magicka / Fatigue ribbons (`HUD_RIBBON_{HP,MP,FP}_EMPTY` + clipped `_FULL`)
 //!    - Equipped Weapon card (`HUD_DEFAULT_WEAPON` or live `sim.forms.item(id).icon` DDS)
@@ -11,7 +11,7 @@
 //!    - Active Spell card (`HUD_DEFAULT_MAGIC` or live `magic_effect_icon_path` DDS)
 //!      with active-effect count badge
 //!    - Scrolling Compass (`HUD_COMPASS_FRAME` + tiled `HUD_COMPASS_FACE` 2048x64 +
-//!      `HUD_COMPASS_GOAL` quest marker + live markers from [`crate::compass::CompassView`])
+//!      `HUD_COMPASS_GOAL` quest marker + live markers from [`nvf_play::compass::CompassView`])
 //!      — sits inside the dock in `Classic (2006)` layout and moves cleanly to top-center
 //!      in `Remastered` layout.
 //! 2. Center crosshair (`HUD_RETICLE`) + Stealth Eye (`STEALTH_EYE` with state tint/alpha)
@@ -20,25 +20,25 @@
 //! 5. Top-left notification banner (`MSG_BG` + `MSG_FRAME_TOP` + `MSG_FRAME_BOTTOM`)
 //!    using Oblivion's bitmap font (`fonts\kingthings_regular.fnt`) with graceful fallback.
 
-use super::{HudSet, HudView, Sneak, STRIP};
-use crate::combat::Combat;
-use crate::compass::{CompassView, Mark};
-use crate::corner_messages::CornerMessages;
-use crate::drowning::PlayerBreath;
-use crate::hud_target::HudTarget;
-use crate::interface::{
+use nvf_play::hud::{HudSet, HudView, Sneak, STRIP};
+use nvf_play::combat::Combat;
+use nvf_play::compass::{CompassView, Mark};
+use nvf_play::corner_messages::CornerMessages;
+use nvf_play::drowning::PlayerBreath;
+use nvf_play::hud_target::HudTarget;
+use nvf_play::interface::{
     bc_supported, face, font_units, plain_font, set_scaled_bitmap_line, u, Face, Kept,
 };
-use crate::pipboy::oblivion_menu::assets::{
+use crate::oblivion_menu::assets::{
     current_ui_layout, hud_ribbon_crop_uv, magic_effect_icon_path, normalize_icon_path, paths,
     OblivionBsaAssets, OblivionUiLayout, OblivionUiSettings,
 };
-use crate::pipboy::oblivion_menu::{OblivionMenuCache, OblivionMenuState};
-use crate::quest_messages::{self, QuestMessages};
-use crate::script::ScriptState;
-use crate::script_events::QuestNotice;
-use crate::sim::SimState;
-use crate::PlaySet;
+use crate::oblivion_menu::{OblivionMenuCache, OblivionMenuState};
+use nvf_play::quest_messages::{self, QuestMessages};
+use nvf_play::script::ScriptState;
+use nvf_play::script_events::QuestNotice;
+use nvf_play::sim::SimState;
+use nvf_play::PlaySet;
 use bevy::ecs::system::SystemParam;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
@@ -287,11 +287,11 @@ pub(crate) fn activate_icon_rect(index: usize) -> Rect {
 /// Maps a live activation target to its 0..=11 tile index in `all_activate_icons.dds`:
 /// `0=Hand, 1=Container, 2=Sit, 3=Activate, 4=Bed, 5=Book, 6=Talk, 7=Door, 8=Horse, 10=Creature, 11=Blocked`.
 pub(crate) fn activator_icon_index(
-    action: &crate::activate::Action,
+    action: &nvf_play::activate::Action,
     sig: Option<[u8; 4]>,
-    kind: Option<crate::activate::OblivionActivateKind>,
+    kind: Option<nvf_play::activate::OblivionActivateKind>,
 ) -> usize {
-    use crate::activate::{Action, OblivionActivateKind};
+    use nvf_play::activate::{Action, OblivionActivateKind};
     if matches!(action, Action::Inaccessible) {
         return 11;
     }
@@ -584,7 +584,7 @@ struct HudBsaLogged {
 
 /// Registers the authentic Oblivion HUD systems. Safe to call unconditionally: every
 /// system checks [`nvf_assets::data::oblivion_game`] and is a zero-allocation no-op on FNV/TTW.
-pub(super) fn add_systems(app: &mut App) {
+pub(crate) fn add_systems(app: &mut App) {
     app.init_resource::<OblivionHudState>()
         .init_resource::<OblivionBsaAssets>()
         .init_resource::<OblivionUiSettings>()
@@ -609,8 +609,8 @@ pub(super) fn add_systems(app: &mut App) {
         .add_systems(
             PostUpdate,
             hide_fnv_hud
-                .after(super::hide_parts)
-                .before(crate::tiles::vanilla::hide_hand_built)
+                .after(nvf_play::hud::HudHidePartsSet)
+                .before(nvf_play::tiles::vanilla::HideHandBuiltSet)
                 .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
         );
 }
@@ -626,10 +626,10 @@ struct GatherExtra<'w> {
     ui_settings: Option<Res<'w, OblivionUiSettings>>,
     obl_combat: Option<Res<'w, crate::oblivion_combat::OblivionCombatState>>,
     obl_magic_rt: Option<Res<'w, crate::oblivion_magic::OblivionMagicRuntime>>,
-    location: Option<Res<'w, crate::Location>>,
-    play: Option<Res<'w, crate::PlayWorld>>,
-    player: Option<Res<'w, crate::player::Player>>,
-    activate: Option<Res<'w, crate::activate::Target>>,
+    location: Option<Res<'w, nvf_play::Location>>,
+    play: Option<Res<'w, nvf_play::PlayWorld>>,
+    player: Option<Res<'w, nvf_play::player::Player>>,
+    activate: Option<Res<'w, nvf_play::activate::Target>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -806,8 +806,8 @@ fn gather(
                 .and_then(|s| s.base_of(a.form_id).and_then(|b| s.forms.sig(b)));
             let kind = sim
                 .as_deref()
-                .and_then(|s| crate::activate::classify_oblivion_target(s, game, a.form_id, &a.action));
-            let crime = a.crime || a.action == crate::activate::Action::Steal;
+                .and_then(|s| nvf_play::activate::classify_oblivion_target(s, game, a.form_id, &a.action));
+            let crime = a.crime || a.action == nvf_play::activate::Action::Steal;
             let raw_verb = activator_verb(&a.action);
             let verb = if crime && raw_verb == "Take" {
                 "Steal"
@@ -858,7 +858,7 @@ fn gather(
         extra.player.as_deref(),
     ) {
         (Some(pw), Some(loc), Some(p)) => {
-            crate::pipboy::data::place_name(&pw.0, *loc, p.feet)
+            nvf_play::pipboy::data::place_name(&pw.0, *loc, p.feet)
                 .trim()
                 .to_string()
         }
@@ -904,17 +904,17 @@ fn hide_fnv_hud(
     mut nodes: Query<
         &mut Visibility,
         Or<(
-            With<super::HpPiece>,
-            With<super::ApPiece>,
-            With<super::SneakText>,
-            With<crate::reticle::Root>,
-            With<crate::tiles::vanilla::EnemyPiece>,
-            With<crate::tiles::vanilla::WordsRoot>,
-            With<crate::tiles::vanilla::LimbRoot>,
-            With<crate::tiles::vanilla::MeterRoot>,
-            With<crate::tiles::vanilla::BreathRoot>,
-            With<crate::tiles::vanilla::MessagesArea>,
-            With<crate::tiles::vanilla::QuestArea>,
+            With<nvf_play::hud::HpPiece>,
+            With<nvf_play::hud::ApPiece>,
+            With<nvf_play::hud::SneakText>,
+            With<nvf_play::reticle::Root>,
+            With<nvf_play::tiles::vanilla::EnemyPiece>,
+            With<nvf_play::tiles::vanilla::WordsRoot>,
+            With<nvf_play::tiles::vanilla::LimbRoot>,
+            With<nvf_play::tiles::vanilla::MeterRoot>,
+            With<nvf_play::tiles::vanilla::BreathRoot>,
+            With<nvf_play::tiles::vanilla::MessagesArea>,
+            With<nvf_play::tiles::vanilla::QuestArea>,
         )>,
     >,
 ) {
@@ -1942,9 +1942,9 @@ fn preload_hud_bsa(
 fn sync_root(
     mut commands: Commands,
     state: Res<OblivionHudState>,
-    submenu: Option<Res<crate::pipboy::oblivion_menu::live_submenus::OblivionSubmenuOverlay>>,
-    dialogue: Option<Res<crate::dialogue_menu::DialogueMenu>>,
-    chargen: Option<Res<crate::chargen::ChargenMenus>>,
+    submenu: Option<Res<crate::oblivion_menu::live_submenus::OblivionSubmenuOverlay>>,
+    dialogue: Option<Res<nvf_play::dialogue_menu::DialogueMenu>>,
+    chargen: Option<Res<nvf_play::chargen::ChargenMenus>>,
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
@@ -1952,12 +1952,12 @@ fn sync_root(
     mut logged: ResMut<HudBsaLogged>,
     mut last_layout: Local<Option<OblivionUiLayout>>,
     mut roots: Query<(Entity, &mut Visibility), With<OblivionHudRoot>>,
-    mut rebuild: crate::interface::HudRebuild,
+    mut rebuild: nvf_play::interface::HudRebuild,
 ) {
     if !nvf_assets::data::oblivion_game() {
         return;
     }
-    let _hud = crate::interface::hud_units();
+    let _hud = nvf_play::interface::hud_units();
     if rebuild.stale() || (*last_layout != Some(state.layout) && !roots.is_empty()) {
         for (e, _) in &roots {
             commands.entity(e).try_despawn();
@@ -2037,7 +2037,7 @@ fn draw_bars_and_cards(
     if !respawned.is_empty() {
         *last = LastCards::default();
     }
-    let _hud = crate::interface::hud_units();
+    let _hud = nvf_play::interface::hud_units();
 
     for (fill, mut node) in &mut q.fills {
         let ratio = match fill.0 {
@@ -2171,7 +2171,7 @@ fn draw_compass(
     if !nvf_assets::data::oblivion_game() || !state.shown {
         return;
     }
-    let _hud = crate::interface::hud_units();
+    let _hud = nvf_play::interface::hud_units();
 
     let offset = compass_face_offset(state.heading_deg, COMPASS_STRIP_360, COMPASS_VIEW_WIDTH);
     let left_u = u(offset);
@@ -2268,7 +2268,7 @@ fn draw_breath_meter(
         }
         return;
     }
-    let _hud = crate::interface::hud_units();
+    let _hud = nvf_play::interface::hud_units();
     let Some(ratio) = state.breath else {
         for mut v in &mut root {
             v.set_if_neq(Visibility::Hidden);
@@ -2310,7 +2310,7 @@ fn draw_enemy_health(
     if !respawned.is_empty() {
         *last_name = None;
     }
-    let _hud = crate::interface::hud_units();
+    let _hud = nvf_play::interface::hud_units();
     let Some(enemy) = state.enemy.as_ref() else {
         for mut v in &mut root {
             v.set_if_neq(Visibility::Hidden);
@@ -2355,8 +2355,8 @@ fn draw_enemy_health(
 }
 
 /// Picks a concise Oblivion-style verb for a live world activator target.
-fn activator_verb(action: &crate::activate::Action) -> &str {
-    use crate::activate::Action;
+fn activator_verb(action: &nvf_play::activate::Action) -> &str {
+    use nvf_play::activate::Action;
     match action {
         Action::Take { .. } => "Take",
         Action::Open | Action::Unlock => "Open",
@@ -2406,7 +2406,7 @@ fn draw_activator_prompt(
         *last_prompt = None;
         return;
     };
-    let _hud = crate::interface::hud_units();
+    let _hud = nvf_play::interface::hud_units();
     for mut v in &mut root {
         v.set_if_neq(Visibility::Inherited);
     }
@@ -2524,7 +2524,7 @@ fn draw_notifications(
     if !respawned.is_empty() {
         *last_notice = None;
     }
-    let _hud = crate::interface::hud_units();
+    let _hud = nvf_play::interface::hud_units();
 
     let Some(notice) = state.notice.as_ref() else {
         for mut v in &mut banner {
@@ -2704,7 +2704,7 @@ mod tests {
 
     #[test]
     fn activator_icons_match_oblivion_sprite_sheet() {
-        use crate::activate::{Action, OblivionActivateKind};
+        use nvf_play::activate::{Action, OblivionActivateKind};
         assert_eq!(activator_icon_index(&Action::Take { count: 1 }, Some(*b"BOOK"), None), 5);
         assert_eq!(activator_icon_index(&Action::Take { count: 1 }, Some(*b"WEAP"), None), 0);
         assert_eq!(activator_icon_index(&Action::Travel { to: Some("Market".into()) }, Some(*b"DOOR"), None), 7);

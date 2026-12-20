@@ -1,13 +1,52 @@
 //! Oblivion (TES4) direct tumbler pin click input reducer (`T141` / `P1-C2`).
 //!
-//! Included as a submodule of `crate::lockpick` so it distinguishes hovering/clicking
+//! Included as a submodule of `nvf_play::lockpick` so it distinguishes hovering/clicking
 //! a tumbler pin (`OblivionTumblerPinHit`) from clicking Force / Auto-Attempt / Exit
 //! (`screen::LockButton`), and routes a direct pin press through one deduplicated
 //! command reducer (`select` + `push` when resting, or `set` when airborne/at apex).
 
-use super::{LockpickInput, OblivionTumblerState, TumblerPhase};
-use crate::ui_pointer::PointerState;
+use nvf_play::bindings::ControlInput;
+use nvf_play::lockpick::{
+    screen::LockButton, LockpickApplySet, LockpickInput, LockpickScreen, OblivionTumblerState,
+    TumblerPhase,
+};
+use nvf_play::ui_pointer::PointerState;
+use nvf_play::{PlaySet, PlayState};
 use bevy::prelude::*;
+
+pub(crate) fn install(app: &mut App) {
+    app.add_systems(
+        Update,
+        oblivion_lockpick_mouse
+            .before(LockpickApplySet)
+            .in_set(PlaySet::Ui)
+            .run_if(in_state(PlayState::Menu))
+            .run_if(nvf_assets::data::oblivion_game),
+    );
+}
+
+fn oblivion_lockpick_mouse(
+    screen: Res<LockpickScreen>,
+    over_button: Query<&PointerState, With<LockButton>>,
+    pin_hits: Query<(&PointerState, &OblivionTumblerPinHit)>,
+    mut out: MessageWriter<LockpickInput>,
+    input: ControlInput,
+) {
+    let Some(s) = screen.0.as_ref() else { return };
+    if s.leaving.is_some() || s.help.is_some() {
+        return;
+    }
+    let Some(obl) = s.oblivion.as_ref() else { return };
+    let on_control_button = over_button.iter().any(|i| *i != PointerState::None);
+    emit_oblivion_mouse_input(
+        obl,
+        on_control_button,
+        input.mouse.just_pressed(MouseButton::Left),
+        input.mouse.just_pressed(MouseButton::Right),
+        pin_hits.iter().map(|(st, hit)| (*st, hit.0)),
+        &mut out,
+    );
+}
 
 /// Hit-target component attached to each clickable Oblivion tumbler pin slot.
 ///
@@ -59,7 +98,7 @@ pub fn reduce_pin_press(
 /// - Direct clicks on an `OblivionTumblerPinHit(idx)` route through [`reduce_pin_press`]
 ///   exactly once per click (never double-emitting an off-pin `OblivionSet` in the same frame).
 /// - Off-pin clicks preserve Oblivion's classic mouse controls (Right = Push, Left = Set).
-pub(super) fn emit_oblivion_mouse_input(
+pub(crate) fn emit_oblivion_mouse_input(
     obl: &OblivionTumblerState,
     on_control_button: bool,
     left_just_pressed: bool,
@@ -93,7 +132,7 @@ pub(super) fn emit_oblivion_mouse_input(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lockpick::rules::Level;
+    use nvf_play::lockpick::rules::Level;
     use bevy::ecs::system::RunSystemOnce;
 
     #[test]

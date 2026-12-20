@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use fnv_combat::oblivion::{step_arrow_ballistics, ARROW_GRAVITY};
 use fnv_sim::FormId;
 use nvf_assets::GameData;
-use nvf_play::oblivion_combat::{OblivionAnimRequest, OblivionCombatSfxRequest};
+use crate::oblivion_combat::{OblivionAnimRequest, OblivionCombatSfxRequest};
 use nvf_play::sfx::PlaySoundPath;
 
 /// Maximum number of stuck arrows kept alive in the world simultaneously.

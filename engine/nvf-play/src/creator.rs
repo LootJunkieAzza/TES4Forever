@@ -54,7 +54,8 @@ use fnv_actor::creator::Creator;
 use fnv_actor::records::FaceGen;
 use fnv_game::chargen as rules;
 use fnv_game::game::menus;
-use model::{Action, Model, Row, RowView, Tab, ACTIONS, TABS};
+pub use model::RowView;
+use model::{Action, Model, Row, Tab, ACTIONS, TABS};
 use nvf_assets::GameData;
 use std::sync::Arc;
 use view::{Hit, HitWhat};
@@ -109,9 +110,9 @@ pub fn draws(code: u16, data: bool) -> bool {
 
 #[derive(Resource, Default)]
 pub struct CreatorMenu {
-    model: Option<Model>,
-    dirty: bool,
-    answered: bool,
+    pub model: Option<Model>,
+    pub dirty: bool,
+    pub answered: bool,
     hits: Vec<Hit>,
     /// The slider row being dragged.
     drag: Option<usize>,
@@ -157,10 +158,14 @@ impl CreatorMenu {
     pub fn in_studio(&self) -> bool {
         self.is_open() && self.studio
     }
+
+    pub fn clear_hits(&mut self) {
+        self.hits.clear();
+    }
 }
 
 #[derive(Component)]
-struct CreatorRoot;
+pub struct CreatorRoot;
 
 /// What a drag on the picture does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -311,7 +316,6 @@ impl Plugin for CreatorPlugin {
                     write_look,
                     camera,
                     draw.run_if(|| !nvf_assets::data::oblivion_game()),
-                    draw_oblivion.run_if(nvf_assets::data::oblivion_game),
                 )
                     .chain()
                     .in_set(PlaySet::Ui),
@@ -1215,106 +1219,6 @@ fn camera(mut st: ResMut<CreatorMenu>, real: Res<Time<Real>>, mut control: ResMu
         pitch: mix(now.pitch, want.pitch),
         shift: mix(now.shift, want.shift),
     });
-}
-
-/// Oblivion-mode BSA left-page Race / Name / Gender Character Creator drawer
-/// (`T113 P0 R45`: leaves the right viewport open for live 3D face preview and
-/// hides the gameplay HUD underneath; leaves FNV `draw` untouched).
-#[allow(clippy::too_many_arguments)]
-fn draw_oblivion(
-    mut commands: Commands,
-    mut st: ResMut<CreatorMenu>,
-    roots: Query<Entity, With<CreatorRoot>>,
-    mut hud_view: Option<ResMut<crate::hud::HudView>>,
-    data: Option<Res<GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<CompressedImageFormatSupport>>,
-    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
-    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
-) {
-    use crate::pipboy::oblivion_menu::{
-        assets::{paths, spawn_bsa_nine_slice},
-        style::{spawn_bitmap_text, spawn_bsa_rule, spawn_title, INK_BODY, INK_DARK, MAGICKA_BLUE},
-        submenus::{spawn_bsa_hscroll, spawn_real_button, spawn_scroll_part},
-    };
-
-    if st.model.is_some() && !st.answered {
-        if let Some(hv) = hud_view.as_deref_mut() {
-            hv.shown = false;
-        }
-    }
-    if !st.dirty && (!roots.is_empty() || st.model.is_none()) {
-        return;
-    }
-    st.dirty = false;
-    for e in &roots {
-        commands.entity(e).despawn();
-    }
-    let Some(m) = st.model.as_ref().filter(|_| !st.answered) else {
-        st.hits.clear();
-        return;
-    };
-    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
-    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    let kit_ref = &*kit;
-    let bsa_ref = &*bsa;
-
-    commands
-        .spawn((
-            CreatorRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(18.0),
-                top: Val::Px(28.0),
-                width: Val::Percent(40.0),
-                height: Val::Auto,
-                ..default()
-            },
-            GlobalZIndex(crate::interface::TOP_MENU_Z),
-            Name::new("Oblivion real-BSA character creator"),
-        ))
-        .with_children(|r| {
-            spawn_bsa_nine_slice(r, bsa_ref, Val::Px(430.0), Val::Px(568.0), 22.0, Color::WHITE, |col| {
-                let face = kit_ref.body_face.as_ref().or(kit_ref.subhead_face.as_ref());
-                spawn_title(col, kit_ref, "Enter character name.", 21.0, INK_DARK);
-                spawn_bsa_rule(col, bsa_ref);
-                let rows = m.rows();
-                let first = m.row().saturating_sub(3).min(rows.len().saturating_sub(7));
-                for (idx, row) in rows.into_iter().enumerate().skip(first).take(7) {
-                    let ink = if idx == m.row() { MAGICKA_BLUE } else { INK_BODY };
-                    match m.view(row) {
-                        RowView::Slider { label, fraction, .. } => {
-                            spawn_bitmap_text(col, face, &label, 15.0, ink);
-                            spawn_bsa_hscroll(col, Some(bsa_ref), fraction, 24.0);
-                        }
-                        view => {
-                            let (label, value) = match view {
-                                RowView::Choice { label, value, .. } | RowView::CustomPreset { label, value, .. } => (label, value),
-                                RowView::SavePreset { label, name, .. } => (label, name),
-                                RowView::Swatches { label, at, .. } => (label, at.map(|i| (i + 1).to_string()).unwrap_or_default()),
-                                RowView::Slider { .. } => continue,
-                            };
-                            spawn_bitmap_text(col, face, if label == "Sex" { "Gender" } else { &label }, 15.0, ink);
-                            col.spawn(Node {
-                                width: Val::Percent(100.0), height: Val::Px(34.0),
-                                align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween,
-                                overflow: Overflow::clip(), ..default()
-                            }).with_children(|line| {
-                                for path in [paths::HSCROLL_LEFT, paths::HSCROLL_RIGHT] {
-                                    if path == paths::HSCROLL_RIGHT { spawn_title(line, kit_ref, &value, 18.0, ink); }
-                                    line.spawn(Node { width: Val::Px(60.0), height: Val::Px(22.0), ..default() })
-                                        .with_children(|cap| spawn_scroll_part(cap, Some(bsa_ref), path));
-                                }
-                            });
-                        }
-                    }
-                }
-                col.spawn(Node { flex_grow: 1.0, ..default() });
-                col.spawn(Node { justify_content: JustifyContent::FlexEnd, ..default() }).with_children(|bar| {
-                    spawn_real_button(bar, Some(bsa_ref), paths::BUTTON_SHORT_OFF, "Done", 108.0, 32.0, INK_DARK);
-                });
-            });
-        });
 }
 
 #[allow(clippy::too_many_arguments)]

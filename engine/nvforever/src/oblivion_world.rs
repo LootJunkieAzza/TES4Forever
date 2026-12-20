@@ -30,7 +30,7 @@ use fnv_sim::FormId;
 use nvf_assets::model::ModelCtx;
 use nvf_play::activate::{HudMessage, OblivionActivateEvent, OblivionActivateKind};
 use nvf_play::drowning::PlayerBreath;
-use nvf_play::oblivion_magic::OblivionMagicRuntime;
+use nvf_oblivion::oblivion_magic::OblivionMagicRuntime;
 use nvf_play::phys::PhysState;
 use nvf_play::player::{MoveIntent, Player};
 use nvf_play::script::ScriptState;
@@ -323,11 +323,11 @@ impl Plugin for OblivionWorldPlugin {
         if !nvf_assets::data::oblivion_game() || app.world().contains_resource::<State<nvf_play::PlayState>>() {
             return;
         }
-        use nvf_play::oblivion_combat::{
+        use nvf_oblivion::oblivion_combat::{
             OblivionAnimRequest, OblivionArrowImpact, OblivionArrowSpawnRequest,
             OblivionCombatSfxRequest, OblivionShieldSparkRequest,
         };
-        use nvf_play::oblivion_magic::{
+        use nvf_oblivion::oblivion_magic::{
             OblivionBoundEquipRequest, OblivionBoundExpireRequest, OblivionEfshVisualRequest,
             OblivionMagicImpactEvent, OblivionMagicProjectileSpawn, OblivionMagicSfxRequest,
             OblivionSpellCastRequest, OblivionSummonDespawnRequest, OblivionSummonSpawnRequest,

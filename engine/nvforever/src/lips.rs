@@ -790,7 +790,7 @@ fn drive(
     camera: Query<&GlobalTransform, crate::fly::WorldCamera>,
     p2c: Option<Res<nvf_play::codemod_p2c::Phase2cBridge>>,
     play_world: Option<Res<nvf_play::PlayWorld>>,
-    mut obl_lip: Option<ResMut<nvf_play::oblivion_lip_sync::OblivionLipSyncState>>,
+    mut obl_lip: Option<ResMut<nvf_oblivion::oblivion_lip_sync::OblivionLipSyncState>>,
 ) {
     let st = &mut *state;
     let Some(world) = world else { return };

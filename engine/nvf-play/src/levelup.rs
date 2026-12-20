@@ -61,11 +61,11 @@ fn with_game<R>(script: &mut ScriptState, sim: &mut SimState, f: impl FnOnce(&mu
 
 #[derive(Resource, Default)]
 pub struct LevelUpMenu {
-    open: Option<LevelUp>,
+    pub open: Option<LevelUp>,
     /// Redraw on the next frame.
     dirty: bool,
     /// Done was pressed; the runtime closes the menu after this frame's scripts.
-    answered: bool,
+    pub answered: bool,
     kit: crate::interface::Kept<chargen::draw::Kit>,
     /// How many lines the description reaches past its box, as last drawn, and the row
     /// it was drawn for (#7553).
@@ -107,7 +107,7 @@ pub fn report_progress_fixture(step: usize) -> LevelUpMenu {
 }
 
 #[derive(Component)]
-struct LevelUpRoot;
+pub struct LevelUpRoot;
 
 /// A change asked for by keys, the pointer or the test aid.
 #[derive(Debug, Clone, PartialEq)]
@@ -193,7 +193,6 @@ impl Plugin for LevelUpPlugin {
                     input.run_if(|| !nvf_assets::data::oblivion_game()),
                     oblivion_levelup_input.run_if(nvf_assets::data::oblivion_game),
                     draw_menu.run_if(|| !nvf_assets::data::oblivion_game()),
-                    draw_oblivion.run_if(nvf_assets::data::oblivion_game),
                 )
                     .chain()
                     .in_set(PlaySet::Ui)
@@ -648,13 +647,13 @@ fn oblivion_levelup_test_aid(
 }
 
 #[derive(Resource, Default)]
-struct OblivionLevelUpState {
-    chosen: Vec<fnv_game::oblivion_rpg::OblivionAttribute>,
-    revision: u64,
+pub struct OblivionLevelUpState {
+    pub chosen: Vec<fnv_game::oblivion_rpg::OblivionAttribute>,
+    pub revision: u64,
 }
 
 #[derive(Component, Clone, Copy)]
-enum OblivionLevelUpBtn {
+pub enum OblivionLevelUpBtn {
     Toggle(fnv_game::oblivion_rpg::OblivionAttribute),
     Confirm,
     Cancel,
@@ -789,191 +788,6 @@ fn on_oblivion_levelup_click(
     }
 }
 
-/// Oblivion-mode BSA Level-Up parchment drawer (leaves FNV `draw_menu` untouched).
-#[allow(clippy::too_many_arguments)]
-fn draw_oblivion(
-    mut commands: Commands,
-    st: Res<LevelUpMenu>,
-    obl_lu: Res<OblivionLevelUpState>,
-    roots: Query<Entity, With<LevelUpRoot>>,
-    script: Option<Res<ScriptState>>,
-    data: Option<Res<GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<CompressedImageFormatSupport>>,
-    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
-    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
-    mut last_key: Local<Option<(bool, u64)>>,
-) {
-    use crate::pipboy::oblivion_menu::assets::paths;
-    use crate::pipboy::oblivion_menu::style::{
-        body_text, BACKDROP_SCRIM, CRIMSON, INK_DARK, INK_MUTED,
-    };
-    use crate::pipboy::oblivion_menu::submenus::{
-        spawn_bsa_bg_or_load, spawn_level_up_panel_bsa, LevelUpView,
-    };
-
-    let open = st.open.is_some() && !st.answered;
-    let key = open.then_some((open, obl_lu.revision));
-    if key == *last_key && (!roots.is_empty() || key.is_none()) {
-        return;
-    }
-    *last_key = key;
-    for e in &roots {
-        commands.entity(e).despawn();
-    }
-    if !open {
-        return;
-    }
-
-    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
-    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    for tex in [
-        paths::LEVEL_UP_BG,
-        paths::LEVEL_UP_TRIM,
-        paths::SHARED_PAPER_SELECTOR,
-        paths::BUTTON_SHORT_OFF,
-        paths::BUTTON_SHORT_ON,
-    ] {
-        let _ = bsa.get(tex, data.as_deref(), &mut images, formats.as_deref());
-    }
-
-    let (next_level, attr_skill_ups) = script
-        .as_deref()
-        .and_then(|s| s.rt.as_ref())
-        .and_then(|rt| rt.game.player.oblivion.as_ref())
-        .map_or((2, [0; 8]), |o| (o.level + 1, o.level_attr_skill_ups));
-
-    let view = LevelUpView {
-        next_level,
-        attr_skill_ups,
-        chosen: obl_lu.chosen.clone(),
-    };
-    let kit_ref = &*kit;
-    let bsa_ref = &*bsa;
-
-    commands
-        .spawn((
-            LevelUpRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
-                ..default()
-            },
-            BackgroundColor(BACKDROP_SCRIM),
-            GlobalZIndex(crate::interface::TOP_MENU_Z),
-            Name::new("Oblivion real-BSA level-up"),
-        ))
-        .with_children(|root| {
-            spawn_level_up_panel_bsa(root, kit_ref, bsa_ref, &view);
-            root.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                flex_wrap: FlexWrap::Wrap,
-                justify_content: JustifyContent::Center,
-                column_gap: Val::Px(6.0),
-                row_gap: Val::Px(4.0),
-                max_width: Val::Px(620.0),
-                ..default()
-            })
-            .with_children(|bar| {
-                for attr in fnv_game::oblivion_rpg::OblivionAttribute::ALL {
-                    let picked = obl_lu.chosen.contains(&attr);
-                    let bonus = view.bonus_for(attr);
-                    bar.spawn((
-                        Node {
-                            height: Val::Px(30.0),
-                            padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
-                            position_type: PositionType::Relative,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                        OblivionLevelUpBtn::Toggle(attr),
-                        Pickable::default(),
-                    ))
-                    .with_children(|b| {
-                        spawn_bsa_bg_or_load(
-                            b,
-                            bsa_ref,
-                            if picked {
-                                paths::BUTTON_SHORT_ON
-                            } else {
-                                paths::BUTTON_SHORT_OFF
-                            },
-                            Color::WHITE,
-                        );
-                        b.spawn(body_text(
-                            format!("{} +{bonus}", attr.name()),
-                            12.0,
-                            if picked { CRIMSON } else { INK_DARK },
-                        ));
-                    });
-                }
-                let exit_ready = obl_lu.chosen.len() == 3;
-                bar.spawn((
-                    Node {
-                        height: Val::Px(30.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(3.0)),
-                        position_type: PositionType::Relative,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    OblivionLevelUpBtn::Confirm,
-                    if exit_ready {
-                        Pickable::default()
-                    } else {
-                        Pickable::IGNORE
-                    },
-                ))
-                .with_children(|b| {
-                    spawn_bsa_bg_or_load(
-                        b,
-                        bsa_ref,
-                        if exit_ready {
-                            paths::BUTTON_SHORT_ON
-                        } else {
-                            paths::BUTTON_SHORT_OFF
-                        },
-                        if exit_ready {
-                            Color::WHITE
-                        } else {
-                            Color::srgba(0.65, 0.62, 0.56, 0.72)
-                        },
-                    );
-                    b.spawn(body_text(
-                        if exit_ready {
-                            "Exit".to_string()
-                        } else {
-                            format!("Exit ({}/3)", obl_lu.chosen.len())
-                        },
-                        12.5,
-                        if exit_ready { INK_DARK } else { INK_MUTED },
-                    ));
-                });
-                bar.spawn((
-                    Node {
-                        height: Val::Px(30.0),
-                        padding: UiRect::axes(Val::Px(14.0), Val::Px(3.0)),
-                        position_type: PositionType::Relative,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    OblivionLevelUpBtn::Cancel,
-                    Pickable::default(),
-                ))
-                .with_children(|b| {
-                    spawn_bsa_bg_or_load(b, bsa_ref, paths::BUTTON_SHORT_OFF, Color::WHITE);
-                    b.spawn(body_text("Cancel (Esc)", 12.5, INK_DARK));
-                });
-            });
-        });
-}
 
 #[allow(clippy::too_many_arguments)]
 fn draw_menu(

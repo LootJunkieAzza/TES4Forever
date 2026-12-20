@@ -235,8 +235,8 @@ pub fn mastery_badge(tier: MasteryTier) -> (&'static str, Color) {
 /// all 8 attributes, and all 21 skills.
 #[allow(clippy::too_many_arguments)]
 pub fn read_snapshot_bsa(
-    sim: Option<&crate::sim::SimState>,
-    script: Option<&crate::script::ScriptState>,
+    sim: Option<&nvf_play::sim::SimState>,
+    script: Option<&nvf_play::script::ScriptState>,
     cache: &OblivionMenuCache,
     bsa: &mut OblivionBsaAssets,
     data: Option<&GameData>,
@@ -264,8 +264,8 @@ pub fn read_snapshot_bsa(
 
 /// Gather live Stats data from `ScriptState`, `SimState`, and lazy-cached `OblivionRpgData`.
 pub fn read_snapshot(
-    sim: Option<&crate::sim::SimState>,
-    script: Option<&crate::script::ScriptState>,
+    sim: Option<&nvf_play::sim::SimState>,
+    script: Option<&nvf_play::script::ScriptState>,
     cache: &OblivionMenuCache,
 ) -> StatsSnapshot {
     let base_name = sim

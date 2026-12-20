@@ -21,7 +21,7 @@ use super::OblivionMenuCache;
 use crate::oblivion_magic::{
     hydrate_oblivion_magic_state, snapshot_oblivion_magic_state, OblivionMagicRuntime,
 };
-use crate::sim::SimState;
+use nvf_play::sim::SimState;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::{

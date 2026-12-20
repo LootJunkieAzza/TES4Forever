@@ -749,8 +749,6 @@ fn play(
     sfx: Option<Res<Sfx>>,
     mut world: Option<ResMut<WorldSounds>>,
     (real, mut gap): (Option<Res<Time<Real>>>, Option<ResMut<HoverSoundGap>>),
-    obl_menu: Option<Res<crate::pipboy::oblivion_menu::OblivionMenuState>>,
-    mut last_obl_tab: Local<Option<crate::pipboy::oblivion_menu::OblivionTab>>,
     mut out: MessageWriter<PlaySound>,
     mut paths_out: Option<ResMut<bevy::ecs::message::Messages<crate::sfx::PlaySoundPath>>>,
     mut loops: MessageWriter<crate::sfx::LoopSound>,
@@ -774,21 +772,6 @@ fn play(
     events.extend(sent.read().copied());
     let hidden = pip.is_some_and(|p| p.frame == crate::pipboy::Frame::Device && (p.warming.is_some() || p.pose_hidden));
     inventory_access(&mut events, &mut ui.pending_inventory_open, ui.seen.menu == Some(Mode::Inventory), hidden);
-    // Oblivion parchment journal tab flip SFX (`ui_menu_tab_01.wav`).
-    if nvf_assets::data::oblivion_game() {
-        if let Some(om) = obl_menu.as_deref() {
-            if ui.seen.menu == Some(Mode::Inventory) {
-                if let Some(prev) = *last_obl_tab {
-                    if prev != om.tab {
-                        events.push(UiSound { menu: UiMenu::Inventory, event: UiEvent::Switch });
-                    }
-                }
-                *last_obl_tab = Some(om.tab);
-            } else {
-                *last_obl_tab = None;
-            }
-        }
-    }
     let Some(sfx) = sfx.as_deref() else {
         obl_sent.clear();
         return;

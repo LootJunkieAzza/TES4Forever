@@ -89,7 +89,7 @@ fn tick_oblivion_ai(
     location: Option<Res<Location>>,
     mut script: Option<ResMut<ScriptState>>,
     mut sim: Option<ResMut<SimState>>,
-    mut open_submenu: Option<MessageWriter<nvf_play::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu>>,
+    mut open_submenu: Option<MessageWriter<nvf_oblivion::oblivion_menu::live_submenus::OpenOblivionSubmenu>>,
     mut actors: Query<(&ActorRig, &GlobalTransform, &ChildOf, &mut Transform, &mut Locomotion)>,
     globals: Query<&GlobalTransform>,
     mut last_dispositions: Local<BTreeMap<FormId, OblivionCombatDisposition>>,
@@ -369,7 +369,7 @@ fn tick_oblivion_ai(
             );
             if let Some(writer) = open_submenu.as_mut() {
                 writer.write(
-                    nvf_play::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu::GuardArrest {
+                    nvf_oblivion::oblivion_menu::live_submenus::OpenOblivionSubmenu::GuardArrest {
                         guard: guard_id,
                         guard_name,
                         bounty,

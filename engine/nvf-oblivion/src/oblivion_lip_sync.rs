@@ -6,7 +6,7 @@
 //!    canonical shared-race fallbacks (and `altvoice` / `beggar` depth-7 folders).
 //! 2. Cache parsed [`OblivionLip`] clips and sample 30 FPS 16-viseme + 17-modifier
 //!    [`OblivionVisemePose`] values every frame for every active speaker in
-//!    [`crate::voice::VoiceState::spoken`].
+//!    [`nvf_play::voice::VoiceState::spoken`].
 //! 3. Expose live poses via [`OblivionLipSyncState::active_pose`] and fallback `.lip`
 //!    bytes via [`OblivionLipSyncState::resolve_lip_bytes_for_path`] so `nvforever`'s
 //!    `lips.rs` FaceGen `.tri` morph driver animates shared-race fallback `.lip` files
@@ -26,8 +26,8 @@ use fnv_voice::VoiceBank;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::voice::VoiceState;
-use crate::{PlaySet, PlayWorld};
+use nvf_play::voice::VoiceState;
+use nvf_play::{PlaySet, PlayWorld};
 
 /// Live per-speaker 30 FPS sampled TES4 `.lip` pose and clip metadata.
 #[derive(Clone, Debug)]

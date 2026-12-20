@@ -1243,7 +1243,7 @@ impl Plugin for TilesPlugin {
             // After the character menus' sync, so the trait menu's decision reads this frame's.
             .add_systems(Update, (draw::draw, draw::scroll, model::animate).chain().in_set(PlaySet::Ui).after(crate::pipboy::frame::draw).after(crate::chargen::ChargenSet))
             .add_systems(Update, projected_ui::draw.in_set(PlaySet::Ui).after(draw::draw))
-            .add_systems(PostUpdate, vanilla::hide_hand_built.before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate));
+            .add_systems(PostUpdate, vanilla::hide_hand_built.in_set(vanilla::HideHandBuiltSet).before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate));
     }
 }
 

@@ -1,16 +1,69 @@
-//! Native Oblivion (TES4) Bevy state, pure render/AI/world/combat/magic helpers,
-//! standalone systems, and unit tests decoupled from monolithic `nvforever`.
+//! Native Oblivion (TES4) Bevy state, UI/HUD/Options/Pause/Title, combat, magic,
+//! pure render/AI/world helpers, standalone systems, and unit tests decoupled from
+//! monolithic `nvf-play` and `nvforever`.
 //!
-//! Keeping Oblivion Bevy state, helpers, and unit tests here avoids relinking the
-//! ~450 MB `nvforever --lib` test binary during Oblivion iteration.
+//! Keeping Oblivion Bevy state, UI, gameplay systems, helpers, and unit tests here
+//! keeps `nvf-play` and `nvforever` lean and upstream-mergeable while making Oblivion
+//! `cargo nextest -p nvf-oblivion` iteration fast.
 
 pub mod ai;
 pub mod ai_save_plugin;
-mod oblivion_flip_anim;
-pub use oblivion_flip_anim::OblivionFlipAnimPlugin;
 pub mod combat_render;
+pub mod landscape;
 pub mod magic_render;
+pub mod oblivion_actor_fire;
+pub mod oblivion_ai_save;
+pub mod oblivion_combat;
+pub mod oblivion_combat_hooks;
+pub mod oblivion_draw_hooks;
+mod oblivion_flip_anim;
+pub mod oblivion_functional_probe;
+pub mod oblivion_gmsts;
+pub mod oblivion_hud;
+pub mod oblivion_lip_sync;
+pub mod oblivion_lockpick_input;
+pub mod oblivion_magic;
+pub mod oblivion_menu;
+pub mod oblivion_options;
+pub mod oblivion_pause;
+pub mod oblivion_test_aid;
+pub mod oblivion_title;
+pub mod oblivion_wait_controls;
+#[cfg(test)]
+pub(crate) mod test_fixtures;
 #[cfg(test)]
 mod w13_wiring_tests;
 pub mod world;
-pub mod landscape;
+
+pub use oblivion_flip_anim::OblivionFlipAnimPlugin;
+
+use bevy::prelude::*;
+
+/// Master Bevy plugin registering all Native Oblivion (TES4) play-mode gameplay,
+/// UI, HUD, Options, Pause, Title, Combat, Magic, Lip-Sync, GMST, and test-aid
+/// systems on top of `nvf_play::PlayPlugin`.
+///
+/// Every runtime system inside this plugin is strictly gated on
+/// [`nvf_assets::data::oblivion_game`] so Fallout: New Vegas and TTW incur zero
+/// behavior changes.
+pub struct OblivionPlayPlugin;
+
+impl Plugin for OblivionPlayPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins((
+            oblivion_gmsts::OblivionGmstsPlugin,
+            oblivion_lip_sync::OblivionLipSyncPlugin,
+            oblivion_combat::OblivionCombatPlugin,
+            oblivion_magic::OblivionMagicPlugin,
+        ));
+        oblivion_combat_hooks::install(app);
+        oblivion_hud::add_systems(app);
+        oblivion_menu::install(app);
+        oblivion_pause::install(app);
+        oblivion_title::install(app);
+        oblivion_lockpick_input::install(app);
+        oblivion_draw_hooks::install(app);
+        oblivion_test_aid::install(app);
+        nvf_play::save::add_reset_hook(app, oblivion_ai_save::reset_runtime);
+    }
+}

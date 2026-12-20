@@ -77,7 +77,8 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use crate::ui_pointer::PointerState;
 use bevy::window::PrimaryWindow;
-use fnv_game::lockpick::{self as rules, Opening, Phase, Picking, Refusal, Settings, PIN_RANGE};
+pub use fnv_game::lockpick as rules;
+use fnv_game::lockpick::{Opening, Phase, Picking, Refusal, Settings, PIN_RANGE};
 use fnv_sim::FormId;
 use fnv_util::words::{tr, trf};
 use rand_chacha::ChaCha8Rng;
@@ -705,10 +706,9 @@ impl Plugin for LockpickPlugin {
             (
                 run_aid,
                 open,
-                (touch::input, keys, stick::input, buttons, apply, step).chain().run_if(in_state(PlayState::Menu)),
+                (touch::input, keys, stick::input, buttons, apply.in_set(LockpickApplySet), step).chain().run_if(in_state(PlayState::Menu)),
                 pointer,
                 (screen::draw, screen::draw_debug, screen::fade).chain().run_if(|| !nvf_assets::data::oblivion_game()),
-                crate::pipboy::oblivion_menu::submenus::draw_lockpick.run_if(nvf_assets::data::oblivion_game),
             )
                 .chain()
                 .after(crate::menu::open_menus)
@@ -721,10 +721,9 @@ impl Plugin for LockpickPlugin {
             (
                 run_aid,
                 open,
-                (keys, stick::input, buttons, apply, step).chain().run_if(in_state(PlayState::Menu)),
+                (keys, stick::input, buttons, apply.in_set(LockpickApplySet), step).chain().run_if(in_state(PlayState::Menu)),
                 pointer,
                 (screen::draw, screen::draw_debug, screen::fade).chain().run_if(|| !nvf_assets::data::oblivion_game()),
-                crate::pipboy::oblivion_menu::submenus::draw_lockpick.run_if(nvf_assets::data::oblivion_game),
             )
                 .chain()
                 .after(crate::menu::open_menus)
@@ -937,9 +936,6 @@ fn open(
 }
 
 /// The keys and the mouse.
-#[path = "oblivion_lockpick_input.rs"]
-pub mod oblivion_lockpick_input;
-
 #[allow(clippy::too_many_arguments)]
 fn keys(
     keys: crate::pad::ActionButtons<KeyCode>,
@@ -947,7 +943,6 @@ fn keys(
     time: AidTime,
     screen: Res<LockpickScreen>,
     over_button: Query<&PointerState, With<screen::LockButton>>,
-    pin_hits: Query<(&PointerState, &oblivion_lockpick_input::OblivionTumblerPinHit)>,
     mut out: MessageWriter<LockpickInput>,
     input: ControlInput,
     script: Option<Res<ScriptState>>,
@@ -971,10 +966,9 @@ fn keys(
     if keys.just_pressed(KeyCode::KeyF) {
         out.write(LockpickInput::Force(None));
     }
-    // Oblivion tumbler controls: A/D or Left/Right move pick between tumblers, W/Up lifts,
-    // Space/Enter sets; direct pin clicks & off-pin mouse clicks delegate to `oblivion_lockpick_input`.
-    if let Some(obl) = s.oblivion.as_ref() {
-        let on_control_button = over_button.iter().any(|i| *i != PointerState::None);
+    // Oblivion tumbler keyboard controls: A/D or Left/Right move pick between tumblers,
+    // W/Up lifts, Space/Enter sets; mouse/pin clicks run in `nvf_oblivion::oblivion_lockpick_input`.
+    if s.oblivion.is_some() {
         if keys.any_just_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
             out.write(LockpickInput::OblivionMove(-1));
         }
@@ -987,14 +981,6 @@ fn keys(
         if keys.any_just_pressed([KeyCode::Space, KeyCode::Enter]) {
             out.write(LockpickInput::OblivionSet);
         }
-        oblivion_lockpick_input::emit_oblivion_mouse_input(
-            obl,
-            on_control_button,
-            input.mouse.just_pressed(MouseButton::Left),
-            input.mouse.just_pressed(MouseButton::Right),
-            pin_hits.iter().map(|(st, hit)| (*st, hit.0)),
-            &mut out,
-        );
         return;
     }
     let dt = time.delta_secs_f64() as f32;
@@ -1087,6 +1073,10 @@ fn leave(next: &mut NextState<PlayState>, why: &str) {
     info!("lockpick: closed ({why})");
     next.set(PlayState::Playing);
 }
+
+/// SystemSet for `lockpick::apply` so `nvf_oblivion::oblivion_lockpick_input` runs before it.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LockpickApplySet;
 
 #[allow(clippy::too_many_arguments)]
 fn apply(

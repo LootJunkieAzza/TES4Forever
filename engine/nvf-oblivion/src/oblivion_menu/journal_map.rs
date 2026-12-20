@@ -201,7 +201,7 @@ pub struct LocalDoorPin {
 /// Cached raycasted cell floorplan / local terrain outline for Oblivion's Local Map.
 #[derive(Resource, Default)]
 pub struct OblivionLocalMapCache {
-    outline: Option<crate::pipboy::data::outline::Outline>,
+    outline: Option<nvf_play::pipboy::data::outline::Outline>,
     lands: std::collections::HashMap<(i32, i32), Option<fnv_world::land_surface::Surface>>,
     pub image: Option<Handle<Image>>,
     pub origin: [f32; 2],
@@ -214,13 +214,13 @@ impl OblivionLocalMapCache {
     /// return `true` when a newly finished floorplan texture is ready.
     pub fn advance(
         &mut self,
-        location: Option<&crate::Location>,
-        player: Option<&crate::player::Player>,
-        phys: Option<&mut crate::phys::PhysState>,
-        play: Option<&crate::PlayWorld>,
+        location: Option<&nvf_play::Location>,
+        player: Option<&nvf_play::player::Player>,
+        phys: Option<&mut nvf_play::phys::PhysState>,
+        play: Option<&nvf_play::PlayWorld>,
         images: &mut Assets<Image>,
     ) -> bool {
-        use crate::pipboy::data::outline::{Outline, INTERIOR_SCALE};
+        use nvf_play::pipboy::data::outline::{Outline, INTERIOR_SCALE};
         let (Some(loc), Some(p)) = (location, player) else {
             return false;
         };
@@ -276,7 +276,7 @@ impl OblivionLocalMapCache {
         let lands = &mut self.lands;
         let mut ground = |x: f32, y: f32| -> Option<f32> {
             let (pw, grid) = (play?, grid?);
-            let cell_sz = crate::pipboy::data::model::CELL;
+            let cell_sz = nvf_play::pipboy::data::model::CELL;
             let g = ((x / cell_sz).floor() as i32, (y / cell_sz).floor() as i32);
             let surface = lands.entry(g).or_insert_with(|| {
                 let ids = fnv_world::land_surface::land_ids(g, |n| {
@@ -288,7 +288,7 @@ impl OblivionLocalMapCache {
                     pw.0.lo,
                     pw.0.schema,
                     &ids,
-                    crate::smooth_terrain::spec(),
+                    nvf_play::smooth_terrain::spec(),
                 )
             });
             surface
@@ -297,11 +297,11 @@ impl OblivionLocalMapCache {
         };
         let player_key = phys.player.as_ref().map(|c| c.key());
         let q = phys.world.queries_no_hitvol();
-        let filter = crate::pipboy::data::outline_filter(player_key);
+        let filter = nvf_play::pipboy::data::outline_filter(player_key);
         let started = std::time::Instant::now();
         let budget = std::time::Duration::from_millis(8);
         while !o.done() && started.elapsed() < budget {
-            crate::pipboy::data::advance_outline_batch(o, 256, &q, &filter, &mut ground);
+            nvf_play::pipboy::data::advance_outline_batch(o, 256, &q, &filter, &mut ground);
         }
         if o.done() {
             self.image = Some(images.add(o.picture()));
@@ -474,7 +474,7 @@ pub const CYRODIIL_CONTENT_V: f32 = 0.818;
 /// without FNV's `51/64` `MAP_SPAN` shrink. For Cyrodiil (`cyrodiil_resized.dds`), rescales
 /// `v` by [`CYRODIIL_CONTENT_V`] so markers align with the cropped province artwork.
 pub(crate) fn oblivion_map_uv(
-    wm: &crate::pipboy::data::model::WorldMap,
+    wm: &nvf_play::pipboy::data::model::WorldMap,
     x: f32,
     y: f32,
     is_shivering_isles: bool,
@@ -482,8 +482,8 @@ pub(crate) fn oblivion_map_uv(
     let [tx, ty] = wm.transform.apply(x, y);
     let across = (wm.se[0] - wm.nw[0] + 1).max(1) as f32;
     let down = (wm.nw[1] - wm.se[1] + 1).max(1) as f32;
-    let raw_u = (tx / crate::pipboy::data::model::CELL - wm.nw[0] as f32) / across;
-    let raw_v = ((wm.nw[1] + 1) as f32 - ty / crate::pipboy::data::model::CELL) / down;
+    let raw_u = (tx / nvf_play::pipboy::data::model::CELL - wm.nw[0] as f32) / across;
+    let raw_v = ((wm.nw[1] + 1) as f32 - ty / nvf_play::pipboy::data::model::CELL) / down;
     let v_scale = if is_shivering_isles {
         1.0
     } else {
@@ -533,12 +533,12 @@ fn marker_priority(name: &str, discovered: bool) -> u8 {
 /// real Local Map cell floorplan + doors.
 #[allow(clippy::too_many_arguments)]
 pub fn read_snapshot(
-    script: Option<&crate::script::ScriptState>,
-    sim: Option<&crate::sim::SimState>,
-    play: Option<&crate::PlayWorld>,
-    location: Option<&crate::Location>,
-    player: Option<&crate::player::Player>,
-    data_state: Option<&crate::pipboy::data::DataState>,
+    script: Option<&nvf_play::script::ScriptState>,
+    sim: Option<&nvf_play::sim::SimState>,
+    play: Option<&nvf_play::PlayWorld>,
+    location: Option<&nvf_play::Location>,
+    player: Option<&nvf_play::player::Player>,
+    data_state: Option<&nvf_play::pipboy::data::DataState>,
     active_quest_override: Option<FormId>,
 ) -> JournalMapSnapshot {
     read_snapshot_with_local(
@@ -556,12 +556,12 @@ pub fn read_snapshot(
 /// Same as [`read_snapshot`], additionally embedding the cached raycasted Local Map outline.
 #[allow(clippy::too_many_arguments)]
 pub fn read_snapshot_with_local(
-    script: Option<&crate::script::ScriptState>,
-    sim: Option<&crate::sim::SimState>,
-    play: Option<&crate::PlayWorld>,
-    location: Option<&crate::Location>,
-    player: Option<&crate::player::Player>,
-    data_state: Option<&crate::pipboy::data::DataState>,
+    script: Option<&nvf_play::script::ScriptState>,
+    sim: Option<&nvf_play::sim::SimState>,
+    play: Option<&nvf_play::PlayWorld>,
+    location: Option<&nvf_play::Location>,
+    player: Option<&nvf_play::player::Player>,
+    data_state: Option<&nvf_play::pipboy::data::DataState>,
     active_quest_override: Option<FormId>,
     local_cache: Option<&OblivionLocalMapCache>,
 ) -> JournalMapSnapshot {
@@ -573,7 +573,7 @@ pub fn read_snapshot_with_local(
     if let Some(loc) = location {
         snap.in_interior = loc.interior.is_some();
         if let Some(pw) = play {
-            let name = crate::pipboy::data::place_name(&pw.0, *loc, snap.player_coords);
+            let name = nvf_play::pipboy::data::place_name(&pw.0, *loc, snap.player_coords);
             if !name.trim().is_empty() {
                 snap.location_name = name;
             }
@@ -712,7 +712,7 @@ pub fn read_snapshot_with_local(
     // Populate real discovered & undiscovered map markers around the player's worldspace.
     if let (Some(pw), Some(sim_state), Some(loc)) = (play, sim, location) {
         let discovered = data_state.map(|d| d.discovered());
-        let world_map = crate::pipboy::data::read::world_map(pw.0.lo, pw.0.schema, loc.world);
+        let world_map = nvf_play::pipboy::data::read::world_map(pw.0.lo, pw.0.schema, loc.world);
         let px = snap.player_coords[0];
         let py = snap.player_coords[1];
         let span = 65_536.0f32;
@@ -726,7 +726,7 @@ pub fn read_snapshot_with_local(
         }
 
         let mut world_markers: Vec<_> =
-            crate::pipboy::data::read::markers(pw.0.lo, pw.0.schema, sim_state.refs)
+            nvf_play::pipboy::data::read::markers(pw.0.lo, pw.0.schema, sim_state.refs)
                 .into_iter()
                 .filter(|m| m.world == loc.world)
                 .map(|m| {
@@ -784,7 +784,7 @@ pub fn read_snapshot_with_local(
         let local_cells: Vec<u32> = if let Some(int_id) = loc.interior {
             vec![int_id]
         } else if let Some(ws) = pw.0.index.worldspaces.get(&loc.world) {
-            let cell_sz = crate::pipboy::data::model::CELL;
+            let cell_sz = nvf_play::pipboy::data::model::CELL;
             let gx = (px / cell_sz).floor() as i32;
             let gy = (py / cell_sz).floor() as i32;
             let mut list = Vec::new();
@@ -800,7 +800,7 @@ pub fn read_snapshot_with_local(
             Vec::new()
         };
         let fallback_span = if loc.interior.is_some() { 5120.0 } else { 15360.0 };
-        for door in crate::pipboy::data::read::doors(
+        for door in nvf_play::pipboy::data::read::doors(
             pw.0.lo,
             pw.0.schema,
             pw.0.index,
@@ -887,7 +887,7 @@ pub fn on_journal_sub_tab_click(
 pub fn on_fast_travel_pin_click(
     click: On<PointerClick>,
     pins: Query<&FastTravelPinButton>,
-    mut ft_ask: MessageWriter<crate::pipboy::data::travel::FastTravelAsk>,
+    mut ft_ask: MessageWriter<nvf_play::pipboy::data::travel::FastTravelAsk>,
 ) {
     let Ok(pin) = pins.get(click.entity) else {
         return;
@@ -897,7 +897,7 @@ pub fn on_fast_travel_pin_click(
         pin.name, pin.u, pin.v
     );
     if let Some(form_id) = pin.form {
-        ft_ask.write(crate::pipboy::data::travel::FastTravelAsk(form_id));
+        ft_ask.write(nvf_play::pipboy::data::travel::FastTravelAsk(form_id));
     }
 }
 

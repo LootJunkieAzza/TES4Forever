@@ -168,7 +168,7 @@ impl MagicSnapshot {
 /// Gather known spells & active effects AND resolve real BSA DDS effect icons.
 #[allow(clippy::too_many_arguments)]
 pub fn read_snapshot_bsa(
-    script: Option<&crate::script::ScriptState>,
+    script: Option<&nvf_play::script::ScriptState>,
     cache: &OblivionMenuCache,
     bsa: &mut OblivionBsaAssets,
     data: Option<&GameData>,
@@ -190,7 +190,7 @@ pub fn read_snapshot_bsa(
 
 /// Gather known spells & active effects from `Game` + cached `OblivionMagicData`.
 pub fn read_snapshot(
-    script: Option<&crate::script::ScriptState>,
+    script: Option<&nvf_play::script::ScriptState>,
     cache: &OblivionMenuCache,
 ) -> MagicSnapshot {
     let mut snap = MagicSnapshot::default();

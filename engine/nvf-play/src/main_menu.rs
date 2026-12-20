@@ -84,10 +84,8 @@ const SLIDE_BRIGHTNESS: f32 = 0.55;
 
 const LOGO: &str = "textures\\interface\\main\\main_title.dds";
 /// Parchment title layout for TES4.
-#[path = "oblivion_title.rs"]
-pub(crate) mod oblivion_title;
-const OBLIVION_LOGO_SE: &str = "textures\\menus\\loading\\tesoblivionlogofinalse.dds";
-const OBLIVION_LOGO: &str = "textures\\menus\\loading\\tes_oblivion_logo_final.dds";
+pub const OBLIVION_LOGO_SE: &str = "textures\\menus\\loading\\tesoblivionlogofinalse.dds";
+pub const OBLIVION_LOGO: &str = "textures\\menus\\loading\\tes_oblivion_logo_final.dds";
 /// The theme [documented: Fallout_default.ini `SMainMenuMusicTrack`].
 const THEME: &str = "music\\special\\maintitle.mp3";
 /// Oblivion's main menu theme [documented: Oblivion_default.ini `SMainMenuMusicTrack`].
@@ -208,10 +206,10 @@ impl Phase {
 #[derive(Resource, Default)]
 pub struct MainMenu {
     pub open: bool,
-    selected: usize,
-    saves: usize,
+    pub selected: usize,
+    pub saves: usize,
     /// The Co-op switch as of this frame (`crate::lobby::CoopSwitch`).
-    coop: bool,
+    pub coop: bool,
     /// The Co-op switch the entries were last drawn with (none before they are drawn): they
     /// are drawn again when it differs from [`Self::coop`] (#5136).
     drawn_coop: Option<bool>,
@@ -253,15 +251,15 @@ struct Theme {
 struct MenuAid(Vec<(f32, String)>);
 
 #[derive(Component)]
-struct MenuRoot;
+pub struct MenuRoot;
 #[derive(Component)]
 struct Slide;
 /// The logo, hidden while a page of the pause menu is up [design: it showed through the
 /// settings' list].
 #[derive(Component)]
-struct Logo;
+pub struct Logo;
 #[derive(Component, Clone, Copy)]
-struct EntryNode(usize);
+pub struct EntryNode(pub usize);
 /// The highlight box round an entry's words (as the pause menu's column, `crate::pause`).
 #[derive(Component)]
 struct EntryBox;
@@ -288,7 +286,6 @@ impl Plugin for MainMenuPlugin {
             }
             aid.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
-        app.add_systems(Last, oblivion_title::cursor.run_if(nvf_assets::data::oblivion_game));
         app.init_resource::<MainMenu>().insert_resource(MenuAid(aid)).add_systems(Update, (follow_coop, open_at_start, choose.run_if(crate::pause::no_form).in_set(MenuChoice), slideshow, relabel, show_entries, continue_picture, theme).chain().in_set(PlaySet::Ui));
     }
 }
@@ -413,7 +410,7 @@ fn open_at_start(
     menu.open = true;
     paused.0 = true;
     next.set(PlayState::Menu);
-    if oblivion { return oblivion_title::spawn(&mut commands, logo, &menu, data.as_deref(), &mut images, bc); }
+    if oblivion { return; }
     let edge = images.add(vignette());
     let shade = images.add(shade());
     let view = windows.single().ok().map_or(Vec2::new(1280.0, 720.0), |w| Vec2::new(w.width(), w.height()));

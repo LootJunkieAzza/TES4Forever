@@ -2,7 +2,7 @@
 use crate::ai::{OblivionAiSystemState, OblivionNpcAiState};
 use bevy::prelude::*;
 use fnv_sim::FormId;
-use nvf_play::save::oblivion_ai_save::{hook, AiPayload, AiPersistence, NpcProgress};
+use crate::oblivion_ai_save::{hook, AiPayload, AiPersistence, NpcProgress};
 
 pub struct AiSavePlugin;
 
