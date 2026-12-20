@@ -80,6 +80,9 @@ fn water_above(
         return highest_submerged(cell_water, placed_water, cam_game.z);
     };
     let c = world.index.cells.get(&id)?;
+    if nvf_assets::data::oblivion_game() {
+        return nvf_play::phys::oblivion_water::surface(c).filter(|(h, _)| cam_game.z < *h);
+    }
     // Started straight into an interior, the worldspace may be unknown: the placed
     // water's type, else the cell's.
     let ws_water = world.index.worldspaces.get(&world.world).and_then(|ws| ws.water);

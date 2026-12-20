@@ -1370,7 +1370,7 @@ pub(crate) type ModelFilter = fn(&LoadOrder, &Placement, &BaseObject) -> bool;
 
 /// The models the loaded cells draw as static models ([`spawn_model`]).
 fn loaded_models(_: &LoadOrder, _: &Placement, base: &BaseObject) -> bool {
-    DRAWN.contains(&&base.sig) && !base.is_speedtree()
+    (DRAWN.contains(&&base.sig) || oblivion_wave_b::drawn(&base.sig)) && !base.is_speedtree()
 }
 
 fn interior_settled(cell: Option<Entity>, mut waiting_cells: impl Iterator<Item = Entity>) -> bool {
@@ -3139,7 +3139,7 @@ pub(crate) fn classify_ref(p: &Placement, base: Option<&BaseObject>, enabled: im
     if is_actor(&base.sig) {
         return RefKind::Actor;
     }
-    if !DRAWN.contains(&&base.sig) {
+    if !DRAWN.contains(&&base.sig) && !oblivion_wave_b::drawn(&base.sig) {
         return RefKind::Skipped;
     }
     let how = if base.is_speedtree() {
@@ -3154,7 +3154,7 @@ pub(crate) fn classify_ref(p: &Placement, base: Option<&BaseObject>, enabled: im
 
 /// Whether a base record type is a placed NPC's or creature's.
 fn is_actor(sig: &[u8; 4]) -> bool {
-    matches!(sig, b"NPC_" | b"CREA")
+    matches!(sig, b"NPC_" | b"CREA") || oblivion_wave_b::leveled(sig)
 }
 
 /// Spawn reference `r` into the cell `cell_e` whose origin is `origin` (game space).
@@ -3217,7 +3217,7 @@ fn spawn_ref(
         RefKind::Actor => {
             // Placed NPCs and creatures (actors.rs `spawn`, `spawn_creature`, actors.md §10).
             if let (Some((aw, parts, sim, ahead)), Some(b)) = (actors.as_mut(), base.as_ref()) {
-                let w = WaitingActor { cell: cell_e, rt: to_cell * ref_affine(&p), at: Vec3::from_array(p.position), reference: r, base: b.form_id, creature: &b.sig == b"CREA", hidden: false };
+                let w = WaitingActor { cell: cell_e, rt: to_cell * ref_affine(&p), at: Vec3::from_array(p.position), reference: r, base: b.form_id, creature: &b.sig == b"CREA" || oblivion_wave_b::leveled(&b.sig), hidden: false };
                 if spawn_or_wait(commands, w, aw, *sim, ahead, &mut ActorCtx { cache: parts, models }, waits.then_some(&mut *waiting), &mut stats.actors) {
                     return;
                 }
@@ -3769,8 +3769,8 @@ pub(crate) fn spawn_dormant(
     let Some(base) = p.base.and_then(|b| base_object(world.lo, world.schema, b)) else { return };
     let rt = to_cell * ref_affine(p);
     match (&base.sig, actors.as_mut()) {
-        (b"NPC_" | b"CREA", Some((aw, parts, sim, ahead))) => {
-            let w = WaitingActor { cell: cell_e, rt, at: Vec3::from_array(p.position), reference: r, base: base.form_id, creature: &base.sig == b"CREA", hidden: true };
+        (sig, Some((aw, parts, sim, ahead))) if is_actor(sig) => {
+            let w = WaitingActor { cell: cell_e, rt, at: Vec3::from_array(p.position), reference: r, base: base.form_id, creature: &base.sig == b"CREA" || oblivion_wave_b::leveled(&base.sig), hidden: true };
             spawn_or_wait(commands, w, aw, *sim, ahead, &mut ActorCtx { cache: parts, models }, waiting, &mut stats.actors);
         }
         (b"LIGH", _) => {
@@ -3886,6 +3886,9 @@ fn spawn_water(
 ) {
     if !c.has_water() {
         return;
+    }
+    if c.is_interior() && nvf_assets::data::oblivion_game() {
+        return oblivion_wave_b::water(commands, cell_e, world, c, models, water, stats);
     }
     // A worldspace missing from the index (not expected): the cell's own XCLW and XCWT.
     let ws = world.index.worldspaces.get(&world.world);
@@ -5731,3 +5734,6 @@ mod zero_esp_climate_tests {
         assert!(backup.0.is_none());
     }
 }
+
+#[path = "oblivion_wave_b.rs"]
+mod oblivion_wave_b;
