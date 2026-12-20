@@ -470,6 +470,25 @@ mod tests {
     }
 
     #[test]
+    fn dlc_dispatch_consumption_and_tick_are_tes4_only() {
+        use crate::oblivion_dlc::*;
+        for tes4 in [false, true] {
+            let (data, forms, refs) = synthetic_game_env(tes4);
+            let world = World::new(&forms, &refs, SimConfig::default());
+            let mut game = Game::new(&data, world, crate::GameConfig::default());
+            assert!(!dispatch_isles_event(&mut game, IslesEvent::Killed(INGR_SE04_FELLDEW)));
+            assert_eq!(dispatch_isles_event(&mut game, IslesEvent::Used(INGR_SE04_FELLDEW)), tes4);
+            tick_live_dlc(&mut game, FELLDEW_EUPHORIA_DURATION_SECS, 1., 1.);
+            let dlc = &game.oblivion_world.dlc;
+            assert_eq!(dlc.shivering_isles.felldew_phase == FelldewPhase::Withdrawal, tes4);
+            assert_eq!(dlc.battlehorn.forge_buff_active, tes4);
+            assert_eq!(dlc.frostcrag.alchemy_buff_active, tes4);
+            tick_live_dlc(&mut game, 1., 5000., 5000.);
+            assert!(!game.oblivion_world.dlc.battlehorn.forge_buff_active);
+        }
+    }
+
+    #[test]
     fn leveled_list_decode_12_and_8_byte_and_resolve() {
         let mut lvlo_12 = Vec::new();
         lvlo_12.extend_from_slice(&1u16.to_le_bytes());

@@ -1713,3 +1713,112 @@ mod tests {
         assert_eq!(restored.remaining_burn_secs, 0.0);
     }
 }
+
+/// Swept feet against a local trigger box, ignoring continued occupancy.
+pub fn enters_trap(
+    previous: Option<[f32; 3]>,
+    feet: [f32; 3],
+    center: [f32; 3],
+    radius: f32,
+) -> bool {
+    let start = previous.unwrap_or(feet);
+    let extent = [radius, radius, 72.0];
+    let (mut near, mut far) = (0.0_f32, 1.0_f32);
+    let mut inside = true;
+    for axis in 0..3 {
+        let offset = center[axis] - start[axis];
+        let delta = feet[axis] - start[axis];
+        let half = extent[axis];
+        if !offset.is_finite() || !delta.is_finite() {
+            return false;
+        }
+        inside &= offset.abs() <= half;
+        if delta.abs() < f32::EPSILON {
+            if offset.abs() > half {
+                return false;
+            }
+        } else {
+            let a = (offset - half) / delta;
+            let b = (offset + half) / delta;
+            near = near.max(a.min(b));
+            far = far.min(a.max(b));
+        }
+    }
+    near <= far && (!inside || previous.is_none())
+}
+
+#[cfg(test)]
+#[test]
+fn trap_contact_crossing_and_reset() {
+    let origin = [0.0; 3];
+    assert!(enters_trap(None, origin, origin, 48.0));
+    assert!(enters_trap(
+        Some([-100., 0., 0.]),
+        [100., 0., 0.],
+        origin,
+        48.0
+    ));
+    assert!(!enters_trap(Some(origin), origin, origin, 48.0));
+    assert!(!enters_trap(None, [0., 0., 100.], origin, 48.0));
+    let mut trap = AyleidTrapState::new(
+        classify_ayleid_trap_kind(Some("ARTrapSpikePit01"), None),
+        35.,
+        5.,
+    );
+    assert_eq!(trap.trigger(), Some(35.));
+    assert_eq!(trap.trigger(), None);
+    trap.tick_reset(5.);
+    assert_eq!(trap.trigger(), Some(35.));
+}
+
+/// Defaults are edge-triggered so manual door toggles survive subsequent frames.
+/// Mass is stored on the same simulation reference for actors and movable objects.
+pub fn apply_script_objects(
+    ops: &fnv_game::oblivion_scripts::OblivionScriptState,
+    applied: &mut BTreeMap<FormId, bool>,
+    world: &mut fnv_sim::World<'_>,
+    mut animate: impl FnMut(FormId, bool),
+) {
+    applied.retain(|id, _| ops.door_default_open.contains_key(id));
+    for (&id, &open) in &ops.door_default_open {
+        if applied.get(&id) == Some(&open) {
+            continue;
+        }
+        if let Ok(st) = world.get(id) {
+            st.open = open;
+            animate(id, open);
+            applied.insert(id, open);
+        }
+    }
+    for &id in ops.rigid_body_mass_bits.keys() {
+        let Some(mass) = ops.rigid_body_mass(id).filter(|m| m.is_finite() && *m >= 0.) else {
+            continue;
+        };
+        if let Ok(st) = world.get(id) {
+            if st.actor_values.get("mass") != Some(&mass) {
+                st.actor_values.insert("mass".into(), mass);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn scripted_objects_apply_once_and_reject_nonfinite_mass() {
+    let forms = fnv_sim::FormStore::default();
+    let refs = fnv_sim::RefTable::default();
+    let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+    let mut ops = fnv_game::oblivion_scripts::OblivionScriptState::default();
+    let id = FormId::PLAYER_REF;
+    ops.door_default_open.insert(id, true);
+    ops.rigid_body_mass_bits.insert(id, 25_f32.to_bits());
+    let mut applied = BTreeMap::new();
+    let mut changes = Vec::new();
+    apply_script_objects(&ops, &mut applied, &mut world, |_, open| changes.push(open));
+    ops.rigid_body_mass_bits.insert(id, f32::NAN.to_bits());
+    apply_script_objects(&ops, &mut applied, &mut world, |_, open| changes.push(open));
+    ops.door_default_open.insert(id, false);
+    apply_script_objects(&ops, &mut applied, &mut world, |_, open| changes.push(open));
+    assert_eq!(changes, [true, false]);
+    assert_eq!(world.peek(id).and_then(|s| s.actor_values.get("mass")), Some(&25.));
+}

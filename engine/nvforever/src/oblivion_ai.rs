@@ -237,7 +237,11 @@ fn tick_oblivion_ai(
     }
 
     // 4. Advance AI schedules, PGRD A* movement, essential recovery, chatter, and PLAYER_REF escorts.
-    step_oblivion_ai_state(&mut state, dt);
+    let controls = |id| script.as_deref().and_then(|s| s.rt.as_ref()).map_or((false, false), |rt| {
+        (rt.game.ai_off(id) || rt.game.oblivion_world.dlc.staff.frozen_actors.contains(&id),
+         rt.game.oblivion_scripts.force_run_actors.contains(&id))
+    });
+    step_scripted_ai(&mut state, dt, controls);
 
     // 4b. Consume pending cross-door escort transitions, combat dispositions,
     //     package completions, and chatter BEFORE pushing transforms to the renderer.
@@ -313,6 +317,11 @@ fn tick_oblivion_ai(
     for (rig, mut transform, mut locomotion) in actors.iter_mut() {
         let fid = FormId(rig.reference);
         if fid == FormId::PLAYER_REF {
+            continue;
+        }
+        if controls(fid).0 {
+            locomotion.velocity = [0.0; 2];
+            locomotion.turn = 0.0;
             continue;
         }
         let Some(npc) = state.npcs.get(&fid) else {

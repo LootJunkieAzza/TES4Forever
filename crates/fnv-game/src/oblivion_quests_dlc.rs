@@ -371,3 +371,191 @@ pub fn dispatch_shrine_activation(
         completed_shrines,
     )
 }
+
+fn wayshrine_deity(edid: &str) -> Option<crate::oblivion_dlc::WayshrineDeity> {
+    let deity = edid
+        .strip_prefix("WayshrineAltar")?
+        .trim_end_matches(|ch: char| ch.is_ascii_digit());
+    crate::oblivion_dlc::WayshrineDeity::ALL
+        .into_iter()
+        .find(|d| format!("{d:?}") == deity)
+}
+
+fn upgrade_stand(game: &mut Game<'_>, stand: &str) -> bool {
+    use CrusaderRelicSlot::*;
+    let player = FormId::PLAYER_REF;
+    let level = game
+        .player
+        .oblivion
+        .as_ref()
+        .map_or(1, |o| o.level.min(65535) as u16);
+    let mut changed = false;
+    for (slot, name) in [
+        (Boots, "Boots"),
+        (Cuirass, "Cuirass"),
+        (Gauntlets, "Gauntlets"),
+        (Greaves, "Greaves"),
+        (Helmet, "Helm"),
+        (Shield, "Shield"),
+        (Mace, "Mace"),
+        (Sword, "Sword"),
+    ] {
+        if !stand.is_empty() && name != stand {
+            continue;
+        }
+        for heavy in [false, true] {
+            let Some((new, _)) = upgrade_relic_at_priory_stand_on_game(game, slot, heavy, level)
+            else {
+                continue;
+            };
+            for old_level in 1..level.min(31) {
+                let Some((old, _)) =
+                    upgrade_relic_at_priory_stand_on_game(game, slot, heavy, old_level)
+                else {
+                    continue;
+                };
+                if old != new
+                    && game.world.item_count(player, old).unwrap_or(0) > 0
+                    && game.world.remove_item(player, old, 1).is_ok()
+                {
+                    if game.world.add_item(player, new, 1).is_ok() {
+                        changed = true;
+                    } else {
+                        let _ = game.world.add_item(player, old, 1);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    changed
+}
+
+/// Resolve expansion interactions against winning records, with no display-name matching.
+pub fn dispatch_dlc_fixture(
+    game: &mut Game<'_>,
+    base: FormId,
+    edid: &str,
+    day: f32,
+) -> Option<String> {
+    use crate::oblivion_dlc::*;
+    if !game.is_oblivion() {
+        return None;
+    }
+    if let Some(deity) = wayshrine_deity(edid) {
+        let result = pray_wayshrine_on_game(game, deity);
+        return Some(format!("{deity:?} — {result:?}"));
+    }
+    if let Some(stand) = edid.strip_prefix("NDArmorStand") {
+        dlc_mod_index(game.data, PLUGIN_KNIGHTS)?;
+        return upgrade_stand(game, stand).then(|| "Crusader relic upgraded".into());
+    }
+    if base == NPC_SE_CUTTER || base == NPC_SE_DUMAG_GRO_BONK {
+        let material = if base == NPC_SE_CUTTER {
+            SiSmithMaterial::MadnessOre
+        } else {
+            SiSmithMaterial::Amber
+        };
+        return craft_carried_matrix(game, material).then(|| "Matrix forged".into());
+    }
+    if base == FormId(0x34eb7) {
+        deliver_carried_parts(game);
+        return Some(format!(
+            "Orrery parts delivered {}/5",
+            game.oblivion_world.dlc.orrery.delivered_parts.len()
+        ));
+    }
+    if NPC_VILE_LAIR_PRISONER.matches(game.data, base) {
+        let mut state = std::mem::take(&mut game.oblivion_world.dlc.vile_lair);
+        let fed = feed_on_vampire_cattle(game, &mut state);
+        game.oblivion_world.dlc.vile_lair = state;
+        return fed.then(|| "Fed on vampire cattle".into());
+    }
+    match edid {
+        "FrostcragSpellmakingingStationBefore" | "FrostcragEnchantingStationBefore" => {
+            let candle = ITEM_FROSTCRAG_MAGETALLOW_CANDLE.resolve_in(game.data)?;
+            let mut tower = std::mem::take(&mut game.oblivion_world.dlc.frostcrag);
+            let lit = if edid.contains("Enchanting") {
+                light_frostcrag_enchanting_candles(game, &mut tower, candle)
+            } else {
+                light_frostcrag_spellmaking_candles(game, &mut tower, candle)
+            };
+            game.oblivion_world.dlc.frostcrag = tower;
+            lit.then(|| "Magetallow candles lit".into())
+        }
+        "LairVileMinion" | "LairVileMinionChest" => {
+            let mut state = std::mem::take(&mut game.oblivion_world.dlc.minion);
+            let payout = collect_dark_minion_on_game(game, &mut state, day);
+            let sent = payout.is_none()
+                && edid == "LairVileMinion"
+                && dispatch_dark_minion(&mut state, day);
+            game.oblivion_world.dlc.minion = state;
+            if sent {
+                Some("Dark Minion dispatched".into())
+            } else {
+                payout.map(|(gold, _)| format!("Dark Minion returned with {gold} gold"))
+            }
+        }
+        "DLC06FirstMate" | "DLC06FirstMateChest" | "DLC06ChestCaptainsQuarters" => {
+            if game.oblivion_world.dlc.thieves_den.pirates_out {
+                let gold = dispatch_thieves_den_plunder_collect(game, day);
+                return (gold > 0).then(|| format!("Pirates returned with {gold} gold"));
+            }
+            let mut state = std::mem::take(&mut game.oblivion_world.dlc.thieves_den);
+            let sent = edid == "DLC06FirstMate" && dispatch_pirate_plunder(game, &mut state, day);
+            game.oblivion_world.dlc.thieves_den = state;
+            sent.then(|| "Pirates dispatched".into())
+        }
+        "DLCBattlehornTaxidermist" => {
+            let trophy = [
+                "BearPelt",
+                "WolfPelt",
+                "LionPelt",
+                "MinotaurHorn",
+                "OgreTeeth",
+            ]
+            .into_iter()
+            .filter_map(|e| game.data.by_edid(e))
+            .find(|&id| {
+                !game
+                    .oblivion_world
+                    .dlc
+                    .battlehorn
+                    .trophies_mounted
+                    .contains(&id)
+                    && game.world.item_count(FormId::PLAYER_REF, id).unwrap_or(0) > 0
+            })?;
+            game.world.remove_item(FormId::PLAYER_REF, trophy, 1).ok()?;
+            mount_battlehorn_trophy(&mut game.oblivion_world.dlc.battlehorn, trophy)
+                .then(|| "Trophy mounted".into())
+        }
+        barrel if barrel.starts_with("BattlehornWineBarrel") => {
+            let wine = match barrel.as_bytes().last() {
+                Some(b'B') => ALCH_COLOVIAN_BATTLE_CRY,
+                Some(b'C') => ALCH_ARGONIAN_BLOODWINE,
+                _ => ALCH_FROSTDEW_BLANC,
+            }
+            .resolve_in(game.data)?;
+            let mut state = std::mem::take(&mut game.oblivion_world.dlc.battlehorn);
+            let poured = dispense_battlehorn_wine(game, &mut state, wine);
+            game.oblivion_world.dlc.battlehorn = state;
+            poured.then(|| "Battlehorn wine added".into())
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn wayshrine_dispatch_requires_an_exact_deity() {
+    use crate::oblivion_dlc::WayshrineDeity;
+    assert_eq!(
+        wayshrine_deity("WayshrineAltarTiberSeptim02"),
+        Some(WayshrineDeity::TiberSeptim)
+    );
+    assert_eq!(
+        wayshrine_deity("WayshrineAltarMara01"),
+        Some(WayshrineDeity::Mara)
+    );
+    assert_eq!(wayshrine_deity("WayshrineAltarMara01Ref"), None);
+}
