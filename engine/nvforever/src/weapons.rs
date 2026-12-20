@@ -37,9 +37,10 @@ pub const SHIELD_BONE: &str = "Bip01 L Forearm";
 pub const SHIELD_ALT_BONE: &str = "Shield";
 
 /// Local transform offset and rotation applied to attached Oblivion shield shapes
-/// while actively blocking.
-const SHIELD_BLOCK_TRANSLATION: Vec3 = Vec3::new(0.0, 2.5, 4.5);
-const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.35, -0.55, 0.25);
+/// while actively blocking. Kept subtle so `blockidle.kf`'s forearm pose brings the
+/// shield face broadly into the 1P frustum without twisting it edge-on.
+const SHIELD_BLOCK_TRANSLATION: Vec3 = Vec3::new(0.0, 2.0, 3.5);
+const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.12, -0.22, 0.08);
 
 /// Resolves the Oblivion left-hand shield bone on `skel`, preferring [`SHIELD_ALT_BONE`]
 /// (`Shield`) and falling back to [`SHIELD_BONE`] (`Bip01 L Forearm`).

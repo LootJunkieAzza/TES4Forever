@@ -536,16 +536,16 @@ pub fn draw_bsa(
                     list.spawn((
                         Node {
                             width: Val::Percent(100.0),
-                            height: Val::Px(40.0),
+                            min_height: Val::Px(50.0),
                             position_type: PositionType::Relative,
                             flex_direction: FlexDirection::Row,
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::SpaceBetween,
-                            padding: UiRect::horizontal(Val::Px(6.0)),
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
                             border: if is_sel {
                                 UiRect::all(Val::Px(1.5))
                             } else if row.equipped {
-                                UiRect::left(Val::Px(3.0))
+                                UiRect::left(Val::Px(3.5))
                             } else {
                                 UiRect::all(Val::Px(0.0))
                             },
@@ -564,7 +564,7 @@ pub fn draw_bsa(
                         } else if is_sel {
                             Color::NONE
                         } else if row.equipped {
-                            Color::srgba(0.48, 0.12, 0.09, 0.08)
+                            Color::srgba(0.48, 0.12, 0.09, 0.16)
                         } else if offset % 2 == 1 {
                             ROW_ALT
                         } else {
@@ -734,14 +734,14 @@ pub fn draw_bsa(
     });
 }
 
-/// Floating right-side item tooltip card (`MAGIC_POPUP_BG`) clamped above the 3D
-/// player character's head so their face and torso remain unobstructed.
+/// Floating right-side item tooltip card (`MAGIC_POPUP_BG`) anchored close to the
+/// active row and kept compact (`ref_13.jpg` / `D125`).
 pub fn draw_item_popup(
     root: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
     item: &InvItemRow,
 ) {
-    spawn_bsa_popup_card(root, bsa, 290.0, Val::Percent(48.5), Val::Percent(4.0), |pop| {
+    spawn_bsa_popup_card(root, bsa, 268.0, Val::Percent(46.0), Val::Percent(18.0), |pop| {
         pop.spawn(Node {
             align_items: AlignItems::Center,
             column_gap: Val::Px(8.0),
@@ -753,7 +753,7 @@ pub fn draw_item_popup(
                 .clone()
                 .or_else(|| bsa.peek(item.fallback_icon_path()))
             {
-                spawn_bsa_image(hdr, h, Val::Px(36.0), Val::Px(36.0), Color::WHITE);
+                spawn_bsa_image(hdr, h, Val::Px(40.0), Val::Px(40.0), Color::WHITE);
             }
             hdr.spawn(Node {
                 flex_direction: FlexDirection::Column,
@@ -761,7 +761,7 @@ pub fn draw_item_popup(
                 ..default()
             })
             .with_children(|t| {
-                t.spawn(body_text(&item.name, 15.0, INK_ROYAL_BLUE));
+                t.spawn(body_text(&item.name, 16.0, INK_ROYAL_BLUE));
                 let tag = if item.equipped {
                     format!("{} | Equipped", item.kind_label())
                 } else {
@@ -769,7 +769,7 @@ pub fn draw_item_popup(
                 };
                 t.spawn(body_text(
                     tag,
-                    12.0,
+                    12.5,
                     if item.equipped { CRIMSON } else { INK_MUTED },
                 ));
             });
@@ -800,28 +800,27 @@ pub fn draw_item_popup(
         }
         if let Some(eff) = &item.effects {
             spawn_bsa_popup_divider(pop, bsa);
-            pop.spawn(body_text(eff, 12.5, INK_BODY));
+            pop.spawn(body_text(eff, 13.0, INK_BODY));
         }
-
-        spawn_bsa_popup_divider(pop, bsa);
-        let hint = if item.equipped {
-            "Enter:\u{00A0}Unequip  |  X:\u{00A0}Drop  |  H:\u{00A0}Hotkeys"
-        } else {
-            "Enter:\u{00A0}Equip  |  X:\u{00A0}Drop  |  H:\u{00A0}Hotkeys"
-        };
-        pop.spawn(body_text(hint, 10.5, INK_MUTED));
     });
 }
 
 fn col_cell(p: &mut ChildSpawnerCommands, text: &str, width_px: f32, color: Color) {
-    p.spawn(Node {
-        width: Val::Px(width_px),
-        justify_content: JustifyContent::FlexEnd,
-        flex_shrink: 0.0,
-        ..default()
-    })
+    p.spawn((
+        Node {
+            width: Val::Px(width_px),
+            height: Val::Percent(100.0),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::FlexEnd,
+            padding: UiRect::right(Val::Px(4.0)),
+            border: UiRect::left(Val::Px(1.0)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BorderColor::all(Color::srgba(0.36, 0.25, 0.14, 0.28)),
+    ))
     .with_children(|c| {
-        c.spawn(body_text(text, 13.5, color));
+        c.spawn(body_text(text, 15.0, color));
     });
 }
 

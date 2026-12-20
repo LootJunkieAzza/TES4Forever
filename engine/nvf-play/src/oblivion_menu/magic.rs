@@ -368,11 +368,11 @@ pub fn draw_bsa(
             ..default()
         })
         .with_children(|t| {
-            spawn_bsa_title_banner(t, bsa, kit, title, 19.0);
+            spawn_bsa_title_banner(t, bsa, kit, title, 22.0);
         });
         if filter != MagicFilter::ActiveEffects {
             if let Some(bolt) = bsa.peek(paths::SMALL_SPELL_COST) {
-                spawn_bsa_image(hdr, bolt, Val::Px(20.0), Val::Px(20.0), Color::WHITE);
+                spawn_bsa_image(hdr, bolt, Val::Px(24.0), Val::Px(24.0), Color::WHITE);
             }
         }
     });
@@ -623,8 +623,8 @@ pub fn draw_bsa(
     });
 }
 
-/// Floating right-side spell tooltip popup (`MAGIC_POPUP_BG`) clamped above the 3D
-/// player character's head so their face and torso remain unobstructed.
+/// Floating right-side spell tooltip popup (`MAGIC_POPUP_BG`) anchored close to the
+/// selected spell row (`ref_16.jpg` / `D125`).
 pub fn draw_spell_popup(
     root: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
@@ -632,9 +632,9 @@ pub fn draw_spell_popup(
     spell: &SpellRow,
     is_active: bool,
 ) {
-    spawn_bsa_popup_card(root, bsa, 296.0, Val::Percent(48.5), Val::Percent(4.0), |pop| {
+    spawn_bsa_popup_card(root, bsa, 290.0, Val::Percent(46.0), Val::Percent(18.0), |pop| {
         if spell.effect_lines.is_empty() {
-            pop.spawn(body_text(&spell.summary, 13.0, INK_BODY));
+            pop.spawn(body_text(&spell.summary, 14.5, INK_BODY));
         } else {
             for eff in spell.effect_lines.iter().take(6) {
                 pop.spawn(Node {
@@ -645,9 +645,9 @@ pub fn draw_spell_popup(
                 })
                 .with_children(|row| {
                     if let Some(h) = bsa.peek(eff.icon_path) {
-                        spawn_bsa_image(row, h, Val::Px(24.0), Val::Px(24.0), Color::WHITE);
+                        spawn_bsa_image(row, h, Val::Px(28.0), Val::Px(28.0), Color::WHITE);
                     }
-                    row.spawn(body_text(&eff.text, 13.0, INK_DARK));
+                    row.spawn(body_text(&eff.text, 14.5, INK_DARK));
                 });
             }
         }

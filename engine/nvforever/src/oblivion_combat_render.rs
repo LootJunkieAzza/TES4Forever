@@ -281,8 +281,9 @@ fn sync_player_shield_block_pose(
     let Some(state) = state else {
         return;
     };
+    let raised = state.blocking && state.shield_is_active_for_combat();
     for mut hold in &mut holds {
-        crate::weapons::set_oblivion_shield_blocking(&mut hold, state.blocking, &mut transforms);
+        crate::weapons::set_oblivion_shield_blocking(&mut hold, raised, &mut transforms);
     }
 }
 

@@ -1045,12 +1045,12 @@ fn spawn_prompt_chip(p: &mut ChildSpawnerCommands, icon: Option<Handle<Image>>, 
 /// Non-blocking subtle translucent vignette behind the right-side 3D character
 /// preview so the player pops cleanly against dungeon backgrounds (`ref_02.jpg`).
 fn spawn_character_vignette(p: &mut ChildSpawnerCommands) {
-    // Layered soft right-edge fade (leaves left ~55% completely clear for the parchment).
+    // Layered soft right-edge fade (leaves left ~55% clear, softens prison backdrop per `D125`).
     for (left_pct, width_pct, alpha) in [
-        (58.0, 14.0, 0.08),
-        (72.0, 12.0, 0.16),
-        (84.0, 9.0, 0.28),
-        (93.0, 7.0, 0.42),
+        (52.0, 14.0, 0.14),
+        (66.0, 12.0, 0.24),
+        (78.0, 11.0, 0.36),
+        (89.0, 11.0, 0.54),
     ] {
         p.spawn((
             Node {
@@ -1257,12 +1257,12 @@ fn spawn_subtab_strip<F>(
 
 fn spawn_subtab_icon_body(p: &mut ChildSpawnerCommands, icon: Option<Handle<Image>>, active: bool) {
     let tint = if active {
-        Color::srgb(0.24, 0.16, 0.10)
+        Color::srgb(0.16, 0.10, 0.05)
     } else {
-        Color::srgba(0.32, 0.24, 0.16, 0.56)
+        Color::srgba(0.32, 0.24, 0.16, 0.58)
     };
     if let Some(h) = icon {
-        spawn_bsa_image(p, h, Val::Px(32.0), Val::Px(32.0), tint);
+        spawn_bsa_image(p, h, Val::Px(if active { 36.0 } else { 32.0 }), Val::Px(if active { 36.0 } else { 32.0 }), tint);
     }
 }
 
@@ -1274,7 +1274,7 @@ fn spawn_rem_rule(p: &mut ChildSpawnerCommands) {
             flex_shrink: 0.0,
             ..default()
         },
-        BackgroundColor(REM_RULE_LIGHT),
+        BackgroundColor(REM_RULE_LIGHT.with_alpha(0.55)),
     ));
 }
 
@@ -1412,33 +1412,31 @@ fn draw_panel_footer(
         spawn_rem_rule(foot);
 
         // Exact reference order: Magicka (blue) · Health (red) · Fatigue (green)
+        // Separated rounded shaded bars with clean breathing room above larger totals (`D125`).
         foot.spawn(Node {
             width: Val::Percent(100.0),
             flex_direction: FlexDirection::Row,
-            column_gap: Val::Px(14.0),
+            column_gap: Val::Px(22.0),
+            padding: UiRect::bottom(Val::Px(4.0)),
             ..default()
         })
         .with_children(|bars| {
-            for (full_path, cur, max, label) in [
-                (paths::RIBBON_FULL_BLUE, footer.magicka, footer.max_magicka, "Magicka"),
-                (paths::RIBBON_FULL_RED, footer.health, footer.max_health, "Health"),
-                (paths::RIBBON_FULL_GREEN, footer.fatigue, footer.max_fatigue, "Fatigue"),
+            for (full_path, cur, max) in [
+                (paths::RIBBON_FULL_BLUE, footer.magicka, footer.max_magicka),
+                (paths::RIBBON_FULL_RED, footer.health, footer.max_health),
+                (paths::RIBBON_FULL_GREEN, footer.fatigue, footer.max_fatigue),
             ] {
                 let frac = cur / max.max(1.0);
                 bars.spawn(Node {
                     width: Val::Percent(33.33),
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(2.0),
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    overflow: Overflow::clip(),
                     ..default()
                 })
                 .with_children(|slot| {
-                    spawn_bsa_ribbon_meter(slot, bsa, paths::RIBBON_EMPTY_1, full_path, frac, 13.0);
-                    slot.spawn(body_text(
-                        format!("{label} {:.0}/{:.0}", cur.max(0.0), max.max(1.0)),
-                        10.0,
-                        REM_INK_MUTED,
-                    ));
+                    spawn_bsa_ribbon_meter(slot, bsa, paths::RIBBON_EMPTY_1, full_path, frac, 15.0);
                 });
             }
         });
@@ -1493,9 +1491,9 @@ fn spawn_metric_chip(
     })
     .with_children(|chip| {
         if let Some(h) = icon {
-            spawn_bsa_image(chip, h, Val::Px(18.0), Val::Px(18.0), Color::srgb(0.32, 0.25, 0.18));
+            spawn_bsa_image(chip, h, Val::Px(22.0), Val::Px(22.0), Color::srgb(0.24, 0.18, 0.12));
         }
-        chip.spawn(body_text(text, 14.5, color));
+        chip.spawn(body_text(text, 17.5, color));
     });
 }
 
