@@ -3015,7 +3015,9 @@ fn consume_oblivion_combat_anim_and_attachments(
 
     // 2. Attach / detach PlayerShield on BOTH 3P and 1P rigs honoring GAP-01 visibility suppression.
     let active_weapon_kind = obl.active_weapon_kind();
-    let want_shield = if obl.shield_is_active_for_combat() {
+    let portrait_idle =
+        nvf_assets::data::oblivion_game() && control.as_deref().is_some_and(|c| c.portrait.is_some());
+    let want_shield = if obl.shield_is_active_for_combat() && !portrait_idle {
         obl.shield.as_ref().map(|s| (s.form_id, s.heavy))
     } else {
         None
@@ -3098,10 +3100,13 @@ fn consume_oblivion_combat_anim_and_attachments(
                                 let bone_name = crate::weapons::oblivion_shield_bone(&first.animator.skel)
                                     .map(|(_, n)| n)
                                     .unwrap_or("unknown");
-                                for (s, &shape_e) in part.shapes.iter().filter(|s| !s.cap).zip(&hold.shapes) {
+                                for (i, (s, &shape_e)) in part.shapes.iter().filter(|s| !s.cap).zip(&hold.shapes).enumerate() {
                                     let mat = arms_material(&mut models.materials, &s.material);
+                                    let rest_tr = crate::weapons::oblivion_1p_shield_rest_transform(hold.base_transforms[i]);
+                                    hold.base_transforms[i] = rest_tr;
                                     commands.entity(shape_e).insert((
                                         MeshMaterial3d(mat),
+                                        rest_tr,
                                         RenderLayers::layer(ARMS_LAYER),
                                         Visibility::Visible,
                                         NoFrustumCulling,
@@ -3662,11 +3667,15 @@ fn ensure_body(
             Some(pm) => {
                 rig.weapon_root = held_model_root(rig.view, pm.root);
                 if nvf_assets::data::oblivion_game()
-                    && rig.view == View::Third
                     && crate::weapons::oblivion_weapon_kind_for_prefix(m.prefix)
                         == Some(fnv_combat::oblivion::OblivionWeaponKind::Bow)
                 {
+                    // Orient bow limbs upright in both 3P and 1P `ARMS_LAYER`, nudging 1P
+                    // slightly forward so the bow riser and draw stay cleanly inside the frustum.
                     rig.weapon_root.rotation *= nvf_oblivion::combat_render::oblivion_3p_bow_rotation();
+                    if rig.view == View::First {
+                        rig.weapon_root.translation += Vec3::new(0.0, 2.5, 1.5);
+                    }
                 }
                 let holder = commands.spawn((Name::new(format!("Player weapon {path}")), rig.weapon_root, Visibility::Inherited)).id();
                 commands.entity(rig.animator.nodes[node]).add_child(holder);
@@ -7108,9 +7117,10 @@ fn drive_body(
     let portrait_idle = nvf_assets::data::oblivion_game() && control.portrait.is_some();
     let real_dt = real.as_ref().map_or(0.0, |r| r.delta_secs());
     let third_root = if portrait_idle {
-        // Angle the portrait slightly toward the open inventory book.
+        // Angle the portrait toward the open inventory book with a slight lateral shift
+        // so weapons/shields never clip through the character's face or double-rim.
         Transform {
-            rotation: root.rotation * Quat::from_rotation_z(-0.22),
+            rotation: root.rotation * Quat::from_rotation_z(-0.28),
             ..root
         }
     } else {

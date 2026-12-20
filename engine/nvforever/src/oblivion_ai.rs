@@ -65,13 +65,15 @@ fn resolve_package_target(
         _ => (None, None),
     };
     let chosen_ref = target_ref.or(loc_ref);
-    let (resolved_cell, target_pos) = chosen_ref
-        .and_then(|r| {
-            sim.and_then(|s| s.world.peek(r).map(|st| (st.cell.map(|c| c.0), st.pos)))
-                .or_else(|| rt.game.world.peek(r).map(|st| (st.cell.map(|c| c.0), st.pos)))
-        })
-        .unwrap_or((loc_cell, [0.0; 3]));
-    let resolved_pos = chosen_ref.filter(|_| resolved_cell.is_some()).map(|_| target_pos);
+    let looked_up = chosen_ref.and_then(|r| {
+        sim.and_then(|s| s.world.peek(r).map(|st| (st.cell.map(|c| c.0), st.pos)))
+            .or_else(|| rt.game.world.peek(r).map(|st| (st.cell.map(|c| c.0), st.pos)))
+    });
+    let (resolved_cell, resolved_pos) = match looked_up {
+        Some((cell, pos)) => (cell.or(loc_cell), cell.map(|_| pos)),
+        // Preserve `loc_cell` when an endpoint is unloaded without fabricating [0, 0, 0].
+        None => (loc_cell, None),
+    };
     (target_ref, resolved_cell, resolved_pos)
 }
 
@@ -217,6 +219,9 @@ fn tick_oblivion_ai(
                             target_pos,
                             None,
                         );
+                    } else if entry.has_authored_packages {
+                        // Package FormID is no longer resolvable in `Game`; clear stale escort/package state.
+                        apply_authoritative_game_sync(entry, None, None, None, None, None, None);
                     }
                 } else if entry.has_authored_packages {
                     apply_authoritative_game_sync(entry, None, None, None, None, None, None);
@@ -252,19 +257,29 @@ fn tick_oblivion_ai(
                     .or_else(|| sim.as_deref().and_then(|s| s.world.peek(other).map(|st| st.pos))),
                 None => None,
             };
+            // Never change cell without a matching loaded target position; otherwise the NPC
+            // would be stranded at old-cell coordinates inside `to_cell`.
+            let Some(pos) = resolved_target_pos else {
+                if let Some(npc) = state.npcs.get_mut(&npc_id) {
+                    npc.cell_id = from_cell;
+                    npc.last_escort_cell = Some(from_cell);
+                    npc.needs_door_follow = true;
+                }
+                debug!(
+                    "oblivion_ai: deferring escort 0x{:08X} transition 0x{from_cell:08X} -> 0x{to_cell:08X} (target {:?} unloaded)",
+                    npc_id.0, target_ref
+                );
+                continue;
+            };
             if let Some(sim_mut) = sim.as_deref_mut() {
                 if let Ok(npc_world) = sim_mut.world.get(npc_id) {
                     npc_world.cell = Some(FormId(to_cell));
-                    if let Some(pos) = resolved_target_pos {
-                        npc_world.pos = pos;
-                    }
+                    npc_world.pos = pos;
                 }
             }
             if let Some(npc) = state.npcs.get_mut(&npc_id) {
                 npc.cell_id = to_cell;
-                if let Some(pos) = resolved_target_pos {
-                    npc.pos = pos;
-                }
+                npc.pos = pos;
             }
             info!(
                 "oblivion_ai: escort 0x{:08X} transitioned cross-door 0x{from_cell:08X} -> 0x{to_cell:08X} (target={:?})",

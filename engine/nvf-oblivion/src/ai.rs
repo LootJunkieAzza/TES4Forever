@@ -213,23 +213,42 @@ pub fn apply_authoritative_game_sync(
         if npc.authoritative_package_id != Some(pid) {
             npc.path_waypoints.clear();
             npc.waypoint_idx = 0;
+            npc.escort_target = None;
+            npc.last_escort_cell = None;
+            npc.needs_door_follow = false;
         }
         npc.authoritative_package_id = Some(pid);
         npc.has_authored_packages = true;
     } else if npc.has_authored_packages {
         npc.authoritative_package_id = None;
+        npc.current_package = None;
+        npc.escort_target = None;
+        npc.last_escort_cell = None;
+        npc.needs_door_follow = false;
+        npc.path_waypoints.clear();
+        npc.waypoint_idx = 0;
     }
     if let Some(pt) = package_type {
         npc.current_package = Some(pt);
         if matches!(pt, OblivionPackageType::Escort | OblivionPackageType::Follow | OblivionPackageType::Accompany) {
+            if npc.escort_target != target_ref {
+                npc.last_escort_cell = None;
+                npc.needs_door_follow = false;
+            }
             npc.escort_target = target_ref;
         } else {
             npc.escort_target = None;
+            npc.last_escort_cell = None;
+            npc.needs_door_follow = false;
         }
+    } else if package_id.is_none() || target_ref.is_none() {
+        npc.escort_target = None;
+        npc.last_escort_cell = None;
+        npc.needs_door_follow = false;
     }
-    npc.package_target_ref = target_ref;
-    npc.package_target_cell = target_cell;
-    npc.package_target_pos = target_pos;
+    npc.package_target_ref = if package_id.is_some() { target_ref } else { None };
+    npc.package_target_cell = if package_id.is_some() { target_cell } else { None };
+    npc.package_target_pos = if package_id.is_some() { target_pos } else { None };
 }
 
 /// Drains and consumes all pending escort cross-door transitions, combat
@@ -605,12 +624,30 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
 
     for (&id, npc) in state.npcs.iter_mut() {
         let _ = tick_essential_recovery(npc, dt);
-        // Preserve authoritative `Game` package ownership when assigned; only fall
-        // back to local schedule selection when no authoritative package overrides it.
+        // Reconcile absent/completed authored packages without losing unloaded endpoints:
+        // only fall back to local schedule selection when no authoritative package is active,
+        // and only clear `escort_target` when a non-escort package actually replaces it (or
+        // an authored package was explicitly removed via `apply_authoritative_game_sync`).
         let active_pkg = if npc.authoritative_package_id.is_some() && npc.current_package.is_some() {
             npc.current_package
         } else {
-            update_npc_radiant_schedule(npc, &state.clock)
+            let selected = update_npc_radiant_schedule(npc, &state.clock);
+            if matches!(
+                selected,
+                Some(pkg)
+                    if !matches!(
+                        pkg,
+                        OblivionPackageType::Escort
+                            | OblivionPackageType::Follow
+                            | OblivionPackageType::Accompany
+                    )
+            ) && npc.authoritative_package_id.is_none()
+            {
+                npc.escort_target = None;
+                npc.last_escort_cell = None;
+                npc.needs_door_follow = false;
+            }
+            selected
         };
 
         let escort_info = npc
@@ -711,7 +748,9 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
                     npc.path_waypoints.clear();
                     npc.waypoint_idx = 0;
                     if let Some(pkg_id) = npc.authoritative_package_id {
-                        if active_pkg != Some(OblivionPackageType::Wander) {
+                        if active_pkg != Some(OblivionPackageType::Wander)
+                            && npc.completed_daily_packages.insert(pkg_id)
+                        {
                             state.pending_completed_packages.push((id, pkg_id));
                         }
                     } else if let Some(entry) = npc

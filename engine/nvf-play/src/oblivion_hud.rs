@@ -67,6 +67,7 @@ const HUD_BSA_PATHS: &[&str] = &[
     paths::BREATH_EMPTY,
     paths::BREATH_FILL,
     paths::HUD_ENEMY_HEALTH,
+    paths::HUD_ACTIVATE_HAND,
     paths::HUD_RETICLE,
     paths::MSG_BG,
     paths::MSG_FRAME_TOP,
@@ -102,8 +103,6 @@ const OBLIVION_FONT_SMALL: &str = "fonts\\tahoma_bold_small.fnt";
 const CLUSTER_LEFT: f32 = 40.0;
 const CLUSTER_BOTTOM: f32 = 26.0;
 const DOCK_HEIGHT: f32 = 102.0;
-const DOCK_WIDTH_CLASSIC: f32 = 820.0;
-const DOCK_WIDTH_REMASTERED: f32 = 340.0;
 
 const BAR_WIDTH: f32 = 135.0;
 const BAR_HEIGHT: f32 = 13.5;
@@ -112,10 +111,10 @@ const CARD_SIZE: f32 = 48.0;
 const CARD_ICON_SIZE: f32 = 40.0;
 const CARD_GAP: f32 = 6.0;
 
-const COMPASS_WIDTH: f32 = 216.0;
-const COMPASS_HEIGHT: f32 = 62.0;
-const COMPASS_VIEW_WIDTH: f32 = 148.0;
-const COMPASS_VIEW_HEIGHT: f32 = 46.0;
+const COMPASS_WIDTH: f32 = 224.0;
+const COMPASS_HEIGHT: f32 = 68.0;
+const COMPASS_VIEW_WIDTH: f32 = 168.0;
+const COMPASS_VIEW_HEIGHT: f32 = 52.0;
 /// Virtual width of one full 360-degree wrap of `HUD_COMPASS_FACE` (2048x64).
 /// With `COMPASS_VIEW_WIDTH` (~148u) showing ~90°, one full 360° cycle is ~592u.
 const COMPASS_STRIP_360: f32 = COMPASS_VIEW_WIDTH * 4.0;
@@ -762,7 +761,14 @@ fn gather(
         spell_school,
         spell_label,
         active_effects,
-        sneak: view.sneak,
+        sneak: match view.sneak {
+            Some(Sneak::Hidden)
+                if game.is_some_and(|g| !g.player_detectors_for_sneak().is_empty()) =>
+            {
+                Some(Sneak::Detected)
+            }
+            other => other,
+        },
         location_name,
         enemy,
         activator,
@@ -952,17 +958,15 @@ fn spawn_ribbon_bar(
 
 fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, layout: OblivionUiLayout) {
     let container_node = match layout {
-        // Classic compass sits directly inside `hud_frame.dds`'s built-in right bay
-        // (`x = 48.6%..66.6%`, `y = 12.5%..60.5%`), so no second overlapping frame is drawn.
+        // Standalone taller compass positioned cleanly to the right of the free weapon/spell icons
+        // so gameplay uses 3 independent ribbons + free icons + separate compass (no continuous menu dock).
         OblivionUiLayout::Classic => Node {
-            position_type: PositionType::Absolute,
-            left: Val::Percent(48.6),
-            top: Val::Percent(13.0),
-            width: u(COMPASS_VIEW_WIDTH),
-            height: u(COMPASS_VIEW_HEIGHT),
+            position_type: PositionType::Relative,
+            margin: UiRect::left(u(10.0)),
+            width: u(COMPASS_WIDTH),
+            height: u(COMPASS_HEIGHT),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            overflow: Overflow::clip(),
             ..default()
         },
         OblivionUiLayout::Remastered => Node {
@@ -1073,38 +1077,30 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                 }
             });
 
-        // Ornate bronze frame overlaid only for the standalone Remastered top-center compass;
-        // Classic compass reuses `hud_frame.dds`'s built-in right bay so endcaps never collide.
-        if layout == OblivionUiLayout::Remastered {
-            if let Some(frame_tex) = bsa.peek(paths::HUD_COMPASS_FRAME) {
-                box_node.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Px(0.0),
-                        top: Val::Px(0.0),
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    ImageNode {
-                        color: Color::WHITE,
-                        image_mode: NodeImageMode::Stretch,
-                        ..ImageNode::new(frame_tex)
-                    },
-                    ZIndex(4),
-                    Pickable::IGNORE,
-                ));
-            }
+        // Standalone bronze frame for the separate taller gameplay compass in both layouts.
+        if let Some(frame_tex) = bsa.peek(paths::HUD_COMPASS_FRAME) {
+            box_node.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                ImageNode {
+                    color: Color::WHITE,
+                    image_mode: NodeImageMode::Stretch,
+                    ..ImageNode::new(frame_tex)
+                },
+                ZIndex(4),
+                Pickable::IGNORE,
+            ));
         }
     });
 }
 
 fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: OblivionUiLayout) {
-    let dock_w = match layout {
-        OblivionUiLayout::Classic => DOCK_WIDTH_CLASSIC,
-        OblivionUiLayout::Remastered => DOCK_WIDTH_REMASTERED,
-    };
-
     commands
         .spawn((
             OblivionHudRoot,
@@ -1119,68 +1115,29 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
             Pickable::IGNORE,
         ))
         .with_children(|root| {
-            // ---- 1. Bottom-Left Authentic BSA Dock -----------------------------------
+            // ---- 1. Bottom-Left Gameplay Cluster (3 capped ribbons + free icons + compass) ---
+            // Continuous `HUD_FRAME`/`HUD_BACK` dock is reserved for menu overlays only.
             root.spawn((
                 Node {
                     position_type: PositionType::Absolute,
                     left: u(CLUSTER_LEFT),
                     bottom: u(CLUSTER_BOTTOM),
-                    width: u(dock_w),
                     height: u(DOCK_HEIGHT),
-                    align_items: AlignItems::Center,
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::FlexEnd,
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
             .with_children(|dock| {
-                // Real BSA backing (`HUD_BACK`) clipped inside the bronze rails so nothing
-                // peeks left of the brass rivet cap.
-                if let Some(back) = bsa.peek(paths::HUD_BACK) {
-                    dock.spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: Val::Percent(6.0),
-                            top: Val::Percent(10.0),
-                            width: Val::Percent(61.0),
-                            height: Val::Percent(55.0),
-                            ..default()
-                        },
-                        ImageNode {
-                            color: Color::srgba(1.0, 1.0, 1.0, 0.90),
-                            image_mode: NodeImageMode::Stretch,
-                            ..ImageNode::new(back)
-                        },
-                        Pickable::IGNORE,
-                    ));
-                }
-                if let Some(frame) = bsa.peek(paths::HUD_FRAME) {
-                    dock.spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: Val::Px(0.0),
-                            top: Val::Px(0.0),
-                            width: Val::Percent(100.0),
-                            height: Val::Percent(100.0),
-                            ..default()
-                        },
-                        ImageNode {
-                            color: Color::WHITE,
-                            image_mode: NodeImageMode::Stretch,
-                            ..ImageNode::new(frame)
-                        },
-                        ZIndex(3),
-                        Pickable::IGNORE,
-                    ));
-                }
-
-                // Floating location title above the bottom-left dock (`ref_21.jpg`).
+                // Floating location title above the bottom-left ribbons (`ref_21.jpg`).
                 if layout == OblivionUiLayout::Classic {
                     dock.spawn((
                         LocationTitleLabel,
                         Node {
                             position_type: PositionType::Absolute,
-                            left: Val::Percent(7.8),
-                            bottom: u(DOCK_HEIGHT + 8.0),
+                            left: u(0.0),
+                            bottom: u(COMPASS_HEIGHT + 12.0),
                             height: u(20.0),
                             ..default()
                         },
@@ -1188,28 +1145,14 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                     ));
                 }
 
-                // Stacked Health / Magicka / Fatigue real BSA ribbons aligned inside
-                // `hud_frame.dds`'s left bar bay (`x = 7.8%..24.3%`, `y = 12.5%..60.5%`).
-                let bars_node = if layout == OblivionUiLayout::Classic {
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent(7.8),
-                        top: Val::Percent(12.5),
-                        width: u(BAR_WIDTH),
-                        height: Val::Percent(48.0),
-                        flex_direction: FlexDirection::Column,
-                        justify_content: JustifyContent::SpaceBetween,
-                        ..default()
-                    }
-                } else {
-                    Node {
-                        position_type: PositionType::Relative,
-                        margin: UiRect::left(u(14.0)),
-                        width: u(BAR_WIDTH),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: u(BAR_GAP),
-                        ..default()
-                    }
+                // 3 independently capped Health / Magicka / Fatigue real BSA ribbons.
+                let bars_node = Node {
+                    position_type: PositionType::Relative,
+                    width: u(BAR_WIDTH),
+                    margin: UiRect::bottom(u(4.0)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: u(BAR_GAP),
+                    ..default()
                 };
                 dock.spawn((bars_node, ZIndex(1), Pickable::IGNORE))
                     .with_children(|bars| {
@@ -1218,53 +1161,24 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                         spawn_ribbon_bar(bars, bsa, PoolBar::Fatigue, paths::HUD_RIBBON_FP_EMPTY, paths::HUD_RIBBON_FP_FULL);
                     });
 
-                // Weapon + Spell cards centered inside `hud_frame.dds`'s sculpted bronze
-                // circular sockets (`x = 33.0%` and `x = 41.4%`, `y = 36.0%`).
-                let weapon_node = if layout == OblivionUiLayout::Classic {
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent(33.0),
-                        top: Val::Percent(36.0),
-                        margin: UiRect::new(u(-CARD_SIZE * 0.5), Val::Auto, u(-CARD_SIZE * 0.5), Val::Auto),
-                        width: u(CARD_SIZE),
-                        height: u(CARD_SIZE),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    }
-                } else {
-                    Node {
-                        position_type: PositionType::Relative,
-                        margin: UiRect::left(u(12.0)),
-                        width: u(CARD_SIZE),
-                        height: u(CARD_SIZE),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    }
+                // Free Weapon + Spell icons framed with their own real BSA brackets.
+                let weapon_node = Node {
+                    position_type: PositionType::Relative,
+                    margin: UiRect::new(u(10.0), Val::Px(0.0), Val::Px(0.0), u(6.0)),
+                    width: u(CARD_SIZE),
+                    height: u(CARD_SIZE),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
                 };
-                let spell_node = if layout == OblivionUiLayout::Classic {
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Percent(41.4),
-                        top: Val::Percent(36.0),
-                        margin: UiRect::new(u(-CARD_SIZE * 0.5), Val::Auto, u(-CARD_SIZE * 0.5), Val::Auto),
-                        width: u(CARD_SIZE),
-                        height: u(CARD_SIZE),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    }
-                } else {
-                    Node {
-                        position_type: PositionType::Relative,
-                        margin: UiRect::left(u(CARD_GAP)),
-                        width: u(CARD_SIZE),
-                        height: u(CARD_SIZE),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    }
+                let spell_node = Node {
+                    position_type: PositionType::Relative,
+                    margin: UiRect::new(u(CARD_GAP), Val::Px(0.0), Val::Px(0.0), u(6.0)),
+                    width: u(CARD_SIZE),
+                    height: u(CARD_SIZE),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
                 };
 
                 // Equipped Weapon Card.
@@ -1297,10 +1211,8 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                                     Pickable::IGNORE,
                                 ));
                             }
-                            if layout == OblivionUiLayout::Remastered {
-                                if let Some(b1) = bsa.peek(paths::HUD_BRACKET_1) {
-                                    spawn_bsa_bg_layer(sq, b1, Color::WHITE);
-                                }
+                            if let Some(b1) = bsa.peek(paths::HUD_BRACKET_1) {
+                                spawn_bsa_bg_layer(sq, b1, Color::WHITE);
                             }
                             // Enchanted weapon charge bar.
                             sq.spawn((
@@ -1408,10 +1320,8 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                                     Pickable::IGNORE,
                                 ));
                             }
-                            if layout == OblivionUiLayout::Remastered {
-                                if let Some(b2) = bsa.peek(paths::HUD_BRACKET_2) {
-                                    spawn_bsa_bg_layer(sq, b2, Color::WHITE);
-                                }
+                            if let Some(b2) = bsa.peek(paths::HUD_BRACKET_2) {
+                                spawn_bsa_bg_layer(sq, b2, Color::WHITE);
                             }
                             sq.spawn((
                                 SpellCardBadge,
@@ -1697,6 +1607,22 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                 Pickable::IGNORE,
             ))
             .with_children(|ap| {
+                if let Some(hand_tex) = bsa.peek(paths::HUD_ACTIVATE_HAND) {
+                    ap.spawn((
+                        Node {
+                            width: u(26.0),
+                            height: u(26.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        ImageNode {
+                            color: GOLD_BRIGHT,
+                            image_mode: NodeImageMode::Stretch,
+                            ..ImageNode::new(hand_tex)
+                        },
+                        Pickable::IGNORE,
+                    ));
+                }
                 ap.spawn((
                     ActivatorPromptLabel,
                     Node {
@@ -1835,6 +1761,7 @@ fn sync_root(
     mut commands: Commands,
     state: Res<OblivionHudState>,
     submenu: Option<Res<crate::pipboy::oblivion_menu::live_submenus::OblivionSubmenuOverlay>>,
+    chargen: Option<Res<crate::chargen::ChargenMenus>>,
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
@@ -1873,10 +1800,18 @@ fn sync_root(
         use crate::pipboy::oblivion_menu::live_submenus::ActiveOblivionSubmenu as A;
         matches!(
             ov.active,
-            Some(A::Scroll(_) | A::Book(_) | A::Spellmaking(_) | A::Enchanting(_) | A::Loading(_))
+            Some(
+                A::Scroll(_)
+                    | A::Book(_)
+                    | A::Spellmaking(_)
+                    | A::Enchanting(_)
+                    | A::QuestUpdated(_)
+                    | A::Loading(_)
+            )
         )
     });
-    let want = if state.shown && !hide_for_submenu {
+    let hide_for_chargen = chargen.as_deref().is_some_and(|c| c.progress().is_some());
+    let want = if state.shown && !hide_for_submenu && !hide_for_chargen {
         Visibility::Inherited
     } else {
         Visibility::Hidden
@@ -2347,7 +2282,7 @@ fn draw_activator_prompt(
             let bc = bc_supported(formats.as_deref());
             let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
             let text = if action.trim().is_empty() {
-                name.clone()
+                format!("[E] {name}")
             } else {
                 format!("[E] {action}  {name}")
             };

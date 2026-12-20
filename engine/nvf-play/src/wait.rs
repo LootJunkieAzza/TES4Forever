@@ -1158,6 +1158,7 @@ fn spawn_menu(commands: &mut Commands, images: &mut Assets<Image>) {
 fn oblivion_sleep_levelup_check(
     mut ended: MessageReader<RestEnded>,
     mut script: Option<ResMut<ScriptState>>,
+    mut next_state: Option<ResMut<NextState<PlayState>>>,
 ) {
     let slept = ended.read().any(|e| e.sleep && e.hours > 0);
     if !slept {
@@ -1167,8 +1168,11 @@ fn oblivion_sleep_levelup_check(
         let ready = rt.game.player.oblivion.as_ref().is_some_and(|o| {
             o.major_skill_ups_since_level >= fnv_game::oblivion_rpg::MAJOR_SKILL_UPS_PER_LEVEL
         });
-        if ready && rt.game.menu.is_none() {
+        if ready && (rt.game.menu.is_none() || rt.game.menu == Some(crate::script::MENU_SLEEP_WAIT)) {
             rt.game.open_menu(fnv_game::game::menus::LEVEL_UP);
+            if let Some(ns) = next_state.as_deref_mut() {
+                ns.set(PlayState::Menu);
+            }
             info!("oblivion sleep: 10+ Major skill-ups reached; opening Level-Up screen");
         }
     }

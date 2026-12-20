@@ -209,6 +209,13 @@ impl OblivionLipSyncState {
         self.active.len()
     }
 
+    /// Clears any active pose and logged line marker for `speaker` (e.g. when a new
+    /// line starts whose `.lip` file is missing or fails to parse).
+    pub fn invalidate_speaker(&mut self, speaker: FormId) {
+        self.active.remove(&speaker);
+        self.logged_lines.remove(&speaker);
+    }
+
     /// Retain only active speakers still in `speaking_now`.
     pub fn prune_inactive(&mut self, speaking_now: &HashSet<FormId>) {
         self.active.retain(|id, _| speaking_now.contains(id));
@@ -275,6 +282,9 @@ fn step_oblivion_lip_sync(
         if already_logged {
             continue;
         }
+        // Invalidate any previous line's active viseme pose immediately on line change,
+        // even if resolving or parsing the new `.lip` fails.
+        state.active.remove(&spoken.speaker);
         state
             .logged_lines
             .insert(spoken.speaker, (sound_path.to_string(), spoken.started_at));

@@ -2301,6 +2301,10 @@ impl NirnrootTracker {
         self.collected.insert(plant_ref)
     }
 
+    pub fn is_collected(&self, plant_ref: FormId) -> bool {
+        self.collected.contains(&plant_ref)
+    }
+
     pub fn collected_count(&self) -> usize {
         self.collected.len()
     }
