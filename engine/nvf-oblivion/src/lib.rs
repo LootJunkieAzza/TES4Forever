@@ -5,6 +5,8 @@
 //! ~450 MB `nvforever --lib` test binary during Oblivion iteration.
 
 pub mod ai;
+mod oblivion_flip_anim;
+pub use oblivion_flip_anim::OblivionFlipAnimPlugin;
 pub mod combat_render;
 pub mod magic_render;
 #[cfg(test)]
