@@ -183,6 +183,7 @@ fn synthetic_plugin_bytes(tes4: bool) -> Vec<u8> {
     // DOOR base for gate refs.
     let mut door_body = Vec::new();
     push_record(&mut door_body, b"DOOR", 0x0009_1C9C, tes4, &[(b"EDID", b"OblivionGate\0")]);
+    push_record(&mut door_body, b"DOOR", fnv_game::oblivion_gates::DOOR_MS48_GATE.0, tes4, &[(b"EDID", b"TestKvatchGate\0")]);
     push_grup(&mut out, b"DOOR", 0, tes4, &door_body);
 
     // Player base NPC_ (0x07).
@@ -315,6 +316,39 @@ fn make_game<'a>(data: &'a GameData, world: World<'a>) -> Game<'a> {
 // ============================================================================
 // 1. Oblivion Gates & Sigil Stones
 // ============================================================================
+
+#[test]
+fn scripted_gate_records_departure_only_on_player_transfer_to_a_plane() {
+    use fnv_game::oblivion_gates::{DOOR_MS48_GATE, WRLD_OBLIVION_MQ_KVATCH};
+    let tamriel = FormId(0x3C);
+    for (tes4, destination, expected) in [
+        (true, WRLD_OBLIVION_MQ_KVATCH, true),
+        (true, tamriel, false),
+        (false, WRLD_OBLIVION_MQ_KVATCH, false),
+    ] {
+        let (data, forms, mut refs) = synthetic_game_data(tes4);
+        refs.cell_world.insert(TEST_CELL, tamriel);
+        refs.cell_world.insert(CELL_ARENA_MATCH, destination);
+        refs.refs.get_mut(&TEST_GATE_REF_2).unwrap().cell = Some(CELL_ARENA_MATCH);
+        let gate = refs.refs.get_mut(&TEST_GATE_REF).unwrap();
+        gate.base = DOOR_MS48_GATE;
+        gate.teleport = Some(fnv_sim::refs::Teleport {
+            door: TEST_GATE_REF_2, pos: [900.0, 800.0, 700.0], rot: [0.0; 3], no_alarm: false,
+        });
+        let mut g = make_game(&data, World::new(&forms, &refs, SimConfig::default()));
+        let player = g.world.get(FormId::PLAYER_REF).unwrap();
+        player.pos = [11.0, 22.0, 33.0];
+        player.rot[2] = 1.25;
+        let result = g.activate(FormId::PLAYER_REF, TEST_GATE_REF, fnv_game::game::ActMode::Default).unwrap();
+        assert_eq!(result["result"], "teleported");
+        let state = &g.oblivion_world.gates;
+        assert_eq!(state.active_gate_ref, expected.then_some(TEST_GATE_REF));
+        assert_eq!(state.active_world, expected.then_some(destination));
+        assert_eq!(state.return_anchor, expected.then_some(fnv_game::oblivion_gates::GateReturnAnchor {
+            world: Some(tamriel), cell: Some(TEST_CELL), pos: [11.0, 22.0, 33.0], rot_z: 1.25,
+        }));
+    }
+}
 
 #[test]
 fn oblivion_gates_and_sigil_stone_collapse() {

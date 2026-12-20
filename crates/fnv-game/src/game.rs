@@ -10177,6 +10177,22 @@ impl<'a> Game<'a> {
         // Where the player was, for whoever follows them through a door
         // (`Game::bring_teammates`).
         let from = self.world.peek(FormId::PLAYER_REF).map(|p| (p.cell, p.pos));
+        // [design] A scripted Activate can complete a door transfer without the
+        // engine's hand-activation travel effect. Capture the actual departure
+        // before activate_with moves the player, but commit only on success.
+        let gate_departure = if !by_hand && actor == FormId::PLAYER_REF && self.is_oblivion()
+            && base.is_some_and(crate::oblivion_gates::is_oblivion_gate_door)
+        {
+            let world = self.world.worldspace_of(actor);
+            let pose = self.world.peek(actor).map(|p| (p.cell, p.pos, p.rot[2]))
+                .or_else(|| self.world.placed.get(actor).map(|p| (p.cell, p.pos, p.rot[2])));
+            pose.filter(|(_, pos, yaw)| {
+                world.is_some_and(|w| !crate::oblivion_gates::is_oblivion_plane_world(w))
+                    && pos.iter().all(|x| x.is_finite()) && yaw.is_finite()
+            }).map(|(cell, pos, rot_z)| crate::oblivion_gates::GateReturnAnchor { world, cell, pos, rot_z })
+        } else {
+            None
+        };
         let pushed = self.knockout(target).is_some_and(|k| k.pushed && k.lying());
         let dead_actor = (self.extra.get(&target).is_some_and(|e| e.dead) || pushed)
             && base.and_then(|b| self.data.sig(b)).is_some_and(|s| matches!(&s, b"NPC_" | b"CREA" | b"LVLN" | b"LVLC"));
@@ -10237,7 +10253,15 @@ impl<'a> Game<'a> {
             }
             // Deferred: nobody moved yet (`Game::complete_door_crossing`).
             Outcome::Teleported { .. } if defer_door => {}
-            Outcome::Teleported { cell, .. } if actor == FormId::PLAYER_REF => {
+            Outcome::Teleported { cell, pos, rot, .. } if actor == FormId::PLAYER_REF => {
+                if let Some(anchor) = gate_departure.filter(|_| pos.iter().chain(&rot).all(|x| x.is_finite())) {
+                    let destination = cell.and_then(|c| self.world.placed.world_of(c));
+                    if let Some(plane) = destination.filter(|&w| crate::oblivion_gates::is_oblivion_plane_world(w)) {
+                        if crate::oblivion_gates::record_gate_entry_anchor_on_game(self, target, plane, anchor) {
+                            tracing::info!("scripted gate {target} entered {plane}, saved return anchor {anchor:?}");
+                        }
+                    }
+                }
                 self.arrived_through(target, cell);
                 if enter_cell {
                     self.player_entered(cell);
