@@ -226,8 +226,8 @@ fn results(mut done: MessageReader<Pickpocketed>, mut sim: ResMut<SimState>, mut
             stats.caught += 1;
             let turned = crate::script::with_world(rt, &mut sim, |rt| rt.game.pickpocket_caught(victim));
             if rt.game.is_oblivion() {
-                // Report pickpocket crime with PLAYER_REF as the criminal (never `victim`)
-                // and let guards initiate normal arrest choice instead of auto-resisting.
+                // Report pickpocket crime exactly ONCE on actual detection/caught failure
+                // (never on pocket open!) with PLAYER_REF as the criminal and victim as witness.
                 let item_value = sim.forms.item(item).and_then(|i| i.value).unwrap_or(0).max(0);
                 let _ = crate::script::with_world(rt, &mut sim, |rt| {
                     fnv_game::oblivion_systems::evaluate_theft_crime(

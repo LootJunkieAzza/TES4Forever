@@ -37,10 +37,14 @@ pub const SHIELD_BONE: &str = "Bip01 L Forearm";
 pub const SHIELD_ALT_BONE: &str = "Shield";
 
 /// Local transform offset and rotation applied to attached Oblivion shield shapes
-/// while actively blocking. Kept subtle so `blockidle.kf`'s forearm pose brings the
-/// shield face broadly into the 1P frustum without twisting it edge-on.
-const SHIELD_BLOCK_TRANSLATION: Vec3 = Vec3::new(-1.0, 3.5, 5.5);
-const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.14, -0.26, 0.08);
+/// while actively blocking. Adjusted forward/inward so forearm fingers sit cleanly
+/// behind the shield backing without clipping through it in 1P blockidle.kf.
+const SHIELD_BLOCK_TRANSLATION: Vec3 = Vec3::new(-1.8, 4.8, 6.4);
+const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.10, -0.22, 0.05);
+
+/// Rest-pose depth nudge applied in 1P so the forearm straps sit against the rear face
+/// of the shield instead of letting fingers poke through the backing mesh.
+const SHIELD_1P_REST_OFFSET: Vec3 = Vec3::new(-0.8, 2.2, 2.0);
 
 /// Resolves the Oblivion left-hand shield bone on `skel`, preferring [`SHIELD_ALT_BONE`]
 /// (`Shield`) and falling back to [`SHIELD_BONE`] (`Bip01 L Forearm`).
@@ -49,6 +53,15 @@ pub fn oblivion_shield_bone(skel: &PreparedSkeleton) -> Option<(usize, &'static 
         Some((idx, SHIELD_ALT_BONE))
     } else {
         skel.by_name.get(SHIELD_BONE).map(|&idx| (idx, SHIELD_BONE))
+    }
+}
+
+/// Computes the rest-pose transform nudge for a 1P shield so fingers grip behind the backing.
+pub fn oblivion_1p_shield_rest_transform(base: Transform) -> Transform {
+    Transform {
+        translation: base.translation + SHIELD_1P_REST_OFFSET,
+        rotation: base.rotation,
+        scale: base.scale,
     }
 }
 

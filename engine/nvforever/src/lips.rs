@@ -833,6 +833,14 @@ fn drive(
         }
         st.seen.insert(*speaker, (path.clone(), *started_at));
         let before = st.speaking.remove(speaker);
+        // Clear any stale Oblivion viseme pose on line change even if lookup/parse fails.
+        if nvf_assets::data::oblivion_game() {
+            if let Some(ol) = obl_lip.as_deref_mut() {
+                if ol.active_entry(*speaker).is_some_and(|e| e.sound_path != *path) {
+                    ol.invalidate_speaker(*speaker);
+                }
+            }
+        }
         let lip_path = fnv_voice::lip::lip_path(path);
         let who = script.as_ref().and_then(|s| s.rt.as_ref()).map_or_else(|| format!("{:08X}", speaker.0), |rt| rt.game.data.name(*speaker));
         let (lip_path, lip_bytes) = if let Some(bytes) = voice.bank.as_ref().and_then(|b| b.read(&lip_path)) {

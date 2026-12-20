@@ -637,7 +637,7 @@ impl WaterCtx<'_> {
 /// Lake Mead comparison is made, world.md §6].
 /// Detect TES4 Oblivion Plane lava `WATR` records (EDID or noise texture contains `"lava"`,
 /// or red-dominant glowing molten shallow/deep colours) strictly gated on `oblivion_game()`.
-fn is_oblivion_lava(w: &Water) -> bool {
+pub fn is_oblivion_lava(w: &Water) -> bool {
     if !nvf_assets::data::oblivion_game() {
         return false;
     }
