@@ -1854,11 +1854,17 @@ fn loaded_stem() -> Option<String> {
 }
 
 fn newest_save(dir: &Path) -> Option<PathBuf> {
+    let active = nvf_play::save::active_save_game_kind();
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "nvfsave"))
-        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .filter_map(|e| {
+            let p = e.path();
+            let h = fnv_save::read_header(&p).ok()?.header;
+            (h.game_kind == active).then_some(())?;
+            Some((e.metadata().ok()?.modified().ok()?, p))
+        })
         .max_by_key(|(t, _)| *t)
         .map(|(_, p)| p)
 }

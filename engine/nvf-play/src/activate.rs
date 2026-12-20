@@ -1646,19 +1646,19 @@ pub(crate) fn activate(
         return;
     }
     if t.action == Action::Steal {
-        if nvf_assets::data::oblivion_game() {
-            if let Some(writer) = obl_activate.as_mut() {
-                writer.write(OblivionActivateEvent {
-                    reference: t.form_id,
-                    base: sim.base_of(t.form_id).map_or(0, |b| b.0),
-                    kind: OblivionActivateKind::Pickpocket,
-                    name: t.name.clone(),
-                });
-            }
-        }
         let refusal = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| crate::script::with_world(rt, &mut sim, |rt| rt.game.pickpocket_refusal(FormId(t.form_id))));
         match refusal {
             Some(None) => {
+                if nvf_assets::data::oblivion_game() {
+                    if let Some(writer) = obl_activate.as_mut() {
+                        writer.write(OblivionActivateEvent {
+                            reference: t.form_id,
+                            base: sim.base_of(t.form_id).map_or(0, |b| b.0),
+                            kind: OblivionActivateKind::Pickpocket,
+                            name: t.name.clone(),
+                        });
+                    }
+                }
                 info!("activate 0x{:08X} {} (Steal): its pocket opens", t.form_id, t.name);
                 steal.write(crate::pickpocket::OpenPickpocket { victim: t.form_id });
             }
@@ -1761,6 +1761,10 @@ pub(crate) fn activate(
                     }
                     Some(fnv_game::oblivion_gates::SigilCollapseOutcome::AlreadyClosed(gate_ref)) => {
                         info!("oblivion sigil stone 0x{:08X}: gate 0x{:08X} already closed", t.form_id, gate_ref.0);
+                    }
+                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::AwardFailed(stone_form)) => {
+                        warn!("oblivion sigil stone 0x{:08X}: failed to award stone 0x{:08X}; gate closure aborted", t.form_id, stone_form.0);
+                        hud.show("Could not remove the Sigil Stone.".to_string());
                     }
                     _ => {}
                 }
@@ -2023,9 +2027,13 @@ pub(crate) fn activate(
                 changed.write(change);
             }
             Effect::Travel { world, interior, feet, heading_deg } => {
+                if interior.is_none() && world.is_none() {
+                    warn!("activate 0x{:08X} {}: travel refused (no valid destination cell or worldspace)", t.form_id, t.name);
+                    return;
+                }
                 // Only record the Cyrodiil return anchor when the transfer target looks
-                // valid (finite coords and gate not already closed) so failed or
-                // rejected transfers never leave a stale anchor.
+                // valid (finite coords, destination present, and gate not already closed)
+                // so failed or rejected transfers never leave a stale anchor.
                 let coords_ok = feet.iter().all(|v| v.is_finite()) && heading_deg.is_finite();
                 if nvf_assets::data::oblivion_game() && coords_ok {
                     if let (Some(dest_world), Some(base_id), Some((cell, pos, rot))) =

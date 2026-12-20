@@ -2961,6 +2961,33 @@ impl GameData {
         self.edids.get(&edid.to_ascii_lowercase()).copied()
     }
 
+    /// Resolves a built-in `CLAS` record by EditorID (with optional `"Class"` prefix)
+    /// or display name (case-insensitive) without hardcoding numeric FormIDs.
+    pub fn class_by_name(&self, name: &str) -> Option<FormId> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        if let Some(id) = self.by_edid(trimmed).filter(|&id| self.sig(id) == Some(*b"CLAS")) {
+            return Some(id);
+        }
+        let compact: String = trimmed.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        if compact != trimmed {
+            if let Some(id) = self.by_edid(&compact).filter(|&id| self.sig(id) == Some(*b"CLAS")) {
+                return Some(id);
+            }
+        }
+        for prefix in ["Class", "NPCClass"] {
+            let candidate = format!("{prefix}{compact}");
+            if let Some(id) = self.by_edid(&candidate).filter(|&id| self.sig(id) == Some(*b"CLAS")) {
+                return Some(id);
+            }
+        }
+        self.class_flags.keys().copied().find(|&id| {
+            self.sig(id) == Some(*b"CLAS") && self.name(id).eq_ignore_ascii_case(trimmed)
+        })
+    }
+
     /// The AVIF record of a S.P.E.C.I.A.L. or skill code. The masters' AVIF FormIDs run
     /// in code order: 0x3E8–0x3EE for Strength to Luck, 0x4B0–0x4BD for Barter to
     /// Unarmed [observed: each record's name is its code's, Guns under the Editor ID

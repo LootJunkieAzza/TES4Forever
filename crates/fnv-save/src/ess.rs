@@ -88,12 +88,24 @@ pub const MAX_SCREENSHOT_BYTES: usize = 16 * 1024 * 1024;
 /// [design] Safety cap for embedded screenshot width or height in pixels.
 pub const MAX_SCREENSHOT_DIM: u32 = 4096;
 
-/// Flag bit indicating a 32-bit `data_size` field on a change record instead of 16-bit
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-///
-/// Note: cross-check this exact flag bitmask against a live Classic Oblivion `.ess` fixture
-/// once available.
+/// Flag bit `0x4000_0000` on `REFR`/`ACHR`/`ACRE` change records is the zero-size
+/// `Enabled/Disabled` flag, NOT an extended data size
+/// `[documented: UESP Oblivion Mod:Save File Format/ACHR, /REFR]`.
+/// Kept for source compatibility only; TES4 `.ess` `dataSize` is always `u16`.
 pub const CHANGE_RECORD_EXTENDED_SIZE_FLAG: u32 = 0x4000_0000;
+
+/// [design] Safety cap for TES4 post-global death-count entries.
+pub const MAX_DEATH_COUNTS: usize = 65_536;
+
+/// [design] Safety cap for TES4 post-global created records (`createdNum`).
+pub const MAX_CREATED_RECORDS: usize = 200_000;
+
+/// [design] Safety cap for TES4 post-global region entries.
+pub const MAX_REGIONS: usize = 65_536;
+
+/// Size of a TES4 mod record header in bytes (`type` + `dataSize` + `flags` + `formId` + `vcInfo`)
+/// `[documented: UESP Oblivion Mod:Mod File Format]`.
+pub const TES4_MOD_RECORD_HEADER_BYTES: usize = 20;
 
 /// [design] Safety cap for the number of change records read from a single `.ess` file.
 pub const MAX_CHANGE_RECORDS: usize = 500_000;
@@ -399,8 +411,8 @@ pub fn remap_form_id_for_load_order(
     (Some(remapped), new_high != high)
 }
 
-/// Validates that required base masters listed by a TES4 `.ess` save (currently
-/// `Oblivion.esm`) are present in `installed_plugins` (case-insensitive).
+/// Validates that required base master `Oblivion.esm` is present in both `save_plugins`
+/// and `installed_plugins` (case-insensitive) for a TES4 `.ess` save.
 pub fn check_required_masters(
     save_plugins: &[String],
     installed_plugins: &[&str],
@@ -410,7 +422,10 @@ pub fn check_required_masters(
     let inst_has = installed_plugins
         .iter()
         .any(|p| p.eq_ignore_ascii_case(master));
-    if save_has && !inst_has {
+    if !save_has {
+        return Err(format!("save plugin list does not include required master {master}"));
+    }
+    if !inst_has {
         return Err(format!("missing required master {master}"));
     }
     Ok(())
@@ -463,16 +478,14 @@ pub fn remap_place_for_load_order(
 }
 
 /// Numeric TES4 form type stored in `.ess` change-record headers
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-///
-/// Note: exact numeric codes should be cross-checked against a live Classic Oblivion `.ess`
-/// fixture once available.
+/// `[documented: UESP Oblivion Mod:Save File Format]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EssFormType {
     Glob,
     Clas,
     Fact,
     Acti,
+    Appa,
     Armo,
     Book,
     Clot,
@@ -502,13 +515,15 @@ pub enum EssFormType {
 }
 
 impl EssFormType {
-    /// Converts a raw TES4 numeric `FormType` byte into [`EssFormType`].
+    /// Converts a raw TES4 numeric `FormType` byte into [`EssFormType`]
+    /// `[documented: UESP Oblivion Mod:Save File Format]`.
     pub const fn from_raw(raw: u8) -> Self {
         match raw {
             4 => Self::Glob,
             5 => Self::Clas,
             6 => Self::Fact,
             18 => Self::Acti,
+            19 => Self::Appa,
             20 => Self::Armo,
             21 => Self::Book,
             22 => Self::Clot,
@@ -525,15 +540,15 @@ impl EssFormType {
             38 => Self::Slgm,
             39 => Self::Keym,
             40 => Self::Alch,
-            47 => Self::Cell,
-            48 => Self::Refr,
-            49 => Self::Achr,
-            50 => Self::Acre,
+            48 => Self::Cell,
+            49 => Self::Refr,
+            50 => Self::Achr,
+            51 => Self::Acre,
             52 => Self::Wrld,
-            56 => Self::Info,
-            57 => Self::Qust,
-            59 => Self::Pack,
-            60 => Self::Csty,
+            58 => Self::Info,
+            59 => Self::Qust,
+            61 => Self::Pack,
+            62 => Self::Csty,
             other => Self::Unknown(other),
         }
     }
@@ -545,6 +560,7 @@ impl EssFormType {
             Self::Clas => 5,
             Self::Fact => 6,
             Self::Acti => 18,
+            Self::Appa => 19,
             Self::Armo => 20,
             Self::Book => 21,
             Self::Clot => 22,
@@ -561,15 +577,15 @@ impl EssFormType {
             Self::Slgm => 38,
             Self::Keym => 39,
             Self::Alch => 40,
-            Self::Cell => 47,
-            Self::Refr => 48,
-            Self::Achr => 49,
-            Self::Acre => 50,
+            Self::Cell => 48,
+            Self::Refr => 49,
+            Self::Achr => 50,
+            Self::Acre => 51,
             Self::Wrld => 52,
-            Self::Info => 56,
-            Self::Qust => 57,
-            Self::Pack => 59,
-            Self::Csty => 60,
+            Self::Info => 58,
+            Self::Qust => 59,
+            Self::Pack => 61,
+            Self::Csty => 62,
             Self::Unknown(v) => v,
         }
     }
@@ -581,6 +597,7 @@ impl EssFormType {
             Self::Clas => "CLAS",
             Self::Fact => "FACT",
             Self::Acti => "ACTI",
+            Self::Appa => "APPA",
             Self::Armo => "ARMO",
             Self::Book => "BOOK",
             Self::Clot => "CLOT",
@@ -748,16 +765,26 @@ pub struct EssSummary {
 impl EssSummary {
     /// Builds a skeleton [`SaveHeader`] tagged as [`SaveGameKind::Oblivion`] from this
     /// `.ess` summary (for the load list / Wave 2 importer bridge).
+    ///
+    /// Derives the in-game date and hour from `header.game_days` (Oblivion starts on
+    /// 3E 433, 27th of Last Seed / month index 7, at `game_days = 1.042` ≈ 1:00 AM
+    /// `[documented: UESP Oblivion Mod:Save File Format]`; `[design]` mapping to
+    /// `SaveHeader` calendar fields instead of wall-clock `game_time`).
     pub fn to_save_header(&self) -> SaveHeader {
         let mut h = SaveHeader::new(SaveKind::Manual).with_game_kind(SaveGameKind::Oblivion);
         h.play_seconds = f64::from(self.header.game_ticks) / 1000.0;
-        h.game_year = u32::from(self.header.game_time.year);
-        h.game_month = u32::from(self.header.game_time.month);
-        h.game_day = u32::from(self.header.game_time.day);
-        h.game_hour = f32::from(self.header.game_time.hour)
-            + f32::from(self.header.game_time.minute) / 60.0
-            + f32::from(self.header.game_time.second) / 3600.0;
-        h.game_days_passed = Some(self.header.game_days);
+        let days = if self.header.game_days.is_finite() && self.header.game_days >= 0.0 {
+            self.header.game_days
+        } else {
+            0.0
+        };
+        let extra_days = (days.floor() as u32).saturating_sub(1);
+        let (year, month, day) = oblivion_calendar_from_days(extra_days);
+        h.game_year = year;
+        h.game_month = month;
+        h.game_day = day;
+        h.game_hour = (days.fract() * 24.0).clamp(0.0, 23.9999);
+        h.game_days_passed = Some(days);
         h.player_name = self.header.pc_name.clone();
         h.level = u32::from(self.header.pc_level).max(1);
         h.location = self.header.pc_location.clone();
@@ -782,12 +809,59 @@ impl EssSummary {
     }
 }
 
+/// Converts whole elapsed Oblivion days after Day 1 (3E 433, 27th of Last Seed / month 7)
+/// into `(year, month_0_indexed, day_1_indexed)`.
+fn oblivion_calendar_from_days(extra_days: u32) -> (u32, u32, u32) {
+    const MONTH_DAYS: [u32; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let mut year = 433u32;
+    let mut month = 7usize; // Last Seed (August, 0-indexed)
+    let mut day = 27u32;
+    let mut rem = extra_days;
+    while rem > 0 {
+        let dim = MONTH_DAYS[month];
+        let left_in_month = dim.saturating_sub(day);
+        if rem <= left_in_month {
+            day += rem;
+            break;
+        }
+        rem -= left_in_month + 1;
+        day = 1;
+        month += 1;
+        if month >= 12 {
+            month = 0;
+            year = year.saturating_add(1);
+        }
+    }
+    (year, month as u32, day)
+}
+
+/// Bounded summary of the TES4 post-global sections between `globals` and change records
+/// `[documented: UESP Oblivion Mod:Save File Format]`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EssPostGlobals {
+    pub death_counts_count: u32,
+    pub game_mode_seconds: f32,
+    pub processes_size: u16,
+    pub spec_event_size: u16,
+    pub weather_size: u16,
+    pub player_combat_count: u32,
+    pub created_count: u32,
+    pub quick_keys_size: u16,
+    pub reticule_size: u16,
+    pub interface_size: u16,
+    pub regions_count: u16,
+}
+
 /// Full parsed TES4 `.ess` save produced by [`parse_ess_save`] / [`load_ess`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EssLoadedSave {
     pub header: EssHeader,
     pub summary: EssSummary,
     pub save_kind: SaveKind,
+    #[serde(default)]
+    pub post_globals: EssPostGlobals,
+    #[serde(default)]
+    pub temp_effects_size: u32,
     pub form_ids: Vec<u32>,
     pub world_spaces: Vec<u32>,
     pub change_records: Vec<EssChangeRecord>,
@@ -1287,12 +1361,10 @@ fn parse_change_records(
         let raw_type = cur.u8()?;
         let flags = cur.u32()?;
         let version = cur.u8()?;
-        let data_size = if flags & CHANGE_RECORD_EXTENDED_SIZE_FLAG != 0 {
-            usize::try_from(cur.u32()?)
-                .map_err(|_| EssError::Overflow("change_record data_size"))?
-        } else {
-            usize::from(cur.u16()?)
-        };
+        // TES4 `.ess` change record `dataSize` is always `u16` (`0x4000_0000` is the
+        // zero-size `Enabled/Disabled` flag on REFR/ACHR/ACRE, not an extended length)
+        // [documented: UESP Oblivion Mod:Save File Format].
+        let data_size = usize::from(cur.u16()?);
         if data_size > MAX_RECORD_DATA_BYTES {
             return Err(EssError::RecordTooLarge {
                 index,
@@ -1726,9 +1798,135 @@ fn decode_ref_change(
     (change, factions)
 }
 
-/// Parses a complete TES4 Oblivion `.ess` save from bytes, resolving `iref`s against
-/// `form_ids`, decoding supported ChangeRecord payloads, and validating plugin compatibility
-/// against `installed_plugins` (case-insensitively, emitting warnings instead of failing).
+/// Parses the bounded TES4 post-global sections between `globals` and `records[0]`
+/// `[documented: UESP Oblivion Mod:Save File Format]`:
+/// `tesClassSize` (death counts + `gameModeSeconds`), `processes`, `specEvent`, `weather`,
+/// `playerCombatCount`, `createdData`, `quickKeys`, `reticule`, `interface`, and `regions`.
+fn parse_post_globals(slice: &[u8]) -> Result<(EssPostGlobals, usize), EssError> {
+    let mut cur = Cursor::new(slice, 0);
+    let mut out = EssPostGlobals::default();
+
+    // tesClassSize: numDeathCounts (u32) + deathCounts (iref u32, count u16) + gameModeSeconds (f32)
+    let tes_class_size = usize::from(cur.u16()?);
+    let tc_bytes = cur.take(tes_class_size)?;
+    if tes_class_size >= 8 {
+        let mut tc = Cursor::new(tc_bytes, 0);
+        let num_deaths = tc.u32()?;
+        let num_deaths_usize =
+            usize::try_from(num_deaths).map_err(|_| EssError::Overflow("death_counts"))?;
+        if num_deaths_usize > MAX_DEATH_COUNTS {
+            return Err(EssError::CountExceedsCap {
+                table: "death_counts",
+                count: u64::from(num_deaths),
+                cap: MAX_DEATH_COUNTS,
+            });
+        }
+        let needed = num_deaths_usize
+            .checked_mul(6)
+            .and_then(|n| n.checked_add(4))
+            .ok_or(EssError::Overflow("death_counts size"))?;
+        if needed > tc.remaining() {
+            return Err(EssError::CountOutOfBounds {
+                table: "death_counts",
+                count: u64::from(num_deaths),
+                remaining: tc.remaining(),
+                stride: 6,
+            });
+        }
+        let _ = tc.take(num_deaths_usize * 6)?;
+        out.death_counts_count = num_deaths;
+        out.game_mode_seconds = tc.f32()?;
+    }
+
+    // processes, specEvent, weather (each u16 size + raw bytes)
+    out.processes_size = cur.u16()?;
+    let _ = cur.take(usize::from(out.processes_size))?;
+    out.spec_event_size = cur.u16()?;
+    let _ = cur.take(usize::from(out.spec_event_size))?;
+    out.weather_size = cur.u16()?;
+    let _ = cur.take(usize::from(out.weather_size))?;
+
+    // playerCombatCount (u32)
+    out.player_combat_count = cur.u32()?;
+
+    // createdNum (u32) + TES4 mod records (20-byte header + u32 dataSize at offset 4)
+    let created_num = cur.u32()?;
+    let created_usize =
+        usize::try_from(created_num).map_err(|_| EssError::Overflow("created_records"))?;
+    if created_usize > MAX_CREATED_RECORDS {
+        return Err(EssError::CountExceedsCap {
+            table: "created_records",
+            count: u64::from(created_num),
+            cap: MAX_CREATED_RECORDS,
+        });
+    }
+    let min_created = created_usize
+        .checked_mul(TES4_MOD_RECORD_HEADER_BYTES)
+        .ok_or(EssError::Overflow("created_records minimum size"))?;
+    if min_created > cur.remaining() {
+        return Err(EssError::CountOutOfBounds {
+            table: "created_records",
+            count: u64::from(created_num),
+            remaining: cur.remaining(),
+            stride: TES4_MOD_RECORD_HEADER_BYTES,
+        });
+    }
+    for index in 0..created_usize {
+        let hdr = cur.take(TES4_MOD_RECORD_HEADER_BYTES)?;
+        let data_size = u32::from_le_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]) as usize;
+        if data_size > MAX_RECORD_DATA_BYTES {
+            return Err(EssError::RecordTooLarge {
+                index,
+                size: data_size,
+            });
+        }
+        let _ = cur.take(data_size)?;
+    }
+    out.created_count = created_num;
+
+    // quickKeys, reticule, interface (each u16 size + raw bytes)
+    out.quick_keys_size = cur.u16()?;
+    let _ = cur.take(usize::from(out.quick_keys_size))?;
+    out.reticule_size = cur.u16()?;
+    let _ = cur.take(usize::from(out.reticule_size))?;
+    out.interface_size = cur.u16()?;
+    let _ = cur.take(usize::from(out.interface_size))?;
+
+    // regionsSize (u16) -> regionsNum (u16) + regions (iref u32 + unknown6 u32)
+    let regions_size = usize::from(cur.u16()?);
+    let rg_bytes = cur.take(regions_size)?;
+    if regions_size >= 2 {
+        let mut rg = Cursor::new(rg_bytes, 0);
+        let regions_num = rg.u16()?;
+        let regions_usize = usize::from(regions_num);
+        if regions_usize > MAX_REGIONS {
+            return Err(EssError::CountExceedsCap {
+                table: "regions",
+                count: u64::from(regions_num),
+                cap: MAX_REGIONS,
+            });
+        }
+        let needed = regions_usize
+            .checked_mul(8)
+            .ok_or(EssError::Overflow("regions size"))?;
+        if needed > rg.remaining() {
+            return Err(EssError::CountOutOfBounds {
+                table: "regions",
+                count: u64::from(regions_num),
+                remaining: rg.remaining(),
+                stride: 8,
+            });
+        }
+        out.regions_count = regions_num;
+    }
+
+    Ok((out, cur.pos))
+}
+
+/// Parses a complete TES4 Oblivion `.ess` save from bytes, resolving embedded `iref`s
+/// against `form_ids`, keeping change-record header FormIDs distinct from irefs,
+/// decoding post-global sections and supported ChangeRecord payloads, and validating
+/// plugin compatibility against `installed_plugins` (case-insensitively).
 pub fn parse_ess_save(
     bytes: &[u8],
     filename: Option<&str>,
@@ -1741,7 +1939,7 @@ pub fn parse_ess_save(
     let (mut warnings, missing_plugins) =
         check_plugins_compat(&header.plugins, installed_plugins);
 
-    let (form_ids, world_spaces, records_end) = if summary.form_ids_offset == 0 {
+    let (form_ids, world_spaces, body_end) = if summary.form_ids_offset == 0 {
         (Vec::new(), Vec::new(), bytes.len())
     } else {
         let fi_off = usize::try_from(summary.form_ids_offset)
@@ -1762,39 +1960,65 @@ pub fn parse_ess_save(
         (form_ids, world_spaces, fi_off)
     };
 
-    let records_slice = bytes.get(after_globals..records_end).ok_or(EssError::InvalidOffset {
-        table: "change_records",
+    let post_slice = bytes.get(after_globals..body_end).ok_or(EssError::InvalidOffset {
+        table: "post_globals",
         offset: after_globals,
         file_len: bytes.len(),
     })?;
+    let (post_globals, post_consumed) = parse_post_globals(post_slice)?;
+    let records_start = after_globals + post_consumed;
 
-    let change_records = if summary.change_records_count == 0 {
-        if !records_slice.is_empty() {
-            push_warning(
-                &mut warnings,
-                EssWarningCode::UnparsedTrailer,
-                format!(
-                    "{} bytes between globals and form_ids with 0 change records",
-                    records_slice.len()
-                ),
-            );
-        }
-        Vec::new()
+    let records_slice = bytes.get(records_start..body_end).ok_or(EssError::InvalidOffset {
+        table: "change_records",
+        offset: records_start,
+        file_len: bytes.len(),
+    })?;
+
+    let (change_records, after_records) = if summary.change_records_count == 0 {
+        (Vec::new(), 0usize)
     } else {
-        let (records, consumed) =
-            parse_change_records(records_slice, summary.change_records_count)?;
-        if consumed < records_slice.len() {
+        parse_change_records(records_slice, summary.change_records_count)?
+    };
+
+    // Parse trailing Temporary Effects (tempEffectsSize: u32 + data[tempEffectsSize])
+    // [documented: UESP Oblivion Mod:Save File Format].
+    let mut temp_effects_size = 0u32;
+    let tail_slice = &records_slice[after_records..];
+    if tail_slice.len() >= 4 {
+        let mut te_cur = Cursor::new(tail_slice, 0);
+        let te_size = te_cur.u32()?;
+        let te_usize = usize::try_from(te_size)
+            .map_err(|_| EssError::Overflow("temp_effects_size"))?;
+        if te_usize > te_cur.remaining() {
+            return Err(EssError::CountOutOfBounds {
+                table: "temp_effects",
+                count: u64::from(te_size),
+                remaining: te_cur.remaining(),
+                stride: 1,
+            });
+        }
+        let _ = te_cur.take(te_usize)?;
+        temp_effects_size = te_size;
+        if te_cur.remaining() > 0 {
             push_warning(
                 &mut warnings,
                 EssWarningCode::UnparsedTrailer,
                 format!(
-                    "{} unparsed bytes between change records and form_ids",
-                    records_slice.len() - consumed
+                    "{} unparsed bytes between temp_effects and form_ids",
+                    te_cur.remaining()
                 ),
             );
         }
-        records
-    };
+    } else if !tail_slice.is_empty() {
+        push_warning(
+            &mut warnings,
+            EssWarningCode::UnparsedTrailer,
+            format!(
+                "{} unparsed bytes between change records and form_ids",
+                tail_slice.len()
+            ),
+        );
+    }
 
     let mut globals_map: BTreeMap<u32, f32> = BTreeMap::new();
     for g in &summary.globals {
@@ -1824,15 +2048,13 @@ pub fn parse_ess_save(
     let mut ref_changes = Vec::new();
 
     for record in &change_records {
-        let Some(effective_id) = resolve_ref_warn(
-            record.form_id,
-            &form_ids,
-            record.form_type.tag(),
-            &mut warnings,
-        ) else {
-            // Quarantine unresolved references rather than aliasing low irefs to 0x07/0x14.
+        // ChangeRecord headers store raw FormIDs (NOT irefs)
+        // [documented: UESP Oblivion Mod:Save File Format].
+        // Keep header FormIDs strictly separate from embedded irefs inside payloads.
+        let effective_id = record.form_id;
+        if effective_id == 0 {
             continue;
-        };
+        }
 
         match record.form_type {
             EssFormType::Glob => {
@@ -1902,6 +2124,8 @@ pub fn parse_ess_save(
         header,
         summary,
         save_kind,
+        post_globals,
+        temp_effects_size,
         form_ids,
         world_spaces,
         change_records,
@@ -2055,4 +2279,193 @@ pub fn read_ess_save_header(path: &Path) -> Result<(SaveHeader, Vec<u8>), EssErr
     )
     .unwrap_or_default();
     Ok((header, shot))
+}
+
+#[cfg(test)]
+mod w16_desktop_tests {
+    use super::*;
+
+    fn build_w16_ess(form_ids: &[u32], records: &[u8], records_num: u32, with_temp_effects: bool) -> Vec<u8> {
+        let mut b = Vec::new();
+        b.extend_from_slice(ESS_MAGIC);
+        b.push(0);
+        b.push(125);
+        b.extend_from_slice(&EssSystemTime::default().to_le_bytes());
+
+        let mut sh = Vec::new();
+        sh.extend_from_slice(&1u32.to_le_bytes());
+        let name = b"Hero\0";
+        sh.push(name.len() as u8);
+        sh.extend_from_slice(name);
+        sh.extend_from_slice(&5u16.to_le_bytes());
+        let loc = b"Chorrol\0";
+        sh.push(loc.len() as u8);
+        sh.extend_from_slice(loc);
+        // Day 2, 12:00 PM (game_days = 2.5) while real-world wall clock is 2026-12-20 03:45
+        sh.extend_from_slice(&2.5f32.to_le_bytes());
+        sh.extend_from_slice(&7_200_000u32.to_le_bytes());
+        sh.extend_from_slice(
+            &EssSystemTime { year: 2026, month: 12, day: 20, hour: 3, minute: 45, ..Default::default() }
+                .to_le_bytes(),
+        );
+        sh.extend_from_slice(&8u32.to_le_bytes()); // screenshot size (0x0)
+        sh.extend_from_slice(&0u32.to_le_bytes());
+        sh.extend_from_slice(&0u32.to_le_bytes());
+
+        b.extend_from_slice(&125u32.to_le_bytes());
+        b.extend_from_slice(&(sh.len() as u32).to_le_bytes());
+        b.extend_from_slice(&sh);
+
+        // plugins
+        b.push(1);
+        let plug = b"Oblivion.esm";
+        b.push(plug.len() as u8);
+        b.extend_from_slice(plug);
+
+        // Body directory
+        let off_pos = b.len();
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(&records_num.to_le_bytes());
+        b.extend_from_slice(&0xFF00_0005u32.to_le_bytes());
+        b.extend_from_slice(&0x0000_003Cu32.to_le_bytes()); // world_id
+        b.extend_from_slice(&0i32.to_le_bytes());
+        b.extend_from_slice(&0i32.to_le_bytes());
+        b.extend_from_slice(&0x0000_1000u32.to_le_bytes()); // pc_location_cell
+        for v in [10.0f32, 20.0, 30.0] {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+        b.extend_from_slice(&0u16.to_le_bytes()); // globals_num
+
+        // Nonempty TES4 post-global sections
+        // tesClassSize: 1 death count (6 bytes) + count u32 (4) + gameModeSeconds f32 (4) = 14
+        b.extend_from_slice(&14u16.to_le_bytes());
+        b.extend_from_slice(&1u32.to_le_bytes());
+        b.extend_from_slice(&1u32.to_le_bytes()); // iref
+        b.extend_from_slice(&3u16.to_le_bytes()); // deathCount
+        b.extend_from_slice(&123.5f32.to_le_bytes());
+        // processes (3 bytes)
+        b.extend_from_slice(&3u16.to_le_bytes());
+        b.extend_from_slice(&[0xAA, 0xBB, 0xCC]);
+        // specEvent (2 bytes)
+        b.extend_from_slice(&2u16.to_le_bytes());
+        b.extend_from_slice(&[0x11, 0x22]);
+        // weather (4 bytes)
+        b.extend_from_slice(&4u16.to_le_bytes());
+        b.extend_from_slice(&[0x01, 0x02, 0x03, 0x04]);
+        // playerCombatCount
+        b.extend_from_slice(&2u32.to_le_bytes());
+        // createdNum = 1 (20-byte TES4 header + 5-byte payload)
+        b.extend_from_slice(&1u32.to_le_bytes());
+        b.extend_from_slice(b"SPEL");
+        b.extend_from_slice(&5u32.to_le_bytes()); // dataSize
+        b.extend_from_slice(&0u32.to_le_bytes()); // flags
+        b.extend_from_slice(&0xFF00_0001u32.to_le_bytes()); // formId
+        b.extend_from_slice(&0u32.to_le_bytes()); // vcInfo
+        b.extend_from_slice(&[1, 2, 3, 4, 5]);
+        // quickKeys (1 + 5 = 6 bytes)
+        b.extend_from_slice(&6u16.to_le_bytes());
+        b.push(0);
+        b.push(1);
+        b.extend_from_slice(&1u32.to_le_bytes());
+        // reticule (1 byte)
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.push(0x42);
+        // interface (2 bytes)
+        b.extend_from_slice(&2u16.to_le_bytes());
+        b.extend_from_slice(&[0x07, 0x08]);
+        // regions (u16 size = 2 + 8 = 10)
+        b.extend_from_slice(&10u16.to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&1u32.to_le_bytes());
+        b.extend_from_slice(&9u32.to_le_bytes());
+
+        // Change records
+        b.extend_from_slice(records);
+
+        // Trailing temp effects
+        if with_temp_effects {
+            b.extend_from_slice(&4u32.to_le_bytes());
+            b.extend_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF]);
+        }
+
+        // form_ids + world_spaces
+        let fi_off = b.len() as u32;
+        b[off_pos..off_pos + 4].copy_from_slice(&fi_off.to_le_bytes());
+        b.extend_from_slice(&(form_ids.len() as u32).to_le_bytes());
+        for &id in form_ids {
+            b.extend_from_slice(&id.to_le_bytes());
+        }
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn uesp_form_types_match_spec() {
+        assert_eq!(EssFormType::from_raw(19), EssFormType::Appa);
+        assert_eq!(EssFormType::from_raw(48), EssFormType::Cell);
+        assert_eq!(EssFormType::from_raw(49), EssFormType::Refr);
+        assert_eq!(EssFormType::from_raw(50), EssFormType::Achr);
+        assert_eq!(EssFormType::from_raw(51), EssFormType::Acre);
+        assert_eq!(EssFormType::from_raw(58), EssFormType::Info);
+        assert_eq!(EssFormType::from_raw(59), EssFormType::Qust);
+        assert_eq!(EssFormType::from_raw(61), EssFormType::Pack);
+    }
+
+    #[test]
+    fn parses_post_globals_temp_effects_raw_header_ids_and_flag_40000000() {
+        // Deliberately populate form_ids[0x14] with a NON-player ID so iref lookup would break!
+        let mut form_ids = vec![0u32; 25];
+        form_ids[1] = 0x0000_000F; // gold
+        form_ids[0x14] = 0x0000_BEEF;
+
+        // Player ACHR (raw header FormID 0x14, type 50, flags include 0x4000_0000 Enabled/Disabled
+        // which MUST still read a u16 dataSize!) with 1 inventory entry (iref 1 -> gold, count 42).
+        let mut data = Vec::new();
+        data.extend_from_slice(&1u16.to_le_bytes());
+        data.extend_from_slice(&1u32.to_le_bytes()); // iref 1 -> 0x0F
+        data.extend_from_slice(&42i32.to_le_bytes());
+        let mut rec = Vec::new();
+        rec.extend_from_slice(&PLAYER_REF_FORM_ID.to_le_bytes());
+        rec.push(50); // ACHR
+        rec.extend_from_slice(&(CHANGE_REFR_INVENTORY | 0x4000_0000).to_le_bytes());
+        rec.push(125);
+        rec.extend_from_slice(&(data.len() as u16).to_le_bytes());
+        rec.extend_from_slice(&data);
+
+        // QUST (raw header FormID 0x0001_E724, type 59)
+        let mut rec2 = Vec::new();
+        rec2.extend_from_slice(&0x0001_E724u32.to_le_bytes());
+        rec2.push(59); // QUST
+        rec2.extend_from_slice(&CHANGE_QUST_FLAGS.to_le_bytes());
+        rec2.push(125);
+        rec2.extend_from_slice(&2u16.to_le_bytes());
+        rec2.extend_from_slice(&[0x02, 20]);
+
+        let bytes = build_w16_ess(&form_ids, &[rec, rec2].concat(), 2, true);
+        let loaded = parse_ess_save(&bytes, Some("test.ess"), &["Oblivion.esm"]).unwrap();
+        assert_eq!(loaded.post_globals.death_counts_count, 1);
+        assert_eq!(loaded.post_globals.created_count, 1);
+        assert_eq!(loaded.post_globals.player_combat_count, 2);
+        assert_eq!(loaded.post_globals.regions_count, 1);
+        assert_eq!(loaded.temp_effects_size, 4);
+        assert_eq!(loaded.player.inventory.len(), 1);
+        assert_eq!(loaded.player.inventory[0].item_form_id, 0x0000_000F);
+        assert_eq!(loaded.player.inventory[0].count, 42);
+        assert_eq!(loaded.quests.len(), 1);
+        assert_eq!(loaded.quests[0].form_id, 0x0001_E724);
+        assert_eq!(loaded.quests[0].current_stage, 20);
+
+        // Calendar/hour comes from game_days (2.5 -> Day 28, Last Seed, 433, 12:00), NOT 2026-12-20 03:45!
+        let h = loaded.summary.to_save_header();
+        assert_eq!((h.game_year, h.game_month, h.game_day), (433, 7, 28));
+        assert!((h.game_hour - 12.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn check_required_masters_rejects_missing_oblivion_esm() {
+        assert!(check_required_masters(&[], &["Oblivion.esm"]).is_err());
+        assert!(check_required_masters(&["Mod.esp".into()], &["Oblivion.esm", "Mod.esp"]).is_err());
+        assert!(check_required_masters(&["Oblivion.esm".into()], &["FalloutNV.esm"]).is_err());
+        assert!(check_required_masters(&["Oblivion.esm".into()], &["oblivion.esm"]).is_ok());
+    }
 }

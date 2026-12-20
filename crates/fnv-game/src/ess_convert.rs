@@ -212,17 +212,19 @@ pub fn ess_to_game_snapshot(
     let player_cell = mapped_cell.or_else(|| {
         mapped_world.and_then(|w| game.world.placed.world_cell_at(w, ess.player.position))
     });
+    let Some(resolved_cell) = player_cell else {
+        return Err(format!(
+            "save player placement (cell={:?}, world={:?}) did not resolve to any loaded cell",
+            ess.player.cell_form_id, ess.player.world_form_id
+        ));
+    };
     if let Ok(pc) = game.world.get(FormId::PLAYER_REF) {
-        if player_cell.is_some() {
-            pc.cell = player_cell;
-        }
+        pc.cell = Some(resolved_cell);
         pc.pos = ess.player.position;
         pc.rot = ess.player.rotation;
     }
     game.player_heading = Some(ess.player.rotation[2]);
-    if let Some(cell) = player_cell {
-        game.loaded_cells.insert(cell);
-    }
+    game.loaded_cells.insert(resolved_cell);
 
     for item in &ess.player.inventory {
         if let Some(item_id) = remapper.map(item.item_form_id) {

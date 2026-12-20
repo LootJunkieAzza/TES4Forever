@@ -184,11 +184,7 @@ impl OblivionChargenMenu {
         // and reopening the class menu match authentic records without hardcoding IDs.
         for cls in &mut classes {
             if cls.form_id.is_none() {
-                if let Some(id) = game.data.by_edid(&cls.name) {
-                    if game.data.sig(id) == Some(*b"CLAS") {
-                        cls.form_id = Some(id);
-                    }
-                }
+                cls.form_id = game.data.class_by_name(&cls.name);
             }
         }
         let birthsigns = canonical_oblivion_birthsigns();
@@ -285,6 +281,9 @@ impl OblivionChargenMenu {
                     let Some(cls) = self.classes.get(self.selected_class) else {
                         return Err("no class selected".into());
                     };
+                    if cls.form_id.is_none() && !game.data.class_flags.is_empty() {
+                        return Err(format!("class '{}' could not be matched to a loaded CLAS record", cls.name));
+                    }
                     ClassSelection {
                         class: cls.form_id,
                         specialization: cls.specialization,
@@ -1256,6 +1255,7 @@ fn draw_oblivion_chargen(
     mut commands: Commands,
     mut st: ResMut<ChargenMenus>,
     roots: Query<Entity, With<ChargenRoot>>,
+    mut hud_view: Option<ResMut<crate::hud::HudView>>,
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
@@ -1267,6 +1267,11 @@ fn draw_oblivion_chargen(
         spawn_chargen_panel_bsa, spawn_text_input_bsa, ChargenCardView, TextInputView,
     };
 
+    if st.open.is_some() && !st.answered {
+        if let Some(hv) = hud_view.as_deref_mut() {
+            hv.shown = false;
+        }
+    }
     if !st.dirty && (!roots.is_empty() || st.open.is_none()) {
         return;
     }
@@ -1331,13 +1336,14 @@ fn draw_oblivion_chargen(
                     ChargenRoot,
                     Node {
                         position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
+                        left: Val::Px(20.0),
+                        top: Val::Px(28.0),
+                        width: Val::Percent(44.0),
+                        height: Val::Auto,
+                        align_items: AlignItems::FlexStart,
+                        justify_content: JustifyContent::FlexStart,
                         ..default()
                     },
-                    BackgroundColor(BACKDROP_SCRIM),
                     GlobalZIndex(crate::interface::TOP_MENU_Z),
                     Name::new("Oblivion real-BSA chargen"),
                 ))

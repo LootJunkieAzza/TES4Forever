@@ -3890,7 +3890,7 @@ fn start_from_save(
     let plugins: Vec<fnv_save::PluginEntry> = opened.plugins.iter().map(|p| fnv_save::PluginEntry { name: p.name.clone(), size: p.file_size }).collect();
     let active_game = nvf_play::save::active_save_game_kind();
     if fnv_save::is_ess_path(&path) {
-        let (header, order) = nvf_play::save::preflight_ess_for_load(&path, &plugins, active_game)
+        let (header, order, snapshot) = nvf_play::save::preflight_ess_for_load_snapshot(&path, &plugins, active_game)
             .map_err(|e| format!("--load {name}: {e}"))?;
         let pl = &header.place;
         if let Some(w) = pl.world {
@@ -3913,6 +3913,7 @@ fn start_from_save(
                 path,
                 plugins,
                 order,
+                snapshot: Some(snapshot),
             }),
         ));
     }

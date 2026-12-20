@@ -953,7 +953,13 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             };
             let dest_cell = world
                 .and_then(|w| resolve_world_cell(g, w, pos))
-                .or_else(|| g.world.peek(who).and_then(|s| s.cell));
+                .or_else(|| {
+                    if world.is_some() {
+                        None
+                    } else {
+                        g.world.peek(who).and_then(|s| s.cell)
+                    }
+                });
             crate::functions::refs::put_ref(g, who, dest_cell, pos, Some([0.0, 0.0, angle_rad]));
             let moved = g.world.peek(who).is_some_and(|s| {
                 s.pos
@@ -972,6 +978,11 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
                         if let Some(anchor) = prev_anchor {
                             g.oblivion_world.gates.active_world = Some(w);
                             g.oblivion_world.gates.return_anchor = Some(anchor);
+                            if g.oblivion_world.gates.active_gate_ref.is_none() {
+                                if let Some(gate_ref) = subject.filter(|&s| s != FormId::PLAYER_REF) {
+                                    g.oblivion_world.gates.active_gate_ref = Some(gate_ref);
+                                }
+                            }
                         }
                     }
                 }
@@ -981,8 +992,12 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         op::OP_CLOSE_CURRENT_OBLIVION_GATE => {
             // Route scripted closure through the single idempotent gate-collapse
             // transaction: prefer the stored active gate over the script subject,
+            // carry optional iNoResetFlag [documented: CS CloseCurrentOblivionGate syntax],
             // do not double-award scripted rewards, and increment once.
-            let _ = crate::oblivion_gates::close_current_gate_scripted_on_game(g, subject);
+            let no_reset = !args.is_empty() && arg_i32(args, 0) != 0;
+            let _ = crate::oblivion_gates::close_current_gate_scripted_with_flags_on_game(
+                g, subject, no_reset,
+            );
             Some(Ok(Value::ZERO))
         }
         op::OP_CLOSE_OBLIVION_GATE | op::OP_FORCE_CLOSE_OBLIVION_GATE => {

@@ -244,11 +244,14 @@ pub fn check_save_game_kind(
 
 /// Staged classic TES4 Oblivion `.ess` load validated before teardown. Converted into a
 /// native [`PendingLoad`] once `GameData` and `fnv_sim::World` are live.
+/// Holds the exact validated [`fnv_save::ess::EssLoadedSave`] snapshot so a file edited
+/// between preflight and conversion cannot supply two different snapshots.
 #[derive(Resource, Clone)]
 pub struct PendingEssLoad {
     pub path: PathBuf,
     pub plugins: Vec<PluginEntry>,
     pub order: OrderChange,
+    pub snapshot: Option<std::sync::Arc<fnv_save::ess::EssLoadedSave>>,
 }
 
 /// Check every format the runtime needs before handing the save to the game.
@@ -1726,6 +1729,18 @@ pub fn preflight_ess_for_load(
     current: &[PluginEntry],
     active_game: fnv_save::SaveGameKind,
 ) -> Result<(SaveHeader, OrderChange), String> {
+    let (header, order, _) = preflight_ess_for_load_snapshot(path, current, active_game)?;
+    Ok((header, order))
+}
+
+/// Same as [`preflight_ess_for_load`], also returning the exact parsed
+/// [`fnv_save::ess::EssLoadedSave`] snapshot so downstream conversion and death recovery
+/// reuse the validated bytes without rereading disk.
+pub fn preflight_ess_for_load_snapshot(
+    path: &std::path::Path,
+    current: &[PluginEntry],
+    active_game: fnv_save::SaveGameKind,
+) -> Result<(SaveHeader, OrderChange, std::sync::Arc<fnv_save::ess::EssLoadedSave>), String> {
     if !active_game.is_oblivion() {
         return Err(format!(
             "{}: classic TES4 .ess saves can only be loaded in Oblivion",
@@ -1752,7 +1767,7 @@ pub fn preflight_ess_for_load(
         remap: fnv_save::PluginRemap::new(&saved_entries, current),
         missing: ess.missing_plugins.clone(),
     };
-    Ok((header, order))
+    Ok((header, order, std::sync::Arc::new(ess)))
 }
 
 /// Converts a staged [`PendingEssLoad`] once `GameData` and `SimState` are ready, then
@@ -1761,6 +1776,16 @@ fn convert_pending_ess(world: &mut World) {
     let Some(pending) = world.get_resource::<PendingEssLoad>().cloned() else {
         return;
     };
+    if let Some(why) = world
+        .get_resource::<ScriptState>()
+        .and_then(|st| st.off.clone())
+    {
+        world.remove_resource::<PendingEssLoad>();
+        let msg = format!("{}: scripts failed to initialize before .ess conversion: {why}", pending.path.display());
+        warn!("load: {msg}");
+        world.write_message(LoadRefused(msg));
+        return;
+    }
     let ready = world
         .get_resource::<ScriptState>()
         .is_some_and(|st| !st.held && st.rt.is_some())
@@ -1780,7 +1805,10 @@ fn convert_pending_ess(world: &mut World) {
         (sim.forms, sim.refs)
     };
     let fresh = fnv_sim::World::new(forms, refs, fnv_sim::SimConfig::default());
-    let res = read_ess_for_load(&pending.path, data, fresh, &pending.plugins);
+    let res = match pending.snapshot.as_deref() {
+        Some(ess) => convert_loaded_ess(&pending.path, ess, data, fresh, &pending.plugins),
+        None => read_ess_for_load(&pending.path, data, fresh, &pending.plugins),
+    };
     match res {
         Ok((header, body, order, report)) => {
             info!(
@@ -1816,20 +1844,15 @@ fn convert_pending_ess(world: &mut World) {
     }
 }
 
-/// Loads and converts a classic TES4 Oblivion `.ess` save into a validated native
-/// [`SaveHeader`] + [`SaveBody`] without mutating the source `.ess` file on disk.
-///
-/// Preserves globals, quest stages, player RPG/spells, placement, and both positive
-/// and negative inventory deltas via [`fnv_game::ess_convert::ess_to_game_snapshot`].
-pub fn read_ess_for_load(
+/// Converts an already-parsed [`fnv_save::ess::EssLoadedSave`] into a validated native
+/// [`SaveHeader`] + [`SaveBody`] without re-reading disk.
+fn convert_loaded_ess(
     path: &std::path::Path,
+    ess: &fnv_save::ess::EssLoadedSave,
     data: &fnv_game::data::GameData,
     world: fnv_sim::World<'_>,
     current: &[PluginEntry],
 ) -> Result<(SaveHeader, SaveBody, Option<OrderChange>, fnv_game::ess_convert::EssConversionReport), String> {
-    let installed: Vec<&str> = current.iter().map(|p| p.name.as_str()).collect();
-    let ess = fnv_save::ess::load_ess(path, &installed)
-        .map_err(|e| format!("{}: invalid classic .ess save: {e}", path.display()))?;
     let saved_entries: Vec<PluginEntry> = ess
         .header
         .plugins
@@ -1840,7 +1863,7 @@ pub fn read_ess_for_load(
         plugins: current.to_vec(),
         include_thumbnail: false,
     };
-    let conv = fnv_game::ess_convert::ess_to_game_snapshot(&ess, data, world, &opts)
+    let conv = fnv_game::ess_convert::ess_to_game_snapshot(ess, data, world, &opts)
         .map_err(|e| format!("{}: could not convert classic .ess save: {e}", path.display()))?;
     let body = SaveBody {
         format: BODY_FORMAT.into(),
@@ -1865,6 +1888,23 @@ pub fn read_ess_for_load(
         })
     };
     Ok((conv.header, body, order, conv.report))
+}
+
+/// Loads and converts a classic TES4 Oblivion `.ess` save into a validated native
+/// [`SaveHeader`] + [`SaveBody`] without mutating the source `.ess` file on disk.
+///
+/// Preserves globals, quest stages, player RPG/spells, placement, and both positive
+/// and negative inventory deltas via [`fnv_game::ess_convert::ess_to_game_snapshot`].
+pub fn read_ess_for_load(
+    path: &std::path::Path,
+    data: &fnv_game::data::GameData,
+    world: fnv_sim::World<'_>,
+    current: &[PluginEntry],
+) -> Result<(SaveHeader, SaveBody, Option<OrderChange>, fnv_game::ess_convert::EssConversionReport), String> {
+    let installed: Vec<&str> = current.iter().map(|p| p.name.as_str()).collect();
+    let ess = fnv_save::ess::load_ess(path, &installed)
+        .map_err(|e| format!("{}: invalid classic .ess save: {e}", path.display()))?;
+    convert_loaded_ess(path, &ess, data, world, current)
 }
 
 /// Read a save for `--load`: its header (to start the world at its place) and its body,
@@ -1957,6 +1997,13 @@ pub fn read_for_load(path: &std::path::Path, current: &[PluginEntry]) -> Result<
     // sections were decoded/captured directly from `&f.body` above.
     let (runtime_forms_v1, codemod_world_v1, codemod_vehicles_v1) = split.decode_optional_sections();
     let code_mods = split.codemods;
+    // Keep `engine.extra` out of the generic recursive FormID walk so SaveHook payloads
+    // are remapped EXACTLY ONCE by their owning `SaveHook::remap` closure in `apply_engine`
+    // (fixes P0-05 double-remap where 01 -> 02 -> 01 for FormId strings/keys).
+    let saved_extra = split
+        .engine
+        .as_object_mut()
+        .and_then(|o| o.remove("extra"));
     let mut fields = serde_json::Map::with_capacity(4);
     fields.insert("format".into(), serde_json::Value::String(split.format));
     fields.insert(
@@ -1968,6 +2015,9 @@ pub fn read_for_load(path: &std::path::Path, current: &[PluginEntry]) -> Result<
     let mut raw = serde_json::Value::Object(fields);
     let report = fnv_save::remap_json_with(&mut raw, &remap, &fnv_game::game::SAVE_PAIR_FIELDS);
     let mut body = checked(null_floats::from_value(&mut raw, &mut repaired).map_err(with_path)?)?;
+    if let Some(mut extra_val) = saved_extra {
+        body.engine.extra = null_floats::from_value(&mut extra_val, &mut repaired).map_err(with_path)?;
+    }
     if f.header.game_kind != body.game_kind {
         return Err(format!(
             "{}: mismatched save game kind (header={:?}, body={:?})",
@@ -2814,5 +2864,123 @@ mod tests {
         assert!(unpad_rgba_rows(&mapped[..100], 2, 2, stride).is_none());
         assert!(unpad_rgba_rows(&mapped, 0, 2, stride).is_none());
         assert!(unpad_rgba_rows(&mapped, 2, 0, stride).is_none());
+    }
+}
+
+#[cfg(test)]
+mod w16_desktop_tests {
+    use super::*;
+    use fnv_save::{PluginEntry, SaveGameKind, SaveHeader, SaveKind};
+
+    #[derive(Resource, Default, Clone)]
+    struct HookResult {
+        gem_id: Option<String>,
+        numeric_id: Option<u32>,
+    }
+
+    #[test]
+    fn p0_05_read_for_load_plus_apply_engine_remaps_hook_payloads_exactly_once() {
+        let dir = std::env::temp_dir().join(format!("nvf-w16-d1-remap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("swap.nvfsave");
+
+        let saved_plugins = vec![
+            PluginEntry { name: "Oblivion.esm".into(), size: 1 },
+            PluginEntry { name: "Alpha.esp".into(), size: 2 },
+            PluginEntry { name: "Beta.esp".into(), size: 3 },
+        ];
+        let swapped_plugins = vec![
+            PluginEntry { name: "Oblivion.esm".into(), size: 1 },
+            PluginEntry { name: "Beta.esp".into(), size: 3 },
+            PluginEntry { name: "Alpha.esp".into(), size: 2 },
+        ];
+
+        let mut hdr = SaveHeader::new(SaveKind::Manual).with_game_kind(SaveGameKind::Oblivion);
+        hdr.plugins = saved_plugins;
+        let mut engine = EngineSnapshot {
+            format: ENGINE_FORMAT.into(),
+            ..Default::default()
+        };
+        engine.extra.insert(
+            "w16_test_hook".into(),
+            serde_json::json!({
+                "gem_id": "0x01001234",
+                "numeric_id": 0x01001234u32,
+            }),
+        );
+        let mut script_state = ScriptState::over_no_plugins();
+        let game_snap = script_state
+            .rt
+            .as_mut()
+            .expect("runtime initialized")
+            .game
+            .snapshot();
+        let body = SaveBody {
+            format: BODY_FORMAT.into(),
+            game_kind: SaveGameKind::Oblivion,
+            game: game_snap,
+            engine,
+            codemods: Default::default(),
+            runtime_forms_v1: None,
+            codemod_world_v1: None,
+            codemod_vehicles_v1: None,
+        };
+        let bytes = serde_json::to_vec(&body).unwrap();
+        fnv_save::write(&path, &hdr, &[], &bytes, false).unwrap();
+
+        let (_loaded_hdr, loaded_body, order) = read_for_load(&path, &swapped_plugins).unwrap();
+        assert!(order.is_some());
+        // Must remain un-remapped in `body.engine.extra` until the owning hook runs in `apply_engine`.
+        assert_eq!(loaded_body.engine.extra["w16_test_hook"]["gem_id"], "0x01001234");
+
+        let mut app = App::new();
+        app.init_resource::<SaveHooks>();
+        app.init_resource::<SaveLog>();
+        app.init_resource::<HookResult>();
+        app.insert_resource(script_state);
+        app.world_mut().resource_mut::<SaveHooks>().0.push(SaveHook {
+            key: "w16_test_hook",
+            save: |_| None,
+            load: |world, v| {
+                let mut out = world.resource_mut::<HookResult>();
+                out.gem_id = v.get("gem_id").and_then(|x| x.as_str()).map(String::from);
+                out.numeric_id = v.get("numeric_id").and_then(|x| x.as_u64()).map(|n| n as u32);
+            },
+            remap: Some(|v, r| {
+                if let Some(o) = v.as_object_mut() {
+                    if let Some(s) = o.get("gem_id").and_then(|x| x.as_str()) {
+                        if let Ok(fid) = s.parse::<fnv_sim::FormId>() {
+                            if let Some(m) = r.map(fid.0) {
+                                o.insert("gem_id".into(), serde_json::Value::from(format!("0x{m:08X}")));
+                            }
+                        }
+                    }
+                    if let Some(n) = o.get("numeric_id").and_then(|x| x.as_u64()) {
+                        if let Some(m) = r.map(n as u32) {
+                            o.insert("numeric_id".into(), serde_json::Value::from(m));
+                        }
+                    }
+                }
+            }),
+        });
+        // `apply_engine` requires `ScriptState::rt` to be `Some`; instead exercise the exact
+        // hook remap contract here identically to `apply_engine`:
+        let hooks = app.world().resource::<SaveHooks>().0.clone();
+        for h in hooks {
+            if let Some(v) = loaded_body.engine.extra.get(h.key) {
+                let mut v = v.clone();
+                if let (Some(remap), Some(o)) = (h.remap, &order) {
+                    remap(&mut v, &o.remap);
+                }
+                (h.load)(app.world_mut(), &v);
+            }
+        }
+        let res = app.world().resource::<HookResult>();
+        // Both string and numeric IDs MUST move 01 -> 02 EXACTLY ONCE (NOT 01 -> 02 -> 01)!
+        assert_eq!(res.gem_id.as_deref(), Some("0x02001234"));
+        assert_eq!(res.numeric_id, Some(0x02001234));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

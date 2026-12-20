@@ -1214,21 +1214,31 @@ fn camera(mut st: ResMut<CreatorMenu>, real: Res<Time<Real>>, mut control: ResMu
     });
 }
 
-/// Oblivion-mode BSA Race / Class / Birthsign Character Creator parchment drawer
-/// (leaves FNV `draw` untouched).
+/// Oblivion-mode BSA left-page Race / Name / Gender Character Creator drawer
+/// (`T113 P0 R45`: leaves the right viewport open for live 3D face preview and
+/// hides the gameplay HUD underneath; leaves FNV `draw` untouched).
 #[allow(clippy::too_many_arguments)]
 fn draw_oblivion(
     mut commands: Commands,
     mut st: ResMut<CreatorMenu>,
     roots: Query<Entity, With<CreatorRoot>>,
+    mut hud_view: Option<ResMut<crate::hud::HudView>>,
     data: Option<Res<GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<CompressedImageFormatSupport>>,
     mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
     mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
 ) {
-    use crate::pipboy::oblivion_menu::submenus::{spawn_chargen_panel_bsa, ChargenCardView};
+    use crate::pipboy::oblivion_menu::style::{
+        spawn_bitmap_multiline, spawn_bitmap_text, spawn_bsa_popup_card, spawn_bsa_rule,
+        spawn_title, INK_BODY, INK_DARK, MAGICKA_BLUE,
+    };
 
+    if st.model.is_some() && !st.answered {
+        if let Some(hv) = hud_view.as_deref_mut() {
+            hv.shown = false;
+        }
+    }
     if !st.dirty && (!roots.is_empty() || st.model.is_none()) {
         return;
     }
@@ -1242,45 +1252,27 @@ fn draw_oblivion(
     };
     kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
     bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    let races: Vec<String> = m
-        .data
-        .catalogue
-        .races
-        .iter()
-        .map(|r| r.name.clone())
-        .collect();
-    let view = ChargenCardView {
-        races: if races.is_empty() {
-            vec![
-                "Imperial", "Breton", "Redguard", "Nord", "Dark Elf", "High Elf", "Wood Elf",
-                "Orc", "Khajiit", "Argonian",
-            ]
-            .into_iter()
-            .map(String::from)
-            .collect()
-        } else {
-            races
-        },
-        classes: vec![
-            "Warrior", "Mage", "Thief", "Assassin", "Battlemage", "Knight", "Scout", "Spellsword",
+    let races: Vec<String> = if m.data.catalogue.races.is_empty() {
+        vec![
+            "Imperial", "Breton", "Redguard", "Nord", "Dark Elf", "High Elf", "Wood Elf",
+            "Orc", "Khajiit", "Argonian",
         ]
         .into_iter()
         .map(String::from)
-        .collect(),
-        birthsigns: vec![
-            "The Warrior", "The Mage", "The Thief", "The Steed", "The Lady", "The Lord",
-            "The Lover", "The Apprentice", "The Atronach", "The Ritual", "The Serpent",
-            "The Shadow", "The Tower",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect(),
-        selected_race: m
-            .race()
-            .and_then(|r| m.data.catalogue.races.iter().position(|c| c.name == r.name))
-            .unwrap_or(0),
-        selected_class: 0,
-        selected_birthsign: 0,
+        .collect()
+    } else {
+        m.data.catalogue.races.iter().map(|r| r.name.clone()).collect()
+    };
+    let selected_race = m
+        .race()
+        .and_then(|r| m.data.catalogue.races.iter().position(|c| c.name == r.name))
+        .unwrap_or(0);
+    let active_race_name = races.get(selected_race).map(String::as_str).unwrap_or("Imperial");
+    let gender_label = if m.look.female { "<  Female  >" } else { "<  Male  >" };
+    let name_display = if m.preset_name.trim().is_empty() {
+        "Prisoner"
+    } else {
+        m.preset_name.trim()
     };
     let kit_ref = &*kit;
     let bsa_ref = &*bsa;
@@ -1292,15 +1284,39 @@ fn draw_oblivion(
                 position_type: PositionType::Absolute,
                 left: Val::Px(18.0),
                 top: Val::Px(28.0),
-                width: Val::Percent(52.0),
+                width: Val::Percent(40.0),
                 height: Val::Auto,
                 ..default()
             },
-            GlobalZIndex(30),
+            GlobalZIndex(crate::interface::TOP_MENU_Z),
             Name::new("Oblivion real-BSA character creator"),
         ))
         .with_children(|r| {
-            spawn_chargen_panel_bsa(r, kit_ref, bsa_ref, &view);
+            spawn_bsa_popup_card(r, bsa_ref, 380.0, Val::Px(0.0), Val::Px(0.0), |col| {
+                let body_face = kit_ref.body_face.as_ref().or(kit_ref.subhead_face.as_ref());
+                spawn_title(col, kit_ref, "Character Race", 22.0, INK_DARK);
+                spawn_bsa_rule(col, bsa_ref);
+                spawn_bitmap_text(col, body_face, &format!("Name: {name_display}"), 15.0, INK_DARK);
+                spawn_bitmap_text(col, body_face, &format!("Gender: {gender_label}"), 14.0, INK_BODY);
+                spawn_bsa_rule(col, bsa_ref);
+                for (i, race) in races.iter().enumerate() {
+                    let is_sel = i == selected_race;
+                    let prefix = if is_sel { "> " } else { "  " };
+                    let color = if is_sel { MAGICKA_BLUE } else { INK_DARK };
+                    spawn_bitmap_text(col, body_face, &format!("{prefix}{race}"), 14.0, color);
+                }
+                spawn_bsa_rule(col, bsa_ref);
+                spawn_bitmap_multiline(
+                    col,
+                    body_face,
+                    &format!("{active_race_name}: adjust appearance in the live preview to the right."),
+                    12.5,
+                    Some(340.0),
+                    INK_BODY,
+                );
+                spawn_bsa_rule(col, bsa_ref);
+                spawn_bitmap_text(col, body_face, "[Enter] Done   [Esc] Return", 13.0, INK_DARK);
+            });
         });
 }
 

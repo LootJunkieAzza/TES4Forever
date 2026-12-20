@@ -2132,7 +2132,8 @@ fn typing(
                 Err(e) => c.print(e),
             },
             "saves" => {
-                let list = save_cfg.dir.as_deref().map(fnv_save::list).unwrap_or_default();
+                let active = crate::save::active_save_game_kind();
+                let list = save_cfg.dir.as_deref().map(|d| fnv_save::list_for_game(d, active)).unwrap_or_default();
                 if list.is_empty() {
                     c.print("No saves yet");
                 }

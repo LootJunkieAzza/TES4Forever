@@ -340,6 +340,9 @@ pub struct JournalMapSnapshot {
     pub player_v: f32,
     /// Parallel `REFR` FormIDs for [`Self::markers`] to enable live map-click fast travel.
     pub marker_forms: Vec<Option<u32>>,
+    /// Evaluated active-quest target references from `DataState::marked_targets()`
+    /// (avoids matching map pins by display name).
+    pub quest_target_refs: std::collections::BTreeSet<u32>,
     /// Real teleport doors in the current cell / local area for the Local Map.
     pub local_doors: Vec<LocalDoorPin>,
     /// Real raycasted cell floorplan / terrain outline image for the Local Map.
@@ -362,6 +365,7 @@ impl Default for JournalMapSnapshot {
             player_u: 0.5,
             player_v: 0.5,
             marker_forms: Vec::new(),
+            quest_target_refs: std::collections::BTreeSet::new(),
             local_doors: Vec::new(),
             local_outline: None,
             local_player_u: 0.5,
@@ -401,6 +405,53 @@ fn is_shivering_isles_name(s: &str) -> bool {
         || low.contains("crucible")
         || low.contains("bliss")
         || low.contains("passwall")
+}
+
+/// Shared aspect-preserving crop transform for the World Map canvas, player arrow,
+/// marker pins, and click hit-testing (`T113 P1 R18/R28`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorldMapCrop {
+    pub zoom_span: f32,
+    pub crop_u0: f32,
+    pub crop_v0: f32,
+    pub content_v: f32,
+}
+
+impl WorldMapCrop {
+    pub fn for_map(player_u: f32, player_v: f32, is_cyrodiil: bool) -> Self {
+        let zoom_span: f32 = if is_cyrodiil { 0.26 } else { 1.0 };
+        let crop_u0 = if is_cyrodiil {
+            (player_u - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
+        } else {
+            0.0
+        };
+        let crop_v0 = if is_cyrodiil {
+            (player_v - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
+        } else {
+            0.0
+        };
+        Self {
+            zoom_span,
+            crop_u0,
+            crop_v0,
+            content_v: if is_cyrodiil { CYRODIIL_CONTENT_V } else { 1.0 },
+        }
+    }
+
+    pub fn remap(&self, u: f32, v: f32) -> (f32, f32) {
+        (
+            (u - self.crop_u0) / self.zoom_span,
+            (v - self.crop_v0) / self.zoom_span,
+        )
+    }
+
+    pub fn bg_rect_pct(&self) -> (f32, f32, f32, f32) {
+        let w = 100.0 / self.zoom_span;
+        let h = (100.0 / self.content_v) / self.zoom_span;
+        let left = -self.crop_u0 * w;
+        let top = -self.crop_v0 * (100.0 / self.zoom_span);
+        (left, top, w, h)
+    }
 }
 
 /// Check whether a marker name matches the active quest title/log for a quest target flag.
@@ -546,6 +597,12 @@ pub fn read_snapshot_with_local(
         }
     }
 
+    if let Some(ds) = data_state {
+        for chk in ds.marked_targets() {
+            snap.quest_target_refs.insert(chk.target.0);
+        }
+    }
+
     if let Some(sim_state) = sim {
         if let Ok(cal) = sim_state.world.calendar() {
             // `fnv_sim::clock::Calendar::month` is 0-based; `format_tamrielic_date` is 1-based.
@@ -586,9 +643,10 @@ pub fn read_snapshot_with_local(
             let stage = qstate.stage();
             // Prefer authoritative ordered journal history recorded by `set_stage`
             // (which already filtered stage conditions, avoiding mutually exclusive
-            // duplicate entries like MS48 stage 20). Fall back to `def.stages` only
-            // when no recorded history exists for this quest, taking at most the
-            // first non-empty entry per stage.
+            // duplicate entries like MS48 stage 20). Do NOT deduplicate identical
+            // text across distinct stages; only drop consecutive duplicate `(stage, text)`.
+            // When no recorded history exists, fall back strictly to unconditional
+            // stage entries so CTDA-gated alternatives are never mixed together.
             let mut history: Vec<(i32, String)> = g
                 .oblivion_scripts
                 .quest_updates
@@ -608,24 +666,16 @@ pub fn read_snapshot_with_local(
                     if let Some(entries) = def.stages.get(&st_id) {
                         if let Some(txt) = entries
                             .iter()
+                            .filter(|e| e.conditions.is_empty())
                             .filter_map(|e| e.log.as_ref().map(|t| t.trim()))
                             .find(|t| !t.is_empty())
                         {
-                            let text_s = txt.to_string();
-                            if !history.iter().any(|(_, prev)| prev == &text_s) {
-                                history.push((st_id, text_s));
-                            }
+                            history.push((st_id, txt.to_string()));
                         }
                     }
                 }
             } else {
-                let mut deduped = Vec::with_capacity(history.len());
-                for item in history {
-                    if !deduped.iter().any(|(_, prev): &(i32, String)| prev == &item.1) {
-                        deduped.push(item);
-                    }
-                }
-                history = deduped;
+                history.dedup();
             }
             // Wave 4 L2: leave log_text empty when no real stage log or objective text exists
             // so silent background/dialogue quests are excluded from `Current`.
@@ -882,6 +932,7 @@ pub fn draw_journal_map_bsa(
         width: Val::Percent(100.0),
         flex_grow: 1.0,
         min_height: Val::Px(0.0),
+        margin: UiRect::bottom(Val::Px(4.0)),
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Stretch,
@@ -1090,40 +1141,29 @@ fn draw_bsa_map_viewport(
                 } else {
                     paths::MAP_CYRODIIL
                 };
-                // Regional zoomed crop for World Map (`ref_18.jpg` / `T107`): tighter district
-                // zoom (~2.8×) centered around the player arrow so roads, nearby landmarks &
-                // player heading read clearly without crowding Chorrol through Cheydinhal.
-                let zoom_span: f32 = if is_cyrodiil { 0.36 } else { 1.0 };
-                let crop_u0 = if is_cyrodiil {
-                    (snap.player_u - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
-                } else {
-                    0.0
-                };
-                let crop_v0 = if is_cyrodiil {
-                    (snap.player_v - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
-                } else {
-                    0.0
-                };
-                let remap_u = |u: f32| (u - crop_u0) / zoom_span;
-                let remap_v = |v: f32| (v - crop_v0) / zoom_span;
+                // Regional zoomed crop for World Map (`ref_18.jpg` / `T113 P1 R18/R28`):
+                // single shared `WorldMapCrop` transform governs background, pins,
+                // player arrow, and click hit-testing.
+                let crop = WorldMapCrop::for_map(snap.player_u, snap.player_v, is_cyrodiil);
+                let remap_u = |u: f32| crop.remap(u, 0.0).0;
+                let remap_v = |v: f32| crop.remap(0.0, v).1;
 
                 if is_cyrodiil {
-                    let full_w_pct = 100.0 / zoom_span;
-                    let full_h_pct = (100.0 / CYRODIIL_CONTENT_V) / zoom_span;
+                    let (bg_left, bg_top, full_w_pct, full_h_pct) = crop.bg_rect_pct();
                     canvas
                         .spawn((
                             Node {
                                 position_type: PositionType::Absolute,
-                                left: Val::Percent(-crop_u0 * full_w_pct),
-                                top: Val::Percent(-crop_v0 * (100.0 / zoom_span)),
+                                left: Val::Percent(bg_left),
+                                top: Val::Percent(bg_top),
                                 width: Val::Percent(full_w_pct),
                                 height: Val::Percent(full_h_pct),
                                 ..default()
                             },
                             Pickable::IGNORE,
                         ))
-                        .with_children(|crop| {
-                            spawn_bsa_bg_or_load(crop, bsa, map_path, Color::WHITE);
+                        .with_children(|crop_node| {
+                            spawn_bsa_bg_or_load(crop_node, bsa, map_path, Color::WHITE);
                         });
                 } else {
                     spawn_bsa_bg_or_load(canvas, bsa, map_path, Color::WHITE);
@@ -1210,7 +1250,11 @@ fn draw_bsa_map_viewport(
                         let icon_path =
                             map_marker_icon_path_for_tnam(pin.kind, &pin.name, pin.discovered);
                         let form = snap.marker_forms.get(idx).copied().flatten();
-                        let is_quest_target = marker_matches_quest(&pin.name, active_quest);
+                        let is_quest_target = if !snap.quest_target_refs.is_empty() {
+                            form.is_some_and(|f| snap.quest_target_refs.contains(&f))
+                        } else {
+                            marker_matches_quest(&pin.name, active_quest)
+                        };
                         let left_pct = (ru * 100.0).clamp(2.0, 96.0);
                         let top_pct = (rv * 100.0).clamp(3.0, 94.0);
 
@@ -1474,11 +1518,12 @@ fn draw_bsa_quest_spread(
             ..default()
         })
         .with_children(|col| {
-            // Header row: quest title banner left + centered `Map` button in right header.
+            // Header row: quest title banner left + vertically centered `Map` button aligned
+            // with the Active Quest header/date line (`T113 P1 R19/R27`).
             col.spawn(Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Row,
-                align_items: AlignItems::FlexStart,
+                align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
                 ..default()
             })
@@ -1496,8 +1541,8 @@ fn draw_bsa_quest_spread(
                 });
                 hdr.spawn(Node {
                     width: Val::Percent(44.0),
+                    align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    padding: UiRect::top(Val::Px(4.0)),
                     ..default()
                 })
                 .with_children(|right_hdr| {
@@ -1828,7 +1873,7 @@ fn spawn_quest_title_banner(
             })
             .with_children(|txt| {
                 spawn_title(txt, kit, &q.title, 22.0, MAGICKA_BLUE);
-                txt.spawn(body_text(date_time, 14.5, CRIMSON));
+                txt.spawn(body_text(date_time, 16.0, Color::srgb(0.68, 0.08, 0.06)));
             });
     });
 }
@@ -2254,4 +2299,20 @@ pub fn draw(
 
 fn detail_title(p: &mut ChildSpawnerCommands, title: &str) {
     p.spawn(body_text(title, 15.0, INK_DARK));
+}
+
+#[cfg(test)]
+mod w16_desktop_tests {
+    use super::*;
+
+    #[test]
+    fn world_map_crop_shares_single_transform_between_bg_and_pins() {
+        let crop = WorldMapCrop::for_map(0.5, 0.5, true);
+        assert!((crop.zoom_span - 0.26).abs() < 1e-6);
+        let (u, v) = crop.remap(0.5, 0.5);
+        assert!((u - 0.5).abs() < 1e-4);
+        assert!((v - 0.5).abs() < 1e-4);
+        let (left, top, w, h) = crop.bg_rect_pct();
+        assert!(left < 0.0 && top < 0.0 && w > 100.0 && h > w);
+    }
 }

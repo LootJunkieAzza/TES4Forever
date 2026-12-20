@@ -466,22 +466,40 @@ pub fn apply_class_menu(
         game.oblivion_scripts.race_base_attributes = Some(base);
     }
 
+    let old_spec = state.specialization;
+    let old_majors = state.major_skills;
+    let had_old_class = prev_class_applied || state.class.is_some();
+
     state.class = selection.class;
     state.specialization = selection.specialization;
     state.favored_attributes = selection.favored_attributes;
     state.major_skills = selection.major_skills;
 
-    // Recompute starting skill bases cleanly while preserving any earned `skill_xp`
-    // (for example, during the tutorial before the sewer-exit class re-edit).
+    // Recompute starting skill bases cleanly while preserving earned skill deltas
+    // across initial class choice and sewer-exit re-edits in any order.
     for skill in OblivionSkill::ALL {
-        let mut val = BASE_SKILL_START;
+        let idx = skill.index();
+        let mut new_base = BASE_SKILL_START;
         if skill.specialization() == selection.specialization {
-            val = val.saturating_add(SPEC_SKILL_START_BONUS);
+            new_base = new_base.saturating_add(SPEC_SKILL_START_BONUS);
         }
         if selection.major_skills.contains(&skill) {
-            val = val.saturating_add(MAJOR_SKILL_START_BONUS);
+            new_base = new_base.saturating_add(MAJOR_SKILL_START_BONUS);
         }
-        state.skills[skill.index()] = val.min(BASE_SKILL_MAX);
+        let final_val = if had_old_class {
+            let mut old_base = BASE_SKILL_START;
+            if skill.specialization() == old_spec {
+                old_base = old_base.saturating_add(SPEC_SKILL_START_BONUS);
+            }
+            if old_majors.contains(&skill) {
+                old_base = old_base.saturating_add(MAJOR_SKILL_START_BONUS);
+            }
+            let earned = i16::from(state.skills[idx]) - i16::from(old_base);
+            (i16::from(new_base) + earned).clamp(1, i16::from(BASE_SKILL_MAX)) as u8
+        } else {
+            new_base.min(BASE_SKILL_MAX)
+        };
+        state.skills[idx] = final_val;
     }
     game.oblivion_scripts.class_bonuses_applied = true;
     recompute_oblivion_chargen_profile(game)?;

@@ -88,8 +88,16 @@ fn latest_living(dir: Option<&Path>, plugins: &[fnv_save::PluginEntry]) -> Optio
     let active_game = super::active_save_game_kind();
     for (path, header) in fnv_save::list_for_game(dir, active_game) {
         if fnv_save::is_ess_path(&path) {
-            match super::preflight_ess_for_load(&path, plugins, active_game) {
-                Ok((_, _)) => return Some(path),
+            match super::preflight_ess_for_load_snapshot(&path, plugins, active_game) {
+                Ok((_, _, ess)) if ess.player.health.is_some_and(|hp| hp.is_finite() && hp > 0.0) => {
+                    return Some(path);
+                }
+                Ok((_, _, ess)) if ess.player.health.is_some() => {
+                    info!("death recovery: skipping {}: classic .ess player is dead", path.display());
+                }
+                Ok(_) => {
+                    info!("death recovery: skipping {}: classic .ess lacks confirmed living player health", path.display());
+                }
                 Err(why) => warn!("death recovery: skipping {}: {why}", path.display()),
             }
             continue;

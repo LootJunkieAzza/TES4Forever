@@ -874,7 +874,8 @@ impl LoadList {
     }
 
     fn refresh(&mut self, dir: Option<&Path>) {
-        self.saves = dir.map(fnv_save::list).unwrap_or_default();
+        let active = crate::save::active_save_game_kind();
+        self.saves = dir.map(|d| fnv_save::list_for_game(d, active)).unwrap_or_default();
         self.next_name.clear();
         self.thumb = None;
         self.pending_thumb = None;
@@ -886,13 +887,14 @@ impl LoadList {
     /// List existing manual saves (newest first) for the save page, excluding rolling slots
     /// (`quicksave`, `autosave`, `systemsave`), and compute the next numbered slot name once.
     fn open_save(&mut self, cfg: &crate::save::SaveConfig) {
+        let active = crate::save::active_save_game_kind();
         self.saves = cfg
             .dir
             .as_deref()
-            .map(fnv_save::list)
+            .map(|d| fnv_save::list_for_game(d, active))
             .unwrap_or_default()
             .into_iter()
-            .filter(|(p, h)| h.kind == SaveKind::Manual && fnv_save::check_manual_name(&stem(p)).is_ok())
+            .filter(|(p, h)| h.kind == SaveKind::Manual && !fnv_save::is_ess_path(p) && fnv_save::check_manual_name(&stem(p)).is_ok())
             .collect();
         self.next_name = new_save_name(cfg);
         self.thumb = None;
@@ -1027,10 +1029,17 @@ fn kind_name(k: SaveKind) -> &'static str {
 
 /// Delete a save: its file, which holds the header, the thumbnail and the game
 /// (`fnv_save`; docs/design/save-load.md §6.1), and the `.bak` a quick or auto slot keeps
-/// of the one before. Only files of the saves' own extension are removed.
+/// of the one before. Only native save files belonging to the active game are removed.
 fn delete_save(path: &Path) -> std::io::Result<()> {
     if path.extension().is_none_or(|x| x != fnv_save::EXTENSION) {
         return Err(std::io::Error::other("not a save file"));
+    }
+    let active = crate::save::active_save_game_kind();
+    let header = fnv_save::read_header(path)
+        .map_err(|e| std::io::Error::other(format!("cannot verify save header: {e}")))?
+        .header;
+    if header.game_kind != active {
+        return Err(std::io::Error::other("save belongs to a different game"));
     }
     std::fs::remove_file(path)?;
     let _ = std::fs::remove_file(path.with_extension(format!("{}.bak", fnv_save::EXTENSION)));
