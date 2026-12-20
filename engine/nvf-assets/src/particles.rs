@@ -1372,7 +1372,11 @@ impl ModelCtx<'_> {
                 // FNV (20.2.0.7, bs_version >= 34) stores `bs_max_vertices`; Oblivion
                 // (20.0.0.4, bs_version < 34) stores `num_vertices` on `NiPSysData`.
                 max: (data
-                    .and_then(|d| d.int("bs_max_vertices").or_else(|| d.int("num_vertices")))
+                    .and_then(|d| {
+                        d.int("bs_max_vertices")
+                            .filter(|&n| n > 0)
+                            .or_else(|| d.int("num_vertices"))
+                    })
                     .unwrap_or(0)
                     .max(0) as usize)
                     .min(MAX_PARTICLES),

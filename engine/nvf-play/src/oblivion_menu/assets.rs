@@ -257,6 +257,7 @@ pub mod paths {
     pub const LOCK_TUMBLER: &str = "textures\\menus\\lockpicking\\tumbler.dds";
     pub const LOCK_SPRING: &str = "textures\\menus\\lockpicking\\spring.dds";
     pub const LOCK_PICK: &str = "textures\\menus\\lockpicking\\pick.dds";
+    pub const LOCK_LOOP: &str = "textures\\menus\\lockpicking\\loop.dds";
     pub const LOCK_SKELETON_KEY: &str = "textures\\menus\\lockpicking\\skeletonkeypickb.dds";
     pub const LOCK_WINDOW: &str = "textures\\menus\\lockpicking\\window.dds";
 
@@ -535,8 +536,13 @@ impl OblivionBsaAssets {
             paths::ALCHEMY_BG,
             paths::REPAIR_BG,
             paths::BOOK_BG,
+            paths::BOOK_MARK,
             paths::SCROLL_BG,
+            paths::SCROLL_ROLL,
             paths::LEVEL_UP_BG,
+            paths::LOADING_BG,
+            paths::LOADING_DEFAULT_ART,
+            paths::LOCK_LOOP,
             paths::MSG_BG,
             paths::MSG_FRAME_TOP,
             paths::MSG_FRAME_BOTTOM,
@@ -1195,6 +1201,15 @@ pub fn hud_ribbon_crop_uv(path: &str) -> (f32, f32) {
         paths::HUD_RIBBON_HP_FULL
         | paths::HUD_RIBBON_MP_FULL
         | paths::HUD_RIBBON_FP_FULL => (163.0 / 256.0, 11.0 / 16.0),
+        // Empirically measured alpha bounds in `Oblivion - Textures - Compressed.bsa`:
+        // `ribbon_empty_1.dds` (256x64, x<=180, y<=38), `ribbon_empty_2.dds` (256x64, x<=180, y<=33),
+        // `ribbon_full_{red,blue,green}.dds` (256x32, x<=156, y<=12), `ribbon_slider.dds` (16x16, x<=12, y<=14).
+        paths::RIBBON_EMPTY_1 => (180.0 / 256.0, 38.0 / 64.0),
+        paths::RIBBON_EMPTY_2 => (180.0 / 256.0, 33.0 / 64.0),
+        paths::RIBBON_FULL_RED
+        | paths::RIBBON_FULL_BLUE
+        | paths::RIBBON_FULL_GREEN => (156.0 / 256.0, 12.0 / 32.0),
+        paths::RIBBON_SLIDER => (12.0 / 16.0, 14.0 / 16.0),
         _ => (1.0, 1.0),
     }
 }

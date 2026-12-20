@@ -2962,21 +2962,39 @@ fn consume_oblivion_combat_anim_and_attachments(
         return;
     };
 
-    // 2. Attach / detach PlayerShield on the 3P rig honoring GAP-01 visibility suppression.
+    // 2. Attach / detach PlayerShield on BOTH 3P and 1P rigs honoring GAP-01 visibility suppression.
     let active_weapon_kind = obl.active_weapon_kind();
     let want_shield = if obl.shield_is_active_for_combat() {
         obl.shield.as_ref().map(|s| (s.form_id, s.heavy))
     } else {
         None
     };
-    let existing = shield_holds.iter().next().map(|(e, h)| (e, h.shield));
-    if existing.map(|(_, fid)| fid) != want_shield.map(|(fid, _)| fid) {
-        for (ent, hold) in &shield_holds {
-            crate::weapons::detach_oblivion_shield(&mut commands, hold);
-            commands
-                .entity(ent)
-                .remove::<crate::weapons::ShieldHold>()
-                .remove::<crate::oblivion_combat_render::PlayerShield>();
+    let third_root = b.third.root;
+    let first_root = b.first.as_ref().map(|f| f.root);
+    let existing_third = shield_holds.iter().find(|(e, _)| *e == third_root).map(|(e, h)| (e, h.shield));
+    let existing_first = first_root.and_then(|fr| shield_holds.iter().find(|(e, _)| *e == fr).map(|(e, h)| (e, h.shield)));
+    let need_third = existing_third.map(|(_, fid)| fid) != want_shield.map(|(fid, _)| fid);
+    let need_first = first_root.is_some() && existing_first.map(|(_, fid)| fid) != want_shield.map(|(fid, _)| fid);
+    if need_third || need_first {
+        if need_third {
+            if let Some((ent, hold)) = shield_holds.iter().find(|(e, _)| *e == third_root) {
+                crate::weapons::detach_oblivion_shield(&mut commands, hold);
+                commands
+                    .entity(ent)
+                    .remove::<crate::weapons::ShieldHold>()
+                    .remove::<crate::oblivion_combat_render::PlayerShield>();
+            }
+        }
+        if need_first {
+            if let Some(fr) = first_root {
+                if let Some((ent, hold)) = shield_holds.iter().find(|(e, _)| *e == fr) {
+                    crate::weapons::detach_oblivion_shield(&mut commands, hold);
+                    commands
+                        .entity(ent)
+                        .remove::<crate::weapons::ShieldHold>()
+                        .remove::<crate::oblivion_combat_render::PlayerShield>();
+                }
+            }
         }
         if let (Some((shield_id, heavy)), Some(aw), Some(cache)) =
             (want_shield, world.as_deref(), parts.as_deref_mut())
@@ -2987,24 +3005,52 @@ fn consume_oblivion_combat_anim_and_attachments(
                 .get(&shield_id)
                 .and_then(|a| a.worn[0].as_deref().or(a.worn[1].as_deref()))
             {
-                let mut ctx = ActorCtx { cache, models: &mut models };
-                let full_path = fnv_actor::resolve::mesh_path(mesh_path);
-                if let Some(part) = ctx.part(&full_path) {
-                    if let Some(hold) = crate::weapons::attach_oblivion_shield(
-                        &mut commands,
-                        &b.third.animator.nodes,
-                        &b.third.animator.skel,
-                        &part,
-                        shield_id,
-                        heavy,
-                        active_weapon_kind,
-                    ) {
-                        for &shape_e in &hold.shapes {
-                            commands.entity(shape_e).insert((PlayerThirdLayer, third_layer.clone()));
+                let part = {
+                    let mut ctx = ActorCtx { cache, models: &mut models };
+                    let full_path = fnv_actor::resolve::mesh_path(mesh_path);
+                    ctx.part(&full_path)
+                };
+                if let Some(part) = part {
+                    if need_third {
+                        if let Some(hold) = crate::weapons::attach_oblivion_shield(
+                            &mut commands,
+                            &b.third.animator.nodes,
+                            &b.third.animator.skel,
+                            &part,
+                            shield_id,
+                            heavy,
+                            active_weapon_kind,
+                        ) {
+                            for &shape_e in &hold.shapes {
+                                commands.entity(shape_e).insert((PlayerThirdLayer, third_layer.clone()));
+                            }
+                            commands
+                                .entity(third_root)
+                                .insert((hold, crate::oblivion_combat_render::PlayerShield));
+                            info!("oblivion shield: attached 3P shield {shield_id} ({mesh_path})");
                         }
-                        commands
-                            .entity(b.third.root)
-                            .insert((hold, crate::oblivion_combat_render::PlayerShield));
+                    }
+                    if need_first {
+                        if let Some(first) = b.first.as_ref() {
+                            if let Some(hold) = crate::weapons::attach_oblivion_shield(
+                                &mut commands,
+                                &first.animator.nodes,
+                                &first.animator.skel,
+                                &part,
+                                shield_id,
+                                heavy,
+                                active_weapon_kind,
+                            ) {
+                                for (s, &shape_e) in part.shapes.iter().filter(|s| !s.cap).zip(&hold.shapes) {
+                                    let mat = arms_material(&mut models.materials, &s.material);
+                                    commands.entity(shape_e).insert((MeshMaterial3d(mat), RenderLayers::layer(ARMS_LAYER)));
+                                }
+                                commands
+                                    .entity(first.root)
+                                    .insert((hold, crate::oblivion_combat_render::PlayerShield));
+                                info!("oblivion shield: attached 1P shield {shield_id} ({mesh_path})");
+                            }
+                        }
                     }
                 }
             }

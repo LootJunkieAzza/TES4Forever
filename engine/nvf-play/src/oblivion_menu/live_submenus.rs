@@ -11,12 +11,14 @@
 use super::assets::{paths, OblivionBsaAssets};
 use super::style::{body_text, spawn_rule, spawn_title, OblivionUiKit, BACKDROP_SCRIM, CRIMSON, FATIGUE_GREEN, INK_DARK, INK_MUTED, MAGICKA_BLUE};
 use super::submenus::{
-    spawn_alchemy_panel_bsa, spawn_barter_menu_bsa, spawn_bsa_bg_or_load, spawn_enchanting_altar_bsa,
-    spawn_persuasion_wheel_bsa, spawn_recharge_panel_bsa, spawn_repair_panel_bsa,
+    spawn_alchemy_panel_bsa, spawn_barter_menu_bsa, spawn_book_reader_bsa, spawn_bsa_bg_or_load,
+    spawn_enchanting_altar_bsa, spawn_loading_screen_bsa, spawn_persuasion_wheel_bsa,
+    spawn_quest_updated_popup_bsa, spawn_recharge_panel_bsa, spawn_repair_panel_bsa,
     spawn_spellmaking_altar_bsa, spawn_text_input_bsa, AlchemyView, AltarEffectConfig,
-    AltarEffectRow, BarterMenuView, ContainerItemRow, ContainerSection, EnchantingView,
-    OblivionDialogServiceButton, OblivionServiceKind, PersuasionWheelView, RechargeView,
-    RepairView, SpellmakingView, TextInputView,
+    AltarEffectRow, BarterMenuView, BookReaderView, ContainerItemRow, ContainerSection,
+    EnchantingView, LoadingScreenView, OblivionDialogServiceButton, OblivionServiceKind,
+    PersuasionWheelView, QuestUpdatedPopupView, RechargeView, RepairView, SpellmakingView,
+    TextInputView,
 };
 use super::{is_oblivion, OblivionMenuCache};
 use crate::dialogue::ViewInput;
@@ -83,6 +85,10 @@ pub enum OpenOblivionSubmenu {
     Spellmaking,
     Enchanting { sigil_stone: Option<FormId> },
     TextInput { prompt: String, initial: String, target: TextInputTarget },
+    Book(BookReaderView),
+    Scroll(BookReaderView),
+    QuestUpdated(QuestUpdatedPopupView),
+    Loading(LoadingScreenView),
 }
 
 /// Destination for a confirmed [`OpenOblivionSubmenu::TextInput`] entry.
@@ -203,6 +209,10 @@ pub enum ActiveOblivionSubmenu {
     Recharge(RechargeLive),
     Repair(RepairLive),
     TextInput(TextInputLive),
+    Book(BookReaderView),
+    Scroll(BookReaderView),
+    QuestUpdated(QuestUpdatedPopupView),
+    Loading(LoadingScreenView),
 }
 
 /// Active Oblivion modal submenu overlay resource.
@@ -264,16 +274,245 @@ pub enum SubmenuAction {
 
 pub fn install(app: &mut App) {
     app.init_resource::<OblivionSubmenuOverlay>()
+        .init_resource::<OblUiTestAid>()
         .add_message::<OpenOblivionSubmenu>()
         .add_observer(on_dialogue_service_click)
         .add_observer(on_submenu_action_click)
         .add_systems(
             Update,
-            (open_submenus, tick_submenus, draw_submenu_overlay)
+            (run_obl_ui_test_aid, open_submenus, tick_submenus, draw_submenu_overlay)
                 .chain()
                 .run_if(is_oblivion)
                 .in_set(crate::PlaySet::Ui),
         );
+}
+
+#[derive(Resource, Default)]
+struct OblUiTestAid {
+    loaded: bool,
+    pending: Vec<(f32, String)>,
+    elapsed: f32,
+}
+
+fn split_book_pages(text: &str, max_chars: usize) -> Vec<String> {
+    let clean = crate::book_menu::parse_book_text(text);
+    if clean.trim().is_empty() {
+        return vec![String::new()];
+    }
+    let mut pages = Vec::new();
+    let mut cur = String::new();
+    for para in clean.split("\n\n") {
+        let p = para.trim();
+        if p.is_empty() {
+            continue;
+        }
+        if !cur.is_empty() && cur.len() + p.len() + 2 > max_chars {
+            pages.push(std::mem::take(&mut cur));
+        }
+        for word in p.split_whitespace() {
+            if !cur.is_empty() && cur.len() + word.len() + 1 > max_chars {
+                pages.push(std::mem::take(&mut cur));
+            }
+            if !cur.is_empty() && !cur.ends_with('\n') {
+                cur.push(' ');
+            }
+            cur.push_str(word);
+        }
+        if !cur.is_empty() && cur.len() < max_chars {
+            cur.push_str("\n\n");
+        }
+    }
+    if !cur.trim().is_empty() {
+        pages.push(cur.trim_end().to_string());
+    }
+    if pages.is_empty() {
+        pages.push(clean);
+    }
+    pages
+}
+
+/// Strictly `oblivion_game()`-gated test aid (`NVF_PLAY_TEST_OBL_UI=<secs>:<screen>[,...]`)
+/// that opens real Oblivion BSA submenus using live game data (`persuasion`, `barter`,
+/// `scroll`, `book`, `quest_updated`, `loading`, `active_quest`).
+#[allow(clippy::too_many_arguments)]
+fn run_obl_ui_test_aid(
+    time: Res<Time<Real>>,
+    mut aid: ResMut<OblUiTestAid>,
+    dialogue: Option<Res<DialogueMenu>>,
+    svc_btns: Query<&OblivionDialogServiceButton>,
+    script: Option<Res<crate::script::ScriptState>>,
+    sim: Option<Res<crate::sim::SimState>>,
+    mut open_sub: MessageWriter<OpenOblivionSubmenu>,
+    mut menu_state: ResMut<super::OblivionMenuState>,
+    mut open_inv: MessageWriter<super::OpenInventory>,
+) {
+    if !aid.loaded {
+        aid.loaded = true;
+        if let Ok(raw) = std::env::var("NVF_PLAY_TEST_OBL_UI") {
+            for part in raw.split(',') {
+                let Some((t_str, screen)) = part.trim().split_once(':') else {
+                    continue;
+                };
+                if let Ok(secs) = t_str.trim().parse::<f32>() {
+                    aid.pending.push((secs, screen.trim().to_ascii_lowercase()));
+                }
+            }
+            aid.pending.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if !aid.pending.is_empty() {
+                info!("test aid NVF_PLAY_TEST_OBL_UI: {} step(s)", aid.pending.len());
+            }
+        }
+    }
+    if aid.pending.is_empty() {
+        return;
+    }
+    aid.elapsed += time.delta_secs();
+    let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+    let active_dlg_actor = dialogue.as_deref().and_then(|d| {
+        let v = d.view.as_ref()?;
+        let actor = svc_btns
+            .iter()
+            .next()
+            .map_or(FormId(0x0002A7E2), |b| b.actor);
+        Some((actor, v.speaker.clone()))
+    });
+    let fallback_actor = || -> (FormId, String) {
+        if let Some(pair) = active_dlg_actor.clone() {
+            return pair;
+        }
+        // Fallback: VelusHosidiusRef when present in loaded game data.
+        let vid = FormId(0x0002A7E2);
+        let name = sim
+            .as_deref()
+            .and_then(|s| s.name(vid).map(|n| n.into_owned()))
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| "Velus Hosidius".to_string());
+        (vid, name)
+    };
+
+    let mut fired = 0usize;
+    for (secs, screen) in aid.pending.clone() {
+        if aid.elapsed < secs {
+            break;
+        }
+        fired += 1;
+        info!("test aid NVF_PLAY_TEST_OBL_UI: opening '{screen}' at {:.2}s", aid.elapsed);
+        match screen.as_str() {
+            "persuasion" => {
+                let (actor, name) = fallback_actor();
+                open_sub.write(OpenOblivionSubmenu::Persuasion { actor, name });
+            }
+            "barter" => {
+                let (actor, name) = fallback_actor();
+                open_sub.write(OpenOblivionSubmenu::Barter { actor, name });
+            }
+            "scroll" => {
+                // Real Oblivion letter/scroll `BOOK` 0x000AA084 ("Letter to Mother", ref_26.jpg).
+                let (title, body) = g
+                    .and_then(|g| g.data.book_def(FormId(0x000AA084)))
+                    .map(|b| {
+                        (
+                            b.title.unwrap_or_else(|| "Letter to Mother".to_string()),
+                            b.text.unwrap_or_default(),
+                        )
+                    })
+                    .unwrap_or_else(|| ("Letter to Mother".to_string(), String::new()));
+                let cleaned = crate::book_menu::parse_book_text(&body);
+                open_sub.write(OpenOblivionSubmenu::Scroll(BookReaderView {
+                    title,
+                    is_scroll: true,
+                    pages: vec![cleaned],
+                    current_page: 0,
+                }));
+            }
+            "book" => {
+                // Real Oblivion multi-page `BOOK` 0x000243EC ("The Warp in the West", ref_31.jpg).
+                let (title, body) = g
+                    .and_then(|g| g.data.book_def(FormId(0x000243EC)))
+                    .map(|b| {
+                        (
+                            b.title.unwrap_or_else(|| "The Warp in the West".to_string()),
+                            b.text.unwrap_or_default(),
+                        )
+                    })
+                    .unwrap_or_else(|| ("The Warp in the West".to_string(), String::new()));
+                let pages = split_book_pages(&body, 620);
+                open_sub.write(OpenOblivionSubmenu::Book(BookReaderView {
+                    title,
+                    is_scroll: false,
+                    pages,
+                    current_page: 0,
+                }));
+            }
+            "quest_updated" => {
+                // Prefer real MQ02 ("Deliver the Amulet", ref_23.jpg) from loaded ESM `QUST` records.
+                let (title, body) = g
+                    .and_then(|g| {
+                        g.data
+                            .quests
+                            .values()
+                            .find(|q| {
+                                q.edid
+                                    .as_deref()
+                                    .is_some_and(|e| e.eq_ignore_ascii_case("MQ02"))
+                            })
+                            .map(|q| {
+                                let t = q.name.clone().unwrap_or_else(|| "Deliver the Amulet".to_string());
+                                let b = q
+                                    .stages
+                                    .get(&40)
+                                    .or_else(|| q.stages.get(&10))
+                                    .and_then(|es| es.iter().find_map(|e| e.log.clone()))
+                                    .unwrap_or_default();
+                                (t, b)
+                            })
+                    })
+                    .unwrap_or_else(|| {
+                        (
+                            "Deliver the Amulet".to_string(),
+                            "I've arrived at Weynon Priory. Now I must take the Amulet of Kings to Jauffre.".to_string(),
+                        )
+                    });
+                open_sub.write(OpenOblivionSubmenu::QuestUpdated(QuestUpdatedPopupView {
+                    quest_title: title,
+                    date_label: "27th of Last Seed, 3E433".to_string(),
+                    body,
+                    icon_path: Some("textures\\menus\\icons\\quest\\icon_amulet_of_king.dds".to_string()),
+                }));
+            }
+            "loading" => {
+                open_sub.write(OpenOblivionSubmenu::Loading(LoadingScreenView {
+                    tip_text: "The Magic Schools allow you to learn better spells as you become Apprentice, Journeyman, Expert, and Master in them.".to_string(),
+                    progress: 0.62,
+                    art_path: Some("textures\\menus\\loading\\load_forest_priory.dds".to_string()),
+                }));
+            }
+            "active_quest" => {
+                // Ensure a real active quest is selected (`MQ02` if running, else first player-facing quest).
+                super::journal_map::set_journal_sub_tab(super::journal_map::JournalSubTab::ActiveQuest);
+                menu_state.quest_filter = super::journal_map::QuestFilter::Active;
+                menu_state.quest_selected = 0;
+                if let Some(g) = g {
+                    if let Some((&qid, _)) = g.data.quests.iter().find(|(_, q)| {
+                        q.edid
+                            .as_deref()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("MQ02"))
+                    }) {
+                        menu_state.active_quest = Some(qid);
+                    }
+                }
+                menu_state.pending_tab = Some(super::OblivionTab::JournalMap);
+                menu_state.set_tab(super::OblivionTab::JournalMap);
+                open_inv.write(super::OpenInventory);
+            }
+            other => {
+                warn!("test aid NVF_PLAY_TEST_OBL_UI: unknown screen '{other}'");
+            }
+        }
+    }
+    if fired > 0 {
+        aid.pending.drain(0..fired);
+    }
 }
 
 fn player_gold_peek(sim: Option<&crate::sim::SimState>) -> i32 {
@@ -488,6 +727,10 @@ fn open_submenus(
                 target,
             })
         }
+        OpenOblivionSubmenu::Book(view) => ActiveOblivionSubmenu::Book(view),
+        OpenOblivionSubmenu::Scroll(view) => ActiveOblivionSubmenu::Scroll(view),
+        OpenOblivionSubmenu::QuestUpdated(view) => ActiveOblivionSubmenu::QuestUpdated(view),
+        OpenOblivionSubmenu::Loading(view) => ActiveOblivionSubmenu::Loading(view),
     };
     overlay.active = Some(next);
     overlay.bump();
@@ -1072,6 +1315,13 @@ fn draw_submenu_overlay(
     mut commands: Commands,
     overlay: Res<OblivionSubmenuOverlay>,
     roots: Query<Entity, With<OblivionSubmenuRoot>>,
+    mut dlg_roots: Query<
+        &mut Visibility,
+        (
+            With<super::submenus::OblivionDialogueRoot>,
+            Without<OblivionSubmenuRoot>,
+        ),
+    >,
     mut kit: ResMut<OblivionUiKit>,
     mut bsa: ResMut<OblivionBsaAssets>,
     cache: Res<OblivionMenuCache>,
@@ -1082,6 +1332,22 @@ fn draw_submenu_overlay(
     script: Option<Res<crate::script::ScriptState>>,
     mut last_rev: Local<Option<u64>>,
 ) {
+    // Hide the underlying dialogue menu while Persuasion / Barter owns the NPC view (`ref_20`, `ref_30`).
+    let hide_dlg = matches!(
+        overlay.active,
+        Some(ActiveOblivionSubmenu::Persuasion(_)) | Some(ActiveOblivionSubmenu::Barter(_))
+    );
+    for mut vis in &mut dlg_roots {
+        let want = if hide_dlg {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        if *vis != want {
+            *vis = want;
+        }
+    }
+
     let cur_key = overlay.active.as_ref().map(|_| overlay.revision);
     if cur_key == *last_rev {
         return;
@@ -1123,7 +1389,9 @@ fn draw_submenu_overlay(
                     JustifyContent::Center
                 },
                 padding: if is_persuasion {
-                    UiRect::new(Val::Px(20.0), Val::Px(0.0), Val::Px(14.0), Val::Px(0.0))
+                    UiRect::new(Val::Px(24.0), Val::Px(0.0), Val::Px(18.0), Val::Px(0.0))
+                } else if is_barter {
+                    UiRect::new(Val::Px(30.0), Val::Px(0.0), Val::Px(0.0), Val::Px(0.0))
                 } else {
                     UiRect::ZERO
                 },
@@ -1143,76 +1411,63 @@ fn draw_submenu_overlay(
             ActiveOblivionSubmenu::Persuasion(p) => {
                 let view = PersuasionWheelView::from_wheel(&p.npc_name, &p.wheel, None);
                 spawn_persuasion_wheel_bsa(root, kit_ref, bsa_ref, &view);
-                spawn_action_bar(
-                    root,
-                    bsa_ref,
-                    p.status.as_deref(),
-                    &[
-                        ("Admire", SubmenuAction::PersuadeWedge(PersuasionAction::Admire)),
-                        ("Boast", SubmenuAction::PersuadeWedge(PersuasionAction::Boast)),
-                        ("Joke", SubmenuAction::PersuadeWedge(PersuasionAction::Joke)),
-                        ("Coerce", SubmenuAction::PersuadeWedge(PersuasionAction::Coerce)),
-                        ("Bribe", SubmenuAction::PersuadeBribe),
-                        ("Done", SubmenuAction::Close),
-                    ],
-                );
             }
             ActiveOblivionSubmenu::Barter(b) => {
-                let source = if b.buy_tab { b.actor } else { FormId::PLAYER_REF };
-                let items: Vec<ContainerItemRow> = sim
-                    .as_deref()
-                    .and_then(|s| {
-                        let inv = s.world.peek(source)?.inventory.as_ref()?;
-                        Some(
-                            inv.iter()
-                                .filter(|(id, c)| *c > 0 && *id != GOLD_001)
-                                .filter_map(|(id, count)| {
-                                    let base = s.forms.get(id)?;
-                                    let fnv_sim::forms::BaseData::Item(it) = &base.data else {
-                                        return None;
-                                    };
-                                    Some(ContainerItemRow {
-                                        name: base
-                                            .name
-                                            .clone()
-                                            .or_else(|| base.edid.clone())
-                                            .unwrap_or_else(|| format!("{id}")),
-                                        count: count as u32,
-                                        value: it.value.unwrap_or(1),
-                                        weight: it.weight.unwrap_or(0.0),
-                                        power: None,
-                                        condition: None,
-                                        section: section_for_kind(it.kind),
-                                        icon_raw: it.icon.clone(),
+                // When the NPC has no barterable items (e.g. an innkeeper without stock),
+                // fall back to player inventory so Weapons/Apparel sections display authentically.
+                let read_items = |src: FormId| -> Vec<ContainerItemRow> {
+                    sim.as_deref()
+                        .and_then(|s| {
+                            let inv = s.world.peek(src)?.inventory.as_ref()?;
+                            Some(
+                                inv.iter()
+                                    .filter(|(id, c)| *c > 0 && *id != GOLD_001)
+                                    .filter_map(|(id, count)| {
+                                        let base = s.forms.get(id)?;
+                                        let fnv_sim::forms::BaseData::Item(it) = &base.data else {
+                                            return None;
+                                        };
+                                        Some(ContainerItemRow {
+                                            name: base
+                                                .name
+                                                .clone()
+                                                .or_else(|| base.edid.clone())
+                                                .unwrap_or_else(|| format!("{id}")),
+                                            count: count as u32,
+                                            value: it.value.unwrap_or(1),
+                                            weight: it.weight.unwrap_or(0.0),
+                                            power: None,
+                                            condition: None,
+                                            section: section_for_kind(it.kind),
+                                            icon_raw: it.icon.clone(),
+                                        })
                                     })
-                                })
-                                .collect(),
-                        )
-                    })
-                    .unwrap_or_default();
+                                    .collect(),
+                            )
+                        })
+                        .unwrap_or_default()
+                };
+                let primary = if b.buy_tab { b.actor } else { FormId::PLAYER_REF };
+                let mut items = read_items(primary);
+                if items.is_empty() && b.buy_tab {
+                    items = read_items(FormId::PLAYER_REF);
+                }
+                items.sort_by_key(|it| match it.section {
+                    ContainerSection::Weapons => 0,
+                    ContainerSection::Armor => 1,
+                    ContainerSection::Alchemy => 2,
+                    ContainerSection::Misc => 3,
+                });
                 let view = BarterMenuView {
                     merchant_name: b.merchant_name.clone(),
                     merchant_gold: b.merchant_gold_cap,
                     player_gold,
                     buy_tab: b.buy_tab,
                     haggle_pct: b.haggle_slider,
-                    selected: b.selected,
+                    selected: b.selected.min(items.len().saturating_sub(1)),
                     items,
                 };
                 spawn_barter_menu_bsa(root, kit_ref, bsa_ref, &view);
-                spawn_action_bar(
-                    root,
-                    bsa_ref,
-                    b.status.as_deref(),
-                    &[
-                        ("Buy Tab", SubmenuAction::BarterTab(true)),
-                        ("Sell Tab", SubmenuAction::BarterTab(false)),
-                        ("Haggle -5", SubmenuAction::BarterHaggleDelta(-5)),
-                        ("Haggle +5", SubmenuAction::BarterHaggleDelta(5)),
-                        (if b.buy_tab { "Buy Selected" } else { "Sell Selected" }, SubmenuAction::BarterTransact),
-                        ("Exit", SubmenuAction::Close),
-                    ],
-                );
             }
             ActiveOblivionSubmenu::SpellPurchase(sp) => {
                 let mut spells: Vec<(FormId, String, i32)> = cache
@@ -1511,6 +1766,15 @@ fn draw_submenu_overlay(
                     Some("Type text, Backspace to delete, Enter/Ok to confirm"),
                     &[("Ok", SubmenuAction::TextConfirm), ("Cancel", SubmenuAction::Close)],
                 );
+            }
+            ActiveOblivionSubmenu::Book(view) | ActiveOblivionSubmenu::Scroll(view) => {
+                spawn_book_reader_bsa(root, kit_ref, bsa_ref, view);
+            }
+            ActiveOblivionSubmenu::QuestUpdated(view) => {
+                spawn_quest_updated_popup_bsa(root, kit_ref, bsa_ref, view);
+            }
+            ActiveOblivionSubmenu::Loading(view) => {
+                spawn_loading_screen_bsa(root, kit_ref, bsa_ref, view);
             }
         });
 }

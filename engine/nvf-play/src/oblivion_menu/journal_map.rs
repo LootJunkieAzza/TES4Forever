@@ -1678,7 +1678,7 @@ fn spawn_quest_title_banner(
             })
             .with_children(|txt| {
                 spawn_title(txt, kit, &q.title, 19.5, MAGICKA_BLUE);
-                txt.spawn(body_text(date_time, 12.0, INK_DARK));
+                txt.spawn(body_text(date_time, 12.0, CRIMSON));
             });
     });
 }

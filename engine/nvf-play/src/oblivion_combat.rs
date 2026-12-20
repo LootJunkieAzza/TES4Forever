@@ -1411,7 +1411,13 @@ fn step_oblivion_player_combat(
 
     // Active block & Shield Bash (Block >= 75 [documented: UESP], rising-edge gated).
     // Bows can only block when no arrow is nocked (`01-combat-formulas.md §5.1`).
+    let was_blocking = state.blocking;
     state.blocking = control.aiming && state.bow_draw_secs.is_none();
+    if state.blocking && !was_blocking {
+        let clip_path = combat_anim_path(perspective, kind, CombatAnimSlot::BlockIdle, control.sneak);
+        state.active_anim_clip = Some(clip_path);
+        anims.write(OblivionAnimRequest { perspective, clip_path, looping: true });
+    }
     if state.blocking && trigger_just_pressed && state.shield_is_active_for_combat() {
         if let Some((clip_path, bash_sfx)) = state.try_shield_bash(perspective) {
             anims.write(OblivionAnimRequest { perspective, clip_path, looping: false });

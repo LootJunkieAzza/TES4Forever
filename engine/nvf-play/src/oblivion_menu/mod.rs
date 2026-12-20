@@ -837,7 +837,7 @@ fn draw_journal(
                         flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::FlexEnd,
-                        padding: UiRect::new(Val::Px(6.0), Val::Px(14.0), Val::Px(4.0), Val::Px(0.0)),
+                        padding: UiRect::new(Val::Px(6.0), Val::Px(36.0), Val::Px(4.0), Val::Px(0.0)),
                         flex_shrink: 0.0,
                         ..default()
                     })
@@ -902,16 +902,29 @@ fn draw_journal(
                     });
 
                     // Integrated Oblivion bottom HUD dock (`ref_01`, `ref_07`–`ref_12`, `ref_16`–`ref_17`).
-                    spawn_bsa_hud_dock(
-                        book,
-                        &bsa,
-                        hp_frac,
-                        mp_frac,
-                        fp_frac,
-                        dock_weapon_icon,
-                        dock_spell_icon,
-                        heading_rad,
-                    );
+                    // On the double-wide Journal & Map spread (`ref_27`, `ref_28`), constrain the dock
+                    // to the left book page (`54.5%`) rather than stretching across the unfolded flap.
+                    book.spawn(Node {
+                        width: if tab == OblivionTab::JournalMap {
+                            Val::Percent(54.5)
+                        } else {
+                            Val::Percent(100.0)
+                        },
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|dock_slot| {
+                        spawn_bsa_hud_dock(
+                            dock_slot,
+                            &bsa,
+                            hp_frac,
+                            mp_frac,
+                            fp_frac,
+                            dock_weapon_icon,
+                            dock_spell_icon,
+                            heading_rad,
+                        );
+                    });
                 },
             );
 

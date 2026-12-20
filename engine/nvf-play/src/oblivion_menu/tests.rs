@@ -499,3 +499,16 @@ fn dialogue_service_flags_and_parchment_ui_sounds() {
         Some("sound\\fx\\ui\\lock\\ui_lock_success.wav")
     );
 }
+
+#[test]
+fn ribbon_crop_uv_covers_classic_hud_and_remastered_shared_ribbons() {
+    use super::assets::{hud_ribbon_crop_uv, paths};
+    assert_eq!(hud_ribbon_crop_uv(paths::RIBBON_EMPTY_1), (180.0 / 256.0, 38.0 / 64.0));
+    assert_eq!(hud_ribbon_crop_uv(paths::RIBBON_EMPTY_2), (180.0 / 256.0, 33.0 / 64.0));
+    for p in [paths::RIBBON_FULL_RED, paths::RIBBON_FULL_BLUE, paths::RIBBON_FULL_GREEN] {
+        assert_eq!(hud_ribbon_crop_uv(p), (156.0 / 256.0, 12.0 / 32.0));
+    }
+    assert_eq!(hud_ribbon_crop_uv(paths::RIBBON_SLIDER), (12.0 / 16.0, 14.0 / 16.0));
+    assert_eq!(hud_ribbon_crop_uv(paths::HUD_RIBBON_HP_EMPTY), (189.0 / 256.0, 1.0));
+    assert_eq!(hud_ribbon_crop_uv(paths::HUD_RIBBON_HP_FULL), (163.0 / 256.0, 11.0 / 16.0));
+}
