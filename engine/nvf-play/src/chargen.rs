@@ -144,6 +144,8 @@ pub struct OblivionBirthsignEntry {
 /// `RaceMenu`, and `SewerExitReview`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OblivionChargenMenu {
+    pub player_name: String,
+    pub female: bool,
     pub kind: fnv_game::oblivion_chargen::OblivionMenuKind,
     pub races: Vec<OblivionRaceEntry>,
     pub classes: Vec<OblivionClassEntry>,
@@ -207,6 +209,8 @@ impl OblivionChargenMenu {
             .and_then(|fid| birthsigns.iter().position(|b| b.form_id == fid))
             .unwrap_or(0);
         Self {
+            player_name: game.player.name.clone().unwrap_or_else(|| "Prisoner".into()),
+            female: game.actor_female(FormId::PLAYER_REF),
             kind,
             races,
             classes,
@@ -1317,94 +1321,9 @@ fn draw_oblivion_chargen(
                 });
         }
         OpenMenu::Oblivion(m) => {
-            // Dedicated Race-only parchment card for `showracemenu` / EditRace (`T115 P0 R45`),
-            // keeping Class and Birthsign out of the cramped 3-column layout.
-            if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu {
-                use crate::pipboy::oblivion_menu::assets::paths;
-                use crate::pipboy::oblivion_menu::style::{
-                    body_text, spawn_rule, spawn_title, BORDER_BRONZE, INK_DARK, INK_MUTED,
-                    MAGICKA_BLUE, ROW_SELECTED,
-                };
-                use crate::pipboy::oblivion_menu::submenus::spawn_bsa_bg_or_load;
-                let selected_race = m.races.get(m.selected_race);
-                commands
-                    .spawn((
-                        ChargenRoot,
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: Val::Px(28.0),
-                            top: Val::Px(32.0),
-                            width: Val::Px(380.0),
-                            min_height: Val::Px(500.0),
-                            flex_direction: FlexDirection::Column,
-                            padding: UiRect::all(Val::Px(18.0)),
-                            row_gap: Val::Px(8.0),
-                            border: UiRect::all(Val::Px(2.0)),
-                            ..default()
-                        },
-                        BorderColor::all(BORDER_BRONZE),
-                        GlobalZIndex(crate::interface::TOP_MENU_Z),
-                        Name::new("Oblivion real-BSA race-only menu"),
-                    ))
-                    .with_children(|card| {
-                        spawn_bsa_bg_or_load(card, bsa_ref, paths::SHARED_PAPER_NO_TABS, Color::WHITE);
-                        spawn_title(card, kit_ref, "Race", 26.0, MAGICKA_BLUE);
-                        spawn_rule(card);
-                        card.spawn(Node {
-                            width: Val::Percent(100.0),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(3.0),
-                            ..default()
-                        })
-                        .with_children(|list| {
-                            for (idx, race) in m.races.iter().enumerate() {
-                                let active = idx == m.selected_race;
-                                list.spawn((
-                                    Node {
-                                        width: Val::Percent(100.0),
-                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
-                                        justify_content: JustifyContent::SpaceBetween,
-                                        align_items: AlignItems::Center,
-                                        ..default()
-                                    },
-                                    BackgroundColor(if active { ROW_SELECTED } else { Color::NONE }),
-                                ))
-                                .with_children(|row| {
-                                    row.spawn(body_text(
-                                        &race.name,
-                                        15.5,
-                                        if active { MAGICKA_BLUE } else { INK_DARK },
-                                    ));
-                                    if race.magicka_bonus > 0.0 {
-                                        row.spawn(body_text(
-                                            format!("+{} MP", race.magicka_bonus as i32),
-                                            13.0,
-                                            INK_MUTED,
-                                        ));
-                                    }
-                                });
-                            }
-                        });
-                        spawn_rule(card);
-                        if let Some(r) = selected_race {
-                            const LABELS: [&str; 8] = ["STR", "INT", "WIL", "AGI", "SPD", "END", "PER", "LCK"];
-                            let summary = LABELS
-                                .iter()
-                                .zip(r.base_attributes.iter())
-                                .map(|(k, v)| format!("{k} {v}"))
-                                .collect::<Vec<_>>()
-                                .join("  ·  ");
-                            card.spawn(body_text(summary, 13.0, INK_DARK));
-                        }
-                        card.spawn(body_text(
-                            "Up/Down: Choose Race   Enter: Confirm   Esc: Return",
-                            12.5,
-                            INK_MUTED,
-                        ));
-                    });
-                return;
-            }
             let view = ChargenCardView {
+                player_name: m.player_name.clone(),
+                female: m.female,
                 races: m.races.iter().map(|r| r.name.clone()).collect(),
                 classes: m.classes.iter().map(|c| c.name.clone()).collect(),
                 birthsigns: m.birthsigns.iter().map(|b| b.name.clone()).collect(),
@@ -1453,6 +1372,8 @@ fn draw_oblivion_chargen(
             let classes = canonical_oblivion_classes();
             let birthsigns = canonical_oblivion_birthsigns();
             let view = ChargenCardView {
+                player_name: "Prisoner".into(),
+                female: false,
                 races: races.into_iter().map(|r| r.name).collect(),
                 classes: classes.into_iter().map(|c| c.name).collect(),
                 birthsigns: birthsigns.into_iter().map(|b| b.name).collect(),
@@ -1763,6 +1684,8 @@ mod tests {
         assert!(signs.iter().any(|b| b.name == "The Atronach" && b.magicka_bonus == 150.0));
 
         let mut menu = OblivionChargenMenu {
+            player_name: "Prisoner".into(),
+            female: false,
             kind: fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu,
             races,
             classes,

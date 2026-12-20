@@ -14,10 +14,10 @@ use super::{
     new_save_name, queue_manual_save, request_resume, MainMenuRequest, PauseStatus, Paused,
     SaveMenu,
 };
-use crate::interface::font_units;
+use crate::pipboy::oblivion_menu::style::{body_text, SerifLabel};
 use crate::pipboy::oblivion_menu::assets::{
     current_difficulty, current_ui_layout, format_tamrielic_date, paths, set_difficulty,
-    set_ui_layout, spawn_bsa_button_inner, spawn_bsa_image, spawn_bsa_nine_slice,
+    set_ui_layout, spawn_bsa_button_inner, spawn_bsa_nine_slice,
     OblivionBsaAssets, OblivionUiSettings,
 };
 use crate::save::{LoadRequest, SaveConfig};
@@ -468,6 +468,7 @@ fn draw_pause(
                             ImageNode {
                                 color: Color::WHITE,
                                 image_mode: NodeImageMode::Stretch,
+                                rect: Some(Rect::new(0.0, 0.0, 675.0, 114.0)),
                                 ..ImageNode::new(top_f)
                             },
                             Pickable::IGNORE,
@@ -487,6 +488,7 @@ fn draw_pause(
                             ImageNode {
                                 color: Color::WHITE,
                                 image_mode: NodeImageMode::Stretch,
+                                rect: Some(Rect::new(0.0, 0.0, 673.0, 109.0)),
                                 ..ImageNode::new(bot_f)
                             },
                             Pickable::IGNORE,
@@ -510,14 +512,7 @@ fn draw_pause(
                                 OblivionPausePage::Options => "Options",
                                 OblivionPausePage::Quit => "Quit Game",
                             };
-                            body.spawn((
-                                Text::new(title),
-                                TextFont {
-                                    font_size: font_units(24.0),
-                                    ..default()
-                                },
-                                TextColor(INK_DARK),
-                            ));
+                            body.spawn(body_text(title, 24.0, INK_DARK));
 
                             match page {
                                 OblivionPausePage::Main => {
@@ -539,12 +534,7 @@ fn draw_pause(
                                             margin: UiRect::top(Val::Px(8.0)),
                                             ..default()
                                         },
-                                        Text::new(status_line),
-                                        TextFont {
-                                            font_size: font_units(13.0),
-                                            ..default()
-                                        },
-                                        TextColor(STATUS_INK),
+                                        body_text(status_line, 13.0, STATUS_INK),
                                     ));
                                 }
                                 OblivionPausePage::Load => {
@@ -554,14 +544,7 @@ fn draw_pause(
                                     draw_options_page(body, &bsa, difficulty, layout, selected);
                                 }
                                 OblivionPausePage::Quit => {
-                                    body.spawn((
-                                        Text::new("Return to the Main Menu or exit Oblivion?"),
-                                        TextFont {
-                                            font_size: font_units(14.5),
-                                            ..default()
-                                        },
-                                        TextColor(INK_MUTED),
-                                    ));
+                                    body.spawn(body_text("Return to the Main Menu or exit Oblivion?", 14.5, INK_MUTED));
                                     spawn_menu_button(
                                         body,
                                         &bsa,
@@ -658,14 +641,7 @@ fn draw_load_page(
     })
     .with_children(|list| {
         if saves.is_empty() {
-            list.spawn((
-                Text::new("No saved games found."),
-                TextFont {
-                    font_size: font_units(15.0),
-                    ..default()
-                },
-                TextColor(INK_MUTED),
-            ));
+            list.spawn(body_text("No saved games found.", 15.0, INK_MUTED));
         } else {
             for (idx, (path, hdr)) in saves.iter().take(8).enumerate() {
                 let is_sel = idx == selected;
@@ -698,22 +674,8 @@ fn draw_load_page(
                         ..default()
                     })
                     .with_children(|col| {
-                        col.spawn((
-                            Text::new(format!("{file_name} — {} (Lv. {})", hdr.player_name, hdr.level)),
-                            TextFont {
-                                font_size: font_units(14.0),
-                                ..default()
-                            },
-                            TextColor(INK_DARK),
-                        ));
-                        col.spawn((
-                            Text::new(format!("{}  |  {date_str}", hdr.location)),
-                            TextFont {
-                                font_size: font_units(11.5),
-                                ..default()
-                            },
-                            TextColor(INK_MUTED),
-                        ));
+                        col.spawn(body_text(format!("{file_name} — {} (Lv. {})", hdr.player_name, hdr.level), 14.0, INK_DARK));
+                        col.spawn(body_text(format!("{}  |  {date_str}", hdr.location), 11.5, INK_MUTED));
                     });
                 })
                 .observe(on_pause_btn_click);
@@ -750,14 +712,7 @@ fn draw_options_page(
         ..default()
     })
     .with_children(|sec| {
-        sec.spawn((
-            Text::new(format!("Difficulty: {difficulty}")),
-            TextFont {
-                font_size: font_units(16.0),
-                ..default()
-            },
-            TextColor(if selected == 0 { STATUS_INK } else { INK_DARK }),
-        ));
+        sec.spawn(body_text(format!("Difficulty: {difficulty}"), 16.0, if selected == 0 { STATUS_INK } else { INK_DARK }));
         sec.spawn(Node {
             width: Val::Percent(100.0),
             height: Val::Px(32.0),
@@ -781,9 +736,7 @@ fn draw_options_page(
                 Pickable::default(),
             ))
             .with_children(|arrow| {
-                if let Some(tex) = bsa.peek(paths::HSCROLL_LEFT) {
-                    spawn_bsa_image(arrow, tex, Val::Px(24.0), Val::Px(24.0), Color::WHITE);
-                }
+                crate::pipboy::oblivion_menu::submenus::spawn_scroll_part(arrow, Some(bsa), paths::HSCROLL_LEFT);
             })
             .observe(on_pause_btn_click);
 
@@ -815,6 +768,7 @@ fn draw_options_page(
                         ImageNode {
                             color: Color::WHITE,
                             image_mode: NodeImageMode::Stretch,
+                            rect: Some(Rect::new(0.0, 0.0, 723.0, 16.0)),
                             ..ImageNode::new(line_tex)
                         },
                         Pickable::IGNORE,
@@ -834,6 +788,7 @@ fn draw_options_page(
                         ImageNode {
                             color: Color::WHITE,
                             image_mode: NodeImageMode::Stretch,
+                            rect: Some(Rect::new(0.0, 0.0, 40.0, 34.0)),
                             ..ImageNode::new(marker_tex)
                         },
                         Pickable::IGNORE,
@@ -855,9 +810,7 @@ fn draw_options_page(
                 Pickable::default(),
             ))
             .with_children(|arrow| {
-                if let Some(tex) = bsa.peek(paths::HSCROLL_RIGHT) {
-                    spawn_bsa_image(arrow, tex, Val::Px(24.0), Val::Px(24.0), Color::WHITE);
-                }
+                crate::pipboy::oblivion_menu::submenus::spawn_scroll_part(arrow, Some(bsa), paths::HSCROLL_RIGHT);
             })
             .observe(on_pause_btn_click);
         });
@@ -955,14 +908,14 @@ fn on_pause_btn_click(
 
 fn sync_status_text(
     status: Res<PauseStatus>,
-    mut texts: Query<&mut Text, With<PauseStatusText>>,
+    mut texts: Query<&mut SerifLabel, With<PauseStatusText>>,
 ) {
     if !status.is_changed() {
         return;
     }
     for mut t in &mut texts {
-        if t.0 != status.line {
-            t.0 = status.line.clone();
+        if t.text != status.line {
+            t.text = status.line.clone();
         }
     }
 }

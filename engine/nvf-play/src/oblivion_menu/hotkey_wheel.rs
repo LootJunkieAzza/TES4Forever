@@ -166,14 +166,7 @@ pub fn draw_hotkey_wheel(
             ..default()
         })
         .with_children(|hdr| {
-            hdr.spawn((
-                Text::new(format!("Hotkey {active_num}")),
-                TextFont {
-                    font_size: crate::interface::font_units(20.0),
-                    ..default()
-                },
-                TextColor(Color::srgb(0.97, 0.92, 0.78)),
-            ));
+            hdr.spawn(body_text(format!("Hotkey {active_num}"), 20.0, Color::srgb(0.97, 0.92, 0.78)));
         });
 
         // Brass wheel assembly container.

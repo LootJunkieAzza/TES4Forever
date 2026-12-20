@@ -151,10 +151,90 @@ pub fn cardinal_label(heading_rad: f32) -> &'static str {
     }
 }
 
+/// A menu label backed by the installed Kingthings atlas. Keeping the text
+/// on the parent lets changing labels rebuild only their own glyphs.
+#[derive(Component)]
+#[require(Node)]
+pub struct SerifLabel {
+    pub(crate) text: String,
+    size: f32,
+    color: Color,
+    pub(crate) outlined: bool,
+}
+
+pub fn body_text(text: impl Into<String>, size: f32, color: Color) -> SerifLabel {
+    SerifLabel { text: text.into(), size: size * 1.18, color, outlined: false }
+}
+
+pub(super) fn draw_serif_labels(
+    mut commands: Commands,
+    labels: Query<(Entity, &SerifLabel), Changed<SerifLabel>>,
+    mut kit: ResMut<OblivionUiKit>,
+    data: Option<Res<GameData>>,
+    mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>,
+) {
+    if labels.is_empty() {
+        return;
+    }
+    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
+    for (entity, label) in &labels {
+        commands.entity(entity).despawn_related::<Children>().with_children(|parent| {
+            let Some(face) = kit.header_face.as_ref() else {
+                parent.spawn(fallback_text(&label.text, label.size / 1.18, label.color));
+                return;
+            };
+            // These parchment controls use logical pixels. Bound the glyph
+            // scale on tall windows so fixed-height buttons retain their margins.
+            let (height, dpi) = crate::interface::view_px();
+            let size = label.size * (960.0 * dpi / height.max(1.0)).min(1.0);
+            let scale = size / face.font.size.max(1.0);
+            let u = crate::interface::u;
+            parent.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                max_width: Val::Percent(100.0),
+                ..default()
+            }).with_children(|column| {
+                for paragraph in label.text.lines() {
+                    column.spawn(Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        min_height: u(size * 1.15),
+                        column_gap: u(face.font.glyph_of(' ').advance() * scale),
+                        ..default()
+                    }).with_children(|row| {
+                        for word in paragraph.split_ascii_whitespace() {
+                            let Some(line) = face.font.lines(word, None).into_iter().next() else { continue };
+                            row.spawn(Node {
+                                width: u(line.width * scale),
+                                height: u(size * 1.15),
+                                flex_shrink: 0.0,
+                                ..default()
+                            }).with_children(|glyphs| {
+                                let base = size * 0.86;
+                                let mut paint = |x, y, color| crate::interface::set_scaled_bitmap_line(
+                                    glyphs, face, &line, x, base + y, scale, color, Pickable::IGNORE,
+                                );
+                                if label.outlined {
+                                    for (x, y) in [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)] {
+                                        paint(x, y, Color::BLACK);
+                                    }
+                                } else {
+                                    paint(0.7, 0.9, Color::srgba(0.0, 0.0, 0.0, 0.28));
+                                }
+                                paint(0.0, 0.0, label.color);
+                            });
+                        }
+                    });
+                }
+            });
+        });
+    }
+}
+
 /// Crisp flex-safe body text (`TextFont` scaled to 960 virtual height units).
 /// Slightly bumped vs. raw 2006 XML point size so period parchment labels, blue numerals,
 /// and dark ink stay legible across modern widescreen aspect ratios (`D125`).
-pub fn body_text(text: impl Into<String>, size_u: f32, color: Color) -> (Text, TextFont, TextColor) {
+fn fallback_text(text: impl Into<String>, size_u: f32, color: Color) -> (Text, TextFont, TextColor) {
     (
         Text::new(text.into()),
         TextFont {
@@ -548,14 +628,14 @@ pub fn spawn_bsa_cropped_layer(
 
 /// Exact painted alpha-bounds crop fractions verified from vanilla Oblivion BSAs.
 pub(crate) const MAIN_TOP_CLIP_UV: (f32, f32) = (588.0 / 1024.0, 49.0 / 64.0);
-pub(crate) const HUD_FRAME_UV: (f32, f32) = (760.0 / 1024.0, 86.0 / 128.0);
+pub(crate) const HUD_FRAME_UV: (f32, f32) = (761.0 / 1024.0, 90.0 / 128.0);
 pub(crate) const HUD_BACK_UV: (f32, f32) = (620.0 / 1024.0, 71.0 / 128.0);
 pub(crate) const INV_HILITE_EQUIPPED_UV: (f32, f32) = (652.0 / 1024.0, 64.0 / 128.0);
 pub(crate) const DECOR_FLOURISH_UV: (f32, f32) = (35.0 / 64.0, 17.0 / 32.0);
 pub(crate) const GEN_EDGE_TOP_V: f32 = 45.0 / 64.0;
-pub(crate) const GEN_EDGE_BOTTOM_V: f32 = 51.0 / 64.0;
+pub(crate) const GEN_EDGE_BOTTOM_V: f32 = 52.0 / 64.0;
 pub(crate) const GEN_EDGE_LEFT_U: f32 = 45.0 / 64.0;
-pub(crate) const GEN_EDGE_RIGHT_U: f32 = 50.0 / 64.0;
+pub(crate) const GEN_EDGE_RIGHT_U: f32 = 51.0 / 64.0;
 
 /// Compute the horizontal percentage offset for `hud_compass_face.dds` (2048x64).
 ///
@@ -656,7 +736,7 @@ pub(crate) fn spawn_bsa_carved_frame_edges(
     }
     for (path, u_frac, v_frac, l, r, t, b) in [
         (paths::GEN_TL, GEN_EDGE_LEFT_U, GEN_EDGE_TOP_V, Val::Px(0.0), Val::Auto, Val::Px(0.0), Val::Auto),
-        (paths::GEN_TR, GEN_EDGE_RIGHT_U, GEN_EDGE_TOP_V, Val::Auto, Val::Px(0.0), Val::Px(0.0), Val::Auto),
+        (paths::GEN_TR, 52.0 / 64.0, GEN_EDGE_TOP_V, Val::Auto, Val::Px(0.0), Val::Px(0.0), Val::Auto),
         (paths::GEN_BL, GEN_EDGE_LEFT_U, GEN_EDGE_BOTTOM_V, Val::Px(0.0), Val::Auto, Val::Auto, Val::Px(0.0)),
         (paths::GEN_BR, GEN_EDGE_RIGHT_U, GEN_EDGE_BOTTOM_V, Val::Auto, Val::Px(0.0), Val::Auto, Val::Px(0.0)),
     ] {
@@ -1314,7 +1394,7 @@ pub fn spawn_bsa_tab_icon_tile(
 
 /// Integrated **Oblivion bottom HUD dock** framed inside the real carved bronze
 /// `HUD_FRAME` bezel (matching `ref_01`, `ref_07`–`ref_12`, `ref_16`–`ref_17`):
-/// - Real cropped `HUD_FRAME` (`760x86` inside `1024x128`) with riveted brass end-caps
+/// - Real cropped `HUD_FRAME` (`761x90` inside `1024x128`) with riveted brass end-caps
 /// - Cropped `HUD_BACK` backing behind the transparent bars, weapon, spell, and compass bays
 /// - Real `HUD_RIBBON_HP_{EMPTY,FULL}`, `HUD_RIBBON_MP_{EMPTY,FULL}`, `HUD_RIBBON_FP_{EMPTY,FULL}`
 /// - Equipped Weapon & Active Spell medallions centered in the sculpted circular sockets
@@ -1496,12 +1576,7 @@ pub fn spawn_bsa_hud_dock(
                 ));
             } else {
                 compass.spawn((
-                    Text::new(cardinal_label(heading_rad)),
-                    TextFont {
-                        font_size: font_units(12.5),
-                        ..default()
-                    },
-                    TextColor(INK_DARK),
+                    body_text(cardinal_label(heading_rad), 12.5, INK_DARK),
                     Pickable::IGNORE,
                 ));
             }
