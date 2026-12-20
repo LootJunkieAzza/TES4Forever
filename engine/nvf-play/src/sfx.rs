@@ -1853,6 +1853,9 @@ pub fn voice_free(voices: usize, same: usize) -> bool {
     voices < MAX_VOICES && same < MAX_SAME
 }
 
+#[path = "oblivion_sfx.rs"]
+pub(crate) mod oblivion;
+
 fn init(mut commands: Commands, d: Res<PlayWorld>, data: Option<Res<nvf_assets::GameData>>) {
     let t = std::time::Instant::now();
     let forms = FxForms::build(d.lo, d.schema);
@@ -1865,6 +1868,7 @@ fn init(mut commands: Commands, d: Res<PlayWorld>, data: Option<Res<nvf_assets::
         t.elapsed().as_secs_f64() * 1000.0
     );
     let mut sfx = Sfx::new(forms);
+    if nvf_assets::data::oblivion_game() { oblivion::register(&mut sfx.forms); }
     if let Some(data) = data {
         // The folders the records name, listed on a worker (a folder's first use would
         // otherwise go through every path of the archives in the frame).
