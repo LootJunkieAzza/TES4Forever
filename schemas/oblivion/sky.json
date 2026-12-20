@@ -37,6 +37,7 @@
         },
         {
           "name": "moons_phase_length",
+          "note": "Low six bits phase length, high bits Masser and Secunda",
           "type": "u8"
         }
       ]
@@ -68,11 +69,12 @@
           "type": "u8"
         },
         {
-          "name": "unused",
-          "type": {
-            "array": "u8",
-            "count": 2
-          }
+          "name": "cloud_lower_speed",
+          "type": "u8"
+        },
+        {
+          "name": "cloud_upper_speed",
+          "type": "u8"
         },
         {
           "name": "trans_delta",

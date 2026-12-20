@@ -10,3 +10,4 @@ pub mod magic_render;
 #[cfg(test)]
 mod w13_wiring_tests;
 pub mod world;
+pub mod landscape;

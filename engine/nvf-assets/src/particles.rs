@@ -1070,9 +1070,13 @@ fn sequence_modifier_actives(file: &NifFile, dec: &Decoded, system: &str, modifi
     out
 }
 
+#[path = "oblivion_particles.rs"]
+mod oblivion_particles;
+
 /// The particle systems of one file.
 #[derive(Debug, Clone, Default)]
 pub struct PreparedParticles {
+    pub templates: std::collections::HashMap<usize, Arc<fnv_nif::scene::MeshData>>,
     pub systems: Vec<ParticleSystemDef>,
     /// Block types met among modifiers and controllers that are not read.
     pub unread: Vec<String>,
@@ -1299,6 +1303,11 @@ pub fn particle_mesh() -> Mesh {
     m
 }
 
+pub(crate) fn particle_system_type(name: &str) -> bool {
+    matches!(name, "NiParticleSystem" | "BSStripParticleSystem")
+        || (name == "NiMeshParticleSystem" && crate::data::oblivion_game())
+}
+
 impl ModelCtx<'_> {
     /// The particle systems of the file at `path` (read on first use; a failure is
     /// remembered).
@@ -1345,7 +1354,7 @@ impl ModelCtx<'_> {
         for (i, b) in file.blocks.iter().enumerate() {
             // A strip system is a particle system by its fields (particles.md §6.2).
             let strips = b.type_name == "BSStripParticleSystem";
-            if b.type_name != "NiParticleSystem" && !strips {
+            if !particle_system_type(&b.type_name) {
                 continue;
             }
             let Ok(ps) = &dec.blocks[i] else { continue };
@@ -1773,6 +1782,11 @@ impl ModelCtx<'_> {
             }
             def.material = self.materials.add(material);
             if has_emitter && def.max > 0 {
+                if b.type_name == "NiMeshParticleSystem" {
+                    if let Some(mesh) = data.and_then(|d| d.block_ref("particle_meshes")).and_then(|r| oblivion_particles::template(&dec, r)) {
+                        out.templates.insert(out.systems.len(), Arc::new(mesh));
+                    }
+                }
                 out.systems.push(def);
             }
         }

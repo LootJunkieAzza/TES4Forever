@@ -658,7 +658,8 @@ fn wind(
     mut last: Local<(Vec4, Vec2, usize)>,
 ) {
     let dir = crate::tree::wind_vector(&sky);
-    let wind = dir.truncate().extend(wind_magnitude(dir.w));
+    let magnitude = wind_magnitude(dir.w);
+    let wind = dir.truncate().extend(if nvf_assets::data::oblivion_game() { magnitude * nvf_oblivion::landscape::BREEZE } else { magnitude });
     let fade = Vec2::new(config.fade_start, config.fade_range.max(1.0));
     let built = cache.models.len();
     if *last == (wind, fade, built) {

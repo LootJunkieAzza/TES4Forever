@@ -315,8 +315,12 @@ fn despawn_all(commands: &mut Commands, entities: impl IntoIterator<Item = Entit
     }
 }
 
+#[path = "oblivion_lod.rs"]
+mod oblivion_lod;
+
 #[derive(Resource)]
 pub struct LodState {
+    vwd: oblivion_lod::Distant,
     pub settings: LodSettings,
     pub enabled: bool,
     world_name: String,
@@ -606,6 +610,7 @@ impl LodState {
         // A child with Use LOD Data shows its parent's files (`WorldIndex::lod_world`, #2345).
         let name = world.index.worldspaces[&world.index.lod_world(world.world)].edid.clone().unwrap_or_default().to_ascii_lowercase();
         LodState {
+            vwd: default(),
             settings,
             enabled,
             world_name: name,
@@ -657,6 +662,7 @@ impl LodState {
         for (_, b) in self.block_entities.drain() {
             despawn_all(commands, b.entities.into_iter().chain(b.pieces.into_iter().map(|(_, e)| e)));
         }
+        self.vwd.clear(commands);
         self.trees.clear(commands);
         self.chunks = 0;
         self.levels = [0; 4];
@@ -671,6 +677,9 @@ impl LodState {
     }
 
     fn terrain_path(&self, (l, x, y): Chunk) -> String {
+        if nvf_assets::data::oblivion_game() && self.world_name == "tamriel" {
+            return format!(r"meshes\landscape\lod\60.{x:02}.{y:02}.32.nif");
+        }
         format!("meshes\\landscape\\lod\\{0}\\{0}.level{l}.x{x}.y{y}.nif", self.world_name)
     }
 
@@ -952,6 +961,7 @@ pub(crate) fn block_masks(cells: &[(Grid, bool)], o: Grid) -> HashMap<Grid, (u16
 /// terrain out and hide their object-block segments alike.
 #[allow(clippy::too_many_arguments)]
 pub fn update_lod(
+    world: Res<WorldData>,
     mut commands: Commands,
     drawn: crate::full_detail::DrawnCells,
     mut lod: ResMut<LodState>,
@@ -979,7 +989,11 @@ pub fn update_lod(
         lod.centre = Some(c);
         let p = g.truncate();
         let s = lod.settings;
-        lod.chosen = select_chunks(p, &s, o);
+        lod.chosen = if nvf_assets::data::oblivion_game() && lod.world_name == "tamriel" {
+            oblivion_lod::tiles(p, s.terrain_reach())
+        } else {
+            select_chunks(p, &s, o)
+        };
         lod.choice += 1;
         lod.squares = block_squares(p, &s, o);
         let finest: Vec<Grid> = lod.chosen.iter().filter(|ch| ch.0 == LEVEL).map(|ch| (ch.1, ch.2)).filter(near_gen).collect();
@@ -1012,6 +1026,9 @@ pub fn update_lod(
     // Which cells are drawn (loaded, or the full-detail ring's), and which are fully
     // drawn, per level-4 square.
     let full: HashSet<Grid> = drawn.full();
+    if nvf_assets::data::oblivion_game() {
+        lod.vwd.update(&world, c, &full, &mut commands, root, &mut models);
+    }
     let masks = block_masks(&drawn.cells(true), o);
     let mut changed = false;
     let started = std::time::Instant::now();
@@ -1299,6 +1316,9 @@ fn spawn_terrain(
         // align unflagged terrain chunks with loaded and generated terrain roughness
         // and reflectance (#6158), and mark it as LOD terrain for the Physical
         // macro/strata breakup (#6176).
+        if nvf_assets::data::oblivion_game() && lod.world_name == "tamriel" {
+            oblivion_lod::texture(models, &s.material, cx, cy);
+        }
         let physical = nvf_assets::authored::physical_pbr();
         if models.materials.get(&s.material).is_some_and(|m| lod_terrain_material_needs_setup(m, physical)) {
             if let Some(mut mat) = models.materials.get_mut(&s.material) {
