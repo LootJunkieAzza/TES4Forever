@@ -69,8 +69,12 @@ pub const POWER_ATTACK_HOLD_SECS: f32 = 0.28;
 /// Every system is gated on [`nvf_assets::data::oblivion_game`].
 pub struct OblivionCombatPlugin;
 
+#[path = "../../nvf-oblivion/src/oblivion_save_state.rs"]
+mod oblivion_save_state;
+
 impl Plugin for OblivionCombatPlugin {
     fn build(&self, app: &mut App) {
+        crate::save::add_save_hook(app, oblivion_save_state::HOOK);
         app.init_resource::<OblivionCombatState>()
             .init_resource::<OblivionActiveArrows>()
             .add_message::<OblivionArrowSpawnRequest>()
@@ -98,7 +102,7 @@ impl Plugin for OblivionCombatPlugin {
 }
 
 /// Player combat skill snapshot synced from `fnv_game::oblivion_rpg`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OblivionCombatSkills {
     pub blade: u8,
     pub blunt: u8,
@@ -142,7 +146,7 @@ impl OblivionCombatSkills {
 }
 
 /// Currently equipped Oblivion weapon tracked by [`OblivionCombatState`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct EquippedOblivionWeapon {
     pub form_id: FormId,
     pub kind: OblivionWeaponKind,
@@ -156,7 +160,7 @@ pub struct EquippedOblivionWeapon {
 }
 
 /// Currently equipped left-hand shield (`Bip01 L Forearm`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct EquippedOblivionShield {
     pub form_id: FormId,
     pub heavy: bool,
@@ -168,7 +172,7 @@ pub struct EquippedOblivionShield {
 }
 
 /// Currently equipped arrow stack backed by a real `AMMO.MODL` NIF path.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct EquippedOblivionAmmo {
     pub form_id: FormId,
     /// Lowercase manifest-verified `AMMO.MODL` path (never a synthetic primitive).
@@ -335,7 +339,8 @@ pub struct OblivionMeleeSwingResult {
 
 /// Core runtime state for Oblivion melee, bow, shield, durability, fatigue
 /// collapse, and over-encumbrance mechanics.
-#[derive(Resource, Debug, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Resource, Debug, Clone)]
+#[serde(default)]
 pub struct OblivionCombatState {
     pub weapon: Option<EquippedOblivionWeapon>,
     pub shield: Option<EquippedOblivionShield>,
@@ -363,14 +368,17 @@ pub struct OblivionCombatState {
     pub blocking: bool,
     pub bow_draw_secs: Option<f32>,
     pub attack_hold_secs: Option<f32>,
+    #[serde(deserialize_with = "oblivion_save_state::direction")]
     pub attack_dir: PowerDir,
     pub swing_variant: u8,
+    #[serde(skip)]
     pub active_anim_clip: Option<&'static str>,
     pub was_weapon_out: bool,
     /// Previous frame's attack trigger state for rising-edge gating (e.g. Shield Bash).
     pub was_trigger: bool,
     pub target_resist_normal: bool,
     /// Cached equipment signature to avoid redundant inventory rescans when unchanged.
+    #[serde(skip)]
     pub last_synced_equip_hash: u64,
 }
 
@@ -1236,6 +1244,11 @@ fn sync_oblivion_combat_from_world(
     }
 
     // Preserve active poison from `OblivionMagicRuntime` if coated via potion/magic menu.
+    if let (Some(old), Some(new)) = (&state.weapon, &mut next_weapon) {
+        if old.form_id == new.form_id {
+            new.poison = old.poison;
+        }
+    }
     if let (Some(w), Some(m)) = (next_weapon.as_mut(), magic.as_deref()) {
         if w.poison.is_none() {
             if let Some(p) = m.state.active_poison.as_ref() {

@@ -198,6 +198,8 @@ pub fn add_save_hook(app: &mut App, h: SaveHook) {
 }
 
 pub use fnv_save::{CoopEngine, EngineSnapshot};
+#[path = "../../nvf-oblivion/src/oblivion_ai_save.rs"]
+pub mod oblivion_ai_save;
 
 /// Players 2–4's engine part: kept from the save loaded and written into the next one
 /// (nothing plays them yet; the game layer keeps the rest, `fnv_game::Game::coop`).
@@ -334,6 +336,9 @@ pub fn reload_for_pilot(world: &mut World, load: PendingLoad, start: crate::Play
     reset::<crate::menu::ActiveMenu>(world);
     reset::<crate::terminal::TerminalScreen>(world);
     reset::<crate::wait::WaitMenu>(world);
+    if nvf_assets::data::oblivion_game() {
+        oblivion_ai_save::reset_runtime(world);
+    }
     reset::<crate::combat::CombatStats>(world);
     reset::<crate::combat::WeaponAnim>(world);
     reset::<crate::combat::ShotVisuals>(world);

@@ -466,7 +466,7 @@ pub struct OblivionProjectile {
 }
 
 /// Active Conjuration summon instance tracked by [`OblivionMagicRuntime`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct OblivionSummonInstance {
     pub caster: FormId,
     pub source_spell: FormId,
@@ -2054,7 +2054,12 @@ pub fn advance_oblivion_projectiles(
 /// persisted via [`SAVE_HOOK`] and synchronized with `Game::player.oblivion_magic`
 /// so `M/magic.rs`, `M/stats.rs`, and native saves share one authoritative source.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct OblivionMagicRuntimeSnapshot {
+    pub active_spell: Option<FormId>,
+    pub summon: Option<OblivionSummonInstance>,
+    pub pending_reanimates: Vec<(FormId, u32)>,
+    pub bound_nifs: BTreeMap<BoundSlot, Vec<String>>,
     pub state: OblivionMagicState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equipped_weapon_form: Option<u32>,
@@ -2133,6 +2138,10 @@ pub fn snapshot_oblivion_magic_state_with_actors(
             None => (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
         };
     OblivionMagicRuntimeSnapshot {
+        active_spell: None,
+        summon: runtime.active_summon.clone(),
+        pending_reanimates: actor_effects.map(|a| a.pending_reanimates.clone()).unwrap_or_default(),
+        bound_nifs: runtime.equipped_bound_nifs.clone(),
         state: runtime.state.clone(),
         equipped_weapon_form: runtime.equipped_weapon_enchant.as_ref().map(|w| w.form_id.0),
         equipped_weapon_charge: runtime
@@ -2200,8 +2209,8 @@ pub fn hydrate_oblivion_magic_state(
         runtime.recharge_gold_mult = snap.recharge_gold_mult;
     }
     runtime.projectiles.clear();
-    runtime.active_summon = None;
-    runtime.equipped_bound_nifs.clear();
+    runtime.active_summon.clone_from(&snap.summon);
+    runtime.equipped_bound_nifs.clone_from(&snap.bound_nifs);
     runtime.last_synced_equip_hash = 0;
     runtime.last_vitals_tick_secs = None;
     if let Some(wf) = snap.equipped_weapon_form {
@@ -2257,7 +2266,10 @@ fn save_oblivion_magic_hook(world: &World) -> Option<serde_json::Value> {
     }
     let runtime = world.get_resource::<OblivionMagicRuntime>()?;
     let actor_effects = world.get_resource::<OblivionMagicActorEffects>();
-    serde_json::to_value(snapshot_oblivion_magic_state_with_actors(runtime, actor_effects)).ok()
+    let mut snap = snapshot_oblivion_magic_state_with_actors(runtime, actor_effects);
+    snap.active_spell = world.get_resource::<crate::pipboy::oblivion_menu::OblivionMenuState>()
+        .and_then(|menu| menu.active_spell);
+    serde_json::to_value(snap).ok()
 }
 
 fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
@@ -2270,7 +2282,11 @@ fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
     if let Some(mut runtime) = world.get_resource_mut::<OblivionMagicRuntime>() {
         hydrate_oblivion_magic_state(&mut runtime, &snap);
     }
+    if let Some(mut menu) = world.get_resource_mut::<crate::pipboy::oblivion_menu::OblivionMenuState>() {
+        menu.active_spell = snap.active_spell;
+    }
     if let Some(mut ae) = world.get_resource_mut::<OblivionMagicActorEffects>() {
+        ae.pending_reanimates.clone_from(&snap.pending_reanimates);
         ae.soul_trapped = snap
             .soul_trapped_actors
             .iter()
@@ -2316,6 +2332,25 @@ fn remap_oblivion_magic_hook(value: &mut serde_json::Value, remap: &fnv_save::Pl
     let Ok(mut snap) = serde_json::from_value::<OblivionMagicRuntimeSnapshot>(value.clone()) else {
         return;
     };
+    for id in [&mut snap.active_spell, &mut snap.state.race_id, &mut snap.state.birthsign_id]
+        .into_iter().flatten()
+    {
+        remap_u32_in_place(&mut id.0, remap);
+    }
+    if let Some(sum) = &mut snap.summon {
+        for id in [&mut sum.caster, &mut sum.source_spell, &mut sum.target_form_id] {
+            remap_u32_in_place(&mut id.0, remap);
+        }
+    }
+    for (id, _) in &mut snap.pending_reanimates {
+        remap_u32_in_place(&mut id.0, remap);
+    }
+    for (id, _) in &mut snap.target_resource_timers {
+        remap_u32_in_place(id, remap);
+    }
+    for effect in &mut snap.state.apparel_enchant_effects {
+        remap_u32_in_place(&mut effect.source.0, remap);
+    }
     if let Some(wf) = snap.equipped_weapon_form.as_mut() {
         remap_u32_in_place(wf, remap);
     }
@@ -4272,6 +4307,41 @@ mod tests {
         assert!((rt.state.weakness_normal_weapons - 10.0).abs() < 1e-4);
         assert_eq!(ch.attribute(fnv_game::oblivion_rpg::OblivionAttribute::Strength), initial_str + 7);
         assert_eq!(ch.skill(fnv_game::oblivion_rpg::OblivionSkill::Blade), initial_blade + 5);
+    }
+
+    #[test]
+    fn wave_h_magic_cold_load() {
+        let empty: OblivionMagicRuntimeSnapshot = serde_json::from_str("{}").unwrap();
+        assert!(empty.active_spell.is_none());
+        let mut runtime = OblivionMagicRuntime::default();
+        let spell = make_spell(0xfd000001, *b"REHE", CastDelivery::OnSelf, 20, 1, 0);
+        let enchant = EnchantmentDef {
+            form_id: FormId(0xfd800001),
+            edid: "ench".into(),
+            enchantment_type: EnchantmentType::Weapon,
+            charge_amount: 80,
+            enchant_cost: 4,
+            flags: 0,
+            effects: spell.effects.clone(),
+        };
+        runtime.custom_spells.insert(spell.form_id, spell.clone());
+        runtime.custom_enchantments.insert(enchant.form_id, enchant.clone());
+        runtime.item_charges.insert(FormId(0x01000005), 12.0);
+        let mut snap = snapshot_oblivion_magic_state(&runtime);
+        snap.active_spell = Some(spell.form_id);
+        snap.pending_reanimates.push((FormId(0x01000006), 5));
+        let mut wire = serde_json::to_value(snap).unwrap();
+        let saved = ["base", "mod"].map(|name| fnv_save::PluginEntry { name: name.into(), size: 1 });
+        let order = fnv_save::PluginRemap::from_names(&saved, &["base".into(), "new".into(), "mod".into()]);
+        remap_oblivion_magic_hook(&mut wire, &order);
+        let back: OblivionMagicRuntimeSnapshot = serde_json::from_value(wire).unwrap();
+        let mut cold = OblivionMagicRuntime::default();
+        hydrate_oblivion_magic_state(&mut cold, &back);
+        assert_eq!(back.active_spell, Some(spell.form_id));
+        assert_eq!(back.pending_reanimates, [(FormId(0x02000006), 5)]);
+        assert_eq!(cold.item_charges[&FormId(0x02000005)], 12.0);
+        assert_eq!(cold.custom_spells[&spell.form_id], spell);
+        assert_eq!(cold.custom_enchantments[&enchant.form_id], enchant);
     }
 
     #[test]

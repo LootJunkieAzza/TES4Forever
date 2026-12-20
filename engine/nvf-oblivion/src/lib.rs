@@ -5,6 +5,7 @@
 //! ~450 MB `nvforever --lib` test binary during Oblivion iteration.
 
 pub mod ai;
+pub mod ai_save_plugin;
 pub mod combat_render;
 pub mod magic_render;
 #[cfg(test)]
