@@ -9,6 +9,13 @@
 //! Strictly gated on `nvf_assets::data::oblivion_game()` so FNV/TTW are 100% untouched.
 
 use super::assets::{paths, OblivionBsaAssets};
+use super::barter_model::{
+    build_barter_rows, resolve_selected_barter_row, BarterRowKey,
+};
+use super::repair_recharge::{
+    collect_rechargeable_items, collect_repairable_items, execute_hammer_repair_batch,
+    execute_merchant_repair_batch, RechargeItemKey,
+};
 use super::style::{body_text, spawn_rule, spawn_title, OblivionUiKit, BACKDROP_SCRIM, CRIMSON, FATIGUE_GREEN, INK_DARK, INK_MUTED, MAGICKA_BLUE};
 use super::submenus::{
     spawn_alchemy_panel_bsa, spawn_barter_menu_bsa, spawn_book_reader_bsa, spawn_bsa_bg_or_load,
@@ -16,9 +23,9 @@ use super::submenus::{
     spawn_quest_updated_popup_bsa, spawn_recharge_panel_bsa,
     spawn_spellmaking_altar_bsa, spawn_text_input_bsa, AlchemyIngredientChoice, AlchemyView,
     AltarEffectConfig, AltarEffectRow, BarterMenuView, BookReaderView, ContainerItemRow,
-    ContainerSection, EnchantingView, LoadingScreenView, OblivionDialogServiceButton,
+    EnchantingView, LoadingScreenView, OblivionDialogServiceButton,
     OblivionServiceKind, PersuasionWheelView, QuestUpdatedPopupView, RechargeView, RepairView,
-    SpellmakingView, TextInputView,
+    ScrollViewport, SpellmakingView, TextInputView,
 };
 use super::{is_oblivion, OblivionMenuCache};
 use crate::dialogue::ViewInput;
@@ -26,6 +33,7 @@ use crate::dialogue_menu::{live_oblivion_disposition, DialogueMenu};
 use crate::oblivion_gmsts::OblivionGmsts;
 use crate::ui_sounds::PlayOblivionUiSfx;
 use bevy::image::CompressedImageFormatSupport;
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use fnv_game::oblivion_chargen::MISC_REPAIR_HAMMER;
 use fnv_game::oblivion_gmst::{BarterGmsts, PersuasionBribeGmsts, TrainingAndLuckGmsts};
@@ -39,11 +47,10 @@ use fnv_game::oblivion_magic::{
 use fnv_game::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionSkill};
 use fnv_game::oblivion_scripts::GOLD_001;
 use fnv_game::oblivion_systems::{
-    award_speechcraft_xp, NpcPersonality, PersuasionAction, PersuasionWheel, ReactionLevel,
-    MAX_TRAINING_PER_LEVEL,
+    award_speechcraft_xp, resolve_arrest, ArrestChoice, ArrestOutcome, NpcPersonality,
+    PersuasionAction, PersuasionWheel, ReactionLevel, MAX_TRAINING_PER_LEVEL,
 };
 use fnv_sim::forms::ItemKind;
-use fnv_sim::inventory::Extra;
 use fnv_sim::FormId;
 use std::collections::BTreeSet;
 use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
@@ -138,6 +145,7 @@ pub enum OpenOblivionSubmenu {
     Spellmaking,
     Enchanting { sigil_stone: Option<FormId> },
     TextInput { prompt: String, initial: String, target: TextInputTarget },
+    GuardArrest { guard: FormId, guard_name: String, bounty: i32 },
     Book(BookReaderView),
     Scroll(BookReaderView),
     QuestUpdated(QuestUpdatedPopupView),
@@ -161,6 +169,13 @@ pub struct PersuasionLive {
     pub personality: u8,
     pub npc_level: u32,
     pub used_this_round: [bool; 4],
+    pub selected: Option<PersuasionAction>,
+    pub started: bool,
+    /// Cumulative disposition delta strictly from player wedge/bribe actions (excludes passive decay).
+    pub action_disposition_delta: i32,
+    /// Cumulative passive timer decay ticks while wheel is open.
+    pub passive_decay_total: i32,
+    pub rounds_completed: u32,
     pub decay_accum: f32,
     pub status: Option<String>,
 }
@@ -176,6 +191,8 @@ pub struct BarterLive {
     /// Haggle slider position in `0..=40` (`0` = base prices, `40` = max haggle).
     pub haggle_slider: u8,
     pub selected: usize,
+    /// Stable selected row identity validated before debit (`P1-B2`).
+    pub selected_key: Option<BarterRowKey>,
     pub disposition: u8,
     pub status: Option<String>,
 }
@@ -203,6 +220,7 @@ pub struct AlchemyLive {
     pub mortar_tier: String,
     pub slots: [Option<(FormId, String)>; 4],
     pub selected_ing: usize,
+    pub ing_scroll: usize,
     pub status: Option<String>,
 }
 
@@ -213,6 +231,8 @@ pub struct SpellmakingLive {
     pub added_sigs: Vec<[u8; 4]>,
     pub added_meta: Vec<(CastDelivery, i32)>,
     pub selected_known: usize,
+    pub known_scroll: usize,
+    pub added_scroll: usize,
     pub editing: Option<AltarEffectConfig>,
     pub status: Option<String>,
 }
@@ -227,6 +247,8 @@ pub struct EnchantingLive {
     pub added_sigs: Vec<[u8; 4]>,
     pub added_meta: Vec<(CastDelivery, i32)>,
     pub selected_known: usize,
+    pub known_scroll: usize,
+    pub added_scroll: usize,
     pub editing: Option<AltarEffectConfig>,
     pub status: Option<String>,
 }
@@ -238,6 +260,8 @@ pub struct RechargeLive {
     pub header_name: String,
     pub charge_pool: u32,
     pub selected: usize,
+    pub selected_key: Option<RechargeItemKey>,
+    pub scroll_offset: usize,
     pub target_charge: f32,
     pub target_max_charge: f32,
     pub status: Option<String>,
@@ -248,6 +272,17 @@ pub struct RepairLive {
     pub actor: Option<FormId>,
     pub header_name: String,
     pub selected: usize,
+    pub scroll_offset: usize,
+    pub repair_seed: u64,
+    pub status: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct GuardArrestLive {
+    pub guard: FormId,
+    pub guard_name: String,
+    pub bounty: i32,
+    pub resolved: bool,
     pub status: Option<String>,
 }
 
@@ -270,6 +305,7 @@ pub enum ActiveOblivionSubmenu {
     Recharge(RechargeLive),
     Repair(RepairLive),
     TextInput(TextInputLive),
+    GuardArrest(GuardArrestLive),
     Book(BookReaderView),
     Scroll(BookReaderView),
     QuestUpdated(QuestUpdatedPopupView),
@@ -304,12 +340,18 @@ pub enum SubmenuAction {
     Close,
     // Persuasion
     PersuadeWedge(PersuasionAction),
+    PersuadeRotate,
+    PersuadeStart,
     PersuadeBribe,
     // Barter
     BarterTab(bool),
     BarterHaggleDelta(i8),
     BarterSelect(usize),
     BarterTransact,
+    // Scrollable list viewport controls (`P1-B7`)
+    ScrollList { column: u8, delta: i32 },
+    // Guard arrest response (`P1-A1`)
+    GuardArrestChoice(ArrestChoice),
     // Spell Purchase
     SpellBuy(FormId, String, i32),
     // Training
@@ -391,6 +433,7 @@ pub fn install(app: &mut App) {
         .add_message::<OpenOblivionSubmenu>()
         .add_observer(on_dialogue_service_click)
         .add_observer(on_submenu_action_click)
+        .add_observer(on_submenu_hover)
         .add_systems(
             Update,
             (
@@ -1158,78 +1201,18 @@ fn known_effect_sigs_for_player(
     g: Option<&fnv_game::game::Game<'_>>,
     magic: &OblivionMagicData,
 ) -> BTreeSet<[u8; 4]> {
-    let mut out = BTreeSet::new();
+    let mut known_sigs_out = BTreeSet::new();
     let Some(obl) = g.and_then(|g| g.player.oblivion.as_ref()) else {
-        return out;
+        return known_sigs_out;
     };
     for &sid in &obl.known_spells {
         if let Some(sp) = magic.spells.get(&sid) {
             for eff in &sp.effects {
-                out.insert(eff.effect_sig);
+                known_sigs_out.insert(eff.effect_sig);
             }
         }
     }
-    out
-}
-
-fn find_matching_output_potion(
-    sim: &crate::sim::SimState,
-    magic: &OblivionMagicData,
-    primary_sig: [u8; 4],
-    is_poison: bool,
-) -> Option<FormId> {
-    let mut fallback_kind: Option<FormId> = None;
-    for (&pid, def) in &magic.potions {
-        if sim.forms.get(pid).is_none() {
-            continue;
-        }
-        let def_poison = !def.effects.is_empty()
-            && def
-                .effects
-                .iter()
-                .all(|e| magic.effect_by_sig(e.effect_sig).is_some_and(OblivionMagicEffectDef::is_harmful));
-        if def_poison == is_poison {
-            if def.effects.iter().any(|e| e.effect_sig == primary_sig) {
-                return Some(pid);
-            }
-            if fallback_kind.is_none() {
-                fallback_kind = Some(pid);
-            }
-        }
-    }
-    fallback_kind
-}
-
-fn damaged_player_items(sim: &crate::sim::SimState) -> Vec<(FormId, String, Extra, f32)> {
-    let mut out = Vec::new();
-    let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
-        return out;
-    };
-    for (id, extra, count) in inv.groups() {
-        if count <= 0 {
-            continue;
-        }
-        let cond = extra.condition.unwrap_or(1.0);
-        if cond >= 0.999 {
-            continue;
-        }
-        let Some(base) = sim.forms.get(id) else {
-            continue;
-        };
-        let fnv_sim::forms::BaseData::Item(it) = &base.data else {
-            continue;
-        };
-        if !matches!(it.kind, ItemKind::Weapon | ItemKind::Armor) {
-            continue;
-        }
-        let name = base
-            .name
-            .clone()
-            .or_else(|| base.edid.clone())
-            .unwrap_or_else(|| format!("{:08X}", id.0));
-        out.push((id, name, extra, cond));
-    }
-    out
+    known_sigs_out
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1282,6 +1265,11 @@ fn open_submenus(
                 personality,
                 npc_level,
                 used_this_round: [false; 4],
+                selected: Some(PersuasionAction::Admire),
+                started: true,
+                action_disposition_delta: 0,
+                passive_decay_total: 0,
+                rounds_completed: 0,
                 decay_accum: 0.0,
                 status: None,
             })
@@ -1292,6 +1280,14 @@ fn open_submenus(
                 (if mercantile >= 100 { 100 + extra_barter_gold } else { 100 }, 25),
                 |g| merchant_caps_for_actor(g, actor, mercantile, extra_barter_gold),
             );
+            let initial_key = sim
+                .as_deref()
+                .and_then(|s| {
+                    build_barter_rows(s, true, actor, mercantile, 0, merchant_gold_cap)
+                        .into_iter()
+                        .next()
+                        .map(|r| r.key)
+                });
             ActiveOblivionSubmenu::Barter(BarterLive {
                 actor,
                 merchant_name: name,
@@ -1300,6 +1296,7 @@ fn open_submenus(
                 buy_tab: true,
                 haggle_slider: 0,
                 selected: 0,
+                selected_key: initial_key,
                 disposition: disp,
                 status: None,
             })
@@ -1340,12 +1337,17 @@ fn open_submenus(
             let charge_pool = soul_gem
                 .and_then(|id| resolve_captured_soul_gem(id, &cache.magic, magic_rt.as_deref()))
                 .map_or(0, |(soul, _, _)| soul.charge_value());
-            let (target_charge, target_max_charge) = magic_rt
+            let items = sim
                 .as_deref()
-                .and_then(|rt| rt.equipped_weapon_enchant.as_ref())
-                .map_or((0.0, 0.0), |w| (w.current_charge, w.max_charge));
-            let status = if target_max_charge <= 0.0 {
-                Some("No enchanted weapon equipped to recharge.".to_string())
+                .map(|s| collect_rechargeable_items(s, magic_rt.as_deref(), &cache.magic, None))
+                .unwrap_or_default();
+            let first = items.first();
+            let (selected_key, target_charge, target_max_charge) = first.map_or(
+                (None, 0.0, 0.0),
+                |it| (Some(it.key), it.current_charge, it.max_charge),
+            );
+            let status = if items.is_empty() {
+                Some("No enchanted weapon available to recharge.".to_string())
             } else {
                 match soul_gem {
                     Some(id)
@@ -1362,6 +1364,8 @@ fn open_submenus(
                 header_name: name,
                 charge_pool,
                 selected: 0,
+                selected_key,
+                scroll_offset: 0,
                 target_charge,
                 target_max_charge,
                 status,
@@ -1372,6 +1376,8 @@ fn open_submenus(
                 actor,
                 header_name: name,
                 selected: 0,
+                scroll_offset: 0,
+                repair_seed: 0x51A7_1420,
                 status: None,
             })
         }
@@ -1380,6 +1386,7 @@ fn open_submenus(
                 mortar_tier,
                 slots: [None, None, None, None],
                 selected_ing: 0,
+                ing_scroll: 0,
                 status: None,
             })
         }
@@ -1390,6 +1397,8 @@ fn open_submenus(
                 added_sigs: Vec::new(),
                 added_meta: Vec::new(),
                 selected_known: 0,
+                known_scroll: 0,
+                added_scroll: 0,
                 editing: None,
                 status: None,
             })
@@ -1426,6 +1435,8 @@ fn open_submenus(
                 added_sigs: Vec::new(),
                 added_meta: Vec::new(),
                 selected_known: 0,
+                known_scroll: 0,
+                added_scroll: 0,
                 editing: None,
                 status: None,
             })
@@ -1440,6 +1451,15 @@ fn open_submenus(
                 target,
             })
         }
+        OpenOblivionSubmenu::GuardArrest { guard, guard_name, bounty } => {
+            ActiveOblivionSubmenu::GuardArrest(GuardArrestLive {
+                guard,
+                guard_name,
+                bounty,
+                resolved: false,
+                status: None,
+            })
+        }
         OpenOblivionSubmenu::Book(view) => ActiveOblivionSubmenu::Book(view),
         OpenOblivionSubmenu::Scroll(view) => ActiveOblivionSubmenu::Scroll(view),
         OpenOblivionSubmenu::QuestUpdated(view) => ActiveOblivionSubmenu::QuestUpdated(view),
@@ -1449,15 +1469,45 @@ fn open_submenus(
     overlay.bump();
 }
 
-/// Per-frame tick: Persuasion UESP live disposition decay, Esc to close, TextInput keyboard entry.
+/// Shared Persuasion wheel rotation command used by BOTH `KeyR` and the `Rotate` button (`P1-B1`).
+fn apply_persuasion_rotate(p: &mut PersuasionLive, ui_sfx: &mut MessageWriter<PlayOblivionUiSfx>) {
+    p.wheel.wedges.rotate_right(1);
+    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::PersuasionRotate));
+    p.status = Some("Rotated wheel".to_string());
+}
+
+/// Hover observer tracking active Persuasion quadrant highlight (`P1-B1`).
+fn on_submenu_hover(
+    over: On<PointerOver>,
+    btns: Query<&SubmenuAction>,
+    mut overlay: ResMut<OblivionSubmenuOverlay>,
+) {
+    if let Ok(SubmenuAction::PersuadeWedge(act)) = btns.get(over.entity) {
+        if let Some(ActiveOblivionSubmenu::Persuasion(p)) = overlay.active.as_mut() {
+            if p.selected != Some(*act) {
+                p.selected = Some(*act);
+                overlay.bump();
+            }
+        }
+    }
+}
+
+/// Per-frame tick: Persuasion UESP live disposition decay, Esc to close, wheel/key list scroll, TextInput.
+#[allow(clippy::too_many_arguments)]
 fn tick_submenus(
     time: Res<Time<Real>>,
     keys: Res<ButtonInput<KeyCode>>,
+    mut wheel: MessageReader<MouseWheel>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     mut script: Option<ResMut<crate::script::ScriptState>>,
+    sim: Option<Res<crate::sim::SimState>>,
+    magic_rt: Option<Res<crate::oblivion_magic::OblivionMagicRuntime>>,
+    cache: Res<OblivionMenuCache>,
+    play_world: Option<Res<crate::PlayWorld>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     if overlay.active.is_none() {
+        wheel.clear();
         return;
     }
     if keys.just_pressed(KeyCode::Escape) {
@@ -1470,26 +1520,52 @@ fn tick_submenus(
         overlay.close();
         return;
     }
+    let mut wheel_delta = 0i32;
+    for w in wheel.read() {
+        let step = match w.unit {
+            MouseScrollUnit::Line => w.y,
+            MouseScrollUnit::Pixel => w.y / 24.0,
+        };
+        if step > 0.1 {
+            wheel_delta -= 1;
+        } else if step < -0.1 {
+            wheel_delta += 1;
+        }
+    }
+    let key_scroll_delta = if keys.just_pressed(KeyCode::ArrowDown) {
+        1
+    } else if keys.just_pressed(KeyCode::ArrowUp) {
+        -1
+    } else if keys.just_pressed(KeyCode::PageDown) {
+        5
+    } else if keys.just_pressed(KeyCode::PageUp) {
+        -5
+    } else {
+        0
+    };
+    let scroll_delta = wheel_delta + key_scroll_delta;
+
     let dt = time.delta_secs();
     let mut changed = false;
     let mut confirm_text: Option<(TextInputTarget, String)> = None;
 
+    let lo = play_world.as_deref().map(|pw| pw.lo);
     match overlay.active.as_mut() {
         Some(ActiveOblivionSubmenu::Persuasion(p)) => {
             if keys.just_pressed(KeyCode::KeyR) {
-                p.wheel.wedges.rotate_right(1);
-                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::PersuasionRotate));
-                p.status = Some("Rotated wheel".to_string());
+                apply_persuasion_rotate(p, &mut ui_sfx);
                 changed = true;
             }
             // UESP rule: disposition ticks downward continuously while wheel is open
-            // (50% slower at Journeyman Speechcraft >= 50).
+            // (50% slower at Journeyman Speechcraft >= 50). Tracked separately from
+            // `action_disposition_delta` so passive decay never masquerades as action delta!
             let decay_period = if p.speechcraft >= 50 { 2.0 } else { 1.0 };
             p.decay_accum += dt;
             if p.decay_accum >= decay_period {
                 p.decay_accum -= decay_period;
                 if p.wheel.disposition > 0 {
                     p.wheel.disposition = p.wheel.disposition.saturating_sub(1);
+                    p.passive_decay_total += 1;
                     if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                         g.extra
                             .entry(p.actor)
@@ -1499,6 +1575,69 @@ fn tick_submenus(
                     }
                     changed = true;
                 }
+            }
+        }
+        Some(ActiveOblivionSubmenu::Alchemy(al)) if scroll_delta != 0 => {
+            let total = sim
+                .as_deref()
+                .and_then(|s| s.world.peek(FormId::PLAYER_REF)?.inventory.as_ref())
+                .map_or(0, |inv| {
+                    inv.iter()
+                        .filter(|&(id, c)| c > 0 && cache.magic.ingredients.contains_key(&id))
+                        .count()
+                });
+            let before = al.ing_scroll;
+            ScrollViewport::scroll_by(&mut al.ing_scroll, scroll_delta, total, 9);
+            if al.ing_scroll != before {
+                changed = true;
+            }
+        }
+        Some(ActiveOblivionSubmenu::Spellmaking(sm)) if scroll_delta != 0 && sm.editing.is_none() => {
+            let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+            let total = known_altar_effects(g, &cache.magic, MGEF_FLAG_SPELLMAKING).len();
+            let before = sm.known_scroll;
+            ScrollViewport::scroll_by(&mut sm.known_scroll, scroll_delta, total, 7);
+            if sm.known_scroll != before {
+                changed = true;
+            }
+        }
+        Some(ActiveOblivionSubmenu::Enchanting(en)) if scroll_delta != 0 && en.editing.is_none() => {
+            let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+            let total = known_altar_effects(g, &cache.magic, MGEF_FLAG_ENCHANTING).len();
+            let before = en.known_scroll;
+            ScrollViewport::scroll_by(&mut en.known_scroll, scroll_delta, total, 7);
+            if en.known_scroll != before {
+                changed = true;
+            }
+        }
+        Some(ActiveOblivionSubmenu::Repair(rp)) if scroll_delta != 0 => {
+            let armorer = script
+                .as_deref()
+                .and_then(|s| s.rt.as_ref())
+                .and_then(|rt| rt.game.player.oblivion.as_ref())
+                .map_or(25, |o| o.skill(OblivionSkill::Armorer));
+            let total = sim
+                .as_deref()
+                .map_or(0, |s| {
+                    collect_repairable_items(s, rp.actor.is_some(), armorer, magic_rt.as_deref(), lo)
+                        .len()
+                });
+            let before = rp.scroll_offset;
+            ScrollViewport::scroll_by(&mut rp.scroll_offset, scroll_delta, total, 7);
+            if rp.scroll_offset != before {
+                changed = true;
+            }
+        }
+        Some(ActiveOblivionSubmenu::Recharge(rc)) if scroll_delta != 0 => {
+            let total = sim
+                .as_deref()
+                .map_or(0, |s| {
+                    collect_rechargeable_items(s, magic_rt.as_deref(), &cache.magic, lo).len()
+                });
+            let before = rc.scroll_offset;
+            ScrollViewport::scroll_by(&mut rc.scroll_offset, scroll_delta, total, 7);
+            if rc.scroll_offset != before {
+                changed = true;
             }
         }
         Some(ActiveOblivionSubmenu::Book(view)) => {
@@ -1581,11 +1720,13 @@ fn on_submenu_action_click(
     mut magic_rt: Option<ResMut<crate::oblivion_magic::OblivionMagicRuntime>>,
     mut cache: ResMut<OblivionMenuCache>,
     gmsts: Option<Res<OblivionGmsts>>,
+    play_world: Option<Res<crate::PlayWorld>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
     let Ok(action) = btns.get(click.entity) else {
         return;
     };
+    let lo = play_world.as_deref().map(|pw| pw.lo);
     let barter_g = gmsts.as_deref().map_or_else(|| OblivionGmsts::default().barter(), OblivionGmsts::barter);
     let bribe_g = gmsts.as_deref().map_or_else(|| OblivionGmsts::default().persuasion_bribe(), OblivionGmsts::persuasion_bribe);
     let train_g = gmsts.as_deref().map_or_else(|| OblivionGmsts::default().training_and_luck(), OblivionGmsts::training_and_luck);
@@ -1608,11 +1749,15 @@ fn on_submenu_action_click(
                 if p.used_this_round[idx] {
                     return;
                 }
+                p.selected = Some(act);
                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::PersuasionRotate));
                 let res = p.wheel.pick(act, p.speechcraft, p.personality);
                 p.used_this_round[idx] = true;
+                p.action_disposition_delta =
+                    p.action_disposition_delta.saturating_add(res.disposition_delta);
                 if p.used_this_round.iter().all(|&u| u) {
                     p.used_this_round = [false; 4];
+                    p.rounds_completed = p.rounds_completed.saturating_add(1);
                 }
                 if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                     g.extra
@@ -1632,11 +1777,27 @@ fn on_submenu_action_click(
                 ));
             }
         }
+        SubmenuAction::PersuadeRotate => {
+            if let Some(ActiveOblivionSubmenu::Persuasion(p)) = overlay.active.as_mut() {
+                apply_persuasion_rotate(p, &mut ui_sfx);
+            }
+        }
+        SubmenuAction::PersuadeStart => {
+            if let Some(ActiveOblivionSubmenu::Persuasion(p)) = overlay.active.as_mut() {
+                p.started = true;
+                p.used_this_round = [false; 4];
+                p.decay_accum = 0.0;
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
+                p.status = Some("Persuasion round ready.".to_string());
+            }
+        }
         SubmenuAction::PersuadeBribe => {
             if let Some(ActiveOblivionSubmenu::Persuasion(p)) = overlay.active.as_mut() {
                 let cost = uesp_bribe_cost_with_gmst(p.npc_level, p.speechcraft, bribe_g);
                 let have = player_gold_peek(sim.as_deref());
-                let res = p.wheel.bribe(have, cost, p.personality);
+                // Apply bribe on a copy and commit to `p.wheel` ONLY after gold debit succeeds (`P1-B1`).
+                let mut wheel_copy = p.wheel.clone();
+                let res = wheel_copy.bribe(have, cost, p.personality);
                 if res.accepted {
                     let paid = sim
                         .as_deref_mut()
@@ -1647,10 +1808,13 @@ fn on_submenu_action_click(
                         if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                             g.oblivion_scripts.service_refusal_reason = 1;
                         }
-                        p.status = Some("Gold payment failed; bribe cancelled.".to_string());
+                        p.status = Some("Gold payment failed; bribe rolled back.".to_string());
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
                     }
+                    p.wheel = wheel_copy;
+                    p.action_disposition_delta =
+                        p.action_disposition_delta.saturating_add(res.disposition_delta);
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
                     if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                         g.extra
@@ -1679,6 +1843,17 @@ fn on_submenu_action_click(
                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuTab));
                 b.buy_tab = buy;
                 b.selected = 0;
+                let p_merc = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .and_then(|rt| rt.game.player.oblivion.as_ref())
+                    .map_or(25, |o| o.skill(OblivionSkill::Mercantile));
+                b.selected_key = sim.as_deref().and_then(|s| {
+                    build_barter_rows(s, b.buy_tab, b.actor, p_merc, b.haggle_slider, b.merchant_gold_cap)
+                        .into_iter()
+                        .next()
+                        .map(|r| r.key)
+                });
             }
         }
         SubmenuAction::BarterHaggleDelta(delta) => {
@@ -1692,6 +1867,16 @@ fn on_submenu_action_click(
             if let Some(ActiveOblivionSubmenu::Barter(b)) = overlay.active.as_mut() {
                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 b.selected = idx;
+                let p_merc = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .and_then(|rt| rt.game.player.oblivion.as_ref())
+                    .map_or(25, |o| o.skill(OblivionSkill::Mercantile));
+                b.selected_key = sim.as_deref().and_then(|s| {
+                    build_barter_rows(s, b.buy_tab, b.actor, p_merc, b.haggle_slider, b.merchant_gold_cap)
+                        .get(idx)
+                        .map(|r| r.key.clone())
+                });
             }
         }
         SubmenuAction::BarterTransact => {
@@ -1723,19 +1908,29 @@ fn on_submenu_action_click(
                 } else if let Some(s) = sim.as_deref_mut() {
                     let source = if b.buy_tab { b.actor } else { FormId::PLAYER_REF };
                     let dest = if b.buy_tab { FormId::PLAYER_REF } else { b.actor };
-                    let rows = collect_actor_items(s, source);
-                    if let Some((item_id, name, base_val)) = rows.get(b.selected).cloned() {
-                        let base = base_val.max(1);
-                        let price = if p_merc >= 100 {
-                            base
-                        } else if b.buy_tab {
-                            let mult = (1.15 - f32::from(b.haggle_slider) * 0.01).clamp(0.55, 2.0);
-                            (base as f32 * mult).round().max(1.0) as i32
-                        } else {
-                            let mult = (0.50 + f32::from(b.haggle_slider) * 0.01).clamp(0.15, 1.0);
-                            ((base as f32 * mult).round().max(1.0) as i32)
-                                .min(b.merchant_gold_cap as i32)
-                        };
+                    // Rebuild stable sorted rows and validate selected identity before debit (`P1-B2`).
+                    let rows = build_barter_rows(
+                        s,
+                        b.buy_tab,
+                        b.actor,
+                        p_merc,
+                        b.haggle_slider,
+                        b.merchant_gold_cap,
+                    );
+                    let Some((resolved_idx, row)) =
+                        resolve_selected_barter_row(&rows, b.selected_key.as_ref(), b.selected)
+                    else {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        b.status = Some("Selected item is no longer available.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    };
+                    let item_id = row.key.base_id;
+                    let name = row.item.name.clone();
+                    let price = row.quote;
+                    b.selected = resolved_idx;
+                    b.selected_key = Some(row.key.clone());
+                    {
                         if b.buy_tab {
                             let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
                             if have < price {
@@ -1802,6 +1997,111 @@ fn on_submenu_action_click(
                                 }
                             }
                             b.status = Some(format!("Sold {name} for {price}g (cap {}g intact)", b.merchant_gold_cap));
+                        }
+                    }
+                }
+            }
+        }
+        SubmenuAction::ScrollList { column, delta } => {
+            match overlay.active.as_mut() {
+                Some(ActiveOblivionSubmenu::Alchemy(al)) => {
+                    let total = sim
+                        .as_deref()
+                        .and_then(|s| s.world.peek(FormId::PLAYER_REF)?.inventory.as_ref())
+                        .map_or(0, |inv| {
+                            inv.iter()
+                                .filter(|&(id, c)| c > 0 && cache.magic.ingredients.contains_key(&id))
+                                .count()
+                        });
+                    ScrollViewport::scroll_by(&mut al.ing_scroll, delta, total, 9);
+                }
+                Some(ActiveOblivionSubmenu::Spellmaking(sm)) => {
+                    let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+                    if column == 0 {
+                        let total = known_altar_effects(g, &cache.magic, MGEF_FLAG_SPELLMAKING).len();
+                        ScrollViewport::scroll_by(&mut sm.known_scroll, delta, total, 7);
+                    } else {
+                        ScrollViewport::scroll_by(&mut sm.added_scroll, delta, sm.added.len(), 7);
+                    }
+                }
+                Some(ActiveOblivionSubmenu::Enchanting(en)) => {
+                    let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+                    if column == 0 {
+                        let total = known_altar_effects(g, &cache.magic, MGEF_FLAG_ENCHANTING).len();
+                        ScrollViewport::scroll_by(&mut en.known_scroll, delta, total, 7);
+                    } else {
+                        ScrollViewport::scroll_by(&mut en.added_scroll, delta, en.added.len(), 7);
+                    }
+                }
+                Some(ActiveOblivionSubmenu::Repair(rp)) => {
+                    let armorer = script
+                        .as_deref()
+                        .and_then(|s| s.rt.as_ref())
+                        .and_then(|rt| rt.game.player.oblivion.as_ref())
+                        .map_or(25, |o| o.skill(OblivionSkill::Armorer));
+                    let total = sim.as_deref().map_or(0, |s| {
+                        collect_repairable_items(s, rp.actor.is_some(), armorer, magic_rt.as_deref(), lo)
+                            .len()
+                    });
+                    ScrollViewport::scroll_by(&mut rp.scroll_offset, delta, total, 7);
+                }
+                Some(ActiveOblivionSubmenu::Recharge(rc)) => {
+                    let total = sim.as_deref().map_or(0, |s| {
+                        collect_rechargeable_items(s, magic_rt.as_deref(), &cache.magic, lo).len()
+                    });
+                    ScrollViewport::scroll_by(&mut rc.scroll_offset, delta, total, 7);
+                }
+                _ => {}
+            }
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuPrevNext));
+        }
+        SubmenuAction::GuardArrestChoice(choice) => {
+            if let Some(ActiveOblivionSubmenu::GuardArrest(ga)) = overlay.active.as_mut() {
+                if let (Some(rt), Some(s)) = (
+                    script.as_deref_mut().and_then(|sc| sc.rt.as_mut()),
+                    sim.as_deref_mut(),
+                ) {
+                    let disp = live_oblivion_disposition(&rt.game, ga.guard);
+                    let guard = ga.guard;
+                    let outcome = crate::script::with_world(rt, s, |rt| {
+                        resolve_arrest(&mut rt.game, guard, choice, disp, &[], 0xA1E5_7001)
+                    });
+                    match outcome {
+                        ArrestOutcome::PaidFine { gold_paid, stolen_confiscated, .. } => {
+                            ga.bounty = 0;
+                            ga.resolved = true;
+                            ga.status = Some(format!(
+                                "Paid {gold_paid}g fine ({stolen_confiscated} stolen item(s) confiscated)."
+                            ));
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
+                            overlay.close();
+                            return;
+                        }
+                        ArrestOutcome::WentToJail { days_served, bounty_cleared, .. } => {
+                            ga.bounty = 0;
+                            ga.resolved = true;
+                            ga.status = Some(format!(
+                                "Served {days_served} day(s) in jail (bounty {bounty_cleared}g cleared)."
+                            ));
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
+                            overlay.close();
+                            return;
+                        }
+                        ArrestOutcome::ResistedArrest { .. } => {
+                            ga.resolved = true;
+                            ga.status = Some("Resisted arrest! Guards are hostile.".to_string());
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            overlay.close();
+                            return;
+                        }
+                        ArrestOutcome::InsufficientGold { owed, available } => {
+                            ga.status = Some(format!("Need {owed}g to pay fine (have {available}g)."));
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        }
+                        _ => {
+                            ga.resolved = true;
+                            overlay.close();
+                            return;
                         }
                     }
                 }
@@ -1991,20 +2291,32 @@ fn on_submenu_action_click(
                         return;
                     }
                 };
-                let is_poison = crafted.kind == CraftedKind::Poison;
-                let primary_sig = crafted.effects[0].effect_sig;
-                let Some(out_id) = find_matching_output_potion(s, &cache.magic, primary_sig, is_poison) else {
+                // Persist an exact generated potion/poison with ALL crafted effects, magnitudes,
+                // durations, and poison flag through `OblivionMagicRuntime` (`P1-B4`).
+                // Never substitute an unrelated vanilla ALCH template!
+                let Some(rt_magic) = magic_rt.as_deref_mut() else {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                    al.status = Some("No matching ALCH output template loaded; nothing consumed.".to_string());
+                    al.status = Some("Magic runtime unavailable; ingredients kept.".to_string());
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
                 };
+                let potion_def = match rt_magic.register_custom_potion(s, &crafted) {
+                    Ok(def) => def,
+                    Err(msg) => {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        al.status = Some(format!("{msg}; ingredients kept."));
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
+                };
+                let out_id = potion_def.form_id;
                 let mut removed = Vec::with_capacity(picked.len());
                 for id in &picked {
                     if s.world.remove_item(FormId::PLAYER_REF, *id, 1).ok() != Some(1) {
                         for prev in removed {
                             let _ = s.world.add_item(FormId::PLAYER_REF, prev, 1);
                         }
+                        rt_magic.unregister_custom_potion(out_id);
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         al.status = Some("Ingredient removal failed; aborting.".to_string());
                         overlay.revision = overlay.revision.wrapping_add(1);
@@ -2016,24 +2328,23 @@ fn on_submenu_action_click(
                     for prev in removed {
                         let _ = s.world.add_item(FormId::PLAYER_REF, prev, 1);
                     }
+                    rt_magic.unregister_custom_potion(out_id);
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     al.status = Some("Could not add brewed item to inventory; ingredients returned.".to_string());
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
                 }
+                cache.magic.potions.insert(out_id, potion_def.clone());
                 // Award Alchemy XP ONLY after output item is persisted in inventory.
                 let _ = obl.add_skill_xp(OblivionSkill::Alchemy, crafted.xp_awarded);
-                let out_name = cache
-                    .magic
-                    .potions
-                    .get(&out_id)
-                    .map(|p| p.name.clone())
-                    .unwrap_or_else(|| if is_poison { "Custom Poison".to_string() } else { "Custom Potion".to_string() });
                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::AlchemyPotionCreate));
                 al.slots = [None, None, None, None];
                 al.status = Some(format!(
-                    "Brewed {out_name} (val {}g, +{} Alchemy XP)!",
-                    crafted.value, crafted.xp_awarded
+                    "Brewed {} ({} effect(s), val {}g, +{} Alchemy XP)!",
+                    potion_def.name,
+                    potion_def.effects.len(),
+                    crafted.value,
+                    crafted.xp_awarded
                 ));
             }
         }
@@ -2541,6 +2852,14 @@ fn on_submenu_action_click(
             if let Some(ActiveOblivionSubmenu::Recharge(rc)) = overlay.active.as_mut() {
                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 rc.selected = idx;
+                if let Some(s) = sim.as_deref() {
+                    let items = collect_rechargeable_items(s, magic_rt.as_deref(), &cache.magic, lo);
+                    if let Some(it) = items.get(idx) {
+                        rc.selected_key = Some(it.key);
+                        rc.target_charge = it.current_charge;
+                        rc.target_max_charge = it.max_charge;
+                    }
+                }
             }
         }
         SubmenuAction::RechargeApply => {
@@ -2551,30 +2870,35 @@ fn on_submenu_action_click(
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
                 };
-                let Some((weapon_id, cur_charge, max_charge)) = rt
-                    .equipped_weapon_enchant
-                    .as_ref()
-                    .map(|w| (w.form_id, w.current_charge, w.max_charge))
-                else {
-                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                    rc.status = Some("No enchanted weapon equipped to recharge.".to_string());
-                    overlay.revision = overlay.revision.wrapping_add(1);
-                    return;
-                };
-                rc.target_charge = cur_charge;
-                rc.target_max_charge = max_charge;
-                if max_charge <= 0.0 || cur_charge >= max_charge - 1e-4 {
-                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                    rc.status = Some("Item is already fully charged.".to_string());
-                    overlay.revision = overlay.revision.wrapping_add(1);
-                    return;
-                }
                 let Some(s) = sim.as_deref_mut() else {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     rc.status = Some("Inventory unavailable.".to_string());
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
                 };
+                let items = collect_rechargeable_items(s, Some(&*rt), &cache.magic, lo);
+                let selected_item = rc
+                    .selected_key
+                    .and_then(|k| items.iter().find(|it| it.key == k))
+                    .or_else(|| items.get(rc.selected))
+                    .cloned();
+                let Some(item) = selected_item else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    rc.status = Some("No enchanted weapon selected to recharge.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                };
+                let cur_charge = item.current_charge;
+                let max_charge = item.max_charge;
+                rc.selected_key = Some(item.key);
+                rc.target_charge = cur_charge;
+                rc.target_max_charge = max_charge;
+                if max_charge <= 0.0 || cur_charge >= max_charge - 1e-4 {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    rc.status = Some(format!("{} is already fully charged.", item.name));
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                }
                 if let Some(gem_id) = rc.soul_gem {
                     let Some((soul, is_reusable, slot_idx)) =
                         resolve_captured_soul_gem(gem_id, &cache.magic, Some(&*rt))
@@ -2605,6 +2929,12 @@ fn on_submenu_action_click(
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
                     };
+                    if outcome.charge_restored <= 1e-4 {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rc.status = Some("Soul gem restored no charge; kept.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
                     if outcome.gem_consumed {
                         if s.world.remove_item(FormId::PLAYER_REF, gem_id, 1).ok() != Some(1) {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -2623,15 +2953,19 @@ fn on_submenu_action_click(
                             slot.soul = SoulLevel::None;
                         }
                     }
-                    if let Some(w) = rt.equipped_weapon_enchant.as_mut() {
-                        w.current_charge = outcome.new_charge;
-                    }
-                    rt.item_charges.insert(weapon_id, outcome.new_charge);
+                    // Commit strictly against the selected weapon instance (`P1-B6`).
+                    rt.set_instance_charge(
+                        item.key.form_id,
+                        item.key.instance_key,
+                        outcome.new_charge,
+                        item.equipped,
+                    );
                     rc.target_charge = outcome.new_charge;
                     rc.charge_pool = outcome.new_charge.round() as u32;
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
                     rc.status = Some(format!(
-                        "Recharged +{} pts ({}/{})!",
+                        "Recharged {} +{} pts ({}/{})!",
+                        item.name,
                         outcome.charge_restored.round() as u32,
                         rc.target_charge.round() as u32,
                         rc.target_max_charge.round() as u32
@@ -2650,17 +2984,23 @@ fn on_submenu_action_click(
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         rc.status = Some("Gold payment failed.".to_string());
                     } else {
-                        if let Some(w) = rt.equipped_weapon_enchant.as_mut() {
-                            w.current_charge = max_charge;
-                        }
-                        rt.item_charges.insert(weapon_id, max_charge);
+                        rt.set_instance_charge(
+                            item.key.form_id,
+                            item.key.instance_key,
+                            max_charge,
+                            item.equipped,
+                        );
                         rc.target_charge = max_charge;
                         rc.charge_pool = max_charge.round() as u32;
                         if let Some(g) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()).map(|rt| &mut rt.game) {
                             g.oblivion_scripts.service_refusal_reason = 0;
                         }
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
-                        rc.status = Some(format!("Recharged +{} pts for {cost}g!", missing.round() as u32));
+                        rc.status = Some(format!(
+                            "Recharged {} +{} pts for {cost}g!",
+                            item.name,
+                            missing.round() as u32
+                        ));
                     }
                 }
             }
@@ -2679,84 +3019,80 @@ fn on_submenu_action_click(
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
                 };
-                let damaged = damaged_player_items(s);
-                if damaged.is_empty() {
+                let armorer = script
+                    .as_deref()
+                    .and_then(|sc| sc.rt.as_ref())
+                    .and_then(|rt| rt.game.player.oblivion.as_ref())
+                    .map_or(25, |o| o.skill(OblivionSkill::Armorer));
+                let is_merchant = rp.actor.is_some();
+                let candidates =
+                    collect_repairable_items(s, is_merchant, armorer, magic_rt.as_deref(), lo);
+                if candidates.is_empty() {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     rp.status = Some("Nothing needs repair.".to_string());
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
                 }
-                if rp.actor.is_none() {
-                    let hammers = s.world.item_count(FormId::PLAYER_REF, MISC_REPAIR_HAMMER).unwrap_or(0);
-                    if hammers < 1 {
+                if !is_merchant {
+                    let Some(rt) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()) else {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        rp.status = Some("Need a Repair Hammer.".to_string());
+                        rp.status = Some("Character state unavailable.".to_string());
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
-                    }
-                    let armorer = script
-                        .as_deref()
-                        .and_then(|sc| sc.rt.as_ref())
-                        .and_then(|rt| rt.game.player.oblivion.as_ref())
-                        .map_or(25, |o| o.skill(OblivionSkill::Armorer));
-                    let max_cond = if armorer >= 75 { 1.25 } else { 1.0 };
-                    let restore_frac = ((20.0 + f32::from(armorer) * 0.8) / 100.0).clamp(0.2, 1.0);
-                    let mut repaired = 0usize;
-                    if let Ok(inv) = s.world.inventory_mut(FormId::PLAYER_REF) {
-                        for (id, _, extra, cond) in damaged {
-                            let target = (cond + restore_frac).min(max_cond);
-                            if target > cond + 1e-4 && inv.set_condition_one(id, extra, target) {
-                                repaired += 1;
-                            }
-                        }
-                    }
-                    if repaired > 0 {
+                    };
+                    rp.repair_seed = rp.repair_seed.wrapping_add(1);
+                    let seed = rp.repair_seed;
+                    let summary = crate::script::with_world(rt, s, |rt| {
+                        execute_hammer_repair_batch(&mut rt.game, &candidates, seed)
+                    });
+                    if summary.repaired_count > 0 {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::RepairHammer));
-                        if let Some(obl) = script
-                            .as_deref_mut()
-                            .and_then(|sc| sc.rt.as_mut())
-                            .and_then(|rt| rt.game.player.oblivion.as_mut())
-                        {
-                            obl.add_skill_xp(OblivionSkill::Armorer, 1.5 * repaired as f32);
+                        let mut msg = format!("Repaired {} item(s)", summary.repaired_count);
+                        if summary.hammers_broken > 0 {
+                            msg.push_str(&format!(", {} hammer(s) broke", summary.hammers_broken));
                         }
-                        rp.status = Some(format!("Repaired {repaired} item(s) (+Armorer XP)!"));
+                        if summary.skipped_enchanted > 0 {
+                            msg.push_str(&format!(
+                                ", {} enchanted skipped (need Journeyman Armorer)",
+                                summary.skipped_enchanted
+                            ));
+                        }
+                        if summary.stopped_no_hammers {
+                            msg.push_str(" (out of hammers)");
+                        }
+                        rp.status = Some(msg);
+                    } else if summary.stopped_no_hammers {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rp.status = Some("Need a Repair Hammer.".to_string());
+                    } else if summary.skipped_enchanted > 0 {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        rp.status = Some(
+                            "Journeyman Armorer (50+) required to repair enchanted gear."
+                                .to_string(),
+                        );
                     } else {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         rp.status = Some("No items could be repaired.".to_string());
                     }
-                } else {
-                    let mut total_cost = 0i32;
-                    for (id, _, _, cond) in &damaged {
-                        let base_val = s
-                            .forms
-                            .get(*id)
-                            .and_then(|b| match &b.data {
-                                fnv_sim::forms::BaseData::Item(it) => it.value,
-                                _ => None,
-                            })
-                            .unwrap_or(10)
-                            .max(1);
-                        let missing = (1.0 - cond.clamp(0.0, 1.0)).max(0.0);
-                        total_cost += ((base_val as f32) * 0.5 * missing).round().max(1.0) as i32;
-                    }
-                    let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
-                    if have < total_cost {
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        rp.status = Some(format!("Need {total_cost}g to repair (have {have}g)."));
-                    } else if s.world.remove_item(FormId::PLAYER_REF, GOLD_001, total_cost).ok() != Some(total_cost) {
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        rp.status = Some("Gold payment failed.".to_string());
-                    } else {
-                        let mut repaired = 0usize;
-                        if let Ok(inv) = s.world.inventory_mut(FormId::PLAYER_REF) {
-                            for (id, _, extra, _) in damaged {
-                                if inv.set_condition_one(id, extra, 1.0) {
-                                    repaired += 1;
-                                }
-                            }
+                } else if let Some(rt) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()) {
+                    let merchant_id = rp.actor.unwrap_or(FormId(0));
+                    let disp = live_oblivion_disposition(&rt.game, merchant_id);
+                    let result = crate::script::with_world(rt, s, |rt| {
+                        execute_merchant_repair_batch(&mut rt.game, &candidates, 50, disp)
+                    });
+                    match result {
+                        Ok((repaired, paid)) if repaired > 0 => {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::RepairHammer));
+                            rp.status = Some(format!("Repaired {repaired} item(s) for {paid}g!"));
                         }
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::RepairHammer));
-                        rp.status = Some(format!("Repaired {repaired} item(s) for {total_cost}g!"));
+                        Ok(_) => {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            rp.status = Some("Nothing needs repair.".to_string());
+                        }
+                        Err((owed, available)) => {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            rp.status = Some(format!("Need {owed}g to repair (have {available}g)."));
+                        }
                     }
                 }
             }
@@ -2774,36 +3110,6 @@ fn on_submenu_action_click(
         }
     }
     overlay.bump();
-}
-
-fn collect_actor_items(sim: &crate::sim::SimState, actor: FormId) -> Vec<(FormId, String, i32)> {
-    let mut out = Vec::new();
-    let Some(inv) = sim.world.peek(actor).and_then(|r| r.inventory.as_ref()) else {
-        return out;
-    };
-    for (id, count) in inv.iter() {
-        if count <= 0 || id == GOLD_001 {
-            continue;
-        }
-        let Some(base) = sim.forms.get(id) else { continue };
-        let fnv_sim::forms::BaseData::Item(item) = &base.data else { continue };
-        let name = base
-            .name
-            .clone()
-            .or_else(|| base.edid.clone())
-            .unwrap_or_else(|| format!("{id}"));
-        out.push((id, name, item.value.unwrap_or(1)));
-    }
-    out
-}
-
-fn section_for_kind(kind: ItemKind) -> ContainerSection {
-    match kind {
-        ItemKind::Weapon | ItemKind::Ammo => ContainerSection::Weapons,
-        ItemKind::Armor => ContainerSection::Armor,
-        ItemKind::Aid => ContainerSection::Alchemy,
-        _ => ContainerSection::Misc,
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2826,8 +3132,12 @@ fn draw_submenu_overlay(
     formats: Option<Res<CompressedImageFormatSupport>>,
     sim: Option<Res<crate::sim::SimState>>,
     script: Option<Res<crate::script::ScriptState>>,
+    magic_rt: Option<Res<crate::oblivion_magic::OblivionMagicRuntime>>,
+    gmsts: Option<Res<OblivionGmsts>>,
+    play_world: Option<Res<crate::PlayWorld>>,
     mut last_rev: Local<Option<u64>>,
 ) {
+    let lo = play_world.as_deref().map(|pw| pw.lo);
     // Hide the underlying dialogue menu while Persuasion / Barter owns the NPC view (`ref_20`, `ref_30`).
     let hide_dlg = matches!(
         overlay.active,
@@ -2905,62 +3215,46 @@ fn draw_submenu_overlay(
         ))
         .with_children(|root| match active {
             ActiveOblivionSubmenu::Persuasion(p) => {
-                let view = PersuasionWheelView::from_wheel(&p.npc_name, &p.wheel, None);
+                let bribe_g = gmsts
+                    .as_deref()
+                    .map_or_else(|| OblivionGmsts::default().persuasion_bribe(), OblivionGmsts::persuasion_bribe);
+                let mut view = PersuasionWheelView::from_wheel(&p.npc_name, &p.wheel, p.selected);
+                view.used = p.used_this_round;
+                view.bribe_cost = uesp_bribe_cost_with_gmst(p.npc_level, p.speechcraft, bribe_g).max(1) as u32;
+                view.status = p.status.clone();
                 spawn_persuasion_wheel_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Barter(b) => {
-                // When the NPC has no barterable items (e.g. an innkeeper without stock),
-                // fall back to player inventory so Weapons/Apparel sections display authentically.
-                let read_items = |src: FormId| -> Vec<ContainerItemRow> {
-                    sim.as_deref()
-                        .and_then(|s| {
-                            let inv = s.world.peek(src)?.inventory.as_ref()?;
-                            Some(
-                                inv.iter()
-                                    .filter(|(id, c)| *c > 0 && *id != GOLD_001)
-                                    .filter_map(|(id, count)| {
-                                        let base = s.forms.get(id)?;
-                                        let fnv_sim::forms::BaseData::Item(it) = &base.data else {
-                                            return None;
-                                        };
-                                        Some(ContainerItemRow {
-                                            name: base
-                                                .name
-                                                .clone()
-                                                .or_else(|| base.edid.clone())
-                                                .unwrap_or_else(|| format!("{id}")),
-                                            count: count as u32,
-                                            value: it.value.unwrap_or(1),
-                                            weight: it.weight.unwrap_or(0.0),
-                                            power: None,
-                                            condition: None,
-                                            section: section_for_kind(it.kind),
-                                            icon_raw: it.icon.clone(),
-                                        })
-                                    })
-                                    .collect(),
-                            )
-                        })
-                        .unwrap_or_default()
-                };
-                let primary = if b.buy_tab { b.actor } else { FormId::PLAYER_REF };
-                let mut items = read_items(primary);
-                if items.is_empty() && b.buy_tab {
-                    items = read_items(FormId::PLAYER_REF);
-                }
-                items.sort_by_key(|it| match it.section {
-                    ContainerSection::Weapons => 0,
-                    ContainerSection::Armor => 1,
-                    ContainerSection::Alchemy => 2,
-                    ContainerSection::Misc => 3,
-                });
+                // Stable sorted row model — NEVER substitutes player stock when merchant is empty (`P1-B2`).
+                let p_merc = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .and_then(|rt| rt.game.player.oblivion.as_ref())
+                    .map_or(25, |o| o.skill(OblivionSkill::Mercantile));
+                let rows = sim
+                    .as_deref()
+                    .map(|s| {
+                        build_barter_rows(
+                            s,
+                            b.buy_tab,
+                            b.actor,
+                            p_merc,
+                            b.haggle_slider,
+                            b.merchant_gold_cap,
+                        )
+                    })
+                    .unwrap_or_default();
+                let selected = resolve_selected_barter_row(&rows, b.selected_key.as_ref(), b.selected)
+                    .map(|(i, _)| i)
+                    .unwrap_or(0);
+                let items: Vec<ContainerItemRow> = rows.into_iter().map(|r| r.item).collect();
                 let view = BarterMenuView {
                     merchant_name: b.merchant_name.clone(),
                     merchant_gold: b.merchant_gold_cap,
                     player_gold,
                     buy_tab: b.buy_tab,
                     haggle_pct: b.haggle_slider,
-                    selected: b.selected.min(items.len().saturating_sub(1)),
+                    selected,
                     items,
                 };
                 spawn_barter_menu_bsa(root, kit_ref, bsa_ref, &view);
@@ -3049,8 +3343,41 @@ fn draw_submenu_overlay(
                     .iter()
                     .filter_map(|s| s.as_ref().map(|(id, _)| *id))
                     .collect();
-                let (shared_effects, all_harmful) =
-                    preview_alchemy_shared_effects(&picked_ids, alchemy_skill, &cache.magic);
+                // Route preview through the same `preview_craft_alchemy` recipe result as commit (`P1-B4`).
+                let (shared_effects, all_harmful) = {
+                    let crafted_preview = sim.as_deref().and_then(|s| {
+                        let obl = script
+                            .as_deref()
+                            .and_then(|sc| sc.rt.as_ref())
+                            .and_then(|rt| rt.game.player.oblivion.as_ref())?;
+                        let ing_defs: Vec<&IngredientDef> = picked_ids
+                            .iter()
+                            .filter_map(|id| cache.magic.ingredients.get(id))
+                            .collect();
+                        if ing_defs.len() != picked_ids.len() || ing_defs.is_empty() {
+                            return None;
+                        }
+                        let loadout = collect_apparatus_loadout(s, &cache.magic);
+                        preview_craft_alchemy(obl, &ing_defs, &loadout, &cache.magic).ok()
+                    });
+                    if let Some(crafted) = crafted_preview {
+                        let names = crafted
+                            .effects
+                            .iter()
+                            .map(|e| {
+                                let label = cache
+                                    .magic
+                                    .effect_by_sig(e.effect_sig)
+                                    .map(|m| m.name.as_str())
+                                    .unwrap_or("Effect");
+                                format!("{label} ({} pts, {}s)", e.magnitude, e.duration)
+                            })
+                            .collect();
+                        (names, crafted.kind == CraftedKind::Poison)
+                    } else {
+                        preview_alchemy_shared_effects(&picked_ids, alchemy_skill, &cache.magic)
+                    }
+                };
                 let result_name = (!shared_effects.is_empty()).then(|| {
                     if all_harmful {
                         "Custom Poison".to_string()
@@ -3096,6 +3423,9 @@ fn draw_submenu_overlay(
                     apparatus_icons,
                     apparatus_names,
                     ingredients: std::array::from_fn(|i| al.slots[i].as_ref().map(|(_, n)| n.clone())),
+                    scroll_offset: al
+                        .ing_scroll
+                        .min(available_ingredients.len().saturating_sub(9)),
                     available_ingredients,
                     result_name,
                     result_effects: shared_effects,
@@ -3127,6 +3457,8 @@ fn draw_submenu_overlay(
                     magicka_cost: cost / 2,
                     spell_value: cost,
                     player_gold,
+                    known_scroll: sm.known_scroll.min(known.len().saturating_sub(7)),
+                    added_scroll: sm.added_scroll.min(added.len().saturating_sub(7)),
                     known_effects: known,
                     added_effects: added,
                     active_config: sm.editing.clone(),
@@ -3180,6 +3512,8 @@ fn draw_submenu_overlay(
                     charge_cost: added.len() as u32 * 40,
                     enchant_cost: added.len() as u32 * 250,
                     player_gold,
+                    known_scroll: en.known_scroll.min(known.len().saturating_sub(7)),
+                    added_scroll: en.added_scroll.min(added.len().saturating_sub(7)),
                     known_effects: known,
                     added_effects: added,
                     active_config: en.editing.clone(),
@@ -3187,34 +3521,22 @@ fn draw_submenu_overlay(
                 spawn_enchanting_altar_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Recharge(rc) => {
-                let ratio = if rc.target_max_charge > 0.0 {
-                    (rc.target_charge / rc.target_max_charge).clamp(0.0, 1.0)
-                } else {
-                    1.0
-                };
-                let items: Vec<(String, f32)> = sim
+                // Per-item enchanted weapon list with individual charge ratios (`P1-B6`).
+                let rows = sim
                     .as_deref()
-                    .and_then(|s| {
-                        let inv = s.world.peek(FormId::PLAYER_REF)?.inventory.as_ref()?;
-                        Some(
-                            inv.iter()
-                                .filter(|(id, c)| {
-                                    *c > 0
-                                        && s.forms.get(*id).is_some_and(|b| {
-                                            matches!(
-                                                &b.data,
-                                                fnv_sim::forms::BaseData::Item(it) if it.kind == ItemKind::Weapon
-                                            )
-                                        })
-                                })
-                                .filter_map(|(id, _)| Some((s.name(id)?.into_owned(), ratio)))
-                                .collect(),
-                        )
-                    })
+                    .map(|s| collect_rechargeable_items(s, magic_rt.as_deref(), &cache.magic, lo))
                     .unwrap_or_default();
+                let selected = rc
+                    .selected_key
+                    .and_then(|k| rows.iter().position(|it| it.key == k))
+                    .unwrap_or_else(|| rc.selected.min(rows.len().saturating_sub(1)));
+                let items: Vec<(String, f32)> =
+                    rows.iter().map(|it| (it.name.clone(), it.ratio())).collect();
                 let view = RechargeView {
                     soul_gem_name: rc.header_name.clone(),
                     soul_charge: rc.charge_pool,
+                    selected,
+                    scroll_offset: rc.scroll_offset.min(items.len().saturating_sub(7)),
                     items,
                 };
                 spawn_recharge_panel_bsa(root, kit_ref, bsa_ref, &view);
@@ -3238,18 +3560,25 @@ fn draw_submenu_overlay(
                             .map(|inv| inv.count(MISC_REPAIR_HAMMER).max(0) as u32)
                     })
                     .unwrap_or(0);
-                let items: Vec<(String, f32)> = sim
+                let rows = sim
                     .as_deref()
                     .map(|s| {
-                        damaged_player_items(s)
-                            .into_iter()
-                            .map(|(_, name, _, cond)| (name, cond))
-                            .collect()
+                        collect_repairable_items(
+                            s,
+                            rp.actor.is_some(),
+                            armorer,
+                            magic_rt.as_deref(),
+                            lo,
+                        )
                     })
                     .unwrap_or_default();
+                let items: Vec<(String, f32)> =
+                    rows.into_iter().map(|it| (it.name, it.condition)).collect();
                 let view = RepairView {
                     hammer_count,
                     armorer_skill: armorer,
+                    selected: rp.selected.min(items.len().saturating_sub(1)),
+                    scroll_offset: rp.scroll_offset.min(items.len().saturating_sub(7)),
                     items,
                 };
                 super::submenus::spawn_repair_panel_with_status_bsa(
@@ -3258,6 +3587,32 @@ fn draw_submenu_overlay(
                     bsa_ref,
                     &view,
                     rp.status.as_deref(),
+                );
+            }
+            ActiveOblivionSubmenu::GuardArrest(ga) => {
+                spawn_simple_parchment_card(
+                    root,
+                    kit_ref,
+                    bsa_ref,
+                    &format!("{} — Stop! You violated the law!", ga.guard_name),
+                    ga.status.as_deref(),
+                    |body| {
+                        body.spawn(body_text(
+                            format!("Active Bounty: {} gold   |   Your Gold: {player_gold}g", ga.bounty),
+                            15.0,
+                            INK_DARK,
+                        ));
+                        body.spawn(body_text(
+                            "Pay the court a fine, serve your sentence, or resist arrest.",
+                            13.5,
+                            INK_MUTED,
+                        ));
+                    },
+                    &[
+                        ("Pay Gold", SubmenuAction::GuardArrestChoice(ArrestChoice::PayGold)),
+                        ("Go to Jail", SubmenuAction::GuardArrestChoice(ArrestChoice::GoToJail)),
+                        ("Resist Arrest", SubmenuAction::GuardArrestChoice(ArrestChoice::ResistArrest)),
+                    ],
                 );
             }
             ActiveOblivionSubmenu::TextInput(ti) => {

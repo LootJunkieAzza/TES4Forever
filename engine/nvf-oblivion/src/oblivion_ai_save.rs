@@ -10,6 +10,9 @@ use serde_json::Value;
 #[serde(default)]
 pub struct AiPayload {
     pub bounty: i32,
+    /// Calendar day (`days_passed.floor()`) on which `NpcProgress::completed` was recorded (`P2-A2`).
+    /// Absent (`None`) in older saves for backward-compatible restore.
+    pub completed_day: Option<i64>,
     pub npcs: Vec<NpcProgress>,
 }
 
@@ -91,7 +94,9 @@ pub(super) fn reset_runtime(world: &mut World) {
 #[test]
 fn wave_h_ai_progress() {
     let mut payload: AiPayload = serde_json::from_str("{}").unwrap();
+    assert_eq!(payload.completed_day, None, "legacy saves without completed_day deserialize cleanly");
     payload.bounty = 77;
+    payload.completed_day = Some(42);
     payload.npcs.push(NpcProgress {
         id: 0x01000001,
         completed: vec![FormId(0x01000002)],
@@ -109,6 +114,7 @@ fn wave_h_ai_progress() {
         &["base".into(), "new".into(), "mod".into()],
     ));
     assert_eq!(cold.bounty, 77);
+    assert_eq!(cold.completed_day, Some(42));
     assert_eq!(cold.npcs[0].id, 0x02000001);
     assert_eq!(cold.npcs[0].completed, [FormId(0x02000002)]);
     assert_eq!(cold.npcs[0].count, 3);

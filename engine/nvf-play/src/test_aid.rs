@@ -889,6 +889,7 @@ pub(crate) fn setup(app: &mut App) {
             .add_systems(Update, wait_crossings.in_set(PlaySet::Input).before(crate::control::read_controls));
     }
     activation_sweep::setup(app);
+    crate::oblivion_functional_probe::install(app);
     // The test aid and the debug switch of the same name do the same; only the test aid
     // makes the run unattended.
     for (name, what) in [("NVF_PLAY_TEST_GIVE", "test aid"), ("NVF_PLAY_DEBUG_GIVE", "debug switch")] {
@@ -1500,6 +1501,13 @@ fn dispatch_capture(world: &mut World, step: Capture) {
     use crate::pipboy::oblivion_menu::live_submenus::OpenOblivionSubmenu as Open;
     use fnv_game::oblivion_chargen::{enqueue_oblivion_menu, OblivionMenuKind};
     match step {
+        Capture::Proof(id) => {
+            if let Some(mut q) =
+                world.get_resource_mut::<crate::oblivion_functional_probe::OblivionFunctionalProbeQueue>()
+            {
+                q.pending_ids.push(id);
+            }
+        }
         Capture::Console(line) => world.resource_mut::<crate::console::ConsoleAid>().capture_line(line),
         Capture::Shot(path) => {
             let path = PathBuf::from(path);

@@ -538,6 +538,7 @@ pub(crate) enum Capture {
     Console(String),
     Goto([f32; 3], Option<(f32, f32)>),
     Shot(String),
+    Proof(String),
 }
 
 pub(crate) fn parse_capture(item: &str) -> Option<(f32, Capture)> {
@@ -552,6 +553,7 @@ pub(crate) fn parse_capture(item: &str) -> Option<(f32, Capture)> {
         "tcl" | "tfc" | "tgm" if arg.is_empty() => Capture::Console(op),
         "coc" if !arg.is_empty() => Capture::Console(format!("coc {arg}")),
         "shot" if !arg.is_empty() => Capture::Shot(arg.into()),
+        "proof" if !arg.is_empty() => Capture::Proof(arg.into()),
         "goto" => {
             let nums = arg
                 .split([' ', ':', '\t'])

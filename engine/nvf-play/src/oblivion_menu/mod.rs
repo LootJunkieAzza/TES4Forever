@@ -15,16 +15,20 @@
 //!   toggles Classic ↔ Remastered layout; `Tab`/`Esc` closes.
 
 pub mod assets;
+pub mod barter_model;
 pub mod hotkey_wheel;
 pub mod inventory;
 pub mod journal_map;
 pub mod live_submenus;
 pub mod magic;
 pub mod remastered;
+pub mod repair_recharge;
 pub mod stats;
 pub mod style;
 pub mod submenus;
 
+#[cfg(test)]
+mod t142_audit_tests;
 #[cfg(test)]
 mod tests;
 

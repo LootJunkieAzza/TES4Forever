@@ -386,8 +386,99 @@ pub(crate) fn spawn_real_button(
     spawn_real_button_with_action(p, bsa, tex_path, label, width_px, height_px, text_color, None);
 }
 
+/// Reusable scrollable-list viewport helper shared across Alchemy, Spellmaking,
+/// Enchanting, Repair, and Recharge (`T141` / `P1-B7`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScrollViewport {
+    pub offset: usize,
+    pub page_size: usize,
+}
+
+impl ScrollViewport {
+    pub const fn new(offset: usize, page_size: usize) -> Self {
+        Self { offset, page_size }
+    }
+
+    pub fn max_offset(self, total: usize) -> usize {
+        total.saturating_sub(self.page_size.max(1))
+    }
+
+    pub fn clamped_offset(self, total: usize) -> usize {
+        self.offset.min(self.max_offset(total))
+    }
+
+    pub fn scroll_by(offset: &mut usize, delta: i32, total: usize, page_size: usize) {
+        let max_off = total.saturating_sub(page_size.max(1));
+        if delta < 0 {
+            *offset = offset.saturating_sub(delta.unsigned_abs() as usize).min(max_off);
+        } else {
+            *offset = offset.saturating_add(delta as usize).min(max_off);
+        }
+    }
+
+    pub fn range(self, total: usize) -> std::ops::Range<usize> {
+        let start = self.clamped_offset(total);
+        let end = (start + self.page_size.max(1)).min(total);
+        start..end
+    }
+}
+
+/// Spawns compact clickable Up/Down scroll controls when a list exceeds `page_size`.
+fn spawn_list_scroll_bar(
+    p: &mut ChildSpawnerCommands,
+    bsa: Option<&OblivionBsaAssets>,
+    column: u8,
+    offset: usize,
+    page_size: usize,
+    total: usize,
+) {
+    if total <= page_size {
+        return;
+    }
+    let vp = ScrollViewport::new(offset, page_size);
+    let r = vp.range(total);
+    p.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::SpaceBetween,
+        padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|bar| {
+        spawn_real_button_with_action(
+            bar,
+            bsa,
+            paths::BUTTON_SHORT_OFF,
+            "Up",
+            48.0,
+            22.0,
+            INK_DARK,
+            Some(super::live_submenus::SubmenuAction::ScrollList { column, delta: -1 }),
+        );
+        bar.spawn((
+            body_text(format!("{}-{} / {total}", r.start + 1, r.end), 11.0, INK_MUTED),
+            Pickable::IGNORE,
+        ));
+        spawn_real_button_with_action(
+            bar,
+            bsa,
+            paths::BUTTON_SHORT_OFF,
+            "Down",
+            56.0,
+            22.0,
+            INK_DARK,
+            Some(super::live_submenus::SubmenuAction::ScrollList { column, delta: 1 }),
+        );
+    });
+}
+
 /// Variant of [`spawn_real_button`] that optionally attaches a clickable
 /// [`super::live_submenus::SubmenuAction`] directly onto the in-frame button.
+///
+/// Only action-bearing buttons are pickable (`Pickable::default()`); decorative
+/// actionless buttons use `Pickable::IGNORE` (`T141` / `P2-B8`).
 #[allow(clippy::too_many_arguments)]
 fn spawn_real_button_with_action(
     p: &mut ChildSpawnerCommands,
@@ -399,6 +490,11 @@ fn spawn_real_button_with_action(
     text_color: Color,
     action: Option<super::live_submenus::SubmenuAction>,
 ) {
+    let pickable = if action.is_some() {
+        Pickable::default()
+    } else {
+        Pickable::IGNORE
+    };
     let mut ec = p.spawn((
         Node {
             width: Val::Px(width_px),
@@ -409,7 +505,7 @@ fn spawn_real_button_with_action(
             flex_shrink: 0.0,
             ..default()
         },
-        Pickable::default(),
+        pickable,
     ));
     if let Some(act) = action {
         ec.insert(act);
@@ -420,7 +516,48 @@ fn spawn_real_button_with_action(
         } else {
             queue_bsa_bg(btn, tex_path, Color::WHITE);
         }
-        btn.spawn((body_text(label, 15.0, text_color), ZIndex(1)));
+        btn.spawn((body_text(label, 15.0, text_color), ZIndex(1), Pickable::IGNORE));
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_real_button_with_hook(
+    p: &mut ChildSpawnerCommands,
+    bsa: Option<&OblivionBsaAssets>,
+    tex_path: &str,
+    label: &str,
+    width_px: f32,
+    height_px: f32,
+    text_color: Color,
+    hook: Option<&mut dyn FnMut(&mut EntityCommands)>,
+) {
+    let pickable = if hook.is_some() {
+        Pickable::default()
+    } else {
+        Pickable::IGNORE
+    };
+    let mut ec = p.spawn((
+        Node {
+            width: Val::Px(width_px),
+            height: Val::Px(height_px),
+            position_type: PositionType::Relative,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            flex_shrink: 0.0,
+            ..default()
+        },
+        pickable,
+    ));
+    if let Some(h) = hook {
+        h(&mut ec);
+    }
+    ec.with_children(|btn| {
+        if let Some(cache) = bsa {
+            spawn_bsa_bg_or_load(btn, cache, tex_path, Color::WHITE);
+        } else {
+            queue_bsa_bg(btn, tex_path, Color::WHITE);
+        }
+        btn.spawn((body_text(label, 15.0, text_color), ZIndex(1), Pickable::IGNORE));
     });
 }
 
@@ -448,6 +585,19 @@ pub(crate) fn spawn_bsa_hscroll(
     frac: f32,
     height_px: f32,
 ) {
+    spawn_bsa_hscroll_with_hooks(p, bsa, frac, height_px, None, None, None);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_bsa_hscroll_with_hooks(
+    p: &mut ChildSpawnerCommands,
+    bsa: Option<&OblivionBsaAssets>,
+    frac: f32,
+    height_px: f32,
+    on_track: Option<&mut dyn FnMut(&mut EntityCommands)>,
+    on_left_spacer: Option<&mut dyn FnMut(&mut EntityCommands)>,
+    on_right_spacer: Option<&mut dyn FnMut(&mut EntityCommands)>,
+) {
     let clamped = if frac.is_finite() {
         frac.clamp(0.0, 1.0)
     } else {
@@ -457,12 +607,15 @@ pub(crate) fn spawn_bsa_hscroll(
     let knob_px = (height_px * 0.85).round();
     let img = |parent: &mut ChildSpawnerCommands, path: &str, w: f32, h: f32| {
         parent
-            .spawn(Node {
-                width: Val::Px(w),
-                height: Val::Px(h),
-                flex_shrink: 0.0,
-                ..default()
-            })
+            .spawn((
+                Node {
+                    width: Val::Px(w),
+                    height: Val::Px(h),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
             .with_children(|slot| {
                 spawn_scroll_part(slot, bsa, path);
             });
@@ -479,7 +632,7 @@ pub(crate) fn spawn_bsa_hscroll(
     })
     .with_children(|row| {
         img(row, paths::HSCROLL_LEFT, cap_px, cap_px);
-        row.spawn(Node {
+        let mut track_ec = row.spawn(Node {
             flex_grow: 1.0,
             min_width: Val::Px(0.0),
             height: Val::Px(height_px),
@@ -488,8 +641,11 @@ pub(crate) fn spawn_bsa_hscroll(
             align_items: AlignItems::Center,
             overflow: Overflow::clip(),
             ..default()
-        })
-        .with_children(|track| {
+        });
+        if let Some(h) = on_track {
+            h(&mut track_ec);
+        }
+        track_ec.with_children(|track| {
             track
                 .spawn((
                     Node {
@@ -504,12 +660,18 @@ pub(crate) fn spawn_bsa_hscroll(
                 ))
                 .with_children(|line| bg(line, paths::HSCROLL_LINE));
             // Flex spacers clamp the marker cleanly between 0% and right cap edge.
-            track.spawn(Node {
-                flex_grow: clamped,
-                flex_basis: Val::Px(0.0),
-                min_width: Val::Px(0.0),
-                ..default()
-            });
+            let mut left_ec = track.spawn((
+                Node {
+                    flex_grow: clamped.max(0.001),
+                    flex_basis: Val::Px(0.0),
+                    min_width: Val::Px(0.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+            if let Some(h) = on_left_spacer {
+                h(&mut left_ec);
+            }
             track
                 .spawn((
                     Node {
@@ -522,12 +684,18 @@ pub(crate) fn spawn_bsa_hscroll(
                     Pickable::IGNORE,
                 ))
                 .with_children(|knob| bg(knob, paths::HSCROLL_MARKER));
-            track.spawn(Node {
-                flex_grow: (1.0 - clamped).max(0.0),
-                flex_basis: Val::Px(0.0),
-                min_width: Val::Px(0.0),
-                ..default()
-            });
+            let mut right_ec = track.spawn((
+                Node {
+                    flex_grow: (1.0 - clamped).max(0.001),
+                    flex_basis: Val::Px(0.0),
+                    min_width: Val::Px(0.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+            if let Some(h) = on_right_spacer {
+                h(&mut right_ec);
+            }
         });
         img(row, paths::HSCROLL_RIGHT, cap_px, cap_px);
     });
@@ -1695,6 +1863,9 @@ pub struct PersuasionWheelView {
     pub disposition: u8,
     pub wedges: [(PersuasionAction, u8); 4],
     pub selected: Option<PersuasionAction>,
+    pub used: [bool; 4],
+    pub bribe_cost: u32,
+    pub status: Option<String>,
 }
 
 impl PersuasionWheelView {
@@ -1713,6 +1884,9 @@ impl PersuasionWheelView {
                 (PersuasionAction::Coerce, wheel.wedge_size(PersuasionAction::Coerce)),
             ],
             selected,
+            used: [false; 4],
+            bribe_cost: 5 + u32::from(wheel.disposition / 12),
+            status: None,
         }
     }
 
@@ -1819,6 +1993,12 @@ fn spawn_persuasion_wheel_inner(
             // 4 varying-size orange/yellow sectors seamlessly inside the brass crossbars.
             for &(action, size) in &view.wedges {
                 let angle = persuasion_action_angle(action);
+                let is_used = view.used[action as usize];
+                let tint = if is_used {
+                    Color::srgba(0.55, 0.55, 0.55, 0.45)
+                } else {
+                    Color::WHITE
+                };
                 wheel
                     .spawn((
                         Node {
@@ -1837,7 +2017,48 @@ fn spawn_persuasion_wheel_inner(
                         Pickable::IGNORE,
                     ))
                     .with_children(|w| {
-                        bg(w, admire_texture_for_size(size), Color::WHITE);
+                        bg(w, admire_texture_for_size(size), tint);
+                    });
+            }
+
+            // Interactive hit targets — one per visible persuasion quadrant (`T141` / `P1-B1`).
+            // Textures and labels remain `Pickable::IGNORE` so quadrant clicks always resolve cleanly.
+            for (action, left, top, w, h) in [
+                (PersuasionAction::Admire, 118.0, 26.0, 148.0, 126.0),
+                (PersuasionAction::Joke, 232.0, 118.0, 126.0, 148.0),
+                (PersuasionAction::Coerce, 118.0, 232.0, 148.0, 126.0),
+                (PersuasionAction::Boast, 26.0, 118.0, 126.0, 148.0),
+            ] {
+                let is_used = view.used[action as usize];
+                wheel
+                    .spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(left),
+                            top: Val::Px(top),
+                            width: Val::Px(w),
+                            height: Val::Px(h),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        ZIndex(5),
+                        super::live_submenus::SubmenuAction::PersuadeWedge(action),
+                        Pickable::default(),
+                    ))
+                    .with_children(|seg| {
+                        seg.spawn((
+                            outlined_text(
+                                PersuasionWheelView::action_label(action),
+                                15.0,
+                                if is_used {
+                                    Color::srgba(0.75, 0.75, 0.72, 0.55)
+                                } else {
+                                    Color::srgba(0.99, 0.97, 0.90, 0.96)
+                                },
+                            ),
+                            Pickable::IGNORE,
+                        ));
                     });
             }
 
@@ -1957,7 +2178,7 @@ fn spawn_persuasion_wheel_inner(
                 });
         });
 
-        // Two-row real parchment buttons directly underneath matching `ref_20.jpg` (`T107`).
+        // Two-row real parchment buttons directly underneath matching `ref_20.jpg` (`T107` / `P1-B1`).
         col.spawn(Node {
             flex_direction: FlexDirection::Row,
             column_gap: Val::Px(10.0),
@@ -1967,39 +2188,82 @@ fn spawn_persuasion_wheel_inner(
             ..default()
         })
         .with_children(|row1| {
-            spawn_real_button(row1, bsa, paths::BUTTON_SHORT_OFF, "Bribe", 134.0, 36.0, INK_DARK);
-            spawn_real_button(row1, bsa, paths::BUTTON_SHORT_OFF, "Rotate", 134.0, 36.0, INK_DARK);
+            spawn_real_button_with_action(
+                row1,
+                bsa,
+                paths::BUTTON_SHORT_OFF,
+                "Bribe",
+                120.0,
+                36.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::PersuadeBribe),
+            );
+            spawn_real_button_with_action(
+                row1,
+                bsa,
+                paths::BUTTON_SHORT_OFF,
+                "Rotate",
+                120.0,
+                36.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::PersuadeRotate),
+            );
         });
         col.spawn(Node {
+            flex_direction: FlexDirection::Row,
+            column_gap: Val::Px(10.0),
             width: Val::Px(WHEEL_SIZE),
             justify_content: JustifyContent::Center,
             ..default()
         })
         .with_children(|row2| {
-            spawn_real_button(
+            spawn_real_button_with_action(
+                row2,
+                bsa,
+                paths::BUTTON_SHORT_OFF,
+                "Start",
+                120.0,
+                36.0,
+                INK_DARK,
+                Some(super::live_submenus::SubmenuAction::PersuadeStart),
+            );
+            spawn_real_button_with_action(
                 row2,
                 bsa,
                 paths::BUTTON_SHORT_OFF,
                 "Done",
-                134.0,
+                120.0,
                 36.0,
                 INK_DARK,
+                Some(super::live_submenus::SubmenuAction::Close),
             );
         });
 
         // Floating white-outlined Bribe hint (`ref_20.jpg`).
-        let bribe_gold = 5 + u32::from(view.disposition / 12);
+        let bribe_gold = view.bribe_cost.max(1);
         let bribe_bonus = 6 + u32::from(view.disposition / 18);
-        col.spawn(Node {
-            padding: UiRect::new(Val::Px(22.0), Val::Px(0.0), Val::Px(4.0), Val::Px(0.0)),
-            ..default()
-        })
+        col.spawn((
+            Node {
+                padding: UiRect::new(Val::Px(22.0), Val::Px(0.0), Val::Px(4.0), Val::Px(0.0)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
         .with_children(|hint| {
-            hint.spawn(outlined_text(
-                format!("Bribe: {bribe_gold}gp for {bribe_bonus} bonus."),
-                19.5,
-                Color::srgba(0.99, 0.98, 0.94, 0.99),
+            hint.spawn((
+                outlined_text(
+                    format!("Bribe: {bribe_gold}gp for {bribe_bonus} bonus."),
+                    19.5,
+                    Color::srgba(0.99, 0.98, 0.94, 0.99),
+                ),
+                Pickable::IGNORE,
             ));
+            if let Some(st) = view.status.as_deref() {
+                hint.spawn((
+                    outlined_text(st, 15.0, Color::srgba(0.95, 0.92, 0.78, 0.96)),
+                    Pickable::IGNORE,
+                ));
+            }
         });
     });
 
@@ -2039,11 +2303,65 @@ pub struct BarterMenuView {
     pub items: Vec<ContainerItemRow>,
 }
 
+/// Command adapter hooks so Barter clicks reach either `live_submenus::SubmenuAction`
+/// or `menu::MenuInput` cleanly without double dispatch (`T141` / `P1-B2`).
+#[derive(Default)]
+pub struct BarterControlHooks<'a> {
+    pub on_row: Option<&'a mut dyn FnMut(&mut EntityCommands, usize)>,
+    pub on_buy_tab: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_sell_tab: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_haggle_down: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_haggle_up: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_confirm: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_close: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+}
+
 pub fn spawn_barter_menu_bsa(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
     bsa: &OblivionBsaAssets,
     view: &BarterMenuView,
+) {
+    use super::live_submenus::SubmenuAction;
+    let mut on_row = |ec: &mut EntityCommands, idx: usize| {
+        ec.insert((SubmenuAction::BarterSelect(idx), Pickable::default()));
+    };
+    let mut on_buy_tab = |ec: &mut EntityCommands| {
+        ec.insert((SubmenuAction::BarterTab(true), Pickable::default()));
+    };
+    let mut on_sell_tab = |ec: &mut EntityCommands| {
+        ec.insert((SubmenuAction::BarterTab(false), Pickable::default()));
+    };
+    let mut on_haggle_down = |ec: &mut EntityCommands| {
+        ec.insert((SubmenuAction::BarterHaggleDelta(-5), Pickable::default()));
+    };
+    let mut on_haggle_up = |ec: &mut EntityCommands| {
+        ec.insert((SubmenuAction::BarterHaggleDelta(5), Pickable::default()));
+    };
+    let mut on_confirm = |ec: &mut EntityCommands| {
+        ec.insert((SubmenuAction::BarterTransact, Pickable::default()));
+    };
+    let mut on_close = |ec: &mut EntityCommands| {
+        ec.insert((SubmenuAction::Close, Pickable::default()));
+    };
+    let mut hooks = BarterControlHooks {
+        on_row: Some(&mut on_row),
+        on_buy_tab: Some(&mut on_buy_tab),
+        on_sell_tab: Some(&mut on_sell_tab),
+        on_haggle_down: Some(&mut on_haggle_down),
+        on_haggle_up: Some(&mut on_haggle_up),
+        on_confirm: Some(&mut on_confirm),
+        on_close: Some(&mut on_close),
+    };
+    spawn_barter_menu_with_hooks_bsa(p, kit, bsa, view, &mut hooks);
+}
+
+pub fn spawn_barter_menu_with_hooks_bsa<'a>(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &BarterMenuView,
+    hooks: &mut BarterControlHooks<'a>,
 ) {
     // Authentic left-book Oblivion Barter panel (`ref_30.jpg`): leaves the NPC's face
     // clearly visible on the right, highlights the active row with a crisp white strip,
@@ -2077,6 +2395,20 @@ pub fn spawn_barter_menu_bsa(
                     ..default()
                 })
                 .with_children(|list| {
+                    if view.items.is_empty() {
+                        list.spawn((
+                            body_text(
+                                if view.buy_tab {
+                                    "Merchant has no items for sale."
+                                } else {
+                                    "No items to sell."
+                                },
+                                14.0,
+                                INK_MUTED,
+                            ),
+                            Pickable::IGNORE,
+                        ));
+                    }
                     let mut last_sec: Option<ContainerSection> = None;
                     let start = view.selected.saturating_sub(6);
                     for (idx, item) in view.items.iter().enumerate().skip(start).take(9) {
@@ -2090,7 +2422,7 @@ pub fn spawn_barter_menu_bsa(
                             .as_deref()
                             .map(normalize_icon_path)
                             .unwrap_or_else(|| item.section.fallback_icon().to_string());
-                        list.spawn((
+                        let mut row_ec = list.spawn((
                             Node {
                                 width: Val::Percent(100.0),
                                 min_height: Val::Px(40.0),
@@ -2113,15 +2445,21 @@ pub fn spawn_barter_menu_bsa(
                             } else {
                                 Color::NONE
                             }),
-                        ))
-                        .with_children(|row| {
-                            row.spawn(Node {
-                                flex_direction: FlexDirection::Row,
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(8.0),
-                                flex_grow: 1.0,
-                                ..default()
-                            })
+                        ));
+                        if let Some(h) = hooks.on_row.as_deref_mut() {
+                            h(&mut row_ec, idx);
+                        }
+                        row_ec.with_children(|row| {
+                            row.spawn((
+                                Node {
+                                    flex_direction: FlexDirection::Row,
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(8.0),
+                                    flex_grow: 1.0,
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ))
                             .with_children(|left| {
                                 spawn_bsa_img_or_load(
                                     left,
@@ -2136,15 +2474,18 @@ pub fn spawn_barter_menu_bsa(
                                 } else {
                                     item.name.clone()
                                 };
-                                left.spawn(body_text(label, 14.0, INK_DARK));
+                                left.spawn((body_text(label, 14.0, INK_DARK), Pickable::IGNORE));
                             });
-                            row.spawn(Node {
-                                width: Val::Px(168.0),
-                                flex_direction: FlexDirection::Row,
-                                align_items: AlignItems::Center,
-                                flex_shrink: 0.0,
-                                ..default()
-                            })
+                            row.spawn((
+                                Node {
+                                    width: Val::Px(168.0),
+                                    flex_direction: FlexDirection::Row,
+                                    align_items: AlignItems::Center,
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ))
                             .with_children(|nums| {
                                 for cell in [
                                     format!("{}", item.value),
@@ -2152,15 +2493,18 @@ pub fn spawn_barter_menu_bsa(
                                     item.power.map_or_else(String::new, |v| format!("{v}")),
                                     item.condition.map_or_else(String::new, |v| format!("{v}")),
                                 ] {
-                                    nums.spawn(Node {
-                                        width: Val::Px(42.0),
-                                        justify_content: JustifyContent::Center,
-                                        align_items: AlignItems::Center,
-                                        flex_shrink: 0.0,
-                                        ..default()
-                                    })
+                                    nums.spawn((
+                                        Node {
+                                            width: Val::Px(42.0),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            flex_shrink: 0.0,
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ))
                                     .with_children(|c| {
-                                        c.spawn(body_text(cell, 13.5, INK_BODY));
+                                        c.spawn((body_text(cell, 13.5, INK_BODY), Pickable::IGNORE));
                                     });
                                 }
                             });
@@ -2221,58 +2565,125 @@ pub fn spawn_barter_menu_bsa(
                     }
                 });
 
-                // Bottom footer bar: `Haggle` | center player/merchant bag toggle | `Exit` (`ref_30.jpg`).
+                // Bottom footer bar: Haggle `-`/`+` | Buy/Sell confirm | player/merchant bag tabs | `Exit`.
                 book.spawn(Node {
                     width: Val::Percent(100.0),
                     height: Val::Px(42.0),
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::SpaceBetween,
-                    padding: UiRect::horizontal(Val::Px(6.0)),
+                    padding: UiRect::horizontal(Val::Px(4.0)),
+                    column_gap: Val::Px(4.0),
                     ..default()
                 })
                 .with_children(|bar| {
-                    spawn_real_button(
+                    bar.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(3.0),
+                        ..default()
+                    })
+                    .with_children(|hag| {
+                        spawn_real_button_with_hook(
+                            hag,
+                            Some(bsa),
+                            paths::BUTTON_SHORT_OFF,
+                            "-",
+                            28.0,
+                            28.0,
+                            INK_DARK,
+                            hooks.on_haggle_down.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
+                        );
+                        hag.spawn((
+                            body_text(format!("{}%", view.haggle_pct), 12.5, INK_DARK),
+                            Pickable::IGNORE,
+                        ));
+                        spawn_real_button_with_hook(
+                            hag,
+                            Some(bsa),
+                            paths::BUTTON_SHORT_OFF,
+                            "+",
+                            28.0,
+                            28.0,
+                            INK_DARK,
+                            hooks.on_haggle_up.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
+                        );
+                    });
+                    spawn_real_button_with_hook(
                         bar,
                         Some(bsa),
                         paths::BUTTON_SHORT_OFF,
-                        &format!("Haggle ({}%)", view.haggle_pct),
-                        116.0,
+                        if view.buy_tab { "Buy" } else { "Sell" },
+                        76.0,
                         30.0,
                         INK_DARK,
+                        hooks.on_confirm.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
                     );
                     bar.spawn(Node {
-                        column_gap: Val::Px(8.0),
+                        column_gap: Val::Px(6.0),
                         align_items: AlignItems::Center,
                         ..default()
                     })
                     .with_children(|mid| {
-                        spawn_bsa_img_or_load(
-                            mid,
-                            bsa,
-                            if view.buy_tab {
-                                paths::CONT_ICON_INV_OFF
-                            } else {
-                                paths::CONT_ICON_INV_ON
-                            },
-                            Val::Px(36.0),
-                            Val::Px(36.0),
-                            Color::WHITE,
-                        );
-                        spawn_bsa_img_or_load(
-                            mid,
-                            bsa,
-                            if view.buy_tab {
-                                paths::CONT_ICON_CONT_ON
-                            } else {
-                                paths::CONT_ICON_CONT_OFF
-                            },
-                            Val::Px(36.0),
-                            Val::Px(36.0),
-                            Color::WHITE,
-                        );
+                        let mut sell_ec = mid.spawn(Node {
+                            width: Val::Px(36.0),
+                            height: Val::Px(36.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        });
+                        if let Some(h) = hooks.on_sell_tab.as_deref_mut() {
+                            h(&mut sell_ec);
+                        }
+                        sell_ec.with_children(|slot| {
+                            spawn_bsa_img_or_load(
+                                slot,
+                                bsa,
+                                if view.buy_tab {
+                                    paths::CONT_ICON_INV_OFF
+                                } else {
+                                    paths::CONT_ICON_INV_ON
+                                },
+                                Val::Px(36.0),
+                                Val::Px(36.0),
+                                Color::WHITE,
+                            );
+                        });
+                        let mut buy_ec = mid.spawn(Node {
+                            width: Val::Px(36.0),
+                            height: Val::Px(36.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        });
+                        if let Some(h) = hooks.on_buy_tab.as_deref_mut() {
+                            h(&mut buy_ec);
+                        }
+                        buy_ec.with_children(|slot| {
+                            spawn_bsa_img_or_load(
+                                slot,
+                                bsa,
+                                if view.buy_tab {
+                                    paths::CONT_ICON_CONT_ON
+                                } else {
+                                    paths::CONT_ICON_CONT_OFF
+                                },
+                                Val::Px(36.0),
+                                Val::Px(36.0),
+                                Color::WHITE,
+                            );
+                        });
                     });
-                    spawn_real_button(bar, Some(bsa), paths::BUTTON_SHORT_OFF, "Exit", 92.0, 30.0, INK_DARK);
+                    spawn_real_button_with_hook(
+                        bar,
+                        Some(bsa),
+                        paths::BUTTON_SHORT_OFF,
+                        "Exit",
+                        76.0,
+                        30.0,
+                        INK_DARK,
+                        hooks.on_close.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
+                    );
                 });
             },
         );
@@ -2655,9 +3066,10 @@ fn spawn_lockpick_inner(
                         };
                         pins.spawn((
                             crate::ui_pointer::Button,
-                            crate::lockpick::screen::LockButton(
-                                crate::lockpick::LockpickInput::OblivionSelect(pin.index),
+                            crate::lockpick::oblivion_lockpick_input::OblivionTumblerPinHit(
+                                pin.index,
                             ),
+                            Pickable::default(),
                             Node {
                                 width: Val::Px(40.8),
                                 height: Val::Percent(100.0),
@@ -2885,6 +3297,7 @@ pub struct AlchemyView {
     pub apparatus_names: [Option<String>; 4],
     pub ingredients: [Option<String>; 4],
     pub available_ingredients: Vec<AlchemyIngredientChoice>,
+    pub scroll_offset: usize,
     pub result_name: Option<String>,
     pub result_effects: Vec<String>,
     pub status: Option<String>,
@@ -2988,7 +3401,10 @@ fn spawn_alchemy_inner(
                 if view.available_ingredients.is_empty() {
                     left.spawn(body_text("No ingredients carried.", 12.5, INK_MUTED));
                 } else {
-                    for ing in view.available_ingredients.iter().take(9) {
+                    const PAGE_SIZE: usize = 9;
+                    let range = ScrollViewport::new(view.scroll_offset, PAGE_SIZE)
+                        .range(view.available_ingredients.len());
+                    for ing in &view.available_ingredients[range] {
                         let icon_path = ing
                             .icon_raw
                             .as_deref()
@@ -3023,22 +3439,36 @@ fn spawn_alchemy_inner(
                             Pickable::default(),
                         ))
                         .with_children(|row| {
-                            row.spawn(Node {
-                                flex_direction: FlexDirection::Row,
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(6.0),
-                                min_width: Val::Px(0.0),
-                                flex_grow: 1.0,
-                                overflow: Overflow::clip(),
-                                ..default()
-                            })
+                            row.spawn((
+                                Node {
+                                    flex_direction: FlexDirection::Row,
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(6.0),
+                                    min_width: Val::Px(0.0),
+                                    flex_grow: 1.0,
+                                    overflow: Overflow::clip(),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ))
                             .with_children(|il| {
                                 img(il, &icon_path, 24.0, 24.0, Color::WHITE);
-                                il.spawn(body_text(&ing.name, 12.5, INK_DARK));
+                                il.spawn((body_text(&ing.name, 12.5, INK_DARK), Pickable::IGNORE));
                             });
-                            row.spawn(body_text(format!("x{}", ing.count), 12.0, INK_MUTED));
+                            row.spawn((
+                                body_text(format!("x{}", ing.count), 12.0, INK_MUTED),
+                                Pickable::IGNORE,
+                            ));
                         });
                     }
+                    spawn_list_scroll_bar(
+                        left,
+                        bsa,
+                        0,
+                        view.scroll_offset,
+                        PAGE_SIZE,
+                        view.available_ingredients.len(),
+                    );
                 }
             });
 
@@ -3148,6 +3578,8 @@ pub struct SpellmakingView {
     pub player_gold: u32,
     pub known_effects: Vec<AltarEffectRow>,
     pub added_effects: Vec<AltarEffectRow>,
+    pub known_scroll: usize,
+    pub added_scroll: usize,
     pub active_config: Option<AltarEffectConfig>,
     pub notice: Option<String>,
 }
@@ -3176,6 +3608,8 @@ pub struct EnchantingView {
     pub player_gold: u32,
     pub known_effects: Vec<AltarEffectRow>,
     pub added_effects: Vec<AltarEffectRow>,
+    pub known_scroll: usize,
+    pub added_scroll: usize,
     pub active_config: Option<AltarEffectConfig>,
 }
 
@@ -3388,7 +3822,10 @@ fn spawn_altar_effect_columns(
     known_label: &str,
     known: &[AltarEffectRow],
     added: &[AltarEffectRow],
+    known_scroll: usize,
+    added_scroll: usize,
 ) {
+    const PAGE_SIZE: usize = 7;
     root.spawn(Node {
         width: Val::Percent(100.0),
         flex_grow: 1.0,
@@ -3401,9 +3838,20 @@ fn spawn_altar_effect_columns(
         ..default()
     })
     .with_children(|cols| {
-        for (idx, (heading, rows)) in [(known_label, known), (if known_label == "Sigil stone effects" { "Effects to be applied" } else { "Added Effects" }, added)]
-            .into_iter()
-            .enumerate()
+        for (idx, (heading, rows, scroll_off)) in [
+            (known_label, known, known_scroll),
+            (
+                if known_label == "Sigil stone effects" {
+                    "Effects to be applied"
+                } else {
+                    "Added Effects"
+                },
+                added,
+                added_scroll,
+            ),
+        ]
+        .into_iter()
+        .enumerate()
         {
             if idx == 1 && known_label == "Known Effects" {
                 spawn_bsa_img_or_load(cols, bsa, r"textures\menus\shared\shared_border_vertical_1.dds", Val::Px(10.0), Val::Percent(100.0), Color::WHITE);
@@ -3420,7 +3868,8 @@ fn spawn_altar_effect_columns(
             .with_children(|col| {
                 col.spawn(body_text(heading, 14.5, super::style::INK_ROYAL_BLUE));
                 spawn_rule(col);
-                for eff in rows.iter().take(7) {
+                let range = ScrollViewport::new(scroll_off, PAGE_SIZE).range(rows.len());
+                for eff in &rows[range] {
                     let mut ec = col.spawn(Node {
                         width: Val::Percent(100.0),
                         flex_direction: FlexDirection::Row,
@@ -3447,18 +3896,22 @@ fn spawn_altar_effect_columns(
                             Val::Px(24.0),
                             Color::WHITE,
                         );
-                        r.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            ..default()
-                        })
+                        r.spawn((
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
                         .with_children(|t| {
-                            t.spawn(body_text(&eff.name, 13.0, INK_DARK));
+                            t.spawn((body_text(&eff.name, 13.0, INK_DARK), Pickable::IGNORE));
                             if !eff.summary.is_empty() {
-                                t.spawn(body_text(&eff.summary, 10.5, INK_MUTED));
+                                t.spawn((body_text(&eff.summary, 10.5, INK_MUTED), Pickable::IGNORE));
                             }
                         });
                     });
                 }
+                spawn_list_scroll_bar(col, Some(bsa), idx as u8, scroll_off, PAGE_SIZE, rows.len());
             });
         }
     });
@@ -3544,7 +3997,15 @@ fn spawn_spellmaking_altar_inner(
             }
         });
 
-        spawn_altar_effect_columns(root, bsa, "Known Effects", &view.known_effects, &view.added_effects);
+        spawn_altar_effect_columns(
+            root,
+            bsa,
+            "Known Effects",
+            &view.known_effects,
+            &view.added_effects,
+            view.known_scroll,
+            view.added_scroll,
+        );
 
         if let Some(msg) = view.notice.as_deref() {
             root.spawn(Node {
@@ -3709,7 +4170,19 @@ fn spawn_enchanting_altar_inner(
                 });
             }
         });
-        spawn_altar_effect_columns(root, bsa, if view.sigil_uses.is_some() { "Sigil stone effects" } else { "Applicable Effects" }, &view.known_effects, &view.added_effects);
+        spawn_altar_effect_columns(
+            root,
+            bsa,
+            if view.sigil_uses.is_some() {
+                "Sigil stone effects"
+            } else {
+                "Applicable Effects"
+            },
+            &view.known_effects,
+            &view.added_effects,
+            view.known_scroll,
+            view.added_scroll,
+        );
 
         // Single in-frame button bar inset well clear of the lower altar jewel.
         root.spawn(Node {
@@ -3754,6 +4227,8 @@ pub struct RepairView {
     pub hammer_count: u32,
     pub armorer_skill: u8,
     pub items: Vec<(String, f32)>,
+    pub selected: usize,
+    pub scroll_offset: usize,
 }
 
 pub fn spawn_repair_panel(p: &mut ChildSpawnerCommands, kit: &OblivionUiKit, view: &RepairView) {
@@ -3833,27 +4308,55 @@ fn spawn_repair_inner(
                     FATIGUE_GREEN,
                 ));
             } else {
-                for (name, cond) in view.items.iter().take(7) {
-                    list.spawn(Node {
-                        width: Val::Percent(100.0),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(2.0),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        row.spawn(Node {
+                const PAGE_SIZE: usize = 7;
+                let range = ScrollViewport::new(view.scroll_offset, PAGE_SIZE)
+                    .range(view.items.len());
+                for (actual_idx, (name, cond)) in view.items[range.clone()].iter().enumerate() {
+                    let row_idx = range.start + actual_idx;
+                    let is_sel = row_idx == view.selected;
+                    list.spawn((
+                        Node {
                             width: Val::Percent(100.0),
-                            justify_content: JustifyContent::SpaceBetween,
-                            column_gap: Val::Px(8.0),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(2.0),
+                            padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
+                            border: UiRect::all(Val::Px(if is_sel { 1.5 } else { 0.0 })),
                             ..default()
-                        })
+                        },
+                        BorderColor::all(if is_sel {
+                            Color::srgb(0.45, 0.34, 0.18)
+                        } else {
+                            Color::NONE
+                        }),
+                        BackgroundColor(if is_sel {
+                            Color::srgba(0.98, 0.96, 0.88, 0.85)
+                        } else {
+                            Color::NONE
+                        }),
+                        super::live_submenus::SubmenuAction::RepairSelect(row_idx),
+                        Pickable::default(),
+                    ))
+                    .with_children(|row| {
+                        row.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                justify_content: JustifyContent::SpaceBetween,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
                         .with_children(|r| {
-                            r.spawn(body_text(name, 13.5, INK_DARK));
-                            r.spawn(body_text(format!("{:.0}%", cond * 100.0), 13.0, INK_BODY));
+                            r.spawn((body_text(name, 13.5, INK_DARK), Pickable::IGNORE));
+                            r.spawn((
+                                body_text(format!("{:.0}%", cond * 100.0), 13.0, INK_BODY),
+                                Pickable::IGNORE,
+                            ));
                         });
                         spawn_real_ribbon(row, bsa, paths::RIBBON_FULL_GREEN, *cond, 12.0);
                     });
                 }
+                spawn_list_scroll_bar(list, bsa, 0, view.scroll_offset, PAGE_SIZE, view.items.len());
             }
         });
         if let Some(msg) = status {
@@ -3895,6 +4398,8 @@ pub struct RechargeView {
     pub soul_gem_name: String,
     pub soul_charge: u32,
     pub items: Vec<(String, f32)>,
+    pub selected: usize,
+    pub scroll_offset: usize,
 }
 
 pub fn spawn_recharge_panel_bsa(
@@ -3932,25 +4437,68 @@ pub fn spawn_recharge_panel_bsa(
             ..default()
         })
         .with_children(|list| {
-            for (name, frac) in view.items.iter().take(7) {
-                list.spawn(Node {
-                    width: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(2.0),
-                    ..default()
-                })
-                .with_children(|row| {
-                    row.spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
-                        ..default()
-                    })
-                    .with_children(|r| {
-                        r.spawn(body_text(name, 13.5, INK_DARK));
-                        r.spawn(body_text(format!("{:.0}%", frac * 100.0), 13.0, INK_BODY));
+            if view.items.is_empty() {
+                list.spawn(body_text(
+                    "No enchanted weapons require recharging.",
+                    13.5,
+                    INK_MUTED,
+                ));
+            } else {
+                const PAGE_SIZE: usize = 7;
+                let range = ScrollViewport::new(view.scroll_offset, PAGE_SIZE)
+                    .range(view.items.len());
+                for (actual_idx, (name, frac)) in view.items[range.clone()].iter().enumerate() {
+                    let row_idx = range.start + actual_idx;
+                    let is_sel = row_idx == view.selected;
+                    list.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(2.0),
+                            padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
+                            border: UiRect::all(Val::Px(if is_sel { 1.5 } else { 0.0 })),
+                            ..default()
+                        },
+                        BorderColor::all(if is_sel {
+                            Color::srgb(0.24, 0.34, 0.62)
+                        } else {
+                            Color::NONE
+                        }),
+                        BackgroundColor(if is_sel {
+                            Color::srgba(0.95, 0.97, 1.0, 0.85)
+                        } else {
+                            Color::NONE
+                        }),
+                        super::live_submenus::SubmenuAction::RechargeSelect(row_idx),
+                        Pickable::default(),
+                    ))
+                    .with_children(|row| {
+                        row.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                justify_content: JustifyContent::SpaceBetween,
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|r| {
+                            r.spawn((body_text(name, 13.5, INK_DARK), Pickable::IGNORE));
+                            r.spawn((
+                                body_text(format!("{:.0}%", frac * 100.0), 13.0, INK_BODY),
+                                Pickable::IGNORE,
+                            ));
+                        });
+                        spawn_real_ribbon(row, Some(bsa), paths::RIBBON_FULL_BLUE, *frac, 12.0);
                     });
-                    spawn_real_ribbon(row, Some(bsa), paths::RIBBON_FULL_BLUE, *frac, 12.0);
-                });
+                }
+                spawn_list_scroll_bar(
+                    list,
+                    Some(bsa),
+                    0,
+                    view.scroll_offset,
+                    PAGE_SIZE,
+                    view.items.len(),
+                );
             }
         });
         root.spawn(Node {
@@ -4000,12 +4548,25 @@ impl SleepWaitView {
     }
 }
 
+/// Interactive entity hooks injected by `crate::wait::oblivion_wait_controls` (`T141` / `P1-B3`).
+#[derive(Default)]
+pub struct SleepWaitControlHooks<'a> {
+    pub on_track: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_left_spacer: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_right_spacer: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_hours_label: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_date_label: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_accept: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+    pub on_cancel: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
+}
+
 pub fn spawn_sleep_wait_panel(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
     view: &SleepWaitView,
 ) {
-    spawn_sleep_wait_inner(p, kit, None, view, None);
+    let mut hooks = SleepWaitControlHooks::default();
+    spawn_sleep_wait_inner(p, kit, None, view, None, &mut hooks);
 }
 
 pub fn spawn_sleep_wait_panel_bsa(
@@ -4014,7 +4575,8 @@ pub fn spawn_sleep_wait_panel_bsa(
     bsa: &OblivionBsaAssets,
     view: &SleepWaitView,
 ) {
-    spawn_sleep_wait_inner(p, kit, Some(bsa), view, None);
+    let mut hooks = SleepWaitControlHooks::default();
+    spawn_sleep_wait_inner(p, kit, Some(bsa), view, None, &mut hooks);
 }
 
 /// Renders the Sleep/Wait panel with an optional weekday/time/date line cleanly below the hours readout.
@@ -4025,7 +4587,20 @@ pub fn spawn_sleep_wait_panel_with_date_bsa(
     view: &SleepWaitView,
     date_label: Option<&str>,
 ) {
-    spawn_sleep_wait_inner(p, kit, Some(bsa), view, date_label);
+    let mut hooks = SleepWaitControlHooks::default();
+    spawn_sleep_wait_inner(p, kit, Some(bsa), view, date_label, &mut hooks);
+}
+
+/// Renders the Sleep/Wait panel while wiring interactive track and Accept/Cancel hooks (`P1-B3`).
+pub fn spawn_sleep_wait_panel_with_hooks_bsa(
+    p: &mut ChildSpawnerCommands,
+    kit: &OblivionUiKit,
+    bsa: &OblivionBsaAssets,
+    view: &SleepWaitView,
+    date_label: Option<&str>,
+    hooks: &mut SleepWaitControlHooks<'_>,
+) {
+    spawn_sleep_wait_inner(p, kit, Some(bsa), view, date_label, hooks);
 }
 
 fn spawn_sleep_wait_inner(
@@ -4034,6 +4609,7 @@ fn spawn_sleep_wait_inner(
     bsa: Option<&OblivionBsaAssets>,
     view: &SleepWaitView,
     date_label: Option<&str>,
+    hooks: &mut SleepWaitControlHooks<'_>,
 ) {
     let hrs = view.clamped_hours();
     let slider_frac = (hrs.saturating_sub(1) as f32 / 23.0).clamp(0.0, 1.0);
@@ -4058,7 +4634,15 @@ fn spawn_sleep_wait_inner(
                 20.0,
                 INK_DARK,
             );
-            spawn_bsa_hscroll(inner, bsa, slider_frac, 24.0);
+            spawn_bsa_hscroll_with_hooks(
+                inner,
+                bsa,
+                slider_frac,
+                24.0,
+                hooks.on_track.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
+                hooks.on_left_spacer.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
+                hooks.on_right_spacer.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
+            );
             inner
                 .spawn(Node {
                     width: Val::Percent(100.0),
@@ -4068,13 +4652,26 @@ fn spawn_sleep_wait_inner(
                     ..default()
                 })
                 .with_children(|readout| {
-                    readout.spawn(body_text(
-                        format!("{hrs} hour{}", if hrs == 1 { "" } else { "s" }),
-                        16.0,
-                        MAGICKA_BLUE,
+                    let mut hrs_ec = readout.spawn((
+                        body_text(
+                            format!("{hrs} hour{}", if hrs == 1 { "" } else { "s" }),
+                            16.0,
+                            MAGICKA_BLUE,
+                        ),
+                        Pickable::IGNORE,
                     ));
-                    if let Some(date) = date_label.filter(|d| !d.trim().is_empty()) {
-                        readout.spawn(body_text(date, 13.0, INK_MUTED));
+                    if let Some(h) = hooks.on_hours_label.as_deref_mut() {
+                        h(&mut hrs_ec);
+                    }
+                    let date_str = date_label.unwrap_or("").trim();
+                    if !date_str.is_empty() || hooks.on_date_label.is_some() {
+                        let mut date_ec = readout.spawn((
+                            body_text(date_str, 13.0, INK_MUTED),
+                            Pickable::IGNORE,
+                        ));
+                        if let Some(h) = hooks.on_date_label.as_deref_mut() {
+                            h(&mut date_ec);
+                        }
                     }
                 });
             inner
@@ -4085,7 +4682,7 @@ fn spawn_sleep_wait_inner(
                     ..default()
                 })
                 .with_children(|btns| {
-                    spawn_real_button(
+                    spawn_real_button_with_hook(
                         btns,
                         bsa,
                         paths::BUTTON_SHORT_OFF,
@@ -4093,8 +4690,18 @@ fn spawn_sleep_wait_inner(
                         108.0,
                         32.0,
                         INK_DARK,
+                        hooks.on_accept.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
                     );
-                    spawn_real_button(btns, bsa, paths::BUTTON_SHORT_OFF, "Cancel", 108.0, 32.0, INK_DARK);
+                    spawn_real_button_with_hook(
+                        btns,
+                        bsa,
+                        paths::BUTTON_SHORT_OFF,
+                        "Cancel",
+                        108.0,
+                        32.0,
+                        INK_DARK,
+                        hooks.on_cancel.as_mut().map(|f| &mut **f as &mut dyn FnMut(&mut EntityCommands)),
+                    );
                 });
         });
     });
