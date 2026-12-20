@@ -24,7 +24,6 @@ use super::style::{
     body_text, spawn_rule, spawn_title, OblivionUiKit, BACKDROP_SCRIM, CRIMSON, FATIGUE_GREEN,
     INK_BODY, INK_DARK, INK_MUTED, MAGICKA_BLUE,
 };
-use crate::interface::font_units;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::MagicSchool;
@@ -56,23 +55,23 @@ fn hydrate_bsa_img_slots(world: &mut World) {
     if !world.contains_resource::<OblivionBsaAssets>() {
         world.init_resource::<OblivionBsaAssets>();
     }
-    let mut resolved: Vec<(Entity, Option<Handle<Image>>, Color)> =
-        Vec::with_capacity(pending.len());
+    let mut resolved = Vec::with_capacity(pending.len());
     world.resource_scope(|world, mut bsa: Mut<OblivionBsaAssets>| {
         world.resource_scope(|world, mut images: Mut<Assets<Image>>| {
             let data = world.get_resource::<GameData>();
             let formats = world.get_resource::<CompressedImageFormatSupport>();
             for (entity, path, tint) in pending {
                 let handle = bsa.get(&path, data, &mut images, formats);
-                resolved.push((entity, handle, tint));
+                resolved.push((entity, handle, tint, super::assets::button_rect(&path)));
             }
         });
     });
-    for (entity, handle, tint) in resolved {
+    for (entity, handle, tint, rect) in resolved {
         if let Ok(mut ec) = world.get_entity_mut(entity) {
             ec.remove::<BsaImgSlot>();
             if let Some(h) = handle {
                 ec.insert(ImageNode {
+                    rect,
                     color: tint,
                     image_mode: NodeImageMode::Stretch,
                     ..ImageNode::new(h)
@@ -91,7 +90,20 @@ pub(crate) fn spawn_bsa_bg_or_load(
     tint: Color,
 ) {
     if let Some(h) = bsa.peek(path) {
-        spawn_bsa_bg_layer(p, h, tint);
+        if let Some(rect) = super::assets::button_rect(path) {
+            p.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                ImageNode { rect: Some(rect), color: tint, ..ImageNode::new(h) },
+                Pickable::IGNORE,
+            ));
+        } else {
+            spawn_bsa_bg_layer(p, h, tint);
+        }
     } else {
         queue_bsa_bg(p, path, tint);
     }
@@ -164,13 +176,10 @@ fn spawn_gen_nine_slice<F>(
 ) where
     F: FnOnce(&mut ChildSpawnerCommands),
 {
-    let bg = |parent: &mut ChildSpawnerCommands, path: &str, tint: Color| {
-        if let Some(cache) = bsa {
-            spawn_bsa_bg_or_load(parent, cache, path, tint);
-        } else {
-            queue_bsa_bg(parent, path, tint);
-        }
-    };
+    if let Some(cache) = bsa {
+        return super::assets::spawn_bsa_nine_slice(p, cache, width, height, border_px, center_tint, content);
+    }
+    let bg = queue_bsa_bg;
     p.spawn(Node {
         width,
         height,
@@ -357,19 +366,10 @@ fn outlined_text(
     text: impl Into<String>,
     size_u: f32,
     color: Color,
-) -> (Text, TextFont, TextColor, TextShadow) {
-    (
-        Text::new(text.into()),
-        TextFont {
-            font_size: font_units(size_u * 1.12),
-            ..default()
-        },
-        TextColor(color),
-        TextShadow {
-            offset: Vec2::splat(2.0),
-            color: Color::srgba(0.0, 0.0, 0.0, 0.98),
-        },
-    )
+) -> super::style::SerifLabel {
+    let mut label = body_text(text, size_u, color);
+    label.outlined = true;
+    label
 }
 
 /// Spawn a real BSA Oblivion parchment button (`BUTTON_SHORT/LONG_OFF/ON` or `CONT_BTN_*`)
@@ -399,11 +399,6 @@ fn spawn_real_button_with_action(
     text_color: Color,
     action: Option<super::live_submenus::SubmenuAction>,
 ) {
-    let (u_frac, v_frac) = match tex_path {
-        paths::BUTTON_LONG_OFF | paths::BUTTON_LONG_ON => (0.655, 0.635),
-        paths::BUTTON_SHORT_OFF | paths::BUTTON_SHORT_ON => (0.72, 0.635),
-        _ => (1.0, 1.0),
-    };
     let mut ec = p.spawn((
         Node {
             width: Val::Px(width_px),
@@ -420,17 +415,26 @@ fn spawn_real_button_with_action(
         ec.insert(act);
     }
     ec.with_children(|btn| {
-        spawn_bsa_bg_cropped(btn, bsa, tex_path, u_frac, v_frac, Color::WHITE);
-        btn.spawn((
-            Text::new(label),
-            TextFont {
-                font_size: font_units(14.0),
-                ..default()
-            },
-            TextColor(text_color),
-            ZIndex(1),
-        ));
+        if let Some(cache) = bsa {
+            spawn_bsa_bg_or_load(btn, cache, tex_path, Color::WHITE);
+        } else {
+            queue_bsa_bg(btn, tex_path, Color::WHITE);
+        }
+        btn.spawn((body_text(label, 15.0, text_color), ZIndex(1)));
     });
+}
+
+// [observed: Oblivion - Textures - Compressed.bsa, shared/horizontal_scrollbar_*.dds]
+// The line ends at texel 723. Stretching the entire DDS leaves a gap before the right cap.
+pub(crate) fn spawn_scroll_part(p: &mut ChildSpawnerCommands, bsa: Option<&OblivionBsaAssets>, path: &str) {
+    let (u, v) = match path {
+        paths::HSCROLL_LEFT => (50.0 / 64.0, 37.0 / 64.0),
+        paths::HSCROLL_RIGHT => (51.0 / 64.0, 42.0 / 64.0),
+        paths::HSCROLL_LINE => (723.0 / 1024.0, 1.0),
+        paths::HSCROLL_MARKER => (40.0 / 64.0, 34.0 / 64.0),
+        _ => (1.0, 1.0),
+    };
+    spawn_bsa_bg_cropped(p, bsa, path, u, v, Color::WHITE);
 }
 
 /// Spawn an authentic gold horizontal slider (`HSCROLL_LEFT` + `HSCROLL_LINE` + `HSCROLL_MARKER`
@@ -460,20 +464,10 @@ fn spawn_bsa_hscroll(
                 ..default()
             })
             .with_children(|slot| {
-                if let Some(cache) = bsa {
-                    spawn_bsa_bg_or_load(slot, cache, path, Color::WHITE);
-                } else {
-                    queue_bsa_bg(slot, path, Color::WHITE);
-                }
+                spawn_scroll_part(slot, bsa, path);
             });
     };
-    let bg = |parent: &mut ChildSpawnerCommands, path: &str| {
-        if let Some(cache) = bsa {
-            spawn_bsa_bg_or_load(parent, cache, path, Color::WHITE);
-        } else {
-            queue_bsa_bg(parent, path, Color::WHITE);
-        }
-    };
+    let bg = |parent: &mut ChildSpawnerCommands, path: &str| spawn_scroll_part(parent, bsa, path);
     p.spawn(Node {
         width: Val::Percent(100.0),
         height: Val::Px(height_px),
@@ -2522,8 +2516,8 @@ fn spawn_lockpick_inner(
     view: &TumblerLockView,
 ) {
     // Authentic Oblivion Lockpicking layout (`ref_32.jpg`, M-04a/b):
-    // - Centered planked wood door backdrop (`LOCK_BASE`, cropped to [0..853, 0..819])
-    // - Centered ornate brass lockplate (`LOCK_MECH`, cropped to [0..317, 0..211])
+    // - Centered planked wood door backdrop (`LOCK_BASE`, cropped to [0..853, 0..821])
+    // - Centered ornate brass lockplate (`LOCK_MECH`, cropped to [0..317, 0..212])
     // - 5 springs (`LOCK_SPRING`) + 5 brass tumbler pins (`LOCK_TUMBLER`) snugly aligned
     //   INSIDE the 5 vertical slots of the brass lockplate
     // - Horizontal toothed brass bolt (`LOCK_BOLT`) spanning across the lockplate
@@ -2531,8 +2525,10 @@ fn spawn_lockpick_inner(
     // - Iron pick (`LOCK_PICK`) or `LOCK_SKELETON_KEY` inside the horizontal bolt channel
     //   with its tip directly under the currently selected tumbler pin
     // - Zero clunky yellow debug border rectangle!
-    const BOARD_W: f32 = 700.0;
-    const BOARD_H: f32 = 620.0;
+    // [documented: menus/lockpick_menu.xml] base 853x821, mech at (262,188),
+    // pin slots start at x=292 with 51 units between centers. [design] Scale by 0.8.
+    const BOARD_W: f32 = 682.4;
+    const BOARD_H: f32 = 656.8;
 
     p.spawn(Node {
         width: Val::Px(BOARD_W),
@@ -2559,7 +2555,7 @@ fn spawn_lockpick_inner(
             Pickable::IGNORE,
         ))
         .with_children(|bg_clip| {
-            spawn_bsa_bg_cropped(bg_clip, bsa, paths::LOCK_BASE, 0.833, 0.800, Color::WHITE);
+            spawn_bsa_bg_cropped(bg_clip, bsa, paths::LOCK_BASE, 853.0 / 1024.0, 821.0 / 1024.0, Color::WHITE);
         });
 
         // Top wood-plank labels: `Lock Level: <tier>` (left) & `Picks Left: <n>` (right).
@@ -2595,7 +2591,7 @@ fn spawn_lockpick_inner(
             position_type: PositionType::Absolute,
             left: Val::Px(0.0),
             right: Val::Px(0.0),
-            top: Val::Px(54.0),
+            top: Val::Px(0.0),
             height: Val::Px(430.0),
             ..default()
         })
@@ -2605,28 +2601,28 @@ fn spawn_lockpick_inner(
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(148.0),
-                        top: Val::Px(28.0),
-                        width: Val::Px(364.0),
-                        height: Val::Px(242.0),
+                        left: Val::Px(209.6),
+                        top: Val::Px(150.4),
+                        width: Val::Px(252.0),
+                        height: Val::Px(169.6),
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
                 .with_children(|m| {
-                    spawn_bsa_bg_cropped(m, bsa, paths::LOCK_MECH, 0.619, 0.824, Color::WHITE);
+                    spawn_bsa_bg_cropped(m, bsa, paths::LOCK_MECH, 317.0 / 512.0, 212.0 / 256.0, Color::WHITE);
                 });
 
             // 5 coiled springs + 5 brass tumbler pins snugly aligned inside the 5 vertical slots
-            // of the brass lockplate (`x = 224..436`, centered over `BOARD_W = 660`).
+            // of the brass lockplate.
             chamber
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(224.0),
-                        top: Val::Px(64.0),
-                        width: Val::Px(212.0),
-                        height: Val::Px(164.0),
+                        left: Val::Px(233.6),
+                        top: Val::Px(210.4),
+                        width: Val::Px(204.0),
+                        height: Val::Px(150.0),
                         flex_direction: FlexDirection::Row,
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::FlexStart,
@@ -2654,7 +2650,7 @@ fn spawn_lockpick_inner(
                                 crate::lockpick::LockpickInput::OblivionSelect(pin.index),
                             ),
                             Node {
-                                width: Val::Px(34.0),
+                                width: Val::Px(40.8),
                                 height: Val::Percent(100.0),
                                 flex_direction: FlexDirection::Column,
                                 align_items: AlignItems::Center,
@@ -2669,8 +2665,8 @@ fn spawn_lockpick_inner(
                                 paths::LOCK_SPRING,
                                 Val::Px(22.0),
                                 Val::Px(spring_h),
-                                0.484,
-                                0.859,
+                                47.0 / 64.0,
+                                121.0 / 128.0,
                                 Color::WHITE,
                             );
                             spawn_bsa_img_cropped(
@@ -2693,17 +2689,17 @@ fn spawn_lockpick_inner(
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(82.0),
-                        top: Val::Px(150.0),
-                        width: Val::Px(496.0),
-                        height: Val::Px(136.0),
+                        left: Val::Px(80.0),
+                        top: Val::Px(286.0),
+                        width: Val::Px(572.0),
+                        height: Val::Px(168.0),
                         ..default()
                     },
                     ZIndex(3),
                     Pickable::IGNORE,
                 ))
                 .with_children(|b| {
-                    spawn_bsa_bg_cropped(b, bsa, paths::LOCK_BOLT, 0.697, 0.816, Color::WHITE);
+                    spawn_bsa_bg_cropped(b, bsa, paths::LOCK_BOLT, 715.0 / 1024.0, 210.0 / 256.0, Color::WHITE);
                 });
 
             // Vertical brass bolt end-cap bracket (`LOCK_LOOP`, upright right catch per `ref_32.jpg`).
@@ -2711,17 +2707,17 @@ fn spawn_lockpick_inner(
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(486.0),
-                        top: Val::Px(136.0),
-                        width: Val::Px(54.0),
-                        height: Val::Px(162.0),
+                        left: Val::Px(575.0),
+                        top: Val::Px(274.0),
+                        width: Val::Px(72.0),
+                        height: Val::Px(193.6),
                         ..default()
                     },
                     ZIndex(5),
                     Pickable::IGNORE,
                 ))
                 .with_children(|cap| {
-                    spawn_bsa_bg_cropped(cap, bsa, paths::LOCK_LOOP, 0.688, 0.938, Color::WHITE);
+                    spawn_bsa_bg_cropped(cap, bsa, paths::LOCK_LOOP, 90.0 / 128.0, 242.0 / 256.0, Color::WHITE);
                 });
 
             // 2 brass gears seated snugly BELOW the toothed horizontal brass bolt (`ref_32.jpg`, M-04a/b).
@@ -2729,8 +2725,8 @@ fn spawn_lockpick_inner(
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(244.0),
-                        top: Val::Px(256.0),
+                        left: Val::Px(233.0),
+                        top: Val::Px(418.0),
                         width: Val::Px(78.0),
                         height: Val::Px(78.0),
                         ..default()
@@ -2745,8 +2741,8 @@ fn spawn_lockpick_inner(
                 .spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(338.0),
-                        top: Val::Px(256.0),
+                        left: Val::Px(348.0),
+                        top: Val::Px(418.0),
                         width: Val::Px(78.0),
                         height: Val::Px(78.0),
                         ..default()
@@ -2760,7 +2756,7 @@ fn spawn_lockpick_inner(
 
             // Iron lockpick (`LOCK_PICK`) or Skeleton Key extending far left past the lockplate
             // with its hooked tip aligned directly under the selected tumbler pin (`ref_32.jpg`).
-            let slot_center_x = 241.0 + (view.selected_pin.min(4) as f32) * 44.5;
+            let slot_center_x = 254.0 + (view.selected_pin.min(4) as f32) * 40.8;
             let pick_w = 460.0;
             let pick_left = slot_center_x - pick_w + 18.0;
             let (pick_tex, pu, pv) = if view.has_skeleton_key {
@@ -2773,7 +2769,7 @@ fn spawn_lockpick_inner(
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Px(pick_left),
-                        top: Val::Px(202.0),
+                        top: Val::Px(352.0),
                         width: Val::Px(pick_w),
                         height: Val::Px(30.0),
                         ..default()
@@ -2835,16 +2831,7 @@ fn spawn_lockpick_inner(
                             },
                         ))
                         .with_children(|b| {
-                            spawn_bsa_bg_cropped(b, bsa, paths::BUTTON_LONG_OFF, 0.655, 0.635, Color::WHITE);
-                            b.spawn((
-                                Text::new(format!("Auto Attempt [{:.0}%]", view.auto_chance)),
-                                TextFont {
-                                    font_size: font_units(13.5),
-                                    ..default()
-                                },
-                                TextColor(INK_DARK),
-                                ZIndex(1),
-                            ));
+                            b.spawn(outlined_text(format!("Auto Attempt [{:.0}%]", view.auto_chance), 18.0, Color::WHITE));
                         });
 
                         btns.spawn((
@@ -2860,16 +2847,7 @@ fn spawn_lockpick_inner(
                             },
                         ))
                         .with_children(|b| {
-                            spawn_bsa_bg_cropped(b, bsa, paths::BUTTON_SHORT_OFF, 0.72, 0.635, Color::WHITE);
-                            b.spawn((
-                                Text::new("Close"),
-                                TextFont {
-                                    font_size: font_units(13.5),
-                                    ..default()
-                                },
-                                TextColor(INK_DARK),
-                                ZIndex(1),
-                            ));
+                            b.spawn(outlined_text("Close", 18.0, Color::WHITE));
                         });
                     });
                 });
@@ -3681,7 +3659,7 @@ fn spawn_enchanting_altar_inner(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        padding: UiRect::new(Val::Px(88.0), Val::Px(88.0), Val::Px(104.0), Val::Px(88.0)),
+        padding: UiRect::new(Val::Px(112.0), Val::Px(112.0), Val::Px(108.0), Val::Px(116.0)),
         row_gap: Val::Px(8.0),
         overflow: Overflow::clip(),
         ..default()
@@ -3909,13 +3887,13 @@ fn spawn_repair_inner(
 ) {
     p.spawn(Node {
         width: Val::Px(580.0),
-        height: Val::Px(520.0),
+        height: Val::Px(620.0),
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
         // Inset ALL text strictly inside the inner opening clear of the left brass chain/column trim (`T115 P0`).
-        padding: UiRect::new(Val::Px(104.0), Val::Px(66.0), Val::Px(56.0), Val::Px(50.0)),
-        row_gap: Val::Px(8.0),
+        padding: UiRect::new(Val::Px(108.0), Val::Px(108.0), Val::Px(114.0), Val::Px(104.0)),
+        row_gap: Val::Px(4.0),
         overflow: Overflow::clip(),
         ..default()
     })
@@ -3940,7 +3918,7 @@ fn spawn_repair_inner(
             flex_grow: 1.0,
             min_width: Val::Px(0.0),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(6.0),
+            row_gap: Val::Px(3.0),
             overflow: Overflow::clip(),
             ..default()
         })
@@ -3974,10 +3952,10 @@ fn spawn_repair_inner(
                     });
                 }
             }
-            if let Some(msg) = status {
-                list.spawn(body_text(msg, 12.5, CRIMSON));
-            }
         });
+        if let Some(msg) = status {
+            root.spawn(body_text(msg, 12.5, CRIMSON));
+        }
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
@@ -4363,6 +4341,8 @@ fn spawn_level_up_inner(
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ChargenCardView {
+    pub player_name: String,
+    pub female: bool,
     pub races: Vec<String>,
     pub classes: Vec<String>,
     pub birthsigns: Vec<String>,
@@ -4449,11 +4429,7 @@ fn spawn_race_only_chargen_panel(
                 ..default()
             })
             .with_children(|slot| {
-                if let Some(cache) = bsa {
-                    spawn_bsa_bg_or_load(slot, cache, path, Color::WHITE);
-                } else {
-                    queue_bsa_bg(slot, path, Color::WHITE);
-                }
+                spawn_scroll_part(slot, bsa, path);
             });
     };
     let selector_row = |parent: &mut ChildSpawnerCommands, label: &str, value: &str| {
@@ -4478,11 +4454,7 @@ fn spawn_race_only_chargen_panel(
                     ..default()
                 })
                 .with_children(|row| {
-                    if let Some(cache) = bsa {
-                        spawn_bsa_bg_or_load(row, cache, paths::CONT_SELECT_FRAME, Color::WHITE);
-                    } else {
-                        queue_bsa_bg(row, paths::CONT_SELECT_FRAME, Color::WHITE);
-                    }
+                    spawn_bsa_bg_cropped(row, bsa, paths::CONT_SELECT_FRAME, 287.0 / 512.0, 88.0 / 128.0, Color::WHITE);
                     arrow_img(row, paths::HSCROLL_LEFT);
                     row.spawn(body_text(value, 15.0, INK_DARK));
                     arrow_img(row, paths::HSCROLL_RIGHT);
@@ -4533,22 +4505,13 @@ fn spawn_race_only_chargen_panel(
                                 ..default()
                             })
                             .with_children(|box_node| {
-                                if let Some(cache) = bsa {
-                                    spawn_bsa_bg_or_load(
-                                        box_node,
-                                        cache,
-                                        paths::CONT_SELECT_FRAME,
-                                        Color::WHITE,
-                                    );
-                                } else {
-                                    queue_bsa_bg(box_node, paths::CONT_SELECT_FRAME, Color::WHITE);
-                                }
-                                box_node.spawn(body_text("Prisoner", 15.0, INK_DARK));
+                                spawn_bsa_bg_cropped(box_node, bsa, paths::CONT_SELECT_FRAME, 287.0 / 512.0, 88.0 / 128.0, Color::WHITE);
+                                box_node.spawn(body_text(&view.player_name, 15.0, INK_DARK));
                             });
                     });
 
                     // Gender & Race arrow selectors.
-                    selector_row(top, "Gender", "Male");
+                    selector_row(top, "Gender", if view.female { "Female" } else { "Male" });
                     selector_row(top, "Race", sel_race);
 
                     // Race Lore parchment box.
@@ -5043,18 +5006,18 @@ pub fn spawn_loading_screen_bsa(
             // Tip overlaid strictly inside the fitted illustration's inner cream band.
             illu.spawn(Node {
                 position_type: PositionType::Absolute,
-                left: Val::Percent(13.5),
-                right: Val::Percent(13.5),
-                bottom: Val::Percent(16.5),
-                height: Val::Percent(10.5),
+                left: Val::Percent(25.0),
+                right: Val::Percent(25.0),
+                bottom: Val::Percent(30.0),
+                height: Val::Percent(12.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(4.0)),
+                padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
                 overflow: Overflow::clip(),
                 ..default()
             })
             .with_children(|tip| {
-                tip.spawn(body_text(&view.tip_text, 17.5, Color::srgb(0.20, 0.10, 0.04)));
+                tip.spawn(body_text(&view.tip_text, 15.5, Color::srgb(0.20, 0.10, 0.04)));
             });
 
             // Shorter red ribbon progress bar with left/right brass terminals (`ref_22.jpg`).

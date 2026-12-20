@@ -1183,18 +1183,31 @@ fn oblivion_sleep_levelup_check(
 fn draw_oblivion(
     mut commands: Commands,
     menu: Res<WaitMenu>,
+    sim: Res<SimState>,
     roots: Query<Entity, With<WaitRoot>>,
     data: Option<Res<nvf_assets::GameData>>,
     mut images: ResMut<Assets<Image>>,
     formats: Option<Res<bevy::image::CompressedImageFormatSupport>>,
     mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
     mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
-    mut last_key: Local<Option<(bool, u32, bool)>>,
+    mut last_key: Local<Option<(bool, u32, bool, String)>>,
 ) {
     use crate::pipboy::oblivion_menu::style::BACKDROP_SCRIM;
-    use crate::pipboy::oblivion_menu::submenus::{spawn_sleep_wait_panel_bsa, SleepWaitView};
+    use crate::pipboy::oblivion_menu::submenus::{spawn_sleep_wait_panel_with_date_bsa, SleepWaitView};
 
-    let key = menu.0.as_ref().map(|m| (m.sleep, m.hours, m.passing.is_some()));
+    // [documented: UESP CS GetDayOfWeek] names in script order.
+    // [design] Use the simulation's GameDaysPassed weekday, as the script VM does.
+    const DAYS: [&str; 7] = ["Sundas", "Morndas", "Tirdas", "Middas", "Turdas", "Fredas", "Loredas"];
+    let key = menu.0.as_ref().map(|m| {
+        let date = sim.world.calendar().map(|c| {
+            let weekday = DAYS[c.days_passed.floor().rem_euclid(7.0) as usize];
+            let date = crate::pipboy::oblivion_menu::assets::format_tamrielic_date(
+                c.year as i32, (c.month as u32).min(11) + 1, c.day as u32, c.hour,
+            );
+            format!("{weekday}, {date}")
+        }).unwrap_or_default();
+        (m.sleep, m.hours, m.passing.is_some(), date)
+    });
     if key == *last_key && (!roots.is_empty() || key.is_none()) {
         return;
     }
@@ -1230,7 +1243,7 @@ fn draw_oblivion(
             Name::new("Oblivion real-BSA sleep/wait"),
         ))
         .with_children(|root| {
-            spawn_sleep_wait_panel_bsa(root, kit_ref, bsa_ref, &view);
+            spawn_sleep_wait_panel_with_date_bsa(root, kit_ref, bsa_ref, &view, last_key.as_ref().map(|k| k.3.as_str()));
         });
 }
 

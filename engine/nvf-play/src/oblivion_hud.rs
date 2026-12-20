@@ -4,7 +4,7 @@
 //! New Vegas and TTW leave every system in this module idle and spawn zero nodes.
 //!
 //! Elements (100% runtime VFS textures from `crate::pipboy::oblivion_menu::assets::paths`):
-//! 1. Bottom-left ornate dock (`HUD_BACK`, `HUD_FRAME`, `HUD_BRACKET_1`, `HUD_BRACKET_2`):
+//! 1. Bottom-left ornate dock (`HUD_BACK`, `HUD_FRAME`):
 //!    - Health / Magicka / Fatigue ribbons (`HUD_RIBBON_{HP,MP,FP}_EMPTY` + clipped `_FULL`)
 //!    - Equipped Weapon card (`HUD_DEFAULT_WEAPON` or live `sim.forms.item(id).icon` DDS)
 //!      with condition % bar and enchanted weapon charge bar
@@ -50,8 +50,6 @@ use nvf_assets::GameData;
 const HUD_BSA_PATHS: &[&str] = &[
     paths::HUD_BACK,
     paths::HUD_FRAME,
-    paths::HUD_BRACKET_1,
-    paths::HUD_BRACKET_2,
     paths::HUD_RIBBON_HP_EMPTY,
     paths::HUD_RIBBON_HP_FULL,
     paths::HUD_RIBBON_MP_EMPTY,
@@ -96,7 +94,7 @@ const COMPASS_MARKER_ACTOR: Color = Color::srgba(0.62, 0.42, 0.20, 0.92);
 const COMPASS_MARKER_DOOR: Color = Color::srgba(0.46, 0.32, 0.18, 0.92);
 
 const OBLIVION_FONT_TITLE: &str = "fonts\\kingthings_regular.fnt";
-const OBLIVION_FONT_SMALL: &str = "fonts\\tahoma_bold_small.fnt";
+const OBLIVION_FONT_SMALL: &str = OBLIVION_FONT_TITLE;
 
 // ---- Layout constants (960-unit virtual screen height) -------------------------------
 
@@ -113,8 +111,8 @@ const CARD_GAP: f32 = 6.0;
 
 const COMPASS_WIDTH: f32 = 224.0;
 const COMPASS_HEIGHT: f32 = 68.0;
-const COMPASS_VIEW_WIDTH: f32 = 168.0;
-const COMPASS_VIEW_HEIGHT: f32 = 52.0;
+const COMPASS_VIEW_WIDTH: f32 = 198.0;
+const COMPASS_VIEW_HEIGHT: f32 = 50.0;
 /// Virtual width of one full 360-degree wrap of `HUD_COMPASS_FACE` (2048x64).
 /// With `COMPASS_VIEW_WIDTH` (~148u) showing ~90°, one full 360° cycle is ~592u.
 const COMPASS_STRIP_360: f32 = COMPASS_VIEW_WIDTH * 4.0;
@@ -346,13 +344,13 @@ pub(crate) fn compact_label(raw: &str, max_chars: usize) -> String {
     out
 }
 
-/// Computes stealth eye visual properties: `(tint, label)`.
-pub(crate) fn stealth_eye_look(sneak: Sneak) -> (Color, &'static str) {
+/// Computes the stealth eye tint.
+pub(crate) fn stealth_eye_look(sneak: Sneak) -> Color {
     match sneak {
-        Sneak::Hidden => (Color::srgba(0.76, 0.62, 0.34, 0.32), "HIDDEN"),
-        Sneak::Detected => (Color::srgba(0.96, 0.82, 0.36, 0.90), "DETECTED"),
-        Sneak::Caution => (Color::srgba(0.98, 0.56, 0.16, 0.95), "CAUTION"),
-        Sneak::Danger => (Color::srgba(0.94, 0.22, 0.18, 1.00), "DANGER"),
+        Sneak::Hidden => Color::srgba(0.76, 0.62, 0.34, 0.32),
+        Sneak::Detected => Color::srgba(0.96, 0.82, 0.36, 0.90),
+        Sneak::Caution => Color::srgba(0.98, 0.56, 0.16, 0.95),
+        Sneak::Danger => Color::srgba(0.94, 0.22, 0.18, 1.00),
     }
 }
 
@@ -441,9 +439,6 @@ struct StealthEyeRoot;
 
 #[derive(Component)]
 struct StealthEyeImage;
-
-#[derive(Component)]
-struct StealthEyeLabel;
 
 #[derive(Component)]
 struct BreathMeterRoot;
@@ -916,18 +911,17 @@ fn spawn_ribbon_bar(
                 Pickable::IGNORE,
             ));
         }
-        // Clipping wrapper whose width follows fill ratio [0%, 100%].
-        // Inner cropped ImageNode stays anchored to full `BAR_WIDTH` so the fill
-        // reaches 100% of the brass trough without a transparent tail.
+        // [documented: menus/main/hud_main_menu.xml] the 163x11 fill
+        // starts at (11, 2) inside the 189x16 capped trough.
         track
             .spawn((
                 PoolFill(bar),
                 Node {
                     position_type: PositionType::Absolute,
-                    left: u(0.0),
-                    top: u(0.0),
-                    bottom: u(0.0),
-                    width: Val::Percent(100.0),
+                    left: u(BAR_WIDTH * 11.0 / 189.0),
+                    top: u(BAR_HEIGHT * 2.0 / 16.0),
+                    height: u(BAR_HEIGHT * 11.0 / 16.0),
+                    width: Val::Percent(100.0 * 163.0 / 189.0),
                     overflow: Overflow::clip(),
                     ..default()
                 },
@@ -940,8 +934,8 @@ fn spawn_ribbon_bar(
                             position_type: PositionType::Absolute,
                             left: u(0.0),
                             top: u(0.0),
-                            width: u(BAR_WIDTH / fu),
-                            height: u(BAR_HEIGHT / fv),
+                            width: u(BAR_WIDTH * 163.0 / 189.0 / fu),
+                            height: u(BAR_HEIGHT * 11.0 / 16.0 / fv),
                             ..default()
                         },
                         ImageNode {
@@ -983,8 +977,21 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
     };
 
     p.spawn((container_node, Pickable::IGNORE)).with_children(|box_node| {
-        // Clipped scrolling compass face (`HUD_COMPASS_FACE` 2048x64, two tiled strips)
-        // over a translucent dark backing pill for crisp contrast over bright water/sky.
+        if let Some(back) = bsa.peek(paths::HUD_BACK) {
+            box_node.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: u(204.0),
+                    height: u(54.0),
+                    ..default()
+                },
+                ImageNode {
+                    rect: Some(Rect::new(0.0, 0.0, 620.0, 71.0)),
+                    ..ImageNode::new(back)
+                },
+                Pickable::IGNORE,
+            ));
+        }
         box_node
             .spawn((
                 Node {
@@ -994,7 +1001,6 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.08, 0.06, 0.04, 0.62)),
                 Pickable::IGNORE,
             ))
             .with_children(|viewport| {
@@ -1005,9 +1011,9 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                             Node {
                                 position_type: PositionType::Absolute,
                                 left: u(0.0),
-                                top: u(-2.0),
+                                top: u(10.0),
                                 width: u(COMPASS_STRIP_360 * 2.0),
-                                height: u(COMPASS_VIEW_HEIGHT - 3.0),
+                                height: u(32.0),
                                 flex_direction: FlexDirection::Row,
                                 ..default()
                             },
@@ -1018,12 +1024,13 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                                 strip.spawn((
                                     Node {
                                         width: u(COMPASS_STRIP_360),
-                                        height: u(COMPASS_VIEW_HEIGHT),
+                                        height: u(32.0),
                                         flex_shrink: 0.0,
                                         ..default()
                                     },
                                     ImageNode {
-                                        color: Color::srgba(1.0, 0.98, 0.92, 1.0),
+                                        // One complete turn, from north to north.
+                                        rect: Some(Rect::new(768.0, 29.0, 1536.0, 63.0)),
                                         image_mode: NodeImageMode::Stretch,
                                         ..ImageNode::new(face_tex.clone())
                                     },
@@ -1031,29 +1038,6 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                                 ));
                             }
                         });
-                }
-
-                // Crisp dark-bronze edge caps so scrolling bearings and pinned edge markers
-                // remain legible against bright water or sky.
-                for is_right in [false, true] {
-                    let mut cap = Node {
-                        position_type: PositionType::Absolute,
-                        top: Val::Px(0.0),
-                        bottom: Val::Px(0.0),
-                        width: u(6.0),
-                        ..default()
-                    };
-                    if is_right {
-                        cap.right = Val::Px(0.0);
-                    } else {
-                        cap.left = Val::Px(0.0);
-                    }
-                    viewport.spawn((
-                        cap,
-                        BackgroundColor(Color::srgba(0.06, 0.04, 0.02, 0.72)),
-                        ZIndex(3),
-                        Pickable::IGNORE,
-                    ));
                 }
 
                 // Dynamic non-quest marker pips offset along the lower tick rail so they
@@ -1093,6 +1077,7 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                             ImageNode {
                                 color: Color::WHITE,
                                 image_mode: NodeImageMode::Stretch,
+                                rect: Some(Rect::new(0.0, 0.0, 28.0, 42.0)),
                                 ..ImageNode::new(goal_tex.clone())
                             },
                             Visibility::Hidden,
@@ -1116,6 +1101,7 @@ fn spawn_compass_widget(p: &mut ChildSpawnerCommands, bsa: &OblivionBsaAssets, l
                 ImageNode {
                     color: Color::WHITE,
                     image_mode: NodeImageMode::Stretch,
+                    rect: Some(Rect::new(0.0, 0.0, 220.0, 84.0)),
                     ..ImageNode::new(frame_tex)
                 },
                 ZIndex(4),
@@ -1236,9 +1222,6 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                                     Pickable::IGNORE,
                                 ));
                             }
-                            if let Some(b1) = bsa.peek(paths::HUD_BRACKET_1) {
-                                spawn_bsa_bg_layer(sq, b1, Color::WHITE);
-                            }
                             // Enchanted weapon charge bar.
                             sq.spawn((
                                 WeaponCardChargeTrough,
@@ -1345,8 +1328,21 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                                     Pickable::IGNORE,
                                 ));
                             }
-                            if let Some(b2) = bsa.peek(paths::HUD_BRACKET_2) {
-                                spawn_bsa_bg_layer(sq, b2, Color::WHITE);
+                            // Use just the circular spell socket from the shared brass dock.
+                            if let Some(frame) = bsa.peek(paths::HUD_FRAME) {
+                                sq.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        width: u(CARD_SIZE),
+                                        height: u(CARD_SIZE),
+                                        ..default()
+                                    },
+                                    ImageNode {
+                                        rect: Some(Rect::new(381.0, 2.0, 466.0, 82.0)),
+                                        ..ImageNode::new(frame)
+                                    },
+                                    Pickable::IGNORE,
+                                ));
                             }
                             sq.spawn((
                                 SpellCardBadge,
@@ -1470,15 +1466,6 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                             Pickable::IGNORE,
                         ));
                     }
-                    eye_col.spawn((
-                        StealthEyeLabel,
-                        Node {
-                            width: u(72.0),
-                            height: u(10.0),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ));
                 });
             });
 
@@ -1888,7 +1875,7 @@ fn draw_bars_and_cards(
             PoolBar::Magicka => state.magicka,
             PoolBar::Fatigue => state.fatigue,
         };
-        let want = Val::Percent(clamp_ratio(ratio) * 100.0);
+        let want = Val::Percent(clamp_ratio(ratio) * 100.0 * 163.0 / 189.0);
         if node.width != want {
             node.width = want;
         }
@@ -1978,19 +1965,8 @@ fn draw_bars_and_cards(
         if let Ok(e) = q.location_label.single() {
             commands.entity(e).despawn_related::<Children>().with_children(|p| {
                 if !state.location_name.is_empty() {
-                    p.spawn((
-                        Text::new(state.location_name.clone()),
-                        TextFont {
-                            font_size: font_units(25.0),
-                            ..default()
-                        },
-                        TextColor(Color::srgba(0.99, 0.97, 0.90, 0.99)),
-                        TextShadow {
-                            offset: Vec2::splat(2.2),
-                            color: Color::srgba(0.0, 0.0, 0.0, 0.98),
-                        },
-                        Pickable::IGNORE,
-                    ));
+                    spawn_obl_text(p, &loaded.title, &state.location_name, 0.0, 20.0, 25.0,
+                        Color::srgba(0.99, 0.97, 0.90, 0.99), None);
                 }
             });
             last.location_name = Some(state.location_name.clone());
@@ -2090,53 +2066,23 @@ fn draw_compass(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_crosshair_and_eye(
-    mut commands: Commands,
     state: Res<OblivionHudState>,
-    data: Option<Res<GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<CompressedImageFormatSupport>>,
-    mut fonts: Local<Kept<OblFonts>>,
-    mut last_sneak: Local<Option<Sneak>>,
-    respawned: Query<(), Added<OblivionHudRoot>>,
     mut eye_root: Query<&mut Visibility, With<StealthEyeRoot>>,
     mut eye_img: Query<&mut ImageNode, With<StealthEyeImage>>,
-    eye_label: Query<Entity, With<StealthEyeLabel>>,
 ) {
     if !nvf_assets::data::oblivion_game() || !state.shown {
         return;
     }
-    if !respawned.is_empty() {
-        *last_sneak = None;
-    }
-    let _hud = crate::interface::hud_units();
-
-    let Some(sneak) = state.sneak else {
-        for mut v in &mut eye_root {
-            v.set_if_neq(Visibility::Hidden);
-        }
-        *last_sneak = None;
-        return;
-    };
-
     for mut v in &mut eye_root {
-        v.set_if_neq(Visibility::Inherited);
+        v.set_if_neq(if state.sneak.is_some() { Visibility::Inherited } else { Visibility::Hidden });
     }
-    let (tint, label) = stealth_eye_look(sneak);
-    for mut img in &mut eye_img {
-        if img.color != tint {
-            img.color = tint;
-        }
-    }
-    if *last_sneak != Some(sneak) {
-        if let Ok(e) = eye_label.single() {
-            let bc = bc_supported(formats.as_deref());
-            let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
-            commands.entity(e).despawn_related::<Children>().with_children(|p| {
-                spawn_obl_text(p, &loaded.small, label, 0.0, 8.5, 9.0, tint.with_alpha(tint.alpha().max(0.70)), Some(72.0));
-            });
-            *last_sneak = Some(sneak);
+    if let Some(sneak) = state.sneak {
+        let tint = stealth_eye_look(sneak);
+        for mut img in &mut eye_img {
+            if img.color != tint {
+                img.color = tint;
+            }
         }
     }
 }
@@ -2491,15 +2437,11 @@ mod tests {
 
     #[test]
     fn stealth_eye_distinguishes_hidden_and_detected_states() {
-        let (h_tint, h_lbl) = stealth_eye_look(Sneak::Hidden);
-        let (d_tint, d_lbl) = stealth_eye_look(Sneak::Detected);
-        let (c_tint, c_lbl) = stealth_eye_look(Sneak::Caution);
-        let (x_tint, x_lbl) = stealth_eye_look(Sneak::Danger);
+        let h_tint = stealth_eye_look(Sneak::Hidden);
+        let d_tint = stealth_eye_look(Sneak::Detected);
+        let c_tint = stealth_eye_look(Sneak::Caution);
+        let x_tint = stealth_eye_look(Sneak::Danger);
         assert!(h_tint.alpha() < d_tint.alpha());
-        assert_eq!(h_lbl, "HIDDEN");
-        assert_eq!(d_lbl, "DETECTED");
-        assert_eq!(c_lbl, "CAUTION");
-        assert_eq!(x_lbl, "DANGER");
         assert!(x_tint.alpha() >= c_tint.alpha());
     }
 

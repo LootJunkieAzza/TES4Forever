@@ -211,6 +211,9 @@ pub fn install(app: &mut App) {
     app.init_resource::<OblivionMenuState>()
         .init_resource::<OblivionMenuCache>()
         .init_resource::<OblivionUiKit>()
+        .add_systems(PostUpdate, style::draw_serif_labels
+            .run_if(nvf_assets::data::oblivion_game)
+            .before(bevy::ui::UiSystems::Layout))
         .init_resource::<OblivionBsaAssets>()
         .init_resource::<OblivionUiSettings>()
         .init_resource::<HotkeyWheelState>()

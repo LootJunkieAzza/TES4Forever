@@ -8,7 +8,7 @@
 //! copied or embedded in git (100% runtime VFS loading via `interface::texture`).
 
 use crate::control::{PlayerControl, Portrait};
-use crate::interface::{bc_supported, font_units, texture};
+use crate::interface::{bc_supported, texture};
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::MagicSchool;
@@ -1040,98 +1040,26 @@ pub fn spawn_bsa_nine_slice<F>(
         if let Some(bg) = assets.peek(paths::GEN_CENTER) {
             spawn_bsa_bg_layer(root, bg, center_tint);
         }
-        // Horizontal edges
-        if let Some(h) = assets.peek(paths::GEN_EDGE_TOP) {
-            root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(border_px),
-                    right: Val::Px(border_px),
-                    top: Val::Px(0.0),
-                    height: Val::Px(border_px),
-                    ..default()
-                },
-                ImageNode::new(h),
-                Pickable::IGNORE,
-            ));
-        }
-        if let Some(h) = assets.peek(paths::GEN_EDGE_BOTTOM) {
-            root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(border_px),
-                    right: Val::Px(border_px),
-                    bottom: Val::Px(0.0),
-                    height: Val::Px(border_px),
-                    ..default()
-                },
-                ImageNode::new(h),
-                Pickable::IGNORE,
-            ));
-        }
-        if let Some(v) = assets.peek(paths::GEN_EDGE_LEFT) {
-            root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(border_px),
-                    bottom: Val::Px(border_px),
-                    left: Val::Px(0.0),
-                    width: Val::Px(border_px),
-                    ..default()
-                },
-                ImageNode::new(v),
-                Pickable::IGNORE,
-            ));
-        }
-        if let Some(v) = assets.peek(paths::GEN_EDGE_RIGHT) {
-            root.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(border_px),
-                    bottom: Val::Px(border_px),
-                    right: Val::Px(0.0),
-                    width: Val::Px(border_px),
-                    ..default()
-                },
-                ImageNode::new(v),
-                Pickable::IGNORE,
-            ));
-        }
-        // Corners
-        for (path, l, r, t, b) in [
-            (paths::GEN_TL, Val::Px(0.0), Val::Auto, Val::Px(0.0), Val::Auto),
-            (paths::GEN_TR, Val::Auto, Val::Px(0.0), Val::Px(0.0), Val::Auto),
-            (paths::GEN_BL, Val::Px(0.0), Val::Auto, Val::Auto, Val::Px(0.0)),
-            (paths::GEN_BR, Val::Auto, Val::Px(0.0), Val::Auto, Val::Px(0.0)),
-        ] {
-            if let Some(c) = assets.peek(path) {
-                root.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: l,
-                        right: r,
-                        top: t,
-                        bottom: b,
-                        width: Val::Px(border_px),
-                        height: Val::Px(border_px),
-                        ..default()
-                    },
-                    ImageNode::new(c),
-                    Pickable::IGNORE,
-                ));
-            }
-        }
+        super::style::spawn_bsa_carved_frame_edges(root, assets, border_px, Color::WHITE);
         content(root);
     });
 }
 
-/// Spawn a real BSA Oblivion parchment button (`shared_button_short/long_off/on.dds`).
-///
-/// The vanilla Oblivion button DDS textures carry transparent right/bottom power-of-2
-/// padding (painted plate spans ~`u=0..0.655`, `v=0..0.635` on long, ~`u=0..0.72`,
-/// `v=0..0.635` on short). We clip/oversize the background layer inside an
-/// `Overflow::clip()` wrapper so the plate fills 100% of the button and the centered
-/// label always sits dead-center.
+/// [observed: Oblivion - Textures - Compressed.bsa, menus/shared and
+/// menus/container] nonzero alpha extents, including both brass ends.
+pub(super) fn button_rect(path: &str) -> Option<Rect> {
+    let (width, height) = match path {
+        paths::BUTTON_LONG_OFF | paths::CONT_BTN_LONG_OFF => (177.0, 44.0),
+        paths::BUTTON_LONG_ON | paths::CONT_BTN_LONG_ON => (176.0, 50.0),
+        paths::BUTTON_SHORT_OFF | paths::CONT_BTN_SHORT_OFF => (109.0, 44.0),
+        paths::BUTTON_SHORT_ON | paths::CONT_BTN_SHORT_ON => (106.0, 48.0),
+        paths::BUTTON_XTRALONG_OFF => (253.0, 42.0),
+        paths::BUTTON_XTRALONG_ON => (253.0, 47.0),
+        _ => return None,
+    };
+    Some(Rect::new(0.0, 0.0, width, height))
+}
+
 pub fn spawn_bsa_button_inner(
     p: &mut ChildSpawnerCommands,
     assets: &OblivionBsaAssets,
@@ -1140,53 +1068,25 @@ pub fn spawn_bsa_button_inner(
     long: bool,
     text_color: Color,
 ) {
-    let (path, u_frac, v_frac) = match (long, active) {
-        (true, true) => (paths::BUTTON_LONG_ON, 0.655, 0.635),
-        (true, false) => (paths::BUTTON_LONG_OFF, 0.655, 0.635),
-        (false, true) => (paths::BUTTON_SHORT_ON, 0.72, 0.635),
-        (false, false) => (paths::BUTTON_SHORT_OFF, 0.72, 0.635),
-    };
+    let path = if long { paths::BUTTON_LONG_OFF } else { paths::BUTTON_SHORT_OFF };
     if let Some(tex) = assets.peek(path) {
+        let mut plate = ImageNode::new(tex);
+        plate.rect = button_rect(path);
+        if !active {
+            plate.color = Color::srgb(0.89, 0.85, 0.77);
+        }
         p.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                top: Val::Px(0.0),
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                overflow: Overflow::clip(),
                 ..default()
             },
+            plate,
             Pickable::IGNORE,
-        ))
-        .with_children(|clip| {
-            clip.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    top: Val::Px(0.0),
-                    width: Val::Percent(100.0 / u_frac),
-                    height: Val::Percent(100.0 / v_frac),
-                    ..default()
-                },
-                ImageNode {
-                    color: Color::WHITE,
-                    image_mode: NodeImageMode::Stretch,
-                    ..ImageNode::new(tex)
-                },
-                Pickable::IGNORE,
-            ));
-        });
+        ));
     }
-    p.spawn((
-        Text::new(label),
-        TextFont {
-            font_size: font_units(14.5),
-            ..default()
-        },
-        TextColor(text_color),
-        ZIndex(1),
-    ));
+    p.spawn((super::style::body_text(label, 17.0, text_color), ZIndex(1)));
 }
 
 /// Painted alpha-bounds UV fraction `(u, v)` for Oblivion HUD ribbon textures
@@ -1284,4 +1184,24 @@ pub fn spawn_bsa_ribbon_meter(
                 }
             });
     });
+}
+
+#[cfg(test)]
+mod button_tests {
+    use super::*;
+
+    #[test]
+    fn shared_and_container_buttons_keep_both_brass_ends() {
+        for (shared, container, width, height) in [
+            (paths::BUTTON_LONG_OFF, paths::CONT_BTN_LONG_OFF, 177.0, 44.0),
+            (paths::BUTTON_LONG_ON, paths::CONT_BTN_LONG_ON, 176.0, 50.0),
+            (paths::BUTTON_SHORT_OFF, paths::CONT_BTN_SHORT_OFF, 109.0, 44.0),
+            (paths::BUTTON_SHORT_ON, paths::CONT_BTN_SHORT_ON, 106.0, 48.0),
+        ] {
+            let bounds = Some(Rect::new(0.0, 0.0, width, height));
+            assert_eq!(button_rect(shared), bounds);
+            assert_eq!(button_rect(container), bounds);
+        }
+        assert_eq!(button_rect(paths::GEN_CENTER), None);
+    }
 }
