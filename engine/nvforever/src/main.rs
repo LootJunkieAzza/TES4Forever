@@ -3001,6 +3001,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
     .add_plugins((ArchivePlugin(game), lights::LightsPlugin, fog::FogPlugin, haze::HazePlugin, aerial::AerialPlugin, eye_adapt::EyeAdaptPlugin, emittance::EmittancePlugin, water::WaterPlugin, underwater_caustics::UnderwaterCausticsPlugin, tree::TreePlugin, terrain::TerrainPlugin, reflection::ReflectionPlugin, ripples::RipplesPlugin))
     .add_plugins((
         oblivion_ai::OblivionAiPlugin,
+        nvf_oblivion::ai_save_plugin::AiSavePlugin,
         oblivion_combat_render::OblivionCombatRenderPlugin,
         oblivion_magic_render::OblivionMagicRenderPlugin,
         oblivion_world::OblivionWorldPlugin,

@@ -2196,6 +2196,18 @@ mod tests {
     }
 
     #[test]
+    fn wave_h_legacy_engine_and_opaque_payloads() {
+        let mut engine: EngineSnapshot = serde_json::from_value(serde_json::json!({"format": ENGINE_FORMAT})).unwrap();
+        assert!(engine.extra.is_empty());
+        assert!(!serde_json::to_string(&engine).unwrap().contains("oblivion_"));
+        for key in ["oblivion_magic_v1", "oblivion_combat_v1", "oblivion_world_v1", "oblivion_ai_v1"] {
+            engine.extra.insert(key.into(), serde_json::json!({"id": "0x01000005"}));
+        }
+        let bytes = serde_json::to_vec(&engine).unwrap();
+        assert_eq!(serde_json::from_slice::<EngineSnapshot>(&bytes).unwrap(), engine);
+    }
+
+    #[test]
     fn typed_save_body_and_read_body_round_trip() {
         let d = dir("typed-body");
         let p = path_of(&d, "TypedBody").unwrap();
