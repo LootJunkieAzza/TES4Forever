@@ -50,7 +50,7 @@
 //!   actor is the AI's to bring about, not the player's, and so is a `call` that moves
 //!   another actor (`X.MoveTo`).
 //! - **A save after each chain** of a campaign, `pilot-after-<chain>`, in NVForever's
-//!   saves folder (run the pilot with `NVFOREVER_HOME` set to a folder of its own: the
+//!   saves folder (run the pilot with `TES4FOREVER_HOME` set to a folder of its own: the
 //!   game's autosaves after travel go there too, and a run in the player's home
 //!   overwrote the player's autosave slot). A later run goes on from one with `--load
 //!   pilot-after-<chain> --pilot <the next chains> --pilot-campaign`, so the chains
