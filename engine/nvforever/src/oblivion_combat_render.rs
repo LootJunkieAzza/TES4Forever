@@ -150,6 +150,7 @@ pub struct NockedBowArrow {
 
 impl Plugin for OblivionCombatRenderPlugin {
     fn build(&self, app: &mut App) {
+        app.add_plugins(nvf_oblivion::OblivionFlipAnimPlugin);
         app.init_resource::<ActiveArrowEntities>()
             .init_resource::<PendingOblivionCombatAnims>()
             .init_resource::<NockedBowArrow>()

@@ -1014,6 +1014,8 @@ pub struct NifSurface {
     pub legacy: Option<crate::authored::LegacyLook>,
     /// Path only until an external emissive track drives this actor shape.
     pub actor_clip_glow_path: Option<std::sync::Arc<str>>,
+    #[reflect(ignore)]
+    pub oblivion_flip: Option<std::sync::Arc<crate::nif_spawn::oblivion_nif::OblivionFlipAnim>>,
     /// The active track owns the emissive binding and clears it when the track ends.
     pub actor_clip_glow_image: Option<AssetId<Image>>,
     /// An authored height map (#2981 stage 4) is on the material: `crate::authored` put its
@@ -1196,6 +1198,7 @@ impl Default for NifSurface {
             metal_gain: 0.0,
             legacy: None,
             actor_clip_glow_path: None,
+            oblivion_flip: None,
             actor_clip_glow_image: None,
             height_overlay: false,
             env: Vec4::ZERO,

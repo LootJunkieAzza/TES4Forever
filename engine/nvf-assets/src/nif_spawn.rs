@@ -7,6 +7,7 @@
 //! inverse bind pose Bevy expects. Gamebryo is Z-up, Bevy Y-up: the root entity rotates
 //! by −90° about X.
 
+pub mod oblivion_nif;
 use crate::data::GameData;
 use crate::nif_material::{display_emissive, emissive_in_display, nif_material, Falloff, NifMaterial};
 use crate::tangents::{StoredArrays, Tangents};
@@ -120,6 +121,7 @@ impl Props {
 /// Rendering-relevant properties accumulated from an object and its ancestors.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Props {
+    tes4: Option<Box<oblivion_nif::Surface>>,
     pub(crate) textures: Vec<String>,
     alpha: Option<(i64, i64)>,
     pub(crate) material_alpha: Option<f32>,
@@ -796,6 +798,9 @@ pub(crate) fn shape_props(file: &NifFile, dec: &Decoded, o: &SceneObject, by_blo
                 apply_property(file, dec, r, &mut props);
             }
         }
+    }
+    if file.header.version <= fnv_nif::header::V20_0_0_5 && crate::data::oblivion_game() {
+        oblivion_nif::apply(&mut props, dec, &chain);
     }
     // Some TES4 Oblivion hair NIFs (e.g. Khajiit manes) omit the "Hair" material name
     // while still referencing textures\characters\hair\*.dds with vertex colour masks.
@@ -1825,8 +1830,8 @@ fn shape_material_inner(props: &Props, mesh: &mut Mesh, textures: &mut impl Text
     // Emitted light × glow map, or uniform without a glow map. Not scaled by the camera
     // exposure (Bevy's default emissive_exposure_weight 0).
     let emissive = shape_emissive(props, alpha_mode);
-    let bind_glow = emissive.is_some() || props.animated_emissive;
-    let implicit_glow = if implicit_oblivion && props.glow.is_none() && (emissive.is_some() || props.animated_emissive) {
+    let bind_glow = props.tes4.is_some() || emissive.is_some() || props.animated_emissive;
+    let implicit_glow = if implicit_oblivion && props.glow.is_none() && bind_glow {
         diffuse.and_then(|d| sibling_texture_path(d, "_g")).filter(|p| textures.exists(p))
     } else {
         None
@@ -1994,6 +1999,9 @@ fn shape_material_inner(props: &Props, mesh: &mut Mesh, textures: &mut impl Text
             }
         }
         material.extension.legacy = Some(legacy);
+    }
+    if let Some(surface) = &props.tes4 {
+        surface.bind(&mut material, textures);
     }
     (material, missing)
 }
@@ -2604,6 +2612,7 @@ impl SpawnCtx<'_, '_> {
 
 #[cfg(test)]
 mod tests {
+    include!("nif_spawn/oblivion_nif_tests.rs");
     use super::*;
 
     struct NoTextures;
