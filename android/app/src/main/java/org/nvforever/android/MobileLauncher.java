@@ -735,7 +735,7 @@ final class MobileLauncher {
 
     // JNI calls this on the worker. Android supplies DNS, HTTPS and the device trust store.
     // Follows up to UpdatePolicy.MAX_REDIRECTS HTTPS redirects to pinned metadata/download hosts
-    // (nv-forever.com, api.github.com, and GitHub Releases asset hosts for SHA256SUMS.txt 302s)
+    // (tes4-forever.com, api.github.com, and GitHub Releases asset hosts for SHA256SUMS.txt 302s)
     // while preserving size/deadline caps.
     private static String getHttps(String address) {
         String currentUrl = address;

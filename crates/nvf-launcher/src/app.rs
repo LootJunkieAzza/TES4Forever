@@ -3244,7 +3244,7 @@ impl App {
                 let note = match &self.news_state {
                     NewsState::Off => "news fetching is off".to_string(),
                     NewsState::Loading => "fetching…".to_string(),
-                    NewsState::Shown(Source::Site) => format!("{} posts from nv-forever.com", self.news.len()),
+                    NewsState::Shown(Source::Site) => format!("{} posts from {}", self.news.len(), news::SITE_HOST),
                     NewsState::Shown(Source::Releases) => format!("{} releases from GitHub", self.news.len()),
                     NewsState::Shown(Source::Cache) => "saved posts".to_string(),
                     NewsState::Failed(_) => "offline: showing saved posts".to_string(),

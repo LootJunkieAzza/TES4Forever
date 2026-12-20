@@ -22,7 +22,7 @@ Graphics, the launcher on High performance [design].
 
 ## Pages
 
-- **Home**: news posts. First the site's `https://nv-forever.com/news.json`
+- **Home**: news posts. First the site's `https://tes4-forever.com/news.json`
   (`{"posts":[{"title","date","author","image","body" (Markdown),"url"}]}`, see
   `src/news.rs`), and while the site has none, this repository's GitHub releases (title, date,
   notes). The last list is kept in the home's cache folder (`launcher-news.json`) for offline
@@ -184,7 +184,7 @@ Graphics, the launcher on High performance [design].
   official release sends a result marked as modified, kept out of the shared figures) and
   prints one `benchmark upload: …` line a run, which the card shows under that run's result for
   the runs of this session.
-- **Website / GitHub**: open nv-forever.com and the repository in the browser.
+- **Website / GitHub**: open tes4-forever.com and the repository in the browser.
 - **Introduction** (#6624, `src/intro.rs`): a few short pages over the window on what
   NVForever adds and how each part is reached: the Vanilla and Enhanced looks, the settings
   here and on the pause menu's Settings page, mods and code mods, and where logs, screenshots

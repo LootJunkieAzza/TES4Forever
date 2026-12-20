@@ -256,7 +256,7 @@ fn handle(home: &EngineHome, req: Request, get: &mut impl FnMut(&str) -> Result<
             };
             let next = if news::HAS_SITE { get(news::SITE_CONFIG).ok().and_then(|js| news::parse_next_release(&js)) } else { None };
             let source = match source {
-                news::Source::Site => "From nv-forever.com",
+                news::Source::Site => "From tes4-forever.com",
                 news::Source::Releases => "Release notes from GitHub",
                 news::Source::Cache => "Offline · saved posts",
             };
