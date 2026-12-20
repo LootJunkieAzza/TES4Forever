@@ -374,7 +374,7 @@ pub enum SettingsFocus {
 /// The rail's lines: Changed, every tab of `layout`, Defaults, Back.
 pub fn rail(layout: &ResolvedLayout) -> Vec<RailItem> {
     let mut out = vec![RailItem::Changed];
-    out.extend(layout.tab_names().into_iter().map(RailItem::Tab));
+    out.extend(layout.tab_names().into_iter().filter(|t| !crate::pause::oblivion_options::hide_shared_tab(t)).map(RailItem::Tab));
     out.extend([RailItem::Defaults, RailItem::Back]);
     out
 }
@@ -427,6 +427,9 @@ impl Visibility {
 
     /// Whether registered row `i` (`s`) is shown.
     pub fn shows(&self, i: usize, s: &Setting) -> bool {
+        if crate::pause::oblivion_options::hide_shared_setting(s.key) {
+            return false;
+        }
         if self.hidden.iter().any(|(h, _)| *h == i) {
             return false;
         }
@@ -440,7 +443,7 @@ impl Visibility {
     fn shows_item(&self, list: &[Setting], item: LayoutItem) -> bool {
         match item {
             LayoutItem::Setting(i) => list.get(i).is_some_and(|s| self.shows(i, s)),
-            LayoutItem::Control(name) => ControlRow::of_table(name, self.device).is_some(),
+            LayoutItem::Control(name) => !crate::pause::oblivion_options::hide_shared_control(name) && ControlRow::of_table(name, self.device).is_some(),
         }
     }
 }
@@ -450,7 +453,7 @@ impl Visibility {
 /// shown or has none.
 pub fn parent_of(list: &[Setting], i: usize, vis: &Visibility) -> Option<RowId> {
     let s = list.get(i)?;
-    if vis.shows(i, s) {
+    if crate::pause::oblivion_options::hide_shared_setting(s.key) || vis.shows(i, s) {
         return None;
     }
     if let Some((_, parent)) = vis.hidden.iter().find(|(h, p)| *h == i && *p != i) {
@@ -575,6 +578,7 @@ pub struct Found {
 /// ([`listing`]).
 pub fn project(layout: &ResolvedLayout, list: &[Setting], scope: SettingsScope, vis: &Visibility, found: &Found, folding: &Folding) -> Vec<ViewEntry> {
     let tab = match scope {
+        SettingsScope::Tab(tab) if crate::pause::oblivion_options::hide_shared_tab(tab) => return Vec::new(),
         SettingsScope::Tab(tab) => tab,
         SettingsScope::Search => return listing_folded(layout, &shown_rows(layout, list, &found.search, vis), |p| folding.crumb_open(p)),
         SettingsScope::Changed => return listing_folded(layout, &shown_rows(layout, list, &found.changed, vis), |p| folding.crumb_open(p)),
@@ -850,6 +854,7 @@ pub fn shown_as(list: &[Setting], id: RowId, vis: &Visibility) -> Option<RowId> 
             RowId::Setting(j) if j != i => shown_as(list, p, vis),
             _ => Some(p),
         }),
+        RowId::Control(c) if crate::pause::oblivion_options::hide_shared_control_row(c) => None,
         RowId::Control(ControlRow::Binding(_, d) | ControlRow::Sensitivity(d) | ControlRow::Vertical(d) | ControlRow::AimPixelVelocity(d) | ControlRow::AimSensitivity(d)) if d != vis.device => Some(RowId::Control(ControlRow::Device)),
         RowId::Control(ControlRow::Rumble | ControlRow::HoldTime | ControlRow::DoubleTap | ControlRow::ComboWindow) if vis.device != InputDevice::Controller => Some(RowId::Control(ControlRow::Device)),
         RowId::Control(_) | RowId::Heading(_) | RowId::Group | RowId::Package(_) => Some(id),
@@ -990,13 +995,10 @@ pub fn search(layout: &ResolvedLayout, list: &[Setting], query: &str, control_wo
     let terms = search_terms(query);
     catalogue(layout)
         .into_iter()
-        .filter(|id| {
-            terms.is_empty()
-                || match id {
-                    RowId::Setting(i) => list.get(*i).is_some_and(|s| matches(&setting_haystack(s), &terms)),
-                    RowId::Control(c) => matches(&control_words(*c).to_lowercase(), &terms),
-                    RowId::Heading(_) | RowId::Group | RowId::Package(_) => false,
-                }
+        .filter(|id| match id {
+            RowId::Setting(i) => list.get(*i).is_some_and(|s| !crate::pause::oblivion_options::hide_shared_setting(s.key) && (terms.is_empty() || matches(&setting_haystack(s), &terms))),
+            RowId::Control(c) => !crate::pause::oblivion_options::hide_shared_control_row(*c) && (terms.is_empty() || matches(&control_words(*c).to_lowercase(), &terms)),
+            RowId::Heading(_) | RowId::Group | RowId::Package(_) => false,
         })
         .collect()
 }
