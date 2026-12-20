@@ -7,11 +7,11 @@
 //! ### Hotkeys
 //! - While **playing**: `Tab` opens last tab; `F1` = Stats, `F2` / `I` = Inventory,
 //!   `F3` / `M` = Magic, `F4` / `J` = Map & Quests.
-//! - While **open**: `1`–`4` or `F1`–`F4` or `I`/`M`/`J` switch tabs; `Left`/`Right`
+//! - While **open**: `F1`–`F4` or `I`/`M`/`J` switch tabs; `Left`/`Right`
 //!   or `A`/`D` cycle tabs; `Up`/`Down` or `W`/`S` move selection / scroll skills;
 //!   `Q`/`E` cycle category sub-tabs (or toggle World/Local map); `Enter`/`Space`
 //!   equips item / sets active spell; `X` drops selected item; `H` toggles the 8-slot
-//!   brass Hotkey Wheel (assign selected item/spell with `5`–`8` or click); `F9`
+//!   brass Hotkey Wheel (assign selected item/spell with `1`–`8` or click); `F9`
 //!   toggles Classic ↔ Remastered layout; `Tab`/`Esc` closes.
 
 pub mod assets;
@@ -38,7 +38,7 @@ use self::style::{
     body_text, spawn_bsa_book_shell, spawn_bsa_hud_dock, OblivionUiKit, INK_MUTED,
 };
 use crate::control::PlayerControl;
-use crate::menu::model::{Command, Mode};
+use crate::menu::model::{Command, Mode, Side};
 use crate::menu::{ActiveMenu, MenuInput, OpenInventory};
 use crate::ui_sounds::PlayOblivionUiSfx;
 use crate::PlayState;
@@ -227,7 +227,7 @@ pub fn install(app: &mut App) {
                 open_hotkeys
                     .run_if(is_oblivion)
                     .run_if(in_state(PlayState::Playing)),
-                (journal_keys, draw_journal).chain().run_if(is_oblivion),
+                (journal_keys, field_wheel, draw_journal).chain().run_if(is_oblivion),
             )
                 .in_set(crate::PlaySet::Ui),
         );
@@ -370,12 +370,11 @@ fn dispatch_inventory_item_action(
                 .peek(player)
                 .and_then(|r| r.inventory.as_ref())
                 .is_some_and(|inv| inv.equipped().contains(&item_id));
-            let _ = if worn {
-                sim_state.world.unequip(player, item_id)
+            if worn {
+                sim_state.world.unequip(player, item_id).unwrap_or(false)
             } else {
-                sim_state.world.equip(player, item_id).map(|_| true)
-            };
-            true
+                sim_state.world.equip(player, item_id).is_ok()
+            }
         }
         // Non-equippable records (INGR, ALCH, MISC, KEYM, BOOK) must not call world.equip.
         _ => false,
@@ -391,6 +390,8 @@ fn journal_keys(
     cache: Res<OblivionMenuCache>,
     mut ui_settings: ResMut<OblivionUiSettings>,
     mut wheel: ResMut<HotkeyWheelState>,
+    play: Res<State<PlayState>>,
+    console: Option<Res<crate::console::Console>>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut menu_out: MessageWriter<MenuInput>,
     mut open_sub: MessageWriter<live_submenus::OpenOblivionSubmenu>,
@@ -400,6 +401,23 @@ fn journal_keys(
 ) {
     let is_open = active.0.as_ref().is_some_and(|m| m.mode == Mode::Inventory);
     if !is_open {
+        if *play.get() == PlayState::Playing && active.0.is_none() && !console.is_some_and(|c| c.open) {
+            if let Some(slot) = DIGITS.iter().position(|&key| keys.just_pressed(key)) {
+                wheel.selected_slot = slot;
+                match wheel.selected_entry() {
+                    Some(HotkeyEntry::Spell {id,..}) => state.active_spell = Some(*id),
+                    Some(HotkeyEntry::Item {id,..}) => {
+                        if let Some(sim) = sim.as_deref_mut() {
+                            dispatch_inventory_item_action(*id,sim,&cache,&mut open_sub,&mut potion_drinks,&mut poison_applies);
+                        }
+                    }
+                    None => {}
+                }
+            }
+            wheel.open = keys.any_pressed(DIGITS);
+        } else {
+            wheel.open = false;
+        }
         return;
     }
     if let Some(pending) = state.pending_tab.take() {
@@ -430,16 +448,12 @@ fn journal_keys(
         return;
     }
 
-    // Quick-assign selected item/spell to slots 5–8 (`Digit5`–`Digit8`).
-    for (slot_idx, key) in [
-        (4usize, KeyCode::Digit5),
-        (5, KeyCode::Digit6),
-        (6, KeyCode::Digit7),
-        (7, KeyCode::Digit8),
-    ] {
+    // Bind all eight slots when an item or spell is selected.
+    for (slot_idx, key) in DIGITS.into_iter().enumerate() {
         if keys.just_pressed(key) {
             if let Some(entry) = state.active_hotkey_candidate() {
                 wheel.assign(slot_idx, entry);
+                wheel.selected_slot = slot_idx;
                 wheel.open = true;
                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
                 state.bump();
@@ -590,7 +604,7 @@ fn journal_keys(
     }
 
     if keys.just_pressed(KeyCode::KeyX) && state.tab == OblivionTab::Inventory {
-        menu_out.write(MenuInput(Command::Drop));
+        drop_selected(&active,state.selected_item_id,&mut menu_out);
         state.bump();
     }
 }
@@ -690,7 +704,7 @@ fn draw_journal(
     let inv_len = sim
         .as_deref()
         .and_then(|s| s.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()))
-        .map_or(0, |inv| inv.iter().count());
+        .map_or(0, |inv| inv.iter().map(|(_, count)| count.max(0) as usize).sum());
     let draw_key: DrawKey = (
         state.tab,
         state.revision,
@@ -713,7 +727,7 @@ fn draw_journal(
 
     // Optional Remastered full-screen overlay layout (keeps live 3D character right!).
     if ui_settings.layout == OblivionUiLayout::Remastered {
-        let state_ref = &*state;
+        let state_ref = &mut *state;
         let cache_ref = &*cache;
         let kit_ref = &*kit;
         let local_ref = &*local_map;
@@ -748,6 +762,10 @@ fn draw_journal(
                     data_state.as_deref(),
                     Some(local_ref),
                 );
+                if wheel.open && matches!(state_ref.tab, OblivionTab::Inventory | OblivionTab::Magic) {
+                    let icons = std::array::from_fn(|i| bsa.get(wheel.slots[i].as_ref()?.icon_path(), data.as_deref(), &mut images, formats.as_deref()));
+                    hotkey_wheel::draw_hotkey_wheel(root_cmds, &bsa, &wheel, &icons, percent(45), percent(25));
+                }
             });
         return;
     }
@@ -1078,20 +1096,36 @@ pub(crate) fn on_inv_category_click(
     }
 }
 
-pub(crate) fn on_inv_row_click(
-    click: On<PointerClick>,
-    btns: Query<&InvRowButton>,
-    mut state: ResMut<OblivionMenuState>,
-) {
-    if let Ok(b) = btns.get(click.entity) {
-        state.inv_selected = b.0;
-        state.bump();
+#[test]
+fn inventory_click_actions() {
+    assert_eq!(row_action(PointerButton::Primary,false),Some(InvActionButton::EquipUse));
+    assert_eq!(row_action(PointerButton::Primary,true),Some(InvActionButton::Drop));
+    assert_eq!(row_action(PointerButton::Secondary,false),Some(InvActionButton::Drop));
+}
+
+fn row_action(button: PointerButton, shift: bool) -> Option<InvActionButton> {
+    match (button,shift) {
+        (PointerButton::Primary,false) => Some(InvActionButton::EquipUse),
+        (PointerButton::Secondary,_) | (PointerButton::Primary,true) => Some(InvActionButton::Drop),
+        _ => None,
+    }
+}
+
+fn drop_selected(active: &ActiveMenu, id: Option<FormId>, out: &mut MessageWriter<MenuInput>) {
+    let Some(m) = active.0.as_ref().filter(|m| m.mode == Mode::Inventory) else { return };
+    if let Some(i) = m.list(Side::Player).rows.iter().position(|r| Some(r.item)==id) {
+        out.write(MenuInput(Command::Hover(Side::Player,i)));
+        out.write(MenuInput(Command::DropSingle));
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn on_inv_action_click(
+pub(crate) fn on_inv_row_click(
     click: On<PointerClick>,
+    rows: Query<&InvRowButton>,
+    keys: Res<ButtonInput<KeyCode>>,
+    active: Res<ActiveMenu>,
+    mut sfx: MessageWriter<PlayOblivionUiSfx>,
     btns: Query<&InvActionButton>,
     mut state: ResMut<OblivionMenuState>,
     cache: Res<OblivionMenuCache>,
@@ -1101,8 +1135,15 @@ pub(crate) fn on_inv_action_click(
     mut potion_drinks: MessageWriter<crate::oblivion_magic::OblivionPotionDrinkRequest>,
     mut poison_applies: MessageWriter<crate::oblivion_magic::OblivionPoisonApplyRequest>,
 ) {
-    let Ok(btn) = btns.get(click.entity) else { return };
-    match *btn {
+    let action = if let Ok(row) = rows.get(click.entity) {
+        let Some(action) = row_action(click.button, keys.any_pressed([KeyCode::ShiftLeft,KeyCode::ShiftRight])) else { return };
+        state.inv_selected = row.0;
+        state.selected_item_id = Some(row.1);
+        state.bump();
+        action
+    } else if let Ok(btn) = btns.get(click.entity) { *btn } else { return };
+    sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
+    match action {
         InvActionButton::EquipUse => {
             if let (Some(item_id), Some(sim_state)) = (state.selected_item_id, sim.as_deref_mut()) {
                 if dispatch_inventory_item_action(
@@ -1118,7 +1159,7 @@ pub(crate) fn on_inv_action_click(
             }
         }
         InvActionButton::Drop => {
-            menu_out.write(MenuInput(Command::Drop));
+            drop_selected(&active,state.selected_item_id,&mut menu_out);
             state.bump();
         }
         InvActionButton::Repair => {
@@ -1236,4 +1277,30 @@ pub(crate) fn on_map_mode_click(
         state.map_mode = b.0;
         state.bump();
     }
+}
+
+const DIGITS: [KeyCode;8] = [
+    KeyCode::Digit1,KeyCode::Digit2,KeyCode::Digit3,KeyCode::Digit4,
+    KeyCode::Digit5,KeyCode::Digit6,KeyCode::Digit7,KeyCode::Digit8,
+];
+
+#[derive(Component)]
+struct FieldWheel;
+
+#[allow(clippy::too_many_arguments)]
+fn field_wheel(
+    mut commands: Commands, active: Res<ActiveMenu>, wheel: Res<HotkeyWheelState>,
+    roots: Query<Entity,With<FieldWheel>>, mut bsa: ResMut<OblivionBsaAssets>,
+    data: Option<Res<GameData>>, mut images: ResMut<Assets<Image>>,
+    formats: Option<Res<CompressedImageFormatSupport>>, mut last: Local<Option<usize>>,
+) {
+    let slot = (active.0.is_none() && wheel.open).then_some(wheel.selected_slot);
+    if slot == *last { return; }
+    *last = slot;
+    for entity in &roots { commands.entity(entity).try_despawn(); }
+    if slot.is_none() { return; }
+    bsa.preload_core(data.as_deref(),&mut images,formats.as_deref());
+    let icons = std::array::from_fn(|i| bsa.get(wheel.slots[i].as_ref()?.icon_path(),data.as_deref(),&mut images,formats.as_deref()));
+    commands.spawn((FieldWheel,GlobalZIndex(98),Node {position_type:PositionType::Absolute,left:percent(50),top:percent(50),..default()}))
+        .with_children(|p| hotkey_wheel::draw_hotkey_wheel(p,&bsa,&wheel,&icons,px(-158),px(-158)));
 }

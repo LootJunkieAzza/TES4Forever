@@ -3113,7 +3113,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
             .flat_map(|n| n.travellers.iter().map(|t| t.reference))
             .chain(residents.iter().flat_map(|r| r.references()))
             .collect(),
-        manage_actors: residents.as_ref().is_some_and(|r| r.all),
+        manage_actors: nvf_play::oblivion_session::resident_owns_actors(is_oblivion, residents.as_ref().is_some_and(|r| r.all)),
         stats: Default::default(),
         buffer: Default::default(),
         centre: None,

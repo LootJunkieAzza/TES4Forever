@@ -2417,11 +2417,11 @@ impl Plugin for PausePlugin {
                 (
                     open.run_if(in_state(PlayState::Playing).or_else(in_state(PlayState::Dialogue)).and_then(crate::menu::no_menu)),
                     (
-                        crate::settings_view::update_hidden_rows.run_if(oblivion_pause::not_oblivion),
-                        choose.run_if(no_form).run_if(oblivion_pause::not_oblivion),
+                        crate::settings_view::update_hidden_rows.run_if(oblivion_pause::shared_page),
+                        choose.run_if(no_form).run_if(oblivion_pause::shared_page),
                         finish_resume,
                         show_status,
-                        draw.run_if(oblivion_pause::not_oblivion),
+                        draw,
                     )
                         .chain()
                         .run_if(in_state(PlayState::Menu)),
@@ -2611,7 +2611,7 @@ fn band(root: &mut ChildSpawnerCommands, look: &PauseLook, node: Node) {
 
 /// Draw the page `d` (the one before it is gone already).
 fn spawn_page(commands: &mut Commands, d: &Drawn, look: &PauseLook, settings: &[Setting], list: &LoadList, glyphs: &crate::pad::PadGlyphs) {
-    if d.under_main && d.page == Page::Main {
+    if (d.under_main || nvf_assets::data::oblivion_game()) && d.page == Page::Main {
         return;
     }
     let f = &look.faces;

@@ -744,6 +744,7 @@ pub fn spawn_container_menu_bsa(
                             .map(normalize_icon_path)
                             .unwrap_or_else(|| item.section.fallback_icon().to_string());
                         list.spawn((
+                            SackAction::Row(view.showing_container,idx), Pickable::default(),
                             Node {
                                 width: Val::Percent(100.0),
                                 min_height: Val::Px(38.0),
@@ -768,6 +769,7 @@ pub fn spawn_container_menu_bsa(
                                 Color::NONE
                             }),
                         ))
+                        .observe(sack_click)
                         .with_children(|row| {
                             row.spawn(Node {
                                 flex_direction: FlexDirection::Row,
@@ -873,12 +875,16 @@ pub fn spawn_container_menu_bsa(
                     ..default()
                 })
                 .with_children(|bar| {
-                    spawn_real_button(bar, Some(bsa), paths::CONT_BTN_SHORT_OFF, "Take All", 112.0, 34.0, INK_DARK);
-                    bar.spawn(Node {
+                    bar.spawn((SackAction::TakeAll, Pickable::default(),Node {width:px(148),height:px(38),flex_shrink:0.,..default()}))
+                        .observe(sack_click).with_children(|button| {
+                            spawn_real_button(button, Some(bsa), paths::CONT_BTN_SHORT_OFF, "Take All", 148.0, 38.0, INK_DARK);
+                        });
+                    bar.spawn((SackAction::Switch(view.showing_container), Pickable::default(), Node {
                         column_gap: Val::Px(10.0),
                         align_items: AlignItems::Center,
                         ..default()
-                    })
+                    }))
+                    .observe(sack_click)
                     .with_children(|mid| {
                         spawn_bsa_img_or_load(
                             mid,
@@ -905,7 +911,10 @@ pub fn spawn_container_menu_bsa(
                             Color::WHITE,
                         );
                     });
-                    spawn_real_button(bar, Some(bsa), paths::CONT_BTN_SHORT_OFF, "Exit", 96.0, 34.0, INK_DARK);
+                    bar.spawn((SackAction::Exit, Pickable::default(),Node {width:px(106),height:px(38),flex_shrink:0.,..default()}))
+                        .observe(sack_click).with_children(|button| {
+                            spawn_real_button(button, Some(bsa), paths::CONT_BTN_SHORT_OFF, "Exit", 106.0, 38.0, INK_DARK);
+                        });
                 });
         },
     );
@@ -5159,4 +5168,44 @@ pub fn spawn_text_input_bsa(
             selected: 0,
         },
     );
+}
+
+#[derive(Component, Clone, Copy)]
+enum SackAction {
+    Switch(bool),
+    Row(bool, usize),
+    TakeAll,
+    Exit,
+}
+
+impl SackAction {
+    fn commands(self) -> [Option<crate::menu::model::Command>; 2] {
+        use crate::menu::model::{Command, Side};
+        match self {
+            Self::Switch(container) => [Some(Command::Focus(if container {Side::Player} else {Side::Container})), None],
+            Self::Row(container, i) => [
+                Some(Command::Hover(if container {Side::Container} else {Side::Player}, i)),
+                Some(Command::OneSingle),
+            ],
+            Self::TakeAll => [Some(Command::TakeAll), None],
+            Self::Exit => [Some(Command::Close), None],
+        }
+    }
+}
+
+fn sack_click(click: On<PointerClick>, buttons: Query<&SackAction>, mut out: MessageWriter<crate::menu::MenuInput>) {
+    if click.button != PointerButton::Primary { return; }
+    if let Ok(action) = buttons.get(click.entity) {
+        for command in action.commands().into_iter().flatten() {
+            out.write(crate::menu::MenuInput(command));
+        }
+    }
+}
+
+#[test]
+fn sack_mouse_commands() {
+    use crate::menu::model::{Command, Side};
+    assert!(matches!(SackAction::Row(true,1).commands(),[Some(Command::Hover(Side::Container,1)),Some(Command::OneSingle)]));
+    assert!(matches!(SackAction::TakeAll.commands()[0],Some(Command::TakeAll)));
+    assert!(matches!(SackAction::Exit.commands()[0],Some(Command::Close)));
 }

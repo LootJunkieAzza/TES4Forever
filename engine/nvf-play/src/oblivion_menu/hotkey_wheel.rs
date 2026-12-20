@@ -7,7 +7,7 @@
 //! - `textures\menus\quick-keys\selector.dds` (`WHEEL_SELECTOR`)
 //!
 //! Toggle with **`H`** while Inventory or Magic is open. Assign the currently
-//! selected item or spell with **`5`–`8`** or by clicking any of the 8 wheel slots.
+//! selected item or spell with **`1`–`8`** or by clicking any of the 8 wheel slots.
 
 use super::assets::{paths, spawn_bsa_bg_layer, spawn_bsa_image, OblivionBsaAssets};
 use super::style::{body_text, INK_ROYAL_BLUE, PAGE_HIGHLIGHT};
