@@ -2718,9 +2718,7 @@ mod tests {
     }
 
     fn make_runtime() -> (OblivionMagicRuntime, OblivionCharacterState) {
-        let mut ch = OblivionCharacterState::default();
-        ch.magicka_bonus = 500.0;
-        ch.magicka = 500.0;
+        let ch = OblivionCharacterState { magicka_bonus: 500.0, magicka: 500.0, ..Default::default() };
         let mut rt = OblivionMagicRuntime {
             data: Some(make_test_magic_data()),
             ..Default::default()
@@ -3010,9 +3008,7 @@ mod tests {
     fn all_145_mgef_signatures_execute_through_runtime() {
         let base_data = make_test_magic_data();
         for (idx, &sig) in ALL_OBLIVION_MGEF_SIGS.iter().enumerate() {
-            let mut ch = OblivionCharacterState::default();
-            ch.magicka_bonus = 500.0;
-            ch.magicka = 500.0;
+            let mut ch = OblivionCharacterState { magicka_bonus: 500.0, magicka: 500.0, ..Default::default() };
             let mut rt = OblivionMagicRuntime {
                 data: Some(base_data.clone()),
                 ..Default::default()

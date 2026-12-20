@@ -82,6 +82,12 @@ impl Plugin for OblivionCombatPlugin {
                 (sync_oblivion_combat_from_world, sync_oblivion_encumbrance_and_fatigue)
                     .chain()
                     .in_set(PlaySet::Input)
+                    // Zeroes the frame's MoveIntent when the player cannot move, so it runs
+                    // once the frame's input is read (read_input, read_controls, mouse_look)
+                    // and after the code mods' input snapshot, which reads raw axes and must
+                    // see the same frame order every time (play_schedule test).
+                    .after(crate::player::mouse_look)
+                    .after(crate::codemod_p2b::snapshot_dynamic_input)
                     .run_if(in_state(PlayState::Playing))
                     .run_if(nvf_assets::data::oblivion_game),
             )

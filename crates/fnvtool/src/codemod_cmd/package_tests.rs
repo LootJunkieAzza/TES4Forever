@@ -138,7 +138,9 @@ fn package_includes_assets_and_reports_skipped() {
         "scene.blend1",
         "paint.psd",
         "model.bak",
-        "MODEL.BAK",
+        // Upper-case extension under its own name: on a case-insensitive file system
+        // (Windows, macOS) "MODEL.BAK" would be the same file as "model.bak".
+        "OLD.BAK",
     ] {
         fs::write(assets.join(name), b"left out").unwrap();
     }
@@ -151,7 +153,7 @@ fn package_includes_assets_and_reports_skipped() {
             "assets/.DS_Store",
             "assets/.cache",
             "assets/.hidden",
-            "assets/MODEL.BAK",
+            "assets/OLD.BAK",
             "assets/Thumbs.db",
             "assets/desktop.ini",
             "assets/model.bak",
