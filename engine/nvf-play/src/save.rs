@@ -1661,6 +1661,51 @@ fn extender_gaps_said(path: &std::path::Path, gaps: &[String]) {
     }
 }
 
+/// Loads and converts a classic TES4 Oblivion `.ess` save into a validated native
+/// [`SaveHeader`] + [`SaveBody`] without mutating the source `.ess` file on disk.
+///
+/// Preserves globals, quest stages, player RPG/spells, placement, and both positive
+/// and negative inventory deltas via [`fnv_game::ess_convert::ess_to_game_snapshot`].
+pub fn read_ess_for_load(
+    path: &std::path::Path,
+    data: &fnv_game::data::GameData,
+    world: fnv_sim::World<'_>,
+    current: &[PluginEntry],
+) -> Result<(SaveHeader, SaveBody, Option<OrderChange>, fnv_game::ess_convert::EssConversionReport), String> {
+    let installed: Vec<&str> = current.iter().map(|p| p.name.as_str()).collect();
+    let ess = fnv_save::ess::load_ess(path, &installed)
+        .map_err(|e| format!("{}: invalid classic .ess save: {e}", path.display()))?;
+    let opts = fnv_game::ess_convert::EssConvertOptions {
+        plugins: current.to_vec(),
+        include_thumbnail: false,
+    };
+    let conv = fnv_game::ess_convert::ess_to_game_snapshot(&ess, data, world, &opts)
+        .map_err(|e| format!("{}: could not convert classic .ess save: {e}", path.display()))?;
+    let body = SaveBody {
+        format: BODY_FORMAT.into(),
+        game_kind: fnv_save::SaveGameKind::Oblivion,
+        game: conv.snapshot,
+        engine: EngineSnapshot {
+            format: ENGINE_FORMAT.into(),
+            ..Default::default()
+        },
+        codemods: Default::default(),
+        runtime_forms_v1: None,
+        codemod_world_v1: None,
+        codemod_vehicles_v1: None,
+    };
+    check_body(&body).map_err(|e| format!("{}: {e}", path.display()))?;
+    let order = if conv.report.missing_plugins.is_empty() && conv.report.remapped_form_ids == 0 {
+        None
+    } else {
+        Some(OrderChange {
+            remap: fnv_save::PluginRemap::new(&conv.header.plugins, current),
+            missing: conv.report.missing_plugins.clone(),
+        })
+    };
+    Ok((conv.header, body, order, conv.report))
+}
+
 /// Read a save for `--load`: its header (to start the world at its place) and its body,
 /// refused here when the runtime could not restore it ([`check_body`]), before anything
 /// starts from it. A save made with another load order is remapped by plugin name (design §4.1): every
@@ -1669,6 +1714,20 @@ fn extender_gaps_said(path: &std::path::Path, gaps: &[String]) {
 /// when the remap would move its lambda index (callable-identity.md). Called before the log
 /// is set up: its lines go straight to the output, as nvforever's first `load:` line.
 pub fn read_for_load(path: &std::path::Path, current: &[PluginEntry]) -> Result<(SaveHeader, SaveBody, Option<OrderChange>), String> {
+    if fnv_save::is_ess_path(path) {
+        let installed: Vec<&str> = current.iter().map(|p| p.name.as_str()).collect();
+        let ess = fnv_save::ess::load_ess(path, &installed)
+            .map_err(|e| format!("{}: invalid classic .ess save: {e}", path.display()))?;
+        let missing = if ess.missing_plugins.is_empty() {
+            String::new()
+        } else {
+            format!(" (missing plugins: {})", ess.missing_plugins.join(", "))
+        };
+        return Err(format!(
+            "{}: classic TES4 .ess save validated{missing}; live conversion requires read_ess_for_load with GameData and World",
+            path.display()
+        ));
+    }
     let mut f = fnv_save::read(path).map_err(|e| e.to_string())?;
     // A newer build's save: the Load page asked first; `--load` and the console's load
     // only say so here. Its state this build does not know is dropped (#7912).

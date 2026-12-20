@@ -50,6 +50,31 @@ fn resolve_player_cell_id(
         .unwrap_or(loc.world)
 }
 
+fn resolve_package_target(
+    rt: &nvf_play::script::Runtime,
+    sim: Option<&SimState>,
+    def: &fnv_game::package::PackageDef,
+) -> (Option<FormId>, Option<u32>, Option<[f32; 3]>) {
+    let target_ref = def.target.as_ref().and_then(|t| match t.kind {
+        fnv_game::package::TargetKind::Reference(Some(r)) => Some(r),
+        _ => None,
+    });
+    let (loc_ref, loc_cell) = match def.location.as_ref().map(|l| l.kind) {
+        Some(fnv_game::package::LocationKind::NearReference(Some(r))) => (Some(r), None),
+        Some(fnv_game::package::LocationKind::InCell(Some(c))) => (None, Some(c.0)),
+        _ => (None, None),
+    };
+    let chosen_ref = target_ref.or(loc_ref);
+    let (resolved_cell, target_pos) = chosen_ref
+        .and_then(|r| {
+            sim.and_then(|s| s.world.peek(r).map(|st| (st.cell.map(|c| c.0), st.pos)))
+                .or_else(|| rt.game.world.peek(r).map(|st| (st.cell.map(|c| c.0), st.pos)))
+        })
+        .unwrap_or((loc_cell, [0.0; 3]));
+    let resolved_pos = chosen_ref.filter(|_| resolved_cell.is_some()).map(|_| target_pos);
+    (target_ref, resolved_cell, resolved_pos)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn tick_oblivion_ai(
     time: Res<Time>,
@@ -59,7 +84,7 @@ fn tick_oblivion_ai(
     player: Option<Res<Player>>,
     location: Option<Res<Location>>,
     script: Option<Res<ScriptState>>,
-    sim: Option<Res<SimState>>,
+    mut sim: Option<ResMut<SimState>>,
     mut actors: Query<(&ActorRig, &mut Transform, &mut Locomotion)>,
 ) {
     if !nvf_assets::data::oblivion_game() {
@@ -123,7 +148,8 @@ fn tick_oblivion_ai(
         }
     }
 
-    // 3. Register live spawned Oblivion ActorRig entities into OblivionAiSystemState.
+    // 3. Register live spawned Oblivion ActorRig entities using authoritative `Game`
+    //    transforms, factions, AIDT, and active `PACK` records.
     let mut prev_positions: BTreeMap<FormId, [f32; 3]> = BTreeMap::new();
     for (rig, transform, _) in actors.iter() {
         let fid = FormId(rig.reference);
@@ -131,40 +157,102 @@ fn tick_oblivion_ai(
             continue;
         }
         let game_pos = space::to_game(transform.translation);
-        let cell_id = sim
-            .as_deref()
-            .and_then(|s| s.world.peek(fid).and_then(|st| st.cell).or_else(|| s.refs.get(fid).and_then(|p| p.cell)))
-            .map_or(state.player_cell_id, |c| c.0);
-        let is_essential = script
-            .as_deref()
-            .and_then(|s| s.rt.as_ref())
-            .is_some_and(|rt| {
-                let b = FormId(rig.base);
-                let base_flag = rt
-                    .game
-                    .forms
-                    .essential
-                    .get(&b)
-                    .copied()
-                    .or_else(|| rt.game.data.actors.get(&b).map(|a| a.essential))
-                    .unwrap_or(false);
-                base_flag || rt.game.extra.get(&fid).and_then(|e| e.essential).unwrap_or(false)
-            });
+        let sim_ref = sim.as_deref();
+        let (cell_id, auth_pos) = sim_ref
+            .and_then(|s| s.world.peek(fid).map(|st| (st.cell.map_or(state.player_cell_id, |c| c.0), st.pos)))
+            .or_else(|| {
+                sim_ref
+                    .and_then(|s| s.refs.get(fid).and_then(|p| p.cell))
+                    .map(|c| (c.0, game_pos))
+            })
+            .unwrap_or((state.player_cell_id, game_pos));
+        let rt_opt = script.as_deref().and_then(|s| s.rt.as_ref());
+        let is_essential = rt_opt.is_some_and(|rt| {
+            let b = FormId(rig.base);
+            let base_flag = rt
+                .game
+                .forms
+                .essential
+                .get(&b)
+                .copied()
+                .or_else(|| rt.game.data.actors.get(&b).map(|a| a.essential))
+                .unwrap_or(false);
+            base_flag || rt.game.extra.get(&fid).and_then(|e| e.essential).unwrap_or(false)
+        });
         let entry = state.npcs.entry(fid).or_insert_with(|| OblivionNpcAiState {
             form_id: fid,
             cell_id,
-            pos: game_pos,
+            pos: auth_pos,
             essential: is_essential,
-            packages: default_radiant_schedule(rig.reference),
             ..Default::default()
         });
         entry.cell_id = cell_id;
         entry.essential = is_essential;
+        // Sync authoritative factions and active `PACK` directly from `Game`.
+        if let Some(rt) = rt_opt {
+            if let Some(extra) = rt.game.extra.get(&fid) {
+                if !extra.factions.is_empty() {
+                    entry.factions = extra.factions.iter().map(|(&f, &r)| (f, i32::from(r))).collect();
+                }
+                let pkg_id = extra.current_package;
+                if let Some(pid) = pkg_id {
+                    if let Some(def) = rt.game.package_def(&pid) {
+                        let mapped = map_package_type(def.ty);
+                        let (target_ref, target_cell, target_pos) =
+                            resolve_package_target(rt, sim_ref, def);
+                        apply_authoritative_game_sync(
+                            entry,
+                            Some(pid),
+                            mapped,
+                            target_ref,
+                            target_cell,
+                            target_pos,
+                            None,
+                        );
+                    }
+                } else if entry.has_authored_packages {
+                    apply_authoritative_game_sync(entry, None, None, None, None, None, None);
+                }
+            }
+            if !entry.has_authored_packages && entry.packages.is_empty() {
+                entry.packages = default_radiant_schedule(rig.reference);
+            }
+        } else if !entry.has_authored_packages && entry.packages.is_empty() {
+            entry.packages = default_radiant_schedule(rig.reference);
+        }
         prev_positions.insert(fid, entry.pos);
     }
 
     // 4. Advance AI schedules, PGRD A* movement, essential recovery, chatter, and PLAYER_REF escorts.
     step_oblivion_ai_state(&mut state, dt);
+
+    // 4b. Consume pending cross-door escort transitions, combat dispositions, and chatter
+    //     BEFORE pushing transforms to the renderer.
+    let consumed = consume_pending_ai_outputs(&mut state);
+    if !consumed.escort_transitions.is_empty() {
+        if let Some(sim_mut) = sim.as_deref_mut() {
+            for (npc_id, from_cell, to_cell) in consumed.escort_transitions {
+                if let Ok(npc_world) = sim_mut.world.get(npc_id) {
+                    npc_world.cell = Some(FormId(to_cell));
+                    npc_world.pos = state.player_pos;
+                }
+                if let Some(npc) = state.npcs.get_mut(&npc_id) {
+                    npc.cell_id = to_cell;
+                    npc.pos = state.player_pos;
+                }
+                info!(
+                    "oblivion_ai: escort 0x{:08X} transitioned cross-door 0x{from_cell:08X} -> 0x{to_cell:08X}",
+                    npc_id.0
+                );
+            }
+        }
+    }
+    for intent in consumed.chatter {
+        info!(
+            "oblivion_ai: chatter consumed speaker=0x{:08X} listener=0x{:08X}",
+            intent.speaker.0, intent.listener.0
+        );
+    }
 
     // 5. Push stepped PGRD A* movement back into live Bevy Transform + Locomotion.
     for (rig, mut transform, mut locomotion) in actors.iter_mut() {

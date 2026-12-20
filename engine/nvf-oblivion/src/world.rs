@@ -1052,6 +1052,108 @@ pub struct OblivionInteractablesState {
     pub harvested_refs: BTreeSet<u32>,
 }
 
+/// Entity-free snapshot of live Oblivion world caches persisted via
+/// `nvforever::oblivion_world::SAVE_HOOK` (never captures Bevy `Entity` IDs).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OblivionWorldCacheSnapshot {
+    pub mounted_horse_ref: Option<u32>,
+    pub horse_state: Option<HorseState>,
+    pub shadowmere_storage: BTreeMap<FormId, u32>,
+    pub respawn_tracker: CellRespawnTracker,
+    pub active_cell_id: Option<u32>,
+    pub flora_nodes: BTreeMap<FormId, FloraNode>,
+    pub harvested_refs: BTreeSet<u32>,
+    pub nirnroot: NirnrootTracker,
+    pub ayleid_wells: AyleidWellTracker,
+    pub doomstones: DoomstoneTracker,
+    pub runestones: RunestoneTracker,
+    pub traps: BTreeMap<FormId, AyleidTrapState>,
+    pub well_rng_counter: u64,
+    pub sneaking: bool,
+    pub detection_level: f32,
+    pub pickpocket_cooldowns: PickpocketCooldownTracker,
+}
+
+/// Captures a pure, entity-free snapshot of Oblivion world caches.
+pub fn snapshot_oblivion_world_caches(
+    horse: &OblivionHorseMountState,
+    leveled: &OblivionLeveledWorldState,
+    interactables: &OblivionInteractablesState,
+    stealth: &OblivionStealthState,
+) -> OblivionWorldCacheSnapshot {
+    OblivionWorldCacheSnapshot {
+        mounted_horse_ref: horse.mount_form_id,
+        horse_state: horse.horse_state.clone(),
+        shadowmere_storage: horse.shadowmere_storage.clone(),
+        respawn_tracker: leveled.respawn_tracker.clone(),
+        active_cell_id: leveled.active_cell_id,
+        flora_nodes: interactables.flora_nodes.clone(),
+        harvested_refs: interactables.harvested_refs.clone(),
+        nirnroot: interactables.nirnroot.clone(),
+        ayleid_wells: interactables.ayleid_wells.clone(),
+        doomstones: interactables.doomstones.clone(),
+        runestones: interactables.runestones.clone(),
+        traps: interactables.traps.clone(),
+        well_rng_counter: interactables.well_rng_counter,
+        sneaking: stealth.sneaking,
+        detection_level: stealth.detection_level,
+        pickpocket_cooldowns: stealth.pickpocket_cooldowns.clone(),
+    }
+}
+
+/// Hydrates Oblivion world caches from a persisted snapshot, always clearing
+/// disposable Bevy `Entity` handles so no stale entity IDs survive load.
+pub fn hydrate_oblivion_world_caches(
+    snap: &OblivionWorldCacheSnapshot,
+    horse: &mut OblivionHorseMountState,
+    leveled: &mut OblivionLeveledWorldState,
+    interactables: &mut OblivionInteractablesState,
+    stealth: &mut OblivionStealthState,
+) {
+    horse.mount_form_id = snap.mounted_horse_ref;
+    horse.mounted = snap.mounted_horse_ref.is_some();
+    horse.horse_state = snap.horse_state.clone();
+    horse.shadowmere_storage = snap.shadowmere_storage.clone();
+    horse.mounted_entity = None;
+    horse.attach_bone_entity = None;
+    horse.armor_attached_entity = None;
+    horse.shadowmere_storage_open = false;
+
+    leveled.respawn_tracker = snap.respawn_tracker.clone();
+    leveled.active_cell_id = snap.active_cell_id;
+    leveled.cell_spawns.clear();
+
+    interactables.flora_nodes = snap.flora_nodes.clone();
+    interactables.harvested_refs = snap.harvested_refs.clone();
+    interactables.nirnroot = snap.nirnroot.clone();
+    interactables.ayleid_wells = snap.ayleid_wells.clone();
+    interactables.doomstones = snap.doomstones.clone();
+    interactables.runestones = snap.runestones.clone();
+    interactables.traps = snap.traps.clone();
+    interactables.well_rng_counter = snap.well_rng_counter;
+    interactables.pending_sleep_level_up = None;
+
+    stealth.sneaking = snap.sneaking;
+    stealth.detection_level = snap.detection_level;
+    stealth.pickpocket_cooldowns = snap.pickpocket_cooldowns.clone();
+    stealth.nearest_detector = None;
+}
+
+/// Clears all stale Oblivion world caches on New Game, Load, or profile switch.
+pub fn reset_oblivion_world_caches(
+    horse: &mut OblivionHorseMountState,
+    leveled: &mut OblivionLeveledWorldState,
+    interactables: &mut OblivionInteractablesState,
+    stealth: &mut OblivionStealthState,
+) {
+    *horse = OblivionHorseMountState::default();
+    leveled.respawn_tracker = CellRespawnTracker::default();
+    leveled.active_cell_id = None;
+    leveled.cell_spawns.clear();
+    *interactables = OblivionInteractablesState::default();
+    *stealth = OblivionStealthState::default();
+}
+
 /// Builds a 4-vertex textured billboard quad mesh (no synthetic 3D Bevy primitives).
 pub fn build_billboard_quad_mesh(size: f32) -> Mesh {
     let half = size * 0.5;
@@ -1386,5 +1488,63 @@ mod tests {
         // Explicit 4-vertex billboard quad mesh (zero synthetic 3D Bevy primitives).
         let quad = build_billboard_quad_mesh(100.0);
         assert_eq!(quad.count_vertices(), 4);
+    }
+
+    #[test]
+    fn p0_5_world_cache_snapshot_hydrate_and_reset_drops_entities() {
+        let mut horse = OblivionHorseMountState {
+            mounted: true,
+            mount_form_id: Some(0x0003_2BF5),
+            mounted_entity: Some(Entity::from_bits(42)),
+            attach_bone_entity: Some(Entity::from_bits(43)),
+            armor_attached_entity: Some(Entity::from_bits(44)),
+            shadowmere_storage_open: true,
+            ..Default::default()
+        };
+        horse.shadowmere_storage.insert(FormId(0x0000_000F), 250);
+
+        let leveled = OblivionLeveledWorldState {
+            active_cell_id: Some(0x1234),
+            ..Default::default()
+        };
+        let mut interactables = OblivionInteractablesState {
+            well_rng_counter: 9,
+            ..Default::default()
+        };
+        interactables.harvested_refs.insert(0x0005_5555);
+        let stealth = OblivionStealthState {
+            sneaking: true,
+            detection_level: 37.5,
+            nearest_detector: Some(FormId(0x0002_0001)),
+            ..Default::default()
+        };
+
+        let snap = snapshot_oblivion_world_caches(&horse, &leveled, &interactables, &stealth);
+        let mut h2 = OblivionHorseMountState::default();
+        let mut l2 = OblivionLeveledWorldState::default();
+        let mut i2 = OblivionInteractablesState::default();
+        let mut s2 = OblivionStealthState::default();
+        hydrate_oblivion_world_caches(&snap, &mut h2, &mut l2, &mut i2, &mut s2);
+
+        assert!(h2.mounted);
+        assert_eq!(h2.mount_form_id, Some(0x0003_2BF5));
+        assert_eq!(h2.mounted_entity, None);
+        assert_eq!(h2.attach_bone_entity, None);
+        assert_eq!(h2.armor_attached_entity, None);
+        assert!(!h2.shadowmere_storage_open);
+        assert_eq!(h2.shadowmere_storage.get(&FormId(0x0000_000F)), Some(&250));
+        assert_eq!(l2.active_cell_id, Some(0x1234));
+        assert!(i2.harvested_refs.contains(&0x0005_5555));
+        assert_eq!(i2.well_rng_counter, 9);
+        assert!(s2.sneaking);
+        assert!((s2.detection_level - 37.5).abs() < 1e-4);
+        assert_eq!(s2.nearest_detector, None);
+
+        reset_oblivion_world_caches(&mut h2, &mut l2, &mut i2, &mut s2);
+        assert!(!h2.mounted);
+        assert!(h2.shadowmere_storage.is_empty());
+        assert_eq!(l2.active_cell_id, None);
+        assert!(i2.harvested_refs.is_empty());
+        assert!(!s2.sneaking);
     }
 }

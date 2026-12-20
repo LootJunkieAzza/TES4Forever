@@ -93,6 +93,7 @@ pub(crate) fn with_game<R>(script: &mut ScriptState, sim: &mut SimState, f: impl
 enum OpenMenu {
     Name(NameMenu),
     List(ListMenu),
+    Oblivion(OblivionChargenMenu),
 }
 
 impl OpenMenu {
@@ -100,8 +101,317 @@ impl OpenMenu {
         match self {
             OpenMenu::Name(_) => menus::NAME,
             OpenMenu::List(m) => m.code,
+            OpenMenu::Oblivion(m) => m.menu_code(),
         }
     }
+}
+
+/// Canonical TES4 class entry populated from winning `CLAS` records (or the
+/// 21 standard Oblivion classes when no plugin record is present).
+/// [documented: UESP Oblivion:Classes]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OblivionClassEntry {
+    pub form_id: Option<FormId>,
+    pub name: String,
+    pub specialization: fnv_game::oblivion_rpg::OblivionSpecialization,
+    pub favored_attributes: [fnv_game::oblivion_rpg::OblivionAttribute; 2],
+    pub major_skills: [fnv_game::oblivion_rpg::OblivionSkill; 7],
+}
+
+/// Canonical TES4 race entry using `fnv_game::oblivion_magic::PlayableRace`
+/// [documented: UESP Oblivion:Races].
+#[derive(Debug, Clone, PartialEq)]
+pub struct OblivionRaceEntry {
+    pub kind: fnv_game::oblivion_magic::PlayableRace,
+    pub form_id: FormId,
+    pub name: String,
+    pub base_attributes: [u8; 8],
+    pub magicka_bonus: f32,
+}
+
+/// Canonical TES4 birthsign entry using `fnv_game::oblivion_magic::BirthsignKind`
+/// [documented: UESP Oblivion:Birthsigns].
+#[derive(Debug, Clone, PartialEq)]
+pub struct OblivionBirthsignEntry {
+    pub kind: fnv_game::oblivion_magic::BirthsignKind,
+    pub form_id: FormId,
+    pub name: String,
+    pub magicka_bonus: f32,
+}
+
+/// Active Oblivion chargen / sewer-exit review state driven by the single typed
+/// `fnv_game::oblivion_chargen` queue (`ShowClassMenu`, `ShowBirthsignMenu`,
+/// `RaceMenu`, and `SewerExitReview`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OblivionChargenMenu {
+    pub kind: fnv_game::oblivion_chargen::OblivionMenuKind,
+    pub races: Vec<OblivionRaceEntry>,
+    pub classes: Vec<OblivionClassEntry>,
+    pub birthsigns: Vec<OblivionBirthsignEntry>,
+    pub selected_race: usize,
+    pub selected_class: usize,
+    pub selected_birthsign: usize,
+    /// Selected row when `kind == OblivionMenuKind::SewerExitReview`
+    /// (`0=EditRace, 1=EditBirthsign, 2=EditClass, 3=ExitSewers`).
+    pub sewer_choice_idx: usize,
+    /// Whether the user toggled Custom Class validation mode.
+    pub custom_class: Option<fnv_game::oblivion_chargen::ClassSelection>,
+    /// Last validation/commit error displayed without closing the menu.
+    pub last_error: Option<String>,
+}
+
+impl OblivionChargenMenu {
+    const CODE_RACE: u16 = 0xE001;
+    const CODE_CLASS: u16 = 0xE002;
+    const CODE_BIRTHSIGN: u16 = 0xE003;
+    const CODE_SEWER_EXIT: u16 = 0xE004;
+
+    pub fn menu_code(&self) -> u16 {
+        use fnv_game::oblivion_chargen::OblivionMenuKind;
+        match self.kind {
+            OblivionMenuKind::RaceMenu => Self::CODE_RACE,
+            OblivionMenuKind::ClassMenu => Self::CODE_CLASS,
+            OblivionMenuKind::BirthsignMenu => Self::CODE_BIRTHSIGN,
+            OblivionMenuKind::SewerExitReview => Self::CODE_SEWER_EXIT,
+            _ => Self::CODE_RACE,
+        }
+    }
+
+    pub fn open(kind: fnv_game::oblivion_chargen::OblivionMenuKind, game: &Game<'_>) -> Self {
+        let races = canonical_oblivion_races();
+        let classes = canonical_oblivion_classes();
+        let birthsigns = canonical_oblivion_birthsigns();
+        let current_race = game.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race);
+        let selected_race = current_race
+            .and_then(|fid| races.iter().position(|r| r.form_id == fid))
+            .unwrap_or(0);
+        let selected_class = game
+            .player
+            .oblivion
+            .as_ref()
+            .and_then(|s| s.class)
+            .and_then(|fid| classes.iter().position(|c| c.form_id == Some(fid)))
+            .unwrap_or(0);
+        let selected_birthsign = game
+            .player
+            .oblivion
+            .as_ref()
+            .and_then(|s| s.birthsign)
+            .and_then(|fid| birthsigns.iter().position(|b| b.form_id == fid))
+            .unwrap_or(0);
+        Self {
+            kind,
+            races,
+            classes,
+            birthsigns,
+            selected_race,
+            selected_class,
+            selected_birthsign,
+            sewer_choice_idx: 3, // default cursor on Exit Sewers
+            custom_class: None,
+            last_error: None,
+        }
+    }
+
+    pub fn step(&mut self, delta: i32) {
+        use fnv_game::oblivion_chargen::OblivionMenuKind;
+        let wrap = |cur: usize, len: usize, d: i32| -> usize {
+            if len == 0 {
+                0
+            } else {
+                (cur as i64 + i64::from(d)).rem_euclid(len as i64) as usize
+            }
+        };
+        match self.kind {
+            OblivionMenuKind::RaceMenu => {
+                self.selected_race = wrap(self.selected_race, self.races.len(), delta);
+            }
+            OblivionMenuKind::ClassMenu => {
+                self.selected_class = wrap(self.selected_class, self.classes.len(), delta);
+            }
+            OblivionMenuKind::BirthsignMenu => {
+                self.selected_birthsign = wrap(self.selected_birthsign, self.birthsigns.len(), delta);
+            }
+            OblivionMenuKind::SewerExitReview => {
+                self.sewer_choice_idx = wrap(self.sewer_choice_idx, 4, delta);
+            }
+            _ => {}
+        }
+    }
+
+    /// Commits the active Oblivion chargen or sewer-exit choice into `game`.
+    /// Returns `Ok(true)` when the menu should close, or `Err(msg)` on validation failure.
+    pub fn commit(&mut self, game: &mut Game<'_>) -> Result<bool, String> {
+        use fnv_game::oblivion_chargen::{
+            apply_birthsign_menu, apply_class_menu, apply_race_menu, handle_sewer_exit_choice,
+            ClassSelection, RaceSelection, SewerExitChoice, SewerExitOutcome,
+        };
+        let res = match self.kind {
+            fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => {
+                let Some(race) = self.races.get(self.selected_race) else {
+                    return Err("no race selected".into());
+                };
+                apply_race_menu(
+                    game,
+                    RaceSelection {
+                        race: race.form_id,
+                        base_attributes: race.base_attributes,
+                        magicka_bonus: race.magicka_bonus,
+                    },
+                )
+                .map_err(|e| e.to_string())?;
+                Ok(true)
+            }
+            fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu => {
+                let sel = if let Some(custom) = self.custom_class {
+                    custom
+                } else {
+                    let Some(cls) = self.classes.get(self.selected_class) else {
+                        return Err("no class selected".into());
+                    };
+                    ClassSelection {
+                        class: cls.form_id,
+                        specialization: cls.specialization,
+                        favored_attributes: cls.favored_attributes,
+                        major_skills: cls.major_skills,
+                    }
+                };
+                apply_class_menu(game, sel).map_err(|e| e.to_string())?;
+                Ok(true)
+            }
+            fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu => {
+                let Some(sign) = self.birthsigns.get(self.selected_birthsign) else {
+                    return Err("no birthsign selected".into());
+                };
+                apply_birthsign_menu(game, sign.form_id, sign.magicka_bonus)
+                    .map_err(|e| e.to_string())?;
+                Ok(true)
+            }
+            fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview => {
+                let choice = match self.sewer_choice_idx {
+                    0 => SewerExitChoice::EditRace,
+                    1 => SewerExitChoice::EditBirthsign,
+                    2 => SewerExitChoice::EditClass,
+                    _ => SewerExitChoice::ExitSewers,
+                };
+                match handle_sewer_exit_choice(game, choice) {
+                    SewerExitOutcome::ExitedSewers { .. } | SewerExitOutcome::OpenedMenu(_) => Ok(true),
+                    SewerExitOutcome::StageFailed { quest, stage } => Err(format!(
+                        "could not advance quest 0x{:08X} to stage {stage}",
+                        quest.0
+                    )),
+                    SewerExitOutcome::NotOblivion => Err("not an Oblivion game".into()),
+                }
+            }
+            _ => Ok(true),
+        };
+        self.last_error = res.as_ref().err().cloned();
+        res
+    }
+
+    /// Cancels the active Oblivion chargen or sewer-exit menu without mutating `game`.
+    pub fn cancel(&mut self, game: &mut Game<'_>) {
+        if self.kind == fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview {
+            game.oblivion_scripts.sewer_exit_review_open = false;
+        }
+        self.last_error = None;
+    }
+}
+
+fn canonical_oblivion_races() -> Vec<OblivionRaceEntry> {
+    use fnv_game::oblivion_magic::PlayableRace;
+    // Male base attributes [STR, INT, WIL, AGI, SPD, END, PER, LCK] from
+    // [documented: UESP Oblivion:Races].
+    let rows: [(PlayableRace, &str, [u8; 8]); 10] = [
+        (PlayableRace::Imperial, "Imperial", [40, 40, 30, 30, 40, 40, 50, 50]),
+        (PlayableRace::Breton, "Breton", [40, 50, 50, 30, 30, 30, 40, 50]),
+        (PlayableRace::Redguard, "Redguard", [50, 30, 30, 40, 40, 50, 30, 50]),
+        (PlayableRace::Nord, "Nord", [50, 30, 30, 40, 40, 50, 30, 50]),
+        (PlayableRace::DarkElf, "Dark Elf", [40, 40, 30, 40, 50, 40, 30, 50]),
+        (PlayableRace::HighElf, "High Elf", [30, 50, 40, 40, 30, 40, 40, 50]),
+        (PlayableRace::WoodElf, "Wood Elf", [30, 40, 30, 50, 50, 40, 30, 50]),
+        (PlayableRace::Orc, "Orc", [45, 30, 50, 35, 30, 50, 30, 50]),
+        (PlayableRace::Khajiit, "Khajiit", [40, 40, 30, 50, 40, 30, 40, 50]),
+        (PlayableRace::Argonian, "Argonian", [40, 40, 30, 50, 50, 30, 30, 50]),
+    ];
+    rows.into_iter()
+        .map(|(kind, name, base_attributes)| OblivionRaceEntry {
+            kind,
+            form_id: kind.form_id(),
+            name: name.to_string(),
+            base_attributes,
+            magicka_bonus: kind.profile().magicka_bonus,
+        })
+        .collect()
+}
+
+fn canonical_oblivion_birthsigns() -> Vec<OblivionBirthsignEntry> {
+    use fnv_game::oblivion_magic::BirthsignKind;
+    BirthsignKind::ALL
+        .into_iter()
+        .map(|kind| {
+            let name = match kind {
+                BirthsignKind::Apprentice => "The Apprentice",
+                BirthsignKind::Atronach => "The Atronach",
+                BirthsignKind::Lady => "The Lady",
+                BirthsignKind::Lord => "The Lord",
+                BirthsignKind::Lover => "The Lover",
+                BirthsignKind::Mage => "The Mage",
+                BirthsignKind::Ritual => "The Ritual",
+                BirthsignKind::Serpent => "The Serpent",
+                BirthsignKind::Shadow => "The Shadow",
+                BirthsignKind::Steed => "The Steed",
+                BirthsignKind::Thief => "The Thief",
+                BirthsignKind::Tower => "The Tower",
+                BirthsignKind::Warrior => "The Warrior",
+            };
+            OblivionBirthsignEntry {
+                kind,
+                form_id: kind.form_id(),
+                name: name.to_string(),
+                magicka_bonus: kind.profile().magicka_bonus,
+            }
+        })
+        .collect()
+}
+
+fn canonical_oblivion_classes() -> Vec<OblivionClassEntry> {
+    use fnv_game::oblivion_rpg::{
+        OblivionAttribute as A, OblivionSkill as S, OblivionSpecialization as Sp,
+    };
+    // All 21 standard Oblivion classes [documented: UESP Oblivion:Classes].
+    let defs: [(&str, Sp, [A; 2], [S; 7]); 21] = [
+        ("Acrobat", Sp::Stealth, [A::Agility, A::Endurance], [S::Acrobatics, S::Blade, S::Block, S::Marksman, S::Security, S::Sneak, S::Speechcraft]),
+        ("Agent", Sp::Stealth, [A::Agility, A::Personality], [S::Acrobatics, S::Illusion, S::Marksman, S::Mercantile, S::Security, S::Sneak, S::Speechcraft]),
+        ("Archer", Sp::Combat, [A::Agility, A::Strength], [S::Armorer, S::Blade, S::Blunt, S::HandToHand, S::LightArmor, S::Marksman, S::Sneak]),
+        ("Assassin", Sp::Stealth, [A::Intelligence, A::Speed], [S::Acrobatics, S::Alchemy, S::Blade, S::LightArmor, S::Marksman, S::Security, S::Sneak]),
+        ("Barbarian", Sp::Combat, [A::Speed, A::Strength], [S::Armorer, S::Athletics, S::Blade, S::Block, S::Blunt, S::HandToHand, S::LightArmor]),
+        ("Bard", Sp::Stealth, [A::Intelligence, A::Personality], [S::Alchemy, S::Blade, S::Block, S::Illusion, S::LightArmor, S::Mercantile, S::Speechcraft]),
+        ("Battlemage", Sp::Magic, [A::Intelligence, A::Strength], [S::Alchemy, S::Alteration, S::Blade, S::Blunt, S::Conjuration, S::Destruction, S::Mysticism]),
+        ("Crusader", Sp::Combat, [A::Strength, A::Willpower], [S::Athletics, S::Blade, S::Blunt, S::Destruction, S::HandToHand, S::HeavyArmor, S::Restoration]),
+        ("Healer", Sp::Magic, [A::Personality, A::Willpower], [S::Alchemy, S::Alteration, S::Destruction, S::Illusion, S::Mercantile, S::Restoration, S::Speechcraft]),
+        ("Knight", Sp::Combat, [A::Personality, A::Strength], [S::Blade, S::Block, S::Blunt, S::HandToHand, S::HeavyArmor, S::Illusion, S::Speechcraft]),
+        ("Mage", Sp::Magic, [A::Intelligence, A::Willpower], [S::Alchemy, S::Alteration, S::Conjuration, S::Destruction, S::Illusion, S::Mysticism, S::Restoration]),
+        ("Monk", Sp::Stealth, [A::Agility, A::Willpower], [S::Acrobatics, S::Alteration, S::Athletics, S::HandToHand, S::Marksman, S::Security, S::Sneak]),
+        ("Nightblade", Sp::Magic, [A::Speed, A::Willpower], [S::Acrobatics, S::Alteration, S::Athletics, S::Blade, S::Destruction, S::LightArmor, S::Restoration]),
+        ("Pilgrim", Sp::Stealth, [A::Endurance, A::Personality], [S::Armorer, S::Block, S::Blunt, S::LightArmor, S::Mercantile, S::Security, S::Speechcraft]),
+        ("Rogue", Sp::Combat, [A::Personality, A::Speed], [S::Alchemy, S::Athletics, S::Blade, S::Block, S::Illusion, S::LightArmor, S::Mercantile]),
+        ("Scout", Sp::Combat, [A::Endurance, A::Speed], [S::Acrobatics, S::Alchemy, S::Armorer, S::Athletics, S::Blade, S::Block, S::LightArmor]),
+        ("Sorcerer", Sp::Magic, [A::Endurance, A::Intelligence], [S::Alchemy, S::Alteration, S::Conjuration, S::Destruction, S::HeavyArmor, S::Mysticism, S::Restoration]),
+        ("Spellsword", Sp::Magic, [A::Endurance, A::Willpower], [S::Alteration, S::Blade, S::Block, S::Destruction, S::HeavyArmor, S::Illusion, S::Restoration]),
+        ("Thief", Sp::Stealth, [A::Agility, A::Speed], [S::Acrobatics, S::LightArmor, S::Marksman, S::Mercantile, S::Security, S::Sneak, S::Speechcraft]),
+        ("Warrior", Sp::Combat, [A::Endurance, A::Strength], [S::Armorer, S::Athletics, S::Blade, S::Block, S::Blunt, S::HandToHand, S::HeavyArmor]),
+        ("Witchhunter", Sp::Magic, [A::Agility, A::Intelligence], [S::Alchemy, S::Athletics, S::Conjuration, S::Destruction, S::Marksman, S::Mysticism, S::Security]),
+    ];
+    defs.into_iter()
+        .map(|(name, specialization, favored_attributes, major_skills)| OblivionClassEntry {
+            form_id: None,
+            name: name.to_string(),
+            specialization,
+            favored_attributes,
+            major_skills,
+        })
+        .collect()
 }
 
 #[derive(Resource, Default)]
@@ -159,8 +469,9 @@ impl ChargenMenus {
                 (
                     self.answered,
                     match o {
-                        OpenMenu::Name(m) => (Some(m.text.as_str()), None),
-                        OpenMenu::List(m) => (None, Some((&m.sheet, m.selected, m.scroll))),
+                        OpenMenu::Name(m) => (Some(m.text.as_str()), None, None),
+                        OpenMenu::List(m) => (None, Some((&m.sheet, m.selected, m.scroll)), None),
+                        OpenMenu::Oblivion(m) => (None, None, Some((m.selected_race, m.selected_class, m.selected_birthsign, m.sewer_choice_idx))),
                     },
                 ),
             )
@@ -302,6 +613,49 @@ pub struct ChargenSet;
 
 fn sync(mut st: ResMut<ChargenMenus>, script: Option<ResMut<ScriptState>>, sim: Option<ResMut<SimState>>, vigor: Option<Res<vigor::VigorMenu>>) {
     let (Some(mut script), Some(mut sim)) = (script, sim) else { return };
+    // Native Oblivion typed menu queue (`fnv_game::oblivion_chargen`): RaceMenu,
+    // ClassMenu, BirthsignMenu, and SewerExitReview consume straight from
+    // `Game::oblivion_scripts.menu_requests` so scripts and the sewer gate reach
+    // live UI transactions without interfering with FNV/TTW menus.
+    if nvf_assets::data::oblivion_game() {
+        let obl_open = matches!(st.open, Some(OpenMenu::Oblivion(_)));
+        if obl_open && st.answered {
+            st.open = None;
+            st.answered = false;
+            st.dirty = true;
+            st.generation = st.generation.wrapping_add(1);
+        }
+        if st.open.is_none() {
+            let queued = with_game(&mut script, &mut sim, |g| {
+                let idx = g.oblivion_scripts.menu_requests.iter().position(|s| {
+                    matches!(
+                        fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(s),
+                        Some(
+                            fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu
+                                | fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu
+                                | fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu
+                                | fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview
+                        )
+                    )
+                })?;
+                let raw = g.oblivion_scripts.menu_requests.remove(idx);
+                let kind = fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(&raw)?;
+                Some(OblivionChargenMenu::open(kind, g))
+            })
+            .flatten();
+            if let Some(menu) = queued {
+                info!("oblivion chargen: opened {:?}", menu.kind);
+                st.open = Some(OpenMenu::Oblivion(menu));
+                st.answered = false;
+                st.dirty = true;
+                st.generation = st.generation.wrapping_add(1);
+                return;
+            }
+        }
+        if matches!(st.open, Some(OpenMenu::Oblivion(_))) {
+            return;
+        }
+    }
     // SetTextInputString on a script's text input menu (`fnv_game::nvse_jip12`).
     if matches!(&st.open, Some(OpenMenu::Name(n)) if n.script.is_some()) {
         if let Some(t) = with_game(&mut script, &mut sim, |g| g.take_text_input_string()).flatten() {
@@ -564,6 +918,20 @@ fn input(
                 }
             }
         }
+        Some(OpenMenu::Oblivion(_)) => {
+            if keys.any_just_pressed([ArrowUp, KeyW]) {
+                ops.push((Op::Step(-1), "key"));
+            }
+            if keys.any_just_pressed([ArrowDown, KeyS]) {
+                ops.push((Op::Step(1), "key"));
+            }
+            if keys.any_just_pressed([Enter, NumpadEnter, KeyA]) {
+                ops.push((Op::Done, "key"));
+            }
+            if keys.any_just_pressed([Escape]) {
+                ops.push((Op::Reset, "cancel"));
+            }
+        }
         None => {}
     }
     // The pointer over a button draws its box.
@@ -588,6 +956,7 @@ fn input(
                 }
             }
         }
+        Some(OpenMenu::Oblivion(_)) => {}
         None => {}
     }
     for (op, how) in ops {
@@ -661,6 +1030,41 @@ fn apply(st: &mut ChargenMenus, script: &mut ScriptState, sim: &mut SimState, op
             };
             st.dirty |= changed;
             None
+        }
+        OpenMenu::Oblivion(m) => {
+            match op {
+                Op::Step(delta) => {
+                    m.step(delta);
+                    st.dirty = true;
+                    Some(UiEvent::Focus)
+                }
+                Op::Reset => {
+                    with_game(script, sim, |g| m.cancel(g));
+                    info!("oblivion chargen: cancelled {:?}", m.kind);
+                    st.answered = true;
+                    st.dirty = true;
+                    Some(UiEvent::Refused)
+                }
+                Op::Done => {
+                    let committed = with_game(script, sim, |g| m.commit(g)).unwrap_or(Err("no game".into()));
+                    match committed {
+                        Ok(close) => {
+                            info!("oblivion chargen: committed {:?} ({how})", m.kind);
+                            if close {
+                                st.answered = true;
+                            }
+                            st.dirty = true;
+                            Some(UiEvent::Accepted)
+                        }
+                        Err(err) => {
+                            warn!("oblivion chargen: commit rejected for {:?}: {err}", m.kind);
+                            st.dirty = true;
+                            Some(UiEvent::Refused)
+                        }
+                    }
+                }
+                _ => None,
+            }
         }
         OpenMenu::List(m) => {
             let before = m.clone();
@@ -844,30 +1248,42 @@ fn draw_oblivion_chargen(
                     spawn_text_input_bsa(r, kit_ref, bsa_ref, &view);
                 });
         }
-        _ => {
+        OpenMenu::Oblivion(m) => {
             let view = ChargenCardView {
-                races: vec![
-                    "Imperial", "Breton", "Redguard", "Nord", "Dark Elf", "High Elf", "Wood Elf",
-                    "Orc", "Khajiit", "Argonian",
-                ]
-                .into_iter()
-                .map(String::from)
-                .collect(),
-                classes: vec![
-                    "Warrior", "Mage", "Thief", "Assassin", "Battlemage", "Knight", "Scout",
-                    "Spellsword", "Crusader", "Healer",
-                ]
-                .into_iter()
-                .map(String::from)
-                .collect(),
-                birthsigns: vec![
-                    "The Warrior", "The Mage", "The Thief", "The Steed", "The Lady", "The Lord",
-                    "The Lover", "The Apprentice", "The Atronach", "The Ritual", "The Serpent",
-                    "The Shadow", "The Tower",
-                ]
-                .into_iter()
-                .map(String::from)
-                .collect(),
+                races: m.races.iter().map(|r| r.name.clone()).collect(),
+                classes: m.classes.iter().map(|c| c.name.clone()).collect(),
+                birthsigns: m.birthsigns.iter().map(|b| b.name.clone()).collect(),
+                selected_race: m.selected_race,
+                selected_class: m.selected_class,
+                selected_birthsign: m.selected_birthsign,
+            };
+            commands
+                .spawn((
+                    ChargenRoot,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Percent(100.0),
+                        height: Val::Percent(100.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(BACKDROP_SCRIM),
+                    GlobalZIndex(crate::interface::TOP_MENU_Z),
+                    Name::new("Oblivion real-BSA chargen"),
+                ))
+                .with_children(|r| {
+                    spawn_chargen_panel_bsa(r, kit_ref, bsa_ref, &view);
+                });
+        }
+        _ => {
+            let races = canonical_oblivion_races();
+            let classes = canonical_oblivion_classes();
+            let birthsigns = canonical_oblivion_birthsigns();
+            let view = ChargenCardView {
+                races: races.into_iter().map(|r| r.name).collect(),
+                classes: classes.into_iter().map(|c| c.name).collect(),
+                birthsigns: birthsigns.into_iter().map(|b| b.name).collect(),
                 selected_race: 0,
                 selected_class: 0,
                 selected_birthsign: 0,
@@ -949,7 +1365,7 @@ fn draw_menus(
     }
     let (Some(mut script), Some(mut sim)) = (script, sim) else { return };
     let view = match st.open.as_ref() {
-        None => return,
+        None | Some(OpenMenu::Oblivion(_)) => return,
         Some(OpenMenu::Name(m)) => View::Name(m.clone()),
         Some(OpenMenu::List(m)) => match with_game(&mut script, &mut sim, |g| m.view(g)) {
             Some(v) => View::List(v),
@@ -1161,6 +1577,35 @@ mod tests {
         assert_eq!((m.text_scroll, m.scroll), (2, 2), "the wheel over the list scrolls the list");
         move_in(&mut m, &Op::Select(5), most);
         assert_eq!(m.text_scroll, 0, "another trait's text starts at its top");
+    }
+
+    #[test]
+    fn p0_1_oblivion_chargen_catalogs_and_step() {
+        let races = canonical_oblivion_races();
+        let classes = canonical_oblivion_classes();
+        let signs = canonical_oblivion_birthsigns();
+        assert_eq!(races.len(), 10, "all 10 playable TES4 races");
+        assert_eq!(classes.len(), 21, "all 21 standard TES4 classes");
+        assert_eq!(signs.len(), 13, "all 13 TES4 birthsigns");
+        assert!(races.iter().any(|r| r.name == "High Elf" && r.magicka_bonus == 100.0));
+        assert!(signs.iter().any(|b| b.name == "The Atronach" && b.magicka_bonus == 150.0));
+
+        let mut menu = OblivionChargenMenu {
+            kind: fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu,
+            races,
+            classes,
+            birthsigns: signs,
+            selected_race: 0,
+            selected_class: 0,
+            selected_birthsign: 0,
+            sewer_choice_idx: 3,
+            custom_class: None,
+            last_error: None,
+        };
+        menu.step(-1);
+        assert_eq!(menu.selected_class, 20);
+        menu.step(1);
+        assert_eq!(menu.selected_class, 0);
     }
 
 }

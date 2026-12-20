@@ -105,12 +105,50 @@ pub const DOOR_MS48_GATE: FormId = FormId(0x0017_78C8);
 pub const DOOR_MS94_GATE: FormId = FormId(0x0005_A01A);
 pub const DOOR_GATE_FROM_BRUMA: FormId = FormId(0x0009_C117);
 
+/// All known Oblivion Gate portal `DOOR` base FormIDs [observed: Oblivion.esm].
+pub const ALL_GATE_PORTAL_DOORS: [FormId; 13] = [
+    DOOR_GATE_TO_OBLIVION,
+    DOOR_MQ11_SKINGRAD_GATE,
+    DOOR_MQ11_CHORROL_GATE,
+    DOOR_MQ11_LEYAWIIN_GATE,
+    DOOR_MQ11_ANVIL_GATE,
+    DOOR_MQ11_BRAVIL_GATE,
+    DOOR_MQ13_GATE_1,
+    DOOR_MQ13_GATE_2,
+    DOOR_MQ13_GATE_3,
+    DOOR_MQ16_GATE,
+    DOOR_MS13_GATE,
+    DOOR_MS48_GATE,
+    DOOR_MS94_GATE,
+];
+
+/// Returns `true` if `base_id` is an exterior Oblivion Gate portal `DOOR`
+/// [observed: Oblivion.esm].
+pub fn is_oblivion_gate_door(base_id: FormId) -> bool {
+    ALL_GATE_PORTAL_DOORS.contains(&base_id)
+}
+
 /// Sigil Stone `ACTI` base FormIDs [observed: Oblivion.esm].
 pub const ACTI_SIGIL_STONE_ACTIVE_01: FormId = FormId(0x0004_26F0);
 pub const ACTI_KVATCH_SIGIL_STONE: FormId = FormId(0x0003_3537);
 pub const ACTI_MQ10_SIGIL_STONE: FormId = FormId(0x0009_81C0);
 pub const ACTI_MQ14_GREAT_SIGIL_STONE: FormId = FormId(0x0002_7DC9);
 pub const ACTI_MS13_SIGIL_STONE_01: FormId = FormId(0x0009_C391);
+
+/// All known Sigil Stone `ACTI` base FormIDs [observed: Oblivion.esm].
+pub const ALL_SIGIL_STONE_ACTIVATORS: [FormId; 5] = [
+    ACTI_SIGIL_STONE_ACTIVE_01,
+    ACTI_KVATCH_SIGIL_STONE,
+    ACTI_MQ10_SIGIL_STONE,
+    ACTI_MQ14_GREAT_SIGIL_STONE,
+    ACTI_MS13_SIGIL_STONE_01,
+];
+
+/// Returns `true` if `base_id` is a Sigil Stone activator `ACTI`
+/// [observed: Oblivion.esm].
+pub fn is_sigil_stone_activator(base_id: FormId) -> bool {
+    ALL_SIGIL_STONE_ACTIVATORS.contains(&base_id)
+}
 
 /// Total verified `SGST` Sigil Stone records (`30` effect pairs x `5` tiers) [observed: Oblivion.esm].
 pub const SIGIL_STONE_EFFECT_PAIR_COUNT: usize = 30;
@@ -216,11 +254,12 @@ pub struct OblivionGateState {
     pub crisis_ended: bool,
 }
 
-/// Outcome of activating a Sigil Stone inside an Oblivion plane.
+/// Outcome of activating a Sigil Stone inside an Oblivion plane or closing a gate.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum SigilCollapseOutcome {
     NotOblivion,
     NoActiveGate,
+    AlreadyClosed(FormId),
     Collapsed {
         gate_ref: FormId,
         stone_form: FormId,
@@ -230,6 +269,123 @@ pub enum SigilCollapseOutcome {
         return_anchor: Option<GateReturnAnchor>,
         total_closed: u32,
     },
+}
+
+/// Captures the player's current Cyrodiil return anchor and records an active
+/// gate transfer that was already performed (or is about to be performed) by
+/// door activation. Never overwrites a live anchor when already inside an
+/// Oblivion plane unless `target_world` differs.
+pub fn record_gate_entry_anchor_on_game(
+    game: &mut Game<'_>,
+    gate_ref: FormId,
+    target_world: FormId,
+    anchor: GateReturnAnchor,
+) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    if game.oblivion_world.gates.crisis_ended
+        || game.oblivion_world.gates.closed_gates.contains(&gate_ref)
+        || game.oblivion_scripts.closed_gates.contains(&gate_ref)
+    {
+        return false;
+    }
+    game.oblivion_world.gates.active_gate_ref = Some(gate_ref);
+    game.oblivion_world.gates.active_world = Some(target_world);
+    game.oblivion_world.gates.return_anchor = Some(anchor);
+    true
+}
+
+/// Single idempotent gate-collapse transaction shared by interactive Sigil Stone
+/// activation (`activate_sigil_stone`) and scripted `CloseCurrentOblivionGate`
+/// (`oblivion_scripts.rs`).
+///
+/// - When `award_stone` is `true`, awards the level-appropriate `SGST` Sigil Stone
+///   (caller-supplied `awarded_stone` or `tier.sample_form_id()`) and grants `+1`
+///   Fame (except `MQ10` which advances stage `50`).
+/// - When `award_stone` is `false` (scripted `CloseCurrentOblivionGate`), preserves
+///   scripted quest rewards without doubling them.
+/// - Disables the exterior portal reference, records closure in BOTH
+///   `state.closed_gates` and `game.oblivion_scripts.closed_gates`, increments
+///   `current_gate_closed_count` exactly ONCE per unique gate, and returns the
+///   player to the saved Cyrodiil `return_anchor`.
+fn collapse_gate_transaction(
+    game: &mut Game<'_>,
+    state: &mut OblivionGateState,
+    explicit_gate: Option<FormId>,
+    sigil_activator_base: Option<FormId>,
+    awarded_stone: Option<FormId>,
+    award_stone: bool,
+) -> SigilCollapseOutcome {
+    if !game.is_oblivion() {
+        return SigilCollapseOutcome::NotOblivion;
+    }
+    // Always prefer the stored active gate reference over a script subject
+    // (a sigil activator subject may differ from the exterior portal).
+    let Some(gate_ref) = state.active_gate_ref.take().or(explicit_gate) else {
+        return SigilCollapseOutcome::NoActiveGate;
+    };
+    let active_world = state.active_world.take();
+    let return_anchor = state.return_anchor.take();
+
+    let newly_closed_state = state.closed_gates.insert(gate_ref);
+    let newly_closed_script = game.oblivion_scripts.closed_gates.insert(gate_ref);
+    if !newly_closed_state && !newly_closed_script {
+        return SigilCollapseOutcome::AlreadyClosed(gate_ref);
+    }
+
+    let player_level = game.player.oblivion.as_ref().map_or(1, |o| o.level);
+    let tier = SigilStoneTier::for_player_level(player_level);
+    let is_great = sigil_activator_base == Some(ACTI_MQ14_GREAT_SIGIL_STONE)
+        || active_world == Some(WRLD_MQ14_GREAT_GATE);
+    let stone_form = awarded_stone.unwrap_or_else(|| tier.sample_form_id());
+
+    let fame_awarded = if award_stone {
+        let _ = game.world.add_item(FormId::PLAYER_REF, stone_form, 1);
+        state.sigil_stones_collected = state.sigil_stones_collected.saturating_add(1);
+        if is_great {
+            state.great_sigil_stone_taken = true;
+        }
+        if sigil_activator_base == Some(ACTI_MQ10_SIGIL_STONE) {
+            advance_quest_stage(game, QUST_MQ10_BRUMA_GATE, MQ10_STAGE_GATE_CLOSED);
+            0
+        } else {
+            game.oblivion_scripts.fame = game.oblivion_scripts.fame.saturating_add(1);
+            1
+        }
+    } else {
+        if sigil_activator_base == Some(ACTI_MQ10_SIGIL_STONE) {
+            advance_quest_stage(game, QUST_MQ10_BRUMA_GATE, MQ10_STAGE_GATE_CLOSED);
+        }
+        if is_great {
+            state.great_sigil_stone_taken = true;
+        }
+        0
+    };
+
+    game.oblivion_scripts.current_gate_closed_count =
+        game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
+    let _ = game.world.set_enabled(gate_ref, false);
+
+    if let Some(anchor) = return_anchor {
+        crate::functions::refs::put_ref(
+            game,
+            FormId::PLAYER_REF,
+            anchor.cell,
+            anchor.pos,
+            Some([0.0, 0.0, anchor.rot_z]),
+        );
+    }
+
+    SigilCollapseOutcome::Collapsed {
+        gate_ref,
+        stone_form,
+        tier,
+        is_great_sigil_stone: is_great,
+        fame_awarded,
+        return_anchor,
+        total_closed: game.oblivion_scripts.current_gate_closed_count,
+    }
 }
 
 /// Enters an Oblivion Gate portal, saving the player's Cyrodiil return anchor and moving
@@ -247,7 +403,10 @@ pub fn enter_oblivion_gate(
     if !game.is_oblivion() {
         return false;
     }
-    if state.crisis_ended || state.closed_gates.contains(&gate_ref) {
+    if state.crisis_ended
+        || state.closed_gates.contains(&gate_ref)
+        || game.oblivion_scripts.closed_gates.contains(&gate_ref)
+    {
         return false;
     }
     let prev_world = game.world.worldspace_of(FormId::PLAYER_REF);
@@ -280,61 +439,63 @@ pub fn activate_sigil_stone(
     sigil_activator_base: FormId,
     awarded_stone: Option<FormId>,
 ) -> SigilCollapseOutcome {
+    collapse_gate_transaction(
+        game,
+        state,
+        None,
+        Some(sigil_activator_base),
+        awarded_stone,
+        true,
+    )
+}
+
+/// Scripted `CloseCurrentOblivionGate` entry point sharing the single idempotent
+/// collapse transaction without doubling scripted quest rewards.
+pub fn close_current_gate_scripted_on_game(
+    game: &mut Game<'_>,
+    subject_fallback: Option<FormId>,
+) -> SigilCollapseOutcome {
+    let mut gates = std::mem::take(&mut game.oblivion_world.gates);
+    let outcome = collapse_gate_transaction(
+        game,
+        &mut gates,
+        subject_fallback,
+        None,
+        None,
+        false,
+    );
+    game.oblivion_world.gates = gates;
+    outcome
+}
+
+/// Idempotently closes and disables a specific gate reference (for
+/// `CloseOblivionGate` / `ForceCloseOblivionGate`). Returns `true` if newly closed.
+pub fn close_specific_gate_idempotent_on_game(game: &mut Game<'_>, gate_ref: FormId) -> bool {
     if !game.is_oblivion() {
-        return SigilCollapseOutcome::NotOblivion;
+        return false;
     }
-    let Some(gate_ref) = state.active_gate_ref.take() else {
-        return SigilCollapseOutcome::NoActiveGate;
-    };
-    let active_world = state.active_world.take();
-    let return_anchor = state.return_anchor.take();
-
-    let player_level = game.player.oblivion.as_ref().map_or(1, |o| o.level);
-    let tier = SigilStoneTier::for_player_level(player_level);
-    let is_great = sigil_activator_base == ACTI_MQ14_GREAT_SIGIL_STONE
-        || active_world == Some(WRLD_MQ14_GREAT_GATE);
-    let stone_form = awarded_stone.unwrap_or_else(|| tier.sample_form_id());
-
-    let _ = game.world.add_item(FormId::PLAYER_REF, stone_form, 1);
-    state.sigil_stones_collected = state.sigil_stones_collected.saturating_add(1);
-    if is_great {
-        state.great_sigil_stone_taken = true;
+    let a = game.oblivion_world.gates.closed_gates.insert(gate_ref);
+    let b = game.oblivion_scripts.closed_gates.insert(gate_ref);
+    if !a && !b {
+        return false;
     }
-
-    // Mirror SigilStoneScript: modpcfame 1 + CloseCurrentOblivionGate.
-    let fame_awarded = if sigil_activator_base == ACTI_MQ10_SIGIL_STONE {
-        advance_quest_stage(game, QUST_MQ10_BRUMA_GATE, MQ10_STAGE_GATE_CLOSED);
-        0
-    } else {
-        game.oblivion_scripts.fame = game.oblivion_scripts.fame.saturating_add(1);
-        1
-    };
-
-    state.closed_gates.insert(gate_ref);
-    game.oblivion_scripts.closed_gates.insert(gate_ref);
+    let _ = game.world.set_enabled(gate_ref, false);
     game.oblivion_scripts.current_gate_closed_count =
         game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
-    let _ = game.world.set_enabled(gate_ref, false);
-
-    if let Some(anchor) = return_anchor {
-        crate::functions::refs::put_ref(
-            game,
-            FormId::PLAYER_REF,
-            anchor.cell,
-            anchor.pos,
-            Some([0.0, 0.0, anchor.rot_z]),
-        );
+    if game.oblivion_world.gates.active_gate_ref == Some(gate_ref) {
+        game.oblivion_world.gates.active_gate_ref = None;
+        game.oblivion_world.gates.active_world = None;
+        if let Some(anchor) = game.oblivion_world.gates.return_anchor.take() {
+            crate::functions::refs::put_ref(
+                game,
+                FormId::PLAYER_REF,
+                anchor.cell,
+                anchor.pos,
+                Some([0.0, 0.0, anchor.rot_z]),
+            );
+        }
     }
-
-    SigilCollapseOutcome::Collapsed {
-        gate_ref,
-        stone_form,
-        tier,
-        is_great_sigil_stone: is_great,
-        fame_awarded,
-        return_anchor,
-        total_closed: game.oblivion_scripts.current_gate_closed_count,
-    }
+    true
 }
 
 /// Canonical `Game`-attached Oblivion Gate entry operating on `game.oblivion_world.gates`.
@@ -384,21 +545,47 @@ pub fn force_close_all_gates_on_mq16(
     state.crisis_ended = true;
     let mut newly_closed = 0usize;
     for &gate in open_gates {
-        if state.closed_gates.insert(gate) {
-            game.oblivion_scripts.closed_gates.insert(gate);
+        let a = state.closed_gates.insert(gate);
+        let b = game.oblivion_scripts.closed_gates.insert(gate);
+        if a || b {
             let _ = game.world.set_enabled(gate, false);
+            game.oblivion_scripts.current_gate_closed_count =
+                game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
             newly_closed = newly_closed.saturating_add(1);
         }
     }
     if let Some(active) = state.active_gate_ref.take() {
-        if state.closed_gates.insert(active) {
-            game.oblivion_scripts.closed_gates.insert(active);
+        let a = state.closed_gates.insert(active);
+        let b = game.oblivion_scripts.closed_gates.insert(active);
+        if a || b {
             let _ = game.world.set_enabled(active, false);
+            game.oblivion_scripts.current_gate_closed_count =
+                game.oblivion_scripts.current_gate_closed_count.saturating_add(1);
             newly_closed = newly_closed.saturating_add(1);
         }
         state.active_world = None;
+        if let Some(anchor) = state.return_anchor.take() {
+            crate::functions::refs::put_ref(
+                game,
+                FormId::PLAYER_REF,
+                anchor.cell,
+                anchor.pos,
+                Some([0.0, 0.0, anchor.rot_z]),
+            );
+        }
     }
     newly_closed
+}
+
+/// Canonical `Game`-attached MQ16 crisis-end closure helper.
+pub fn force_close_all_gates_on_mq16_on_game(
+    game: &mut Game<'_>,
+    open_gates: &[FormId],
+) -> usize {
+    let mut gates = std::mem::take(&mut game.oblivion_world.gates);
+    let closed = force_close_all_gates_on_mq16(game, &mut gates, open_gates);
+    game.oblivion_world.gates = gates;
+    closed
 }
 
 // ============================================================================

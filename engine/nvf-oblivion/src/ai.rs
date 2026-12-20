@@ -103,6 +103,23 @@ pub struct OblivionNpcAiState {
     pub completed_daily_packages: BTreeSet<FormId>,
     pub last_escort_cell: Option<u32>,
     pub needs_door_follow: bool,
+    /// `true` once packages/targets have been populated from authoritative `Game`
+    /// `PACK` records rather than the synthetic fallback schedule.
+    pub has_authored_packages: bool,
+    /// Active `PACK` FormID owned by `Game::extra[actor].current_package`.
+    pub authoritative_package_id: Option<FormId>,
+    /// Target actor/object reference resolved from the active `Game` `PACK`.
+    pub package_target_ref: Option<FormId>,
+    /// Destination cell resolved from the active `Game` `PACK`.
+    pub package_target_cell: Option<u32>,
+    /// Concrete destination coordinates resolved from the active `Game` `PACK`
+    /// so `Travel`/`Escort`/`Follow`/`Eat`/`UseItemAt`/`CastMagic` move to their
+    /// authored goal instead of picking random wander waypoints.
+    pub package_target_pos: Option<[f32; 3]>,
+    /// Latest consumed combat disposition produced by `evaluate_npc_combat_disposition`.
+    pub current_disposition: OblivionCombatDisposition,
+    /// Count of consumed ambient chatter exchanges involving this NPC.
+    pub chatter_events_consumed: u32,
 }
 
 impl Default for OblivionNpcAiState {
@@ -131,7 +148,109 @@ impl Default for OblivionNpcAiState {
             completed_daily_packages: BTreeSet::new(),
             last_escort_cell: None,
             needs_door_follow: false,
+            has_authored_packages: false,
+            authoritative_package_id: None,
+            package_target_ref: None,
+            package_target_cell: None,
+            package_target_pos: None,
+            current_disposition: OblivionCombatDisposition::Neutral,
+            chatter_events_consumed: 0,
         }
+    }
+}
+
+/// Drained per-tick AI outputs returned by [`consume_pending_ai_outputs`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConsumedAiOutputs {
+    pub escort_transitions: Vec<(FormId, u32, u32)>,
+    pub dispositions: BTreeMap<FormId, OblivionCombatDisposition>,
+    pub chatter: Vec<OblivionChatterIntent>,
+}
+
+/// Maps `fnv_game::package::PackageType` to `OblivionPackageType`.
+pub fn map_package_type(ty: fnv_game::package::PackageType) -> Option<OblivionPackageType> {
+    use fnv_game::package::PackageType as P;
+    match ty {
+        P::Find => Some(OblivionPackageType::Find),
+        P::Follow => Some(OblivionPackageType::Follow),
+        P::Escort => Some(OblivionPackageType::Escort),
+        P::Eat => Some(OblivionPackageType::Eat),
+        P::Sleep => Some(OblivionPackageType::Sleep),
+        P::Wander => Some(OblivionPackageType::Wander),
+        P::Travel => Some(OblivionPackageType::Travel),
+        P::Accompany => Some(OblivionPackageType::Accompany),
+        P::UseItemAt => Some(OblivionPackageType::UseItemAt),
+        P::Ambush => Some(OblivionPackageType::Ambush),
+        P::FleeNotCombat => Some(OblivionPackageType::FleeNonCombat),
+        P::CastMagic => Some(OblivionPackageType::CastMagic),
+        P::Dialogue => Some(OblivionPackageType::Dialogue),
+        P::Sandbox | P::Patrol | P::Guard | P::UseWeapon | P::Other(_) => None,
+    }
+}
+
+/// Synchronizes authoritative `Game` package ownership, target, and optional
+/// authored schedule entries onto an [`OblivionNpcAiState`].
+pub fn apply_authoritative_game_sync(
+    npc: &mut OblivionNpcAiState,
+    package_id: Option<FormId>,
+    package_type: Option<OblivionPackageType>,
+    target_ref: Option<FormId>,
+    target_cell: Option<u32>,
+    target_pos: Option<[f32; 3]>,
+    authored_schedule: Option<Vec<RadiantPackageEntry>>,
+) {
+    if let Some(schedule) = authored_schedule {
+        if !schedule.is_empty() {
+            npc.packages = schedule;
+            npc.has_authored_packages = true;
+        }
+    }
+    if let Some(pid) = package_id {
+        if npc.authoritative_package_id != Some(pid) {
+            npc.path_waypoints.clear();
+            npc.waypoint_idx = 0;
+        }
+        npc.authoritative_package_id = Some(pid);
+        npc.has_authored_packages = true;
+    } else if npc.has_authored_packages {
+        npc.authoritative_package_id = None;
+    }
+    if let Some(pt) = package_type {
+        npc.current_package = Some(pt);
+        if matches!(pt, OblivionPackageType::Escort | OblivionPackageType::Follow | OblivionPackageType::Accompany) {
+            npc.escort_target = target_ref;
+        } else {
+            npc.escort_target = None;
+        }
+    }
+    npc.package_target_ref = target_ref;
+    npc.package_target_cell = target_cell;
+    npc.package_target_pos = target_pos;
+}
+
+/// Drains and consumes all pending escort cross-door transitions, combat
+/// dispositions (updating `npc.current_disposition`), and chatter intents.
+pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> ConsumedAiOutputs {
+    let escort_transitions = std::mem::take(&mut state.pending_escort_transitions);
+    let dispositions = std::mem::take(&mut state.pending_dispositions);
+    let chatter = std::mem::take(&mut state.pending_chatter);
+    for (&id, &disp) in &dispositions {
+        if let Some(npc) = state.npcs.get_mut(&id) {
+            npc.current_disposition = disp;
+        }
+    }
+    for intent in &chatter {
+        if let Some(npc) = state.npcs.get_mut(&intent.speaker) {
+            npc.chatter_events_consumed = npc.chatter_events_consumed.saturating_add(1);
+        }
+        if let Some(npc) = state.npcs.get_mut(&intent.listener) {
+            npc.chatter_events_consumed = npc.chatter_events_consumed.saturating_add(1);
+        }
+    }
+    ConsumedAiOutputs {
+        escort_transitions,
+        dispositions,
+        chatter,
     }
 }
 
@@ -472,7 +591,13 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
 
     for (&id, npc) in state.npcs.iter_mut() {
         let _ = tick_essential_recovery(npc, dt);
-        let active_pkg = update_npc_radiant_schedule(npc, &state.clock);
+        // Preserve authoritative `Game` package ownership when assigned; only fall
+        // back to local schedule selection when no authoritative package overrides it.
+        let active_pkg = if npc.authoritative_package_id.is_some() && npc.current_package.is_some() {
+            npc.current_package
+        } else {
+            update_npc_radiant_schedule(npc, &state.clock)
+        };
 
         let escort_info = npc
             .escort_target
@@ -509,6 +634,9 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
                     {
                         npc.path_waypoints = waypoints;
                         npc.waypoint_idx = 0;
+                    } else {
+                        npc.path_waypoints = vec![target_pos];
+                        npc.waypoint_idx = 0;
                     }
                 }
             }
@@ -519,11 +647,31 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
                 npc.path_waypoints.clear();
                 npc.waypoint_idx = 0;
             }
-            // Plan a Radiant AI PGRD A* route when the active schedule calls for movement.
+            // Route authored non-wander packages (`Eat`, `Travel`, `Escort`, `Follow`,
+            // `UseItemAt`, `CastMagic`, etc.) toward their resolved `Game` destination
+            // rather than a random wander waypoint.
             if npc.path_waypoints.is_empty()
                 && active_pkg.is_some_and(package_wants_movement)
             {
-                if let Some(grid) = state.pathgrids.get(&npc.cell_id) {
+                if active_pkg != Some(OblivionPackageType::Wander) {
+                    if let Some(dest) = npc.package_target_pos {
+                        let same_cell = npc.package_target_cell.is_none_or(|c| c == npc.cell_id);
+                        if same_cell {
+                            let dx = dest[0] - npc.pos[0];
+                            let dy = dest[1] - npc.pos[1];
+                            let dz = dest[2] - npc.pos[2];
+                            let dist_sq = dx * dx + dy * dy + dz * dz;
+                            if dist_sq.is_finite() && dist_sq > WAYPOINT_ARRIVAL_RADIUS.powi(2) {
+                                let planned = state
+                                    .pathgrids
+                                    .get(&npc.cell_id)
+                                    .and_then(|grid| plan_pgrd_route(grid, npc.pos, dest));
+                                npc.path_waypoints = planned.unwrap_or_else(|| vec![dest]);
+                                npc.waypoint_idx = 0;
+                            }
+                        }
+                    }
+                } else if let Some(grid) = state.pathgrids.get(&npc.cell_id) {
                     let seed = state
                         .wander_tick_counter
                         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -558,6 +706,7 @@ pub fn step_oblivion_ai_state(state: &mut OblivionAiSystemState, dt: f32) {
             &state.faction_reactions,
             state.player_bounty,
         );
+        npc.current_disposition = disp;
         state.pending_dispositions.insert(id, disp);
     }
 
@@ -839,5 +988,86 @@ mod tests {
 
         // FNV default must leave oblivion_game() false so Bevy Update system stays idle.
         assert!(!nvf_assets::data::oblivion_game());
+    }
+
+    #[test]
+    fn p0_2_authored_pack_navigation_and_pending_output_consumption() {
+        let mut sys = OblivionAiSystemState::default();
+        sys.clock.hour = 12.0;
+        sys.player_cell_id = 0x200;
+        sys.player_pos = [320.0, 0.0, 0.0];
+        sys.pathgrids.insert(0x200, sample_pathgrid());
+
+        // Baurus starts with an authored Escort package targeting PLAYER_REF in cell 0x100,
+        // NOT the synthetic Wander+Sleep schedule.
+        let baurus = FormId(0x0002_3999);
+        let mut npc = OblivionNpcAiState {
+            form_id: baurus,
+            cell_id: 0x100,
+            pos: [0.0, 0.0, 0.0],
+            is_guard: true,
+            ..Default::default()
+        };
+        apply_authoritative_game_sync(
+            &mut npc,
+            Some(FormId(0x000A_0001)),
+            map_package_type(fnv_game::package::PackageType::Escort),
+            Some(FormId::PLAYER_REF),
+            Some(0x100),
+            Some([200.0, 0.0, 0.0]),
+            None,
+        );
+        npc.last_escort_cell = Some(0x100);
+        sys.npcs.insert(baurus, npc);
+
+        // Travel NPC with authored destination must steer toward destination even without Wander.
+        let traveler = FormId(0x000A_0002);
+        let mut t_npc = OblivionNpcAiState {
+            form_id: traveler,
+            cell_id: 0x200,
+            pos: [0.0, 0.0, 0.0],
+            ..Default::default()
+        };
+        apply_authoritative_game_sync(
+            &mut t_npc,
+            Some(FormId(0x000A_0003)),
+            map_package_type(fnv_game::package::PackageType::Travel),
+            None,
+            Some(0x200),
+            Some([200.0, 0.0, 0.0]),
+            None,
+        );
+        sys.npcs.insert(traveler, t_npc);
+
+        // Step 1: Escort crosses 0x100 -> 0x200; guard bounty triggers Hostile disposition.
+        sys.player_bounty = GUARD_BOUNTY_HOSTILE_THRESHOLD;
+        step_oblivion_ai_state(&mut sys, 0.25);
+
+        assert_eq!(sys.pending_escort_transitions, vec![(baurus, 0x100, 0x200)]);
+        assert_eq!(sys.pending_dispositions.get(&baurus), Some(&OblivionCombatDisposition::Hostile));
+        assert_eq!(sys.npcs[&traveler].current_package, Some(OblivionPackageType::Travel));
+        assert!(sys.npcs[&traveler].pos[0] > 1.0, "authored Travel must move toward destination");
+
+        // Consume pending outputs and confirm queues are drained and NPC state updated.
+        let consumed = consume_pending_ai_outputs(&mut sys);
+        assert_eq!(consumed.escort_transitions, vec![(baurus, 0x100, 0x200)]);
+        assert_eq!(consumed.dispositions.get(&baurus), Some(&OblivionCombatDisposition::Hostile));
+        assert!(sys.pending_escort_transitions.is_empty());
+        assert!(sys.pending_dispositions.is_empty());
+        assert!(sys.pending_chatter.is_empty());
+        assert_eq!(sys.npcs[&baurus].current_disposition, OblivionCombatDisposition::Hostile);
+        assert_eq!(sys.npcs[&baurus].current_package, Some(OblivionPackageType::Escort));
+
+        // Verify all required package types map cleanly.
+        for ty in [
+            fnv_game::package::PackageType::Eat,
+            fnv_game::package::PackageType::Travel,
+            fnv_game::package::PackageType::Escort,
+            fnv_game::package::PackageType::Follow,
+            fnv_game::package::PackageType::UseItemAt,
+            fnv_game::package::PackageType::CastMagic,
+        ] {
+            assert!(map_package_type(ty).is_some(), "expected mapping for {ty:?}");
+        }
     }
 }

@@ -145,6 +145,27 @@ pub struct OblivionScriptState {
     pub quest_updates: Vec<OblivionQuestUpdate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jail_cell_override: Option<FormId>,
+    /// Independent chargen/runtime Magicka bonus sources (stored as `f32::to_bits`
+    /// to preserve `Eq` on `OblivionScriptState`) so Race, Birthsign, and active
+    /// effects never clobber one another [documented: UESP Oblivion:Magicka].
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub race_magicka_bonus_bits: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub birthsign_magicka_bonus_bits: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub effect_magicka_bonus_bits: u32,
+    /// Independent racial base attributes (before class `+5` favored bonuses) so
+    /// re-picking Race or Class at the sewer exit recomputes cleanly without
+    /// stacking or clobbering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race_base_attributes: Option<[u8; 8]>,
+    /// Whether the `CGSewerExitGate01` final review prompt is currently active.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sewer_exit_review_open: bool,
+    /// Whether class favored-attribute bonuses have already been applied (covers
+    /// both named standard classes and custom classes where `state.class` is `None`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub class_bonuses_applied: bool,
 }
 
 fn is_zero_u8(v: &u8) -> bool {
@@ -216,6 +237,40 @@ impl OblivionScriptState {
             && self.yielding_actors.is_empty()
             && self.quest_updates.is_empty()
             && self.jail_cell_override.is_none()
+            && self.race_magicka_bonus_bits == 0
+            && self.birthsign_magicka_bonus_bits == 0
+            && self.effect_magicka_bonus_bits == 0
+            && self.race_base_attributes.is_none()
+            && !self.sewer_exit_review_open
+            && !self.class_bonuses_applied
+    }
+
+    pub fn race_magicka_bonus(&self) -> f32 {
+        f32::from_bits(self.race_magicka_bonus_bits)
+    }
+
+    pub fn set_race_magicka_bonus(&mut self, value: f32) {
+        self.race_magicka_bonus_bits = if value.is_finite() { value.max(0.0) } else { 0.0 }.to_bits();
+    }
+
+    pub fn birthsign_magicka_bonus(&self) -> f32 {
+        f32::from_bits(self.birthsign_magicka_bonus_bits)
+    }
+
+    pub fn set_birthsign_magicka_bonus(&mut self, value: f32) {
+        self.birthsign_magicka_bonus_bits = if value.is_finite() { value.max(0.0) } else { 0.0 }.to_bits();
+    }
+
+    pub fn effect_magicka_bonus(&self) -> f32 {
+        f32::from_bits(self.effect_magicka_bonus_bits)
+    }
+
+    pub fn set_effect_magicka_bonus(&mut self, value: f32) {
+        self.effect_magicka_bonus_bits = if value.is_finite() { value.max(0.0) } else { 0.0 }.to_bits();
+    }
+
+    pub fn total_magicka_bonus(&self) -> f32 {
+        self.race_magicka_bonus() + self.birthsign_magicka_bonus() + self.effect_magicka_bonus()
     }
 
     pub fn rigid_body_mass(&self, reference: FormId) -> Option<f32> {
@@ -837,30 +892,15 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             Some(Ok(Value::ZERO))
         }
         op::OP_CLOSE_CURRENT_OBLIVION_GATE => {
-            g.oblivion_scripts.current_gate_closed_count = g.oblivion_scripts.current_gate_closed_count.saturating_add(1);
-            let active_gate = subject.or(g.oblivion_world.gates.active_gate_ref.take());
-            if let Some(r) = active_gate {
-                g.oblivion_scripts.closed_gates.insert(r);
-                g.oblivion_world.gates.closed_gates.insert(r);
-                let _ = g.world.set_enabled(r, false);
-            }
-            g.oblivion_world.gates.active_world = None;
-            if let Some(anchor) = g.oblivion_world.gates.return_anchor.take() {
-                crate::functions::refs::put_ref(
-                    g,
-                    FormId::PLAYER_REF,
-                    anchor.cell,
-                    anchor.pos,
-                    Some([0.0, 0.0, anchor.rot_z]),
-                );
-            }
+            // Route scripted closure through the single idempotent gate-collapse
+            // transaction: prefer the stored active gate over the script subject,
+            // do not double-award scripted rewards, and increment once.
+            let _ = crate::oblivion_gates::close_current_gate_scripted_on_game(g, subject);
             Some(Ok(Value::ZERO))
         }
         op::OP_CLOSE_OBLIVION_GATE | op::OP_FORCE_CLOSE_OBLIVION_GATE => {
             if let Some(r) = subject {
-                g.oblivion_scripts.closed_gates.insert(r);
-                g.oblivion_world.gates.closed_gates.insert(r);
-                let _ = g.world.set_enabled(r, false);
+                let _ = crate::oblivion_gates::close_specific_gate_idempotent_on_game(g, r);
             }
             Some(Ok(Value::ZERO))
         }

@@ -723,12 +723,114 @@ fn chargen_race_class_birthsign_validation_and_pools() {
     assert_eq!(s.attribute(OblivionAttribute::Endurance), 50);
     assert_eq!(s.max_health, 100.0);
 
-    // Birthsign updates bonus and clamps magicka downward if reduced
+    // Birthsign stacks independently with race bonus (Race +50 + Birthsign +10 = +60)
+    // and clamps magicka downward if reduced.
     apply_birthsign_menu(&mut game, TEST_BIRTHSIGN, 10.0).expect("birthsign");
     let s = game.player.oblivion.as_ref().expect("state");
     assert_eq!(s.birthsign, Some(TEST_BIRTHSIGN));
-    assert_eq!(s.max_magicka(), 120.0);
+    assert_eq!(s.magicka_bonus, 60.0);
+    assert_eq!(s.max_magicka(), 170.0);
     assert!(s.magicka <= s.max_magicka());
+}
+
+#[test]
+fn chargen_magicka_bonus_stacks_both_orders_and_preserves_effects() {
+    use fnv_game::oblivion_chargen::set_active_effect_magicka_bonus;
+
+    // Order A: Race (+100 High Elf) -> Birthsign (+150 Atronach) -> Effect (+25)
+    let (data_a, forms_a, refs_a) = synthetic_game_data(true);
+    let mut game_a = make_game(&data_a, World::new(&forms_a, &refs_a, SimConfig::default()));
+    apply_race_menu(
+        &mut game_a,
+        RaceSelection {
+            race: TEST_RACE,
+            base_attributes: [30, 50, 40, 40, 30, 40, 40, 50],
+            magicka_bonus: 100.0,
+        },
+    )
+    .expect("race A");
+    apply_birthsign_menu(&mut game_a, TEST_BIRTHSIGN, 150.0).expect("sign A");
+    set_active_effect_magicka_bonus(&mut game_a, 25.0).expect("effect A");
+    let sa = game_a.player.oblivion.as_ref().expect("state A");
+    assert_eq!(sa.magicka_bonus, 275.0);
+    assert_eq!(sa.max_magicka(), 375.0);
+
+    // Order B: Birthsign (+150 Atronach) -> Race (+100 High Elf) -> Effect (+25)
+    let (data_b, forms_b, refs_b) = synthetic_game_data(true);
+    let mut game_b = make_game(&data_b, World::new(&forms_b, &refs_b, SimConfig::default()));
+    apply_birthsign_menu(&mut game_b, TEST_BIRTHSIGN, 150.0).expect("sign B");
+    apply_race_menu(
+        &mut game_b,
+        RaceSelection {
+            race: TEST_RACE,
+            base_attributes: [30, 50, 40, 40, 30, 40, 40, 50],
+            magicka_bonus: 100.0,
+        },
+    )
+    .expect("race B");
+    set_active_effect_magicka_bonus(&mut game_b, 25.0).expect("effect B");
+    let sb = game_b.player.oblivion.as_ref().expect("state B");
+    assert_eq!(sb.magicka_bonus, 275.0);
+    assert_eq!(sb.max_magicka(), 375.0);
+
+    // Re-picking Birthsign (+150 -> +50 Mage) replaces ONLY the sign bonus
+    apply_birthsign_menu(&mut game_b, FormId(0x0001_FD93), 50.0).expect("re-sign B");
+    let sb2 = game_b.player.oblivion.as_ref().expect("state B2");
+    assert_eq!(sb2.magicka_bonus, 175.0);
+    assert_eq!(sb2.max_magicka(), 275.0);
+}
+
+#[test]
+fn sewer_exit_refuses_when_set_stage_fails() {
+    // Minimal TES4 plugin with NO QUST MQ01 record so set_stage returns false.
+    let mut out = Vec::new();
+    let mut hedr = Vec::new();
+    hedr.extend_from_slice(&1.0f32.to_le_bytes());
+    hedr.extend_from_slice(&1i32.to_le_bytes());
+    hedr.extend_from_slice(&0x800u32.to_le_bytes());
+    let mut payload = Vec::new();
+    payload.extend_from_slice(b"HEDR");
+    payload.extend_from_slice(&(hedr.len() as u16).to_le_bytes());
+    payload.extend_from_slice(&hedr);
+    out.extend_from_slice(b"TES4");
+    out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    out.extend_from_slice(&1u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&payload);
+    let mut cell_body = Vec::new();
+    push_record(&mut cell_body, b"CELL", TEST_CELL.0, true, &[(b"EDID", b"NoMq01Cell\0")]);
+    push_grup(&mut out, b"CELL", 0, true, &cell_body);
+
+    let plugin = Plugin::parse(&out, "Oblivion.esm".into()).expect("tes4");
+    let plugins = [plugin];
+    let lo = LoadOrder::new(&plugins).expect("load order");
+    let schema_dir = fnv_esm::schema::schema_dir_for(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas"),
+        fnv_esm::HeaderFormat::Tes4,
+    );
+    let schema = Schema::load_dir(&schema_dir).expect("schema");
+    let forms = FormStore::build(&lo, &schema);
+    let refs = RefTable::build(&lo, &schema);
+    let table = FunctionTable::builtin().expect("builtin fn table");
+    let functions: serde_json::Value =
+        serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).expect("functions json");
+    let data = GameData::build(&lo, &schema, table, &functions, &refs);
+    let mut game = make_game(&data, World::new(&forms, &refs, SimConfig::default()));
+    game.oblivion_scripts.crime_gold = 120;
+    game.oblivion_scripts.sewer_exit_review_open = true;
+
+    let outcome = handle_sewer_exit_choice(&mut game, SewerExitChoice::ExitSewers);
+    assert_eq!(
+        outcome,
+        SewerExitOutcome::StageFailed {
+            quest: QUEST_MQ01,
+            stage: MQ01_EXIT_STAGE,
+        }
+    );
+    assert_eq!(game.oblivion_scripts.crime_gold, 120);
+    assert!(game.oblivion_scripts.sewer_exit_review_open);
+    assert!(!game.quests.get(&QUEST_MQ01).is_some_and(|q| q.stages_done.contains(&MQ01_EXIT_STAGE)));
 }
 
 #[test]

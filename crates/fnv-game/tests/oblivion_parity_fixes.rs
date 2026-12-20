@@ -1098,6 +1098,46 @@ fn ess_save_listed_by_fnv_save_and_converted_to_restorable_game_snapshot() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
+#[test]
+fn p0_4_ess_rejects_native_read_and_applies_negative_inventory_deltas() {
+    use fnv_save::ess::{parse_ess_save, EssInventoryItem};
+
+    assert!(fnv_save::is_ess_path(Path::new("classic.ess")));
+    assert!(fnv_save::read(Path::new("classic.ess")).is_err());
+
+    let (data, forms, refs) = build_game_data(
+        true,
+        &[grup_top(b"MISC", &rec(b"MISC", GOLD_001.0, 0, &sub(b"EDID", b"Gold001\0"), true), true)],
+    );
+    let mut ess = parse_ess_save(&build_synthetic_ess(), Some("quicksave.ess"), &["Oblivion.esm"])
+        .expect("parse synthetic ess");
+    // Apply +50 then -15 on GOLD_001 over whatever synthetic base exists.
+    let prior_gold: i32 = ess
+        .player
+        .inventory
+        .iter()
+        .filter(|i| i.item_form_id == GOLD_001.0)
+        .map(|i| i.count)
+        .sum();
+    ess.player.inventory.push(EssInventoryItem { item_form_id: GOLD_001.0, count: 50 });
+    ess.player.inventory.push(EssInventoryItem { item_form_id: GOLD_001.0, count: -15 });
+    let conv = ess_to_game_snapshot(
+        &ess,
+        &data,
+        World::new(&forms, &refs, SimConfig::default()),
+        &EssConvertOptions::default(),
+    )
+    .expect("ess_to_game_snapshot");
+    let restored_world = World::restore(&forms, &refs, &conv.snapshot.sim)
+        .expect("restore World");
+    let mut restored = Game::restore(&data, restored_world, GameConfig::default(), &conv.snapshot)
+        .expect("restore Game");
+    assert_eq!(
+        restored.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0),
+        prior_gold + 35
+    );
+}
+
 // ---- Real Oblivion.esm verification (env-gated via NVF_OBLIVION_DATA) --------
 
 #[test]

@@ -1343,8 +1343,12 @@ fn read_file(path: &Path, with_body: bool) -> Result<SaveFile, SaveError> {
     read_container(path, file, len, with_body)
 }
 
-/// Read a whole save.
+/// Read a whole native save file. Classic TES4 Oblivion `.ess` files must be
+/// parsed via [`ess::load_ess`] rather than fed to the native JSON decoder.
 pub fn read(path: &Path) -> Result<SaveFile, SaveError> {
+    if is_ess_path(path) {
+        return Err(SaveError::NotASave(path.to_path_buf()));
+    }
     read_file(path, true)
 }
 
@@ -1355,7 +1359,8 @@ pub fn read_body<T: serde::de::DeserializeOwned>(path: &Path) -> Result<(SaveHea
     Ok((f.header, f.shot, body))
 }
 
-fn is_ess_path(path: &Path) -> bool {
+/// Returns `true` when `path` ends with the classic TES4 Oblivion `.ess` extension.
+pub fn is_ess_path(path: &Path) -> bool {
     path.extension()
         .and_then(|x| x.to_str())
         .is_some_and(|x| x.eq_ignore_ascii_case(ess::ESS_EXTENSION))

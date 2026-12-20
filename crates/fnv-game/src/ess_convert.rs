@@ -204,9 +204,14 @@ pub fn ess_to_game_snapshot(
     }
 
     for item in &ess.player.inventory {
-        if item.count > 0 {
-            if let Some(item_id) = remapper.map(item.item_form_id) {
+        if let Some(item_id) = remapper.map(item.item_form_id) {
+            if item.count > 0 {
                 if game.world.add_item(FormId::PLAYER_REF, item_id, item.count).is_ok() {
+                    report.player_items_applied += 1;
+                }
+            } else if item.count < 0 {
+                let qty = (-i64::from(item.count)).min(i64::from(i32::MAX)) as i32;
+                if qty > 0 && game.world.remove_item(FormId::PLAYER_REF, item_id, qty).is_ok() {
                     report.player_items_applied += 1;
                 }
             }
@@ -293,9 +298,14 @@ pub fn ess_to_game_snapshot(
             applied = true;
         }
         for item in &rc.inventory {
-            if item.count > 0 {
-                if let Some(item_id) = remapper.map(item.item_form_id) {
+            if let Some(item_id) = remapper.map(item.item_form_id) {
+                if item.count > 0 {
                     if game.world.add_item(ref_id, item_id, item.count).is_ok() {
+                        applied = true;
+                    }
+                } else if item.count < 0 {
+                    let qty = (-i64::from(item.count)).min(i64::from(i32::MAX)) as i32;
+                    if qty > 0 && game.world.remove_item(ref_id, item_id, qty).is_ok() {
                         applied = true;
                     }
                 }

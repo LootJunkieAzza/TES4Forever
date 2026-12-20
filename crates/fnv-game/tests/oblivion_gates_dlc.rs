@@ -771,3 +771,109 @@ fn fnv_games_are_strictly_no_op() {
     let mut horses = HorseArmorState::default();
     assert_eq!(apply_horse_armor(&mut g, &mut horses, ArmoredHorseSlot::Shadowmere, HorseArmorKind::Steel, 1), None);
 }
+
+#[test]
+fn p0_3_gate_idempotency_no_active_guard_great_gate_and_mq16() {
+    use fnv_game::oblivion_gates::{
+        activate_sigil_stone_on_game, close_current_gate_scripted_on_game,
+        enter_oblivion_gate_on_game, force_close_all_gates_on_mq16_on_game,
+        ACTI_KVATCH_SIGIL_STONE, ACTI_MQ14_GREAT_SIGIL_STONE, WRLD_MQ14_GREAT_GATE,
+        WRLD_OBLIVION_MQ_KVATCH,
+    };
+
+    let (data, forms, refs) = synthetic_game_data(true);
+    let mut g = make_game(&data, World::new(&forms, &refs, SimConfig::default()));
+
+    // 1. No-active-gate guard on both interactive and scripted paths.
+    assert_eq!(
+        activate_sigil_stone_on_game(&mut g, ACTI_KVATCH_SIGIL_STONE, None),
+        SigilCollapseOutcome::NoActiveGate
+    );
+    assert_eq!(
+        close_current_gate_scripted_on_game(&mut g, None),
+        SigilCollapseOutcome::NoActiveGate
+    );
+    assert_eq!(g.oblivion_scripts.current_gate_closed_count, 0);
+
+    // 2. Normal gate entry saves exterior return anchor.
+    let pc = g.world.get(FormId::PLAYER_REF).expect("player");
+    pc.cell = Some(TEST_CELL);
+    pc.pos = [100.0, 200.0, 30.0];
+    pc.rot = [0.0, 0.0, 0.5];
+    assert!(enter_oblivion_gate_on_game(
+        &mut g,
+        TEST_GATE_REF,
+        WRLD_OBLIVION_MQ_KVATCH,
+        Some(TEST_CELL),
+        [10.0, 20.0, 30.0]
+    ));
+    assert_eq!(
+        g.oblivion_world.gates.return_anchor,
+        Some(fnv_game::oblivion_gates::GateReturnAnchor {
+            world: None,
+            cell: Some(TEST_CELL),
+            pos: [100.0, 200.0, 30.0],
+            rot_z: 0.5,
+        })
+    );
+
+    // 3. Scripted close prefers stored active_gate_ref over a different subject
+    //    and does NOT double-award stone or fame.
+    let sigil_subject = FormId(0x0000_9991);
+    let out = close_current_gate_scripted_on_game(&mut g, Some(sigil_subject));
+    assert!(matches!(
+        out,
+        SigilCollapseOutcome::Collapsed {
+            gate_ref,
+            fame_awarded: 0,
+            total_closed: 1,
+            ..
+        } if gate_ref == TEST_GATE_REF
+    ));
+    assert_eq!(g.oblivion_scripts.fame, 0);
+    assert_eq!(g.oblivion_world.gates.sigil_stones_collected, 0);
+    assert!(g.oblivion_scripts.closed_gates.contains(&TEST_GATE_REF));
+    assert!(!g.oblivion_scripts.closed_gates.contains(&sigil_subject));
+    assert_eq!(g.world.peek(FormId::PLAYER_REF).unwrap().pos, [100.0, 200.0, 30.0]);
+
+    // 4. Repeat close of the same gate is strictly idempotent.
+    assert_eq!(
+        close_current_gate_scripted_on_game(&mut g, Some(TEST_GATE_REF)),
+        SigilCollapseOutcome::AlreadyClosed(TEST_GATE_REF)
+    );
+    assert_eq!(g.oblivion_scripts.current_gate_closed_count, 1);
+
+    // 5. Great Gate collapse sets great_sigil_stone_taken and awards once.
+    let gate_2 = FormId(0x0000_9992);
+    assert!(enter_oblivion_gate_on_game(
+        &mut g,
+        gate_2,
+        WRLD_MQ14_GREAT_GATE,
+        Some(TEST_CELL),
+        [5.0, 5.0, 5.0]
+    ));
+    let great = activate_sigil_stone_on_game(&mut g, ACTI_MQ14_GREAT_SIGIL_STONE, None);
+    assert!(matches!(
+        great,
+        SigilCollapseOutcome::Collapsed {
+            gate_ref,
+            is_great_sigil_stone: true,
+            fame_awarded: 1,
+            total_closed: 2,
+            ..
+        } if gate_ref == gate_2
+    ));
+    assert!(g.oblivion_world.gates.great_sigil_stone_taken);
+    assert_eq!(g.oblivion_world.gates.sigil_stones_collected, 1);
+
+    // 6. MQ16 stage 100 force-closes remaining open gates without double-counting closed ones.
+    let gate_3 = FormId(0x0000_9993);
+    g.quest(QUST_MQ16_DRAGONFIRES).stages_done.insert(MQ16_STAGE_FORCE_CLOSE_GATES);
+    g.quest(QUST_MQ16_DRAGONFIRES).current_stage = Some(MQ16_STAGE_FORCE_CLOSE_GATES);
+    assert_eq!(
+        force_close_all_gates_on_mq16_on_game(&mut g, &[TEST_GATE_REF, gate_2, gate_3]),
+        1
+    );
+    assert!(g.oblivion_world.gates.crisis_ended);
+    assert_eq!(g.oblivion_scripts.current_gate_closed_count, 3);
+}

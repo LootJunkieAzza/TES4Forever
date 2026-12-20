@@ -39,8 +39,146 @@ pub use nvf_oblivion::world::*;
 /// Bevy plugin registering Oblivion world-environment resources and live update systems.
 pub struct OblivionWorldPlugin;
 
+/// JSON wire format for `oblivion_world_v1` save hook (zero Bevy `Entity` IDs).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+struct SavedOblivionWorldCaches {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mounted_horse_ref: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    horse_state: Option<HorseState>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    shadowmere_storage: std::collections::BTreeMap<FormId, u32>,
+    #[serde(default)]
+    respawn_tracker: fnv_game::oblivion_living_world::CellRespawnTracker,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    active_cell_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    flora_nodes: std::collections::BTreeMap<FormId, FloraNode>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    harvested_refs: std::collections::BTreeSet<u32>,
+    #[serde(default)]
+    nirnroot: NirnrootTracker,
+    #[serde(default)]
+    ayleid_wells: fnv_game::oblivion_living_world::AyleidWellTracker,
+    #[serde(default)]
+    doomstones: fnv_game::oblivion_living_world::DoomstoneTracker,
+    #[serde(default)]
+    runestones: fnv_game::oblivion_living_world::RunestoneTracker,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    traps: std::collections::BTreeMap<FormId, AyleidTrapState>,
+    #[serde(default)]
+    well_rng_counter: u64,
+    #[serde(default)]
+    sneaking: bool,
+    #[serde(default)]
+    detection_level: f32,
+    #[serde(default)]
+    pickpocket_cooldowns: fnv_game::oblivion_living_world::PickpocketCooldownTracker,
+}
+
+impl From<OblivionWorldCacheSnapshot> for SavedOblivionWorldCaches {
+    fn from(s: OblivionWorldCacheSnapshot) -> Self {
+        Self {
+            mounted_horse_ref: s.mounted_horse_ref,
+            horse_state: s.horse_state,
+            shadowmere_storage: s.shadowmere_storage,
+            respawn_tracker: s.respawn_tracker,
+            active_cell_id: s.active_cell_id,
+            flora_nodes: s.flora_nodes,
+            harvested_refs: s.harvested_refs,
+            nirnroot: s.nirnroot,
+            ayleid_wells: s.ayleid_wells,
+            doomstones: s.doomstones,
+            runestones: s.runestones,
+            traps: s.traps,
+            well_rng_counter: s.well_rng_counter,
+            sneaking: s.sneaking,
+            detection_level: s.detection_level,
+            pickpocket_cooldowns: s.pickpocket_cooldowns,
+        }
+    }
+}
+
+impl From<SavedOblivionWorldCaches> for OblivionWorldCacheSnapshot {
+    fn from(s: SavedOblivionWorldCaches) -> Self {
+        Self {
+            mounted_horse_ref: s.mounted_horse_ref,
+            horse_state: s.horse_state,
+            shadowmere_storage: s.shadowmere_storage,
+            respawn_tracker: s.respawn_tracker,
+            active_cell_id: s.active_cell_id,
+            flora_nodes: s.flora_nodes,
+            harvested_refs: s.harvested_refs,
+            nirnroot: s.nirnroot,
+            ayleid_wells: s.ayleid_wells,
+            doomstones: s.doomstones,
+            runestones: s.runestones,
+            traps: s.traps,
+            well_rng_counter: s.well_rng_counter,
+            sneaking: s.sneaking,
+            detection_level: s.detection_level,
+            pickpocket_cooldowns: s.pickpocket_cooldowns,
+        }
+    }
+}
+
+/// Save hook persisting live Oblivion world caches (horse, respawn timers,
+/// flora/harvested refs, traps, Nirnroot/wells/doomstones/runestones, stealth).
+/// Strictly gated on `oblivion_game()` and never serializes Bevy `Entity` IDs.
+pub const SAVE_HOOK: nvf_play::save::SaveHook = nvf_play::save::SaveHook {
+    key: "oblivion_world_v1",
+    save: save_oblivion_world_hook,
+    load: load_oblivion_world_hook,
+    remap: None,
+};
+
+fn save_oblivion_world_hook(world: &World) -> Option<serde_json::Value> {
+    if !nvf_assets::data::oblivion_game() {
+        return None;
+    }
+    let horse = world.get_resource::<OblivionHorseMountState>()?;
+    let leveled = world.get_resource::<OblivionLeveledWorldState>()?;
+    let interactables = world.get_resource::<OblivionInteractablesState>()?;
+    let stealth = world.get_resource::<OblivionStealthState>()?;
+    let wire = SavedOblivionWorldCaches::from(snapshot_oblivion_world_caches(
+        horse,
+        leveled,
+        interactables,
+        stealth,
+    ));
+    serde_json::to_value(wire).ok()
+}
+
+fn load_oblivion_world_hook(world: &mut World, value: &serde_json::Value) {
+    if !nvf_assets::data::oblivion_game() {
+        return;
+    }
+    let Ok(wire) = serde_json::from_value::<SavedOblivionWorldCaches>(value.clone()) else {
+        return;
+    };
+    let snap = OblivionWorldCacheSnapshot::from(wire);
+    let mut horse = world.get_resource::<OblivionHorseMountState>().cloned().unwrap_or_default();
+    let mut leveled = world.get_resource::<OblivionLeveledWorldState>().cloned().unwrap_or_default();
+    let mut interactables = world.get_resource::<OblivionInteractablesState>().cloned().unwrap_or_default();
+    let mut stealth = world.get_resource::<OblivionStealthState>().cloned().unwrap_or_default();
+    hydrate_oblivion_world_caches(&snap, &mut horse, &mut leveled, &mut interactables, &mut stealth);
+    if let Some(mut r) = world.get_resource_mut::<OblivionHorseMountState>() {
+        *r = horse;
+    }
+    if let Some(mut r) = world.get_resource_mut::<OblivionLeveledWorldState>() {
+        *r = leveled;
+    }
+    if let Some(mut r) = world.get_resource_mut::<OblivionInteractablesState>() {
+        *r = interactables;
+    }
+    if let Some(mut r) = world.get_resource_mut::<OblivionStealthState>() {
+        *r = stealth;
+    }
+}
+
 impl Plugin for OblivionWorldPlugin {
     fn build(&self, app: &mut App) {
+        nvf_play::save::add_save_hook(app, SAVE_HOOK);
         app.init_resource::<OblivionTorchState>()
             .init_resource::<OblivionWaterEnvState>()
             .init_resource::<OblivionWeatherState>()
@@ -1047,6 +1185,10 @@ fn handle_oblivion_world_activations(
                         h.show(msg);
                     }
                 }
+            }
+            OblivionActivateKind::SigilStone => {
+                // Handled atomically by `nvf_play::activate` via the unified
+                // idempotent gate-collapse transaction (`oblivion_gates`).
             }
             OblivionActivateKind::Pickpocket => {
                 stealth.pickpocket_cooldowns.clear_expired(current_day);

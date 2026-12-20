@@ -1485,13 +1485,20 @@ pub fn cast_oblivion_spell(
     Ok((outcome, events))
 }
 
-/// Drinks a potion (`ALCH`), enforcing Oblivion's max-4 active potion cap and
-/// emitting [`POTION_DRINK_SOUND_VFS`].
+/// Drinks a potion (`ALCH`), enforcing Oblivion's mastery-scaled active potion
+/// cap (`runtime.max_active_potions`, synced from `iMagicMaxPotions*`, defaulting
+/// to `4`) and emitting [`POTION_DRINK_SOUND_VFS`].
 pub fn drink_oblivion_potion(
     runtime: &mut OblivionMagicRuntime,
     potion: &PotionDef,
 ) -> Result<(DrinkPotionOutcome, OblivionMagicSfxRequest), PotionError> {
     let data = runtime.data.as_ref().ok_or(PotionError::EmptyPotion)?;
+    if runtime.max_active_potions > 0 && runtime.state.active_potions.len() >= runtime.max_active_potions {
+        return Err(PotionError::PotionCapReached {
+            active: runtime.state.active_potions.len(),
+            max: runtime.max_active_potions,
+        });
+    }
     let out = runtime.state.drink_potion(potion, data)?;
     let sfx = OblivionMagicSfxRequest {
         kind: MagicSfxKind::PotionDrink,
@@ -1787,6 +1794,146 @@ pub fn advance_oblivion_projectiles(
     events
 }
 
+/// Serializable snapshot of live Oblivion magic runtime state (zero Bevy `Entity` IDs)
+/// persisted via [`SAVE_HOOK`] and synchronized with `Game::player.oblivion_magic`
+/// so `M/magic.rs`, `M/stats.rs`, and native saves share one authoritative source.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct OblivionMagicRuntimeSnapshot {
+    pub state: OblivionMagicState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equipped_weapon_form: Option<u32>,
+    #[serde(default)]
+    pub equipped_weapon_charge: f32,
+    #[serde(default)]
+    pub equipped_weapon_max_charge: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub soul_gems: Vec<InventorySoulGem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race: Option<PlayableRace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub birthsign: Option<BirthsignKind>,
+    #[serde(default)]
+    pub max_active_potions: usize,
+    #[serde(default)]
+    pub recharge_gold_mult: f32,
+}
+
+/// Captures a pure, entity-free snapshot of `runtime`.
+pub fn snapshot_oblivion_magic_state(runtime: &OblivionMagicRuntime) -> OblivionMagicRuntimeSnapshot {
+    OblivionMagicRuntimeSnapshot {
+        state: runtime.state.clone(),
+        equipped_weapon_form: runtime.equipped_weapon_enchant.as_ref().map(|w| w.form_id.0),
+        equipped_weapon_charge: runtime
+            .equipped_weapon_enchant
+            .as_ref()
+            .map_or(0.0, |w| w.current_charge),
+        equipped_weapon_max_charge: runtime
+            .equipped_weapon_enchant
+            .as_ref()
+            .map_or(0.0, |w| w.max_charge),
+        soul_gems: runtime.soul_gems.clone(),
+        race: runtime.race,
+        birthsign: runtime.birthsign,
+        max_active_potions: runtime.max_active_potions,
+        recharge_gold_mult: runtime.recharge_gold_mult,
+    }
+}
+
+/// Hydrates `runtime` from a persisted snapshot, dropping stale disposable
+/// render/projectile handles and forcing equipment hash resync.
+pub fn hydrate_oblivion_magic_state(
+    runtime: &mut OblivionMagicRuntime,
+    snap: &OblivionMagicRuntimeSnapshot,
+) {
+    runtime.state = snap.state.clone();
+    runtime.soul_gems = snap.soul_gems.clone();
+    runtime.race = snap.race;
+    runtime.birthsign = snap.birthsign;
+    if snap.max_active_potions > 0 {
+        runtime.max_active_potions = snap.max_active_potions;
+    }
+    if snap.recharge_gold_mult.is_finite() && snap.recharge_gold_mult >= 0.0 {
+        runtime.recharge_gold_mult = snap.recharge_gold_mult;
+    }
+    runtime.projectiles.clear();
+    runtime.active_summon = None;
+    runtime.equipped_bound_nifs.clear();
+    runtime.last_synced_equip_hash = 0;
+    if let (Some(wf), Some(data)) = (snap.equipped_weapon_form, runtime.data.as_ref()) {
+        if let Some(ench) = runtime
+            .equipped_weapon_enchant
+            .as_mut()
+            .filter(|w| w.form_id.0 == wf)
+        {
+            let max_c = snap.equipped_weapon_max_charge.max(1.0);
+            ench.max_charge = max_c;
+            ench.current_charge = snap.equipped_weapon_charge.clamp(0.0, max_c);
+        } else {
+            let _ = data;
+        }
+    }
+}
+
+/// Clears all stale runtime magic state on New Game, Load, or profile switch.
+pub fn reset_oblivion_magic_runtime(runtime: &mut OblivionMagicRuntime) {
+    runtime.state = OblivionMagicState::default();
+    runtime.actor = EffectActorSnapshot::default();
+    runtime.projectiles.clear();
+    runtime.active_summon = None;
+    runtime.equipped_bound_nifs.clear();
+    runtime.equipped_weapon_enchant = None;
+    runtime.equipped_apparel_enchants.clear();
+    runtime.soul_gems.clear();
+    runtime.race = None;
+    runtime.birthsign = None;
+    runtime.last_synced_equip_hash = 0;
+    runtime.carried_weight = 0.0;
+}
+
+/// Save hook persisting live Oblivion magic runtime state into `EngineSnapshot::extra`.
+pub const SAVE_HOOK: crate::save::SaveHook = crate::save::SaveHook {
+    key: "oblivion_magic_v1",
+    save: save_oblivion_magic_hook,
+    load: load_oblivion_magic_hook,
+    remap: None,
+};
+
+fn save_oblivion_magic_hook(world: &World) -> Option<serde_json::Value> {
+    if !nvf_assets::data::oblivion_game() {
+        return None;
+    }
+    let runtime = world.get_resource::<OblivionMagicRuntime>()?;
+    serde_json::to_value(snapshot_oblivion_magic_state(runtime)).ok()
+}
+
+fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
+    if !nvf_assets::data::oblivion_game() {
+        return;
+    }
+    let Ok(snap) = serde_json::from_value::<OblivionMagicRuntimeSnapshot>(value.clone()) else {
+        return;
+    };
+    if let Some(mut runtime) = world.get_resource_mut::<OblivionMagicRuntime>() {
+        hydrate_oblivion_magic_state(&mut runtime, &snap);
+    }
+    if let Some(mut script) = world.get_resource_mut::<ScriptState>() {
+        if let Some(rt) = script.rt.as_mut() {
+            rt.game.player.oblivion_magic = Some(snap.state.clone());
+        }
+    }
+}
+
+/// Returns the GMST key matching `alchemy_skill` mastery tier for `iMagicMaxPotions*`.
+pub fn max_potions_gmst_for_skill(alchemy_skill: u8) -> &'static str {
+    match alchemy_skill {
+        0..=24 => "iMagicMaxPotionsNovice",
+        25..=49 => "iMagicMaxPotionsApprentice",
+        50..=74 => "iMagicMaxPotionsJourneyman",
+        75..=99 => "iMagicMaxPotionsExpert",
+        _ => "iMagicMaxPotionsMaster",
+    }
+}
+
 // ---- Bevy Plugin & Systems (all strictly gated on `oblivion_game()`) ---------
 
 /// Plugin installing Oblivion magic runtime resources, messages, and systems.
@@ -1795,6 +1942,7 @@ pub struct OblivionMagicPlugin;
 
 impl Plugin for OblivionMagicPlugin {
     fn build(&self, app: &mut App) {
+        crate::save::add_save_hook(app, SAVE_HOOK);
         app.init_resource::<OblivionMagicRuntime>()
             .init_resource::<OblivionMagicActorEffects>()
             .add_message::<OblivionSpellCastRequest>()
@@ -1838,13 +1986,21 @@ fn init_oblivion_magic_data(
     mut runtime: ResMut<OblivionMagicRuntime>,
     play_world: Option<Res<PlayWorld>>,
     control: Option<Res<PlayerControl>>,
+    script: Option<Res<ScriptState>>,
     gmsts: Option<Res<crate::oblivion_gmsts::OblivionGmsts>>,
 ) {
     if let Some(ctrl) = control {
         runtime.one_hand_weapon_out = ctrl.weapon_out && ctrl.pov == Pov::First;
     }
     if let Some(g) = gmsts.as_deref() {
-        runtime.max_active_potions = g.int_or("iMagicMaxPotionsNovice", 4).max(1) as usize;
+        let alchemy_skill = script
+            .as_deref()
+            .and_then(|s| s.rt.as_ref())
+            .and_then(|rt| rt.game.player.oblivion.as_ref())
+            .map_or(0, |ch| ch.skill(fnv_game::oblivion_rpg::OblivionSkill::Alchemy));
+        let key = max_potions_gmst_for_skill(alchemy_skill);
+        let fallback = g.int_or("iMagicMaxPotionsNovice", 4).max(1);
+        runtime.max_active_potions = g.int_or(key, fallback).max(1) as usize;
         runtime.recharge_gold_mult = g.float_or("fRechargeGoldMult", 1.0).max(0.0);
     }
     if runtime.data.is_none() && !runtime.load_attempted {
@@ -1889,7 +2045,7 @@ fn sync_oblivion_magic_equipment(
     mut runtime: ResMut<OblivionMagicRuntime>,
     play_world: Option<Res<PlayWorld>>,
     mut sim: Option<ResMut<SimState>>,
-    script: Option<Res<ScriptState>>,
+    mut script: Option<ResMut<ScriptState>>,
 ) {
     let (Some(pw), Some(sim)) = (play_world, sim.as_deref_mut()) else {
         return;
@@ -1897,14 +2053,16 @@ fn sync_oblivion_magic_equipment(
     if let Ok(enc) = sim.world.encumbrance(FormId::PLAYER_REF) {
         runtime.carried_weight = enc.weight as f32;
     }
-    if let Some(ch) = script
-        .as_deref()
-        .and_then(|s| s.rt.as_ref())
-        .and_then(|rt| rt.game.player.oblivion.as_ref())
-    {
-        runtime.actor.form_id = FormId::PLAYER_REF;
-        runtime.actor.level = ch.level as u16;
-        runtime.sync_actor_from_character(ch);
+    // Keep `Game::player.oblivion_magic` and `OblivionMagicRuntime::state` synced
+    // to ONE authoritative source so `M/magic.rs`, `M/stats.rs`, and native saves
+    // always reflect live effects, cooldowns, bound items, summons, and potions.
+    if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+        if let Some(ch) = rt.game.player.oblivion.as_ref() {
+            runtime.actor.form_id = FormId::PLAYER_REF;
+            runtime.actor.level = ch.level as u16;
+            runtime.sync_actor_from_character(ch);
+        }
+        rt.game.player.oblivion_magic = Some(runtime.state.clone());
     }
     let Some(data) = runtime.data.clone() else {
         return;
@@ -2040,8 +2198,10 @@ fn process_oblivion_magic_item_requests(
                 }
                 sfx_out.write(sfx);
                 info!(
-                    "oblivion magic: drank potion {} ({}/4 active)",
-                    pot.name, out.active_potion_count
+                    "oblivion magic: drank potion {} ({}/{} active)",
+                    pot.name,
+                    out.active_potion_count,
+                    runtime.max_active_potions.max(4)
                 );
             }
             Err(PotionError::PotionCapReached { active, max }) => {
@@ -3199,5 +3359,53 @@ mod tests {
         assert!((rt.state.weakness_normal_weapons - 10.0).abs() < 1e-4);
         assert_eq!(ch.attribute(fnv_game::oblivion_rpg::OblivionAttribute::Strength), initial_str + 7);
         assert_eq!(ch.skill(fnv_game::oblivion_rpg::OblivionSkill::Blade), initial_blade + 5);
+    }
+
+    #[test]
+    fn p0_5_magic_snapshot_hydrate_reset_and_alchemy_tier_gmst() {
+        let mut rt = OblivionMagicRuntime::default();
+        rt.race = Some(PlayableRace::HighElf);
+        rt.birthsign = Some(BirthsignKind::Atronach);
+        rt.max_active_potions = 6;
+        rt.recharge_gold_mult = 1.5;
+        rt.state.power_cooldowns.insert(FormId(0x0001_2345), 120.0);
+        rt.state.stunted_magicka = true;
+        rt.state.water_breathing = true;
+        rt.soul_gems.push(InventorySoulGem {
+            form_id: FormId(0x0003_82DF),
+            capacity: SoulLevel::Grand,
+            soul: SoulLevel::Grand,
+            is_reusable: false,
+            is_black: false,
+        });
+
+        let snap = snapshot_oblivion_magic_state(&rt);
+        let json = serde_json::to_string(&snap).expect("serialize magic snapshot");
+        let back: OblivionMagicRuntimeSnapshot = serde_json::from_str(&json).expect("deserialize");
+
+        let mut rt2 = OblivionMagicRuntime::default();
+        hydrate_oblivion_magic_state(&mut rt2, &back);
+        assert_eq!(rt2.race, Some(PlayableRace::HighElf));
+        assert_eq!(rt2.birthsign, Some(BirthsignKind::Atronach));
+        assert_eq!(rt2.max_active_potions, 6);
+        assert!((rt2.recharge_gold_mult - 1.5).abs() < 1e-4);
+        assert_eq!(rt2.state.power_cooldowns.get(&FormId(0x0001_2345)), Some(&120.0));
+        assert!(rt2.state.stunted_magicka);
+        assert!(rt2.state.water_breathing);
+        assert_eq!(rt2.soul_gems.len(), 1);
+        assert!(rt2.projectiles.is_empty());
+        assert!(rt2.active_summon.is_none());
+
+        reset_oblivion_magic_runtime(&mut rt2);
+        assert!(rt2.state.power_cooldowns.is_empty());
+        assert!(!rt2.state.stunted_magicka);
+        assert!(rt2.soul_gems.is_empty());
+        assert_eq!(rt2.race, None);
+
+        assert_eq!(max_potions_gmst_for_skill(10), "iMagicMaxPotionsNovice");
+        assert_eq!(max_potions_gmst_for_skill(30), "iMagicMaxPotionsApprentice");
+        assert_eq!(max_potions_gmst_for_skill(60), "iMagicMaxPotionsJourneyman");
+        assert_eq!(max_potions_gmst_for_skill(80), "iMagicMaxPotionsExpert");
+        assert_eq!(max_potions_gmst_for_skill(100), "iMagicMaxPotionsMaster");
     }
 }
