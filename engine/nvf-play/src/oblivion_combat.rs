@@ -22,7 +22,8 @@ use fnv_combat::oblivion::{
     apply_armor_rating, apply_reflect_damage, apply_resist_normal_weapons, armor_hit_sfx,
     arrow_launch_speed, block_clang_sfx, bodyfall_sfx, bow_draw_sfx, bow_draw_tension,
     bow_impact_sfx, bow_release_sfx, can_midair_attack, can_shield_bash, combat_anim_path,
-    degrade_armor_on_hit, degrade_armor_slot_roll, degrade_weapon_on_hit, difficulty_damage_mult,
+    degrade_armor_on_hit, degrade_armor_slot_roll, degrade_weapon_on_hit,
+    difficulty_damage_mult_with_gmst,
     is_over_encumbered, is_verified_arrow_nif, poison_apply_sfx, poison_hit_sfx,
     repair_hammer_sfx, repair_item_with_hammer, resolve_arrow_hit, resolve_block,
     resolve_melee_attack, shield_block_anim_path, shield_contributes_ar_and_block,
@@ -32,7 +33,7 @@ use fnv_combat::oblivion::{
     OblivionWeaponKind, OblivionWeaponMaterial, RepairError, RepairResult, WeaponPoisonCharge,
     ARROW_GRAVITY, BOW_FULL_DRAW_SECS, DEFAULT_ARROW_NIF, MAX_ARMOR_RATING,
 };
-use fnv_game::oblivion_magic::{EffectActorSnapshot, SoulLevel};
+use fnv_game::oblivion_magic::SoulLevel;
 use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionSkill};
 use fnv_phys::{Filter, Owner};
 use fnv_sim::FormId;
@@ -42,9 +43,9 @@ use crate::control::{PlayerControl, Pov};
 use crate::hitvol::HitVolumes;
 use crate::activate::HudMessage;
 use crate::oblivion_magic::{
-    on_weapon_strike_magic, OblivionBoundExpireRequest, OblivionEfshVisualRequest,
-    OblivionMagicActorEffects, OblivionMagicRuntime, OblivionMagicSfxRequest,
-    OblivionStaffCastRequest,
+    build_target_effect_snapshot_with_effects, on_weapon_strike_magic, resolve_actor_soul,
+    OblivionBoundExpireRequest, OblivionEfshVisualRequest, OblivionMagicActorEffects,
+    OblivionMagicRuntime, OblivionMagicSfxRequest, OblivionStaffCastRequest,
 };
 use crate::phys::PhysState;
 use crate::player::{MoveIntent, Player};
@@ -1268,15 +1269,16 @@ fn is_target_ethereal(sim: Option<&SimState>, script: Option<&ScriptState>, targ
 }
 
 /// Sweeps a 3-ray horizontal melee arc (center, -14°, +14°) via `PhysState::ray`
-/// plus close-range living actor fallback to find the nearest struck actor (`C2`).
+/// plus line-of-sight occluded close-range living actor fallback to find the
+/// nearest struck actor without hitting through walls (`C2`, `P1-11`).
 fn detect_melee_target(
     origin: [f32; 3],
     look_dir: [f32; 3],
     reach: f32,
-    phys: Option<&mut PhysState>,
+    mut phys: Option<&mut PhysState>,
     hitvols: Option<&HitVolumes>,
 ) -> Option<(FormId, [f32; 3])> {
-    if let Some(phys_st) = phys {
+    if let Some(phys_st) = phys.as_deref_mut() {
         let yaw_offsets = [0.0f32, -0.24, 0.24];
         let mut best: Option<(f32, FormId, [f32; 3])> = None;
         for yaw in yaw_offsets {
@@ -1304,7 +1306,8 @@ fn detect_melee_target(
     }
 
     // Fallback cone check against `HitVolumes::living` for adjacent actors whose capsule
-    // starts inside the ray origin.
+    // starts inside the ray origin, occluded by a direct physics LOS ray so melee never
+    // strikes through solid walls or closed doors (`P1-11`).
     if let Some(hv) = hitvols {
         let mut best: Option<(f32, FormId, [f32; 3])> = None;
         for &(fid, feet) in &hv.living {
@@ -1317,7 +1320,17 @@ fn detect_melee_target(
             if dist <= reach && dist > 1e-4 {
                 let dot = (to[0] * look_dir[0] + to[1] * look_dir[1] + to[2] * look_dir[2]) / dist;
                 if dot >= 0.65 && best.is_none_or(|(d, _, _)| dist < d) {
-                    best = Some((dist, FormId(fid), center));
+                    let unit = [to[0] / dist, to[1] / dist, to[2] / dist];
+                    let occluded = phys.as_deref_mut().is_some_and(|phys_st| {
+                        phys_st
+                            .ray(origin, unit, dist, Filter::default())
+                            .is_some_and(|hit| {
+                                !matches!(hit.owner, Owner::Actor { form_id, .. } if form_id == fid)
+                            })
+                    });
+                    if !occluded {
+                        best = Some((dist, FormId(fid), center));
+                    }
                 }
             }
         }
@@ -1363,7 +1376,7 @@ fn step_oblivion_player_combat(
     mut state: ResMut<OblivionCombatState>,
     (control, player, intent): (Option<Res<PlayerControl>>, Option<Res<Player>>, Option<Res<MoveIntent>>),
     (mut phys, hitvols, mut sim, mut script): (Option<ResMut<PhysState>>, Option<Res<HitVolumes>>, Option<ResMut<SimState>>, Option<ResMut<ScriptState>>),
-    (mut magic, actor_effects): (Option<ResMut<OblivionMagicRuntime>>, Option<Res<OblivionMagicActorEffects>>),
+    (mut magic, mut actor_effects): (Option<ResMut<OblivionMagicRuntime>>, Option<ResMut<OblivionMagicActorEffects>>),
     (mut stats, mut feedback, mut hud): (Option<ResMut<CombatStats>>, Option<ResMut<HitFeedback>>, Option<ResMut<HudMessage>>),
     (mut arrows, mut arrow_spawns): (ResMut<OblivionActiveArrows>, MessageWriter<OblivionArrowSpawnRequest>),
     (mut sfx, mut sparks, mut anims, mut actor_hits): (
@@ -1519,7 +1532,7 @@ fn step_oblivion_player_combat(
                     let (nc, broke) = degrade_weapon_on_hit(w.condition, w.max_health, w.base_damage, w.unbreakable);
                     w.condition = nc;
                     if w.max_health > 0 {
-                        let ratio = (w.condition / (w.max_health as f32)).clamp(0.0, 1.25);
+                        let ratio = w.condition.clamp(0.0, 1.25);
                         let wf = w.form_id;
                         if let Some(sim_st) = sim.as_deref_mut() {
                             if let Ok(inv) = sim_st.world.inventory_mut(FormId::PLAYER_REF) {
@@ -1687,7 +1700,7 @@ fn step_oblivion_player_combat(
             // Write melee weapon wear delta back to the authoritative inventory instance.
             if let (Some(w), Some(sim_st)) = (state.weapon.as_ref(), sim.as_deref_mut()) {
                 if w.max_health > 0 {
-                    let ratio = (w.condition / (w.max_health as f32)).clamp(0.0, 1.25);
+                    let ratio = w.condition.clamp(0.0, 1.25);
                     if let Ok(inv) = sim_st.world.inventory_mut(FormId::PLAYER_REF) {
                         let ex = inv
                             .groups()
@@ -1699,9 +1712,12 @@ fn step_oblivion_player_combat(
                     }
                 }
             }
-            // P1-19: Mehrunes' Razor Luck-scaled banish roll on Razor strike (idempotent, 1 roll per hit).
+            // P1-19 / P1-12: Mehrunes' Razor Luck-scaled banish roll on Razor strike
+            // (checks both extra & base essential flags, immune/ethereal targets, and
+            // uses a real advancing RNG roll rather than a fixed hit-position hash).
             let mut razor_banished = false;
             if let (Some(wid), Some(sc)) = (weapon_id, script.as_deref_mut()) {
+                let base_opt = sim.as_deref().and_then(|s| s.base_of(target_fid.0));
                 if let Some(rt) = sc.rt.as_mut() {
                     let is_razor = fnv_game::oblivion_dlc::dlc_mod_index(
                         rt.game.data,
@@ -1710,10 +1726,29 @@ fn step_oblivion_player_combat(
                     .is_some_and(|mi| {
                         wid == fnv_game::oblivion_dlc::WEAP_MEHRUNES_RAZOR_01.with_mod_index(mi)
                     });
-                    if is_razor {
-                        let is_essential = rt.game.extra.get(&target_fid).and_then(|e| e.essential).unwrap_or(false);
+                    if is_razor && !target_ethereal {
+                        let base_essential = base_opt
+                            .and_then(|b| rt.game.data.actors.get(&b))
+                            .is_some_and(|d| d.essential);
+                        let is_essential = rt
+                            .game
+                            .extra
+                            .get(&target_fid)
+                            .and_then(|e| e.essential)
+                            .unwrap_or(base_essential);
                         let luck = state.luck;
-                        let roll = ((hit_pos[0].abs() * 0.13 + hit_pos[1].abs() * 0.29 + f32::from(luck) * 0.37) % 100.0).abs();
+                        let roll = if let Ok(dur) =
+                            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                        {
+                            let seed = dur.subsec_nanos()
+                                ^ (u32::from(state.swing_variant).wrapping_mul(0x9E37_79B9))
+                                ^ target_fid.0.rotate_left(11);
+                            ((seed ^ (seed >> 16)) % 10_000) as f32 / 100.0
+                        } else {
+                            ((u32::from(state.swing_variant).wrapping_mul(2654435761)) % 10_000)
+                                as f32
+                                / 100.0
+                        };
                         razor_banished = fnv_game::oblivion_quests_dlc::dispatch_mehrunes_razor_strike(
                             &mut rt.game,
                             is_essential,
@@ -1725,10 +1760,20 @@ fn step_oblivion_player_combat(
                 }
             }
 
-            // Deliver authoritative damage through `apply_hit` (`rt.game.hit` ->
-            // `is_essential` unconsciousness, `ON_HIT`, `ON_DEATH`, `ActorHit`).
+            // Deliver authoritative damage scaled by live GMST difficulty multiplier (`P1-11`).
+            let slider = crate::oblivion_magic::live_difficulty_slider();
+            let diff_mult = difficulty_damage_mult_with_gmst(
+                slider,
+                DamageSourceKind::PlayerDirect,
+                false,
+                state.difficulty_damage_mult,
+            );
             let mut target_died = false;
-            let hit_damage = if razor_banished { 100_000.0 } else { hit_res.health_damage };
+            let hit_damage = if razor_banished {
+                100_000.0
+            } else {
+                hit_res.health_damage * diff_mult
+            };
             if hit_damage > 0.0 {
                 if let (Some(sim_st), Some(st), Some(fb)) =
                     (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
@@ -1762,22 +1807,33 @@ fn step_oblivion_player_combat(
             }
 
             // M5: Fire live `on_weapon_strike_magic` (1-charge poison, on-strike weapon
-            // enchantment charge drain, Soul Trap capture on kill!).
+            // enchantment charge drain, single-consume Soul Trap capture using actual soul level!).
             if let Some(m) = magic.as_deref_mut() {
-                let soul_trapped = actor_effects
-                    .as_deref()
-                    .is_some_and(|ae| ae.is_soul_trapped(target_fid));
-                let target_snap = EffectActorSnapshot {
-                    form_id: target_fid,
-                    is_ghost: target_ethereal,
-                    soul_trapped,
-                    ..Default::default()
+                // Consume Soul Trap timer atomically here so `capture_souls_on_actor_deaths`
+                // never double-captures the same kill (`P1-07`/`P1-08`).
+                let consumed_trap = target_died
+                    && actor_effects
+                        .as_deref_mut()
+                        .and_then(|ae| ae.soul_trapped.remove(&target_fid))
+                        .is_some();
+                let (actual_soul, is_npc) = if consumed_trap {
+                    resolve_actor_soul(target_fid, sim.as_deref(), script.as_deref())
+                } else {
+                    (SoulLevel::None, false)
                 };
+                let mut target_snap = build_target_effect_snapshot_with_effects(
+                    target_fid,
+                    sim.as_deref(),
+                    script.as_deref(),
+                    actor_effects.as_deref(),
+                );
+                target_snap.is_ghost |= target_ethereal;
+                target_snap.soul_trapped = consumed_trap;
                 let strike_m = on_weapon_strike_magic(
                     m,
                     &target_snap,
-                    SoulLevel::Common,
-                    false,
+                    actual_soul,
+                    is_npc,
                     target_died,
                     is_bound,
                     is_silver_daedric,
@@ -1793,9 +1849,14 @@ fn step_oblivion_player_combat(
                     .iter()
                     .map(|o| (-o.target_health_delta).max(0.0))
                     .sum();
-                let slider = crate::oblivion_magic::live_difficulty_slider();
-                let extra_dmg = bonus_poison_dmg * difficulty_damage_mult(slider, DamageSourceKind::Poison, false)
-                    + bonus_ench_dmg;
+                let extra_dmg = bonus_poison_dmg
+                    * difficulty_damage_mult_with_gmst(
+                        slider,
+                        DamageSourceKind::Poison,
+                        false,
+                        state.difficulty_damage_mult,
+                    )
+                    + bonus_ench_dmg * diff_mult;
                 if extra_dmg > 0.0 && !target_died {
                     if let (Some(sim_st), Some(st), Some(fb)) =
                         (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
@@ -1850,14 +1911,18 @@ fn step_oblivion_player_combat(
 }
 
 /// C3: Real swept arrow ballistics + physics raycast collision against world geometry
-/// and live actors, impact-time sneak evaluation (`GAP-02`), `apply_hit` damage/essential
-/// knockout, 50% non-enchanted arrow recovery (`GAP-06`), and Marksman XP gain!
+/// and live actors, impact-time sneak evaluation (`GAP-02`, `P1-12`), arrow poison
+/// application (`1.0x` difficulty-exempt), live difficulty slider scaling (`P1-11`),
+/// `apply_hit` damage/essential knockout, 50% non-enchanted arrow recovery (`GAP-06`),
+/// and Marksman XP gain!
 #[allow(clippy::too_many_arguments)]
 fn step_oblivion_arrows(
     time: Res<Time>,
     mut active: ResMut<OblivionActiveArrows>,
     state: Res<OblivionCombatState>,
     control: Option<Res<PlayerControl>>,
+    magic: Option<Res<OblivionMagicRuntime>>,
+    mut actor_effects: Option<ResMut<OblivionMagicActorEffects>>,
     mut phys: Option<ResMut<PhysState>>,
     mut sim: Option<ResMut<SimState>>,
     mut script: Option<ResMut<ScriptState>>,
@@ -1873,6 +1938,13 @@ fn step_oblivion_arrows(
         return;
     }
     let sneaking_now = control.as_deref().is_some_and(|c| c.sneak);
+    let slider = crate::oblivion_magic::live_difficulty_slider();
+    let diff_mult = difficulty_damage_mult_with_gmst(
+        slider,
+        DamageSourceKind::PlayerDirect,
+        false,
+        state.difficulty_damage_mult,
+    );
     let mut keep = Vec::with_capacity(active.arrows.len());
     for mut arrow in active.arrows.drain(..) {
         let prev_pos = arrow.pos;
@@ -1898,8 +1970,8 @@ fn step_oblivion_arrows(
                 Owner::Actor { form_id, .. } if form_id != FormId::PLAYER_REF.0 => Some(form_id),
                 _ => None,
             };
-            // GAP-02: Arrow sneak multiplier is evaluated at IMPACT time!
-            let impact_sneak = sneaking_now || arrow.sneak;
+            // GAP-02 / P1-12: Arrow sneak multiplier is evaluated strictly at IMPACT time!
+            let impact_sneak = sneaking_now;
             let recovery_roll = ((arrow.age_secs * 17.31 + hit.point[0] * 0.013).abs()).fract();
             let perk_roll = ((arrow.age_secs * 31.7 + hit.point[1] * 0.019).abs()).fract();
             let outcome = resolve_arrow_hit(&ArrowHitInput {
@@ -1917,12 +1989,12 @@ fn step_oblivion_arrows(
                 recovery_roll,
             });
 
-            let mut final_damage = outcome.damage;
+            let mut final_damage = outcome.damage * diff_mult;
             if let Some(target_u32) = hit_actor {
                 let target_fid = FormId(target_u32);
                 let target_ethereal = is_target_ethereal(sim.as_deref(), script.as_deref(), target_fid);
                 let (after_ghost, resisted) = apply_resist_normal_weapons(
-                    outcome.damage,
+                    final_damage,
                     target_ethereal,
                     arrow.material,
                     OblivionWeaponKind::Bow,
@@ -1933,42 +2005,134 @@ fn step_oblivion_arrows(
                     if let Some(h) = hud.as_deref_mut() {
                         h.show("Your weapon has no effect!".to_string());
                     }
-                } else if final_damage > 0.0 {
-                    if let (Some(sim_st), Some(st), Some(fb)) =
-                        (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
-                    {
-                        let info = fnv_game::combat::HitInfo {
-                            attacker: Some(FormId::PLAYER_REF),
-                            weapon: state.weapon.as_ref().map(|w| w.form_id),
-                            sneak_attack: impact_sneak,
-                            hit_pos: Some(hit.point),
-                            ..fnv_game::combat::HitInfo::default()
-                        };
-                        let _ = apply_hit(
-                            script.as_deref_mut(),
-                            sim_st,
-                            target_fid,
-                            final_damage,
-                            info,
-                            st,
-                            fb,
-                            hud.as_deref_mut(),
-                            &mut actor_hits,
-                            &[],
-                            false,
-                            None,
-                        );
-                        // GAP-06: 50% recoverable non-enchanted arrows added to target inventory for looting!
-                        if outcome.recoverable {
-                            let _ = sim_st.world.add_item(target_fid, arrow.ammo_id, 1);
+                } else {
+                    if final_damage > 0.0 {
+                        if let (Some(sim_st), Some(st), Some(fb)) =
+                            (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
+                        {
+                            let info = fnv_game::combat::HitInfo {
+                                attacker: Some(FormId::PLAYER_REF),
+                                weapon: state.weapon.as_ref().map(|w| w.form_id),
+                                sneak_attack: impact_sneak,
+                                hit_pos: Some(hit.point),
+                                ..fnv_game::combat::HitInfo::default()
+                            };
+                            let _ = apply_hit(
+                                script.as_deref_mut(),
+                                sim_st,
+                                target_fid,
+                                final_damage,
+                                info,
+                                st,
+                                fb,
+                                hud.as_deref_mut(),
+                                &mut actor_hits,
+                                &[],
+                                false,
+                                None,
+                            );
+                            // GAP-06: 50% recoverable non-enchanted arrows added to target inventory for looting!
+                            if outcome.recoverable {
+                                let _ = sim_st.world.add_item(target_fid, arrow.ammo_id, 1);
+                            }
+                        }
+                        if let Some(ch) = script
+                            .as_deref_mut()
+                            .and_then(|s| s.rt.as_mut())
+                            .and_then(|rt| rt.game.player.oblivion.as_mut())
+                        {
+                            let _ = ch.add_skill_xp(OblivionSkill::Marksman, 0.8);
                         }
                     }
-                    if let Some(ch) = script
-                        .as_deref_mut()
-                        .and_then(|s| s.rt.as_mut())
-                        .and_then(|rt| rt.game.player.oblivion.as_mut())
-                    {
-                        let _ = ch.add_skill_xp(OblivionSkill::Marksman, 0.8);
+                    // P1-12: Preserve & deliver arrow poison on impact (1.0x difficulty-exempt,
+                    // `attacker: None` so poison kills incur no murder bounty per GAP-04).
+                    if let Some(poison_id) = arrow.poison {
+                        if let Some(data) = magic.as_deref().and_then(|m| m.data.as_ref()) {
+                            if let Some(pot) = data.potions.get(&poison_id) {
+                                let caster_snap = magic
+                                    .as_deref()
+                                    .map(|m| m.actor.clone())
+                                    .unwrap_or_default();
+                                let target_snap = build_target_effect_snapshot_with_effects(
+                                    target_fid,
+                                    sim.as_deref(),
+                                    script.as_deref(),
+                                    actor_effects.as_deref(),
+                                );
+                                let mut poison_hp = 0.0f32;
+                                for eff in &pot.effects {
+                                    let exempt = matches!(
+                                        &eff.effect_sig,
+                                        b"FIDG" | b"FRDG" | b"SHDG" | b"PARA"
+                                    );
+                                    let mut adj = target_snap.clone();
+                                    if exempt {
+                                        adj.resists.magic = 0.0;
+                                        adj.weaknesses.magic = 0.0;
+                                    }
+                                    let res = fnv_game::oblivion_magic::execute_effect(
+                                        eff,
+                                        data,
+                                        &caster_snap,
+                                        &adj,
+                                        1.0,
+                                    );
+                                    poison_hp += (-res.target_health_delta).max(0.0);
+                                    if let Some(ae) = actor_effects.as_deref_mut() {
+                                        if res.flags.paralyzed == Some(true) {
+                                            let e = ae.paralyzed.entry(target_fid).or_insert(0.0);
+                                            *e = e.max(res.duration_secs.max(1.0));
+                                        }
+                                        if res.target_magicka_delta.abs() > 1e-6 {
+                                            *ae.target_magicka_delta.entry(target_fid).or_insert(0.0) +=
+                                                res.target_magicka_delta;
+                                        }
+                                        if res.target_fatigue_delta.abs() > 1e-6 {
+                                            *ae.target_fatigue_delta.entry(target_fid).or_insert(0.0) +=
+                                                res.target_fatigue_delta;
+                                        }
+                                    }
+                                }
+                                let scaled_poison = poison_hp
+                                    * difficulty_damage_mult_with_gmst(
+                                        slider,
+                                        DamageSourceKind::Poison,
+                                        false,
+                                        state.difficulty_damage_mult,
+                                    );
+                                if scaled_poison > 0.0 {
+                                    if let (Some(sim_st), Some(st), Some(fb)) =
+                                        (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
+                                    {
+                                        let pinfo = fnv_game::combat::HitInfo {
+                                            attacker: None,
+                                            weapon: Some(poison_id),
+                                            hit_pos: Some(hit.point),
+                                            ..fnv_game::combat::HitInfo::default()
+                                        };
+                                        let _ = apply_hit(
+                                            script.as_deref_mut(),
+                                            sim_st,
+                                            target_fid,
+                                            scaled_poison,
+                                            pinfo,
+                                            st,
+                                            fb,
+                                            hud.as_deref_mut(),
+                                            &mut actor_hits,
+                                            &[],
+                                            false,
+                                            None,
+                                        );
+                                    }
+                                }
+                                sfx.write(OblivionCombatSfxRequest {
+                                    path: poison_hit_sfx(),
+                                    at: Some(hit.point),
+                                    tag: "arrow_poison_hit",
+                                });
+                            }
+                        }
                     }
                 }
             }
@@ -1998,7 +2162,7 @@ fn step_oblivion_arrows(
                 agility: state.agility,
                 bow_condition: state.weapon.as_ref().map_or(1.0, |w| w.condition),
                 tension: arrow.tension,
-                sneak: sneaking_now || arrow.sneak,
+                sneak: sneaking_now,
                 is_enchanted: arrow.arrow_enchanted,
                 perk_roll: 1.0,
                 recovery_roll: 0.25,

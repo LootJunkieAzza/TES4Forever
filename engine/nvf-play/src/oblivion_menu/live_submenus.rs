@@ -30,11 +30,11 @@ use bevy::prelude::*;
 use fnv_game::oblivion_chargen::MISC_REPAIR_HAMMER;
 use fnv_game::oblivion_gmst::{BarterGmsts, PersuasionBribeGmsts, TrainingAndLuckGmsts};
 use fnv_game::oblivion_magic::{
-    craft_alchemy, create_custom_spell, enchant_item, recharge_weapon_with_gem,
+    create_custom_spell, enchant_item, preview_craft_alchemy, recharge_weapon_with_gem,
     visible_ingredient_effects, ApparatusLoadout, ApparatusType, CastDelivery, CraftedKind,
-    EffectItemDef, EnchantSource, EnchantTarget, IngredientDef, InventorySoulGem, MagicSchool,
-    OblivionMagicData, OblivionMagicEffectDef, SoulLevel, SpellDef, SpellType,
-    MGEF_FLAG_ENCHANTING, MGEF_FLAG_SPELLMAKING,
+    EffectItemDef, EnchantSource, EnchantTarget, EnchantmentDef, EnchantmentType, IngredientDef,
+    InventorySoulGem, MagicSchool, OblivionMagicData, OblivionMagicEffectDef, SoulLevel, SpellDef,
+    SpellType, MGEF_FLAG_ENCHANTING, MGEF_FLAG_SPELLMAKING,
 };
 use fnv_game::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionSkill};
 use fnv_game::oblivion_scripts::GOLD_001;
@@ -331,15 +331,69 @@ pub enum SubmenuAction {
     TextConfirm,
 }
 
+/// Tracks last seen `RefreshTopicList` counter for dialogue topic cache invalidation.
+#[derive(Resource, Default)]
+struct DialogueTopicSyncState {
+    last_refresh_count: u32,
+}
+
+/// Live system consuming `actor_suppresses_rumors` (`SetNoRumors`) and
+/// `topic_list_refresh_count` (`RefreshTopicList`) against the active `DialogueMenu`.
+fn sync_dialogue_rumors_and_refresh(
+    mut sync_state: ResMut<DialogueTopicSyncState>,
+    mut menu: Option<ResMut<DialogueMenu>>,
+    svc_btns: Query<&OblivionDialogServiceButton>,
+    script: Option<Res<crate::script::ScriptState>>,
+    mut overlay: ResMut<OblivionSubmenuOverlay>,
+) {
+    let Some(g) = script
+        .as_deref()
+        .and_then(|s| s.rt.as_ref())
+        .map(|rt| &rt.game)
+    else {
+        return;
+    };
+    let refresh_count = topic_list_refresh_count(g);
+    if refresh_count != sync_state.last_refresh_count {
+        sync_state.last_refresh_count = refresh_count;
+        overlay.bump();
+    }
+    if let Some(dlg) = menu.as_deref_mut() {
+        let speaker_actor = svc_btns.iter().next().map(|b| b.actor);
+        if let Some(actor) = speaker_actor {
+            if actor_suppresses_rumors(g, actor) {
+                if let Some(view) = dlg.view.as_mut() {
+                    let before = view.choices.len();
+                    view.choices
+                        .retain(|c| !c.label.trim().eq_ignore_ascii_case("Rumors"));
+                    if view.choices.len() != before {
+                        if dlg.selected >= view.choices.len() {
+                            dlg.selected = view.choices.len().saturating_sub(1);
+                        }
+                        overlay.bump();
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn install(app: &mut App) {
     app.init_resource::<OblivionSubmenuOverlay>()
         .init_resource::<OblUiTestAid>()
+        .init_resource::<DialogueTopicSyncState>()
         .add_message::<OpenOblivionSubmenu>()
         .add_observer(on_dialogue_service_click)
         .add_observer(on_submenu_action_click)
         .add_systems(
             Update,
-            (run_obl_ui_test_aid, open_submenus, tick_submenus, draw_submenu_overlay)
+            (
+                run_obl_ui_test_aid,
+                open_submenus,
+                sync_dialogue_rumors_and_refresh,
+                tick_submenus,
+                draw_submenu_overlay,
+            )
                 .chain()
                 .run_if(is_oblivion)
                 .in_set(crate::PlaySet::Ui),
@@ -921,11 +975,13 @@ fn damaged_player_items(sim: &crate::sim::SimState) -> Vec<(FormId, String, Extr
     out
 }
 
+#[allow(clippy::too_many_arguments)]
 fn open_submenus(
     mut requests: MessageReader<OpenOblivionSubmenu>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     script: Option<Res<crate::script::ScriptState>>,
     sim: Option<Res<crate::sim::SimState>>,
+    magic_rt: Option<Res<crate::oblivion_magic::OblivionMagicRuntime>>,
     cache: Res<OblivionMenuCache>,
     gmsts: Option<Res<OblivionGmsts>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
@@ -1027,11 +1083,19 @@ fn open_submenus(
             let charge_pool = soul_gem
                 .and_then(|id| cache.magic.soul_gems.get(&id))
                 .map_or(0, |gem| gem.soul.charge_value());
-            let status = match soul_gem {
-                Some(id) if cache.magic.soul_gems.get(&id).is_some_and(|g| g.soul == SoulLevel::None) => {
-                    Some("Selected soul gem is empty.".to_string())
+            let (target_charge, target_max_charge) = magic_rt
+                .as_deref()
+                .and_then(|rt| rt.equipped_weapon_enchant.as_ref())
+                .map_or((0.0, 0.0), |w| (w.current_charge, w.max_charge));
+            let status = if target_max_charge <= 0.0 {
+                Some("No enchanted weapon equipped to recharge.".to_string())
+            } else {
+                match soul_gem {
+                    Some(id) if cache.magic.soul_gems.get(&id).is_some_and(|g| g.soul == SoulLevel::None) => {
+                        Some("Selected soul gem is empty.".to_string())
+                    }
+                    _ => None,
                 }
-                _ => None,
             };
             ActiveOblivionSubmenu::Recharge(RechargeLive {
                 actor,
@@ -1039,8 +1103,8 @@ fn open_submenus(
                 header_name: name,
                 charge_pool,
                 selected: 0,
-                target_charge: 0.0,
-                target_max_charge: 1600.0,
+                target_charge,
+                target_max_charge,
                 status,
             })
         }
@@ -1242,6 +1306,7 @@ fn on_submenu_action_click(
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     mut sim: Option<ResMut<crate::sim::SimState>>,
     mut script: Option<ResMut<crate::script::ScriptState>>,
+    mut magic_rt: Option<ResMut<crate::oblivion_magic::OblivionMagicRuntime>>,
     mut cache: ResMut<OblivionMenuCache>,
     gmsts: Option<Res<OblivionGmsts>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
@@ -1283,6 +1348,7 @@ fn on_submenu_action_click(
                         .or_default()
                         .dispositions
                         .insert(FormId::PLAYER_REF, f64::from(res.new_disposition));
+                    g.oblivion_scripts.last_persuasion_delta = res.disposition_delta;
                     award_speechcraft_xp(g, res.speechcraft_xp);
                 }
                 p.status = Some(format!(
@@ -1300,16 +1366,28 @@ fn on_submenu_action_click(
                 let have = player_gold_peek(sim.as_deref());
                 let res = p.wheel.bribe(have, cost, p.personality);
                 if res.accepted {
-                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
-                    if let Some(s) = sim.as_deref_mut() {
-                        let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, res.gold_spent);
+                    let paid = sim
+                        .as_deref_mut()
+                        .and_then(|s| s.world.remove_item(FormId::PLAYER_REF, GOLD_001, res.gold_spent).ok())
+                        == Some(res.gold_spent);
+                    if !paid {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
+                            g.oblivion_scripts.service_refusal_reason = 1;
+                        }
+                        p.status = Some("Gold payment failed; bribe cancelled.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
                     }
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
                     if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                         g.extra
                             .entry(p.actor)
                             .or_default()
                             .dispositions
                             .insert(FormId::PLAYER_REF, f64::from(res.new_disposition));
+                        g.oblivion_scripts.last_persuasion_delta = res.disposition_delta;
+                        g.oblivion_scripts.service_refusal_reason = 0;
                     }
                     p.status = Some(format!(
                         "Bribed {}g: {:+} Disp (now {})",
@@ -1317,6 +1395,9 @@ fn on_submenu_action_click(
                     ));
                 } else {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
+                        g.oblivion_scripts.service_refusal_reason = 1;
+                    }
                     p.status = Some(format!("Bribe refused (need {}g or already at max)", cost));
                 }
             }
@@ -1364,6 +1445,7 @@ fn on_submenu_action_click(
                             .or_default()
                             .dispositions
                             .insert(FormId::PLAYER_REF, f64::from(b.disposition));
+                        g.oblivion_scripts.service_refusal_reason = 2;
                     }
                     b.status = Some("Merchant rejected your haggle! (-1 Disp)".to_string());
                 } else if let Some(s) = sim.as_deref_mut() {
@@ -1386,6 +1468,9 @@ fn on_submenu_action_click(
                             let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
                             if have < price {
                                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                                if let Some(g) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()).map(|rt| &mut rt.game) {
+                                    g.oblivion_scripts.service_refusal_reason = 1;
+                                }
                                 b.status = Some(format!("Need {price}g (have {have}g)"));
                             } else if s.world.remove_item(FormId::PLAYER_REF, GOLD_001, price).ok() != Some(price) {
                                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -1394,9 +1479,13 @@ fn on_submenu_action_click(
                                 let _ = s.world.add_item(FormId::PLAYER_REF, GOLD_001, price);
                                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                                 b.status = Some(format!("{name} is no longer in stock."));
+                            } else if s.world.add_item(dest, item_id, 1).is_err() {
+                                let _ = s.world.add_item(source, item_id, 1);
+                                let _ = s.world.add_item(FormId::PLAYER_REF, GOLD_001, price);
+                                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                                b.status = Some(format!("Failed to add {name}; refunded."));
                             } else {
                                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
-                                let _ = s.world.add_item(dest, item_id, 1);
                                 let disp_gain = (price / 100) as u8;
                                 b.disposition = b.disposition.saturating_add(disp_gain).min(100);
                                 if let Some(g) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()).map(|rt| &mut rt.game) {
@@ -1405,6 +1494,7 @@ fn on_submenu_action_click(
                                         .or_default()
                                         .dispositions
                                         .insert(FormId::PLAYER_REF, f64::from(b.disposition));
+                                    g.oblivion_scripts.service_refusal_reason = 0;
                                     if let Some(obl) = g.player.oblivion.as_mut() {
                                         obl.add_skill_xp(OblivionSkill::Mercantile, 1.5);
                                     }
@@ -1414,11 +1504,18 @@ fn on_submenu_action_click(
                         } else if s.world.remove_item(source, item_id, 1).ok() != Some(1) {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                             b.status = Some(format!("You no longer carry {name}."));
+                        } else if s.world.add_item(dest, item_id, 1).is_err() {
+                            let _ = s.world.add_item(source, item_id, 1);
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            b.status = Some(format!("Merchant could not accept {name}."));
+                        } else if s.world.add_item(FormId::PLAYER_REF, GOLD_001, price).is_err() {
+                            let _ = s.world.remove_item(dest, item_id, 1);
+                            let _ = s.world.add_item(source, item_id, 1);
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            b.status = Some(format!("Gold payout failed; {name} returned."));
                         } else {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinUp));
                             // UESP: merchant_gold_cap is per-transaction and NEVER depletes!
-                            let _ = s.world.add_item(dest, item_id, 1);
-                            let _ = s.world.add_item(FormId::PLAYER_REF, GOLD_001, price);
                             let disp_gain = (price / 100) as u8;
                             b.disposition = b.disposition.saturating_add(disp_gain).min(100);
                             if let Some(g) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()).map(|rt| &mut rt.game) {
@@ -1427,6 +1524,7 @@ fn on_submenu_action_click(
                                     .or_default()
                                     .dispositions
                                     .insert(FormId::PLAYER_REF, f64::from(b.disposition));
+                                g.oblivion_scripts.service_refusal_reason = 0;
                                 if let Some(obl) = g.player.oblivion.as_mut() {
                                     obl.add_skill_xp(OblivionSkill::Mercantile, 1.5);
                                 }
@@ -1494,6 +1592,9 @@ fn on_submenu_action_click(
             if let Some(ActiveOblivionSubmenu::Training(tr)) = overlay.active.as_mut() {
                 if !tr.offers_training {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
+                        g.oblivion_scripts.service_refusal_reason = 3;
+                    }
                     tr.status = Some("This NPC does not offer training.".to_string());
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
@@ -1504,6 +1605,7 @@ fn on_submenu_action_click(
                         let max_train = train_g.trainings_per_level.max(1).min(u8::MAX as u32) as u8;
                         if used >= max_train {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            rt.game.oblivion_scripts.service_refusal_reason = 3;
                             tr.status = Some(format!(
                                 "Training cap reached ({used}/{max_train} this level)"
                             ));
@@ -1511,6 +1613,7 @@ fn on_submenu_action_click(
                             let cur = obl.skill(tr.skill);
                             if cur >= tr.trainer_max {
                                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                                rt.game.oblivion_scripts.service_refusal_reason = 3;
                                 tr.status = Some(format!(
                                     "{} cannot train {} beyond {}",
                                     tr.trainer_name,
@@ -1522,11 +1625,15 @@ fn on_submenu_action_click(
                                 let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
                                 if have < cost {
                                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                                    rt.game.oblivion_scripts.service_refusal_reason = 1;
                                     tr.status = Some(format!("Need {cost}g (have {have}g)"));
+                                } else if s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok() != Some(cost) {
+                                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                                    rt.game.oblivion_scripts.service_refusal_reason = 1;
+                                    tr.status = Some("Gold payment failed; training cancelled.".to_string());
                                 } else {
                                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
                                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SkillUpChime));
-                                    let _ = s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost);
                                     if let Some(obl) = rt.game.player.oblivion.as_mut() {
                                         let idx = tr.skill.index();
                                         obl.skills[idx] = obl.skills[idx].saturating_add(1).min(100);
@@ -1539,6 +1646,7 @@ fn on_submenu_action_click(
                                         }
                                         rt.game.oblivion_scripts.training_sessions_this_level =
                                             used.saturating_add(1);
+                                        rt.game.oblivion_scripts.service_refusal_reason = 0;
                                         tr.status = Some(format!(
                                             "Trained {} to {} for {cost}g ({}/{max_train})",
                                             tr.skill.name(),
@@ -1600,8 +1708,9 @@ fn on_submenu_action_click(
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
                 };
-                // Validate Mortar & Pestle, skill-tier ingredient count, and shared effects BEFORE consuming inputs.
-                let crafted = match craft_alchemy(obl, &ing_defs, &loadout, &cache.magic) {
+                // Validate Mortar & Pestle, skill-tier ingredient count, and shared effects WITHOUT
+                // awarding Alchemy XP before the output item is persisted (`P1-09`).
+                let crafted = match preview_craft_alchemy(obl, &ing_defs, &loadout, &cache.magic) {
                     Ok(c) => c,
                     Err(err) => {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -1631,7 +1740,17 @@ fn on_submenu_action_click(
                     }
                     removed.push(*id);
                 }
-                let _ = s.world.add_item(FormId::PLAYER_REF, out_id, 1);
+                if s.world.add_item(FormId::PLAYER_REF, out_id, 1).is_err() {
+                    for prev in removed {
+                        let _ = s.world.add_item(FormId::PLAYER_REF, prev, 1);
+                    }
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    al.status = Some("Could not add brewed item to inventory; ingredients returned.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                }
+                // Award Alchemy XP ONLY after output item is persisted in inventory.
+                let _ = obl.add_skill_xp(OblivionSkill::Alchemy, crafted.xp_awarded);
                 let out_name = cache
                     .magic
                     .potions
@@ -1798,7 +1917,12 @@ fn on_submenu_action_click(
                     }
                     // Allocate a unique runtime SPEL FormID in 0xFE00_0000+ range.
                     let mut next_id = 0xFE00_0001u32;
-                    while cache.magic.spells.contains_key(&FormId(next_id)) {
+                    while cache.magic.spells.contains_key(&FormId(next_id))
+                        || magic_rt
+                            .as_deref()
+                            .and_then(|rt| rt.data.as_ref())
+                            .is_some_and(|d| d.spells.contains_key(&FormId(next_id)))
+                    {
                         next_id = next_id.wrapping_add(1);
                     }
                     let spell_id = FormId(next_id);
@@ -1812,7 +1936,11 @@ fn on_submenu_action_click(
                         flags: 0,
                         effects: created.effects.clone(),
                     };
-                    cache.magic.spells.insert(spell_id, spell_def);
+                    cache.magic.spells.insert(spell_id, spell_def.clone());
+                    // Propagate into live casting catalog (`OblivionMagicRuntime::data.spells`)!
+                    if let Some(d) = magic_rt.as_deref_mut().and_then(|rt| rt.data.as_mut()) {
+                        d.spells.insert(spell_id, spell_def);
+                    }
                     if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                         let extra = g.extra.entry(FormId::PLAYER_REF).or_default();
                         if !extra.spells.contains(&spell_id) {
@@ -1908,8 +2036,18 @@ fn on_submenu_action_click(
                         }
                     };
                     let cost = created.gold_cost as i32;
+                    // Refuse BEFORE debiting gold/soul source if live magic runtime cannot persist it.
+                    if magic_rt.as_deref().and_then(|rt| rt.data.as_ref()).is_none() {
+                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        en.status = Some("Magic runtime unavailable; nothing consumed.".to_string());
+                        overlay.revision = overlay.revision.wrapping_add(1);
+                        return;
+                    }
                     if cost > 0 && s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0) < cost {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        if let Some(g) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()).map(|rt| &mut rt.game) {
+                            g.oblivion_scripts.service_refusal_reason = 1;
+                        }
                         en.status = Some(format!("Need {cost}g to enchant '{}'.", en.item_name));
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
@@ -1928,6 +2066,70 @@ fn on_submenu_action_click(
                         en.status = Some("Soul source removal failed; refunded.".to_string());
                         overlay.revision = overlay.revision.wrapping_add(1);
                         return;
+                    }
+                    // Persist created ENCH definition into BOTH menu cache AND live magic runtime,
+                    // and attach real enchantment + charge onto the target item.
+                    let mut next_eid = 0xFE80_0001u32;
+                    while cache.magic.enchantments.contains_key(&FormId(next_eid))
+                        || magic_rt
+                            .as_deref()
+                            .and_then(|rt| rt.data.as_ref())
+                            .is_some_and(|d| d.enchantments.contains_key(&FormId(next_eid)))
+                    {
+                        next_eid = next_eid.wrapping_add(1);
+                    }
+                    let ench_id = FormId(next_eid);
+                    let is_apparel = target_kind == EnchantTarget::Apparel;
+                    let max_charge = created.max_charge.max(1.0);
+                    let ench_def = EnchantmentDef {
+                        form_id: ench_id,
+                        edid: format!("CustomEnch{next_eid:08X}"),
+                        enchantment_type: if is_apparel {
+                            EnchantmentType::Apparel
+                        } else {
+                            EnchantmentType::Weapon
+                        },
+                        charge_amount: max_charge.round() as u32,
+                        enchant_cost: created.cost_per_use.round().max(1.0) as u32,
+                        flags: 0,
+                        effects: created.effects.clone(),
+                    };
+                    cache.magic.enchantments.insert(ench_id, ench_def.clone());
+                    if let Some(rt) = magic_rt.as_deref_mut() {
+                        if let Some(d) = rt.data.as_mut() {
+                            d.enchantments.insert(ench_id, ench_def.clone());
+                        }
+                        rt.custom_item_enchants.insert(
+                            target_id,
+                            crate::oblivion_magic::CustomEnchantAttachment {
+                                enchant_id: ench_id,
+                                is_apparel,
+                                max_charge,
+                            },
+                        );
+                        if !is_apparel {
+                            rt.item_charges.insert(target_id, max_charge);
+                        }
+                        let is_equipped = s
+                            .world
+                            .peek(FormId::PLAYER_REF)
+                            .and_then(|r| r.inventory.as_ref())
+                            .is_some_and(|inv| inv.equipped().contains(&target_id));
+                        if is_equipped {
+                            if is_apparel {
+                                rt.equipped_apparel_enchants.insert(target_id, ench_def);
+                                crate::oblivion_magic::recompute_oblivion_apparel_enchants(rt);
+                            } else {
+                                rt.equipped_weapon_enchant =
+                                    Some(crate::oblivion_magic::EquippedEnchantedItem {
+                                        form_id: target_id,
+                                        enchantment: ench_def,
+                                        current_charge: max_charge,
+                                        max_charge,
+                                    });
+                            }
+                        }
+                        rt.last_synced_equip_hash = 0;
                     }
                     if created.resets_condition_to_full {
                         if let Ok(inv) = s.world.inventory_mut(FormId::PLAYER_REF) {
@@ -1956,7 +2158,25 @@ fn on_submenu_action_click(
         }
         SubmenuAction::RechargeApply => {
             if let Some(ActiveOblivionSubmenu::Recharge(rc)) = overlay.active.as_mut() {
-                if rc.target_max_charge <= 0.0 || rc.target_charge >= rc.target_max_charge - 1e-4 {
+                let Some(rt) = magic_rt.as_deref_mut() else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    rc.status = Some("Magic runtime unavailable.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                };
+                let Some((weapon_id, cur_charge, max_charge)) = rt
+                    .equipped_weapon_enchant
+                    .as_ref()
+                    .map(|w| (w.form_id, w.current_charge, w.max_charge))
+                else {
+                    ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                    rc.status = Some("No enchanted weapon equipped to recharge.".to_string());
+                    overlay.revision = overlay.revision.wrapping_add(1);
+                    return;
+                };
+                rc.target_charge = cur_charge;
+                rc.target_max_charge = max_charge;
+                if max_charge <= 0.0 || cur_charge >= max_charge - 1e-4 {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     rc.status = Some("Item is already fully charged.".to_string());
                     overlay.revision = overlay.revision.wrapping_add(1);
@@ -1988,7 +2208,7 @@ fn on_submenu_action_click(
                         return;
                     }
                     let mut gem = InventorySoulGem::from_def(gem_def);
-                    let Some(outcome) = recharge_weapon_with_gem(rc.target_charge, rc.target_max_charge, &mut gem) else {
+                    let Some(outcome) = recharge_weapon_with_gem(cur_charge, max_charge, &mut gem) else {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         rc.status = Some("No charge needed.".to_string());
                         overlay.revision = overlay.revision.wrapping_add(1);
@@ -2003,6 +2223,10 @@ fn on_submenu_action_click(
                         }
                         rc.soul_gem = None;
                     }
+                    if let Some(w) = rt.equipped_weapon_enchant.as_mut() {
+                        w.current_charge = outcome.new_charge;
+                    }
+                    rt.item_charges.insert(weapon_id, outcome.new_charge);
                     rc.target_charge = outcome.new_charge;
                     rc.charge_pool = outcome.new_charge.round() as u32;
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
@@ -2013,18 +2237,28 @@ fn on_submenu_action_click(
                         rc.target_max_charge.round() as u32
                     ));
                 } else {
-                    let missing = (rc.target_max_charge - rc.target_charge).max(0.0);
+                    let missing = (max_charge - cur_charge).max(0.0);
                     let cost = (missing * enchant_g.recharge_gold_mult.max(0.01)).ceil().max(1.0) as i32;
                     let have = s.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
                     if have < cost {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                        if let Some(g) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()).map(|rt| &mut rt.game) {
+                            g.oblivion_scripts.service_refusal_reason = 1;
+                        }
                         rc.status = Some(format!("Need {cost}g to recharge (have {have}g)."));
                     } else if s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok() != Some(cost) {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         rc.status = Some("Gold payment failed.".to_string());
                     } else {
-                        rc.target_charge = rc.target_max_charge;
-                        rc.charge_pool = rc.target_max_charge.round() as u32;
+                        if let Some(w) = rt.equipped_weapon_enchant.as_mut() {
+                            w.current_charge = max_charge;
+                        }
+                        rt.item_charges.insert(weapon_id, max_charge);
+                        rc.target_charge = max_charge;
+                        rc.charge_pool = max_charge.round() as u32;
+                        if let Some(g) = script.as_deref_mut().and_then(|sc| sc.rt.as_mut()).map(|rt| &mut rt.game) {
+                            g.oblivion_scripts.service_refusal_reason = 0;
+                        }
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::SoulGemRecharge));
                         rc.status = Some(format!("Recharged +{} pts for {cost}g!", missing.round() as u32));
                     }

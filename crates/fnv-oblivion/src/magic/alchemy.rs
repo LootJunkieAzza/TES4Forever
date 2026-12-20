@@ -79,13 +79,12 @@ pub enum AlchemyError {
     NoSharedEffects,
 }
 
-/// Crafts a Potion or Poison from carried ingredients using Oblivion's 4-apparatus rules:
-/// - **Mortar & Pestle** (required): sets base potency with Alchemy skill.
-/// - **Calcinator**: magnifies ALL effects (positive and negative).
-/// - **Retort**: magnifies positive (beneficial) effects & duration.
-/// - **Alembic**: reduces negative effects in Potions; leaves Poisons clean.
-pub fn craft_alchemy(
-    state: &mut OblivionCharacterState,
+/// Validates and computes a Potion or Poison without mutating character state or
+/// awarding Alchemy XP. Callers that must verify output persistence/inventory
+/// capacity before debiting ingredients should call this first, then award
+/// `item.xp_awarded` only after the output item is persisted.
+pub fn preview_craft_alchemy(
+    state: &OblivionCharacterState,
     ingredients: &[&IngredientDef],
     loadout: &ApparatusLoadout,
     magic_data: &OblivionMagicData,
@@ -166,13 +165,30 @@ pub fn craft_alchemy(
         crafted_effects.push(CraftedAlchemyEffect { effect_sig: sig, magnitude, duration, is_harmful });
     }
 
-    let skill_levels_gained = state.add_skill_xp(OblivionSkill::Alchemy, XP_ALCHEMY_BREW);
     Ok(CraftedAlchemyItem {
         kind,
         effects: crafted_effects,
         value: total_value.round().max(1.0) as i32,
         stolen: false,
         xp_awarded: XP_ALCHEMY_BREW,
-        skill_levels_gained,
+        skill_levels_gained: 0,
     })
+}
+
+/// Crafts a Potion or Poison from carried ingredients using Oblivion's 4-apparatus rules:
+/// - **Mortar & Pestle** (required): sets base potency with Alchemy skill.
+/// - **Calcinator**: magnifies ALL effects (positive and negative).
+/// - **Retort**: magnifies positive (beneficial) effects & duration.
+/// - **Alembic**: reduces negative effects in Potions; leaves Poisons clean.
+///
+/// Awards zero Alchemy XP on any rejected brew.
+pub fn craft_alchemy(
+    state: &mut OblivionCharacterState,
+    ingredients: &[&IngredientDef],
+    loadout: &ApparatusLoadout,
+    magic_data: &OblivionMagicData,
+) -> Result<CraftedAlchemyItem, AlchemyError> {
+    let mut item = preview_craft_alchemy(state, ingredients, loadout, magic_data)?;
+    item.skill_levels_gained = state.add_skill_xp(OblivionSkill::Alchemy, item.xp_awarded);
+    Ok(item)
 }

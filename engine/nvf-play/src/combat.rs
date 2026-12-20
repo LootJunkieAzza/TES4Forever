@@ -7611,10 +7611,18 @@ fn oblivion_actor_attacks(
         };
         let attacker_skill: u8 = attacker_kind
             .governing_skill_av()
-            .and_then(|_av| {
+            .and_then(|av| {
                 let base = sim.base_of(b.attacker.0)?;
                 let rt = script.as_deref().and_then(|s| s.rt.as_ref())?;
                 let def = rt.game.data.actors.get(&base)?;
+                // Prefer CREA decoded combat_skill; for NPC_ scale from resolved actor level
+                // until TES4 NPC_ skill arrays are decoded in GameData (`P1-11`).
+                let _ = av;
+                if &def.sig == b"CREA" {
+                    if let Some(cs) = def.combat_skill {
+                        return Some(cs.min(100));
+                    }
+                }
                 let lvl = if def.pc_level_mult {
                     let plvl = rt.game.player.oblivion.as_ref().map_or(1u32, |o| o.level).max(1);
                     let scaled = (f64::from(plvl) * (def.level_raw as f64 / 1000.0)).round() as i64;
@@ -7638,8 +7646,15 @@ fn oblivion_actor_attacks(
             let Some(obl) = obl_combat.as_deref_mut() else { continue };
             let recoil_roll = ((b.point[0].abs() * 0.017 + b.point[1].abs() * 0.031) % 1.0).abs();
             let perk_roll = ((b.point[2].abs() * 0.023 + raw_damage * 0.07) % 1.0).abs();
+            let slider = crate::oblivion_magic::live_difficulty_slider();
+            let diff_in = fnv_combat::oblivion::difficulty_damage_mult_with_gmst(
+                slider,
+                fnv_combat::oblivion::DamageSourceKind::PlayerDirect,
+                true,
+                obl.difficulty_damage_mult,
+            );
             let res = obl.resolve_incoming_hit(
-                raw_damage,
+                raw_damage * diff_in,
                 attacker_skill,
                 incoming_power,
                 material,
@@ -7647,6 +7662,27 @@ fn oblivion_actor_attacks(
                 recoil_roll,
                 perk_roll,
             );
+            // Persist degraded shield condition fraction back to authoritative inventory (`P1-11`).
+            if let Ok(inv) = sim.world.inventory_mut(FormId::PLAYER_REF) {
+                if let Some(sh) = obl.shield.as_ref() {
+                    let ratio = sh.condition.clamp(0.0, 1.25);
+                    let ex = inv
+                        .groups()
+                        .find(|&(id, e, n)| id == sh.form_id && e.equipped && n > 0)
+                        .map(|(_, e, _)| e);
+                    if let Some(ex) = ex {
+                        let _ = inv.set_condition_one(sh.form_id, ex, ratio);
+                    }
+                }
+            }
+            if res.defender_staggers {
+                obl.blocking = false;
+                forced.write(ForcedHitReaction {
+                    form_id: FormId::PLAYER_REF.0,
+                    location: 0,
+                    by: "stagger",
+                });
+            }
             for path in &res.sfx_paths {
                 sfx.write(crate::oblivion_combat::OblivionCombatSfxRequest {
                     path,
