@@ -54,11 +54,12 @@ pub(crate) fn bind_bow(
     let Some(bytes) = models.data.read(path) else { return };
     let Ok(file) = fnv_nif::NifFile::parse(&bytes, Some(&models.data.schema)) else { return };
     let dec = fnv_nif::scene::Decoded::new(&file, &bytes, &models.data.schema);
-    let Some(mut mesh) = models.meshes.get(source).cloned() else { return };
+    let source_mesh = models.meshes.get(source);
+    let readable_verts = source_mesh.and_then(mesh_vertex_count_if_readable);
     for morph in fnv_nif::anim::geom_morphers(&file, &dec) {
         let Some(base) = morph.morphs.first() else { continue };
         let Some(delta) = morph.morphs.iter().find(|m| m.name.as_deref() == Some("BowMorph")) else { continue };
-        if base.vectors.len() != mesh.count_vertices() || delta.vectors.len() != base.vectors.len() {
+        if delta.vectors.len() != base.vectors.len() {
             continue;
         }
         // The centre of the string travels furthest along -X. This varies
@@ -66,11 +67,18 @@ pub(crate) fn bind_bow(
         let string = base.vectors.iter().zip(&delta.vectors)
             .min_by(|a, b| a.1[0].total_cmp(&b.1[0]))
             .map(|(p, d)| (p[0], d[0]));
-        mesh.asset_usage = bevy::asset::RenderAssetUsages::all();
-        let handle = models.meshes.add(mesh);
-        commands.entity(shape).insert((Mesh3d(handle.clone()), NoFrustumCulling));
+        let handle = if readable_verts == Some(base.vectors.len()) {
+            source_mesh.cloned().map(|mut mesh| {
+                mesh.asset_usage = bevy::asset::RenderAssetUsages::all();
+                let handle = models.meshes.add(mesh);
+                commands.entity(shape).insert((Mesh3d(handle.clone()), NoFrustumCulling));
+                handle
+            })
+        } else {
+            None
+        };
         commands.entity(holder).insert(FirstBow {
-            mesh: Some(handle), string, base: base.vectors.clone(), offsets: delta.vectors.clone(), last: -1.0,
+            mesh: handle, string, base: base.vectors.clone(), offsets: delta.vectors.clone(), last: -1.0,
         });
         break;
     }
@@ -96,10 +104,12 @@ fn pose_first_bow(
     let Ok((holder, mut bow)) = bows.single_mut() else { return };
     if fraction != bow.last {
         if let Some(mut mesh) = bow.mesh.as_ref().and_then(|h| meshes.get_mut(h)) {
-            let positions: Vec<_> = bow.base.iter().zip(&bow.offsets).map(|(&p, &d)| {
-                (Vec3::from(p) + fraction * Vec3::from(d)).to_array()
-            }).collect();
-            mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+            if mesh_can_mutate_vertices(&mesh) {
+                let positions: Vec<_> = bow.base.iter().zip(&bow.offsets).map(|(&p, &d)| {
+                    (Vec3::from(p) + fraction * Vec3::from(d)).to_array()
+                }).collect();
+                mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+            }
         }
         bow.last = fraction;
     }

@@ -512,3 +512,82 @@ fn ribbon_crop_uv_covers_classic_hud_and_remastered_shared_ribbons() {
     assert_eq!(hud_ribbon_crop_uv(paths::HUD_RIBBON_HP_EMPTY), (189.0 / 256.0, 1.0));
     assert_eq!(hud_ribbon_crop_uv(paths::HUD_RIBBON_HP_FULL), (163.0 / 256.0, 11.0 / 16.0));
 }
+
+#[test]
+fn hud_dock_spawns_all_four_clickable_tab_targets() {
+    use super::assets::OblivionBsaAssets;
+    use super::style::{spawn_bsa_hud_dock, HudDockTabButton};
+    use bevy::prelude::*;
+
+    let mut world = World::new();
+    let bsa = OblivionBsaAssets::default();
+    world.commands().spawn(Node::default()).with_children(|p| {
+        spawn_bsa_hud_dock(p, &bsa, 0.8, 0.6, 0.9, None, None, 0.0);
+    });
+    world.flush();
+    let tabs: Vec<OblivionTab> = world
+        .query::<&HudDockTabButton>()
+        .iter(&world)
+        .map(|b| b.0)
+        .collect();
+    assert!(tabs.contains(&OblivionTab::Stats));
+    assert!(tabs.contains(&OblivionTab::Inventory));
+    assert!(tabs.contains(&OblivionTab::Magic));
+    assert!(tabs.contains(&OblivionTab::JournalMap));
+}
+
+#[test]
+fn chargen_race_menu_exposes_tabs_all_ten_races_and_appearance_controls() {
+    use super::assets::OblivionBsaAssets;
+    use super::style::OblivionUiKit;
+    use super::submenus::{spawn_chargen_panel_for_kind_bsa, ChargenCardView};
+    use bevy::prelude::*;
+    use nvf_play::chargen::{canonical_oblivion_races, CardAction};
+
+    let races: Vec<String> = canonical_oblivion_races().into_iter().map(|r| r.name).collect();
+    assert_eq!(races.len(), 10);
+    assert!(races.iter().any(|r| r == "Argonian"));
+    assert!(races.iter().any(|r| r == "Khajiit"));
+
+    for tab in 0..=2u8 {
+        let mut world = World::new();
+        world.init_resource::<Assets<Image>>();
+        let kit = OblivionUiKit::default();
+        let bsa = OblivionBsaAssets::default();
+        let view = ChargenCardView {
+            player_name: "Prisoner".into(),
+            races: races.clone(),
+            race_tab: tab,
+            hair_name: "Default".into(),
+            eye_name: "Blue".into(),
+            race_attributes: [40; 8],
+            ..Default::default()
+        };
+        world.commands().spawn(Node::default()).with_children(|p| {
+            spawn_chargen_panel_for_kind_bsa(p, &kit, &bsa, &view, Some("Race"), None);
+        });
+        world.flush();
+        let actions: Vec<CardAction> = world.query::<&CardAction>().iter(&world).copied().collect();
+        assert!(actions.iter().any(|a| matches!(a, CardAction::RaceTab(0))));
+        assert!(actions.iter().any(|a| matches!(a, CardAction::RaceTab(1))));
+        assert!(actions.iter().any(|a| matches!(a, CardAction::RaceTab(2))));
+        assert!(actions.iter().any(|a| matches!(a, CardAction::Randomize)));
+        assert!(actions.iter().any(|a| matches!(a, CardAction::Accept)));
+        match tab {
+            0 => {
+                assert!(actions.iter().any(|a| matches!(a, CardAction::ToggleNameEdit)));
+                assert!(actions.iter().any(|a| matches!(a, CardAction::Gender)));
+                assert!(actions.iter().any(|a| matches!(a, CardAction::Choose(9))));
+            }
+            1 => {
+                assert!(actions.iter().any(|a| matches!(a, CardAction::Hair(1))));
+                assert!(actions.iter().any(|a| matches!(a, CardAction::HairColor(0))));
+                assert!(actions.iter().any(|a| matches!(a, CardAction::Eyes(1))));
+            }
+            _ => {
+                assert!(actions.iter().any(|a| matches!(a, CardAction::FaceSlider(0, 1))));
+                assert!(actions.iter().any(|a| matches!(a, CardAction::FaceSlider(5, -1))));
+            }
+        }
+    }
+}

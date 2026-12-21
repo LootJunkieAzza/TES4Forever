@@ -883,7 +883,11 @@ fn grab_cursor(
     hud: Option<Res<crate::script_hud::ScriptHud>>,
     look: Option<Res<crate::dialogue::FreeLook>>,
     over_lock: Option<Res<crate::lockpick::PointerOverLock>>,
-    (free_cam, live_tool): (Option<Res<crate::free_cam::FreeCam>>, Option<Res<crate::live_tool::LiveTool>>),
+    (free_cam, live_tool, chargen): (
+        Option<Res<crate::free_cam::FreeCam>>,
+        Option<Res<crate::live_tool::LiveTool>>,
+        Option<Res<crate::chargen::ChargenMenus>>,
+    ),
     (intro, view, creator, panel, talk, tweaks, vats, photo): (
         Option<Res<crate::intro::Intro>>,
         Option<Res<ViewDriven>>,
@@ -922,7 +926,8 @@ fn grab_cursor(
     // Also while an actor speaks in a conversation (free look, `crate::dialogue`), and
     // kept through a loading screen: the player is back in the world after it.
     // And while the console's free camera flies, also when it holds the world.
-    let creating = creator.is_some_and(|c| c.is_open());
+    let creating = creator.is_some_and(|c| c.is_open())
+        || chargen.is_some_and(|c| c.open.is_some() && !c.answered);
     // Photo mode turns its camera with the mouse, also while it holds the world. A live
     // tool (`crate::live_tool`) has the pointer free over the running game.
     let tool = live_tool.is_some_and(|t| t.holds());

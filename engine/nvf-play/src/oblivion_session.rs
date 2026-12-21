@@ -138,15 +138,15 @@ mod tests {
     }
 }
 
-/// Residents::drive skips TES4. The cell streamer must create those rigs at
-/// their authored placements before Oblivion AI can register and move them.
-pub fn resident_owns_actors(oblivion: bool, all: bool) -> bool {
-    all && !oblivion
+/// Residents::drive spawns TES4 actors when `all` is enabled, so the cell streamer
+/// must stand down (`manage_actors = true`) to avoid spawning duplicate twins.
+pub fn resident_owns_actors(_oblivion: bool, all: bool) -> bool {
+    all
 }
 
 #[test]
-fn imperial_dungeon_actors_stay_with_cell_streamer_even_with_all_packages() {
-    assert!(!resident_owns_actors(true, true));
+fn imperial_dungeon_actors_stay_with_residents_when_all_packages_active() {
+    assert!(resident_owns_actors(true, true));
     assert!(!resident_owns_actors(true, false));
     assert!(resident_owns_actors(false, true));
     assert!(!resident_owns_actors(false, false));

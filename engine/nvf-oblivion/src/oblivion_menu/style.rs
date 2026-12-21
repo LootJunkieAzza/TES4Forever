@@ -158,7 +158,7 @@ pub fn cardinal_label(heading_rad: f32) -> &'static str {
 pub struct SerifLabel {
     pub(crate) text: String,
     size: f32,
-    color: Color,
+    pub(crate) color: Color,
     pub(crate) outlined: bool,
 }
 
@@ -1401,6 +1401,11 @@ pub fn spawn_bsa_tab_icon_tile(
     on_click(&mut ec);
 }
 
+/// Clickable hit target on the integrated bottom HUD dock inside the Oblivion journal
+/// (Health/Magicka/Fatigue bars = Stats, Weapon = Inventory, Spell = Magic, Compass = Map/Quests).
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HudDockTabButton(pub super::OblivionTab);
+
 /// Integrated **Oblivion bottom HUD dock** framed inside the real carved bronze
 /// `HUD_FRAME` bezel (matching `ref_01`, `ref_07`–`ref_12`, `ref_16`–`ref_17`):
 /// - Real cropped `HUD_FRAME` (`761x90` inside `1024x128`) with riveted brass end-caps
@@ -1625,6 +1630,32 @@ pub fn spawn_bsa_hud_dock(
                     Pickable::IGNORE,
                 ));
             });
+        }
+
+        // Clickable transparent hit regions above the bezel (`ZIndex(4)`) so clicking the
+        // 4 dock bays switches between Stats (vitals), Inventory (weapon), Magic (spell),
+        // and Map/Quests (compass).
+        for (left_pct, width_pct, tab) in [
+            (10.5_f32, 23.0_f32, super::OblivionTab::Stats),
+            (39.0_f32, 10.5_f32, super::OblivionTab::Inventory),
+            (50.5_f32, 10.5_f32, super::OblivionTab::Magic),
+            (66.5_f32, 23.5_f32, super::OblivionTab::JournalMap),
+        ] {
+            dock.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(left_pct),
+                    width: Val::Percent(width_pct),
+                    top: Val::Percent(8.0),
+                    height: Val::Percent(84.0),
+                    ..default()
+                },
+                ZIndex(4),
+                nvf_play::ui_pointer::Button,
+                HudDockTabButton(tab),
+                Pickable::default(),
+            ))
+            .observe(super::on_dock_tab_click);
         }
     });
 }

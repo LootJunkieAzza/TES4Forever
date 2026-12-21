@@ -57,6 +57,8 @@ const OPTIONS_BSA_PATHS: &[&str] = &[
     paths::MSG_FRAME_BOTTOM,
     paths::BUTTON_LONG_OFF,
     paths::BUTTON_LONG_ON,
+    paths::BUTTON_XTRALONG_OFF,
+    paths::BUTTON_XTRALONG_ON,
     paths::BUTTON_SHORT_OFF,
     paths::BUTTON_SHORT_ON,
     paths::HSCROLL_LEFT,
@@ -1209,6 +1211,27 @@ struct LiveSliderTrack(OptionId);
 #[derive(Component, Clone, Copy, Debug)]
 struct HoverRowIndex(usize);
 
+/// Tags a Remastered options row container so hover/selection updates mutate its
+/// highlight color and border in-place without despawning/flickering the UI tree.
+#[derive(Component, Clone, Copy, Debug)]
+struct RemasteredRowNode {
+    idx: usize,
+    waiting: bool,
+}
+
+/// Tags a `SerifLabel` inside a Remastered options row so its ink flips in-place
+/// between `REM_IVORY` and `REM_INK_ON_HL` on hover/selection.
+#[derive(Component, Clone, Copy, Debug)]
+struct RemasteredRowInk(usize);
+
+#[derive(Component, Clone, Copy, Debug)]
+enum RemasteredDetailText {
+    Title,
+    Desc,
+    Val,
+    Hint,
+}
+
 /// Install Oblivion Options resources and systems (called by `oblivion_pause::install`).
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<OblivionOptionsState>()
@@ -1221,6 +1244,7 @@ pub(crate) fn install(app: &mut App) {
                 handle_options_input,
                 sync_live_options_world,
                 draw_options,
+                sync_remastered_selection_in_place,
             )
                 .chain()
                 .after(crate::oblivion_pause::handle_keys)
@@ -2470,11 +2494,16 @@ fn handle_options_input(
         }
     }
 
-    // 3. Hover updates selected row & live description panel
+    // 3. Hover updates selected row & live description panel.
+    // In Remastered layout, mutate row highlight and right-hand detail panel in-place
+    // (via `sync_remastered_selection_in_place`) WITHOUT bumping `state.revision` so
+    // hovering never tears down or flickers the Options screen.
     for (row, ptr) in &hover_rows {
         if *ptr == PointerState::Hovered && state.selected != row.0 {
             state.selected = row.0;
-            state.bump();
+            if layout != OblivionUiLayout::Remastered {
+                state.bump();
+            }
         }
     }
 
@@ -2540,14 +2569,20 @@ fn handle_options_input(
         || keys.just_pressed(KeyCode::Space);
 
     if up && len > 0 {
+        let prev_scroll = state.scroll;
         state.selected = crate::oblivion_pause::wrap_selection(state.selected, -1, len);
         state.clamp_scroll(layout);
-        state.bump();
+        if layout != OblivionUiLayout::Remastered || state.scroll != prev_scroll {
+            state.bump();
+        }
         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
     } else if down && len > 0 {
+        let prev_scroll = state.scroll;
         state.selected = crate::oblivion_pause::wrap_selection(state.selected, 1, len);
         state.clamp_scroll(layout);
-        state.bump();
+        if layout != OblivionUiLayout::Remastered || state.scroll != prev_scroll {
+            state.bump();
+        }
         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
     } else if keys.just_pressed(KeyCode::PageUp) {
         state.scroll_by(-5, layout);
@@ -2744,8 +2779,12 @@ fn on_option_click(
             state.bump();
         }
         OptBtn::RowSelect(idx) => {
-            state.selected = idx;
-            state.bump();
+            if state.selected != idx {
+                state.selected = idx;
+                if layout != OblivionUiLayout::Remastered {
+                    state.bump();
+                }
+            }
         }
         OptBtn::RowToggle(idx, id) => {
             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
@@ -2889,7 +2928,7 @@ fn draw_classic_options(
     state: &OblivionOptionsState,
 ) {
     let (panel_w, panel_h) = match state.page {
-        OptionsPage::Hub => (430.0, 520.0),
+        OptionsPage::Hub => (520.0, 520.0),
         OptionsPage::Video => (700.0, 680.0),
         OptionsPage::Gameplay => (560.0, 440.0),
         OptionsPage::Audio => (640.0, 400.0),
@@ -3086,7 +3125,7 @@ fn draw_classic_hub(
                 act.label(),
                 idx == state.selected,
                 true,
-                316.0,
+                420.0,
                 46.0,
                 OptBtn::Hub(act),
             );
@@ -3785,13 +3824,14 @@ fn draw_remastered_options(
                                                 } else {
                                                     Color::srgba(0.64, 0.50, 0.28, 0.22)
                                                 }),
+                                                RemasteredRowNode { idx, waiting: false },
                                                 HoverRowIndex(idx),
                                                 OptBtn::RowSelect(idx),
                                                 UiButton,
                                                 Pickable::default(),
                                             ))
                                             .with_children(|r| {
-                                                r.spawn(body_text(id.label(), 16.0, ink));
+                                                r.spawn((RemasteredRowInk(idx), body_text(id.label(), 16.0, ink)));
                                                 match id.widget() {
                                                     ControlWidget::Slider => {
                                                         spawn_gold_slider(
@@ -3814,7 +3854,7 @@ fn draw_remastered_options(
                                                             Pickable::default(),
                                                         ))
                                                         .with_children(|c| {
-                                                            c.spawn(body_text(val_text, 16.0, ink));
+                                                            c.spawn((RemasteredRowInk(idx), body_text(val_text, 16.0, ink)));
                                                         })
                                                         .observe(on_option_click);
                                                     }
@@ -3872,14 +3912,15 @@ fn draw_remastered_options(
                                                 } else {
                                                     Color::srgba(0.64, 0.50, 0.28, 0.22)
                                                 }),
+                                                RemasteredRowNode { idx, waiting },
                                                 HoverRowIndex(idx),
                                                 OptBtn::RemapRow(idx, act),
                                                 UiButton,
                                                 Pickable::default(),
                                             ))
                                             .with_children(|r| {
-                                                r.spawn(body_text(act.label(), 16.0, ink));
-                                                r.spawn(body_text(val_text, 16.0, ink));
+                                                r.spawn((RemasteredRowInk(idx), body_text(act.label(), 16.0, ink)));
+                                                r.spawn((RemasteredRowInk(idx), body_text(val_text, 16.0, ink)));
                                             })
                                             .observe(on_option_click);
                                         }
@@ -3917,7 +3958,7 @@ fn draw_remastered_options(
                     ..default()
                 })
                 .with_children(|right| {
-                    right.spawn(body_text(detail_title, 26.0, REM_IVORY));
+                    right.spawn((RemasteredDetailText::Title, body_text(detail_title, 26.0, REM_IVORY)));
                     right
                         .spawn(Node {
                             width: Val::Percent(82.0),
@@ -3943,17 +3984,20 @@ fn draw_remastered_options(
                                 spawn_bsa_image(div, dec_r, Val::Px(24.0), Val::Px(12.0), REM_GOLD_BRIGHT);
                             }
                         });
-                    right.spawn(body_text(detail_desc, 16.5, REM_IVORY));
-                    if !detail_val.is_empty() {
-                        right.spawn(body_text(
-                            format!("Current: {detail_val}"),
+                    right.spawn((RemasteredDetailText::Desc, body_text(detail_desc, 16.5, REM_IVORY)));
+                    right.spawn((
+                        RemasteredDetailText::Val,
+                        body_text(
+                            if detail_val.is_empty() {
+                                String::new()
+                            } else {
+                                format!("Current: {detail_val}")
+                            },
                             15.0,
                             REM_GOLD_BRIGHT,
-                        ));
-                    }
-                    if !detail_hint.is_empty() {
-                        right.spawn(body_text(detail_hint, 13.5, REM_MUTED));
-                    }
+                        ),
+                    ));
+                    right.spawn((RemasteredDetailText::Hint, body_text(detail_hint, 13.5, REM_MUTED)));
                 });
             });
 
@@ -3978,6 +4022,107 @@ fn draw_remastered_options(
                 spawn_remastered_action(bar, "Esc", state.origin.return_label(), OptBtn::Return);
             });
         });
+}
+
+/// Mutates Remastered options row highlights, text inks, and the right-hand detail
+/// panel **in-place** whenever `state.selected` changes on hover or keyboard arrows,
+/// eliminating whole-tree despawn/respawn flicker.
+fn sync_remastered_selection_in_place(
+    state: Res<OblivionOptionsState>,
+    mut last: Local<Option<(usize, RemasteredTab, u64)>>,
+    mut row_bgs: Query<(&RemasteredRowNode, &mut BackgroundColor, &mut BorderColor)>,
+    mut row_inks: Query<(&RemasteredRowInk, &mut SerifLabel), Without<RemasteredDetailText>>,
+    mut details: Query<(&RemasteredDetailText, &mut SerifLabel), Without<RemasteredRowInk>>,
+) {
+    if !state.open || current_ui_layout() != OblivionUiLayout::Remastered {
+        *last = None;
+        return;
+    }
+    let key = (state.selected, state.remastered_tab, state.revision);
+    if *last == Some(key) {
+        return;
+    }
+    *last = Some(key);
+
+    let sel = state.selected;
+    for (row, mut bg, mut border) in &mut row_bgs {
+        let is_sel = row.idx == sel;
+        bg.set_if_neq(BackgroundColor(if is_sel {
+            REM_ROW_SELECTED
+        } else {
+            REM_ROW_BG
+        }));
+        border.set_if_neq(BorderColor::all(if is_sel || row.waiting {
+            REM_GOLD_BRIGHT
+        } else {
+            Color::srgba(0.64, 0.50, 0.28, 0.22)
+        }));
+    }
+    for (ink_row, mut label) in &mut row_inks {
+        let want = if ink_row.0 == sel {
+            REM_INK_ON_HL
+        } else {
+            REM_IVORY
+        };
+        if label.color != want {
+            label.color = want;
+        }
+    }
+
+    let tab = state.remastered_tab;
+    let rows = remastered_rows(tab);
+    let (detail_title, detail_desc, detail_val, detail_hint) = match rows.get(sel) {
+        Some(&RemasteredRow::Setting(id)) => {
+            let val = state
+                .snapshot(id)
+                .map(|s| s.value_text.clone())
+                .unwrap_or_default();
+            let hint = match id.widget() {
+                ControlWidget::Slider => "Click or drag slider · Left / Right arrows to adjust",
+                ControlWidget::Toggle => "Click or press Enter to toggle On / Off",
+                ControlWidget::Choice => "Click arrows or press Left / Right to cycle options",
+            };
+            (id.label().to_string(), id.description().to_string(), val, hint)
+        }
+        Some(&RemasteredRow::Bind(act)) => {
+            let val = state
+                .bind_snapshot(act)
+                .map(|b| match state.remap_device {
+                    RemapDevice::Keyboard => b.keyboard_text.clone(),
+                    RemapDevice::Mouse => b.mouse_text.clone(),
+                    RemapDevice::Joystick => b.joystick_text.clone(),
+                })
+                .unwrap_or_else(|| "--".into());
+            (
+                act.label().to_string(),
+                act.description().to_string(),
+                val,
+                "Click or press Enter to bind · Delete to clear · Esc to cancel",
+            )
+        }
+        None => (
+            tab.label().to_string(),
+            "Configure your Elder Scrolls IV: Oblivion settings.".to_string(),
+            String::new(),
+            "",
+        ),
+    };
+    let val_line = if detail_val.is_empty() {
+        String::new()
+    } else {
+        format!("Current: {detail_val}")
+    };
+    for (kind, mut label) in &mut details {
+        let want = match kind {
+            RemasteredDetailText::Title => detail_title.as_str(),
+            RemasteredDetailText::Desc => detail_desc.as_str(),
+            RemasteredDetailText::Val => val_line.as_str(),
+            RemasteredDetailText::Hint => detail_hint,
+        };
+        if label.text != want {
+            label.text = want.to_string();
+        }
+    }
 }
 
 fn spawn_key_pill(parent: &mut ChildSpawnerCommands, key_text: &str) {
@@ -4146,7 +4291,7 @@ fn spawn_gold_slider(
                     ..default()
                 })
                 .with_children(|lbl| {
-                    lbl.spawn((LiveSliderLabel(id), body_text(val_text, 14.5, label_color)));
+                    lbl.spawn((LiveSliderLabel(id), RemasteredRowInk(idx), body_text(val_text, 14.5, label_color)));
                 });
             }
         });
@@ -4184,7 +4329,7 @@ fn spawn_choice_arrows(
                 Pickable::default(),
             ))
             .with_children(|mid| {
-                mid.spawn(body_text(val_text, 16.0, ink));
+                mid.spawn((RemasteredRowInk(idx), body_text(val_text, 16.0, ink)));
             })
             .observe(on_option_click);
             spawn_hscroll_arrow(row, bsa, paths::HSCROLL_RIGHT, OptBtn::RowStep(idx, id, 1));
@@ -4686,5 +4831,59 @@ mod tests {
         assert!(crate::oblivion_pause::owns_page(Page::Main));
         assert!(crate::oblivion_pause::owns_page(Page::Settings { selected: None }));
         assert!(!crate::oblivion_pause::owns_page(Page::Load { selected: 0 }));
+    }
+
+    #[test]
+    fn remastered_hover_updates_selection_in_place_without_respawning_tree() {
+        let prev = current_ui_layout();
+        set_ui_layout(OblivionUiLayout::Remastered);
+        let mut app = App::new();
+        app.init_resource::<Paused>()
+            .insert_resource(Page::Settings { selected: None })
+            .init_resource::<OblivionOptionsState>()
+            .init_resource::<OblivionBsaAssets>()
+            .init_resource::<Assets<Image>>()
+            .add_systems(Update, (draw_options, sync_remastered_selection_in_place).chain());
+
+        app.world_mut().resource_mut::<Paused>().0 = true;
+        {
+            let mut st = app.world_mut().resource_mut::<OblivionOptionsState>();
+            st.open = true;
+            st.remastered_tab = RemasteredTab::Gameplay;
+            st.selected = 0;
+            st.bump();
+        }
+        app.update();
+
+        let root_before = app
+            .world_mut()
+            .query_filtered::<Entity, With<OblivionOptionsRoot>>()
+            .single(app.world())
+            .expect("remastered options root spawned");
+        let rev_before = app.world().resource::<OblivionOptionsState>().revision;
+
+        // Simulate hover changing `selected` from row 0 (Difficulty) to row 2 (Dialogue Subtitles)
+        // WITHOUT bumping `revision`.
+        app.world_mut().resource_mut::<OblivionOptionsState>().selected = 2;
+        app.update();
+
+        let root_after = app
+            .world_mut()
+            .query_filtered::<Entity, With<OblivionOptionsRoot>>()
+            .single(app.world())
+            .expect("remastered options root preserved");
+        assert_eq!(root_before, root_after, "hover must not despawn/respawn Options UI");
+        assert_eq!(app.world().resource::<OblivionOptionsState>().revision, rev_before);
+
+        let title = app
+            .world_mut()
+            .query::<(&RemasteredDetailText, &SerifLabel)>()
+            .iter(app.world())
+            .find(|(k, _)| matches!(k, RemasteredDetailText::Title))
+            .map(|(_, l)| l.text.clone())
+            .expect("detail title");
+        assert_eq!(title, OptionId::DialogueSubtitles.label());
+
+        set_ui_layout(prev);
     }
 }

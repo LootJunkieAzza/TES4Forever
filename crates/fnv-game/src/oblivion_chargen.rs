@@ -423,6 +423,7 @@ pub fn apply_race_menu(game: &mut Game<'_>, selection: RaceSelection) -> Result<
         .set_race_magicka_bonus(sanitize_bonus(selection.magicka_bonus));
     recompute_oblivion_chargen_profile(game)?;
     game.extra.entry(FormId::PLAYER_REF).or_default().race = Some(selection.race);
+    game.change_race(FormId::PLAYER_REF, selection.race);
     Ok(())
 }
 

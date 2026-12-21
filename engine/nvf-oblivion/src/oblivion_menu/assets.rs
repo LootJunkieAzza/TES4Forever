@@ -1068,8 +1068,21 @@ pub fn spawn_bsa_button_inner(
     long: bool,
     text_color: Color,
 ) {
-    let path = if long { paths::BUTTON_LONG_OFF } else { paths::BUTTON_SHORT_OFF };
-    if let Some(tex) = assets.peek(path) {
+    let path = if long && label.len() > 16 {
+        paths::BUTTON_XTRALONG_OFF
+    } else if long {
+        paths::BUTTON_LONG_OFF
+    } else {
+        paths::BUTTON_SHORT_OFF
+    };
+    let tex_opt = assets.peek(path).or_else(|| {
+        assets.peek(if long {
+            paths::BUTTON_LONG_OFF
+        } else {
+            paths::BUTTON_SHORT_OFF
+        })
+    });
+    if let Some(tex) = tex_opt {
         let mut plate = ImageNode::new(tex);
         plate.rect = button_rect(path);
         if !active {
@@ -1086,7 +1099,7 @@ pub fn spawn_bsa_button_inner(
             Pickable::IGNORE,
         ));
     }
-    p.spawn((super::style::body_text(label, 17.0, text_color), ZIndex(1)));
+    p.spawn((super::style::body_text(label, 16.0, text_color), ZIndex(1)));
 }
 
 /// Painted alpha-bounds UV fraction `(u, v)` for Oblivion HUD ribbon textures

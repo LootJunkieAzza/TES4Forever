@@ -1272,6 +1272,20 @@ fn preload_book_assets(
     }
 }
 
+pub(crate) fn on_dock_tab_click(
+    click: On<PointerClick>,
+    btns: Query<&style::HudDockTabButton>,
+    mut state: ResMut<OblivionMenuState>,
+    mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
+) {
+    if let Ok(btn) = btns.get(click.entity) {
+        if state.tab != btn.0 {
+            state.set_tab(btn.0);
+            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
+        }
+    }
+}
+
 pub(crate) fn on_map_mode_click(
     click: On<PointerClick>,
     btns: Query<&MapModeButton>,

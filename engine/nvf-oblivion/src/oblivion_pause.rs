@@ -444,7 +444,7 @@ fn draw_pause(
         OblivionPausePage::Main => (440.0, 560.0),
         OblivionPausePage::Load => (620.0, 480.0),
         OblivionPausePage::Options => (560.0, 430.0),
-        OblivionPausePage::Quit => (380.0, 300.0),
+        OblivionPausePage::Quit => (460.0, 368.0),
     };
 
     commands
@@ -560,14 +560,34 @@ fn draw_pause(
                                     draw_options_page(body, &bsa, difficulty, layout, selected);
                                 }
                                 OblivionPausePage::Quit => {
-                                    body.spawn(body_text("Return to the Main Menu or exit Oblivion?", 14.5, INK_MUTED));
+                                    body.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        max_width: Val::Percent(100.0),
+                                        padding: UiRect::horizontal(Val::Px(14.0)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    })
+                                    .with_children(|prompt| {
+                                        prompt.spawn((
+                                            Node {
+                                                max_width: Val::Percent(100.0),
+                                                ..default()
+                                            },
+                                            body_text(
+                                                "Return to the Main Menu\nor exit Oblivion?",
+                                                14.0,
+                                                INK_MUTED,
+                                            ),
+                                        ));
+                                    });
                                     spawn_menu_button(
                                         body,
                                         &bsa,
                                         "Main Menu",
                                         selected == 0,
                                         true,
-                                        224.0,
+                                        240.0,
                                         44.0,
                                         PauseBtn::QuitMainMenu,
                                     );
@@ -577,7 +597,7 @@ fn draw_pause(
                                         "Exit Game",
                                         selected == 1,
                                         true,
-                                        224.0,
+                                        240.0,
                                         44.0,
                                         PauseBtn::QuitExit,
                                     );
@@ -587,7 +607,7 @@ fn draw_pause(
                                         "Cancel",
                                         selected == 2,
                                         true,
-                                        224.0,
+                                        240.0,
                                         44.0,
                                         PauseBtn::BackToMain,
                                     );

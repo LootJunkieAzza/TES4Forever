@@ -43,6 +43,10 @@ pub(crate) fn install(app: &mut App) {
             .run_if(in_state(PlayState::Menu))
             .run_if(nvf_assets::data::oblivion_game),
     );
+    app.add_systems(
+        Last,
+        chargen_hook::enforce_oblivion_chargen_cursor.run_if(nvf_assets::data::oblivion_game),
+    );
 }
 
 mod book_hook {
@@ -269,6 +273,20 @@ mod chargen_hook {
     use nvf_play::script::ScriptState;
     use nvf_play::sim::SimState;
 
+    pub(super) fn enforce_oblivion_chargen_cursor(
+        st: Option<Res<ChargenMenus>>,
+        mut windows: Query<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
+    ) {
+        if st.is_some_and(|s| matches!(s.open, Some(OpenMenu::Oblivion(_))) && !s.answered) {
+            if let Ok(mut cursor) = windows.single_mut() {
+                if !cursor.visible || cursor.grab_mode != bevy::window::CursorGrabMode::None {
+                    cursor.visible = true;
+                    cursor.grab_mode = bevy::window::CursorGrabMode::None;
+                }
+            }
+        }
+    }
+
     pub(super) fn forward_oblivion_altar_requests(
         script: Option<ResMut<ScriptState>>,
         sim: Option<ResMut<SimState>>,
@@ -390,6 +408,21 @@ pub(super) fn draw_oblivion_chargen(
                 });
         }
         OpenMenu::Oblivion(m) => {
+            let sel_race = m.races.get(m.selected_race);
+            let hair_name = m
+                .hair_options
+                .get(m.hair_idx)
+                .map(|(_, n)| n.clone())
+                .unwrap_or_else(|| "Default".into());
+            let eye_name = m
+                .eye_options
+                .get(m.eye_idx)
+                .map(|(_, n)| n.clone())
+                .unwrap_or_else(|| "Default".into());
+            let mut face_sliders_pct = [0i16; 6];
+            for (dst, &src) in face_sliders_pct.iter_mut().zip(m.face_sliders.iter()) {
+                *dst = (src * 100.0).round().clamp(-100.0, 100.0) as i16;
+            }
             let view = ChargenCardView {
                 draft: m.draft.clone(),
                 player_name: m.player_name.clone(),
@@ -400,6 +433,14 @@ pub(super) fn draw_oblivion_chargen(
                 selected_race: m.selected_race,
                 selected_class: m.selected_class,
                 selected_birthsign: m.selected_birthsign,
+                race_tab: m.race_tab,
+                editing_name: m.editing_name,
+                hair_name,
+                hair_color_idx: m.hair_color_idx,
+                eye_name,
+                face_sliders_pct,
+                race_attributes: sel_race.map_or([40; 8], |r| r.base_attributes),
+                magicka_bonus: sel_race.map_or(0, |r| r.magicka_bonus.round() as i32),
             };
             let menu_label = match m.kind {
                 fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => "Race",
@@ -451,6 +492,7 @@ pub(super) fn draw_oblivion_chargen(
                 selected_race: 0,
                 selected_class: 0,
                 selected_birthsign: 0,
+                ..Default::default()
             };
             commands
                 .spawn((

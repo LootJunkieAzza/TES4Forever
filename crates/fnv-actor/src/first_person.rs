@@ -316,11 +316,13 @@ pub fn partition_arm_shape(name: &str, parts: impl IntoIterator<Item = u16>) -> 
 pub fn show(actors: &ActorForms, p: &Part) -> Option<Show> {
     match p.role.as_str() {
         "body:upper_body" => Some(Show::Arms),
-        "body:left_hand" | "body:right_hand" => Some(Show::Whole),
+        "body:left_hand" | "body:right_hand" | "body:hand" => Some(Show::Whole),
         "armor" => {
             let slots = actors.armors.get(&p.form)?.slots;
             if slots & slot::UPPER_BODY != 0 {
                 Some(Show::Arms)
+            } else if actors.tes4 {
+                (slots & (1 << 4) != 0).then_some(Show::Whole)
             } else if slots & (slot::LEFT_HAND | slot::RIGHT_HAND | slot::PIPBOY) != 0 {
                 Some(Show::Whole)
             } else {
@@ -584,6 +586,22 @@ mod tests {
         ];
         let shows: Vec<_> = parts.iter().map(|p| show(&actors, p)).collect();
         assert_eq!(shows, [Some(Show::Arms), Some(Show::Whole), None, None, Some(Show::Arms), Some(Show::Whole), None, Some(Show::Whole)]);
+
+        // TES4 bare hands (`body:hand`) must still show in first person when gloves/Wrist Irons
+        // are unequipped, while TES4 lower-body (1<<3) and foot (1<<5) armor stay out of 1P.
+        let mut tes4 = ActorForms { tes4: true, ..ActorForms::default() };
+        tes4.armors.insert(FormId(0x20), armor(1 << 4)); // TES4 Hand (Wrist Irons / gauntlets)
+        tes4.armors.insert(FormId(0x21), armor(1 << 3)); // TES4 Lower Body (pants)
+        tes4.armors.insert(FormId(0x22), armor(1 << 5)); // TES4 Foot (shoes)
+        let tes4_parts = [
+            part("body:upper_body", 1, r"meshes\characters\_male\upperbody.nif"),
+            part("body:hand", 1, r"meshes\characters\_male\hand.nif"),
+            part("armor", 0x20, r"meshes\clothes\lowerclass\wristirons\m\hand.nif"),
+            part("armor", 0x21, r"meshes\clothes\lowerclass\01\m\pants.nif"),
+            part("armor", 0x22, r"meshes\clothes\lowerclass\01\m\shoes.nif"),
+        ];
+        let tes4_shows: Vec<_> = tes4_parts.iter().map(|p| show(&tes4, p)).collect();
+        assert_eq!(tes4_shows, [Some(Show::Arms), Some(Show::Whole), Some(Show::Whole), None, None]);
     }
 
     #[test]

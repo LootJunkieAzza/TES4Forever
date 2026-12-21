@@ -374,6 +374,7 @@ impl Plugin for OblivionWorldPlugin {
                     sync_flora_visibility,
                     consume_thieves_den_skeleton_deaths,
                     sync_oblivion_horse_mount,
+                    drive_hanging_prison_chains,
                 )
                     .chain()
                     // Standalone screenshots have no play message queues or state.
@@ -2679,8 +2680,13 @@ fn tick_live_contacts(
             for &raw in &c.refs {
                 let id = FormId(raw);
                 let Some(r) = sim.refs.get(id) else { continue };
-                if Some(r.base) == alchemy || Some(r.base) == forge || trap_sound(r.base).is_some()
-                {
+                let is_trip_or_trap = trap_sound(r.base).is_some()
+                    || classify_oblivion_tripwire_or_trap(
+                        r.base,
+                        record_edid_and_model(Some(&wd), r.base).0.as_deref(),
+                    )
+                    .is_some();
+                if Some(r.base) == alchemy || Some(r.base) == forge || is_trip_or_trap {
                     cache
                         .fixtures
                         .push((id, r.base, r.pos, r.scale.unwrap_or(1.)));
@@ -2712,13 +2718,21 @@ fn tick_live_contacts(
     }
     let (mut alchemy, mut forge) = (f32::INFINITY, f32::INFINITY);
     let mut hits = Vec::new();
+    let mut anim_triggers: Vec<(FormId, &'static str)> = Vec::new();
+    let mut script_triggers: Vec<(FormId, FormId)> = Vec::new();
     for &(id, base, pos, scale) in &cache.fixtures {
         if !sim.world.is_enabled(id).unwrap_or(false) {
             continue;
         }
         let center = sim.world.peek(id).map_or(pos, |r| r.pos);
         let distance = Vec3::from(center).distance(player.feet.into());
-        let Some((name, sfx, radius)) = trap_sound(base) else {
+        let cave_trap = classify_oblivion_tripwire_or_trap(
+            base,
+            record_edid_and_model(Some(&wd), base).0.as_deref(),
+        );
+        let Some((name, sfx, radius)) =
+            trap_sound(base).or_else(|| cave_trap.map(|(_, n, s, r)| (n, s, r)))
+        else {
             if ACTI_FROSTCRAG_ALCHEMY_STATION.matches(rt.game.data, base) {
                 alchemy = alchemy.min(distance);
             } else {
@@ -2726,12 +2740,19 @@ fn tick_live_contacts(
             }
             continue;
         };
+        let is_tripwire = cave_trap
+            .is_some_and(|(k, _, _, _)| k == OblivionCaveTrapKind::Tripwire);
         let trap = objects.traps.entry(id).or_insert_with(|| {
-            AyleidTrapState::new(classify_ayleid_trap_kind(Some(name), None), 35., 5.)
+            AyleidTrapState::new(
+                classify_ayleid_trap_kind(Some(name), None),
+                if is_tripwire { 0.0 } else { 35.0 },
+                if is_tripwire { 9999.0 } else { 5.0 },
+            )
         });
         if !trap.armed {
             continue;
         }
+        let mut fired_by: Option<FormId> = None;
         let mut damage = None;
         for (&actor, &feet) in &positions {
             if enters_trap(
@@ -2740,23 +2761,86 @@ fn tick_live_contacts(
                 center,
                 radius * scale,
             ) {
-                if damage.is_none() {
+                if fired_by.is_none() {
+                    fired_by = Some(actor);
                     damage = trap.trigger();
                 }
-                if let Some(dmg) = damage {
+                if let Some(dmg) = damage.filter(|&d| d > 0.0) {
                     hits.push((actor, dmg));
                 }
             }
         }
-        if damage.is_some() {
+        if let Some(actor) = fired_by {
             sound.write(nvf_play::sfx::PlaySound {
                 sound: FormId(sfx),
                 at: Some(center),
             });
+            if is_tripwire {
+                // Natural Caverns tripwire (`CGTrigTripwire01`): snap the wire (`PlayGroup Forward`),
+                // fire `OnTrigger` for its script, and daisy-chain its `XESP` linked log/mace traps
+                // (`PlayGroup Unequip`) so hanging spiked logs / rolling logs visibly release!
+                script_triggers.push((id, actor));
+                anim_triggers.push((id, "Forward"));
+                let mut cur = id;
+                let mut visited = std::collections::BTreeSet::from([id]);
+                for _ in 0..6 {
+                    let Some(parent_ref) = sim
+                        .world
+                        .enable_parent(cur)
+                        .map(|p| p.reference)
+                        .filter(|p| p.0 != 0 && visited.insert(*p))
+                    else {
+                        break;
+                    };
+                    let linked_center = sim
+                        .world
+                        .peek(parent_ref)
+                        .map(|r| r.pos)
+                        .or_else(|| sim.refs.get(parent_ref).map(|r| r.pos))
+                        .unwrap_or(center);
+                    anim_triggers.push((parent_ref, "Unequip"));
+                    sound.write(nvf_play::sfx::PlaySound {
+                        sound: FormId(0x0008_4A96),
+                        at: Some(linked_center),
+                    });
+                    for (&target, &feet) in &positions {
+                        if Vec3::from(linked_center).distance(feet.into()) <= 144.0 {
+                            hits.push((target, 35.0));
+                        }
+                    }
+                    cur = parent_ref;
+                }
+            } else if cave_trap.is_some() {
+                anim_triggers.push((id, "Unequip"));
+            }
         }
     }
     cache.positions = positions;
     nvf_play::script::with_world(rt, &mut sim, |rt| {
+        for (trip_ref, actor) in script_triggers {
+            rt.game.ref_event(
+                trip_ref,
+                fnv_game::game::event::ON_TRIGGER,
+                Some(fnv_script::vm::Value::Ref(actor.0)),
+                Some(actor),
+            );
+        }
+        for (target_ref, group_name) in anim_triggers {
+            let group = rt
+                .game
+                .anim_group_code(group_name)
+                .unwrap_or(if group_name.eq_ignore_ascii_case("Unequip") {
+                    26
+                } else {
+                    2
+                });
+            rt.game.ask_anim(fnv_game::anims::AnimRequest {
+                on: target_ref,
+                group,
+                name: Some(group_name.to_string()),
+                start: fnv_game::anims::Start::Immediate,
+            });
+        }
         for (actor, damage) in hits {
             if actor == FormId::PLAYER_REF {
                 let o = rt.game.player.oblivion.get_or_insert_with(Default::default);
@@ -2767,6 +2851,102 @@ fn tick_live_contacts(
         }
         tick_live_dlc(&mut rt.game, time.delta_secs(), alchemy, forge);
     });
+}
+
+#[derive(Default)]
+struct HangingChainSwayState {
+    cell: Option<u32>,
+    last_player_feet: Option<[f32; 3]>,
+    /// `(ref_id, base_rotation, angle_rad, ang_vel, sfx_cooldown_secs)`
+    chains: std::collections::BTreeMap<u32, (Option<Quat>, f32, f32, f32)>,
+    sfx_variant: usize,
+}
+
+/// Gives Oblivion hanging prison chains (`PrisonCellChains01`, `0x00085A44`) safe, bounded
+/// damped pendulum sway + chain clink SFX when the player brushes past them — without turning
+/// 32 unjointed Havok rigid bodies unstable in `fnv-phys`.
+#[allow(clippy::too_many_arguments)]
+fn drive_hanging_prison_chains(
+    gate: OblivionPlayGate,
+    time: Res<Time>,
+    loc: Option<Res<Location>>,
+    player: Option<Res<Player>>,
+    sim: Option<Res<SimState>>,
+    wd: Option<Res<WorldData>>,
+    mut sway: Local<HangingChainSwayState>,
+    mut visuals: Query<(&nvf_play::RefVisual, &mut Transform, &GlobalTransform)>,
+    mut play_sfx: MessageWriter<PlaySoundPath>,
+) {
+    if !nvf_assets::data::oblivion_game() || !gate.is_playing() {
+        return;
+    }
+    let (Some(loc), Some(player), Some(sim), Some(wd)) = (loc, player, sim, wd) else {
+        return;
+    };
+    let cell = loc.interior;
+    if sway.cell != cell {
+        sway.cell = cell;
+        sway.chains.clear();
+        sway.last_player_feet = Some(player.feet);
+        if let Some(c) = cell.and_then(|id| wd.index.cells.get(&id)) {
+            for &raw in &c.refs {
+                let Some(r) = sim.refs.get(FormId(raw)) else { continue };
+                let edid = record_edid_and_model(Some(&wd), r.base).0;
+                if is_hanging_chain_base(r.base, edid.as_deref()) {
+                    sway.chains.insert(raw, (None, 0.0, 0.0, 0.0));
+                }
+            }
+        }
+    }
+    if sway.chains.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs().max(0.0);
+    let prev = sway.last_player_feet.replace(player.feet).unwrap_or(player.feet);
+    let move_delta = Vec3::from(player.feet) - Vec3::from(prev);
+    let speed = if dt > 1e-4 { move_delta.length() / dt } else { 0.0 };
+
+    let sway_ref = &mut *sway;
+    let sfx_variant = &mut sway_ref.sfx_variant;
+    let chains = &mut sway_ref.chains;
+    for (vis, mut tr, gt) in &mut visuals {
+        let Some((base_rot, angle, vel, cooldown)) = chains.get_mut(&vis.0) else {
+            continue;
+        };
+        let rest = *base_rot.get_or_insert(tr.rotation);
+        *cooldown = (*cooldown - dt).max(0.0);
+        let chain_pos = space::to_game(gt.translation());
+        let dx = player.feet[0] - chain_pos[0];
+        let dy = player.feet[1] - chain_pos[1];
+        let horiz_dist = (dx * dx + dy * dy).sqrt();
+        let dz = (player.feet[2] + 64.0 - chain_pos[2]).abs();
+        let mut impulse = 0.0;
+        if horiz_dist <= 76.0 && dz <= 140.0 && speed > 18.0 {
+            let dir = if dx + dy >= 0.0 { 1.0 } else { -1.0 };
+            impulse = dir * (speed / 220.0).clamp(0.35, 1.8) * dt * 14.0;
+            if *cooldown <= 0.0 {
+                *cooldown = 0.75;
+                let path = physics_collision_sfx_path(
+                    OblivionPhysicsMaterial::Chain,
+                    OblivionImpactWeight::Light,
+                    *sfx_variant,
+                );
+                *sfx_variant = sfx_variant.wrapping_add(1);
+                play_sfx.write(PlaySoundPath {
+                    path: strip_sound_prefix(path),
+                    at: Some(chain_pos),
+                });
+            }
+        }
+        let (next_a, next_v) = step_chain_sway(*angle, *vel, impulse, dt);
+        *angle = next_a;
+        *vel = next_v;
+        if next_a.abs() > 0.0 {
+            tr.rotation = rest * Quat::from_rotation_x(next_a) * Quat::from_rotation_y(next_a * 0.45);
+        } else if tr.rotation != rest {
+            tr.rotation = rest;
+        }
+    }
 }
 
 // Oblivion.esm ACTI and SOUN pairs. Radii are in game units.

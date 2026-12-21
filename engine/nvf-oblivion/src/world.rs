@@ -1477,7 +1477,9 @@ mod tests {
     fn imperial_dungeon_actor_placements_survive_ai_registration() {
         // [observed: Oblivion.esm CELL 0001FBB9 ACHR DATA, rounded to game units]
         // Valen Dreth, Uriel Septim, Baurus, Glenroy and Renote respectively.
-        assert!(!nvf_play::oblivion_session::resident_owns_actors(true, true));
+        // Single-owner actor spawning: residents::drive owns TES4 actors when
+        // resident AI is active (`all == true`) so the cell streamer never spawns twins.
+        assert!(nvf_play::oblivion_session::resident_owns_actors(true, true));
         for pos in [
             [-250., -69., -100.],
             [-535., 1157., 489.],
@@ -1823,6 +1825,160 @@ fn trap_contact_crossing_and_reset() {
     assert_eq!(trap.trigger(), None);
     trap.tick_reset(5.);
     assert_eq!(trap.trigger(), Some(35.));
+}
+
+/// Interior floor fall-through guard for corpses when `terrain_z` is `None`.
+/// Returns `true` when a ragdoll's lowest bone has dropped far below its actor root
+/// (or turned non-finite), preventing corpses from falling into the void and stretching.
+pub fn interior_corpse_fell_through(lowest_z: f32, root_z: f32) -> bool {
+    !lowest_z.is_finite() || !root_z.is_finite() || lowest_z < root_z - 220.0
+}
+
+/// Clamps a ragdoll bone's local translation relative to its parent's bind offset so a
+/// glitched physics body can never stretch skinned corpse vertices infinitely downward.
+pub fn clamp_ragdoll_bone_translation(translation: Vec3, bind_offset: Vec3) -> Vec3 {
+    if !translation.is_finite() {
+        return bind_offset;
+    }
+    let delta = translation - bind_offset;
+    let max_stretch = bind_offset.length().max(24.0) * 2.5 + 36.0;
+    let len = delta.length();
+    if len > max_stretch {
+        bind_offset + delta * (max_stretch / len)
+    } else {
+        translation
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn ragdoll_interior_fall_and_stretch_guards_clamp_explosions() {
+    assert!(!interior_corpse_fell_through(100.0, 120.0));
+    assert!(!interior_corpse_fell_through(-80.0, 120.0));
+    assert!(interior_corpse_fell_through(-150.0, 120.0));
+    assert!(interior_corpse_fell_through(f32::NAN, 120.0));
+
+    let bind = Vec3::new(0.0, 0.0, 18.0);
+    let normal = Vec3::new(4.0, -3.0, 16.0);
+    assert_eq!(clamp_ragdoll_bone_translation(normal, bind), normal);
+
+    let exploded = Vec3::new(0.0, 0.0, -5000.0);
+    let clamped = clamp_ragdoll_bone_translation(exploded, bind);
+    assert!((clamped - bind).length() <= 24.0 * 2.5 + 36.0 + 1e-3);
+    assert_eq!(clamp_ragdoll_bone_translation(Vec3::NAN, bind), bind);
+}
+
+/// Verified Oblivion Natural Caverns tripwire & log/mace trap base FormIDs (`Oblivion.esm`).
+pub const FORM_CG_TRIG_TRIPWIRE_01: FormId = FormId(0x000C_D4CC);
+pub const FORM_CTRAP_SWING_MACE_LONG_01: FormId = FormId(0x0005_1ABF);
+pub const FORM_CTRAP_LOGS_01: FormId = FormId(0x0005_1AC1);
+/// Verified Imperial Prison hanging cell chains `STAT` base (`PrisonCellChains01`, `Oblivion.esm`).
+pub const FORM_PRISON_CELL_CHAINS_01: FormId = FormId(0x0008_5A44);
+
+/// Classification of live Oblivion dungeon tripwires and linked mechanical traps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OblivionCaveTrapKind {
+    Tripwire,
+    SwingingMace,
+    RollingLogs,
+}
+
+/// Classifies an Oblivion cave tripwire or mechanical log/mace trap by verified base FormID
+/// or EditorID, returning `(kind, trap_category_name, sfx_form_id, trigger_radius_units)`.
+pub fn classify_oblivion_tripwire_or_trap(
+    base: FormId,
+    edid: Option<&str>,
+) -> Option<(OblivionCaveTrapKind, &'static str, u32, f32)> {
+    match base {
+        FORM_CG_TRIG_TRIPWIRE_01 => {
+            return Some((OblivionCaveTrapKind::Tripwire, "Tripwire", 0x0008_4A96, 56.0));
+        }
+        FORM_CTRAP_SWING_MACE_LONG_01 => {
+            return Some((OblivionCaveTrapKind::SwingingMace, "SwingBlade", 0x0008_4A96, 112.0));
+        }
+        FORM_CTRAP_LOGS_01 => {
+            return Some((OblivionCaveTrapKind::RollingLogs, "SpikePit", 0x0008_4A96, 128.0));
+        }
+        _ => {}
+    }
+    let low = edid?.to_ascii_lowercase();
+    if low.contains("tripwire") {
+        Some((OblivionCaveTrapKind::Tripwire, "Tripwire", 0x0008_4A96, 56.0))
+    } else if low.contains("trapswingmace") || low.contains("swingmace") {
+        Some((OblivionCaveTrapKind::SwingingMace, "SwingBlade", 0x0008_4A96, 112.0))
+    } else if low.contains("traplogs") || low.contains("logtrap") {
+        Some((OblivionCaveTrapKind::RollingLogs, "SpikePit", 0x0008_4A96, 128.0))
+    } else {
+        None
+    }
+}
+
+/// Returns `true` when `base` / `edid` represents hanging prison/dungeon chains that should
+/// gently sway when bumped by the player without destabilizing Havok/Rapier physics.
+pub fn is_hanging_chain_base(base: FormId, edid: Option<&str>) -> bool {
+    if base == FORM_PRISON_CELL_CHAINS_01 {
+        return true;
+    }
+    edid.is_some_and(|e| {
+        let low = e.to_ascii_lowercase();
+        low.contains("cellchains") || low.contains("hangingchain")
+    })
+}
+
+/// Damped pendulum integrator for hanging prison chains. Bounded to `±0.42 rad` (~24°)
+/// with non-finite guards so chains sway smoothly on bump and settle cleanly to rest.
+pub fn step_chain_sway(angle_rad: f32, ang_vel: f32, impulse: f32, dt: f32) -> (f32, f32) {
+    if !angle_rad.is_finite() || !ang_vel.is_finite() || !dt.is_finite() || dt <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let step = dt.min(0.05);
+    let imp = if impulse.is_finite() { impulse.clamp(-3.5, 3.5) } else { 0.0 };
+    // Natural frequency omega^2 = 14.0 (~0.6 Hz pendulum), damping zeta = 1.6.
+    let accel = -14.0 * angle_rad - 1.6 * ang_vel;
+    let next_vel = (ang_vel + imp + accel * step).clamp(-4.5, 4.5);
+    let next_angle = (angle_rad + next_vel * step).clamp(-0.42, 0.42);
+    if next_angle.abs() < 1e-4 && next_vel.abs() < 1e-4 {
+        (0.0, 0.0)
+    } else {
+        (next_angle, next_vel)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn oblivion_tripwire_trap_and_hanging_chain_sway_work_cleanly() {
+    assert_eq!(
+        classify_oblivion_tripwire_or_trap(FORM_CG_TRIG_TRIPWIRE_01, None).map(|t| t.0),
+        Some(OblivionCaveTrapKind::Tripwire)
+    );
+    assert_eq!(
+        classify_oblivion_tripwire_or_trap(FORM_CTRAP_SWING_MACE_LONG_01, None).map(|t| t.0),
+        Some(OblivionCaveTrapKind::SwingingMace)
+    );
+    assert_eq!(
+        classify_oblivion_tripwire_or_trap(FORM_CTRAP_LOGS_01, None).map(|t| t.0),
+        Some(OblivionCaveTrapKind::RollingLogs)
+    );
+    assert_eq!(
+        classify_oblivion_tripwire_or_trap(FormId(0x9999), Some("CTrigTripwire02")).map(|t| t.0),
+        Some(OblivionCaveTrapKind::Tripwire)
+    );
+    assert!(is_hanging_chain_base(FORM_PRISON_CELL_CHAINS_01, None));
+    assert!(is_hanging_chain_base(FormId(0x1), Some("PrisonCellChains02")));
+    assert!(!is_hanging_chain_base(FormId(0x1), Some("ImperialWall01")));
+
+    // Bump imparts sway, stays bounded, and decays cleanly over time.
+    let (mut ang, mut vel) = step_chain_sway(0.0, 0.0, 2.2, 0.016);
+    assert!(ang.abs() > 0.01 && ang.abs() <= 0.42);
+    let peak = ang.abs();
+    for _ in 0..400 {
+        let (a, v) = step_chain_sway(ang, vel, 0.0, 0.016);
+        assert!(a.abs() <= 0.42);
+        ang = a;
+        vel = v;
+    }
+    assert!(ang.abs() < peak * 0.25);
+    assert_eq!(step_chain_sway(f32::NAN, 0.0, 1.0, 0.016), (0.0, 0.0));
 }
 
 /// Defaults are edge-triggered so manual door toggles survive subsequent frames.

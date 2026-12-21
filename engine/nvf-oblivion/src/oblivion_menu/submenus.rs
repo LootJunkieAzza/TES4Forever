@@ -4861,6 +4861,14 @@ pub struct ChargenCardView {
     pub selected_race: usize,
     pub selected_class: usize,
     pub selected_birthsign: usize,
+    pub race_tab: u8,
+    pub editing_name: bool,
+    pub hair_name: String,
+    pub hair_color_idx: usize,
+    pub eye_name: String,
+    pub face_sliders_pct: [i16; 6],
+    pub race_attributes: [u8; 8],
+    pub magicka_bonus: i32,
 }
 
 pub fn spawn_chargen_panel(
@@ -4949,55 +4957,63 @@ fn spawn_race_only_chargen_panel(
         .unwrap_or("Imperial");
     let arrow_img = |parent: &mut ChildSpawnerCommands, path: &str, action: CardAction| {
         parent
-            .spawn(Node {
-                width: Val::Px(65.0),
-                height: Val::Px(22.0),
-                flex_shrink: 0.0,
-                ..default()
-            })
-            .insert((Pickable::default(), action))
+            .spawn((
+                nvf_play::ui_pointer::Button,
+                Node {
+                    width: Val::Px(56.0),
+                    height: Val::Px(22.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::default(),
+                action,
+            ))
             .with_children(|slot| {
                 spawn_scroll_part(slot, bsa, path);
             });
     };
-    let selector_row = |parent: &mut ChildSpawnerCommands, label: &str, value: &str| {
+    let selector_row = |parent: &mut ChildSpawnerCommands,
+                        label: &str,
+                        value: &str,
+                        left: CardAction,
+                        right: CardAction| {
         parent
             .spawn(Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
+                row_gap: Val::Px(2.0),
                 ..default()
             })
             .with_children(|grp| {
-                grp.spawn(body_text(label, 13.5, INK_MUTED));
+                grp.spawn(body_text(label, 12.5, INK_MUTED));
                 grp.spawn(Node {
                     width: Val::Percent(100.0),
-                    min_height: Val::Px(34.0),
+                    min_height: Val::Px(30.0),
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::SpaceBetween,
-                    column_gap: Val::Px(8.0),
-                    padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                    column_gap: Val::Px(6.0),
+                    padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
                     position_type: PositionType::Relative,
                     ..default()
                 })
                 .with_children(|row| {
-                    arrow_img(row, paths::HSCROLL_LEFT, if label == "Gender" { CardAction::Gender } else { CardAction::Race(-1) });
-                    spawn_title(row, kit, value, 19.0, INK_DARK);
-                    arrow_img(row, paths::HSCROLL_RIGHT, if label == "Gender" { CardAction::Gender } else { CardAction::Race(1) });
+                    arrow_img(row, paths::HSCROLL_LEFT, left);
+                    spawn_title(row, kit, value, 17.5, INK_DARK);
+                    arrow_img(row, paths::HSCROLL_RIGHT, right);
                 });
             });
     };
 
-    // Dedicated Race-only left panel (`T115 P0`) leaving the 3D character fully visible on the right.
-    spawn_gen_nine_slice(p, bsa, Val::Px(420.0), Val::Px(550.0), 18.0, Color::WHITE, |c| {
+    // Dedicated Race & Appearance left panel leaving the 3D character fully visible on the right.
+    spawn_gen_nine_slice(p, bsa, Val::Px(456.0), Val::Px(610.0), 18.0, Color::WHITE, |c| {
         c.spawn(Node {
             width: Val::Percent(100.0),
             flex_grow: 1.0,
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::SpaceBetween,
-            row_gap: Val::Px(12.0),
-            padding: UiRect::all(Val::Px(12.0)),
+            row_gap: Val::Px(8.0),
+            padding: UiRect::all(Val::Px(10.0)),
             overflow: Overflow::clip(),
             ..default()
         })
@@ -5006,63 +5022,368 @@ fn spawn_race_only_chargen_panel(
                 .spawn(Node {
                     width: Val::Percent(100.0),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(12.0),
+                    row_gap: Val::Px(8.0),
                     ..default()
                 })
                 .with_children(|top| {
-                    spawn_title(top, kit, heading, 21.0, INK_DARK);
+                    spawn_title(top, kit, heading, 20.0, INK_DARK);
                     spawn_rule(top);
 
-                    // Name input recess.
+                    // 3 customization sub-tabs: Identity | Hair & Eyes | Face.
                     top.spawn(Node {
                         width: Val::Percent(100.0),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(4.0),
+                        flex_direction: FlexDirection::Row,
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: Val::Px(6.0),
                         ..default()
                     })
-                    .with_children(|name_grp| {
-                        name_grp.spawn(body_text("Name", 13.5, INK_MUTED));
-                        name_grp
-                            .spawn(Node {
+                    .with_children(|tabs| {
+                        for (idx, label) in [(0u8, "Identity"), (1u8, "Hair & Eyes"), (2u8, "Face")] {
+                            let active = view.race_tab == idx;
+                            tabs.spawn((
+                                nvf_play::ui_pointer::Button,
+                                CardAction::RaceTab(idx),
+                                Pickable::default(),
+                                Node {
+                                    flex_grow: 1.0,
+                                    height: Val::Px(28.0),
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    border: UiRect::all(Val::Px(if active { 2.0 } else { 1.0 })),
+                                    ..default()
+                                },
+                                BackgroundColor(if active {
+                                    Color::srgba(0.56, 0.38, 0.18, 0.34)
+                                } else {
+                                    Color::srgba(0.28, 0.19, 0.11, 0.10)
+                                }),
+                                BorderColor::all(if active {
+                                    Color::srgb(0.46, 0.25, 0.10)
+                                } else {
+                                    Color::srgba(0.40, 0.28, 0.16, 0.45)
+                                }),
+                            ))
+                            .with_children(|tab| {
+                                tab.spawn((
+                                    body_text(label, 13.0, if active { CRIMSON } else { INK_DARK }),
+                                    Pickable::IGNORE,
+                                ));
+                            });
+                        }
+                    });
+
+                    match view.race_tab {
+                        0 => {
+                            // Clickable Name input recess (click to type, Enter to confirm).
+                            top.spawn(Node {
                                 width: Val::Percent(100.0),
-                                min_height: Val::Px(34.0),
-                                align_items: AlignItems::Center,
-                                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                                position_type: PositionType::Relative,
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(2.0),
                                 ..default()
                             })
-                            .with_children(|box_node| {
-                                box_node.spawn(body_text(&view.player_name, 15.0, INK_DARK));
+                            .with_children(|name_grp| {
+                                name_grp.spawn(body_text(
+                                    if view.editing_name {
+                                        "Name (typing — press Enter when done)"
+                                    } else {
+                                        "Name (click to edit)"
+                                    },
+                                    12.0,
+                                    if view.editing_name { CRIMSON } else { INK_MUTED },
+                                ));
+                                let shown_name = if view.editing_name {
+                                    format!("{}|", view.player_name)
+                                } else {
+                                    view.player_name.clone()
+                                };
+                                name_grp
+                                    .spawn((
+                                        nvf_play::ui_pointer::Button,
+                                        CardAction::ToggleNameEdit,
+                                        Pickable::default(),
+                                        Node {
+                                            width: Val::Percent(100.0),
+                                            min_height: Val::Px(32.0),
+                                            align_items: AlignItems::Center,
+                                            padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                            border: UiRect::all(Val::Px(if view.editing_name {
+                                                2.0
+                                            } else {
+                                                1.0
+                                            })),
+                                            ..default()
+                                        },
+                                        BackgroundColor(if view.editing_name {
+                                            Color::srgba(0.98, 0.94, 0.82, 0.78)
+                                        } else {
+                                            Color::srgba(0.28, 0.19, 0.11, 0.09)
+                                        }),
+                                        BorderColor::all(if view.editing_name {
+                                            CRIMSON
+                                        } else {
+                                            Color::srgba(0.42, 0.30, 0.18, 0.55)
+                                        }),
+                                    ))
+                                    .with_children(|box_node| {
+                                        box_node.spawn((
+                                            body_text(shown_name, 15.0, INK_DARK),
+                                            Pickable::IGNORE,
+                                        ));
+                                    });
                             });
-                    });
 
-                    // Gender & Race arrow selectors.
-                    selector_row(top, "Gender", if view.female { "Female" } else { "Male" });
-                    selector_row(top, "Race", sel_race);
+                            // Gender & Race arrow selectors.
+                            selector_row(
+                                top,
+                                "Gender",
+                                if view.female { "Female" } else { "Male" },
+                                CardAction::Gender,
+                                CardAction::Gender,
+                            );
+                            selector_row(
+                                top,
+                                "Race",
+                                sel_race,
+                                CardAction::Race(-1),
+                                CardAction::Race(1),
+                            );
 
-                    // Race Lore parchment box.
-                    top.spawn(Node {
-                        width: Val::Percent(100.0),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(4.0),
-                        padding: UiRect::all(Val::Px(8.0)),
-                        ..default()
-                    })
-                    .with_children(|lore| {
-                        spawn_rule(lore);
-                        lore.spawn(body_text(race_lore_summary(sel_race), 18.0, INK_BODY));
-                    });
+                            // Direct 2-column clickable grid of all 10 playable races.
+                            top.spawn(Node {
+                                width: Val::Percent(100.0),
+                                display: Display::Grid,
+                                grid_template_columns: vec![
+                                    RepeatedGridTrack::flex(2, 1.0),
+                                ],
+                                row_gap: Val::Px(4.0),
+                                column_gap: Val::Px(6.0),
+                                ..default()
+                            })
+                            .with_children(|grid| {
+                                for (i, name) in view.races.iter().enumerate() {
+                                    let sel = i == view.selected_race;
+                                    grid.spawn((
+                                        nvf_play::ui_pointer::Button,
+                                        CardAction::Choose(i),
+                                        Pickable::default(),
+                                        Node {
+                                            height: Val::Px(24.0),
+                                            align_items: AlignItems::Center,
+                                            justify_content: JustifyContent::Center,
+                                            padding: UiRect::axes(Val::Px(6.0), Val::Px(1.0)),
+                                            border: UiRect::all(Val::Px(if sel { 1.5 } else { 1.0 })),
+                                            ..default()
+                                        },
+                                        BackgroundColor(if sel {
+                                            Color::srgba(0.56, 0.36, 0.16, 0.36)
+                                        } else {
+                                            Color::srgba(0.28, 0.19, 0.11, 0.08)
+                                        }),
+                                        BorderColor::all(if sel {
+                                            CRIMSON
+                                        } else {
+                                            Color::srgba(0.42, 0.30, 0.18, 0.35)
+                                        }),
+                                    ))
+                                    .with_children(|cell| {
+                                        cell.spawn((
+                                            body_text(
+                                                name,
+                                                12.5,
+                                                if sel { CRIMSON } else { INK_DARK },
+                                            ),
+                                            Pickable::IGNORE,
+                                        ));
+                                    });
+                                }
+                            });
+
+                            // Racial attributes + lore summary.
+                            let a = view.race_attributes;
+                            let bonus = if view.magicka_bonus > 0 {
+                                format!("  |  +{} Magicka", view.magicka_bonus)
+                            } else {
+                                String::new()
+                            };
+                            top.spawn(Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(4.0),
+                                padding: UiRect::axes(Val::Px(6.0), Val::Px(4.0)),
+                                ..default()
+                            })
+                            .with_children(|lore| {
+                                spawn_rule(lore);
+                                lore.spawn(body_text(
+                                    format!(
+                                        "STR {}  INT {}  WIL {}  AGI {}  SPD {}  END {}  PER {}{}",
+                                        a[0], a[1], a[2], a[3], a[4], a[5], a[6], bonus
+                                    ),
+                                    11.5,
+                                    MAGICKA_BLUE,
+                                ));
+                                lore.spawn(body_text(race_lore_summary(sel_race), 13.5, INK_BODY));
+                            });
+                        }
+                        1 => {
+                            let hair_lbl = if view.hair_name.is_empty() {
+                                "Default"
+                            } else {
+                                view.hair_name.as_str()
+                            };
+                            let eye_lbl = if view.eye_name.is_empty() {
+                                "Default"
+                            } else {
+                                view.eye_name.as_str()
+                            };
+                            selector_row(
+                                top,
+                                "Hair Style",
+                                hair_lbl,
+                                CardAction::Hair(-1),
+                                CardAction::Hair(1),
+                            );
+                            let swatches = nvf_play::chargen::OBLIVION_HAIR_COLORS;
+                            let active_swatch = view.hair_color_idx % swatches.len();
+                            top.spawn(Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(6.0),
+                                ..default()
+                            })
+                            .with_children(|sec| {
+                                sec.spawn(body_text(
+                                    format!("Hair Color: {}", swatches[active_swatch].1),
+                                    13.0,
+                                    INK_MUTED,
+                                ));
+                                sec.spawn(Node {
+                                    width: Val::Percent(100.0),
+                                    display: Display::Grid,
+                                    grid_template_columns: vec![
+                                        RepeatedGridTrack::flex(6, 1.0),
+                                    ],
+                                    row_gap: Val::Px(6.0),
+                                    column_gap: Val::Px(6.0),
+                                    ..default()
+                                })
+                                .with_children(|grid| {
+                                    for (i, (rgb, _)) in swatches.iter().enumerate() {
+                                        let picked = i == active_swatch;
+                                        grid.spawn((
+                                            nvf_play::ui_pointer::Button,
+                                            CardAction::HairColor(i),
+                                            Pickable::default(),
+                                            Node {
+                                                height: Val::Px(28.0),
+                                                border: UiRect::all(Val::Px(if picked {
+                                                    2.5
+                                                } else {
+                                                    1.0
+                                                })),
+                                                ..default()
+                                            },
+                                            BackgroundColor(Color::srgb_u8(rgb[0], rgb[1], rgb[2])),
+                                            BorderColor::all(if picked {
+                                                Color::srgb(0.95, 0.80, 0.34)
+                                            } else {
+                                                Color::srgb(0.24, 0.16, 0.10)
+                                            }),
+                                        ));
+                                    }
+                                });
+                            });
+                            selector_row(
+                                top,
+                                "Eye Color",
+                                eye_lbl,
+                                CardAction::Eyes(-1),
+                                CardAction::Eyes(1),
+                            );
+                            top.spawn(Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::top(Val::Px(8.0)),
+                                ..default()
+                            })
+                            .with_children(|tip| {
+                                tip.spawn(body_text(
+                                    "Class and Birthsign are chosen as you progress through the Imperial Prison tutorial, and can be revised again at the Sewer Exit.",
+                                    12.5,
+                                    INK_MUTED,
+                                ));
+                            });
+                        }
+                        _ => {
+                            const SLIDER_NAMES: [&str; 6] = [
+                                "Complexion",
+                                "Skin Tone",
+                                "Brow Ridge",
+                                "Jaw Width",
+                                "Nose Bridge",
+                                "Cheekbones",
+                            ];
+                            for (i, label) in SLIDER_NAMES.iter().enumerate() {
+                                let pct = view.face_sliders_pct[i];
+                                let frac = (f32::from(pct) / 200.0 + 0.5).clamp(0.0, 1.0);
+                                top.spawn(Node {
+                                    width: Val::Percent(100.0),
+                                    flex_direction: FlexDirection::Column,
+                                    row_gap: Val::Px(2.0),
+                                    ..default()
+                                })
+                                .with_children(|grp| {
+                                    grp.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        justify_content: JustifyContent::SpaceBetween,
+                                        ..default()
+                                    })
+                                    .with_children(|hdr| {
+                                        hdr.spawn(body_text(*label, 12.5, INK_DARK));
+                                        hdr.spawn(body_text(format!("{pct:+}"), 12.0, INK_MUTED));
+                                    });
+                                    grp.spawn(Node {
+                                        width: Val::Percent(100.0),
+                                        flex_direction: FlexDirection::Row,
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(6.0),
+                                        ..default()
+                                    })
+                                    .with_children(|row| {
+                                        arrow_img(
+                                            row,
+                                            paths::HSCROLL_LEFT,
+                                            CardAction::FaceSlider(i, -1),
+                                        );
+                                        row.spawn(Node {
+                                            flex_grow: 1.0,
+                                            ..default()
+                                        })
+                                        .with_children(|bar| {
+                                            spawn_bsa_hscroll(bar, bsa, frac, 20.0);
+                                        });
+                                        arrow_img(
+                                            row,
+                                            paths::HSCROLL_RIGHT,
+                                            CardAction::FaceSlider(i, 1),
+                                        );
+                                    });
+                                });
+                            }
+                        }
+                    }
                 });
 
             inner
                 .spawn(Node {
                     width: Val::Percent(100.0),
-                    justify_content: JustifyContent::FlexEnd,
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
                     padding: UiRect::top(Val::Px(4.0)),
                     ..default()
                 })
                 .with_children(|btns| {
-                    card_button(btns, bsa, "Return", CardAction::Accept);
+                    card_button(btns, bsa, "Randomize", CardAction::Randomize);
+                    card_button(btns, bsa, "Done", CardAction::Accept);
                 });
         });
     });
