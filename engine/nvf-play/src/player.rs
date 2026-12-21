@@ -450,6 +450,13 @@ impl Status {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BodySet;
 
+/// Within `PlaySet::Input`, once the frame's input is read (`read_input`, `read_controls`,
+/// `mouse_look`) and after the code mods' input snapshot (`snapshot_dynamic_input`, which
+/// reads raw axes and must see the same frame order every time): for systems of other
+/// crates that rewrite the frame's `MoveIntent` (nvf-oblivion's encumbrance, TES4Forever #13).
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct InputReadSet;
+
 /// Named NVForever option `sneak-bounding-box` (off by default; #3845): when enabled,
 /// crouching shrinks the character collider height for the player and crouching human
 /// companions and keeps sneak active if overhead geometry blocks standing back up
@@ -596,6 +603,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(Update, crate::control::tell_scripts.after(MoveStep::Scripts).before(PlaySet::Scripts))
             .add_systems(Last, crate::control::report_locks)
             .configure_sets(Update, BodySet.in_set(PlaySet::Physics).after(log_status).before(crate::control::place_camera))
+            .configure_sets(Update, InputReadSet.in_set(PlaySet::Input).after(mouse_look).after(crate::codemod_p2b::snapshot_dynamic_input))
             // `interior_net` reads a seamless crossing (#5771), also in apps without its plugin.
             .add_message::<crate::seamless::PlaceSwap>()
             .add_systems(

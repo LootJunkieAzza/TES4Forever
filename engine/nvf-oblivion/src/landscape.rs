@@ -351,7 +351,7 @@ fn installed_frond_supports_and_sprays() {
     let Some(root) = std::env::var_os("NVF_TEST_SPT_DIR") else { return };
     let root = std::path::PathBuf::from(root);
     let largest_face = |g: &fnv_spt::Geometry| {
-        g.indices.chunks_exact(3).map(|face| {
+        g.indices.as_chunks::<3>().0.iter().map(|face| {
             let v = |i: usize| bevy::math::Vec3::from(g.positions[face[i] as usize]);
             (v(1) - v(0)).cross(v(2) - v(0)).length() * 0.5
         }).fold(0.0f32, f32::max)

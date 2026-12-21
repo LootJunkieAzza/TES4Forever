@@ -88,11 +88,9 @@ impl Plugin for OblivionCombatPlugin {
                     .chain()
                     .in_set(PlaySet::Input)
                     // Zeroes the frame's MoveIntent when the player cannot move, so it runs
-                    // once the frame's input is read (read_input, read_controls, mouse_look)
-                    // and after the code mods' input snapshot, which reads raw axes and must
-                    // see the same frame order every time (play_schedule test).
-                    .after(crate::player::mouse_look)
-                    .after(crate::codemod_p2b::snapshot_dynamic_input)
+                    // once the frame's input is read and after the code mods' input snapshot
+                    // (play_schedule test).
+                    .in_set(nvf_play::player::InputReadSet)
                     .run_if(in_state(PlayState::Playing))
                     .run_if(nvf_assets::data::oblivion_game)
                     .run_if(crate::world_unheld),
@@ -2408,6 +2406,30 @@ fn step_oblivion_arrows(
     active.arrows = keep;
 }
 
+// Pilot firearms are Fallout forms. TES4 god-mode runs use a real stock
+// longsword, closing to a distance inside the 3D swing test even at eye height.
+pub fn pilot_melee_reach(world: &mut fnv_sim::World<'_>, supply: bool) -> f32 {
+    if supply {
+        if let Some(sword) = world.forms.by_edid("WeapIronLongsword") {
+            let player = FormId::PLAYER_REF;
+            if !world.equipment(player).is_some_and(|e| e.contains(&sword)) {
+                if world.item_count(player,sword).unwrap_or_default() == 0 {
+                    let _ = world.add_item(player,sword,1);
+                }
+                let _ = world.equip(player,sword);
+            }
+        }
+    }
+    // 3D eye-to-center distance at dz=48u is hypot(96, 48) = 107.3 <= 110.0 live reach.
+    96.0
+}
+
+pub fn pilot_actor_center(world: &fnv_sim::World<'_>, target: FormId) -> Option<[f32;3]> {
+    if !nvf_assets::data::oblivion_game() { return None; }
+    let feet = world.peek(target).map(|r| r.pos).or_else(||world.placed.get(target).map(|r|r.pos))?;
+    Some([feet[0],feet[1],feet[2]+64.0])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2762,29 +2784,4 @@ mod tests {
         assert!(!hit.resisted_ethereal, "enchanted Normal-material weapon must bypass ghost immunity");
         assert!(hit.health_damage > 0.0);
     }
-}
-
-
-// Pilot firearms are Fallout forms. TES4 god-mode runs use a real stock
-// longsword, closing to a distance inside the 3D swing test even at eye height.
-pub fn pilot_melee_reach(world: &mut fnv_sim::World<'_>, supply: bool) -> f32 {
-    if supply {
-        if let Some(sword) = world.forms.by_edid("WeapIronLongsword") {
-            let player = FormId::PLAYER_REF;
-            if !world.equipment(player).is_some_and(|e| e.contains(&sword)) {
-                if world.item_count(player,sword).unwrap_or_default() == 0 {
-                    let _ = world.add_item(player,sword,1);
-                }
-                let _ = world.equip(player,sword);
-            }
-        }
-    }
-    // 3D eye-to-center distance at dz=48u is hypot(96, 48) = 107.3 <= 110.0 live reach.
-    96.0
-}
-
-pub fn pilot_actor_center(world: &fnv_sim::World<'_>, target: FormId) -> Option<[f32;3]> {
-    if !nvf_assets::data::oblivion_game() { return None; }
-    let feet = world.peek(target).map(|r| r.pos).or_else(||world.placed.get(target).map(|r|r.pos))?;
-    Some([feet[0],feet[1],feet[2]+64.0])
 }

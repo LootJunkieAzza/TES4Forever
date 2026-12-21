@@ -4522,11 +4522,13 @@ mod tests {
 
     #[test]
     fn p0_5_magic_snapshot_hydrate_reset_and_alchemy_tier_gmst() {
-        let mut rt = OblivionMagicRuntime::default();
-        rt.race = Some(PlayableRace::HighElf);
-        rt.birthsign = Some(BirthsignKind::Atronach);
-        rt.max_active_potions = 6;
-        rt.recharge_gold_mult = 1.5;
+        let mut rt = OblivionMagicRuntime {
+            race: Some(PlayableRace::HighElf),
+            birthsign: Some(BirthsignKind::Atronach),
+            max_active_potions: 6,
+            recharge_gold_mult: 1.5,
+            ..Default::default()
+        };
         rt.state.power_cooldowns.insert(FormId(0x0001_2345), 120.0);
         rt.state.stunted_magicka = true;
         rt.state.water_breathing = true;
