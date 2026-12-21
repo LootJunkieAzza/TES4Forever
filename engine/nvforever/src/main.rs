@@ -1031,7 +1031,13 @@ struct Args {
     /// Draw at most 15 frames per second between loading covers. Simulation stays active.
     #[arg(long, requires = "pilot_mode", conflicts_with_all = ["screenshot", "timelapse", "frame_json"])]
     pilot_low_render: bool,
-    /// Run bounded 60 Hz simulation ticks at the requested pilot speed (1 to 12).
+    /// Draw once a second outside loading and suppress cosmetic work.
+    #[arg(long, requires = "pilot_mode", conflicts_with_all = ["screenshot", "timelapse", "frame_json"])]
+    pilot_turbo: bool,
+    /// Use discovered Tamriel settlements on long pilot walks.
+    #[arg(long, requires = "pilot_mode")]
+    pilot_fast_travel: bool,
+    /// Run bounded 60 Hz simulation ticks at the requested pilot speed (1 to 24).
     #[arg(long, requires = "pilot_mode", value_parser = pilot_frame::parse_speed)]
     pilot_speed: Option<f64>,
     /// With --play and --join: the quest pilot follows the co-op host's player instead of
@@ -2734,7 +2740,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         handoff::before_gpu(file, args.handoff_window);
     }
     let pilot_speed = args.pilot_speed.filter(|speed| *speed > 1.0);
-    let pace_pilot = pilot_speed.is_some() || args.pilot_low_render;
+    let pace_pilot = pilot_speed.is_some() || args.pilot_low_render || args.pilot_turbo;
     let frame_pace = frame_pace::FramePace {
         sync: if args.log_frame_times.is_none() && !benchmarking && !pace_pilot {
             frame_pace::DisplaySync::Vsync
@@ -3091,7 +3097,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         info!("lights: clustered on the CPU (GPU clustering made new buffers every frame)");
     })
     .add_plugins(grass::GrassPlugin(grass::GrassConfig {
-        enabled: !args.no_grass,
+        enabled: !args.no_grass && !args.pilot_turbo,
         fade_start: args.grass_distance.max(0.0),
         fade_range: args.grass_fade_range.max(0.0),
         light: (grass_light[0].max(0.0), grass_light[1].max(0.0)),
@@ -3197,7 +3203,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
             .run_if(nvf_play::codemods::host_active),
     )
     .add_systems(Update, sky::tell_grade_sources.after(sky::update_sky))
-    .add_systems(Update, (fly::fly.run_if(move || play.is_none() && !benchmarking), sky::sky_keys.run_if(move || play.is_none() && !benchmarking), sky::weather_region.after(nvf_play::PlaySet::Physics), sky::update_sky, sky::interior_clip, sky::update_clouds.run_if(pilot_frame::first_substep), sky::update_night_sky.run_if(pilot_frame::first_substep), world::stream.run_if(world::world_not_held).run_if(move || !synthetic_benchmark), imposters::update.run_if(pilot_frame::first_substep), fade::fade_cells, world::face_billboards.run_if(pilot_frame::first_substep), lod::update_lod.run_if(pilot_frame::first_substep).run_if(nvf_oblivion::exterior_visuals), treelod::update_distant_trees.run_if(pilot_frame::first_substep).run_if(nvf_oblivion::exterior_visuals), overlay, keys.run_if(move || !benchmarking)).chain())
+    .add_systems(Update, (fly::fly.run_if(move || play.is_none() && !benchmarking), sky::sky_keys.run_if(move || play.is_none() && !benchmarking), sky::weather_region.after(nvf_play::PlaySet::Physics), sky::update_sky, sky::interior_clip, sky::update_clouds.run_if(pilot_frame::cosmetic_frame), sky::update_night_sky.run_if(pilot_frame::cosmetic_frame), world::stream.run_if(world::world_not_held).run_if(move || !synthetic_benchmark), imposters::update.run_if(pilot_frame::cosmetic_frame), fade::fade_cells, world::face_billboards.run_if(pilot_frame::cosmetic_frame), lod::update_lod.run_if(pilot_frame::cosmetic_frame).run_if(nvf_oblivion::exterior_visuals), treelod::update_distant_trees.run_if(pilot_frame::cosmetic_frame).run_if(nvf_oblivion::exterior_visuals), overlay, keys.run_if(move || !benchmarking)).chain())
     .add_systems(Update, world::note_other_cameras.after(world::stream))
     // 4 x 4 near's redraws by distance (#2676): after streaming spawned this frame's cells.
     .add_plugins(terrain_lod::TerrainLodPlugin)
@@ -3646,8 +3652,11 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         app.add_plugins(pilot::PilotPlugin { follow: args.pilot_follow, chains: args.pilot.clone(), expect: args.pilot_expect.clone(), out: args.pilot_out.clone(), campaign: args.pilot_campaign, set_given: args.pilot_given, god: !args.pilot_no_god, known: args.pilot_known.clone(), save_load: args.pilot_save_load, minutes: args.pilot_minutes, from: args.pilot_from });
     }
     if reuse_pilot || !args.pilot.is_empty() || args.pilot_follow {
-        if args.pilot_low_render {
-            pilot_frame::install_low_render(&mut app);
+        if args.pilot_fast_travel && is_oblivion {
+            app.init_resource::<nvf_oblivion::pilot::FastTravel>();
+        }
+        if args.pilot_low_render || args.pilot_turbo {
+            pilot_frame::install_low_render(&mut app, args.pilot_turbo);
         }
         if let Some(speed) = pilot_speed {
             pilot_frame::install_speed(&mut app, speed);
@@ -4318,7 +4327,7 @@ fn restart_args(args: &[String]) -> Vec<String> {
             continue;
         }
         // These options require a pilot mode, which the successor no longer has.
-        if follower && matches!(name, "--pilot-fast-voice" | "--pilot-low-render" | "--pilot-no-god" | "--pilot-save-load") {
+        if follower && matches!(name, "--pilot-fast-voice" | "--pilot-turbo" | "--pilot-low-render" | "--pilot-no-god" | "--pilot-save-load") {
             i += 1;
             continue;
         }

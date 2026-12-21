@@ -3,6 +3,132 @@ use bevy::prelude::*;
 use fnv_game::Game;
 use fnv_sim::FormId;
 
+use fnv_nav::{Place, Space};
+use nvf_play::pipboy::data::{
+    travel::{Ask, FastTravelAsk, FastTravelConfirmed},
+    DataState,
+};
+
+#[derive(Resource)]
+pub struct Turbo;
+
+/// Inserted only on explicit opt-in. Attempt at most one trip per action.
+#[derive(Resource, Default)]
+pub struct FastTravel {
+    attempted: Option<(usize, usize)>,
+    pending: Option<u32>,
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct TravelAid<'w> {
+    policy: Option<ResMut<'w, FastTravel>>,
+    map: Option<ResMut<'w, DataState>>,
+    ask: Option<ResMut<'w, Messages<FastTravelAsk>>>,
+    yes: Option<ResMut<'w, Messages<FastTravelConfirmed>>>,
+}
+
+fn long_leg(enabled: bool, here: Place, dest: Place, tamriel: u32) -> bool {
+    enabled
+        && here.space == Space::World(tamriel)
+        && dest.space == here.space
+        && distance(here.pos, dest.pos) > 61_440.0
+}
+
+fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+impl TravelAid<'_> {
+    pub fn ready(&self) -> bool {
+        self.policy.is_some()
+    }
+
+    pub fn request(
+        &mut self,
+        step: (usize, usize),
+        here: Place,
+        dest: Place,
+        script: &nvf_play::script::ScriptState,
+    ) -> bool {
+        let (Some(policy), Some(map), Some(ask), Some(yes), Some(rt)) = (
+            self.policy.as_deref_mut(),
+            self.map.as_deref_mut(),
+            self.ask.as_deref_mut(),
+            self.yes.as_deref_mut(),
+            script.rt.as_ref(),
+        ) else {
+            return false;
+        };
+        if let Some(id) = policy.pending.take() {
+            match map.popup.as_ref().map(|p| &p.ask) {
+                Some(Ask::Travel(target)) if *target == id => {
+                    map.popup = None;
+                    yes.write(FastTravelConfirmed(id));
+                    info!("pilot: confirmed fast travel to {:?}", FormId(id));
+                    return true;
+                }
+                Some(Ask::Refused) => map.popup = None,
+                _ => {}
+            }
+        }
+        if policy.attempted == Some(step) || !rt.game.is_oblivion() || map.has_popup() {
+            return false;
+        }
+        let Some(&FormId(world)) = rt.game.data.edids.get("tamriel") else {
+            return false;
+        };
+        if !long_leg(true, here, dest, world) {
+            return false;
+        }
+        policy.attempted = Some(step);
+        // [observed: Remastered Oblivion.esm XMRK/FULL/TNAM scan, 39 each]
+        // 3 includes Bruma North Gate. 9 includes Weye and farms, so restrict
+        // that mixed category to named towns [design].
+        let marker = map
+            .all_markers()
+            .filter(|m| m.world == world && (m.kind == 3 || (m.kind == 9 && matches!(m.name.as_str(),
+                "Weye" | "Pell's Gate" | "Harlun's Watch" | "Blankenmarch" | "Water's Edge"
+                | "Border Watch" | "Brindle Home" | "Bleaker's Way" | "Cropsford" | "Aleswell" | "Hackdirt"))) && map.is_discovered(m.form))
+            .map(|m| (distance(m.pos, dest.pos), m.form))
+            .filter(|(d, _)| *d < distance(here.pos, dest.pos))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((remaining, id)) = marker else {
+            return false;
+        };
+        info!(
+            "pilot: requesting fast travel to {:?}, {remaining:.0} units left to walk",
+            FormId(id)
+        );
+        policy.pending = Some(id);
+        ask.write(FastTravelAsk(id));
+        true
+    }
+}
+
+#[test]
+fn settlement_travel_requires_opt_in_and_long_tamriel_leg() {
+    let here = Place {
+        space: Space::World(7),
+        pos: [0.0; 3],
+    };
+    let mut dest = Place {
+        space: here.space,
+        pos: [61_440.0, 0.0, 0.0],
+    };
+    assert!(!long_leg(true, here, dest, 7));
+    dest.pos[0] += 1.0;
+    assert!(!long_leg(
+        App::new().world().contains_resource::<FastTravel>(),
+        here,
+        dest,
+        7
+    ));
+    assert!(long_leg(true, here, dest, 7));
+    assert!(!long_leg(true, here, dest, 8));
+    dest.space = Space::Interior(7);
+    assert!(!long_leg(true, here, dest, 7));
+}
+
 /// Marker resource inserted only by `PilotPlugin` on Oblivion runs so `--pilot`
 /// auto-confirms chargen cards (`RaceMenu`, `ClassMenu`, `BirthsignMenu`) while
 /// real players retain the `T174` combat/AI pause during chargen.

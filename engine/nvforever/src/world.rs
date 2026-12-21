@@ -3276,6 +3276,7 @@ fn spawn_ref(
         stats.lights += 1;
     }
     if how == DrawnAs::Tree {
+        if trees.turbo.is_some() { return; }
         // Geometry generated from the .spt parameters (tree.rs); without it, the
         // tree's billboard as one upright quad turned towards the camera. The
         // billboard drops the reference's rotation: it has no facing of its own.

@@ -122,6 +122,7 @@ pub fn install_pilot_exterior(app: &mut App, speed: f64) {
 }
 
 pub fn exterior_visuals(world: &World, mut cadence: Local<u8>) -> bool {
+    if world.contains_resource::<pilot::Turbo>() { return false; }
     let active = world.contains_resource::<FastExteriorPilot>()
         && world.get_resource::<nvf_play::Location>().is_some_and(|l| l.interior.is_none())
         && world.get_resource::<State<nvf_play::PlayState>>().is_some_and(|s| *s.get() == nvf_play::PlayState::Playing)

@@ -378,6 +378,7 @@ impl TreeCache {
 
 #[derive(SystemParam)]
 pub struct TreeCtx<'w> {
+    pub turbo: Option<Res<'w, nvf_oblivion::pilot::Turbo>>,
     cache: ResMut<'w, TreeCache>,
     leaf_materials: ResMut<'w, Assets<LeafMaterial>>,
     bark_materials: ResMut<'w, Assets<BarkMaterial>>,

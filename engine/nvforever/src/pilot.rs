@@ -8569,7 +8569,7 @@ fn drive(
     real: Res<Time<Real>>,
     (state, mut next_state): (Res<State<PlayState>>, ResMut<NextState<PlayState>>),
     (loading, paused): (Res<Loading>, Res<nvf_play::pause::Paused>),
-    mut pilot: ResMut<Pilot>,
+    (mut pilot, mut travel_aid): (ResMut<Pilot>, nvf_oblivion::pilot::TravelAid),
     (mut script, mut sim, mut phys): (ResMut<ScriptState>, ResMut<SimState>, ResMut<PhysState>),
     (mut player, mut intent, mut control, locks): (ResMut<Player>, ResMut<MoveIntent>, ResMut<PlayerControl>, Res<ControlLocks>),
     (location, target, nav, world, doors): Places,
@@ -8956,6 +8956,11 @@ fn drive(
     for _ in 0..64 {
         if p.i >= p.actions.len() {
             break;
+        }
+        if travel_aid.ready() && matches!(p.phase, Phase::Begin) {
+            if let Action::MovePlayer { to } = &p.actions[p.i] {
+                if h.place_of(to).is_ok_and(|(_, dest)| travel_aid.request((p.chains_done, p.i), h.here(), dest, h.script)) { return; }
+            }
         }
         let step_result = step(p, &mut h);
         let mut limit = STEP_SECS;

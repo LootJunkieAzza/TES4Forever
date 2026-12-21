@@ -549,7 +549,7 @@ pub struct DataState {
     /// question of the place under it.
     map_click: Option<usize>,
     /// The question box over the map: fast travel's (`travel`) or Place Marker's.
-    popup: Option<Popup>,
+    pub popup: Option<Popup>,
     /// The pointer on the page this frame, whatever the input device (the question box's
     /// answers take the pointer's hover with either).
     pointer_now: Option<Vec2>,
@@ -1485,7 +1485,7 @@ impl DataState {
         new.into_iter().map(|f| (f, name(f))).collect()
     }
 
-    pub(crate) fn all_markers(&self) -> impl Iterator<Item = &read::Marker> {
+    pub fn all_markers(&self) -> impl Iterator<Item = &read::Marker> {
         self.markers.iter().flatten().chain(self.codemod_markers.iter())
     }
 

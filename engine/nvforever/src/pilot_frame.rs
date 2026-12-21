@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 const TICK: Duration = Duration::from_nanos(16_666_667);
 const DRAW_INTERVAL: Duration = Duration::from_nanos(66_666_667);
 pub const FRAME_CAP: u32 = 60;
-const MAX_SPEED: u32 = 12;
+const MAX_SPEED: u32 = 24;
 
 pub fn parse_speed(text: &str) -> Result<f64, String> {
     text.parse::<f64>()
@@ -80,6 +80,7 @@ pub fn install_speed(app: &mut App, speed: f64) {
 
 #[derive(Resource, Default)]
 struct RenderCadence {
+    turbo: bool,
     draw: bool,
     next: Option<Instant>,
 }
@@ -88,17 +89,26 @@ impl RenderCadence {
     fn select(&mut self, now: Instant, loading: bool) {
         self.draw = loading || self.next.is_none_or(|next| now >= next);
         if self.draw {
-            self.next = Some(now + DRAW_INTERVAL);
+            self.next = Some(now + if self.turbo { Duration::from_secs(1) } else { DRAW_INTERVAL });
         }
     }
 }
 
-pub fn install_low_render(app: &mut App) {
+use nvf_oblivion::pilot::Turbo;
+
+pub fn cosmetic_frame(world: &World) -> bool {
+    !world.contains_resource::<Turbo>() && first_substep(world)
+}
+
+pub fn install_low_render(app: &mut App, turbo: bool) {
+    if turbo {
+        app.insert_resource(Turbo);
+    }
     let Some(renderer) = app.get_sub_app_mut(RenderApp) else {
         return;
     };
     renderer
-        .init_resource::<RenderCadence>()
+        .insert_resource(RenderCadence { turbo, ..default() })
         .add_systems(ExtractSchedule, select_render_frame)
         // Keep extraction, pipeline compilation, uploads and cleanup running. Skip
         // only the draw passes, with full cadence while any loading cover is up.
@@ -124,10 +134,10 @@ mod tests {
 
     #[test]
     fn speed_accepts_only_the_bounded_finite_range() {
-        for value in ["1", "2.5", "4.0", "6", "8", "12"] {
+        for value in ["1", "2.5", "4.0", "6", "8", "12", "16", "24"] {
             assert!(parse_speed(value).is_ok());
         }
-        for value in ["0", "12.01", "NaN", "inf", "garbage"] {
+        for value in ["0", "24.01", "NaN", "inf", "garbage"] {
             assert!(parse_speed(value).is_err());
         }
     }
@@ -137,6 +147,8 @@ mod tests {
         for flag in [
             "--pilot-fast-voice",
             "--pilot-low-render",
+            "--pilot-turbo",
+            "--pilot-fast-travel",
             "--pilot-speed=2",
         ] {
             assert!(crate::Args::try_parse_from(["nvforever", "--play", flag]).is_err());
@@ -152,6 +164,7 @@ mod tests {
         args.extend(["--no-voice", "--pilot-low-render", "--pilot-speed=2.5"]);
         let args = crate::Args::try_parse_from(args).unwrap();
         assert!(args.pilot_fast_voice && args.pilot_low_render);
+        assert!(!args.pilot_turbo && !args.pilot_fast_travel);
         assert_eq!(args.pilot_speed, Some(2.5));
     }
 
@@ -179,7 +192,7 @@ mod tests {
     #[test]
     fn fixed_main_substeps_share_one_extraction_and_keep_messages() {
         check_substeps(2.5, [2, 3]);
-        check_substeps(f64::from(MAX_SPEED), [12, 12]);
+        check_substeps(f64::from(MAX_SPEED), [24, 24]);
     }
 
     fn check_substeps(speed: f64, steps: [usize; 2]) {
@@ -316,5 +329,13 @@ mod tests {
         assert!(cadence.draw);
         cadence.select(now + TICK + DRAW_INTERVAL, false);
         assert!(cadence.draw);
+        let mut turbo = RenderCadence { turbo: true, ..default() };
+        turbo.select(now, false);
+        turbo.select(now + Duration::from_millis(999), false);
+        assert!(!turbo.draw);
+        turbo.select(now + Duration::from_secs(1), false);
+        assert!(turbo.draw);
+        turbo.select(now + Duration::from_secs(1) + TICK, true);
+        assert!(turbo.draw);
     }
 }

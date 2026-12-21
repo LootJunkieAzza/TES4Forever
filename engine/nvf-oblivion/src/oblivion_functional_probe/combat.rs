@@ -6,32 +6,32 @@ use crate::oblivion_magic::{
 };
 use fnv_game::oblivion_magic::{MagicSchool, OblivionMagicData, SpellDef};
 
-/// Picks the lowest-cost real `Oblivion.esm` spell matching `school`, preferring
-/// already-known spells first and falling back to loaded ESM spells of that school
-/// (for probe coverage when a brand-new character lacks Alteration/Conjuration).
+/// Prefer standard playable spells, then affordable known and loaded spells.
 fn select_probe_spell<'a>(
     data: &'a OblivionMagicData,
     known: &[FormId],
     school: &str,
 ) -> Option<&'a SpellDef> {
     let matches_school = |s: &&SpellDef| {
-        s.effects
-            .first()
-            .and_then(|e| data.effect_by_sig(e.effect_sig))
-            .is_some_and(|m| format!("{:?}", m.school) == school)
+        (10..=60).contains(&s.cost)
+            && s.spell_type == fnv_game::oblivion_magic::SpellType::Spell
+            && s.effects
+                .first()
+                .and_then(|e| data.effect_by_sig(e.effect_sig))
+                .is_some_and(|m| format!("{:?}", m.school) == school)
     };
-    known
-        .iter()
-        .filter_map(|k| data.spells.get(k))
-        .filter(matches_school)
-        .min_by_key(|s| (s.cost, s.form_id.0))
-        .or_else(|| {
-            data.spells
-                .values()
-                .filter(|s| s.spell_type == fnv_game::oblivion_magic::SpellType::Spell)
-                .filter(matches_school)
-                .min_by_key(|s| (s.cost, s.form_id.0))
-        })
+    // [observed: Remastered Oblivion.esm SPEL EDID/SPIT scan] Real costs
+    // 43, 11, 10 and 45. Flash Bolt exercises projectile impact on the rat.
+    let preferred = match school {
+        "Destruction" => "StandardFireDamageTarget2Apprentice",
+        "Restoration" => "StandardRestoreHealth1Novice",
+        "Alteration" => "StandardShield1Novice",
+        "Conjuration" => "StandardSummonSkeletonApprentice",
+        _ => return None,
+    };
+    data.spells.values().filter(matches_school).min_by_key(|s| {
+        (!s.edid.eq_ignore_ascii_case(preferred), !known.contains(&s.form_id), s.cost, s.form_id.0)
+    })
 }
 
 /// Ensures the player can honestly execute the requested school cast through the
@@ -294,7 +294,19 @@ fn select_probe_spell_prefers_known_and_falls_back_to_school_spell() {
         FormId(0xaa05f),
         mk(0xaa05f, "SummonSkel", *b"ZSKE", 45, CastDelivery::OnSelf),
     );
-    let known = [FormId(0xa97df)];
+    for cost in [0, 9, 61, 151] {
+        data.spells.insert(
+            FormId(cost),
+            mk(cost, "Excluded", *b"REHE", cost, CastDelivery::OnSelf),
+        );
+    }
+    let known = [
+        FormId(0xa97df),
+        FormId(0),
+        FormId(9),
+        FormId(61),
+        FormId(151),
+    ];
     assert_eq!(
         select_probe_spell(&data, &known, "Destruction").unwrap().form_id,
         FormId(0xa97df)

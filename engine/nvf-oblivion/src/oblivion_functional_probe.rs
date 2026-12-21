@@ -107,6 +107,7 @@ struct ProbeRunner {
     before: receipts::Sample,
     baseline_feet: Option<[f32; 3]>,
     save_issued: bool,
+    save_closed: (u32, std::time::Instant),
     step_fields: Map<String, Value>,
     screenshot_wait_frames: u16,
     pending_receipt: Arc<Mutex<Option<CapturedPngReceipt>>>,
@@ -135,6 +136,7 @@ impl ProbeRunner {
             before: default(),
             baseline_feet: None,
             save_issued: false,
+            save_closed: (0, std::time::Instant::now()),
             step_fields: Map::new(),
             screenshot_wait_frames: 0,
             pending_receipt: Arc::new(Mutex::new(None)),
@@ -695,6 +697,20 @@ fn commit_race(
 fn after_capture(world: &mut World, request: &ProofRequest, cursor: usize) -> StepStage {
     use nvf_play::chargen::{ChargenMenus, OpenMenu};
     let step = &request.steps[cursor];
+    if step.id == "cast_Conjuration" {
+        if let Some(mut magic) =
+            world.get_resource_mut::<crate::oblivion_magic::OblivionMagicRuntime>()
+        {
+            if let Some(summon) = magic
+                .active_summon
+                .as_mut()
+                .filter(|s| s.caster == FormId::PLAYER_REF)
+            {
+                // Let the native expiry tick emit the despawn event.
+                summon.remaining_secs = 0.0;
+            }
+        }
+    }
     if request.phase != "story"
         || step.id != "mq01_race"
         || step.after.as_deref() != Some("chargen_finish")
@@ -885,6 +901,7 @@ fn step_probe_world(world: &mut World) {
             }
             if step_id == "save" {
                 close_all_menus(world);
+                runner.save_closed = (0, std::time::Instant::now());
                 if let Some(mut checkpoint) = world.get_resource_mut::<Checkpoint>() {
                     checkpoint.armed = true;
                     if let Ok(mut values) = checkpoint.values.lock() {
@@ -925,11 +942,15 @@ fn step_probe_world(world: &mut World) {
                         info!("functional probe: save waiting to clear ({why}), closing menus");
                     }
                     close_all_menus(world);
-                } else if let Some(mut aid) =
-                    world.get_resource_mut::<nvf_play::console::ConsoleAid>()
+                    runner.save_closed = (runner.ticks as u32, std::time::Instant::now());
+                } else if runner.ticks as u32 >= runner.save_closed.0 + 3
+                    && runner.save_closed.1.elapsed() >= std::time::Duration::from_millis(150)
                 {
-                    aid.capture_line("save t141".to_string());
-                    runner.save_issued = true;
+                    if let Some(mut aid) = world.get_resource_mut::<nvf_play::console::ConsoleAid>()
+                    {
+                        aid.capture_line("save t141".to_string());
+                        runner.save_issued = true;
+                    }
                 }
             }
             if step_id == "goodsprings" && (15..30).contains(&runner.ticks) {
