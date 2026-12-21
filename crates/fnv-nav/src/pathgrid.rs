@@ -95,6 +95,27 @@ impl PathGrids {
         }
         best
     }
+    /// Join two existing path points for an authored off-grid traversal.
+    /// Refuse stale coordinates instead of attaching to arbitrary nearby nodes.
+    pub fn link_points(&mut self, a: Place, b: Place) -> bool {
+        if a.space != b.space {
+            return false;
+        }
+        let (Some(i), Some(j)) = (self.nearest(a, 1., |_| true), self.nearest(b, 1., |_| true))
+        else {
+            return false;
+        };
+        if i == j {
+            return false;
+        }
+        for (from, to) in [(i, j), (j, i)] {
+            if !self.edges[from].contains(&to) {
+                self.edges[from].push(to);
+            }
+        }
+        true
+    }
+
     fn connect(&mut self, source: Place, dest: Place, mut door: DoorEdge) {
         let Some(a) = self.nearest(source, 512., |_| true) else {
             return;
@@ -173,6 +194,40 @@ impl PathGrids {
         )
     }
 
+    fn allowed(d: &DoorEdge, p: &PathParams, nav: &NavGraph) -> bool {
+        if !p.doors
+            || !p.opens_doors
+            || p.refused_doors.contains(&d.door)
+            || (!p.through_disabled && nav.disabled_doors.contains(&d.door))
+        {
+            return false;
+        }
+        if !p.open_locked
+            && !p.owned_doors.contains(&d.door)
+            && nav
+                .door_locks
+                .get(&d.door)
+                .is_some_and(|l| !l.key.is_some_and(|k| p.keys.contains(&k)))
+        {
+            return false;
+        }
+        true
+    }
+
+    /// Directed, usable load transitions with their source grid points.
+    pub fn portals<'a>(
+        &'a self,
+        p: &'a PathParams,
+        nav: &'a NavGraph,
+    ) -> impl Iterator<Item = (Place, Space, u32)> + 'a {
+        self.doors.iter().flat_map(move |(&i, doors)| {
+            doors
+                .iter()
+                .filter(move |d| Self::allowed(d, p, nav))
+                .map(move |d| (self.nodes[i], self.nodes[d.to as usize].space, d.door))
+        })
+    }
+
     /// Dijkstra with no geometric heuristic across load doors. Legs begin at the
     /// actual feet / XTEL landing so the follower walks the approach to node zero.
     pub fn route(
@@ -182,17 +237,31 @@ impl PathGrids {
         p: &PathParams,
         nav: &NavGraph,
     ) -> Result<Path, PathError> {
+        self.route_guided(from, to, p, nav, |_| (0, 0))
+    }
+
+    /// Order the frontier by caller-defined region rank, then estimated total cost
+    /// in sixteenths of a unit. A non-admissible guide trades optimality for speed.
+    pub fn route_guided(
+        &self,
+        from: Place,
+        to: Place,
+        p: &PathParams,
+        nav: &NavGraph,
+        guide: impl Fn(Place) -> (usize, u64),
+    ) -> Result<Path, PathError> {
         let snap = |q: Place, which| {
             self.nearest(q, 512., |_| true)
                 .ok_or(PathError::NoTriangle { which, at: q.pos })
         };
         let start = snap(from, "start")?;
         let end = snap(to, "goal")?;
-        let mut queue = BinaryHeap::from([Reverse((0u64, start))]);
+        let mut queue = BinaryHeap::from([Reverse((0usize, 0u64, 0u64, start))]);
         let mut prev = HashMap::from([(start, (0u64, start, None))]);
         let mut expanded = 0;
-        while let Some(Reverse((cost, i))) = queue.pop() {
-            if cost != prev[&i].0 {
+        let mut closed = std::collections::HashSet::new();
+        while let Some(Reverse((_, _, cost, i))) = queue.pop() {
+            if cost != prev[&i].0 || !closed.insert(i) {
                 continue;
             }
             if i == end {
@@ -204,29 +273,17 @@ impl PathGrids {
             }
             let mut relax = |j, weight: f32, door: Option<DoorEdge>| {
                 let next = cost + (weight * 16.).max(1.) as u64;
-                if prev.get(&j).is_none_or(|v| next < v.0) {
+                if !closed.contains(&j) && prev.get(&j).is_none_or(|v| next < v.0) {
                     prev.insert(j, (next, i, door));
-                    queue.push(Reverse((next, j)));
+                    let (rank, estimate) = guide(self.nodes[j]);
+                    queue.push(Reverse((rank, next.saturating_add(estimate), next, j)));
                 }
             };
             for &j in &self.edges[i] {
                 relax(j, distance(self.nodes[i].pos, self.nodes[j].pos), None)
             }
             for &d in self.doors.get(&i).into_iter().flatten() {
-                if !p.doors
-                    || !p.opens_doors
-                    || p.refused_doors.contains(&d.door)
-                    || (!p.through_disabled && nav.disabled_doors.contains(&d.door))
-                {
-                    continue;
-                }
-                if !p.open_locked
-                    && !p.owned_doors.contains(&d.door)
-                    && nav
-                        .door_locks
-                        .get(&d.door)
-                        .is_some_and(|l| !l.key.is_some_and(|k| p.keys.contains(&k)))
-                {
+                if !Self::allowed(&d, p, nav) {
                     continue;
                 }
                 let j = d.to as usize;
@@ -313,6 +370,28 @@ mod tests {
             pos: [x, 0., 0.],
         }
     }
+    #[test]
+    fn off_grid_crossing_requires_exact_existing_endpoints() {
+        let space = Space::World(1);
+        let mut g = PathGrids::assemble(
+            BTreeMap::from([(1, grid(1, 0.)), (2, grid(2, 5000.))]),
+            |_| Some(space),
+        );
+        let a = at(space, 200.);
+        let b = at(space, 5000.);
+        let nav = NavGraph::default();
+        let params = PathParams::default();
+        assert!(!g.link_points(a, at(space, 5005.)));
+        assert!(!g.link_points(a, at(Space::World(2), 5000.)));
+        assert!(g.route(a, b, &params, &nav).is_err());
+        assert!(g.link_points(a, b));
+        for (start, end) in [(a, b), (b, a)] {
+            let path = g.route(start, end, &params, &nav).unwrap();
+            assert_eq!(path.length, 4800.);
+            assert!(path.legs[0].door.is_none());
+        }
+    }
+
     #[test]
     fn walks_directed_points_from_actual_feet() {
         let s = Space::Interior(1);

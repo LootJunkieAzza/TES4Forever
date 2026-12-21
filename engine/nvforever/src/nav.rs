@@ -262,7 +262,8 @@ impl NavState {
         let records = NavRecords::read(world.lo);
         let mut graph = NavGraph::build(world.lo, world.schema, world.index, &records);
         let pathgrids = (nvf_assets::data::oblivion_game() && graph.tris.is_empty()).then(|| {
-            let grids = fnv_nav::pathgrid::PathGrids::load(world.lo, world.schema, world.index, &mut graph);
+            let mut grids = fnv_nav::pathgrid::PathGrids::load(world.lo, world.schema, world.index, &mut graph);
+            nvf_oblivion::pilot::link_niben_bay(&mut grids, &graph);
             startup.push((true, grids.summary()));
             grids
         });

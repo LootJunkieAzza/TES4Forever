@@ -2229,6 +2229,7 @@ fn installed_prison_packages_select_real_marker_targets() {
     let data = GameData::build(&lo, &schema, table, &functions, &refs);
     assert!(data.is_oblivion());
 
+    super::pilot::installed_portals(&lo, &schema, &forms, &refs);
     super::pilot::installed_routes(&data,&forms,&refs);
     let chargen_quest = FormId(0x0002_466E);
     let chargen_script = FormId(0x0002_480B);

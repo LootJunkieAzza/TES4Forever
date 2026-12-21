@@ -129,6 +129,97 @@ fn settlement_travel_requires_opt_in_and_long_tamriel_leg() {
     assert!(!long_leg(true, here, dest, 7));
 }
 
+/// [observed: Remastered Oblivion.esm PGRP/PGRR/PGRI flood from
+/// 000133BD and 00007A67] The nearest pair between the 42-point island
+/// and mainland are submerged. Walk/swim normally between them [design].
+pub fn link_niben_bay(grid: &mut fnv_nav::pathgrid::PathGrids, nav: &fnv_nav::NavGraph) -> bool {
+    let p = fnv_nav::PathParams {
+        opens_doors: true,
+        open_locked: true,
+        through_disabled: true,
+        ..Default::default()
+    };
+    let space = Space::World(60);
+    if !grid
+        .portals(&p, nav)
+        .any(|(a, b, id)| id == 0x133bd && a.space == space && b == Space::World(73595))
+    {
+        return false;
+    }
+    let shore = Place {
+        space,
+        pos: [84736., -45056., -184.],
+    };
+    let island = Place {
+        space,
+        pos: [86447.625, -34587.8, -18.],
+    };
+    let linked = grid.link_points(shore, island);
+    info!("pilot: Niben Bay PGRD swim link installed={linked}");
+    linked
+}
+
+/// Include untouched, initially disabled portals as well as script changes.
+/// SE08OrderFringeDoorREF overlaps SE01Door1REF at exactly the same position.
+pub fn exclude_disabled(
+    grid: &fnv_nav::pathgrid::PathGrids,
+    nav: &fnv_nav::NavGraph,
+    world: &fnv_sim::World,
+    pending: &[(u32, u32)],
+    params: &mut fnv_nav::PathParams,
+) {
+    let all = fnv_nav::PathParams { open_locked: true, through_disabled: true, ..Default::default() };
+    for (_, _, id) in grid.portals(&all, nav) {
+        if world.is_enabled(FormId(id)) == Ok(false) && !pending.iter().any(|&(_, d)| d == id) {
+            params.refused_doors.push(id);
+        }
+    }
+}
+
+/// [design] Reverse breadth-first search over usable XTELs. Guide point
+/// search toward the next gateway, keeping longer detours in the heap.
+pub fn route(
+    grid: &fnv_nav::pathgrid::PathGrids,
+    from: Place,
+    goal: Place,
+    params: &fnv_nav::PathParams,
+    nav: &fnv_nav::NavGraph,
+) -> Result<fnv_nav::Path, fnv_nav::PathError> {
+    use std::collections::{HashMap, VecDeque};
+    let mut incoming = HashMap::<_, Vec<_>>::new();
+    for (src, dest, _) in grid.portals(params, nav) {
+        incoming.entry(dest).or_default().push(src);
+    }
+    let mut queue = VecDeque::from([goal.space]);
+    let mut guide = HashMap::from([(goal.space, (0usize, vec![goal.pos]))]);
+    while let Some(space) = queue.pop_front() {
+        let hops = guide[&space].0 + 1;
+        for src in incoming.remove(&space).unwrap_or_default() {
+            let (best, points) = guide.entry(src.space).or_insert_with(|| {
+                queue.push_back(src.space);
+                (hops, Vec::new())
+            });
+            if *best == hops {
+                points.push(src.pos);
+            }
+        }
+    }
+    if !guide.contains_key(&from.space) {
+        return Err(fnv_nav::PathError::Unreachable { expanded: 0 });
+    }
+    grid.route_guided(from, goal, params, nav, |at| {
+        let Some((rank, points)) = guide.get(&at.space) else {
+            return (usize::MAX, 0);
+        };
+        let remaining = points
+            .iter()
+            .map(|&p| distance(at.pos, p))
+            .fold(f32::INFINITY, f32::min);
+        // Slightly weighted A* for long exterior walks [design].
+        (*rank, (remaining * 20.0) as u64)
+    })
+}
+
 /// Marker resource inserted only by `PilotPlugin` on Oblivion runs so `--pilot`
 /// auto-confirms chargen cards (`RaceMenu`, `ClassMenu`, `BirthsignMenu`) while
 /// real players retain the `T174` combat/AI pause during chargen.
@@ -184,6 +275,67 @@ pub(crate) fn auto_confirm_chargen_for_pilot(
         Ok(false) => {}
         Err(err) => warn!("oblivion pilot: auto-confirm {kind:?} refused: {err}"),
     }
+}
+
+/// [design] Count completed, unsuccessful activation windows, never frames.
+/// A different edge or a successful crossing starts a fresh streak.
+#[derive(Default)]
+pub struct DoorFailures(Option<(u32, u8)>);
+
+impl DoorFailures {
+    pub fn rejected(&mut self, door: u32, tried: &mut Vec<(u32, String)>) -> bool {
+        let count = match self.0 {
+            Some((previous, n)) if previous == door => n.saturating_add(1),
+            _ => 1,
+        };
+        self.0 = Some((door, count));
+        if count < 3 {
+            return false;
+        }
+        blacklist_disabled_door(tried, door, "three failed traversals");
+        true
+    }
+}
+
+/// [observed: Oblivion.esm REFR 00083434 and 00056130] Both the candle
+/// and handle use XESP to refer to the same hidden door, not XAPR.
+pub fn secret_switch(g: &Game, switch: FormId, door: u32) -> bool {
+    if !g.is_oblivion() {
+        return false;
+    }
+    let Some(control) = g.world.placed.get(switch) else {
+        return false;
+    };
+    control
+        .enable_parent
+        .is_some_and(|p| p.reference == FormId(door))
+        && g.world.forms.sig(control.base) == Some(*b"ACTI")
+        && g.data.edid_of.get(&control.base).is_some_and(|s| {
+            let name = s.to_ascii_lowercase();
+            name.contains("lever") || name.contains("switch")
+        })
+}
+
+pub fn secret_door(g: &Game, door: u32) -> bool {
+    g.is_oblivion()
+        && g.world
+            .placed
+            .get(FormId(door))
+            .and_then(|r| g.data.edid_of.get(&r.base))
+            .is_some_and(|s| s.to_ascii_lowercase().contains("secretdoor"))
+}
+
+#[test]
+fn rejected_door_streak_is_per_edge_and_idempotent() {
+    let mut failed = DoorFailures::default();
+    let mut refused = Vec::new();
+    for id in [0x1ce2f, 0x1ce2f, 0x1e550, 0x1e550] {
+        assert!(!failed.rejected(id, &mut refused));
+    }
+    assert!(failed.rejected(0x1e550, &mut refused));
+    assert!(failed.rejected(0x1e550, &mut refused));
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].0, 0x1e550);
 }
 
 /// Action to take when a closed non-teleport door blocks a `PGRD` path segment.
@@ -254,6 +406,70 @@ pub fn paired_lock(game: &Game<'_>, door: u32) -> Option<String> {
 }
 
 #[cfg(test)]
+pub(crate) fn installed_portals(
+    lo: &fnv_esm::LoadOrder,
+    schema: &fnv_esm::Schema,
+    forms: &fnv_sim::FormStore,
+    refs: &fnv_sim::RefTable,
+) {
+    let ix = fnv_world::WorldIndex::build(lo, schema);
+    let mut nav = fnv_nav::NavGraph::default();
+    let mut grid = fnv_nav::pathgrid::PathGrids::load(lo, schema, &ix, &mut nav);
+    let mut params = fnv_nav::PathParams {
+        opens_doors: true,
+        open_locked: true,
+        ..Default::default()
+    };
+    assert!(link_niben_bay(&mut grid, &nav));
+    let sim = fnv_sim::World::new(forms, refs, Default::default());
+    exclude_disabled(&grid, &nav, &sim, &[], &mut params);
+    assert!(params.refused_doors.contains(&0x8d310));
+    assert!(!params.refused_doors.contains(&0x133bd));
+    let at = |space, id| Place {
+        space,
+        pos: refs.get(FormId(id)).unwrap().pos,
+    };
+    let start = at(Space::World(60), 0x7a67);
+    for goal in [
+        at(Space::World(74469), 0x1302b),
+        at(Space::Interior(77653), 0x1307c),
+    ] {
+        let path = route(&grid, start, goal, &params, &nav).unwrap();
+        let doors: Vec<_> = path
+            .legs
+            .iter()
+            .filter_map(|l| l.door.map(|d| d.door))
+            .collect();
+        eprintln!(
+            "installed route {:?}: {} expanded, {doors:x?}",
+            goal.space, path.expanded
+        );
+        assert!(doors.contains(&0x133bd));
+        assert_eq!(path.legs.last().unwrap().space, goal.space);
+    }
+    // A rejected palace door must not reappear during the forced-lock pass.
+    let palace = at(Space::World(74469), 0x1302b);
+    let inside = at(Space::Interior(77653), 0x1307c);
+    params.refused_doors.push(0x1302b);
+    let alternate = route(&grid, palace, inside, &params, &nav).unwrap();
+    assert!(alternate
+        .legs
+        .iter()
+        .all(|l| l.door.is_none_or(|d| d.door != 0x1302b)));
+    params.refused_doors.push(0x133bd);
+    assert!(matches!(
+        route(
+            &grid,
+            start,
+            at(Space::World(74469), 0x1302b),
+            &params,
+            &nav
+        ),
+        Err(fnv_nav::PathError::Unreachable { expanded: 0 })
+    ));
+}
+
+#[cfg(test)]
 pub(crate) fn installed_routes(
     data: &fnv_game::data::GameData,
     forms: &fnv_sim::FormStore,
@@ -263,6 +479,25 @@ pub(crate) fn installed_routes(
         data,
         fnv_sim::World::new(forms, refs, Default::default()),
         Default::default(),
+    );
+    assert!(secret_door(&g, 0x54965));
+    for switch in [0x83434, 0x56130] {
+        assert!(secret_switch(&g, FormId(switch), 0x54965));
+        assert!(!secret_switch(&g, FormId(switch), 0x1e550));
+    }
+    let secret = FormId(0x54965);
+    let secret_cell = refs.get(secret).unwrap().cell.unwrap();
+    g.world.get(FormId::PLAYER_REF).unwrap().cell = Some(secret_cell);
+    g.set_loaded([secret_cell].into_iter().collect());
+    g.activate(
+        FormId::PLAYER_REF,
+        FormId(0x83434),
+        fnv_game::game::ActMode::Hand,
+    )
+    .unwrap();
+    assert!(
+        g.world.peek(secret).is_some_and(|s| s.open) || g.anims.asked(secret).is_some(),
+        "Strange Candle did not activate its secret door"
     );
     let door = FormId(0x2c3dd);
     let inside = FormId(0x2c246);
@@ -321,9 +556,15 @@ pub(crate) fn installed_routes(
     g.world.get(FormId::PLAYER_REF).unwrap().pos = refs.get(baurus).unwrap().pos;
     assert!(g.set_stage(q, 22));
     assert!(g.set_stage(q, 23));
+    // Baurus starts beyond ordinary threat range from CGAssassin03Ref.
+    let feet = g.world.get(FormId::PLAYER_REF).unwrap().pos;
+    let others = [FormId(0x14a30), FormId(0x14a2c), FormId(0x178c4)];
+    let (last, _, at) = escort_threat(&g, feet, &others).expect("escort ambush");
+    assert_eq!(last, FormId(0x178c3));
+    assert!(distance(at, feet) > 2500.);
     for _ in 0..4 {
         let feet = g.world.get(FormId::PLAYER_REF).unwrap().pos;
-        let (who, _, _) = escort_threat(&g, feet, &[], 10000.).expect("living ambush attacker");
+        let (who, _, _) = escort_threat(&g, feet, &[]).expect("living ambush attacker");
         let hit = g.hit(
             who,
             10000.,
@@ -444,7 +685,6 @@ pub fn escort_threat(
     game: &Game<'_>,
     feet: [f32; 3],
     excluded: &[FormId],
-    range: f32,
 ) -> Option<(FormId, Option<FormId>, [f32; 3])> {
     if !game.is_oblivion()
         || !game
@@ -472,7 +712,10 @@ pub fn escort_threat(
                 .map(|s| (s.cell, s.pos))
                 .or_else(|| game.world.placed.get(id).map(|r| (r.cell, r.pos)))?;
             let distance = (pos[0] - feet[0]).hypot(pos[1] - feet[1]);
-            (at == Some(cell) && distance < range).then_some((distance, (id, at, pos)))
+            // [design] The four scripted ambushers attack the escort, not
+            // necessarily the player. Prefer nearby enemies but keep pursuing
+            // the last one across the prison room, never into another cell.
+            (at == Some(cell)).then_some((distance, (id, at, pos)))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, threat)| threat)
