@@ -7,6 +7,7 @@
 //! `cargo nextest -p nvf-oblivion` iteration fast.
 
 pub mod ai;
+pub mod pilot;
 pub mod ai_save_plugin;
 pub mod combat_render;
 pub mod havok_objects;

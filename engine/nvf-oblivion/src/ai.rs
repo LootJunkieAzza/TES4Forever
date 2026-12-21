@@ -922,6 +922,7 @@ pub fn step_scripted_ai(
 
         // Hostile combat detection, dynamic pursuit, and melee swing emission.
         if disp == OblivionCombatDisposition::Hostile
+            && !push_bricks(npc)
             && same_cell_as_player
             && npc.unconscious_timer <= 0.0
             && p_dist_sq.is_finite()
@@ -1242,7 +1243,7 @@ pub fn step_scripted_ai(
                         if matches!(
                             active_pkg,
                             Some(OblivionPackageType::UseItemAt | OblivionPackageType::Find)
-                        ) {
+                        ) && pkg_id != FormId(0x4ea4c) { // Baurus speaks to Uriel on arrival instead.
                             if let Some(target_ref) = npc.package_target_ref {
                                 state.pending_package_activations.push((id, target_ref));
                             }
@@ -1961,6 +1962,18 @@ pub fn sync_prison_packages(game: &mut fnv_game::Game<'_>, state: &mut OblivionA
         return;
     }
     state.prison_stage = stage;
+    if stage == Some(26) && game.present(FormId(0x32a17)) && !game.is_dead(FormId(0x32a17)) && !game.ai_off(FormId(0x32a17)) {
+        game.evaluate_package(FormId(0x32a17));
+    }
+    if game.quests.get(&fnv_game::oblivion_chargen::QUEST_CHARACTERGEN).is_some_and(|q| q.stages_done.contains(&29))
+        && !collapsed(game,CRUMBLE_WALL,None) {
+        // CharacterGen 29 enables CGRatA1 and its linked ambush rat.
+        for rat in [FormId(0x37e41),FormId(0x37e42)] {
+            if game.present(rat) && !game.is_dead(rat) && !game.ai_off(rat) {
+                game.evaluate_package(rat);
+            }
+        }
+    }
     if let Some(stage @ 10..=19) = stage {
         for id in [0x32a15, 0x32a16, 0x32a17, 0x32a18] {
             let actor = FormId(id);
@@ -1999,6 +2012,38 @@ fn prison_marker_travel_moves_the_emperor_and_blades_downstairs() {
 // ACTI. CharacterGen 19 is the timer's completion, including on restored saves.
 // Other activators (including the switch itself) retain their collision.
 const PRISON_WALL: FormId = FormId(0x1fc41);
+const CRUMBLE_WALL: FormId = FormId(0x3e31c);
+const PUSH_BRICKS: FormId = FormId(0x7303d);
+
+// Oblivion.esm CGCrumbleWall01SCRIPT plays Unequip on the masonry,
+// Forward on the dust, and marks the wall destroyed. A generic Forward on
+// a lever, dust cloud, trap or reversible door must not erase its physics.
+fn collapsed(game: &fnv_game::Game<'_>, id: FormId, group: Option<&str>) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    let destroyed = game.extra.get(&id).is_some_and(|e| e.destroyed);
+    if id == CRUMBLE_WALL {
+        return destroyed || group.is_some_and(|g| g.eq_ignore_ascii_case("Unequip"));
+    }
+    destroyed && group.is_some_and(|g| g.eq_ignore_ascii_case("Forward"))
+}
+
+fn release_collapsed(
+    game: &fnv_game::Game<'_>,
+    world: &mut fnv_phys::PhysWorld,
+    id: FormId,
+) -> bool {
+    !world.ref_bodies(id.0).is_empty()
+        && collapsed(game, id, game.anims.asked(id).map(|(_, name)| name))
+        && world.remove_ref(id.0)
+}
+
+fn push_bricks(npc: &OblivionNpcAiState) -> bool {
+    npc.authoritative_package_id == Some(PUSH_BRICKS)
+        && npc.package_target_ref == Some(CRUMBLE_WALL)
+        && npc.reported_goal_met_pkg != Some(PUSH_BRICKS)
+}
 
 fn wall_open(group: Option<&str>, stage: i32) -> bool {
     group.map_or(stage >= 19, |name| name.eq_ignore_ascii_case("Forward"))
@@ -2008,14 +2053,55 @@ pub(crate) fn sync_prison_wall(
     script: Option<bevy::prelude::Res<nvf_play::script::ScriptState>>,
     phys: Option<bevy::prelude::ResMut<nvf_play::phys::PhysState>>,
 ) {
-    let Some(rt) = script.as_deref().and_then(|s| s.rt.as_ref()) else { return };
+    let Some(rt) = script.as_deref().and_then(|s| s.rt.as_ref()) else {
+        return;
+    };
     let Some(mut phys) = phys else { return };
-    if !rt.game.is_oblivion() || !phys.ref_cell.contains_key(&PRISON_WALL.0) {
+    if !rt.game.is_oblivion() {
         return;
     }
-    let stage = rt.game.quests.get(&fnv_game::oblivion_chargen::QUEST_CHARACTERGEN).map_or(0, |q| q.stage());
+    let game = &rt.game;
+    // The destroyed flag survives a save even if no animation is queued.
+    if phys.ref_cell.contains_key(&CRUMBLE_WALL.0)
+        && release_collapsed(game, &mut phys.world, CRUMBLE_WALL)
+    {
+        phys.animated.remove(&CRUMBLE_WALL.0);
+        bevy::log::info!("CharacterGen crumble wall collision released");
+    }
+    for (&id, (_, group)) in game.anims.asked_all() {
+        if id == CRUMBLE_WALL || !collapsed(game, id, Some(group)) || !phys.has_collision(id.0) {
+            continue;
+        }
+        if let Some(base) = game
+            .world
+            .placed
+            .get(id)
+            .and_then(|r| game.world.forms.get(r.base))
+        {
+            if base.sig == *b"ACTI"
+                && base
+                    .edid
+                    .as_deref()
+                    .is_some_and(|e| e.to_ascii_lowercase().contains("wall"))
+                && release_collapsed(game, &mut phys.world, id)
+            {
+                phys.animated.remove(&id.0);
+            }
+        }
+    }
+    if !phys.ref_cell.contains_key(&PRISON_WALL.0) {
+        return;
+    }
+    let stage = rt
+        .game
+        .quests
+        .get(&fnv_game::oblivion_chargen::QUEST_CHARACTERGEN)
+        .map_or(0, |q| q.stage());
     let group = rt.game.anims.asked(PRISON_WALL).map(|(_, name)| name);
-    if wall_open(group, stage) && phys.has_collision(PRISON_WALL.0) && release_wall(&mut phys.world, group, stage) {
+    if wall_open(group, stage)
+        && phys.has_collision(PRISON_WALL.0)
+        && release_wall(&mut phys.world, group, stage)
+    {
         phys.animated.remove(&PRISON_WALL.0);
         bevy::log::info!("CharacterGen {stage} prison wall collision released ({group:?})");
     }
@@ -2030,6 +2116,61 @@ fn secret_wall_only_clears_after_switch_or_restored_open_stage() {
     assert!(!wall_open(Some("Backward"), 19));
 }
 
+
+pub fn activate_package(
+    game: &mut fnv_game::Game<'_>,
+    actor: FormId,
+    target: FormId,
+) -> Result<serde_json::Value, String> {
+    let result = game.activate(actor, target, fnv_game::game::ActMode::Hand)?;
+    if target == CRUMBLE_WALL
+        && collapsed(game, target, None)
+        && game.anims.asked(target) == Some((18, "AimUp"))
+    {
+        // Oblivion.esm CGCrumbleWall01SCRIPT + IDCrumbleWall01.NIF:
+        // group 18 is Unequip here, not the shared table's AimUp.
+        for req in &mut game.anims.requests {
+            if req.on == target && req.group == 18 {
+                req.name = Some("Unequip".into());
+            }
+        }
+        let already = game.anims.reshow.contains(&target);
+        game.anims.show_asked(target, 18, "Unequip".into());
+        if !already {
+            game.anims.reshow.retain(|&id| id != target);
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+pub(crate) fn check_crumble_collision(game: &fnv_game::Game<'_>) {
+    let Some(path) = std::env::var_os("NVF_TEST_CRUMBLE_NIF") else {
+        return;
+    };
+    let bytes = std::fs::read(path).unwrap();
+    assert!(bytes.windows(7).any(|w| w == b"Unequip"));
+    let schema = fnv_nif::Schema::load_dir(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/nif"),
+    )
+    .unwrap();
+    let file = fnv_nif::NifFile::parse(&bytes, Some(&schema)).unwrap();
+    let decoded = fnv_nif::scene::Decoded::new(&file, &bytes, &schema);
+    let (objects, _) = fnv_collide::nif::collision_objects(&file, &decoded);
+    let mut world = fnv_phys::PhysWorld::new(Default::default());
+    let pose = fnv_phys::RefPose {
+        form_id: CRUMBLE_WALL.0,
+        position: [0.; 3],
+        rotation: [1., 0., 0., 0., 1., 0., 0., 0., 1.],
+        scale: 1.,
+    };
+    world.add_ref(&pose, &objects);
+    assert!(!world.ref_bodies(CRUMBLE_WALL.0).is_empty());
+    assert!(collapsed(game, CRUMBLE_WALL, None));
+    assert!(release_collapsed(game, &mut world, CRUMBLE_WALL));
+    assert!(!release_collapsed(game, &mut world, CRUMBLE_WALL));
+    assert!(world.ref_bodies(CRUMBLE_WALL.0).is_empty());
+}
 
 fn release_wall(world: &mut fnv_phys::PhysWorld, group: Option<&str>, stage: i32) -> bool {
     wall_open(group, stage) && world.remove_ref(PRISON_WALL.0)
@@ -2088,6 +2229,7 @@ fn installed_prison_packages_select_real_marker_targets() {
     let data = GameData::build(&lo, &schema, table, &functions, &refs);
     assert!(data.is_oblivion());
 
+    super::pilot::installed_routes(&data,&forms,&refs);
     let chargen_quest = FormId(0x0002_466E);
     let chargen_script = FormId(0x0002_480B);
     assert!(data.quests.contains_key(&chargen_quest), "CharacterGen quest present");
@@ -2377,6 +2519,13 @@ pub fn finish_tes4_package(game: &mut fnv_game::Game<'_>, actor: FormId, package
         if let Err(err) = game.set_ref_open(FormId(0x1fc44), true) {
             bevy::log::warn!("CGPlayerCellDoor: {err}");
         }
+    }
+    if actor == FormId(0x32a17) && package == FormId(0x4ea4c)
+        && game.quests.get(&fnv_game::oblivion_chargen::QUEST_CHARACTERGEN).is_some_and(|q| q.stage() == 26) {
+        // CGBaurusToEmperor: let the installed GOODBYE conditions select the
+        // NPC conversation and run its result, not a forced quest stage.
+        let line = game.say_package_line(actor, FormId(0x32a18), FormId(0xd4));
+        bevy::log::info!("CGBaurusToEmperor package line {line:?}");
     }
     game.package_goal_met(actor);
     // The shared scheduler treats Follow as continuous, so dispatch the

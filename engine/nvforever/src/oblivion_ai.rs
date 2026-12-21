@@ -670,7 +670,7 @@ fn tick_oblivion_ai(
             sim.as_deref_mut(),
         ) {
             let res = nvf_play::script::with_world(rt_mut, sim_mut, |rt| {
-                rt.game.activate(actor_id, target_ref, fnv_game::game::ActMode::Hand)
+                activate_package(&mut rt.game, actor_id, target_ref)
             });
             info!(
                 "oblivion_ai: package activation actor=0x{:08X} target=0x{:08X} -> {:?}",

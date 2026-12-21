@@ -237,7 +237,7 @@
 //! - Not yet: `hit` (the script call of the headless run) and the samplers
 //!   (`not_carried_out` findings).
 //!
-//! **Limits.** No step lasts longer than [`STEP_SECS`]: it is given up with a
+//! **Limits.** Outside long TES4 exterior walks, a step exceeding [`STEP_SECS`] gets a
 //! `step_timed_out` finding and the chain goes on. A chain with [`FAILED_IN_A_ROW`]
 //! failed steps one after the other is abandoned (`chain_abandoned`): what is left of it
 //! would only fail the same way; a campaign goes on with the next chain. So is a chain
@@ -320,7 +320,7 @@ const UNSTUCK_UNITS: f32 = 300.0;
 /// to find it under the crosshair.
 const AIM_HEIGHTS: [f32; 4] = [80.0, 40.0, 110.0, 8.0];
 const AIM_SECS: f64 = 0.25;
-/// The longest any one step lasts, seconds: then it is given up, whatever it waits for.
+/// Default step budget in seconds. TES4 walking earns extra time for exterior progress.
 pub const STEP_SECS: f64 = 240.0;
 /// How far away an item an `add_item` step wants is gone for; past it, given as the
 /// headless run gives it.
@@ -614,6 +614,7 @@ enum Errand {
 
 /// A walk to a place.
 struct Walk {
+    exterior: nvf_oblivion::pilot::ExteriorProgress,
     /// Where an off-mesh placement landed back off the navmesh on this walk.
     rejected_snap: Option<Place>,
     goal: Place,
@@ -2756,7 +2757,7 @@ fn walk_inner(
                 w.door_since = Some(p.now);
             } else if w.door_since.is_some_and(|t| p.now - t > LOCKED_SECS) {
                 // Open now (a script unlocked it meanwhile): tried again on a new path.
-                let lock = lock_words(nav, d.door);
+                let lock = h.game(|g| nvf_oblivion::pilot::paired_lock(g, d.door)).flatten().or_else(|| lock_words(nav, d.door));
                 if w.locked_way && lock.is_none() {
                     (w.follower, w.door_since) = (None, None);
                     return Walked::Going;
@@ -2996,7 +2997,7 @@ mod talk_lookahead_tests {
 }
 
 fn walk_to(goal: Place, target: Option<FormId>, radius: f32, now: f64, feet: [f32; 3]) -> Walk {
-    Walk { rejected_snap: None, goal, target, radius, follower: None, arrival_retry: None, door_since: None, opening_door: None, door_from: feet, seen: (now, feet), replans: 0, cut: false, gapped: false, talking_at_start: None, keep_talk: false, locked_way: false, tried: Vec::new(), skips: 0, awaited: 0, stuck_at: None, poked: Vec::new(), switch_ancestors: Vec::new(), errand: None, side: None, scene_last_speaker: None, scene_held: 0.0, scene_last: None, told_talking: false, dodge: None, snapped: None, enable_wait: None, owner_wait: None, owner_door: None, reported: now, travel_since: None, stay: false, hold: false, stranded: false, step: None, steps: 0 }
+    Walk { exterior: default(), rejected_snap: None, goal, target, radius, follower: None, arrival_retry: None, door_since: None, opening_door: None, door_from: feet, seen: (now, feet), replans: 0, cut: false, gapped: false, talking_at_start: None, keep_talk: false, locked_way: false, tried: Vec::new(), skips: 0, awaited: 0, stuck_at: None, poked: Vec::new(), switch_ancestors: Vec::new(), errand: None, side: None, scene_last_speaker: None, scene_held: 0.0, scene_last: None, told_talking: false, dodge: None, snapped: None, enable_wait: None, owner_wait: None, owner_door: None, reported: now, travel_since: None, stay: false, hold: false, stranded: false, step: None, steps: 0 }
 }
 
 #[cfg(test)]
@@ -3025,7 +3026,8 @@ fn pick_lock(p: &mut Pilot, h: &mut Hands, door: u32, stand_in: bool) -> bool {
             // a pin, picks it; the bot's character is not that player, so it is stood in
             // and said (a finding, not a stop: a skill gate is no soft lock).
             fnv_game::lockpick::Opening::Refused(r @ (fnv_game::lockpick::Refusal::Skill { .. } | fnv_game::lockpick::Refusal::NoPins)) if stand_in => {
-                let level = fnv_game::lockpick::Level::of(g.world.peek(FormId(door)).and_then(|s| s.lock.map(|l| l.level)).unwrap_or(100));
+                let lock = if g.is_oblivion() { g.world.lock_of(FormId(door)) } else { g.world.peek(FormId(door)).and_then(|s| s.lock) };
+                let level = fnv_game::lockpick::Level::of(lock.map_or(100, |l| l.level));
                 fnv_game::lockpick::opened(g, FormId(door), level, true);
                 Some((true, format!("{level:?} lock, Lockpick {skill:.0}, refused: {r:?}")))
             }
@@ -8726,7 +8728,7 @@ fn drive(
             if let Some(needed) = h.game(|g| later.iter().filter_map(|n| runner::resolve(g, n).ok()).collect::<Vec<FormId>>()) {
                 given_up.extend(needed);
             }
-            if let Some((who, cell, pos)) = h.game(|g| threat(g, friend, feet, &given_up)).flatten() {
+            if let Some((who, cell, pos)) = h.game(|g| threat(g, friend, feet, &given_up).or_else(|| nvf_oblivion::pilot::escort_threat(g, feet, &given_up, THREAT_RANGE))).flatten() {
                 let space = cell.and_then(|c| crate::nav::space_of_cell(world, c.0)).unwrap_or(space_of(h.location));
                 arm(p, &mut h);
                 info!("pilot: step {}: {who} attacks {}: fought before the step goes on", p.i, if friend.is_some() { "the player or the actor it is with" } else { "the player" });
@@ -8873,12 +8875,17 @@ fn drive(
         if p.i >= p.actions.len() {
             break;
         }
-        match step(p, &mut h) {
+        let step_result = step(p, &mut h);
+        let mut limit = STEP_SECS;
+        if let (Some(Action::MovePlayer { .. }), Phase::Walk(w)) = (p.actions.get(p.i), &mut p.phase) {
+            limit = w.exterior.limit(limit, h.location, h.feet());
+        }
+        match step_result {
             Some(error) => p.next(error),
             // No step holds the run up for good, whatever went wrong in it.
             // (An escorted package step keeps its own, longer limit: PACKAGE_FOLLOW_SECS.)
-            None if p.now - p.step_from > STEP_SECS && !matches!(p.actions[p.i], Action::CallUntil { .. }) && !(p.campaign && matches!(&p.actions[p.i], Action::Package { event, .. } if PackageWait::parse(event).is_some())) => {
-                p.finding("step_timed_out", format!("the step was not over after {STEP_SECS:.0} s: given up"));
+            None if p.now - p.step_from > limit && !matches!(p.actions[p.i], Action::CallUntil { .. }) && !(p.campaign && matches!(&p.actions[p.i], Action::Package { event, .. } if PackageWait::parse(event).is_some())) => {
+                p.finding("step_timed_out", format!("the step was not over after {limit:.0} s: given up"));
                 h.control.trigger = false;
                 p.next(Some("the step timed out".into()));
             }
