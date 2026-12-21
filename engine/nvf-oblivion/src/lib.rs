@@ -102,12 +102,12 @@ fn pilot_preserves_fixed_tick_budget() {
 #[derive(Resource)]
 struct FastExteriorPilot;
 
-/// The light visibility scan and its caster filter must run together. Keep
-/// near cell streaming and physics on every update, including during travel.
+/// Keep shadow visibility and its caster filter on every Main update.
+/// Streaming can retire meshes between pilot ticks and Bevy uses the
+/// light scan to mark shadow-only meshes visible before extraction.
 pub fn install_pilot_exterior(app: &mut App, speed: f64) {
     if speed > 1.0 && nvf_assets::data::oblivion_game() {
-        app.insert_resource(FastExteriorPilot)
-            .configure_sets(PostUpdate, bevy::light::SimulationLightSystems::CheckLightVisibility.run_if(exterior_visuals));
+        app.insert_resource(FastExteriorPilot);
     }
 }
 

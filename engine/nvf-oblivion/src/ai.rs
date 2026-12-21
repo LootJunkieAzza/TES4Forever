@@ -2194,12 +2194,30 @@ fn installed_prison_packages_select_real_marker_targets() {
         if g.quest_state(chargen_quest).stage() == 17 { break; }
     }
     assert_eq!(g.quest_state(chargen_quest).stage(), 17);
-    // The player's final conversation choice hands the next SayTo to
-    // Renote. Let CGRenoteScript select INFO 0004D84C and run its result.
-    let line = &data.infos[&FormId(0x2ad1b)];
-    g.run_result(line.begin.or(line.end).unwrap(), fnv_game::game::RunCtx {
-        self_ref: Some(FormId(0x32a18)), quest: Some(chargen_quest), ..Default::default()
-    });
+    sync_prison_packages(&mut g, &mut state);
+    let emperor = FormId(0x32a18);
+    let greet = g.extra[&emperor].current_package.unwrap();
+    assert_eq!(greet, FormId(0x2c2f0));
+    assert!(g.player.controls_disabled[0]);
+    state.player_pos = g.world.get(FormId::PLAYER_REF).unwrap().pos;
+    let def = g.package_def(&greet).unwrap();
+    apply_authoritative_game_sync(state.npcs.get_mut(&emperor).unwrap(), Some(greet),
+        map_package_type(def.ty), Some(FormId::PLAYER_REF), Some(cell.0), Some(state.player_pos), None);
+    for _ in 0..600 {
+        step_oblivion_ai_state(&mut state, 0.1);
+        if consume_pending_ai_outputs(&mut state).completed_packages.contains(&(emperor, greet)) {
+            finish_tes4_package(&mut g, emperor, greet);
+            break;
+        }
+    }
+    assert_eq!(g.dialogue_actor(), Some(emperor));
+    for _ in 0..50 {
+        if g.dialogue_actor().is_none() { break; }
+        if !g.dialogue_choices().is_empty() {
+            g.choose(0).unwrap();
+        } else { g.skip_response(); }
+        g.tick();
+    }
     assert_eq!(g.quest_state(chargen_quest).stage(), 17);
     for _ in 0..300 {
         g.tick();
@@ -2230,6 +2248,34 @@ fn installed_prison_packages_select_real_marker_targets() {
         if g.quest_state(chargen_quest).stage() >= 19 { break; }
     }
     assert!(g.quest_state(chargen_quest).stage() >= 19);
+    sync_prison_packages(&mut g, &mut state);
+    let baurus = FormId(0x32a17);
+    let follow = g.extra[&baurus].current_package.unwrap();
+    assert_eq!(follow, FormId(0x32b17));
+    let next = g.extra[&emperor].current_package.unwrap();
+    let next_def = g.package_def(&next).unwrap();
+    let lead = g.extra[&renote].current_package.unwrap();
+    let lead_def = g.package_def(&lead).unwrap();
+    let Some(fnv_game::package::LocationKind::NearReference(Some(dest))) =
+        lead_def.location.as_ref().map(|l| l.kind) else { panic!("{lead_def:?}") };
+    let pos = state.npcs[&emperor].pos;
+    let leader_pos = state.npcs[&renote].pos;
+    apply_authoritative_game_sync(state.npcs.get_mut(&emperor).unwrap(), Some(next),
+        map_package_type(next_def.ty), Some(renote), Some(cell.0), Some(leader_pos), None);
+    apply_authoritative_game_sync(state.npcs.get_mut(&renote).unwrap(), Some(lead),
+        map_package_type(lead_def.ty), Some(dest), Some(cell.0), Some(refs.get(dest).unwrap().pos), None);
+    apply_authoritative_game_sync(state.npcs.get_mut(&baurus).unwrap(), Some(follow),
+        map_package_type(g.package_def(&follow).unwrap().ty), Some(emperor), Some(cell.0), Some(pos), None);
+    for _ in 0..300 {
+        step_oblivion_ai_state(&mut state, 0.1);
+        for actor in [baurus, emperor] {
+            g.world.get(actor).unwrap().pos = state.npcs[&actor].pos;
+        }
+        g.tick();
+        if !g.player.controls_disabled[0] { break; }
+    }
+    assert!(!g.player.controls_disabled[0], "Baurus {:?}, Emperor {:?}, gate {}",
+        state.npcs[&baurus].pos, state.npcs[&emperor].pos, g.world.get(FormId(0x1fc44)).unwrap().open);
     assert!(wall_open(g.anims.asked(PRISON_WALL).map(|(_, name)| name), 18));
 }
 
@@ -2313,6 +2359,25 @@ pub fn follow_radius(def: &fnv_game::package::PackageDef) -> Option<f32> {
 
 pub fn finish_tes4_package(game: &mut fnv_game::Game<'_>, actor: FormId, package: FormId) {
     if game.extra.get(&actor).and_then(|e| e.current_package) != Some(package) { return; }
+    // Oblivion.esm CGEmperorGreetPlayerInCell targets the player at
+    // CharacterGen 17. Its type (9) maps to Ambush in the shared scheduler,
+    // where arrival alone never opens the authored GREETING.
+    if package == FormId(0x2c2f0) && actor == FormId(0x32a18)
+        && game.quest_state(fnv_game::oblivion_chargen::QUEST_CHARACTERGEN).stage() == 17
+        && game.dialogue_actor().is_none()
+    {
+        if let Err(err) = game.force_greet(actor, None) {
+            bevy::log::warn!("CGEmperorGreetPlayerInCell: {err}");
+        }
+    }
+    // CGGlenroyToMarkerB crosses the cell door. The TES4 path follower
+    // moves through the gate without opening it, but BaurusScript checks
+    // GetOpenState before closing it and releasing the player's controls.
+    if package == FormId(0x32b16) && actor == FormId(0x32a16) {
+        if let Err(err) = game.set_ref_open(FormId(0x1fc44), true) {
+            bevy::log::warn!("CGPlayerCellDoor: {err}");
+        }
+    }
     game.package_goal_met(actor);
     // The shared scheduler treats Follow as continuous, so dispatch the
     // authored OnPackageDone exactly once for a destination-bound follow.

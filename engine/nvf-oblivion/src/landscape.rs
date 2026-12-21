@@ -364,6 +364,17 @@ fn installed_frond_supports_and_sprays() {
         let new = fnv_spt::generate::generate_tes4(&tree);
         assert_eq!(old.leaves.len(), new.leaves.len());
         assert!(old.leaves.iter().zip(&new.leaves).any(|(a,b)| a.position != b.position), "{name}");
+        if name == "treeyewforest" {
+            // Tamriel (2, 4), REFR 0017145D. Compare each card to its
+            // unmodified attachment point along the same seeded bough.
+            use bevy::math::Vec3;
+            let lateral = old.leaves.windows(2).zip(&new.leaves).filter(|(pair, leaf)| {
+                let anchor = Vec3::from(pair[0].position);
+                let tangent = (Vec3::from(pair[1].position) - anchor).normalize_or_zero();
+                (Vec3::from(leaf.position) - anchor).cross(tangent).length() > 0.01
+            }).count();
+            assert!(lateral > new.leaves.len() / 2, "collapsed yew sprays: {lateral}");
+        }
         if name.starts_with("shrubmugo") {
             assert!(largest_face(&new) < largest_face(&old), "{name}");
         }

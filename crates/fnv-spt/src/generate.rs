@@ -280,7 +280,15 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
                 let width = tree.fronds.width.abs().clamp(0.25, 1.0);
                 let spread = cl.length().at(t).abs().max(m.size[0].abs() * width * 0.35);
                 let pitch = cl.angle().at(t).to_radians();
-                let arm = add(scale(radial, pitch.cos()), scale(along, pitch.sin()));
+                // [hypothesis] An axial bough's terminal angle is also
+                // axial. TreeYewForest uses 90 degrees throughout: reading
+                // it from the plane collapses every spray onto the stem.
+                let (out, up) = if from_axis.get(li) == Some(&true) {
+                    pitch.sin_cos()
+                } else {
+                    (pitch.cos(), pitch.sin())
+                };
+                let arm = add(scale(radial, out), scale(along, up));
                 add(at, scale(arm, spread.min(length * 0.3) * s))
             } else { at };
             g.leaves.push(Leaf { position: at, map, size: [m.size[0] * s, m.size[1] * s], pivot: m.pivot, normal: [0.0, 0.0, 1.0] });
