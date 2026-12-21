@@ -4042,3 +4042,19 @@ fn capture_aliases_select_native_pages() {
     }
     assert_eq!(options_alias("options_missing"), None);
 }
+
+
+#[cfg(test)]
+pub(crate) fn arrest_dialogue_for_test(guard: FormId, bounty: i32) -> OblivionSubmenuOverlay {
+    let mut app = App::new();
+    app.init_resource::<OblivionMenuCache>()
+        .init_resource::<OblivionSubmenuOverlay>()
+        .add_message::<OpenOblivionSubmenu>()
+        .add_message::<PlayOblivionUiSfx>()
+        .add_systems(Update, open_submenus);
+    app.world_mut().write_message(OpenOblivionSubmenu::GuardArrest {
+        guard, guard_name: String::new(), bounty,
+    });
+    app.update();
+    app.world_mut().remove_resource::<OblivionSubmenuOverlay>().unwrap()
+}

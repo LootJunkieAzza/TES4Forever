@@ -1338,12 +1338,14 @@ pub(crate) fn is_target_ethereal(sim: Option<&SimState>, script: Option<&ScriptS
 /// Sweeps a 3-ray horizontal melee arc (center, -14°, +14°) via `PhysState::ray`
 /// plus line-of-sight occluded close-range living actor fallback to find the
 /// nearest struck actor without hitting through walls (`C2`, `P1-11`).
-fn detect_melee_target(
+pub(crate) fn detect_melee_target(
     origin: [f32; 3],
     look_dir: [f32; 3],
     reach: f32,
     mut phys: Option<&mut PhysState>,
     hitvols: Option<&HitVolumes>,
+    sim: Option<&fnv_sim::World<'_>>,
+    game: Option<&fnv_game::Game<'_>>,
 ) -> Option<(FormId, [f32; 3])> {
     if let Some(phys_st) = phys.as_deref_mut() {
         let yaw_offsets = [0.0f32, -0.24, 0.24];
@@ -1375,38 +1377,51 @@ fn detect_melee_target(
     // Fallback cone check against `HitVolumes::living` for adjacent actors whose capsule
     // starts inside the ray origin, occluded by a direct physics LOS ray so melee never
     // strikes through solid walls or closed doors (`P1-11`).
-    if let Some(hv) = hitvols {
-        let mut best: Option<(f32, FormId, [f32; 3])> = None;
-        for &(fid, feet) in &hv.living {
-            if fid == FormId::PLAYER_REF.0 {
-                continue;
+    let drawn = hitvols.into_iter().flat_map(|hv| hv.living.iter().copied());
+    let created = sim.into_iter().flat_map(|w| {
+        let cell = w.peek(FormId::PLAYER_REF).and_then(|r| r.cell);
+        w.created().filter_map(move |(id,r)| {
+            (cell.is_some() && r.cell == cell && r.enabled() && !r.deleted()
+                && matches!(w.forms.sig(r.base).as_ref(), Some(b"NPC_" | b"CREA")))
+                .then_some((id.0, r.pos))
+        })
+    });
+    let mut best = None;
+    // A placed attacker can start combat before either its render mesh or
+    // its physics body arrives. Only consider active same-cell combatants.
+    let attackers = sim.into_iter().flat_map(|w| {
+        let cell = w.peek(FormId::PLAYER_REF).and_then(|s| s.cell);
+        cell.and_then(|c| w.placed.by_cell.get(&c)).into_iter().flatten().filter_map(move |&id| {
+            let r = w.placed.get(id)?;
+            if !matches!(&r.sig, b"ACHR" | b"ACRE")
+                || !game.is_some_and(|g| g.awareness.state(id) == fnv_game::awareness::State::Combat)
+                || !w.is_enabled(id).unwrap_or(false) {
+                return None;
             }
-            let center = [feet[0], feet[1], feet[2] + 64.0];
-            let to = [center[0] - origin[0], center[1] - origin[1], center[2] - origin[2]];
-            let dist = (to[0] * to[0] + to[1] * to[1] + to[2] * to[2]).sqrt();
-            if dist <= reach && dist > 1e-4 {
-                let dot = (to[0] * look_dir[0] + to[1] * look_dir[1] + to[2] * look_dir[2]) / dist;
-                if dot >= 0.65 && best.is_none_or(|(d, _, _)| dist < d) {
-                    let unit = [to[0] / dist, to[1] / dist, to[2] / dist];
-                    let occluded = phys.as_deref_mut().is_some_and(|phys_st| {
-                        phys_st
-                            .ray(origin, unit, dist, Filter::default())
-                            .is_some_and(|hit| {
-                                !matches!(hit.owner, Owner::Actor { form_id, .. } if form_id == fid)
-                            })
-                    });
-                    if !occluded {
-                        best = Some((dist, FormId(fid), center));
-                    }
-                }
-            }
-        }
-        if let Some((_, fid, pt)) = best {
-            return Some((fid, pt));
-        }
+            let at = match w.peek(id) {
+                Some(st) if st.deleted() || st.cell != cell => return None,
+                Some(st) => st.pos,
+                None => r.pos,
+            };
+            Some((id.0,at))
+        })
+    });
+    for (fid, feet) in drawn.chain(created).chain(attackers) {
+        let id = FormId(fid);
+        if id == FormId::PLAYER_REF || game.is_some_and(|g| g.is_dead(id)) { continue; }
+        let center = [feet[0], feet[1], feet[2] + 64.0];
+        let to = Vec3::from(center) - Vec3::from(origin);
+        let dist = to.length();
+        if dist > reach || dist <= 1e-4 || !dist.is_finite() { continue; }
+        let unit = to / dist;
+        if unit.dot(look_dir.into()) < 0.65 || best.is_some_and(|(d,_,_)| d <= dist) { continue; }
+        let blocked = phys.as_deref_mut().is_some_and(|p| {
+            p.ray(origin, unit.into(), dist, Filter::default())
+                .is_some_and(|hit| !matches!(hit.owner, Owner::Actor { form_id, .. } if form_id == fid))
+        });
+        if !blocked { best = Some((dist,id,center)); }
     }
-
-    None
+    best.map(|(_,id,point)| (id,point))
 }
 
 fn sync_oblivion_encumbrance_and_fatigue(
@@ -1772,6 +1787,8 @@ fn step_oblivion_player_combat(
             reach,
             phys.as_deref_mut(),
             hitvols.as_deref(),
+            sim.as_deref().map(|s| &s.world),
+            script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game),
         ) {
             let target_ethereal = is_target_ethereal(sim.as_deref(), script.as_deref(), target_fid);
             let perk_roll = (f32::from(state.swing_variant) * 0.137).fract();
@@ -2737,4 +2754,28 @@ mod tests {
         assert!(!hit.resisted_ethereal, "enchanted Normal-material weapon must bypass ghost immunity");
         assert!(hit.health_damage > 0.0);
     }
+}
+
+
+// Pilot firearms are Fallout forms. TES4 god-mode runs use a real stock
+// longsword, closing to a distance inside the 3D swing test even at eye height.
+pub fn pilot_melee_reach(world: &mut fnv_sim::World<'_>, supply: bool) -> f32 {
+    if supply {
+        if let Some(sword) = world.forms.by_edid("WeapIronLongsword") {
+            let player = FormId::PLAYER_REF;
+            if !world.equipment(player).is_some_and(|e| e.contains(&sword)) {
+                if world.item_count(player,sword).unwrap_or_default() == 0 {
+                    let _ = world.add_item(player,sword,1);
+                }
+                let _ = world.equip(player,sword);
+            }
+        }
+    }
+    80.0
+}
+
+pub fn pilot_actor_center(world: &fnv_sim::World<'_>, target: FormId) -> Option<[f32;3]> {
+    if !nvf_assets::data::oblivion_game() { return None; }
+    let feet = world.peek(target).map(|r| r.pos).or_else(||world.placed.get(target).map(|r|r.pos))?;
+    Some([feet[0],feet[1],feet[2]+64.0])
 }

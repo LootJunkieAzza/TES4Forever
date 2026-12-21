@@ -344,3 +344,28 @@ fn installed_tamriel_leaf_cards() {
         assert!(tree.fronds.uvs.is_empty());
     }
 }
+
+
+#[test]
+fn installed_frond_supports_and_sprays() {
+    let Some(root) = std::env::var_os("NVF_TEST_SPT_DIR") else { return };
+    let root = std::path::PathBuf::from(root);
+    let largest_face = |g: &fnv_spt::Geometry| {
+        g.indices.chunks_exact(3).map(|face| {
+            let v = |i: usize| bevy::math::Vec3::from(g.positions[face[i] as usize]);
+            (v(1) - v(0)).cross(v(2) - v(0)).length() * 0.5
+        }).fold(0.0f32, f32::max)
+    };
+    for name in ["shrubmugopine", "shrubmugopinefa", "treeeasthemlock", "treejuniper01", "treeyewforest"] {
+        let bytes = std::fs::read(root.join(format!("{name}.spt"))).unwrap();
+        let tree = fnv_spt::Tree::parse(&bytes).unwrap();
+        assert!(!tree.fronds.uvs.is_empty());
+        let old = fnv_spt::generate(&tree);
+        let new = fnv_spt::generate::generate_tes4(&tree);
+        assert_eq!(old.leaves.len(), new.leaves.len());
+        assert!(old.leaves.iter().zip(&new.leaves).any(|(a,b)| a.position != b.position), "{name}");
+        if name.starts_with("shrubmugo") {
+            assert!(largest_face(&new) < largest_face(&old), "{name}");
+        }
+    }
+}

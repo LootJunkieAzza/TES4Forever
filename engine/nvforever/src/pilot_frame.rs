@@ -47,6 +47,7 @@ impl TickBudget {
 pub fn install_speed(app: &mut App, speed: f64) {
     // The renderer publishes one timestamp per outer frame. Fixed pilot ticks own
     // the clock, so disconnect that channel instead of polling it each substep.
+    nvf_oblivion::install_pilot_exterior(app, speed);
     app.world_mut().remove_resource::<TimeReceiver>();
     app.insert_resource(TimeUpdateStrategy::ManualDuration(TICK))
         .insert_resource(FirstRenderSubstep(true))

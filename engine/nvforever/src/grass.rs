@@ -609,7 +609,7 @@ impl Plugin for GrassPlugin {
             .init_resource::<GrassPath>()
             .init_resource::<GrassBuffers>()
             .add_systems(Startup, choose_path)
-            .add_systems(Update, (wind.after(crate::sky::update_sky), cull.after(crate::world::stream)))
+            .add_systems(Update, (wind.after(crate::sky::update_sky).run_if(nvf_oblivion::exterior_visuals), cull.after(crate::world::stream).run_if(nvf_oblivion::exterior_visuals)))
             // Before the fades are applied, so the new meshes get their cell's range.
             .add_systems(Update, grow_owed.after(crate::world::stream).before(crate::fade::fade_cells).before(cull))
             // Once the frame's cells are in.

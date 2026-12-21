@@ -97,3 +97,47 @@ fn pilot_preserves_fixed_tick_budget() {
     }
     assert_eq!(tick_groups(8, true).collect::<Vec<_>>(), [4, 4]);
 }
+
+
+#[derive(Resource)]
+struct FastExteriorPilot;
+
+/// The light visibility scan and its caster filter must run together. Keep
+/// near cell streaming and physics on every update, including during travel.
+pub fn install_pilot_exterior(app: &mut App, speed: f64) {
+    if speed > 1.0 && nvf_assets::data::oblivion_game() {
+        app.insert_resource(FastExteriorPilot)
+            .configure_sets(PostUpdate, bevy::light::SimulationLightSystems::CheckLightVisibility.run_if(exterior_visuals));
+    }
+}
+
+pub fn exterior_visuals(world: &World, mut cadence: Local<u8>) -> bool {
+    let active = world.contains_resource::<FastExteriorPilot>()
+        && world.get_resource::<nvf_play::Location>().is_some_and(|l| l.interior.is_none())
+        && world.get_resource::<State<nvf_play::PlayState>>().is_some_and(|s| *s.get() == nvf_play::PlayState::Playing)
+        && !world.get_resource::<nvf_play::loading::Loading>().is_some_and(|l| l.active());
+    let first = world.get_resource::<bevy::pbr::FirstRenderSubstep>().is_none_or(|s| s.0);
+    visual_due(active, first, &mut cadence)
+}
+
+fn visual_due(active: bool, first: bool, cadence: &mut u8) -> bool {
+    if !active {
+        *cadence = 0;
+        return true;
+    }
+    if !first { return false; }
+    let due = *cadence == 0;
+    *cadence = (*cadence + 1) % 3;
+    due
+}
+
+#[test]
+fn fast_exterior_cadence_ignores_substeps_and_resets_on_travel() {
+    let mut phase = 0;
+    for expected in [true, false, false, true] {
+        assert_eq!(visual_due(true, true, &mut phase), expected);
+        assert!(!visual_due(true, false, &mut phase));
+    }
+    assert!(visual_due(false, false, &mut phase));
+    assert!(visual_due(true, true, &mut phase));
+}

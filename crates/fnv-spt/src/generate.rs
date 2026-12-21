@@ -127,6 +127,17 @@ pub fn angle_from_axis(tree: &Tree) -> Vec<bool> {
 /// entries read from the plane): for the measuring aids of `crate::probe`, which hold the
 /// readings fixed while they edit other parameters.
 pub fn generate_with(tree: &Tree, from_axis: &[bool]) -> Geometry {
+    grow_tree(tree, from_axis, false)
+}
+
+/// TES4 frond-bearing plants. Keep FNV and models without a frond atlas on
+/// the original path, including their seed stream and exact geometry.
+pub fn generate_tes4(tree: &Tree) -> Geometry {
+    let sprays = !tree.fronds.uvs.is_empty() && tree.fronds.num_blades > 0;
+    grow_tree(tree, &angle_from_axis(tree), sprays)
+}
+
+fn grow_tree(tree: &Tree, from_axis: &[bool], sprays: bool) -> Geometry {
     let mut g = Geometry::default();
     let mut rng = Rng::new(tree.seed);
     let trunk = &tree.levels[0];
@@ -148,7 +159,7 @@ pub fn generate_with(tree: &Tree, from_axis: &[bool]) -> Geometry {
     } else {
         1.0
     };
-    let mut budget = Budget { branches: MAX_BRANCHES, leaf_scale };
+    let mut budget = Budget { branches: MAX_BRANCHES, leaf_scale, sprays };
     let at = Branch { li: 0, base: [0.0, 0.0, 0.0], dir: [0.0, 0.0, 1.0], length, radius };
     grow(tree, from_axis, at, &mut rng, &mut g, &mut budget);
     light_leaves(&mut g.leaves);
@@ -176,6 +187,7 @@ pub const MAX_BRANCHES: usize = 50_000;
 
 /// What is left of the whole tree's limits besides the geometry's own counts.
 struct Budget {
+    sprays: bool,
     branches: usize,
     /// Per-twig leaf density scale in `(0, 1]` when a dense tree would otherwise exceed
     /// `MAX_LEAVES` and starve its upper branches.
@@ -216,7 +228,11 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
         dirs.push(d);
     }
     if radius > 0.0 {
-        tube(lv, &pts, &dirs, radius, g);
+        // [design] Very short stems (notably Mugo Pine) can have radius
+        // variance greater than their base radius. Do not inflate a support
+        // into a broad polygon when the authored length approaches zero.
+        let wood = if budget.sprays { radius.min(length * 0.045) } else { radius };
+        tube(lv, &pts, &dirs, wood, g);
     }
 
     let child = li + 1;
@@ -254,6 +270,19 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
             let map = ((rng.f() * tree.leaf_maps.len() as f32) as usize).min(tree.leaf_maps.len() - 1);
             let m = &tree.leaf_maps[map];
             let s = 0.85 + 0.3 * rng.f();
+            // [design] Preserve the leaf atlas and pivot. The last level
+            // has no tube, but still carries attachment angles and lengths.
+            // Distribute its cards around the axis instead of collapsing
+            // every attachment onto the same central line.
+            let at = if budget.sprays {
+                let turn = azimuth + k as f32 * GOLDEN;
+                let radial = rotate(perpendicular(along), along, turn);
+                let width = tree.fronds.width.abs().clamp(0.25, 1.0);
+                let spread = cl.length().at(t).abs().max(m.size[0].abs() * width * 0.35);
+                let pitch = cl.angle().at(t).to_radians();
+                let arm = add(scale(radial, pitch.cos()), scale(along, pitch.sin()));
+                add(at, scale(arm, spread.min(length * 0.3) * s))
+            } else { at };
             g.leaves.push(Leaf { position: at, map, size: [m.size[0] * s, m.size[1] * s], pivot: m.pivot, normal: [0.0, 0.0, 1.0] });
             continue;
         }

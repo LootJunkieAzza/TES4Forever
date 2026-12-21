@@ -4018,6 +4018,10 @@ fn arm(p: &mut Pilot, h: &mut Hands) {
         return;
     }
     p.armed = true;
+    if nvf_assets::data::oblivion_game() {
+        nvf_oblivion::oblivion_combat::pilot_melee_reach(&mut h.sim.world, true);
+        return;
+    }
     let ids = h.game(|g| (runner::resolve(g, PILOT_WEAPON), runner::resolve(g, PILOT_AMMO)));
     match ids {
         Some((Ok(weapon), Ok(ammo))) => {
@@ -4170,7 +4174,9 @@ fn people_in_the_way(phys: &mut PhysState, eye: [f32; 3], at: [f32; 3], target: 
 /// One frame of shooting at an actor: nearer while it is out of range, the view on its
 /// trunk and the trigger pulled when in range. `Some(why)`: the actor cannot be reached.
 fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk) -> Option<String> {
-    let melee = keep_weapon(p, h, p.now - f.began);
+    let melee = if nvf_assets::data::oblivion_game() {
+        Some(nvf_oblivion::oblivion_combat::pilot_melee_reach(&mut h.sim.world, p.god))
+    } else { keep_weapon(p, h, p.now - f.began) };
     let target = f.target;
     h.control.weapon_out = true;
     // In range with a clear line: it shoots from where it stands, as a player does, and
@@ -4196,7 +4202,9 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
         }
     };
     let in_range = |h: &mut Hands, reach: f32, rise: f32| {
-        h.phys.world.actor_aim_point(target.0).is_some_and(|at| {
+        h.phys.world.actor_aim_point(target.0)
+            .or_else(|| nvf_oblivion::oblivion_combat::pilot_actor_center(&h.sim.world, target))
+            .is_some_and(|at| {
             let eye = h.player.eye();
             hdist(eye, at) <= reach && (eye[2] - at[2]).abs() < rise && clear_strike(h, eye, at).is_some()
         })

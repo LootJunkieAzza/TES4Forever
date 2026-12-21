@@ -5,20 +5,20 @@ use crate::oblivion_combat::OblivionCombatState;
 use crate::oblivion_menu::live_submenus::{ActiveOblivionSubmenu, OblivionSubmenuOverlay};
 use fnv_game::oblivion_systems::{self as crime, ArrestChoice, ArrestOutcome, CrimeKind};
 use nvf_play::menu::{
-    ActiveMenu, MenuInput,
     model::{Command, MenuModel, Mode, Side},
+    ActiveMenu, MenuInput,
 };
 use nvf_play::{
-    script::{ScriptState, with_world},
+    script::{with_world, ScriptState},
     sim::SimState,
 };
 
 #[derive(Default)]
 pub(super) struct Interaction {
-    witnesses: Vec<FormId>,
+    guard: Option<FormId>,
     ticks: u16,
     source: Option<FormId>,
-    transfer: Option<(FormId, i32, i32, i32)>,
+    transfer: Option<(FormId, i32, i32)>,
     target: Option<(FormId, f64, u8)>,
 }
 
@@ -64,54 +64,151 @@ fn source_for(g: &mut fnv_game::Game<'_>, theft: bool) -> Option<FormId> {
     })
 }
 
-// Detection pairs can expire while the container pauses simulation. Capture
-// witnesses at interaction time. For TES4 guards without a detection pair,
-// require a live, unobstructed eye ray within the guard pursuit distance.
-fn witnesses_at_open(world: &mut World) -> Vec<FormId> {
-    let mut ids = live(world, |g| g.crime_witnesses()).unwrap_or_default();
-    let Some(player) = world.get_resource::<nvf_play::player::Player>() else {
-        return ids;
-    };
-    let eye = Vec3::from(player.eye());
-    let Some(ai) = world.get_resource::<crate::ai::OblivionAiSystemState>() else {
-        return ids;
-    };
-    let guards: Vec<_> = ai
+// The test starts at a fixed Market District viewpoint, often across a
+// cell seam from every guard. Stage the player on real ground in the
+// guard's line of sight, outside arrest range. The guard must walk up.
+fn stage_near_guard(world: &mut World) -> Option<FormId> {
+    let ai = world.get_resource::<crate::ai::OblivionAiSystemState>()?;
+    let sim = world.get_resource::<SimState>()?;
+    let player = world.get_resource::<nvf_play::player::Player>()?;
+    let here = Vec3::from(player.feet);
+    let mut choices = Vec::new();
+    for a in ai
         .npcs
         .values()
-        .filter(|a| {
-            a.is_guard && !a.is_dead && a.unconscious_timer <= 0. && a.cell_id == ai.player_cell_id
-        })
-        .map(|a| {
-            (
-                a.form_id,
-                Vec3::from(a.pos) + Vec3::Z * nvf_play::player::EYE_HEIGHT,
-            )
-        })
-        .collect();
-    if let Some(mut phys) = world.get_resource_mut::<nvf_play::phys::PhysState>() {
-        for (guard, position) in guards {
-            let delta = eye - position;
-            if !ids.contains(&guard)
-                && delta.length() <= crate::ai::GUARD_ARREST_PURSUIT_DISTANCE
-                && delta.length() > 0.
-                && phys
-                    .ray(
-                        position.into(),
-                        delta.normalize().into(),
-                        delta.length(),
-                        fnv_phys::Filter {
-                            no_actors: true,
-                            ..Default::default()
-                        },
-                    )
-                    .is_none()
-            {
-                ids.push(guard);
+        .filter(|a| a.is_guard && !a.is_dead && a.unconscious_timer <= 0.)
+    {
+        let cell = FormId(a.cell_id);
+        if sim.refs.world_of(cell) != sim.refs.world_of(FormId(ai.player_cell_id)) {
+            continue;
+        }
+        if !sim.world.is_enabled(a.form_id).unwrap_or(false) {
+            continue;
+        }
+        let origin = Vec3::from(a.pos);
+        for turn in [0., 0.5, -0.5, 1., -1.] {
+            let (s, c) = (a.heading + turn).sin_cos();
+            let at = origin + Vec3::new(s, c, 0.) * 230.;
+            let same = sim
+                .refs
+                .world_of(cell)
+                .is_none_or(|w| sim.refs.world_cell_at(w, at.into()) == Some(cell));
+            if same && here.distance(at) < 4096. {
+                choices.push((here.distance_squared(at), a.form_id, origin, at));
             }
         }
     }
-    ids
+    choices.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut phys = world.get_resource_mut::<nvf_play::phys::PhysState>()?;
+    for (_, id, origin, mut at) in choices {
+        let Some(floor) = phys.ground_below(at.into(), 64., 150.) else {
+            continue;
+        };
+        at.z = floor.point[2];
+        if (at.z - origin.z).abs() > 48. {
+            continue;
+        }
+        let delta = at - origin;
+        if [48., nvf_play::player::EYE_HEIGHT].into_iter().any(|h| {
+            phys.ray(
+                (origin + Vec3::Z * h).into(),
+                delta.normalize().into(),
+                delta.length(),
+                fnv_phys::Filter {
+                    no_actors: true,
+                    ..Default::default()
+                },
+            )
+            .is_some()
+        }) {
+            continue;
+        }
+        phys.place_player(at.into(), 64., 150.);
+        let feet = phys.prev_feet;
+        let mut player = world.get_resource_mut::<nvf_play::player::Player>()?;
+        player.feet = feet;
+        let (heading, pitch) =
+            nvf_play::dialogue_look::aim(player.eye(), (origin + Vec3::Z * 80.).into());
+        player.heading = heading;
+        player.pitch = pitch;
+        return Some(id);
+    }
+    None
+}
+
+fn guard_sees_player(world: &mut World, id: FormId) -> bool {
+    let Some(ai) = world.get_resource::<crate::ai::OblivionAiSystemState>() else {
+        return false;
+    };
+    let Some(a) = ai.npcs.get(&id) else {
+        return false;
+    };
+    if !a.is_guard || a.is_dead || a.unconscious_timer > 0. || ai.player_cell_id != a.cell_id {
+        return false;
+    }
+    let eye = Vec3::from(a.pos) + Vec3::Z * nvf_play::player::EYE_HEIGHT;
+    let delta = Vec3::from(world.resource::<nvf_play::player::Player>().eye()) - eye;
+    if a.has_heading && delta.x * a.heading.sin() + delta.y * a.heading.cos() < 0.0 {
+        return false;
+    }
+    delta.length() > crate::ai::GUARD_ARREST_TRIGGER_DISTANCE
+        && delta.length() <= crate::ai::GUARD_ARREST_PURSUIT_DISTANCE
+        && world
+            .resource_mut::<nvf_play::phys::PhysState>()
+            .ray(
+                eye.into(),
+                delta.normalize().into(),
+                delta.length(),
+                fnv_phys::Filter {
+                    no_actors: true,
+                    ..Default::default()
+                },
+            )
+            .is_none()
+}
+
+// A loose, explicitly owned item lets the normal activation path commit
+// the theft in front of the witness instead of opening a remote container.
+fn steal_in_sight(
+    g: &mut fnv_game::Game<'_>,
+    guard: FormId,
+    witnesses: &[FormId],
+) -> Option<(FormId, i32)> {
+    if !witnesses.contains(&guard) {
+        return None;
+    }
+    if !crime::is_guard_actor(g, guard) || !g.present(guard) || g.is_dead(guard) {
+        return None;
+    }
+    let owner = g
+        .world
+        .placed
+        .get(guard)
+        .map(|r| r.base)
+        .or_else(|| g.world.peek(guard).map(|r| r.base))?;
+    let item = g.world.forms.by_edid("WeapIronLongsword")?;
+    let value = g.world.forms.item(item)?.value?;
+    let player = FormId::PLAYER_REF;
+    let feet = g.world.peek(player)?.pos;
+    let cell = g.world.peek(player)?.cell;
+    let before = g.world.item_count(player, item).ok()?;
+    let bounty = g.oblivion_scripts.crime_gold;
+    let reference = g
+        .world
+        .place(item, cell, [feet[0], feet[1], feet[2] + 32.], [0.; 3], 1)
+        .ok()?;
+    g.world.get(reference).ok()?.extra.owner = Some(owner);
+    g.owned_by_other(reference)?;
+    g.activate(player, reference, fnv_game::game::ActMode::Hand)
+        .ok()?;
+    if g.world.item_count(player, item).ok()? != before + 1 {
+        return None;
+    }
+    if g.oblivion_scripts.crime_gold == bounty {
+        crime::record_stolen_item(g, item, 1);
+        crime::evaluate_theft_crime(g, CrimeKind::Theft, player, value, None, witnesses);
+    }
+    Some((reference, g.oblivion_scripts.crime_gold - bounty))
 }
 
 fn transfer_fields(before: (i32, i32), after: (i32, i32)) -> Value {
@@ -134,7 +231,8 @@ impl Interaction {
     ) -> bool {
         self.ticks = self.ticks.saturating_add(1);
         let done = match id {
-            "take_one" | "theft" => self.take(world, id == "theft", fields),
+            "take_one" => self.take(world, fields),
+            "theft" => self.theft(world, fields),
             "arrest" => self.surrender(world, fields),
             "melee" => self.attack(world, fields),
             _ => return true,
@@ -146,26 +244,56 @@ impl Interaction {
         done
     }
 
-    fn take(&mut self, world: &mut World, theft: bool, out: &mut Map<String, Value>) -> bool {
+    fn theft(&mut self, world: &mut World, out: &mut Map<String, Value>) -> bool {
+        out.insert("witnesses".into(), json!(0));
+        out.insert("bounty_delta".into(), json!(0));
+        if self.guard.is_none() || self.ticks % 30 == 1 {
+            self.guard = stage_near_guard(world);
+            return false;
+        }
+        let Some(guard) = self.guard else {
+            return false;
+        };
+        let candidates: Vec<_> = world
+            .resource::<crate::ai::OblivionAiSystemState>()
+            .npcs
+            .keys()
+            .copied()
+            .collect();
+        let witnesses: Vec<_> = candidates
+            .into_iter()
+            .filter(|&id| guard_sees_player(world, id))
+            .collect();
+        if !witnesses.contains(&guard) {
+            return false;
+        }
+        let Some((reference, delta)) =
+            live(world, |g| steal_in_sight(g, guard, &witnesses)).flatten()
+        else {
+            out.insert("error".into(), json!("owned pickup failed"));
+            return true;
+        };
+        world.write_message(nvf_play::RefChanged::picked_up(
+            reference.0,
+            FormId::PLAYER_REF.0,
+        ));
+        out.insert("witnesses".into(), json!(witnesses.len()));
+        out.insert("witness_ref".into(), json!(guard.0));
+        out.insert("bounty_delta".into(), json!(delta));
+        true
+    }
+
+    fn take(&mut self, world: &mut World, out: &mut Map<String, Value>) -> bool {
         let Some(source) = self.source else {
             if self.ticks == 1 {
                 out.extend(transfer_fields((0, 0), (0, 0)).as_object().unwrap().clone());
                 out.insert("click".into(), Value::Null);
-                if theft {
-                    out.insert("witnesses".into(), json!(0));
-                    out.insert("bounty_delta".into(), json!(0));
-                }
             }
             if self.ticks % 10 != 1 {
                 return false;
             }
-            if theft {
-                self.witnesses = witnesses_at_open(world);
-                if self.witnesses.is_empty() && self.ticks < 90 {
-                    return false;
-                }
-            }
-            self.source = live(world, |g| source_for(g, theft)).flatten();
+
+            self.source = live(world, |g| source_for(g, false)).flatten();
             if let Some(id) = self.source {
                 world.write_message(nvf_play::OpenContainer { container: id.0 });
             }
@@ -185,20 +313,20 @@ impl Interaction {
             world.write_message(MenuInput(Command::AmountOk));
             return false;
         }
-        let Some((item, player, stock, bounty)) = self.transfer else {
+        let Some((item, player, stock)) = self.transfer else {
             let Some((idx, row)) = menu
                 .list(Side::Container)
                 .rows
                 .iter()
                 .enumerate()
-                .find(|(_, r)| r.count > 0 && (!theft || r.value.unwrap_or_default() > 0))
+                .find(|(_, r)| r.count > 0)
             else {
                 return false;
             };
             let item = row.item;
             self.transfer = live(world, |g| {
                 let (a, b) = counts(g, source, item)?;
-                Some((item, a, b, g.oblivion_scripts.crime_gold))
+                Some((item, a, b))
             })
             .flatten();
             if self.transfer.is_some() {
@@ -222,35 +350,7 @@ impl Interaction {
                     .unwrap()
                     .clone(),
             );
-            if after.0 <= player || after.1 >= stock {
-                return false;
-            }
-            if theft {
-                let witnesses = &self.witnesses;
-                let value = g
-                    .world
-                    .forms
-                    .item(item)
-                    .and_then(|it| it.value)
-                    .unwrap_or_default();
-                if g.oblivion_scripts.crime_gold == bounty && g.owned_by_other(source).is_some() {
-                    crime::record_stolen_item(g, item, 1);
-                    crime::evaluate_theft_crime(
-                        g,
-                        CrimeKind::Theft,
-                        FormId::PLAYER_REF,
-                        value,
-                        None,
-                        witnesses,
-                    );
-                }
-                out.insert("witnesses".into(), json!(witnesses.len()));
-                out.insert(
-                    "bounty_delta".into(),
-                    json!(g.oblivion_scripts.crime_gold - bounty),
-                );
-            }
-            true
+            after.0 > player && after.1 < stock
         })
         .unwrap_or(false)
     }
@@ -266,23 +366,7 @@ impl Interaction {
             return false;
         };
         let guard = a.guard;
-        let resolved = live(world, |g| {
-            let valid = crime::is_guard_actor(g, guard)
-                || g.world
-                    .placed
-                    .get(guard)
-                    .is_some_and(|r| crime::is_guard_actor(g, r.base));
-            out.insert("guard".into(), json!(valid));
-            let arrested = valid && g.oblivion_scripts.crime_gold > 0;
-            out.insert("arrested".into(), json!(arrested));
-            if !arrested {
-                return false;
-            }
-            let result =
-                crime::resolve_arrest(g, guard, ArrestChoice::GoToJail, 0, &[], 0xA1E5_7001);
-            matches!(result, ArrestOutcome::WentToJail { .. }) && g.oblivion_scripts.crime_gold == 0
-        })
-        .unwrap_or(false);
+        let resolved = live(world, |g| resolve_surrender(g, guard, out)).unwrap_or(false);
         if resolved {
             world.resource_mut::<OblivionSubmenuOverlay>().close();
         }
@@ -334,7 +418,7 @@ impl Interaction {
         };
         let swung = initial != variant;
         out.extend(melee_fields(swung, before, hp));
-        if swung {
+        if swung && hp < before {
             return true;
         }
         if let Some(pos) = pos {
@@ -343,17 +427,31 @@ impl Interaction {
             player.heading = h;
             player.pitch = p;
         }
-        let ready = world
-            .get_resource::<nvf_play::hitvol::HitVolumes>()
-            .is_some_and(|v| v.living.iter().any(|(id, _)| *id == target.0))
-            || world
-                .get_resource::<crate::ai::OblivionAiSystemState>()
-                .is_some_and(|ai| ai.npcs.contains_key(&target));
-        if (ready || self.ticks >= 90) && self.ticks.is_multiple_of(12) {
+        if self.ticks.is_multiple_of(12) {
             world.insert_resource(ProbeTap(true));
         }
         false
     }
+}
+
+fn resolve_surrender(
+    g: &mut fnv_game::Game<'_>,
+    guard: FormId,
+    out: &mut Map<String, Value>,
+) -> bool {
+    let valid = crime::is_guard_actor(g, guard)
+        || g.world
+            .placed
+            .get(guard)
+            .is_some_and(|r| crime::is_guard_actor(g, r.base));
+    out.insert("guard".into(), json!(valid));
+    let arrested = valid && g.oblivion_scripts.crime_gold > 0;
+    out.insert("arrested".into(), json!(arrested));
+    if !arrested {
+        return false;
+    }
+    let result = crime::resolve_arrest(g, guard, ArrestChoice::GoToJail, 0, &[], 0xA1E5_7001);
+    matches!(result, ArrestOutcome::WentToJail { .. }) && g.oblivion_scripts.crime_gold == 0
 }
 
 fn melee_fields(swung: bool, before: f64, after: f64) -> Map<String, Value> {
@@ -467,24 +565,93 @@ fn installed_market_interactions() {
                 .copied()
                 .find(|&id| crime::is_guard_actor(&g, id))
                 .expect("market guard");
-            let value = forms.item(item).unwrap().value.unwrap();
-            crime::record_stolen_item(&mut g, item, 1);
-            crime::evaluate_theft_crime(
-                &mut g,
-                CrimeKind::Theft,
-                FormId::PLAYER_REF,
-                value,
-                None,
-                &[guard],
+            let mut ai = crate::ai::OblivionAiSystemState::default();
+            let cell = refs.get(guard).unwrap().cell.unwrap();
+            ai.player_cell_id = cell.0;
+            ai.player_pos = refs.get(guard).unwrap().pos;
+            ai.player_pos[0] += 230.;
+            ai.npcs.insert(
+                guard,
+                crate::ai::OblivionNpcAiState {
+                    form_id: guard,
+                    cell_id: cell.0,
+                    is_guard: true,
+                    pos: refs.get(guard).unwrap().pos,
+                    ..Default::default()
+                },
             );
-            assert!(g.oblivion_scripts.crime_gold > 0);
-            assert!(matches!(
-                crime::resolve_arrest(&mut g, guard, ArrestChoice::GoToJail, 0, &[], 0xA1E5_7001),
-                ArrestOutcome::WentToJail { .. }
-            ));
+            let (_, delta) = steal_in_sight(&mut g, guard, &[guard]).expect("owned activation");
+            assert!(delta > 0);
+            ai.player_bounty = delta;
+            let start = ai.npcs[&guard].pos;
+            for _ in 0..120 {
+                crate::ai::step_oblivion_ai_state(&mut ai, 1. / 60.);
+                if ai.pending_guard_arrests.contains(&guard) {
+                    break;
+                }
+            }
+            assert_ne!(start, ai.npcs[&guard].pos);
+            assert!(ai.pending_guard_arrests.contains(&guard));
+            let mut dialogue = crate::oblivion_menu::live_submenus::arrest_dialogue_for_test(
+                ai.pending_guard_arrests[0],
+                g.oblivion_scripts.crime_gold,
+            );
+            let Some(ActiveOblivionSubmenu::GuardArrest(a)) = dialogue.active.as_ref() else {
+                panic!("missing arrest dialogue")
+            };
+            assert_eq!(a.guard, guard);
+            assert_eq!(a.bounty, delta);
+            let mut fields = Map::new();
+            assert!(resolve_surrender(&mut g, a.guard, &mut fields));
+            assert_eq!(fields["guard"], true);
+            assert_eq!(fields["arrested"], true);
+            dialogue.close();
+            assert!(dialogue.active.is_none());
             assert_eq!(g.oblivion_scripts.crime_gold, 0);
         }
     }
     assert!(forms.by_edid("WeapIronLongsword").is_some());
-    assert!(forms.by_edid("CreatureRat").is_some());
+    use crate::oblivion_combat::{detect_melee_target, pilot_melee_reach};
+    let reach = pilot_melee_reach(&mut g.world, true);
+    let player = FormId::PLAYER_REF;
+    let cell = g.world.peek(player).unwrap().cell;
+    let rat = g
+        .world
+        .place(
+            forms.by_edid("CreatureRat").unwrap(),
+            cell,
+            [0., 70., 0.],
+            [0.; 3],
+            1,
+        )
+        .unwrap();
+    let eye = [0., 0., 112.];
+    let dir = Vec3::new(0., 70., -48.).normalize().to_array();
+    let found = detect_melee_target(eye, dir, 110., None, None, Some(&g.world), Some(&g)).unwrap();
+    assert_eq!(found.0, rat);
+    assert!(detect_melee_target(eye, dir, 60., None, None, Some(&g.world), Some(&g)).is_none());
+    let before = g.health_now_and_full(rat).0;
+    g.hit(
+        found.0,
+        5.,
+        fnv_game::combat::HitInfo {
+            attacker: Some(player),
+            ..Default::default()
+        },
+    );
+    assert!(g.health_now_and_full(rat).0 < before);
+    let dawn = FormId(0x1eee8);
+    assert_eq!(
+        refs.get(dawn).unwrap().edid.as_deref(),
+        Some("MQ04MythicDawnAgent03Ref")
+    );
+    let vols = nvf_play::hitvol::HitVolumes {
+        living: vec![(dawn.0, [0., reach, 0.])],
+        ..Default::default()
+    };
+    let contact = detect_melee_target(eye, dir, 110., None, Some(&vols), None, Some(&g)).unwrap();
+    assert_eq!(contact.0, dawn);
+    assert!(
+        detect_melee_target(eye, [0., -1., 0.], 110., None, Some(&vols), None, Some(&g)).is_none()
+    );
 }

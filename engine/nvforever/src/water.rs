@@ -107,9 +107,9 @@ pub(crate) fn add_update_systems(app: &mut App) {
             sync_remaps.before(crate::world::stream),
             // After streaming and distant water so newly created materials get the
             // current sky, sun, and water-effects params on their first frame.
-            update_water_sky.after(crate::sky::update_sky).after(crate::world::stream).after(distant_water),
+            update_water_sky.after(crate::sky::update_sky).run_if(nvf_oblivion::exterior_visuals).after(crate::world::stream).after(distant_water),
             // After the LOD chose its chunks this frame (the water covers them).
-            distant_water.after(crate::world::stream).after(crate::lod::update_lod),
+            distant_water.after(crate::world::stream).run_if(nvf_oblivion::exterior_visuals).after(crate::lod::update_lod),
         ),
     );
 }

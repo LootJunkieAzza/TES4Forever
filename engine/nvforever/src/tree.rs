@@ -174,8 +174,8 @@ impl Plugin for TreePlugin {
             MaterialPlugin::<BillboardMaterial>::default(),
         ))
             .init_resource::<TreeCache>()
-            .add_systems(Update, wind.after(crate::sky::update_sky))
-            .add_systems(PostUpdate, order_leaves.after(bevy::transform::TransformSystems::Propagate));
+            .add_systems(Update, wind.after(crate::sky::update_sky).run_if(nvf_oblivion::exterior_visuals))
+            .add_systems(PostUpdate, order_leaves.after(bevy::transform::TransformSystems::Propagate).run_if(nvf_oblivion::exterior_visuals));
     }
 }
 
@@ -416,7 +416,9 @@ fn build(
     let (spt, g) = match nvf_assets::guard::guarded(|| {
         let mut spt = fnv_spt::Tree::parse(&bytes).map_err(|e| e.to_string())?;
         if nvf_assets::data::oblivion_game() { spt.align_tes4_leaf_rows(); }
-        let mut g = fnv_spt::generate(&spt);
+        let mut g = if nvf_assets::data::oblivion_game() {
+            fnv_spt::generate::generate_tes4(&spt)
+        } else { fnv_spt::generate(&spt) };
         // Physical lighting & Oblivion: use smooth dome canopy normals so foliage crowns
         // don't suffer harsh 50/50 vertical black splits across shadowed sides.
         if nvf_assets::data::oblivion_game() || nvf_assets::authored::physical_pbr() {

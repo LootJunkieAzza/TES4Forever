@@ -2038,6 +2038,11 @@ fn release_wall(world: &mut fnv_phys::PhysWorld, group: Option<&str>, stage: i32
 #[cfg(test)]
 #[test]
 fn prison_wall_nif_loses_its_real_collision_bodies_on_forward() {
+    check_wall_collision(Some("Forward"));
+}
+
+#[cfg(test)]
+fn check_wall_collision(group: Option<&str>) {
     let Some(path) = std::env::var_os("NVF_TEST_PRISON_WALL_NIF") else { return };
     let bytes = std::fs::read(path).unwrap();
     let schema = fnv_nif::Schema::load_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/nif")).unwrap();
@@ -2052,7 +2057,7 @@ fn prison_wall_nif_loses_its_real_collision_bodies_on_forward() {
     world.add_ref(&pose, &objects);
     assert!(!release_wall(&mut world, None, 18));
     assert!(!world.ref_bodies(PRISON_WALL.0).is_empty());
-    assert!(release_wall(&mut world, Some("Forward"), 18));
+    assert!(release_wall(&mut world, group, 18));
     assert!(world.ref_bodies(PRISON_WALL.0).is_empty());
 }
 
@@ -2189,16 +2194,42 @@ fn installed_prison_packages_select_real_marker_targets() {
         if g.quest_state(chargen_quest).stage() == 17 { break; }
     }
     assert_eq!(g.quest_state(chargen_quest).stage(), 17);
-    let line = &data.infos[&FormId(0x4d84c)];
+    // The player's final conversation choice hands the next SayTo to
+    // Renote. Let CGRenoteScript select INFO 0004D84C and run its result.
+    let line = &data.infos[&FormId(0x2ad1b)];
     g.run_result(line.begin.or(line.end).unwrap(), fnv_game::game::RunCtx {
         self_ref: Some(FormId(0x32a18)), quest: Some(chargen_quest), ..Default::default()
     });
+    assert_eq!(g.quest_state(chargen_quest).stage(), 17);
+    for _ in 0..300 {
+        g.tick();
+        if g.quest_state(chargen_quest).stage() >= 18 { break; }
+    }
     assert_eq!(g.quest_state(chargen_quest).stage(), 18);
     sync_prison_packages(&mut g, &mut state);
     let renote = FormId(0x32a15);
     let switch = FormId(0x4e90d);
     assert_eq!(g.extra[&renote].current_package, Some(FormId(0x4d84d)));
-    g.activate(renote, switch, fnv_game::game::ActMode::Hand).unwrap();
+    let pkg = FormId(0x4d84d);
+    let npc = state.npcs.get_mut(&renote).unwrap();
+    apply_authoritative_game_sync(npc, Some(pkg), map_package_type(g.package_def(&pkg).unwrap().ty),
+        Some(switch), Some(cell.0), Some(refs.get(switch).unwrap().pos), None);
+    let mut fired = false;
+    for _ in 0..600 {
+        step_oblivion_ai_state(&mut state, 0.1);
+        if consume_pending_ai_outputs(&mut state).package_activations.contains(&(renote, switch)) {
+            g.activate(renote, switch, fnv_game::game::ActMode::Hand).unwrap();
+            fired = true;
+            break;
+        }
+    }
+    assert!(fired, "Renote did not reach the switch");
+    check_wall_collision(g.anims.asked(PRISON_WALL).map(|(_, name)| name));
+    for _ in 0..100 {
+        g.tick();
+        if g.quest_state(chargen_quest).stage() >= 19 { break; }
+    }
+    assert!(g.quest_state(chargen_quest).stage() >= 19);
     assert!(wall_open(g.anims.asked(PRISON_WALL).map(|(_, name)| name), 18));
 }
 

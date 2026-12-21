@@ -650,7 +650,7 @@ fn step_probe_world(world: &mut World) {
                 .lock()
                 .ok()
                 .and_then(|mut g| g.take());
-            if matches!(step_id.as_str(), "take_one" | "theft") && (taken.is_some() || runner.screenshot_wait_frames >= 240) {
+            if step_id == "take_one" && (taken.is_some() || runner.screenshot_wait_frames >= 240) {
                 world.write_message(nvf_play::menu::MenuInput(nvf_play::menu::model::Command::Close));
             }
             if let Some(receipt) = taken {
