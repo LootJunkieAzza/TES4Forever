@@ -8,7 +8,7 @@ use crate::oblivion_menu::{
 };
 use nvf_play::{player::Player, script::ScriptState, sim::SimState};
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Sample {
     quests: BTreeMap<FormId, (bool, i32)>,
     tomes: std::collections::BTreeSet<FormId>,
@@ -168,10 +168,8 @@ impl Sample {
                 delta!("inventory_delta", total);
                 delta!("world_delta", created);
                 if id == "spellmake" {
-                    out.insert(
-                        "learned".into(),
-                        json!(now.spells.iter().any(|k| !self.spells.contains(k))),
-                    );
+                    let learned = now.spells.iter().any(|k| !self.spells.contains(k));
+                    out.insert("learned".into(), json!(learned));
                 }
                 if let Some((a, b)) = self.skills.zip(now.skills) {
                     out.insert(
@@ -238,6 +236,11 @@ impl Sample {
                     out.insert("condition_before".into(), json!(a));
                     out.insert("condition_after".into(), json!(b));
                     out.insert("condition_delta".into(), json!(b - a));
+                } else if id == "repair_enchanted"
+                    && !self.conditions.is_empty()
+                    && self.conditions == now.conditions
+                {
+                    out.insert("condition_delta".into(), json!(0.));
                 }
             }
             name if name.starts_with("cast_") => {
@@ -383,6 +386,7 @@ pub(super) fn observe(world: &mut World, id: &str, out: &mut Map<String, Value>)
     if race_open(world) {
         put!("screen", "RaceMenu");
     }
+    let mut dlg_actor = None;
     if let Some(rt) = world
         .get_resource::<ScriptState>()
         .and_then(|s| s.rt.as_ref())
@@ -405,6 +409,47 @@ pub(super) fn observe(world: &mut World, id: &str, out: &mut Map<String, Value>)
             {
                 put!("greeting_chars", line.response_chars.iter().sum::<usize>());
             }
+            dlg_actor = Some(d.actor);
+        }
+    }
+    if let Some(actor) = dlg_actor {
+        let visible = world
+            .query_filtered::<(&nvf_play::RefVisual, &ViewVisibility), With<Mesh3d>>()
+            .iter(world)
+            .any(|(r, v)| r.0 == actor.0 && v.get());
+        if id == "greeting" {
+            put!("speaker_visible", visible);
+        }
+        if id == "portrait" {
+            put!("face_visible", visible);
+            let eye = world
+                .get_resource::<Player>()
+                .map(|p| Vec3::from(p.eye()));
+            let npc_pos = world
+                .get_resource::<SimState>()
+                .and_then(|s| s.refs.get(actor))
+                .map(|r| Vec3::from(r.pos));
+            let occluded = match (eye, npc_pos, world.get_resource_mut::<nvf_play::phys::PhysState>()) {
+                (Some(eye), Some(pos), Some(mut phys)) => {
+                    let target = pos + Vec3::Z * 110.;
+                    let delta = target - eye;
+                    let dist = delta.length();
+                    dist > 1.
+                        && phys
+                            .ray(
+                                eye.into(),
+                                (delta / dist).into(),
+                                dist - 8.,
+                                fnv_phys::Filter {
+                                    no_actors: true,
+                                    ..default()
+                                },
+                            )
+                            .is_some()
+                }
+                _ => false,
+            };
+            put!("occluded", occluded);
         }
     }
     if let Some(t) = world
@@ -467,7 +512,87 @@ pub(super) fn observe(world: &mut World, id: &str, out: &mut Map<String, Value>)
             put!("index", a.ing_scroll);
             put!("selected", a.selected_ing);
         }
+        Some(Modal::Repair(r)) if id == "repair_enchanted" => {
+            let refused = r.status.as_deref().is_some_and(|s| {
+                s.contains("Journeyman Armorer") || s.contains("enchanted skipped")
+            });
+            put!("refused", refused);
+        }
+        Some(Modal::Enchanting(e)) if id == "enchant" => {
+            let enchanted = e
+                .status
+                .as_deref()
+                .is_some_and(|s| s.starts_with("Enchanted '"));
+            put!("enchanted", enchanted);
+            if enchanted {
+                let prefix = format!("Enchanted '{}'", e.item_name);
+                put!(
+                    "name_equal",
+                    e.status.as_deref().is_some_and(|s| s.starts_with(&prefix))
+                );
+            }
+        }
         _ => {}
+    }
+    if id == "swim" {
+        let fog = world
+            .query::<&bevy::pbr::DistanceFog>()
+            .iter(world)
+            .next()
+            .is_some();
+        put!("fog", fog);
+    }
+    if id == "stairs" {
+        if let (Some(feet), Some(mut phys)) = (
+            world.get_resource::<Player>().map(|p| p.feet),
+            world.get_resource_mut::<nvf_play::phys::PhysState>(),
+        ) {
+            if let Some(floor) = phys.ground_below(feet, 20., 100.) {
+                put!("penetration", floor.point[2] - feet[2] > 8.0);
+            }
+        }
+    }
+    if id == "bindings" {
+        if let Some(bindings) = world.get_resource::<nvf_play::bindings::Bindings>() {
+            let defaults = nvf_play::bindings::Bindings::game_defaults();
+            put!(
+                "defaults",
+                (bindings.mouse_sensitivity - defaults.mouse_sensitivity).abs() < 1e-4
+                    && bindings.invert_y == defaults.invert_y
+                    && bindings.always_run_by_default == defaults.always_run_by_default
+            );
+        }
+    }
+    if id == "spellmake" {
+        if let (Some(magic), Some(actor)) = (
+            world.get_resource::<OblivionMagicRuntime>(),
+            world
+                .get_resource::<ScriptState>()
+                .and_then(|s| s.rt.as_ref())
+                .and_then(|rt| rt.game.player.oblivion.as_ref()),
+        ) {
+            if let Some(spell) = magic
+                .custom_spells
+                .values()
+                .find(|s| actor.known_spells.contains(&s.form_id))
+            {
+                let school = spell
+                    .effects
+                    .first()
+                    .and_then(|e| magic.data.as_ref()?.effect_by_sig(e.effect_sig))
+                    .map(|m| m.school);
+                let req = match spell.mastery {
+                    fnv_game::oblivion_rpg::MasteryTier::Novice => 0,
+                    fnv_game::oblivion_rpg::MasteryTier::Apprentice => 25,
+                    fnv_game::oblivion_rpg::MasteryTier::Journeyman => 50,
+                    fnv_game::oblivion_rpg::MasteryTier::Expert => 75,
+                    fnv_game::oblivion_rpg::MasteryTier::Master => 100,
+                };
+                let skilled = school.is_some_and(|sc| actor.skill(sc.as_skill()) >= req);
+                let affordable = actor.max_magicka() >= spell.cost as f32;
+                put!("castable", skilled && affordable);
+            }
+        }
     }
     if let Some(g) = world
         .get_resource::<nvf_play::grab::GrabState>()
@@ -529,6 +654,20 @@ pub(super) fn observe(world: &mut World, id: &str, out: &mut Map<String, Value>)
             put!("objective_chars", q.log_text.chars().count());
         }
         put!("markers", snap.markers.len());
+        if id == "local" {
+            let valid = snap.local_player_u.is_finite()
+                && snap.local_player_v.is_finite()
+                && (0.0..=1.0).contains(&snap.local_player_u)
+                && (0.0..=1.0).contains(&snap.local_player_v);
+            put!("player_marker", valid);
+            put!("tiles", usize::from(snap.local_outline.is_some()));
+        } else if id == "world" {
+            let valid = snap.player_u.is_finite()
+                && snap.player_v.is_finite()
+                && (0.0..=1.0).contains(&snap.player_u)
+                && (0.0..=1.0).contains(&snap.player_v);
+            put!("player_marker", valid);
+        }
     }
 }
 
@@ -574,6 +713,7 @@ pub(super) fn saved(world: &World, prefix: &str) -> bool {
 
 pub(super) fn movement(
     r: Option<Res<ProbeRunner>>,
+    target: Option<Res<nvf_play::activate::Target>>,
     intent: Option<ResMut<nvf_play::player::MoveIntent>>,
 ) {
     let (Some(r), Some(mut intent)) = (r, intent) else {
@@ -587,7 +727,19 @@ pub(super) fn movement(
             intent.forward = 1.;
             intent.walk = false;
         }
-        "goodsprings" | "walk" | "stairs" | "run" | "swim" | "audio" => {
+        "goodsprings" => {
+            let prompted = target
+                .as_deref()
+                .and_then(|t| t.0.as_ref())
+                .is_some_and(nvf_play::activate::Targeted::prompted);
+            if prompted && r.ticks >= 10 {
+                intent.forward = 0.;
+            } else {
+                intent.forward = 1.;
+                intent.walk = true;
+            }
+        }
+        "walk" | "stairs" | "run" | "swim" | "audio" | "wall" => {
             intent.forward = 1.;
             intent.walk = r.request.steps[r.cursor].id != "run";
         }
@@ -597,7 +749,9 @@ pub(super) fn movement(
 }
 
 /// Keep walking until the real activation picker reports a usable prompt.
-/// Re-aim at several heights so the ray does not stay below a handle.
+/// Scans all loaded exterior cells (3x3) or current interior, prefers clear
+/// line-of-sight non-hostile interactables within reach, and cycles aim
+/// heights calmly so the crosshair settles on the target.
 pub(super) fn aim_nearest_activatable(world: &mut World, tick: u16) {
     let Some((eye, feet)) = world
         .get_resource::<Player>()
@@ -605,6 +759,13 @@ pub(super) fn aim_nearest_activatable(world: &mut World, tick: u16) {
     else {
         return;
     };
+    if world
+        .get_resource::<nvf_play::activate::Target>()
+        .and_then(|t| t.0.as_ref())
+        .is_some_and(nvf_play::activate::Targeted::prompted)
+    {
+        return;
+    }
     let (Some(sim), Some(play), Some(loc)) = (
         world.get_resource::<SimState>(),
         world.get_resource::<nvf_play::PlayWorld>(),
@@ -612,38 +773,88 @@ pub(super) fn aim_nearest_activatable(world: &mut World, tick: u16) {
     ) else {
         return;
     };
-    let Some(cell) = loc
-        .interior
-        .map(FormId)
-        .or_else(|| sim.refs.world_cell_at(FormId(loc.world), feet.to_array()))
-    else {
-        return;
-    };
-    let mut candidates = sim
-        .refs
-        .by_cell
-        .get(&cell)
+    let mut cells = Vec::new();
+    if let Some(id) = loc.interior {
+        cells.push(FormId(id));
+    } else {
+        let side = nvf_play::pipboy::data::model::CELL;
+        let cx = (feet.x / side).floor() as i32;
+        let cy = (feet.y / side).floor() as i32;
+        if let Some(ws) = play.0.index.worldspaces.get(&loc.world) {
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    if let Some(&cid) = ws.grid.get(&(cx + dx, cy + dy)) {
+                        cells.push(FormId(cid));
+                    }
+                }
+            }
+        }
+    }
+    let script = world.get_resource::<ScriptState>();
+    let mut candidates = cells
         .into_iter()
-        .flatten()
+        .flat_map(|cell| sim.refs.by_cell.get(&cell).into_iter().flatten())
         .filter_map(|&id| {
             let r = sim.refs.get(id)?;
             let pos = Vec3::from(sim.world.peek(id).map_or(r.pos, |s| s.pos));
-            let dist = pos.distance(eye);
+            let hdist = (pos.x - feet.x).hypot(pos.y - feet.y);
+            let dz = (pos.z - feet.z).abs();
             if id == FormId::PLAYER_REF
-                || !(8.0..=1600.0).contains(&dist)
+                || !(8.0..=900.0).contains(&hdist)
+                || dz > 160.0
                 || r.teleport.is_some()
                 || sim.world.lock_of(id).is_some_and(|l| l.locked)
-                || !nvf_play::activate::drawn(sim, world.get_resource::<ScriptState>(), id.0)
-                || nvf_play::activate::describe(sim, play.0.index, id.0).is_none()
+                || !nvf_play::activate::drawn(sim, script, id.0)
             {
                 return None;
             }
-            Some((dist, pos))
+            let (_, action) = nvf_play::activate::describe(sim, play.0.index, id.0)?;
+            if matches!(
+                action,
+                nvf_play::activate::Action::Hostile
+                    | nvf_play::activate::Action::Inaccessible
+                    | nvf_play::activate::Action::Locked { .. }
+            ) {
+                return None;
+            }
+            let kind_bias = match sim.forms.sig(r.base).as_ref() {
+                Some(b"NPC_") | Some(b"CONT") | Some(b"ACTI") => 0,
+                _ => 1,
+            };
+            Some((id.0, kind_bias, hdist, pos))
         })
         .collect::<Vec<_>>();
-    candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
-    if let Some((_, pos)) = candidates.get(usize::from(tick / 150) % candidates.len().clamp(1, 4)) {
-        let z = [32., 12., 56., 4.][usize::from(tick / 8) % 4];
+    candidates.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2)));
+    let chosen = {
+        let mut chosen = candidates.first().map(|c| (c.0, c.3));
+        if let Some(mut phys) = world.get_resource_mut::<nvf_play::phys::PhysState>() {
+            let skip = usize::from(tick / 150) % candidates.len().clamp(1, 6);
+            if let Some(clear) = candidates.iter().skip(skip).find(|(_, _, _, pos)| {
+                let target = Vec3::new(pos.x, pos.y, pos.z + 36.);
+                let delta = target - eye;
+                let dist = delta.length();
+                dist <= 16.
+                    || phys
+                        .ray(
+                            eye.into(),
+                            (delta / dist).into(),
+                            (dist - 36.).max(1.),
+                            fnv_phys::Filter {
+                                no_actors: true,
+                                ..default()
+                            },
+                        )
+                        .is_none()
+            }) {
+                chosen = Some((clear.0, clear.3));
+            } else if let Some(fb) = candidates.get(skip) {
+                chosen = Some((fb.0, fb.3));
+            }
+        }
+        chosen
+    };
+    if let Some((_, pos)) = chosen {
+        let z = [36., 18., 56., 4.][usize::from(tick / 20) % 4];
         let (heading, pitch) =
             nvf_play::dialogue_look::aim(eye.to_array(), [pos.x, pos.y, pos.z + z]);
         let mut player = world.resource_mut::<Player>();
@@ -811,4 +1022,16 @@ fn movement_does_not_claim_activation_with_no_target() {
     let mut world = World::new();
     world.insert_resource(nvf_play::activate::Target(None));
     assert!(!activate(&mut world));
+}
+
+#[test]
+fn repair_enchanted_emits_zero_delta_when_conditions_unchanged() {
+    let before = Sample {
+        conditions: BTreeMap::from([(FormId(0x1234), vec![0.5])]),
+        ..default()
+    };
+    let after = before.clone();
+    let mut out = Map::new();
+    before.deltas(&after, "repair_enchanted", &mut out);
+    assert_eq!(out["condition_delta"], 0.);
 }

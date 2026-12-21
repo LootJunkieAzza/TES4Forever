@@ -53,7 +53,9 @@ pub fn install_materials<
                         out.insert("pending".into(), json!(pending));
                     }
                     if let Some(p) = world.get_resource::<P>() {
-                        out.insert("precipitation".into(), json!(drops(p)));
+                        let count = drops(p);
+                        out.insert("precipitation".into(), json!(count));
+                        out.insert("rain_draws".into(), json!(count));
                     }
                     let mut q = world.query_filtered::<&ViewVisibility, With<M>>();
                     out.insert("moons".into(), json!(q.iter(world).count()));

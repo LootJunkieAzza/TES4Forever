@@ -80,10 +80,11 @@ impl PathGrids {
             return None;
         }
         let (s, x, y) = bucket(p);
+        let span = (r / 512.).ceil().max(1.) as i32;
         let mut best = None;
         let mut d = r;
-        for a in x - 1..=x + 1 {
-            for b in y - 1..=y + 1 {
+        for a in x - span..=x + span {
+            for b in y - span..=y + span {
                 for &i in self.buckets.get(&(s, a, b)).into_iter().flatten() {
                     let next = distance(self.nodes[i].pos, p.pos);
                     if next <= d && accept(i) {
@@ -117,10 +118,16 @@ impl PathGrids {
     }
 
     fn connect(&mut self, source: Place, dest: Place, mut door: DoorEdge) {
-        let Some(a) = self.nearest(source, 512., |_| true) else {
+        let Some(a) = self
+            .nearest(source, 512., |_| true)
+            .or_else(|| self.nearest(source, 1024., |_| true))
+        else {
             return;
         };
-        let Some(b) = self.nearest(dest, 512., |_| true) else {
+        let Some(b) = self
+            .nearest(dest, 512., |_| true)
+            .or_else(|| self.nearest(dest, 1024., |_| true))
+        else {
             return;
         };
         door.to = b as u32;
@@ -252,6 +259,7 @@ impl PathGrids {
     ) -> Result<Path, PathError> {
         let snap = |q: Place, which| {
             self.nearest(q, 512., |_| true)
+                .or_else(|| self.nearest(q, 1024., |_| true))
                 .ok_or(PathError::NoTriangle { which, at: q.pos })
         };
         let start = snap(from, "start")?;
@@ -413,6 +421,42 @@ mod tests {
             plan(230., -50.),
             Err(PathError::Unreachable { .. })
         ));
+    }
+    #[test]
+    fn door_connect_and_snap_fall_back_past_512_up_to_1024() {
+        let a = Space::World(1);
+        let b = Space::Interior(2);
+        let mut g = PathGrids::assemble(
+            BTreeMap::from([(1, grid(1, 0.)), (2, grid(2, 0.))]),
+            |c| Some(if c == 1 { a } else { b }),
+        );
+        // 696u away from point (200, 0, 0) in World(1) exceeds 512u (single bucket ring)
+        // but succeeds via the 1024u fallback without shifting closer doors.
+        let src = Place {
+            space: a,
+            pos: [896., 0., 0.],
+        };
+        let dst = Place {
+            space: b,
+            pos: [10., 0., 0.],
+        };
+        g.connect(
+            src,
+            dst,
+            DoorEdge {
+                door: 0x120B2,
+                to_door: 0x59692,
+                arrival: dst.pos,
+                arrival_heading: 0.,
+                to: 0,
+                door_at: Some(src.pos),
+            },
+        );
+        let nav = NavGraph::default();
+        let params = PathParams::default();
+        let path = g.route(src, at(b, 200.), &params, &nav).unwrap();
+        assert_eq!(path.legs[0].door.unwrap().door, 0x120B2);
+        assert_eq!(path.legs.last().unwrap().space, b);
     }
     #[test]
     fn pgri_stays_in_world_and_crosses_cell() {

@@ -566,6 +566,34 @@ pub(crate) fn installed_portals(
         ),
         Err(fnv_nav::PathError::Unreachable { expanded: 0 })
     ));
+    // Verify SETheFringe (73595) routes through unlocked/forced gates into
+    // SEWorld (40728) and SENSPalace (74469), SENSBliss <-> SENSCrucible
+    // connects (0x12CA8 at 513.8u), and Tamriel reaches MS12 PalePass03.
+    let mut se_params = fnv_nav::PathParams {
+        opens_doors: true,
+        open_locked: true,
+        ..Default::default()
+    };
+    exclude_disabled(&grid, &nav, &sim, &[], &mut se_params);
+    let fringe_arrival = at(Space::World(73595), 0x78c6c);
+    assert!(
+        grid.portals(&se_params, &nav).any(|(_, _, d)| d == 0x12ca8),
+        "SENSBliss<->SENSCrucible 513.8u door 0x12CA8 must connect via 1024u fallback"
+    );
+    assert!(
+        grid.portals(&se_params, &nav).any(|(_, _, d)| d == 0x120b2),
+        "SETheFringe->SEPasswallNanettesHouse 696.5u door 0x120B2 must connect via 1024u fallback"
+    );
+    for (label, from, goal) in [
+        ("SETheFringe->SEWorld", fringe_arrival, at(Space::World(40728), 0x13176)),
+        ("SETheFringe->SENSPalace", fringe_arrival, at(Space::World(74469), 0x1302b)),
+        ("SENSBliss->SENSCrucible", at(Space::World(73597), 0x12ca8), at(Space::World(73598), 0x12ca7)),
+        ("Tamriel->PalePass03", wey, at(Space::Interior(0x3887d), 0x3a927)),
+    ] {
+        let p = route(&grid, from, goal, &se_params, &nav)
+            .unwrap_or_else(|err| panic!("{label} route failed: {err:?}"));
+        assert_eq!(p.legs.last().unwrap().space, goal.space, "{label} wrong goal space");
+    }
 }
 
 #[cfg(test)]

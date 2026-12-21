@@ -1059,6 +1059,29 @@ fn step_probe_world(world: &mut World) {
                     receipts::aim_nearest_activatable(world, runner.ticks);
                 }
             }
+            if step_id == "wall" && runner.ticks >= 10 {
+                if let (Some(player), Some(mut phys)) = (
+                    world
+                        .get_resource::<nvf_play::player::Player>()
+                        .map(|p| (p.eye(), p.look_dir())),
+                    world.get_resource_mut::<nvf_play::phys::PhysState>(),
+                ) {
+                    if let Some(hit) = phys.ray(
+                        player.0,
+                        [player.1[0], player.1[1], 0.],
+                        36.,
+                        fnv_phys::Filter {
+                            no_actors: true,
+                            ..default()
+                        },
+                    ) {
+                        runner.step_fields.insert("contact".into(), json!(true));
+                        runner
+                            .step_fields
+                            .insert("crossed".into(), json!(hit.distance < 0.01 && hit.normal[0] * player.1[0] + hit.normal[1] * player.1[1] > 0.0));
+                    }
+                }
+            }
             if runner.request.phase == "story" {
                 runner.survey.tick(world, &step_id, runner.ticks);
                 if (runner.ticks == 1 && services::supported(&step_id))
@@ -1088,7 +1111,7 @@ fn step_probe_world(world: &mut World) {
                 "plaza" | "water" | "terrain" | "sewer" => 25,
                 "title_load" | "title_new" | "title_options" | "title_quit" => 6,
                 "goodsprings" if !runner.step_fields.contains_key("activated") => 600,
-                "walk" | "run" | "stairs" | "swim" | "breath" => 30,
+                "walk" | "run" | "stairs" | "swim" | "breath" | "wall" => 30,
                 "jump" | "npc_bow" | "release" => 90,
                 id if id.starts_with("cast_") => 60,
                 "wait"
@@ -1107,10 +1130,20 @@ fn step_probe_world(world: &mut World) {
                 return;
             }
             if step_id == "goodsprings" {
-                runner
+                let inserted = runner
                     .step_fields
                     .entry("activated")
                     .or_insert(json!(false));
+                if inserted == &json!(false) {
+                    let feet = world
+                        .get_resource::<nvf_play::player::Player>()
+                        .map(|p| p.feet);
+                    let target = world
+                        .get_resource::<nvf_play::activate::Target>()
+                        .and_then(|t| t.0.as_ref())
+                        .map(|t| (t.form_id, t.prompted()));
+                    warn!("functional probe: Goodsprings activation timed out at tick {} (feet={feet:?}, target={target:?})", runner.ticks);
+                }
             }
             if runner
                 .interaction

@@ -2352,8 +2352,8 @@ fn walk_inner(
                         w.follower = Some(Follower::new(path));
                         w.seen = (p.now, feet);
                     }
-                    Err(_) if grid.is_some() => {
-                        let why = format!("no PGRD route from {here:?} to {:?}: {e:?}", w.goal);
+                    Err(forced_err) if grid.is_some() => {
+                        let why = format!("no PGRD route from {here:?} to {:?}: {e:?} (open_locked: {forced_err:?})", w.goal);
                         p.finding("unreachable", why.clone());
                         return Walked::No(why);
                     }

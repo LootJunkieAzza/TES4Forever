@@ -119,7 +119,6 @@ impl Plugin for OblivionMagicRenderPlugin {
             .add_systems(
                 Update,
                 (
-                    restore_magic_presentation_on_load,
                     consume_cast_requests,
                     consume_projectile_spawns,
                     consume_impact_events,
@@ -127,6 +126,7 @@ impl Plugin for OblivionMagicRenderPlugin {
                     consume_summon_despawns,
                     consume_bound_equips,
                     consume_bound_expires,
+                    restore_magic_presentation_on_load,
                 )
                     .chain()
                     .after(PlaySet::Activation)
@@ -935,8 +935,12 @@ fn consume_summon_spawns(
 ) {
     let root = world_root.iter().next();
     let in_world_root = root.is_some();
+    let mut seen_keys = std::collections::BTreeSet::<SummonKey>::new();
     for msg in spawns.read() {
         let key: SummonKey = (msg.caster, msg.source_spell, msg.target_form_id);
+        if !seen_keys.insert(key) {
+            continue;
+        }
         if let Some(prev) = active.remove(&key) {
             commands.entity(prev).try_despawn();
         }

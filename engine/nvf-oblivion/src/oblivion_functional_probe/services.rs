@@ -195,6 +195,9 @@ impl Items {
                 self.potions = m.custom_potions.keys().copied().collect();
             }
         }
+        if tick == 1 && id == "drop" {
+            self.chosen = None;
+        }
         if tick != 1 {
             return;
         }
@@ -266,6 +269,23 @@ impl Items {
                     .groups()
                     .any(|(key, ex, c)| key == item && c > 0 && ex.equipped)),
             );
+        }
+        if id == "drop" {
+            if let Some(dropped) = self.chosen {
+                out.insert("shift".into(), json!(true));
+                let drawn = sim
+                    .world
+                    .non_actor_created()
+                    .any(|(id, state)| {
+                        state.base == dropped
+                            && nvf_play::activate::drawn(
+                                sim,
+                                world.get_resource::<nvf_play::script::ScriptState>(),
+                                id.0,
+                            )
+                    });
+                out.insert("drawn".into(), json!(drawn));
+            }
         }
         if let (Some(preview), Some(rt)) = (
             &self.preview,
