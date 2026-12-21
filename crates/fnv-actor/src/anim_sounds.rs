@@ -20,6 +20,9 @@ use fnv_esm::{LoadOrder, Schema};
 use fnv_world::fields::{formid_of, global, winner, Fields};
 use serde_json::Value;
 
+#[path = "oblivion_anim_sounds.rs"]
+pub mod oblivion;
+
 /// How an actor moves when a footfall or rustle sounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Gait {
@@ -124,13 +127,13 @@ pub fn parse(key: &str) -> Option<KeySound<'_>> {
         let name = rest.split_whitespace().next()?;
         return Some(KeySound::Sound(name));
     }
-    if !head.trim().eq_ignore_ascii_case("enum") {
+    if !head.trim().eq_ignore_ascii_case("enum") && !head.trim().eq_ignore_ascii_case("eum") {
         return None;
     }
-    if rest.eq_ignore_ascii_case("left") {
+    if rest.eq_ignore_ascii_case("left") || rest.eq_ignore_ascii_case("backleft") {
         return Some(KeySound::Foot(Side::Left));
     }
-    if rest.eq_ignore_ascii_case("right") {
+    if rest.eq_ignore_ascii_case("right") || rest.eq_ignore_ascii_case("backright") {
         return Some(KeySound::Foot(Side::Right));
     }
     for (prefix, armor) in [("armor", true), ("foley", false)] {
@@ -290,12 +293,14 @@ pub fn armour_foley(lo: &LoadOrder, schema: &Schema, armo: u32) -> Vec<FoleySoun
 pub enum ArmourStep {
     Power,
     Heavy,
+    Light,
 }
 
 impl ArmourStep {
     /// The SOUN editor ID for a footfall on `side`.
     pub fn record(self, side: Side) -> &'static str {
         match (self, side) {
+            (ArmourStep::Light, _) => "FSTArmorLight",
             (ArmourStep::Power, Side::Left) => "FSTArmorPowerL",
             (ArmourStep::Power, Side::Right) => "FSTArmorPowerR",
             (ArmourStep::Heavy, Side::Left) => "FSTArmorL",
@@ -306,7 +311,7 @@ impl ArmourStep {
     /// Of several worn pieces' steps, the one that sounds: power armour's over heavy's
     /// [design: one armour footfall per step].
     pub fn of_worn(pieces: impl IntoIterator<Item = Option<ArmourStep>>) -> Option<ArmourStep> {
-        pieces.into_iter().flatten().max_by_key(|s| matches!(s, ArmourStep::Power))
+        pieces.into_iter().flatten().max_by_key(|s| match s { Self::Power => 2, Self::Heavy => 1, Self::Light => 0 })
     }
 }
 
@@ -315,6 +320,9 @@ pub fn armour_step(lo: &LoadOrder, schema: &Schema, armo: u32) -> Option<ArmourS
     let f = winner(lo, armo).and_then(|(pi, r)| Fields::new(r, pi, schema).ok())?;
     if &f.sig != b"ARMO" {
         return None;
+    }
+    if lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4) {
+        return oblivion::armour(&f.raw(b"BMDT")?.data);
     }
     let bmdt = f.subs.iter().find(|s| &s.sig == b"BMDT").and_then(|s| f.decode(s))?;
     let flags = bmdt.get("general_flags")?;

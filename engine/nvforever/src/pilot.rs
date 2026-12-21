@@ -237,7 +237,7 @@
 //! - Not yet: `hit` (the script call of the headless run) and the samplers
 //!   (`not_carried_out` findings).
 //!
-//! **Limits.** No step lasts longer than [`STEP_SECS`]: it is given up with a
+//! **Limits.** Outside long TES4 exterior walks, a step exceeding [`STEP_SECS`] gets a
 //! `step_timed_out` finding and the chain goes on. A chain with [`FAILED_IN_A_ROW`]
 //! failed steps one after the other is abandoned (`chain_abandoned`): what is left of it
 //! would only fail the same way; a campaign goes on with the next chain. So is a chain
@@ -320,7 +320,7 @@ const UNSTUCK_UNITS: f32 = 300.0;
 /// to find it under the crosshair.
 const AIM_HEIGHTS: [f32; 4] = [80.0, 40.0, 110.0, 8.0];
 const AIM_SECS: f64 = 0.25;
-/// The longest any one step lasts, seconds: then it is given up, whatever it waits for.
+/// Default step budget in seconds. TES4 walking earns extra time for exterior progress.
 pub const STEP_SECS: f64 = 240.0;
 /// How far away an item an `add_item` step wants is gone for; past it, given as the
 /// headless run gives it.
@@ -470,7 +470,20 @@ impl Plugin for PilotPlugin {
     }
 }
 
+// TES4 ACBS has no Fallout SpeedMult. The shared actor reader supplies
+// zero, so the controller can jump but has no horizontal velocity. Use the
+// normal gait only for pilot input, without changing saved actor values.
+fn grid_pace(intent: Res<MoveIntent>, mut pace: ResMut<nvf_play::player::StatSpeed>) {
+    if pace.0 == 0.0 && (intent.forward != 0.0 || intent.right != 0.0) {
+        pace.0 = 1.0;
+    }
+}
+
 fn install(app: &mut App, pilot: Pilot) {
+    if nvf_assets::data::oblivion_game() {
+        app.insert_resource(nvf_oblivion::pilot::PilotActive);
+        app.add_systems(Update, grid_pace.in_set(PlaySet::Input).after(drive).before(nvf_play::control::enforce_locks));
+    }
     app.insert_resource(pilot)
         .add_systems(Update, (drive.in_set(PlaySet::Input).after(nvf_play::control::read_controls).before(nvf_play::control::enforce_locks), held, close_engine_menus, out_of_time))
         .add_systems(Last, report_on_exit);
@@ -602,6 +615,8 @@ enum Errand {
 
 /// A walk to a place.
 struct Walk {
+    exterior: nvf_oblivion::pilot::ExteriorProgress,
+    failures: nvf_oblivion::pilot::DoorFailures,
     /// Where an off-mesh placement landed back off the navmesh on this walk.
     rejected_snap: Option<Place>,
     goal: Place,
@@ -835,8 +850,10 @@ struct Pilot {
     /// The current chain's plugins and file (`Chain::plugins`).
     chain_plugins: Vec<String>,
     chain_raw: Json,
-    /// Seconds of real time after which the run ends (`--pilot-minutes`).
+    /// Seconds of real wall-clock time after which the run ends (`--pilot-minutes`).
     deadline: Option<f64>,
+    /// Real wall-clock instant when the pilot started (unaffected by `--pilot-speed`).
+    started_at: std::time::Instant,
     /// A campaign's chains have their given state set all the same (`--pilot-given`).
     set_given: bool,
     /// God mode is on, and when the weapon is looked at next.
@@ -973,6 +990,7 @@ impl Pilot {
             chain_plugins: Vec::new(),
             chain_raw: Json::Null,
             deadline: None,
+            started_at: std::time::Instant::now(),
             set_given: false,
             god: false,
             weapon_check: 0.0,
@@ -1290,7 +1308,12 @@ fn hdist(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 /// Where a reference is now: its cell and position.
 fn where_is(g: &Game, r: FormId) -> Option<(Option<FormId>, [f32; 3])> {
-    g.world.peek(r).map(|s| (s.cell, s.pos)).or_else(|| g.world.placed.get(r).map(|p| (p.cell, p.pos)))
+    let live = g.world.peek(r).map(|s| (s.cell, s.pos));
+    let placed = g.world.placed.get(r).map(|p| (p.cell, p.pos));
+    if g.is_oblivion() {
+        return nvf_oblivion::pilot::resolve_actor_pos(live, placed, g.teleported.contains(&r));
+    }
+    live.or(placed)
 }
 
 /// Whether two references' cells are in one space: the same interior, or the same
@@ -1372,6 +1395,7 @@ fn locked_door_cut(path: &fnv_nav::Path, locked: impl Fn(u32) -> bool, scripted:
 
 /// An observed load-door crossing advances its leg or starts a new plan on the far side.
 fn crossed_load_door(w: &mut Walk, scripted: bool, same_space: bool, now: f64, feet: [f32; 3]) {
+    w.failures = default();
     if scripted {
         // A cut up to this door only served the route before it. Plan again even if
         // there was no cut there (an indoor scripted door can prevent one altogether).
@@ -2127,16 +2151,27 @@ fn walk_inner(
         return Walked::Going;
     }
     w.talking_at_start = Some(false);
-    // The reference walked to has moved: a new path.
+    // The reference walked to has moved: replan when it shifts meaningfully (or changes space),
+    // and always test arrival against its live coordinates so dialogue opens immediately.
+    let mut live_pos = None;
     if let Some(now) = w.target.and_then(|t| h.game(|g| where_is(g, t)).flatten()) {
-        if hdist(now.1, w.goal.pos) > 96.0 {
+        live_pos = Some(now.1);
+        let next_space = now.0.and_then(|c| crate::nav::space_of_cell(h.world, c.0));
+        let same_space = next_space.is_none_or(|s| s == w.goal.space);
+        let should_replan = if nvf_assets::data::oblivion_game() {
+            nvf_oblivion::pilot::should_replan_moving_target(feet, w.goal.pos, now.1, same_space)
+        } else {
+            !same_space || hdist(now.1, w.goal.pos) > 96.0
+        };
+        if should_replan {
             w.goal.pos = now.1;
-            if let Some(space) = now.0.and_then(|c| crate::nav::space_of_cell(h.world, c.0)) {
+            if let Some(space) = next_space {
                 w.goal.space = space;
             }
             w.follower = None;
         }
     }
+    let goal_pos = live_pos.unwrap_or(w.goal.pos);
     let arrived = match arrival {
         Some(place) => !say_info_moved(here, place, w.radius),
         None if switch => {
@@ -2150,8 +2185,8 @@ fn walk_inner(
         }
         None => {
             here.space == w.goal.space
-                && hdist(feet, w.goal.pos) <= w.radius
-                && (feet[2] - w.goal.pos[2]).abs() < 160.0
+                && hdist(feet, goal_pos) <= w.radius
+                && (feet[2] - goal_pos[2]).abs() < 160.0
         }
     };
     if arrived {
@@ -2161,6 +2196,7 @@ fn walk_inner(
         p.finding("unreachable", "no navmesh graph in this run (--no-npc-packages?)".into());
         return Walked::No("no navmesh graph".into());
     };
+    let grid = nav.pathgrids.as_ref();
     let (mut feet, mut here) = (feet, here);
     if w.follower.is_none() {
         // The keys the player carries and the doors standing open, as an NPC's path has
@@ -2181,13 +2217,16 @@ fn walk_inner(
         let gone: Vec<u32> = h.game(|g| nav.graph.door_locks.keys().copied().filter(|&d| is_disabled(g, d)).collect()).unwrap_or_default();
         params.owned_doors.extend(gone.iter().copied());
         params.open_doors.extend(gone);
+        if let Some(grid) = grid {
+            h.game(|g| nvf_oblivion::pilot::exclude_disabled(grid, &nav.graph, &g.world, &w.poked, &mut params));
+        }
         // Standing off the navmesh (a given state's place, a ledge): onto the nearest
         // point of it within 500 units first, as the pilot's own clumsiness.
         // Or, none within the search's own reach of the start (512 units), within 4,096:
         // the Jefferson Memorial's intake pipe left the player with no triangle to start
         // from after the Enclave's arrival [observed: its vertibirds' obstacle cut, #2846],
         // and every later step failed there.
-        if nav.graph.locate(here.space, feet, 96.0).is_none() || nav.graph.nearest(here.space, feet, fnv_nav::path::SNAP_RADIUS).is_none() {
+        if grid.is_none() && (nav.graph.locate(here.space, feet, 96.0).is_none() || nav.graph.nearest(here.space, feet, fnv_nav::path::SNAP_RADIUS).is_none()) {
             if let Some((_, on)) = nav.graph.nearest(here.space, feet, 500.0).or_else(|| nav.graph.nearest(here.space, feet, 4096.0)) {
                 // The ray can land back on the ledge it was meant to leave. In that
                 // case the old pose gets a route search instead of another snap.
@@ -2212,7 +2251,12 @@ fn walk_inner(
         // No walk without them: the way with the navmesh's drops and climbs (ledge links),
         // as a player jumps down a ledge. Lonesome Road's Divide is ten walkable areas
         // joined by ledges: from its east door to the Temple of the Union none other leads.
-        let found = match nav.graph.find_path(here, w.goal, &params) {
+        let route = |goal, params: &fnv_nav::PathParams| match grid {
+            Some(g) => nvf_oblivion::pilot::route(g, here, goal, params, &nav.graph),
+            None => nav.graph.find_path(here, goal, params),
+        };
+        let found = match route(w.goal, &params) {
+            Err(e) if grid.is_some() => Err(e),
             Err(e) => match nav.graph.find_path(here, w.goal, &fnv_nav::PathParams { ledges: true, ..params.clone() }) {
                 Ok(path) => {
                     info!("pilot: step {}: no way without the navmesh's ledges: the way takes its drops and climbs", p.i);
@@ -2249,7 +2293,7 @@ fn walk_inner(
             // gives them back 8 s later from her own script; cut away from Megaton before that,
             // her script stopped running and the controls never came back (Wasteland Survival
             // Guide, 13 soft locks [observed]). The walk waits where it is until they are back.
-            Ok(path) if path.length > WALK_MAX && !w.cut && !h.locks.movement && cut_at.is_some_and(|i| fast_travel_to(here.space, path.legs[i].space) || capital_world(h, path.legs[i].space)) => {
+            Ok(path) if grid.is_none() && path.length > WALK_MAX && !w.cut && !h.locks.movement && cut_at.is_some_and(|i| fast_travel_to(here.space, path.legs[i].space) || capital_world(h, path.legs[i].space)) => {
                 w.cut = true;
                 let leg = &path.legs[cut_at.expect("checked")];
                 let at = Place { space: leg.space, pos: tail_point(&leg.points, WALK_TAIL) };
@@ -2288,11 +2332,11 @@ fn walk_inner(
                 // Through a locked door, perhaps: then up to that door, as a player goes.
                 let mut forced = params.clone();
                 forced.open_locked = true;
-                match nav.graph.find_path(here, w.goal, &forced) {
+                match route(w.goal, &forced) {
                     // A long way up to the locked door: its stretch out of doors before the
                     // door is cut short as any long way is (from Goodsprings to the Nellis
                     // gate the player walked it all, fighting all the way).
-                    Ok(path) if path.length > WALK_MAX && !w.cut && !h.locks.movement => {
+                    Ok(path) if grid.is_none() && path.length > WALK_MAX && !w.cut && !h.locks.movement => {
                         w.cut = true;
                         let locked = |d: u32| nav.graph.door_locks.contains_key(&d);
                         let upto = h.game(|g| locked_door_cut(&path, locked, |door| door_scripted(g, door))).flatten();
@@ -2318,6 +2362,11 @@ fn walk_inner(
                         w.snapped = path.end();
                         w.follower = Some(Follower::new(path));
                         w.seen = (p.now, feet);
+                    }
+                    Err(forced_err) if grid.is_some() => {
+                        let why = format!("no PGRD route from {here:?} to {:?}: {e:?} (open_locked: {forced_err:?})", w.goal);
+                        p.finding("unreachable", why.clone());
+                        return Walked::No(why);
                     }
                     Err(_) => {
                         // A door out of the world was refused: another one into the same place
@@ -2502,7 +2551,7 @@ fn walk_inner(
         }
         Steer::Walk { dir, target, .. } => {
             w.door_since = None;
-            if p.now - w.reported > WALK_REPORT_SECS {
+            if p.now - w.reported > if grid.is_some() { 0.25 } else { WALK_REPORT_SECS } {
                 w.reported = p.now;
                 let (leg, next, of) = w.follower.as_ref().map_or((0, 0, 0), |f| (f.leg, f.next, f.path.legs.get(f.leg).map_or(0, |l| l.points.len())));
                 info!("pilot: step {}: walking: at ({:.0}, {:.0}, {:.0}), leg {leg} point {next} of {of} at ({:.0}, {:.0}, {:.0}), {:.0} units on (movement locked {}, a menu {}, forward {:.1}, heading off by {:.2})", p.i, feet[0], feet[1], feet[2], target[0], target[1], target[2], hdist(feet, target), h.locks.movement, h.in_menu, h.intent.forward, heading_delta(h.player.heading, heading_of(dir)));
@@ -2584,7 +2633,7 @@ fn walk_inner(
                     remember_scripted_load_door(w, door, here, p.now, h.phys.travel_serial, r.as_ref());
                     info!("pilot: step {}: held up by load door {door:08X}, which leads where the path goes: uses it: {}", p.i, outcome(r.as_ref()));
                 }
-            } else if p.now - w.seen.0 > STUCK_SECS && w.replans >= 2 && w.skips < SKIPS {
+            } else if p.now - w.seen.0 > STUCK_SECS && grid.is_none() && w.replans >= 2 && w.skips < SKIPS {
                 // Two jumps and steps aside did not free it: moved on along its own path,
                 // past what it is caught on, as the engine moves a stuck NPC on
                 // (`fnv_nav::Follower::skip_ahead`). Within the leg: never past a door.
@@ -2600,6 +2649,23 @@ fn walk_inner(
                 }
             } else if p.now - w.seen.0 > STUCK_SECS {
                 w.seen = (p.now, feet);
+                // PGRD edges can run through a hinged door. Confirm the actual
+                // blocker before using it, and allow its animation time to clear.
+                if grid.is_some() {
+                    if let Some(door) = blocking_grid_door(h, feet, dir).filter(|&id| !w.poked.contains(&(id, id))) {
+                        if h.game(|g| nvf_oblivion::pilot::secret_door(g, door)) == Some(true)
+                            && try_beside(p, &mut w.poked, &mut w.side, &mut w.errand, h, door, feet, w.target, &w.switch_ancestors)
+                        { return Walked::Going; }
+                        let locked = h.game(|g| g.world.locked_against(FormId::PLAYER_REF, FormId(door))) == Some(true);
+                        if nvf_oblivion::pilot::grid_door_action(locked) == nvf_oblivion::pilot::GridDoorAction::PickLockThenActivate {
+                            let _ = pick_lock(p, h, door, true);
+                        }
+                        w.poked.push((door, door));
+                        let r = h.activate(FormId(door));
+                        info!("pilot: step {}: opens PGRD door {door:08X} (locked={locked}): {}", p.i, outcome(r.as_ref()));
+                        return Walked::Going;
+                    }
+                }
                 w.follower = None;
                 w.replans += 1;
                 w.stuck_at = Some(feet);
@@ -2675,6 +2741,12 @@ fn walk_inner(
         Steer::Door(d) => {
             // Out of the world, its switch used: the player waits at it, as for a lift's ride.
             let gone = h.game(|g| is_disabled(g, d.door)).unwrap_or(false);
+            if gone && !w.poked.iter().any(|(_, x)| *x == d.door) {
+                nvf_oblivion::pilot::blacklist_disabled_door(&mut w.tried, d.door, "door is disabled");
+                info!("pilot: step {}: door {:08X} is disabled with no pending switch: blacklisting and replanning", p.i, d.door);
+                (w.follower, w.door_since) = (None, None);
+                return Walked::Going;
+            }
             if gone && w.poked.iter().any(|(_, x)| *x == d.door) {
                 let since = *w.enable_wait.get_or_insert_with(|| {
                     info!("pilot: step {}: door {:08X} is not in the world yet after the player used its switch: waits for it (up to {ENABLE_WAIT:.0} s)", p.i, d.door);
@@ -2693,6 +2765,14 @@ fn walk_inner(
                 w.door_since = Some(p.now);
                 w.door_from = feet;
                 let r = h.activate(FormId(d.door));
+                if matches!(&r, Some(Ok(ByHand::Default(a))) if a.outcome == fnv_sim::world::Outcome::Disabled)
+                    && !w.poked.iter().any(|(_, x)| *x == d.door)
+                {
+                    nvf_oblivion::pilot::blacklist_disabled_door(&mut w.tried, d.door, "activation returned disabled");
+                    info!("pilot: step {}: door {:08X} returned disabled: blacklisting and replanning", p.i, d.door);
+                    (w.follower, w.door_since) = (None, None);
+                    return Walked::Going;
+                }
                 remember_scripted_load_door(w, d.door, here, p.now, h.phys.travel_serial, r.as_ref());
                 info!("pilot: step {}: goes through door {:08X}: {}", p.i, d.door, outcome(r.as_ref()));
                 // Why a door refused, for the report: a co-op guest was turned away at Doc
@@ -2722,8 +2802,13 @@ fn walk_inner(
                 // Controls held by a script: as for a door that opens in place.
                 w.door_since = Some(p.now);
             } else if w.door_since.is_some_and(|t| p.now - t > LOCKED_SECS) {
+                if grid.is_some() && w.failures.rejected(d.door, &mut w.tried) {
+                    info!("pilot: three failed traversals of {:08X}, seeking another route", d.door);
+                    (w.follower, w.door_since) = (None, None);
+                    return Walked::Going;
+                }
                 // Open now (a script unlocked it meanwhile): tried again on a new path.
-                let lock = lock_words(nav, d.door);
+                let lock = h.game(|g| nvf_oblivion::pilot::paired_lock(g, d.door)).flatten().or_else(|| lock_words(nav, d.door));
                 if w.locked_way && lock.is_none() {
                     (w.follower, w.door_since) = (None, None);
                     return Walked::Going;
@@ -2774,7 +2859,7 @@ fn walk_inner(
     }
     if w.replans > REPLANS {
         let end = w.snapped.unwrap_or(w.goal.pos);
-        if here.space == w.goal.space && hdist(feet, end) <= PUT_WITHIN {
+        if grid.is_none() && here.space == w.goal.space && hdist(feet, end) <= PUT_WITHIN {
             p.finding("stuck", format!("could not walk the last {:.0} units to ({:.0}, {:.0}, {:.0}) from ({:.0}, {:.0}, {:.0}) after {REPLANS} new paths: set on the place", hdist(feet, end), end[0], end[1], end[2], feet[0], feet[1], feet[2]));
             h.put(Place { space: w.goal.space, pos: end });
             return Walked::Put;
@@ -2811,6 +2896,44 @@ fn try_off_mesh_snap(
     let snapped = distance(feet, on) <= OFF_MESH_PUT;
     *rejected = (!snapped).then_some(Place { space: here.space, pos: feet });
     Some((feet, snapped))
+}
+
+fn blocking_grid_door(h: &mut Hands, feet: [f32; 3], dir: [f32; 2]) -> Option<u32> {
+    use fnv_phys::world::{Filter, Owner};
+    let mut filter = Filter { no_actors: true, ..Default::default() };
+    filter.exclude_layers.insert(fnv_phys::layers::TRIGGER);
+    if let Some(hit) = h.phys.ray([feet[0], feet[1], feet[2] + 64.0], [dir[0], dir[1], 0.0], 96.0, filter) {
+        if let Owner::Ref { form_id, .. } = hit.owner {
+            if let Some(door) = h.doors.get(form_id) {
+                if door.motion.phase == fnv_collide::anim::DoorPhase::Closed {
+                    if let Some(pl) = fnv_world::placed::placement(h.world.lo, h.world.schema, form_id) {
+                        if !pl.teleport && pl.base.and_then(|b| fnv_world::placed::door_record(h.world.lo, h.world.schema, b)).is_some() {
+                            return Some(form_id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Fallback for barred/offset doors (e.g. `SkingradPCCellDoorRef` `0x000937E7`,
+    // `PrisonCellDoor.NIF`) where a single ray slips between bars or misses the pivot.
+    let doors = h.game(|g| {
+        let mut out = Vec::new();
+        for cell in &g.loaded_cells {
+            for &id in g.world.placed.by_cell.get(cell).into_iter().flatten() {
+                let Some(r) = g.world.placed.get(id) else { continue };
+                if r.teleport.is_some() || g.world.forms.sig(r.base) != Some(*b"DOOR") {
+                    continue;
+                }
+                out.push((id.0, r.pos));
+            }
+        }
+        out
+    }).unwrap_or_default();
+    let candidates = doors.into_iter().filter(|(id, _)| {
+        h.doors.get(*id).is_some_and(|d| d.motion.phase == fnv_collide::anim::DoorPhase::Closed)
+    });
+    nvf_oblivion::pilot::grid_door_ahead_candidate(feet, dir, candidates)
 }
 
 /// What the player walks into: the first collider a knee-high and a chest-high ray
@@ -2948,7 +3071,7 @@ mod talk_lookahead_tests {
 }
 
 fn walk_to(goal: Place, target: Option<FormId>, radius: f32, now: f64, feet: [f32; 3]) -> Walk {
-    Walk { rejected_snap: None, goal, target, radius, follower: None, arrival_retry: None, door_since: None, opening_door: None, door_from: feet, seen: (now, feet), replans: 0, cut: false, gapped: false, talking_at_start: None, keep_talk: false, locked_way: false, tried: Vec::new(), skips: 0, awaited: 0, stuck_at: None, poked: Vec::new(), switch_ancestors: Vec::new(), errand: None, side: None, scene_last_speaker: None, scene_held: 0.0, scene_last: None, told_talking: false, dodge: None, snapped: None, enable_wait: None, owner_wait: None, owner_door: None, reported: now, travel_since: None, stay: false, hold: false, stranded: false, step: None, steps: 0 }
+    Walk { failures: default(), exterior: default(), rejected_snap: None, goal, target, radius, follower: None, arrival_retry: None, door_since: None, opening_door: None, door_from: feet, seen: (now, feet), replans: 0, cut: false, gapped: false, talking_at_start: None, keep_talk: false, locked_way: false, tried: Vec::new(), skips: 0, awaited: 0, stuck_at: None, poked: Vec::new(), switch_ancestors: Vec::new(), errand: None, side: None, scene_last_speaker: None, scene_held: 0.0, scene_last: None, told_talking: false, dodge: None, snapped: None, enable_wait: None, owner_wait: None, owner_door: None, reported: now, travel_since: None, stay: false, hold: false, stranded: false, step: None, steps: 0 }
 }
 
 #[cfg(test)]
@@ -2977,7 +3100,8 @@ fn pick_lock(p: &mut Pilot, h: &mut Hands, door: u32, stand_in: bool) -> bool {
             // a pin, picks it; the bot's character is not that player, so it is stood in
             // and said (a finding, not a stop: a skill gate is no soft lock).
             fnv_game::lockpick::Opening::Refused(r @ (fnv_game::lockpick::Refusal::Skill { .. } | fnv_game::lockpick::Refusal::NoPins)) if stand_in => {
-                let level = fnv_game::lockpick::Level::of(g.world.peek(FormId(door)).and_then(|s| s.lock.map(|l| l.level)).unwrap_or(100));
+                let lock = if g.is_oblivion() { g.world.lock_of(FormId(door)) } else { g.world.peek(FormId(door)).and_then(|s| s.lock) };
+                let level = fnv_game::lockpick::Level::of(lock.map_or(100, |l| l.level));
                 fnv_game::lockpick::opened(g, FormId(door), level, true);
                 Some((true, format!("{level:?} lock, Lockpick {skill:.0}, refused: {r:?}")))
             }
@@ -3256,7 +3380,7 @@ fn door_switch(g: &Game, index: &crate::world::WorldData, door: u32, used: &[(u3
         let names_door = unit.is_some_and(|u| u.unit.refs.iter().any(|s| matches!(s, RefSlot::Form(f) if *f == door)));
         let actor = g.world.placed.get(r).is_some_and(|p| g.data.actors.contains_key(&p.base));
         let works_through = unit.is_some_and(|u| !opens_a_menu(g, &u.program) && u.unit.refs.iter().any(|s| matches!(s, RefSlot::Form(f) if *f != r.0 && through.binary_search(f).is_ok())));
-        if names_door && away < SWITCH_RANGE {
+        if (names_door || nvf_oblivion::pilot::secret_switch(g, r, door)) && away < SWITCH_RANGE {
             found.push((0, (r, switch_cell, pos, away, WORKS_DOOR)));
         } else if works_through && !actor && away < SWITCH_RANGE {
             found.push((2, (r, switch_cell, pos, away, "its script works the door's own script")));
@@ -3767,6 +3891,7 @@ fn threat(g: &Game, friend: Option<FormId>, feet: [f32; 3], given_up: &[FormId])
         // [observed]); the bot fought them, and a flamer blast on Dog set off the gas
         // trap whose script kills the player (SCPT 0x01010DAB, round 17 [observed]).
         .filter(|(a, _)| !g.is_immune(**a))
+        .filter(|(a, _)| !g.is_oblivion() || nvf_oblivion::pilot::is_valid_oblivion_threat(g, **a))
         .filter_map(|(a, _)| where_is(g, *a).map(|(cell, pos)| (*a, cell, pos)))
         .filter(|(_, _, pos)| hdist(*pos, feet) < THREAT_RANGE)
         .min_by(|a, b| hdist(a.2, feet).total_cmp(&hdist(b.2, feet)))
@@ -3970,6 +4095,10 @@ fn arm(p: &mut Pilot, h: &mut Hands) {
         return;
     }
     p.armed = true;
+    if nvf_assets::data::oblivion_game() {
+        nvf_oblivion::oblivion_combat::pilot_melee_reach(&mut h.sim.world, true);
+        return;
+    }
     let ids = h.game(|g| (runner::resolve(g, PILOT_WEAPON), runner::resolve(g, PILOT_AMMO)));
     match ids {
         Some((Ok(weapon), Ok(ammo))) => {
@@ -4122,13 +4251,15 @@ fn people_in_the_way(phys: &mut PhysState, eye: [f32; 3], at: [f32; 3], target: 
 /// One frame of shooting at an actor: nearer while it is out of range, the view on its
 /// trunk and the trigger pulled when in range. `Some(why)`: the actor cannot be reached.
 fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk) -> Option<String> {
-    let melee = keep_weapon(p, h, p.now - f.began);
+    let melee = if nvf_assets::data::oblivion_game() {
+        Some(nvf_oblivion::oblivion_combat::pilot_melee_reach(&mut h.sim.world, p.god))
+    } else { keep_weapon(p, h, p.now - f.began) };
     let target = f.target;
     h.control.weapon_out = true;
     // In range with a clear line: it shoots from where it stands, as a player does, and
     // does not chase a target that moves about (Joe Cobb ran round the saloon and the walk
     // was planned again and again, the trigger never pulled).
-    let (reach, rise) = if let Some(reach) = melee { (reach, reach) } else if f.afar { (LONG_SHOT, LONG_SHOT) } else { (w.radius.min(SHOOT_FROM), 400.0) };
+    let (reach, rise) = if let Some(reach) = melee { (reach, reach.max(128.0)) } else if f.afar { (LONG_SHOT, LONG_SHOT) } else { (w.radius.min(SHOOT_FROM), 400.0) };
     let clear_strike = |h: &mut Hands, eye: [f32; 3], at: [f32; 3]| {
         let head = [at[0], at[1], at[2] + 40.0];
         if melee.is_some() {
@@ -4148,7 +4279,9 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
         }
     };
     let in_range = |h: &mut Hands, reach: f32, rise: f32| {
-        h.phys.world.actor_aim_point(target.0).is_some_and(|at| {
+        h.phys.world.actor_aim_point(target.0)
+            .or_else(|| nvf_oblivion::oblivion_combat::pilot_actor_center(&h.sim.world, target))
+            .is_some_and(|at| {
             let eye = h.player.eye();
             hdist(eye, at) <= reach && (eye[2] - at[2]).abs() < rise && clear_strike(h, eye, at).is_some()
         })
@@ -4181,6 +4314,12 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
             if melee.is_some() && !in_range(h, reach, rise) {
                 f.shooting = None;
                 h.control.trigger = false;
+                if w.replans < REPLANS {
+                    w.replans = w.replans.saturating_add(1);
+                    w.radius = (w.radius * 0.75).max(32.0);
+                    w.follower = None;
+                    return None;
+                }
                 return Some(format!("reached the approach to {name} without a clear melee strike"));
             }
             if f.shooting.is_none() {
@@ -4216,8 +4355,15 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
             let first = between.into_iter().find(|w| h.game(|g| !g.is_dead(FormId(*w))).unwrap_or(true));
             if let Some(who) = first.filter(|w| !hostile(h, *w)) {
                 h.control.trigger = false;
-                let side = if (p.now as i64) % 2 == 0 { 1.0 } else { -1.0 };
+                let (side, forward) = if nvf_assets::data::oblivion_game() {
+                    let bpos = h.game(|g| where_is(g, FormId(who))).flatten().map(|(_, pos)| pos).unwrap_or(eye);
+                    let (s, fwd, _) = nvf_oblivion::pilot::avoid_blocker(eye, at.unwrap_or(bpos), bpos, (p.now - f.began).max(0.0), None, melee.is_some());
+                    (s, fwd)
+                } else {
+                    (if (p.now as i64) % 2 == 0 { 1.0 } else { -1.0 }, 0.0)
+                };
                 h.intent.right = side;
+                if forward > 0.0 { h.intent.forward = forward; }
                 if f.in_the_way != Some(who) {
                     info!("pilot: step {}: {who:08X} stands between the player and {name}: no shot, a step aside", p.i);
                     f.in_the_way = Some(who);
@@ -5528,6 +5674,9 @@ fn step(p: &mut Pilot, h: &mut Hands) -> Option<Option<String>> {
     match &a {
         Action::Note { .. } => Some(None),
         Action::MovePlayer { to } => {
+            if matches!(p.phase, Phase::Begin) && p.now - p.step_from < WAIT_CAP
+                && nvf_oblivion::ai::pilot_prison_approach(to, h.script, h.sim, h.player, h.intent)
+            { return None; }
             // The actor walked to came and is talking to the player: the player is with
             // it (Sunny comes to Ringo's with her own package and line; leaving that
             // conversation to walk to her lost her Say Once greeting and the fight).
@@ -7165,7 +7314,11 @@ fn say_info_route(h: &mut Hands, to: Place) -> bool {
         let open_doors = g.world.changed().filter(|(_, s)| s.open).map(|(id, _)| id.0).collect();
         (keys, open_doors)
     }).unwrap_or_default();
-    let params = fnv_nav::PathParams { opens_doors: true, keys, open_doors, ..Default::default() };
+    let mut params = fnv_nav::PathParams { opens_doors: true, keys, open_doors, ..Default::default() };
+    if let Some(grid) = &nav.pathgrids {
+        h.game(|g| nvf_oblivion::pilot::exclude_disabled(grid, &nav.graph, &g.world, &[], &mut params));
+        return nvf_oblivion::pilot::route(grid, h.here(), to, &params, &nav.graph).is_ok();
+    }
     nav.graph.find_path(h.here(), to, &params).is_ok_and(|path| path.goal_snap <= NEAR_TARGET)
 }
 
@@ -7890,15 +8043,24 @@ fn close_engine_menus(real: Res<Time<Real>>, mut pilot: ResMut<Pilot>, active: R
     }
 }
 
-/// `--pilot-minutes` of real time are up: the game exits, and [`report_on_exit`] writes
-/// the report with where the run stopped (`run_ended`). The batch's hard kill a few
-/// minutes later wrote nothing.
-fn out_of_time(real: Res<Time<Real>>, pilot: Res<Pilot>, mut exit: MessageWriter<AppExit>, mut told: Local<bool>) {
-    if pilot.done || *told || pilot.deadline.is_none_or(|d| real.elapsed_secs_f64() < d) {
+fn deadline_reached(started: std::time::Instant, now: std::time::Instant, deadline_secs: Option<f64>) -> Option<f64> {
+    let limit = deadline_secs?;
+    let elapsed = now.saturating_duration_since(started).as_secs_f64();
+    (elapsed >= limit).then_some(elapsed)
+}
+
+/// `--pilot-minutes` of real wall-clock time are up: the game exits, and [`report_on_exit`]
+/// writes the report with where the run stopped (`run_ended`). Uses `Instant::now()` rather
+/// than `Time<Real>` because `--pilot-speed` advances Bevy's clock with `ManualDuration`.
+fn out_of_time(pilot: Res<Pilot>, mut exit: MessageWriter<AppExit>, mut told: Local<bool>) {
+    if pilot.done || *told {
         return;
     }
+    let Some(elapsed) = deadline_reached(pilot.started_at, std::time::Instant::now(), pilot.deadline) else {
+        return;
+    };
     *told = true;
-    info!("pilot: {:.0} minutes of real time are up (--pilot-minutes): the run ends at step {}", real.elapsed_secs_f64() / 60.0, pilot.i);
+    info!("pilot: {:.1} minutes of real time are up (--pilot-minutes): the run ends at step {}", elapsed / 60.0, pilot.i);
     exit.write(AppExit::Success);
 }
 
@@ -8423,7 +8585,7 @@ fn drive(
     real: Res<Time<Real>>,
     (state, mut next_state): (Res<State<PlayState>>, ResMut<NextState<PlayState>>),
     (loading, paused): (Res<Loading>, Res<nvf_play::pause::Paused>),
-    mut pilot: ResMut<Pilot>,
+    (mut pilot, mut travel_aid): (ResMut<Pilot>, nvf_oblivion::pilot::TravelAid),
     (mut script, mut sim, mut phys): (ResMut<ScriptState>, ResMut<SimState>, ResMut<PhysState>),
     (mut player, mut intent, mut control, locks): (ResMut<Player>, ResMut<MoveIntent>, ResMut<PlayerControl>, Res<ControlLocks>),
     (location, target, nav, world, doors): Places,
@@ -8664,7 +8826,7 @@ fn drive(
             if let Some(needed) = h.game(|g| later.iter().filter_map(|n| runner::resolve(g, n).ok()).collect::<Vec<FormId>>()) {
                 given_up.extend(needed);
             }
-            if let Some((who, cell, pos)) = h.game(|g| threat(g, friend, feet, &given_up)).flatten() {
+            if let Some((who, cell, pos)) = h.game(|g| threat(g, friend, feet, &given_up).or_else(|| nvf_oblivion::pilot::escort_threat(g, feet, &given_up))).flatten() {
                 let space = cell.and_then(|c| crate::nav::space_of_cell(world, c.0)).unwrap_or(space_of(h.location));
                 arm(p, &mut h);
                 info!("pilot: step {}: {who} attacks {}: fought before the step goes on", p.i, if friend.is_some() { "the player or the actor it is with" } else { "the player" });
@@ -8704,7 +8866,7 @@ fn drive(
                 // up to a locked door after an attacker, behind the spot its walk out was
                 // caught at, until the walk gave up (fail-kimball-graham step 75, rerun 4
                 // [observed]).
-                let through_door = w.locked_way || w.cut || w.follower.as_ref().is_some_and(|fl| fl.path.legs.len() > 1);
+                let through_door = w.locked_way || w.cut || (!nvf_assets::data::oblivion_game() && w.follower.as_ref().is_some_and(|fl| fl.path.legs.len() > 1));
                 if through_door && !f.afar {
                     info!("pilot: step {}: the way to the attacker {who} goes through a door: left alone, the step goes on", p.i);
                     p.given_up.push(who);
@@ -8811,12 +8973,34 @@ fn drive(
         if p.i >= p.actions.len() {
             break;
         }
-        match step(p, &mut h) {
+        if travel_aid.ready() && p.defend.is_none() && !h.locks.movement {
+            let can_travel = match &p.phase {
+                Phase::Begin => true,
+                Phase::Walk(w) => !w.locked_way && w.errand.is_none(),
+                _ => false,
+            };
+            if can_travel {
+                if let Action::MovePlayer { to } = &p.actions[p.i] {
+                    if h.place_of(to).is_ok_and(|(_, dest)| travel_aid.request((p.chains_done, p.i), h.here(), dest, h.script, h.sim, h.nav.and_then(|nav| Some((nav.pathgrids.as_ref()?, nav.graph.as_ref()))))) {
+                        if let Phase::Walk(w) = &mut p.phase {
+                            w.follower = None;
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+        let step_result = step(p, &mut h);
+        let mut limit = STEP_SECS;
+        if let (Some(Action::MovePlayer { .. }), Phase::Walk(w)) = (p.actions.get(p.i), &mut p.phase) {
+            limit = w.exterior.limit(limit, h.location, h.feet());
+        }
+        match step_result {
             Some(error) => p.next(error),
             // No step holds the run up for good, whatever went wrong in it.
             // (An escorted package step keeps its own, longer limit: PACKAGE_FOLLOW_SECS.)
-            None if p.now - p.step_from > STEP_SECS && !matches!(p.actions[p.i], Action::CallUntil { .. }) && !(p.campaign && matches!(&p.actions[p.i], Action::Package { event, .. } if PackageWait::parse(event).is_some())) => {
-                p.finding("step_timed_out", format!("the step was not over after {STEP_SECS:.0} s: given up"));
+            None if p.now - p.step_from > limit && !matches!(p.actions[p.i], Action::CallUntil { .. }) && !(p.campaign && matches!(&p.actions[p.i], Action::Package { event, .. } if PackageWait::parse(event).is_some())) => {
+                p.finding("step_timed_out", format!("the step was not over after {limit:.0} s: given up"));
                 h.control.trigger = false;
                 p.next(Some("the step timed out".into()));
             }
@@ -9671,5 +9855,16 @@ mod lockpick_menu_state_tests {
             close_menu_state(h);
             assert_eq!(h.game(|g| g.menu), Some(None));
         });
+    }
+
+    #[test]
+    fn pilot_minutes_uses_wall_clock_not_scaled_time() {
+        let start = std::time::Instant::now();
+        let before = start + std::time::Duration::from_secs(84);
+        let at_limit = start + std::time::Duration::from_secs(180);
+        // Under --pilot-speed 8, 84s wall clock is under a 3-minute (180s) deadline.
+        assert_eq!(deadline_reached(start, before, Some(180.0)), None);
+        assert_eq!(deadline_reached(start, at_limit, Some(180.0)), Some(180.0));
+        assert_eq!(deadline_reached(start, at_limit, None), None);
     }
 }

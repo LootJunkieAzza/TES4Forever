@@ -123,6 +123,7 @@ pub fn part_reach(far: f32, part: f32) -> f32 {
 /// The billboards' reach in game units: `part` of `far` ([`part_reach`]), none while
 /// `--tree-distance` (`flag`) is 0 whatever the part.
 pub fn reach(flag: f32, far: f32, part: f32) -> f32 {
+    let far = if nvf_assets::data::oblivion_game() { nvf_oblivion::landscape::tree_limit(far) } else { far };
     if flag <= 0.0 {
         0.0
     } else {
@@ -134,6 +135,7 @@ pub fn reach(flag: f32, far: f32, part: f32) -> f32 {
 /// taken as `far` (the part 1), so an untouched slider reaches as the flag says. 0 when
 /// either is 0 (no billboards, or no distant LOD to stand on).
 pub fn start_part(flag: f32, far: f32) -> f32 {
+    let far = if nvf_assets::data::oblivion_game() { nvf_oblivion::landscape::tree_limit(far) } else { far };
     if far <= 0.0 {
         0.0
     } else {

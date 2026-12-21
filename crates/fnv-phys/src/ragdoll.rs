@@ -269,7 +269,9 @@ impl RagdollHooks<'_> {
     /// characters or actor hit volumes, nor with a reference set to pass through it.
     fn meets(&self, rag: u32, other: Option<Owner>) -> bool {
         match other {
-            Some(Owner::Character { .. } | Owner::Actor { .. }) => false,
+            // Constrained world fixtures (`object == true`: hanging chains, signs, lamps, scales)
+            // receive contacts from characters so walking through them swings them naturally.
+            Some(Owner::Character { .. } | Owner::Actor { .. }) => self.ragdolls.get(&rag).is_some_and(|r| r.object),
             Some(Owner::Ref { form_id, .. }) => self.passes.get(&form_id) != Some(&rag),
             _ => true,
         }

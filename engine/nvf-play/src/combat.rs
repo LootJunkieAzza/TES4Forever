@@ -1894,7 +1894,7 @@ impl Combat {
     /// Build a [`Combat`] resource from [`CombatForms`] with default runtime state.
     /// Shared by [`init_combat`] and unit tests so adding a field to `Combat` updates one
     /// production constructor.
-    pub(crate) fn from_forms(forms: CombatForms) -> Self {
+    pub fn from_forms(forms: CombatForms) -> Self {
         let rules = Rules::from_forms(&forms);
         // A thrown grenade's restitution (combat-rules.md §5).
         let grenade_restitution = forms.setting("fGrenadeRestitution").unwrap_or(CombatTuning::default().grenade_restitution);
@@ -1980,6 +1980,16 @@ impl Combat {
             blood_chance_logged: false,
             localized_dt_dr: false,
         }
+    }
+
+    /// Narrow accessor draining queued scripted shots once for Oblivion's sibling reader.
+    pub fn take_script_shots(&mut self) -> Vec<ActorFire> {
+        std::mem::take(&mut self.script_shots)
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn push_script_shot_for_test(&mut self, shot: ActorFire) {
+        self.script_shots.push(shot);
     }
 
     /// Whether the player's flinch (a staggering hit, [`player_flinch`]) still plays: the
@@ -2887,19 +2897,6 @@ impl Plugin for CombatPlugin {
             .add_systems(
                 Update,
                 ((actor_attacks, sync_player_anim_events).chain(), fly, fly_remote, crate::dismember::resolve, (crate::mines::tick, crate::grass_fire::tick).chain(), crate::thrown::land, disarm, death_drops, meltdown, log_combat_lines).chain().after(melee).in_set(CombatSteps).run_if(crate::coop_hold::world_steps).run_if(crate::seamless::world_runs).run_if(resource_exists::<Combat>),
-            )
-            // C4: Native Oblivion incoming NPC/creature melee strikes (active Shield/Weapon block,
-            // Reflect Damage BEFORE Armor, 0..=85% AR cap, 6-slot armor wear, sparks & recoil).
-            // Strictly gated on `oblivion_game()` so FNV/TTW incur zero overhead.
-            .add_systems(
-                Update,
-                oblivion_actor_attacks
-                    .after(melee)
-                    .in_set(CombatSteps)
-                    .run_if(nvf_assets::data::oblivion_game)
-                    .run_if(crate::coop_hold::world_steps)
-                    .run_if(crate::seamless::world_runs)
-                    .run_if(resource_exists::<Combat>),
             )
             // Another player's hits land while this player talks, too: the world stands
             // still behind a conversation, and a guest's hit that came then would be
@@ -6403,7 +6400,7 @@ fn note_hit_point(script: Option<&mut ScriptState>, target: FormId, at: [f32; 3]
 /// critical hit then gives the weapon's critical effect (`crit`: the actor effect and
 /// its On Death flag; `fnv_game::Game::apply_crit_effect`).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_hit(
+pub fn apply_hit(
     script: Option<&mut ScriptState>,
     sim: &mut SimState,
     target: FormId,
@@ -6901,7 +6898,7 @@ pub fn player_melee_reach(radius: f32, nominal: f32, multiplier: f32) -> f32 {
 
 /// Melee and unarmed attacks (see the module notes).
 #[allow(clippy::too_many_arguments)]
-fn melee(
+pub fn melee(
     time: Res<Time>,
     mut c: ResMut<Combat>,
     mut sim: ResMut<SimState>,
@@ -7567,167 +7564,6 @@ type ActorAttackSound<'w> = (
     Option<Res<'w, crate::world_sounds::WorldSounds>>,
     Option<Res<'w, crate::Location>>,
 );
-
-/// their blows are dealt at once.
-/// C4: Oblivion incoming `ActorStrike` resolution (strictly gated on `oblivion_game()`).
-///
-/// Routes NPC/creature strikes against `PLAYER_REF` through [`OblivionCombatState::resolve_incoming_hit`]
-/// (Resist Normal Weapons, `Reflect Damage` BEFORE Armor, active Shield/Weapon/H2H block,
-/// 0..=85% Armor Rating cap, 6-slot wear, shield sparks, clang/armor SFX, attacker recoil/disarm),
-/// and routes NPC/summon vs NPC strikes cleanly with difficulty exemption (`GAP-03`).
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn oblivion_actor_attacks(
-    mut blows: MessageReader<ActorStrike>,
-    mut obl_combat: Option<ResMut<crate::oblivion_combat::OblivionCombatState>>,
-    mut sim: ResMut<SimState>,
-    mut script: Option<ResMut<ScriptState>>,
-    (mut stats, mut feedback, mut hud): (ResMut<CombatStats>, ResMut<HitFeedback>, Option<ResMut<HudMessage>>),
-    (mut messages, mut forced, mut sfx, mut sparks): (
-        MessageWriter<ActorHit>,
-        MessageWriter<ForcedHitReaction>,
-        MessageWriter<crate::oblivion_combat::OblivionCombatSfxRequest>,
-        MessageWriter<crate::oblivion_combat::OblivionShieldSparkRequest>,
-    ),
-) {
-    use fnv_combat::oblivion::{OblivionWeaponKind, OblivionWeaponMaterial};
-    use fnv_game::oblivion_rpg::OblivionSkill;
-
-    for b in blows.read() {
-        stats.actor_strikes += 1;
-        let raw_damage = b.creature_damage.unwrap_or(10.0).max(1.0);
-        let incoming_power = b.anim.is_some();
-        let attacker_kind = if b.creature_damage.is_some() {
-            OblivionWeaponKind::HandToHand
-        } else {
-            OblivionWeaponKind::Blade1H
-        };
-        // Creature attacks always bypass Resist Normal Weapons (`01-combat-formulas.md §9`).
-        let material = if b.creature_damage.is_some() {
-            OblivionWeaponMaterial::Magic
-        } else {
-            OblivionWeaponMaterial::Normal
-        };
-
-        if b.target == FormId::PLAYER_REF {
-            let Some(obl) = obl_combat.as_deref_mut() else { continue };
-            let recoil_roll = ((b.point[0].abs() * 0.017 + b.point[1].abs() * 0.031) % 1.0).abs();
-            let perk_roll = ((b.point[2].abs() * 0.023 + raw_damage * 0.07) % 1.0).abs();
-            let res = obl.resolve_incoming_hit(
-                raw_damage,
-                35,
-                incoming_power,
-                material,
-                attacker_kind,
-                recoil_roll,
-                perk_roll,
-            );
-            for path in &res.sfx_paths {
-                sfx.write(crate::oblivion_combat::OblivionCombatSfxRequest {
-                    path,
-                    at: Some(b.point),
-                    tag: if res.blocked { "block_clang" } else { "armor_hit" },
-                });
-            }
-            if res.shield_spark {
-                sparks.write(crate::oblivion_combat::OblivionShieldSparkRequest {
-                    at: b.point,
-                    heavy: obl.shield.as_ref().is_some_and(|s| s.heavy),
-                    bash: false,
-                });
-            }
-            if res.attacker_recoils || res.attacker_knocked_down {
-                forced.write(ForcedHitReaction {
-                    form_id: b.attacker.0,
-                    location: 0,
-                    by: if res.attacker_knocked_down { "knockdown" } else { "recoil" },
-                });
-            }
-            // GAP-05: Apply reflected melee damage back onto the attacker!
-            if res.reflected_damage > 0.0 && b.attacker != FormId::PLAYER_REF {
-                let refl_info = HitInfo {
-                    attacker: Some(FormId::PLAYER_REF),
-                    hit_pos: Some(b.point),
-                    ..HitInfo::default()
-                };
-                let _ = apply_hit(
-                    script.as_deref_mut(),
-                    &mut sim,
-                    b.attacker,
-                    res.reflected_damage,
-                    refl_info,
-                    &mut stats,
-                    &mut feedback,
-                    hud.as_deref_mut(),
-                    &mut messages,
-                    &[],
-                    false,
-                    None,
-                );
-            }
-            if res.final_damage > 0.0 {
-                let info = HitInfo {
-                    attacker: Some(b.attacker),
-                    weapon: b.weapon,
-                    blocking: res.blocked,
-                    hit_pos: Some(b.point),
-                    ..HitInfo::default()
-                };
-                let _ = apply_hit(
-                    script.as_deref_mut(),
-                    &mut sim,
-                    FormId::PLAYER_REF,
-                    res.final_damage,
-                    info,
-                    &mut stats,
-                    &mut feedback,
-                    hud.as_deref_mut(),
-                    &mut messages,
-                    &[],
-                    false,
-                    None,
-                );
-            }
-            // Sync player HP/Fatigue + award Block/Armor XP (unless negated by 100% Reflect Damage).
-            if let Some(ch) = script
-                .as_deref_mut()
-                .and_then(|s| s.rt.as_mut())
-                .and_then(|rt| rt.game.player.oblivion.as_mut())
-            {
-                ch.health = (ch.health - res.final_damage).max(0.0);
-                ch.fatigue = obl.fatigue;
-                if res.blocked {
-                    let _ = ch.add_skill_xp(OblivionSkill::Block, 0.5);
-                } else if obl.reflect_damage_pct < 100.0 && !obl.armor.is_empty() {
-                    let heavy = obl.armor.iter().any(|p| p.heavy && p.condition > 0.0);
-                    let armor_skill = if heavy { OblivionSkill::HeavyArmor } else { OblivionSkill::LightArmor };
-                    let _ = ch.add_skill_xp(armor_skill, 1.0);
-                }
-            }
-        } else {
-            // Summon-vs-NPC or NPC-vs-NPC blow (`GAP-03`: exempt from player Difficulty Slider).
-            let info = HitInfo {
-                attacker: Some(b.attacker),
-                weapon: b.weapon,
-                hit_pos: Some(b.point),
-                ..HitInfo::default()
-            };
-            let _ = apply_hit(
-                script.as_deref_mut(),
-                &mut sim,
-                b.target,
-                raw_damage,
-                info,
-                &mut stats,
-                &mut feedback,
-                hud.as_deref_mut(),
-                &mut messages,
-                &[],
-                false,
-                None,
-            );
-        }
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 fn actor_attacks(

@@ -1548,14 +1548,15 @@ fn oblivion_dark_normal_candidate(path: &str, exists: impl Fn(&str) -> bool) -> 
     exists(&base).then_some(base)
 }
 
-/// Oblivion's `terrainwetsand02_dark.dds` has no `_dark_n.dds` twin; fall back to
-/// `terrainwetsand02_n.dds` when `oblivion_game()` is active and the exact path is absent.
+/// Oblivion's `terrainwetsand02_dark.dds` and numbered variants like `terrainanvilstreet02.dds`
+/// lack exact `_n.dds` twins; fall back to their canonical `_n.dds` when `oblivion_game()` is active.
 fn oblivion_terrain_normal_fallback(path: &str, vfs: &fnv_vfs::Vfs) -> Option<String> {
     if !nvf_assets::data::oblivion_game() {
         return None;
     }
     let norm = fnv_vfs::texture_path(path);
     oblivion_dark_normal_candidate(&norm, |p| vfs.exists(p))
+        .or_else(|| nvf_oblivion::landscape::terrain_normal_fallback(&norm, |p| vfs.exists(p)))
 }
 
 /// Terrain state plus the shared asset context, for one spawn.
@@ -2152,7 +2153,10 @@ pub fn build_quadrant(land: &Land, surface: &Surface, layers: &[Layer], q: u8, d
     let mut out = QuadMeshes { base: quadrant_mesh_drawn(land, surface, q, draw, None, origin, tile), ..default() };
     let quad = quadrant_layers(layers, q);
     let sub = drawn_sub(surface, draw);
-    let alphas: Vec<Vec<f32>> = quad.iter().map(|(_, l)| refine_quad(&alpha_grid(l), sub)).collect();
+    let mut alphas: Vec<Vec<f32>> = quad.iter().map(|(_, l)| refine_quad(&alpha_grid(l), sub)).collect();
+    if nvf_assets::data::oblivion_game() {
+        nvf_oblivion::landscape::normalize_oblivion_layer_alphas(&mut alphas);
+    }
     for ((i, _), alpha) in quad.iter().zip(&alphas) {
         if let Some(mesh) = quadrant_mesh_drawn(land, surface, q, draw, Some(alpha), origin, tile) {
             out.layers.insert(*i, mesh);

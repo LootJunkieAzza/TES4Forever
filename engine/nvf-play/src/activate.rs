@@ -44,7 +44,8 @@ use fnv_phys::{layers, Filter, Owner};
 use fnv_sim::forms::{BaseData, ItemKind};
 use fnv_sim::world::Outcome;
 use fnv_sim::FormId;
-use outcome::{Action, Effect};
+pub use outcome::Action;
+use outcome::Effect;
 use pick::{Pick, RayHit, Source, REACH};
 use std::collections::HashMap;
 
@@ -78,6 +79,7 @@ pub enum OblivionActivateKind {
     VarlaStone,
     DungeonTrap,
     Pickpocket,
+    SigilStone,
 }
 
 /// Bevy message emitted by [`activate`] when the player activates an Oblivion-specific
@@ -247,6 +249,9 @@ pub fn classify_oblivion_target(
         return Some(OblivionActivateKind::Horse);
     }
     if sig == Some(*b"ACTI") {
+        if fnv_game::oblivion_gates::is_sigil_stone_activator(base_id) {
+            return Some(OblivionActivateKind::SigilStone);
+        }
         if let Some(e) = edid {
             if let Some(kind) = classify_oblivion_activator_edid(e) {
                 return Some(kind);
@@ -820,7 +825,17 @@ impl TargetPicker<'_,'_,'_>{
     let containers = of_kind(|d| matches!(d, BaseData::Container(_)));
     let activators = of_kind(|d| matches!(d, BaseData::Activator));
     let items = of_kind(|d| matches!(d, BaseData::Item(_)));
-    let yields = |outer: u32, inner: u32| containers.contains(&outer) || (activators.contains(&outer) && items.contains(&inner));
+    let open_doors: std::collections::HashSet<u32> = bounds
+        .iter()
+        .map(|b| b.0)
+        .chain(hit.and_then(|h| h.form_id))
+        .filter(|&id| {
+            sim.refs.get(FormId(id)).is_some_and(|p| p.teleport.is_none())
+                && sim.base_of(id).and_then(|b| sim.world.activation_base(b)).is_some_and(|f| matches!(f.data, BaseData::Door(_)))
+                && sim.world.peek(FormId(id)).is_some_and(|s| s.open)
+        })
+        .collect();
+    let yields = |outer: u32, inner: u32| containers.contains(&outer) || ((activators.contains(&outer) || open_doors.contains(&outer)) && items.contains(&inner));
     let beds: std::collections::HashSet<u32> = match script.as_deref().and_then(|s| s.rt.as_ref()) {
         Some(rt) if furniture_seen => {
             let bed = |id: u32| sim.base_of(id).and_then(|b| rt.game.data.furniture.get(&b)).is_some_and(|f| f & fnv_game::package::furniture::SLEEP != 0);
@@ -1641,19 +1656,19 @@ pub(crate) fn activate(
         return;
     }
     if t.action == Action::Steal {
-        if nvf_assets::data::oblivion_game() {
-            if let Some(writer) = obl_activate.as_mut() {
-                writer.write(OblivionActivateEvent {
-                    reference: t.form_id,
-                    base: sim.base_of(t.form_id).map_or(0, |b| b.0),
-                    kind: OblivionActivateKind::Pickpocket,
-                    name: t.name.clone(),
-                });
-            }
-        }
         let refusal = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| crate::script::with_world(rt, &mut sim, |rt| rt.game.pickpocket_refusal(FormId(t.form_id))));
         match refusal {
             Some(None) => {
+                if nvf_assets::data::oblivion_game() {
+                    if let Some(writer) = obl_activate.as_mut() {
+                        writer.write(OblivionActivateEvent {
+                            reference: t.form_id,
+                            base: sim.base_of(t.form_id).map_or(0, |b| b.0),
+                            kind: OblivionActivateKind::Pickpocket,
+                            name: t.name.clone(),
+                        });
+                    }
+                }
                 info!("activate 0x{:08X} {} (Steal): its pocket opens", t.form_id, t.name);
                 steal.write(crate::pickpocket::OpenPickpocket { victim: t.form_id });
             }
@@ -1671,11 +1686,100 @@ pub(crate) fn activate(
         return;
     }
     // Native Oblivion interactable dispatch (Flora, Horses, Ayleid Wells, Doomstones,
-    // Runestones, Welkynd/Varla stones, Dungeon Traps, Beds). Strictly gated on
-    // `nvf_assets::data::oblivion_game()` so FNV/TTW behavior is completely untouched.
+    // Runestones, Welkynd/Varla stones, Dungeon Traps, Beds, Sigil Stones, and the
+    // Sewer Exit revision gate). Strictly gated on `nvf_assets::data::oblivion_game()`
+    // so FNV/TTW behavior is completely untouched.
     if nvf_assets::data::oblivion_game() {
+        // Intercept `CGSewerExitGate01` (0x0004BED6) before generic door transfer so
+        // the player gets the final Race / Birthsign / Class / Exit review before MQ01 88.
+        if sim.base_of(t.form_id) == Some(fnv_game::oblivion_chargen::DOOR_SEWER_EXIT_GATE)
+            || t.form_id == fnv_game::oblivion_chargen::DOOR_SEWER_EXIT_GATE.0
+        {
+            let needs_review = script
+                .as_ref()
+                .and_then(|s| s.rt.as_ref())
+                .is_some_and(|rt| {
+                    let mq01_stage = rt
+                        .game
+                        .quests
+                        .get(&fnv_game::oblivion_chargen::QUEST_MQ01)
+                        .map_or(0, |q| q.stage());
+                    mq01_stage < fnv_game::oblivion_chargen::MQ01_EXIT_STAGE
+                });
+            if needs_review {
+                if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                    let _ = fnv_game::oblivion_chargen::enqueue_oblivion_menu(
+                        &mut rt.game,
+                        fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview,
+                    );
+                }
+                sounds.write(crate::world_sounds::Activated { reference: t.form_id });
+                info!("oblivion activate 0x{:08X} {}: opening Sewer Exit final review", t.form_id, t.name);
+                return;
+            }
+        }
         let game_ref = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
         if let Some(kind) = classify_oblivion_target(&sim, game_ref, t.form_id, &t.action) {
+            if kind == OblivionActivateKind::SigilStone {
+                let base_id = sim.base_of(t.form_id).unwrap_or(FormId(0));
+                let outcome = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| {
+                    crate::script::with_world(rt, &mut sim, |rt| {
+                        fnv_game::oblivion_gates::activate_sigil_stone_on_game(
+                            &mut rt.game,
+                            base_id,
+                            None,
+                        )
+                    })
+                });
+                match outcome {
+                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::Collapsed {
+                        gate_ref,
+                        stone_form,
+                        tier,
+                        return_anchor,
+                        total_closed,
+                        ..
+                    }) => {
+                        changed.write(RefChanged::new(gate_ref.0));
+                        changed.write(RefChanged::new(t.form_id));
+                        sounds.write(crate::world_sounds::Activated { reference: t.form_id });
+                        hud.show(format!(
+                            "Oblivion Gate closed ({} Sigil Stone added, {} closed).",
+                            tier.name(),
+                            total_closed
+                        ));
+                        info!(
+                            "oblivion sigil stone 0x{:08X} closed gate 0x{:08X} (stone=0x{:08X}, total={total_closed})",
+                            t.form_id, gate_ref.0, stone_form.0
+                        );
+                        if let Some(anchor) = return_anchor {
+                            if let Some(s) = screen.as_deref_mut() {
+                                s.arriving = true;
+                            }
+                            travel.write(TravelRequest(Travel {
+                                world: anchor.world.map(|w| w.0),
+                                interior: anchor.cell.filter(|_| anchor.world.is_none()).map(|c| c.0),
+                                feet: anchor.pos,
+                                heading_deg: anchor.rot_z.to_degrees(),
+                                pitch_deg: None,
+                            }));
+                        }
+                    }
+                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::NoActiveGate) => {
+                        warn!("oblivion sigil stone 0x{:08X}: no active gate recorded", t.form_id);
+                        hud.show("The Sigil Stone cannot collapse an unknown gate.".to_string());
+                    }
+                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::AlreadyClosed(gate_ref)) => {
+                        info!("oblivion sigil stone 0x{:08X}: gate 0x{:08X} already closed", t.form_id, gate_ref.0);
+                    }
+                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::AwardFailed(stone_form)) => {
+                        warn!("oblivion sigil stone 0x{:08X}: failed to award stone 0x{:08X}; gate closure aborted", t.form_id, stone_form.0);
+                        hud.show("Could not remove the Sigil Stone.".to_string());
+                    }
+                    _ => {}
+                }
+                return;
+            }
             if let Some(writer) = obl_activate.as_mut() {
                 writer.write(OblivionActivateEvent {
                     reference: t.form_id,
@@ -1753,6 +1857,7 @@ pub(crate) fn activate(
     }
     // The actor's place before, to put back if a teleport cannot be followed.
     let before = sim.world.peek(FormId::PLAYER_REF).map(|p| (p.cell, p.pos, p.rot));
+    let before_world = sim.world.worldspace_of(FormId::PLAYER_REF);
     // The player's Quick Use tweak: Shift held as an item is taken [design: docs/design/tweaks.md].
     let quick = script.as_ref().and_then(|s| s.rt.as_ref()).is_some_and(|rt| rt.game.tweaks.quick_use) && input.keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     // Picked through bars or a fence (#3233, [`see_through`]): E only opens the
@@ -1847,7 +1952,7 @@ pub(crate) fn activate(
                 None => true,
             };
             if allowed {
-                let r = crate::hotkeys::use_live_slot(&mut sim, script, Some(crate::hotkeys::Slot::new(item.0, 0)));
+                let r = crate::hotkeys::use_live_slot(&mut sim, script.as_deref_mut(), Some(crate::hotkeys::Slot::new(item.0, 0)));
                 if let crate::hotkeys::Used::UsedUp(u) = r {
                     if let Some(m) = used.as_mut() {
                         m.write(crate::ItemUsed { item: u.0, limb: None });
@@ -1932,6 +2037,66 @@ pub(crate) fn activate(
                 changed.write(change);
             }
             Effect::Travel { world, interior, feet, heading_deg } => {
+                if interior.is_none() && world.is_none() {
+                    warn!("activate 0x{:08X} {}: travel refused (no valid destination cell or worldspace)", t.form_id, t.name);
+                    return;
+                }
+                let coords_ok = feet.iter().all(|v| v.is_finite()) && heading_deg.is_finite();
+                let dest_exists = match (interior, world) {
+                    (Some(c), _) => play.0.index.cells.contains_key(&c),
+                    (None, Some(w)) => play.0.index.worldspaces.contains_key(&w),
+                    (None, None) => false,
+                };
+                if !coords_ok || !dest_exists {
+                    warn!(
+                        "activate 0x{:08X} {}: travel refused (invalid coords={coords_ok} or missing destination interior={interior:?} world={world:?})",
+                        t.form_id, t.name
+                    );
+                    return;
+                }
+                // Only record the Cyrodiil return anchor after confirming the travel
+                // destination exists in the load order and coordinates are finite so
+                // failed or rejected transfers never leave a stale anchor.
+                if nvf_assets::data::oblivion_game() {
+                    if let (Some(dest_world), Some(base_id), Some((cell, pos, rot))) =
+                        (world, sim.base_of(t.form_id), before)
+                    {
+                        let dest_fid = FormId(dest_world);
+                        if fnv_game::oblivion_gates::is_oblivion_gate_door(base_id)
+                            && fnv_game::oblivion_gates::is_oblivion_plane_world(dest_fid)
+                        {
+                            let already_closed = script
+                                .as_deref()
+                                .and_then(|s| s.rt.as_ref())
+                                .is_some_and(|rt| {
+                                    rt.game.oblivion_world.gates.closed_gates.contains(&FormId(t.form_id))
+                                        || rt.game.oblivion_scripts.closed_gates.contains(&FormId(t.form_id))
+                                });
+                            if !already_closed {
+                                let anchor = fnv_game::oblivion_gates::GateReturnAnchor {
+                                    world: before_world,
+                                    cell,
+                                    pos,
+                                    rot_z: rot[2],
+                                };
+                                if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                                    let saved = fnv_game::oblivion_gates::record_gate_entry_anchor_on_game(
+                                        &mut rt.game,
+                                        FormId(t.form_id),
+                                        dest_fid,
+                                        anchor,
+                                    );
+                                    if saved {
+                                        info!(
+                                            "oblivion gate 0x{:08X} -> world 0x{:08X}: saved return anchor {:?}",
+                                            t.form_id, dest_world, anchor
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 let to = match (interior, world) {
                     (Some(c), _) => format!("interior 0x{c:08X}"),
                     (None, Some(w)) => format!("worldspace 0x{w:08X}"),

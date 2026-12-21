@@ -419,11 +419,32 @@ impl Walk<'_> {
     }
 }
 
+/// Root node rotation to preserve on TES4 Oblivion NIFs (`version <= 20.0.0.5`) whose
+/// root `NiNode` stores a non-identity rotation (e.g. `ICBasementCorner01.nif`,
+/// `ICBasement1Way.nif`, `ICDomeStairs01.nif`). Matches `oblivion_nif::root_rotation_for_shapes`
+/// so collision and rendered geometry stay aligned, while leaving FNV/TTW (`20.2.0.7`) unchanged.
+fn tes4_root_rotation(file: &NifFile, root_obj: &SceneObject) -> Option<Similarity> {
+    if file.header.version > fnv_nif::header::V20_0_0_5 {
+        return None;
+    }
+    let r = root_obj.transform.rotation;
+    let id = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+    let max_err = r.iter().zip(id).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    if max_err <= 1e-3 || !r.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    Some(Similarity { iso: Iso { translation: [0.0; 3], rotation: r }, scale: 1.0 })
+}
+
 /// Transforms of every scene node and shape in `objs` into the mesh root's frame (the
-/// root's own transform excluded).
+/// root's own transform excluded, except TES4 root rotations baked by the renderer).
 fn node_to_root(file: &NifFile, objs: &[SceneObject]) -> HashMap<usize, Similarity> {
     let root = file.footer.roots.first().copied();
     let by_block: HashMap<usize, usize> = objs.iter().enumerate().map(|(k, o)| (o.block, k)).collect();
+    let root_rot = root
+        .and_then(|r| usize::try_from(r).ok())
+        .and_then(|b| by_block.get(&b).copied())
+        .and_then(|k| tes4_root_rotation(file, &objs[k]));
     let mut to_root: HashMap<usize, Similarity> = HashMap::new();
     for o in objs {
         let mut chain = vec![o.block];
@@ -438,9 +459,16 @@ fn node_to_root(file: &NifFile, objs: &[SceneObject]) -> HashMap<usize, Similari
         let mut acc = Similarity::IDENTITY;
         // The mesh root (the footer's first root) contributes nothing: a placed reference's
         // transform replaces the root's own transform [observed: docs/spec-notes/world.md
-        // §4], so collision lives in the root's frame, like the drawn geometry. Objects
-        // not below it compose their whole chain.
-        let skip = usize::from(chain.last().is_some_and(|&top| Some(top as i32) == root));
+        // §4], so collision lives in the root's frame, like the drawn geometry. On TES4
+        // NIFs (`<= 20.0.0.5`) with a rotated root node, apply its rotation so collision
+        // matches `oblivion_nif::root_rotation_for_shapes`.
+        let under_root = chain.last().is_some_and(|&top| Some(top as i32) == root);
+        if under_root {
+            if let Some(rr) = root_rot {
+                acc = rr;
+            }
+        }
+        let skip = usize::from(under_root);
         for b in chain.iter().rev().skip(skip) {
             if let Some(&k) = by_block.get(b) {
                 acc = acc.compose(&Similarity::from_local(&objs[k].transform));
@@ -547,7 +575,7 @@ fn extract_with(file: &NifFile, dec: &Decoded, render: bool) -> Extracted {
             node_to_root: to_root.get(&i).copied().unwrap_or(Similarity::IDENTITY),
             body_block: body_ref as usize,
             body_type,
-            layer: body.strukt("havok_filter").and_then(|f| f.int("layer")),
+            layer: body.strukt("havok_filter").and_then(|f| f.int("layer")).map(|id| oblivion_layers::canonical(file.header.version, file.header.bs_version(), id)),
             motion_system: info.and_then(|s| s.int("motion_system")),
             quality_type: info.and_then(|s| s.int("quality_type")),
             mass: info.and_then(|s| s.float("mass")),
@@ -584,7 +612,11 @@ impl NodeTree {
             .iter()
             .filter(|o| o.is_node)
             .map(|o| {
-                let local = if Some(o.block as i32) == root { Similarity::IDENTITY } else { Similarity::from_local(&o.transform) };
+                let local = if Some(o.block as i32) == root {
+                    tes4_root_rotation(file, o).unwrap_or(Similarity::IDENTITY)
+                } else {
+                    Similarity::from_local(&o.transform)
+                };
                 (o.block, (o.parent, local))
             })
             .collect();
@@ -1016,3 +1048,6 @@ mod tests {
         assert_eq!((b.extent(), b.center()), ([2.0, 4.0, 2.0], [0.0, 0.0, 4.0]));
     }
 }
+
+#[path = "oblivion_layers.rs"]
+pub mod oblivion_layers;

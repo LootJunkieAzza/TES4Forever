@@ -883,7 +883,11 @@ fn grab_cursor(
     hud: Option<Res<crate::script_hud::ScriptHud>>,
     look: Option<Res<crate::dialogue::FreeLook>>,
     over_lock: Option<Res<crate::lockpick::PointerOverLock>>,
-    (free_cam, live_tool): (Option<Res<crate::free_cam::FreeCam>>, Option<Res<crate::live_tool::LiveTool>>),
+    (free_cam, live_tool, chargen): (
+        Option<Res<crate::free_cam::FreeCam>>,
+        Option<Res<crate::live_tool::LiveTool>>,
+        Option<Res<crate::chargen::ChargenMenus>>,
+    ),
     (intro, view, creator, panel, talk, tweaks, vats, photo): (
         Option<Res<crate::intro::Intro>>,
         Option<Res<ViewDriven>>,
@@ -917,12 +921,13 @@ fn grab_cursor(
     let hud_cursor = switches.is_some_and(|s| s.hud_cursor) && *state.get() == PlayState::Playing;
     // An unattended run leaves the mouse to the desktop, unless whoever watches it takes it
     // (`NVF_PLAY_HANDS_ON`, `crate::test_aid::HandsOn`).
-    let driven = d.auto_walk > 0.0 || (unattended.is_some_and(|u| u.0) && !hands_on.is_some_and(|h| h.0));
+    let driven = crate::oblivion_session::capture() || d.auto_walk > 0.0 || (unattended.is_some_and(|u| u.0) && !hands_on.is_some_and(|h| h.0));
     let boxed = hud.is_some_and(|h| h.front().is_some());
     // Also while an actor speaks in a conversation (free look, `crate::dialogue`), and
     // kept through a loading screen: the player is back in the world after it.
     // And while the console's free camera flies, also when it holds the world.
-    let creating = creator.is_some_and(|c| c.is_open());
+    let creating = creator.is_some_and(|c| c.is_open())
+        || chargen.is_some_and(|c| c.open.is_some() && !c.answered);
     // Photo mode turns its camera with the mouse, also while it holds the world. A live
     // tool (`crate::live_tool`) has the pointer free over the running game.
     let tool = live_tool.is_some_and(|t| t.holds());
@@ -970,7 +975,7 @@ fn grab_cursor(
     // So does its other tweak over a conversation's choices.
     let message_box = tweaks.as_ref().is_some_and(|t| t.no_pointer_in_message_box) && panel.is_some_and(|p| p.view.is_some()) && window.focused && !driven;
     let message_box = message_box || (tweaks.as_ref().is_some_and(|t| t.no_pointer_in_dialogue) && talk.is_some_and(|t| t.view.is_some()) && window.focused && !driven);
-    let visible = (cfg!(target_os = "android") || (!grab && (wanted || driven || !window.focused || hud_cursor) && !over_lock.is_some_and(|o| o.0))) && !message_box;
+    let visible = crate::oblivion_session::capture() || (cfg!(target_os = "android") || (!grab && (wanted || driven || !window.focused || hud_cursor) && !over_lock.is_some_and(|o| o.0))) && !message_box;
     if !cfg!(target_os = "android") && (cursor.grab_mode != mode || cursor.visible != visible) {
         cursor.grab_mode = mode;
         cursor.visible = visible;

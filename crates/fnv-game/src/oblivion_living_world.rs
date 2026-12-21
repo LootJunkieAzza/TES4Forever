@@ -258,6 +258,11 @@ pub fn pray_at_chapel_altar_on_game(game: &mut Game<'_>) -> Option<ChapelPrayerO
     ))
 }
 
+/// Phase B single-call dispatch alias for Chapel Altar activation (strictly `is_oblivion()`-gated).
+pub fn dispatch_chapel_altar_activation(game: &mut Game<'_>) -> Option<ChapelPrayerOutcome> {
+    pray_at_chapel_altar_on_game(game)
+}
+
 impl From<crate::oblivion_dlc::WayshrineDeity> for NineDivine {
     fn from(d: crate::oblivion_dlc::WayshrineDeity) -> Self {
         use crate::oblivion_dlc::WayshrineDeity as W;
@@ -462,6 +467,25 @@ mod tests {
             serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
         let data = crate::GameData::build(&lo, &schema, table, &functions, &refs);
         (data, forms, refs)
+    }
+
+    #[test]
+    fn dlc_dispatch_consumption_and_tick_are_tes4_only() {
+        use crate::oblivion_dlc::*;
+        for tes4 in [false, true] {
+            let (data, forms, refs) = synthetic_game_env(tes4);
+            let world = World::new(&forms, &refs, SimConfig::default());
+            let mut game = Game::new(&data, world, crate::GameConfig::default());
+            assert!(!dispatch_isles_event(&mut game, IslesEvent::Killed(INGR_SE04_FELLDEW)));
+            assert_eq!(dispatch_isles_event(&mut game, IslesEvent::Used(INGR_SE04_FELLDEW)), tes4);
+            tick_live_dlc(&mut game, FELLDEW_EUPHORIA_DURATION_SECS, 1., 1.);
+            let dlc = &game.oblivion_world.dlc;
+            assert_eq!(dlc.shivering_isles.felldew_phase == FelldewPhase::Withdrawal, tes4);
+            assert_eq!(dlc.battlehorn.forge_buff_active, tes4);
+            assert_eq!(dlc.frostcrag.alchemy_buff_active, tes4);
+            tick_live_dlc(&mut game, 1., 5000., 5000.);
+            assert!(!game.oblivion_world.dlc.battlehorn.forge_buff_active);
+        }
     }
 
     #[test]

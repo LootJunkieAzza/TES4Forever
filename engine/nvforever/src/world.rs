@@ -32,6 +32,14 @@ const DRAWN: [&[u8; 4]; 25] = [
     b"WEAP", b"AMMO", b"ARMO", b"ALCH", b"BOOK", b"NOTE", b"KEYM", b"PWAT", b"IMOD", b"CHIP", b"CCRD", b"CMNY", b"PROJ",
 ];
 
+fn drawn_type(sig: &[u8; 4]) -> bool {
+    DRAWN.contains(&sig) || (matches!(sig, b"FLOR" | b"INGR") && nvf_assets::data::oblivion_game())
+}
+
+// Keep harvest visibility separate from script enable/disable on RefVisual children.
+#[derive(Component)]
+pub(crate) struct FloraVisual(pub u32);
+
 #[derive(Resource)]
 pub struct WorldData {
     /// Leaked (they live for the whole run) so `nvf-play` can share them.
@@ -179,7 +187,8 @@ impl WorldData {
     /// The landscape surface of grid square `g` as this run draws and collides it (smoothed
     /// or as stored, `nvf_play::smooth_terrain::spec`); `None` without landscape.
     pub fn land_surface(&self, g: (i32, i32)) -> Option<fnv_world::land_surface::Surface> {
-        fnv_world::land_surface::load_surface(self.lo, self.schema, &self.land_ids(g), nvf_play::smooth_terrain::spec())
+        let spec = terrain_surface_spec(self.grid_cell(g));
+        fnv_world::land_surface::load_surface(self.lo, self.schema, &self.land_ids(g), spec)
     }
 
     /// Whether a reference is enabled at the start of a game: not deleted, and its enable
@@ -188,6 +197,17 @@ impl WorldData {
     /// own flag does not count, as `fnv_sim::World::is_enabled` has it (simulation.md §1).
     pub fn enabled(&self, p: &Placement, depth: usize) -> bool {
         enabled(self.lo, self.schema, p, depth)
+    }
+}
+
+/// Uses stored LAND heights on Oblivion child-worldspace cells inheriting parent terrain
+/// (e.g. Imperial City districts where road meshes clear stored LAND by ~1.5 units) so
+/// cubic terrain smoothing never pokes upward through cobblestone streets.
+fn terrain_surface_spec(cell: Option<&fnv_world::Cell>) -> fnv_world::land_surface::SurfaceSpec {
+    if nvf_assets::data::oblivion_game() && cell.is_some_and(|c| c.land_of_parent) {
+        fnv_world::land_surface::SurfaceSpec::Stored
+    } else {
+        nvf_play::smooth_terrain::spec()
     }
 }
 
@@ -1370,7 +1390,7 @@ pub(crate) type ModelFilter = fn(&LoadOrder, &Placement, &BaseObject) -> bool;
 
 /// The models the loaded cells draw as static models ([`spawn_model`]).
 fn loaded_models(_: &LoadOrder, _: &Placement, base: &BaseObject) -> bool {
-    DRAWN.contains(&&base.sig) && !base.is_speedtree()
+    (drawn_type(&base.sig) || oblivion_wave_b::drawn(&base.sig)) && !base.is_speedtree()
 }
 
 fn interior_settled(cell: Option<Entity>, mut waiting_cells: impl Iterator<Item = Entity>) -> bool {
@@ -1556,10 +1576,17 @@ fn read_ahead_cells_with(
             refs.extend(world.persistent_by_grid.get(&c).into_iter().flatten());
             let land = cell.land;
             let around = world.land_ids(c);
-            let (spec, draw) = (nvf_play::smooth_terrain::spec(), crate::terrain_lod::first_draw());
+            let (spec, draw) = (terrain_surface_spec(Some(cell)), crate::terrain_lod::first_draw());
             let (lo, schema, index, hide) = (world.lo, world.schema, world.index, hide.to_vec());
             // The water type its surface is drawn with (`spawn_water`), before any remap.
-            let cell_water = cell.has_water().then(|| cell.water_type.or(world.index.worldspaces.get(&world.world).and_then(|w| w.water))).flatten();
+            let cell_water = cell
+                .has_water()
+                .then(|| {
+                    cell.water_type
+                        .or(world.index.worldspaces.get(&world.world).and_then(|w| w.water))
+                        .or_else(|| nvf_assets::data::oblivion_game().then_some(0x0000_0018))
+                })
+                .flatten();
             let warmer = warmer.get_or_insert_with(|| models.texture_warmer()).clone();
             let cell_overrides = shared_overrides.get_or_insert_with(|| overrides.filter(|m| !m.is_empty()).map(|m| std::sync::Arc::new(m.clone()))).clone();
             let priority = cell_priority(c, centre, near);
@@ -3049,7 +3076,7 @@ fn begin_cell(
         if let Some((c, land_id)) = cell.and_then(|c| Some((c, c.land?))) {
             let prep = prep.or_else(|| {
                 let _span = info_span!("world::cell_terrain_unprepared").entered();
-                prepare_terrain(world.lo, world.schema, land_id, g, tile, world.land_ids(g), nvf_play::smooth_terrain::spec(), crate::terrain_lod::first_draw())
+                prepare_terrain(world.lo, world.schema, land_id, g, tile, world.land_ids(g), terrain_surface_spec(Some(c)), crate::terrain_lod::first_draw())
             });
             if let Some(prep) = prep {
                 // Grass grows on the landscape's textures (grass.rs), once the terrain is
@@ -3088,7 +3115,7 @@ pub(crate) fn spawn_cell_terrain(
     draw_only: bool,
 ) -> Option<(u32, fnv_world::land::Land, fnv_world::land_surface::Surface)> {
     let land_id = c.land?;
-    let prep = prep.or_else(|| prepare_terrain(world.lo, world.schema, land_id, g, tile, world.land_ids(g), nvf_play::smooth_terrain::spec(), crate::terrain_lod::first_draw()))?;
+    let prep = prep.or_else(|| prepare_terrain(world.lo, world.schema, land_id, g, tile, world.land_ids(g), terrain_surface_spec(Some(c)), crate::terrain_lod::first_draw()))?;
     let tm = &mut TerrainCtx { tm: terrain, assets: models };
     let (land, surface) = if draw_only { crate::terrain::spawn_terrain_draw_only(commands, cell_e, world, prep, tm) } else { crate::terrain::spawn_terrain(commands, cell_e, world, prep, tm) };
     Some((land_id, land, surface))
@@ -3139,7 +3166,7 @@ pub(crate) fn classify_ref(p: &Placement, base: Option<&BaseObject>, enabled: im
     if is_actor(&base.sig) {
         return RefKind::Actor;
     }
-    if !DRAWN.contains(&&base.sig) {
+    if !drawn_type(&base.sig) && !oblivion_wave_b::drawn(&base.sig) {
         return RefKind::Skipped;
     }
     let how = if base.is_speedtree() {
@@ -3154,7 +3181,7 @@ pub(crate) fn classify_ref(p: &Placement, base: Option<&BaseObject>, enabled: im
 
 /// Whether a base record type is a placed NPC's or creature's.
 fn is_actor(sig: &[u8; 4]) -> bool {
-    matches!(sig, b"NPC_" | b"CREA")
+    matches!(sig, b"NPC_" | b"CREA") || oblivion_wave_b::leveled(sig)
 }
 
 /// Spawn reference `r` into the cell `cell_e` whose origin is `origin` (game space).
@@ -3217,7 +3244,7 @@ fn spawn_ref(
         RefKind::Actor => {
             // Placed NPCs and creatures (actors.rs `spawn`, `spawn_creature`, actors.md §10).
             if let (Some((aw, parts, sim, ahead)), Some(b)) = (actors.as_mut(), base.as_ref()) {
-                let w = WaitingActor { cell: cell_e, rt: to_cell * ref_affine(&p), at: Vec3::from_array(p.position), reference: r, base: b.form_id, creature: &b.sig == b"CREA", hidden: false };
+                let w = WaitingActor { cell: cell_e, rt: to_cell * ref_affine(&p), at: Vec3::from_array(p.position), reference: r, base: b.form_id, creature: &b.sig == b"CREA" || oblivion_wave_b::leveled(&b.sig), hidden: false };
                 if spawn_or_wait(commands, w, aw, *sim, ahead, &mut ActorCtx { cache: parts, models }, waits.then_some(&mut *waiting), &mut stats.actors) {
                     return;
                 }
@@ -3249,6 +3276,7 @@ fn spawn_ref(
         stats.lights += 1;
     }
     if how == DrawnAs::Tree {
+        if trees.turbo.is_some() { return; }
         // Geometry generated from the .spt parameters (tree.rs); without it, the
         // tree's billboard as one upright quad turned towards the camera. The
         // billboard drops the reference's rotation: it has no facing of its own.
@@ -3275,6 +3303,11 @@ fn spawn_ref(
     let base = match override_model {
         Some(m) => base_object_with_model(base, &m),
         None => base,
+    };
+    let cell_e = if &base.sig == b"FLOR" {
+        commands.spawn((FloraVisual(r), Transform::IDENTITY, Visibility::Inherited, ChildOf(cell_e))).id()
+    } else {
+        cell_e
     };
     // The reference transform replaces the model root's own (world.md §4).
     spawn_model(commands, cell_e, world, &p, r, &base, to_cell * ref_affine(&p), models, emittance, hide, stats, SpawnMode::Full);
@@ -3411,7 +3444,10 @@ pub fn spawn_model(
     let idle = model.rig.as_ref().and_then(|rig| rig.idle.as_ref()).filter(|c| !(c.only_free_motion() && is_item(&base.sig)));
     // An activator whose model joins its bodies (a swinging trap): its nodes, for its
     // bodies to move once it is let go (swing_traps.rs).
-    let jointed = model.jointed && &base.sig == b"ACTI";
+    let jointed = model.jointed
+        && (&base.sig == b"ACTI"
+            || (nvf_assets::data::oblivion_game()
+                && nvf_oblivion::havok_objects::is_oblivion_constrained_base(&base.sig)));
     // A destroyed reference drawn with its destruction model (destroyed.rs: not its base
     // object's model) whose bodies are loose parts, a car's hulk: its nodes, for the
     // bodies to move once they fall (wrecks.rs). Any other model in place of the base's
@@ -3769,8 +3805,8 @@ pub(crate) fn spawn_dormant(
     let Some(base) = p.base.and_then(|b| base_object(world.lo, world.schema, b)) else { return };
     let rt = to_cell * ref_affine(p);
     match (&base.sig, actors.as_mut()) {
-        (b"NPC_" | b"CREA", Some((aw, parts, sim, ahead))) => {
-            let w = WaitingActor { cell: cell_e, rt, at: Vec3::from_array(p.position), reference: r, base: base.form_id, creature: &base.sig == b"CREA", hidden: true };
+        (sig, Some((aw, parts, sim, ahead))) if is_actor(sig) => {
+            let w = WaitingActor { cell: cell_e, rt, at: Vec3::from_array(p.position), reference: r, base: base.form_id, creature: &base.sig == b"CREA" || oblivion_wave_b::leveled(&base.sig), hidden: true };
             spawn_or_wait(commands, w, aw, *sim, ahead, &mut ActorCtx { cache: parts, models }, waiting, &mut stats.actors);
         }
         (b"LIGH", _) => {
@@ -3887,11 +3923,20 @@ fn spawn_water(
     if !c.has_water() {
         return;
     }
+    if c.is_interior() && nvf_assets::data::oblivion_game() {
+        return oblivion_wave_b::water(commands, cell_e, world, c, models, water, stats);
+    }
     // A worldspace missing from the index (not expected): the cell's own XCLW and XCWT.
     let ws = world.index.worldspaces.get(&world.world);
     // The same surface the physics swims in (`Cell::water_surface`, physics.md §6.6).
     let Some(height) = c.water_surface(ws.and_then(|w| w.default_water_height)) else { return };
-    let Some(wid) = c.water_type.or(ws.and_then(|w| w.water)) else { return };
+    let Some(wid) = c
+        .water_type
+        .or(ws.and_then(|w| w.water))
+        .or_else(|| nvf_assets::data::oblivion_game().then_some(0x0000_0018))
+    else {
+        return;
+    };
     let Some(mat) = water_material(world, wid, true, false, c.grid.map(|grid| cell_water_center(grid, height)), models, water) else { return };
     let s = CELL_SIZE;
     let mesh = water.plane(&mut models.meshes);
@@ -5731,3 +5776,6 @@ mod zero_esp_climate_tests {
         assert!(backup.0.is_none());
     }
 }
+
+#[path = "oblivion_wave_b.rs"]
+mod oblivion_wave_b;

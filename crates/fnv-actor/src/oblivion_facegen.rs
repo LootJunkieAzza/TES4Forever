@@ -230,12 +230,22 @@ pub fn apply_oblivion_facegen_to_positions(
     fg: &FaceGen,
 ) -> Vec<[f32; 3]> {
     let mut out = base_positions.to_vec();
-    if base_positions.len() != egm.vertices || egm.modes.iter().any(|(s, _)| !s.is_finite()) {
+    if base_positions.is_empty()
+        || base_positions.len() > egm.vertices
+        || egm.modes.iter().any(|(s, _)| !s.is_finite())
+    {
         return out;
     }
     let sym = sanitized_prefix(&fg.fggs, OBLIVION_FGGS_COUNT);
     let asym = sanitized_prefix(&fg.fgga, OBLIVION_FGGA_COUNT);
-    egm.apply(&mut out, &sym, &asym);
+    if base_positions.len() == egm.vertices {
+        egm.apply(&mut out, &sym, &asym);
+    } else {
+        let mut padded = vec![[0.0f32; 3]; egm.vertices];
+        padded[..base_positions.len()].copy_from_slice(base_positions);
+        egm.apply(&mut padded, &sym, &asym);
+        out.copy_from_slice(&padded[..base_positions.len()]);
+    }
     out
 }
 

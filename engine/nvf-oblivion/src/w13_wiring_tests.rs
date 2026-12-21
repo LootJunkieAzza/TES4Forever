@@ -11,10 +11,10 @@ use nvf_play::oblivion_audio::{
     all_ui_sfx_bsa_paths, strip_music_root, CreatureSoundType, OblivionAudioCatalog,
     OblivionUiSfx,
 };
-use nvf_play::oblivion_combat::OblivionCombatState;
-use nvf_play::oblivion_gmsts::OblivionGmsts;
-use nvf_play::oblivion_lip_sync::{Lip, OblivionLip, OblivionLipSyncState, OblivionViseme};
-use nvf_play::pipboy::oblivion_menu::live_submenus::{
+use crate::oblivion_combat::OblivionCombatState;
+use crate::oblivion_gmsts::OblivionGmsts;
+use crate::oblivion_lip_sync::{Lip, OblivionLip, OblivionLipSyncState, OblivionViseme};
+use crate::oblivion_menu::live_submenus::{
     uesp_bribe_cost_with_gmst, uesp_haggle_accepted_with_gmst, uesp_training_cost_with_gmst,
 };
 use nvf_play::ui_sounds::{oblivion_ui_sfx, oblivion_ui_sound_path, UiEvent, UiMenu};

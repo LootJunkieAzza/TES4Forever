@@ -1948,6 +1948,9 @@ pub fn get_disposition(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, Strin
 
 /// `actor`'s disposition towards `target`, as GetDisposition reads it.
 fn disposition(g: &mut Game, actor: FormId, target: FormId) -> f64 {
+    if g.is_oblivion() {
+        return crate::oblivion_scripts::effective_disposition(g, actor, target);
+    }
     if let Some(v) = g.extra.get(&actor).and_then(|x| x.dispositions.get(&target)) {
         return *v;
     }

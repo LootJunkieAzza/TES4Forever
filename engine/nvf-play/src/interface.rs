@@ -1169,7 +1169,14 @@ pub(crate) fn font_file_in(path: &str, install: Option<&[Option<String>; 9]>) ->
     }
     if nvf_assets::data::oblivion_game() {
         if let Some(n) = FONT_FILES.iter().position(|f| f.eq_ignore_ascii_case(path)) {
-            let slot = n.min(OBLIVION_FONT_FILES.len() - 1);
+            // Map FNV HUD/dialog font slots (0..8) onto authentic Oblivion Kingthings/Tahoma
+            // UI fonts — never clamp HUD/subtitle slots (5, 6) onto `handwritten.fnt` (slot 4)
+            // or `daedric_font.fnt` (slot 3).
+            let slot = match n {
+                0 | 3 | 7 => 0, // fonts\kingthings_regular.fnt
+                2 => 2,         // fonts\tahoma_bold_small.fnt
+                _ => 1,         // fonts\kingthings_shadowed.fnt (HUD/subtitles/dialogs)
+            };
             return OBLIVION_FONT_FILES[slot].to_string();
         }
     }
@@ -1428,7 +1435,7 @@ pub(crate) fn redraw_cjk_lines(world: &mut World) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn set_scaled_bitmap_line(
+pub fn set_scaled_bitmap_line(
     p: &mut ChildSpawnerCommands,
     face: &Face,
     line: &Line,

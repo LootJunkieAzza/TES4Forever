@@ -107,9 +107,9 @@ pub(crate) fn add_update_systems(app: &mut App) {
             sync_remaps.before(crate::world::stream),
             // After streaming and distant water so newly created materials get the
             // current sky, sun, and water-effects params on their first frame.
-            update_water_sky.after(crate::sky::update_sky).after(crate::world::stream).after(distant_water),
+            update_water_sky.after(crate::sky::update_sky).run_if(nvf_oblivion::exterior_visuals).after(crate::world::stream).after(distant_water),
             // After the LOD chose its chunks this frame (the water covers them).
-            distant_water.after(crate::world::stream).after(crate::lod::update_lod),
+            distant_water.after(crate::world::stream).run_if(nvf_oblivion::exterior_visuals).after(crate::lod::update_lod),
         ),
     );
 }
@@ -637,7 +637,7 @@ impl WaterCtx<'_> {
 /// Lake Mead comparison is made, world.md §6].
 /// Detect TES4 Oblivion Plane lava `WATR` records (EDID or noise texture contains `"lava"`,
 /// or red-dominant glowing molten shallow/deep colours) strictly gated on `oblivion_game()`.
-fn is_oblivion_lava(w: &Water) -> bool {
+pub fn is_oblivion_lava(w: &Water) -> bool {
     if !nvf_assets::data::oblivion_game() {
         return false;
     }

@@ -480,12 +480,35 @@ pub fn update(rt: &mut Runtime, play: &PlayWorld, phys: &PhysState, assets: Opti
                 // got no OnTriggerEnter.
                 Lookup::Model(path, pos, rot, scale, at) => {
                     let objects = phys.model_triggers_now(assets, &path);
-                    let s = model_shapes(&objects, pos, rot, scale);
+                    let mut s = model_shapes(&objects, pos, rot, scale);
+                    // TES4 Oblivion pressure plates (`ARPressurePlate01`, `RFTripWire*`, etc.)
+                    // attach `Begin OnTrigger*` scripts to solid-collider NIFs without a
+                    // `bhkSimpleShapePhantom`; synthesize a thin sensor box (+10u Z) over solid bounds.
+                    if s.is_empty() && rt.game.is_oblivion() {
+                        let solid = phys.model_objects_now(assets, &path);
+                        s = model_shapes(&solid, pos, rot, scale)
+                            .into_iter()
+                            .map(|mut sh| {
+                                if let TriggerKind::Box { half_extents } = &mut sh.kind {
+                                    half_extents[2] = (half_extents[2] + 5.0).max(8.0);
+                                    sh.pos[2] += 5.0;
+                                }
+                                sh
+                            })
+                            .collect();
+                    }
                     if !s.is_empty() {
                         bevy::log::info!("script: trigger {} has {} trigger volume(s) in its model", rt.game.data.name(r), s.len());
                     }
                     rt.triggers.from_model.insert(r);
-                    let gas: Vec<_> = objects.iter().filter(|o| o.layer == fnv_phys::layers::GAS_TRAP).cloned().collect();
+                    let gas: Vec<_> = objects
+                        .iter()
+                        .filter(|o| {
+                            o.layer == fnv_phys::layers::GAS_TRAP
+                                || (rt.game.is_oblivion() && o.layer == fnv_phys::layers::CLOUD_TRAP)
+                        })
+                        .cloned()
+                        .collect();
                     let gas = model_shapes(&gas, pos, rot, scale);
                     if !gas.is_empty() {
                         bevy::log::info!("script: {} has {} gas volume(s) in its model", rt.game.data.name(r), gas.len());
@@ -546,10 +569,18 @@ pub fn update(rt: &mut Runtime, play: &PlayWorld, phys: &PhysState, assets: Opti
     let ch = trigger_changes(&rt.triggers.inside, &now);
     let g = &mut rt.game;
     let who = |g: &fnv_game::Game, a: FormId| if a == FormId::PLAYER_REF { "player".to_string() } else { g.data.name(a) };
+    let is_obl = g.is_oblivion();
     rt.triggers.entered += ch.entered.len() as u64;
     for &(t, a) in &ch.entered {
         bevy::log::info!("script: {} entered trigger {}", who(g, a), g.data.name(t));
-        g.ref_event(t, event::ON_TRIGGER_ENTER, Some(Value::Ref(a.0)), Some(a));
+        if is_obl {
+            // TES4 Oblivion block 0x001B (`ON_TRIGGER_LEAVE` numerically in FNV) is `OnTriggerMob`,
+            // which fires when a living actor enters/overlaps the trigger — NEVER on leave!
+            g.ref_event(t, event::ON_TRIGGER_ENTER, Some(Value::Ref(a.0)), Some(a));
+            g.ref_event(t, event::ON_TRIGGER_LEAVE, Some(Value::Ref(a.0)), Some(a));
+        } else {
+            g.ref_event(t, event::ON_TRIGGER_ENTER, Some(Value::Ref(a.0)), Some(a));
+        }
     }
     // Each trigger's OnTrigger is its script's run for this frame, once however many
     // actors are inside (`Game::trigger_frame`: GetSecondsPassed counts from it).
@@ -565,16 +596,24 @@ pub fn update(rt: &mut Runtime, play: &PlayWorld, phys: &PhysState, assets: Opti
             g.trigger_again(t);
         }
         g.ref_event(t, event::ON_TRIGGER, Some(Value::Ref(a.0)), Some(a));
-    }
-    for &(t, a) in &ch.left {
-        let loaded = g.cell_of(t).is_some_and(|c| g.loaded_cells.contains(&c));
-        if leave_reported(a, g.present(t), loaded) {
-            #[cfg(test)]
-            {
-                rt.triggers.left += 1;
-            }
-            bevy::log::info!("script: {} left trigger {}", who(g, a), g.data.name(t));
+        if is_obl {
+            // In TES4 Oblivion, `OnTriggerActor` (`0x001A`) and `OnTriggerMob` (`0x001B`)
+            // also fire continuously while an actor overlaps the trigger volume.
+            g.ref_event(t, event::ON_TRIGGER_ENTER, Some(Value::Ref(a.0)), Some(a));
             g.ref_event(t, event::ON_TRIGGER_LEAVE, Some(Value::Ref(a.0)), Some(a));
+        }
+    }
+    if !is_obl {
+        for &(t, a) in &ch.left {
+            let loaded = g.cell_of(t).is_some_and(|c| g.loaded_cells.contains(&c));
+            if leave_reported(a, g.present(t), loaded) {
+                #[cfg(test)]
+                {
+                    rt.triggers.left += 1;
+                }
+                bevy::log::info!("script: {} left trigger {}", who(g, a), g.data.name(t));
+                g.ref_event(t, event::ON_TRIGGER_LEAVE, Some(Value::Ref(a.0)), Some(a));
+            }
         }
     }
     rt.triggers.inside = now;

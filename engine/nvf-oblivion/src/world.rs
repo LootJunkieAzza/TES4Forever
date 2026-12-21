@@ -15,9 +15,25 @@ use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionCharacterState};
 use fnv_sim::FormId;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Actor rigs inherit the root rotation and cell offset. Keep their scale intact.
+pub fn set_cell_actor_pose(
+    local: &mut Transform,
+    cell: &GlobalTransform,
+    pos: [f32; 3],
+    heading: f32,
+) {
+    let origin = nvf_play::space::to_game(cell.translation());
+    local.translation = Vec3::from(pos) - Vec3::from(origin);
+    local.rotation = Quat::from_rotation_z(-heading);
+}
+
 pub const TORCH02_FORM_ID: u32 = 0x0002_CF9F;
 pub const TORCH02_MESH_LIT: &str = "meshes\\lights\\torch02.nif";
 pub const TORCH02_MESH_UNLIT: &str = "meshes\\lights\\torch02noflame.nif";
+/// Verified flame texture inside `Oblivion - Textures - Compressed.bsa` (also referenced by `torch02.nif`).
+pub const TORCH02_FLAME_TEXTURE: &str = "textures\\fire\\fireflameparticle.dds";
+/// Default burn duration for a fresh `Torch02` in seconds.
+pub const DEFAULT_TORCH_BURN_SECS: f32 = 1000.0;
 pub const TORCH02_SFX_LOOP: &str = "sound\\fx\\itm\\itm_torchheld_lp.wav";
 pub const TORCH02_SFX_EQUIP: &str = "sound\\fx\\itm\\itm_torchheld_equip.wav";
 pub const TORCH02_SFX_EXTINGUISH: &str = "sound\\fx\\itm\\itm_torchheld_ext.wav";
@@ -73,7 +89,8 @@ pub fn torch_flicker_intensity(time_secs: f32, base_intensity: f32) -> f32 {
     base_intensity * ratio
 }
 
-/// Runtime state of the player's left-hand equipped torch.
+/// Runtime state of the player's left-hand equipped torch, tracking burn time per
+/// torch instance so re-equipping an exhausted torch never refills it.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct OblivionTorchState {
     pub equipped_left_hand: bool,
@@ -81,6 +98,8 @@ pub struct OblivionTorchState {
     pub base_intensity: f32,
     pub current_intensity: f32,
     pub remaining_burn_secs: f32,
+    pub active_instance_id: u32,
+    pub remaining_by_instance: BTreeMap<u32, f32>,
     pub active_spec: TorchPointLightSpec,
     pub pending_sfx: Option<&'static str>,
 }
@@ -92,10 +111,41 @@ impl Default for OblivionTorchState {
             submerged_extinguished: false,
             base_intensity: 1.0,
             current_intensity: 0.0,
-            remaining_burn_secs: 1000.0,
+            remaining_burn_secs: DEFAULT_TORCH_BURN_SECS,
+            active_instance_id: 0,
+            remaining_by_instance: BTreeMap::new(),
             active_spec: torch_point_light_spec(false, 0.0),
             pending_sfx: None,
         }
+    }
+}
+
+/// Switches the active torch instance while preserving per-instance burn time.
+/// An exhausted instance (`<= 0.0` seconds left) is never refilled on re-equip.
+pub fn equip_torch_instance(torch: &mut OblivionTorchState, instance_id: u32, eye_submerged: bool) {
+    torch
+        .remaining_by_instance
+        .insert(torch.active_instance_id, torch.remaining_burn_secs.max(0.0));
+    torch.active_instance_id = instance_id;
+    let remaining = *torch
+        .remaining_by_instance
+        .entry(instance_id)
+        .or_insert(DEFAULT_TORCH_BURN_SECS);
+    torch.remaining_burn_secs = if remaining.is_finite() && remaining >= 0.0 {
+        remaining
+    } else {
+        0.0
+    };
+    if !eye_submerged && torch.remaining_burn_secs > 0.0 {
+        torch.submerged_extinguished = false;
+    }
+}
+
+/// Clears water-extinguish state on re-equip outside water without refilling an
+/// exhausted torch instance.
+pub fn reset_fresh_torch(torch: &mut OblivionTorchState, eye_submerged: bool) {
+    if !eye_submerged && torch.remaining_burn_secs > 0.0 {
+        torch.submerged_extinguished = false;
     }
 }
 
@@ -938,6 +988,10 @@ pub struct OblivionTorchVisual {
     pub lit: bool,
 }
 
+/// Marker on the additive billboard flame quad at the lit `Torch02` tip.
+#[derive(Component)]
+pub struct OblivionTorchFlameVisual;
+
 /// Marker on the live Bevy `PointLight` paired with `Torch02`.
 #[derive(Component)]
 pub struct OblivionTorchLight;
@@ -1050,6 +1104,181 @@ pub struct OblivionInteractablesState {
     pub last_activated_summary: Option<String>,
     pub well_rng_counter: u64,
     pub harvested_refs: BTreeSet<u32>,
+}
+
+/// Entity-free snapshot of live Oblivion world caches persisted via
+/// `nvforever::oblivion_world::SAVE_HOOK` (never captures Bevy `Entity` IDs).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OblivionWorldCacheSnapshot {
+    pub mounted_horse_ref: Option<u32>,
+    pub horse_state: Option<HorseState>,
+    pub shadowmere_storage: BTreeMap<FormId, u32>,
+    pub respawn_tracker: CellRespawnTracker,
+    pub active_cell_id: Option<u32>,
+    pub flora_nodes: BTreeMap<FormId, FloraNode>,
+    pub harvested_refs: BTreeSet<u32>,
+    pub nirnroot: NirnrootTracker,
+    pub ayleid_wells: AyleidWellTracker,
+    pub doomstones: DoomstoneTracker,
+    pub runestones: RunestoneTracker,
+    pub traps: BTreeMap<FormId, AyleidTrapState>,
+    pub well_rng_counter: u64,
+    pub sneaking: bool,
+    pub detection_level: f32,
+    pub pickpocket_cooldowns: PickpocketCooldownTracker,
+    pub torch_remaining_burn_secs: f32,
+    pub torch_submerged_extinguished: bool,
+    pub torch_active_instance_id: u32,
+    pub torch_remaining_by_instance: BTreeMap<u32, f32>,
+}
+
+/// Captures `OblivionTorchState` burn/extinguish state into an existing snapshot.
+pub fn snapshot_torch_into(snap: &mut OblivionWorldCacheSnapshot, torch: &OblivionTorchState) {
+    snap.torch_remaining_burn_secs = torch.remaining_burn_secs;
+    snap.torch_submerged_extinguished = torch.submerged_extinguished;
+    snap.torch_active_instance_id = torch.active_instance_id;
+    snap.torch_remaining_by_instance = torch.remaining_by_instance.clone();
+    snap.torch_remaining_by_instance
+        .insert(torch.active_instance_id, torch.remaining_burn_secs.max(0.0));
+}
+
+/// Restores `OblivionTorchState` burn/extinguish state from a loaded snapshot.
+pub fn hydrate_torch_from(snap: &OblivionWorldCacheSnapshot, torch: &mut OblivionTorchState) {
+    torch.active_instance_id = snap.torch_active_instance_id;
+    torch.remaining_by_instance = snap
+        .torch_remaining_by_instance
+        .iter()
+        .filter(|(_, v)| v.is_finite() && **v >= 0.0)
+        .map(|(&k, &v)| (k, v))
+        .collect();
+    torch.remaining_burn_secs = if snap.torch_remaining_burn_secs.is_finite()
+        && snap.torch_remaining_burn_secs >= 0.0
+    {
+        snap.torch_remaining_burn_secs
+    } else {
+        DEFAULT_TORCH_BURN_SECS
+    };
+    torch
+        .remaining_by_instance
+        .entry(torch.active_instance_id)
+        .or_insert(torch.remaining_burn_secs);
+    torch.submerged_extinguished = snap.torch_submerged_extinguished;
+}
+
+/// Classifies an Oblivion dungeon trap kind from record EDID and model NIF path
+/// rather than hardcoding `SwingingBlade`.
+pub fn classify_ayleid_trap_kind(
+    edid: Option<&str>,
+    model_path: Option<&str>,
+) -> fnv_game::oblivion_living_world::AyleidTrapKind {
+    use fnv_game::oblivion_living_world::AyleidTrapKind;
+    let combined = format!(
+        "{} {}",
+        edid.unwrap_or(""),
+        model_path.unwrap_or("")
+    )
+    .to_ascii_lowercase();
+    if combined.contains("spike") || combined.contains("ironmaiden") || combined.contains("spear") {
+        AyleidTrapKind::Spike
+    } else if combined.contains("dart") || combined.contains("arrow") {
+        AyleidTrapKind::Dart
+    } else if combined.contains("gas") || combined.contains("poison") || combined.contains("vent") {
+        AyleidTrapKind::Gas
+    } else if combined.contains("collapse")
+        || combined.contains("boulder")
+        || combined.contains("rock")
+        || combined.contains("log")
+        || combined.contains("floor")
+        || combined.contains("fall")
+    {
+        AyleidTrapKind::CollapseFloor
+    } else {
+        AyleidTrapKind::SwingingBlade
+    }
+}
+
+/// Captures a pure, entity-free snapshot of Oblivion world caches.
+pub fn snapshot_oblivion_world_caches(
+    horse: &OblivionHorseMountState,
+    leveled: &OblivionLeveledWorldState,
+    interactables: &OblivionInteractablesState,
+    stealth: &OblivionStealthState,
+) -> OblivionWorldCacheSnapshot {
+    OblivionWorldCacheSnapshot {
+        mounted_horse_ref: horse.mount_form_id,
+        horse_state: horse.horse_state.clone(),
+        shadowmere_storage: horse.shadowmere_storage.clone(),
+        respawn_tracker: leveled.respawn_tracker.clone(),
+        active_cell_id: leveled.active_cell_id,
+        flora_nodes: interactables.flora_nodes.clone(),
+        harvested_refs: interactables.harvested_refs.clone(),
+        nirnroot: interactables.nirnroot.clone(),
+        ayleid_wells: interactables.ayleid_wells.clone(),
+        doomstones: interactables.doomstones.clone(),
+        runestones: interactables.runestones.clone(),
+        traps: interactables.traps.clone(),
+        well_rng_counter: interactables.well_rng_counter,
+        sneaking: stealth.sneaking,
+        detection_level: stealth.detection_level,
+        pickpocket_cooldowns: stealth.pickpocket_cooldowns.clone(),
+        torch_remaining_burn_secs: DEFAULT_TORCH_BURN_SECS,
+        torch_submerged_extinguished: false,
+        torch_active_instance_id: 0,
+        torch_remaining_by_instance: BTreeMap::new(),
+    }
+}
+
+/// Hydrates Oblivion world caches from a persisted snapshot, always clearing
+/// disposable Bevy `Entity` handles so no stale entity IDs survive load.
+pub fn hydrate_oblivion_world_caches(
+    snap: &OblivionWorldCacheSnapshot,
+    horse: &mut OblivionHorseMountState,
+    leveled: &mut OblivionLeveledWorldState,
+    interactables: &mut OblivionInteractablesState,
+    stealth: &mut OblivionStealthState,
+) {
+    horse.mount_form_id = snap.mounted_horse_ref;
+    horse.mounted = snap.mounted_horse_ref.is_some();
+    horse.horse_state = snap.horse_state.clone();
+    horse.shadowmere_storage = snap.shadowmere_storage.clone();
+    horse.mounted_entity = None;
+    horse.attach_bone_entity = None;
+    horse.armor_attached_entity = None;
+    horse.shadowmere_storage_open = false;
+
+    leveled.respawn_tracker = snap.respawn_tracker.clone();
+    leveled.active_cell_id = snap.active_cell_id;
+    leveled.cell_spawns.clear();
+
+    interactables.flora_nodes = snap.flora_nodes.clone();
+    interactables.harvested_refs = snap.harvested_refs.clone();
+    interactables.nirnroot = snap.nirnroot.clone();
+    interactables.ayleid_wells = snap.ayleid_wells.clone();
+    interactables.doomstones = snap.doomstones.clone();
+    interactables.runestones = snap.runestones.clone();
+    interactables.traps = snap.traps.clone();
+    interactables.well_rng_counter = snap.well_rng_counter;
+    interactables.pending_sleep_level_up = None;
+
+    stealth.sneaking = snap.sneaking;
+    stealth.detection_level = snap.detection_level;
+    stealth.pickpocket_cooldowns = snap.pickpocket_cooldowns.clone();
+    stealth.nearest_detector = None;
+}
+
+/// Clears all stale Oblivion world caches on New Game, Load, or profile switch.
+pub fn reset_oblivion_world_caches(
+    horse: &mut OblivionHorseMountState,
+    leveled: &mut OblivionLeveledWorldState,
+    interactables: &mut OblivionInteractablesState,
+    stealth: &mut OblivionStealthState,
+) {
+    *horse = OblivionHorseMountState::default();
+    leveled.respawn_tracker = CellRespawnTracker::default();
+    leveled.active_cell_id = None;
+    leveled.cell_spawns.clear();
+    *interactables = OblivionInteractablesState::default();
+    *stealth = OblivionStealthState::default();
 }
 
 /// Builds a 4-vertex textured billboard quad mesh (no synthetic 3D Bevy primitives).
@@ -1181,6 +1410,11 @@ pub fn step_torch_state(torch: &mut OblivionTorchState, elapsed_secs: f32, dt: f
             torch.pending_sfx = Some(TORCH02_SFX_EXTINGUISH);
         }
     }
+    if torch.equipped_left_hand {
+        torch
+            .remaining_by_instance
+            .insert(torch.active_instance_id, torch.remaining_burn_secs.max(0.0));
+    }
     let now_lit = torch.equipped_left_hand && !torch.submerged_extinguished && torch.remaining_burn_secs > 0.0;
     torch.current_intensity = if now_lit {
         torch_flicker_intensity(elapsed_secs, torch.base_intensity)
@@ -1222,6 +1456,50 @@ pub fn step_weather_state(weather: &mut OblivionWeatherState, dt: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn check_actor_pose(origin: Vec3, pos: [f32; 3]) {
+        let root = GlobalTransform::from(Transform::from_rotation(Quat::from_rotation_x(
+            -std::f32::consts::FRAC_PI_2,
+        )));
+        let cell = root * Transform::from_translation(origin);
+        let mut local = Transform::from_scale(Vec3::splat(1.2));
+        let heading = 0.73_f32;
+        set_cell_actor_pose(&mut local, &cell, pos, heading);
+        assert_eq!(local.scale, Vec3::splat(1.2));
+        assert!((local.rotation * Vec3::Z).abs_diff_eq(Vec3::Z, 1e-6));
+        let forward = Vec3::new(heading.sin(), heading.cos(), 0.0);
+        assert!((local.rotation * Vec3::Y).abs_diff_eq(forward, 1e-6));
+        let world = nvf_play::space::to_game((cell * local).translation());
+        assert!(Vec3::from(world).abs_diff_eq(Vec3::from(pos), 0.002));
+    }
+
+    #[test]
+    fn imperial_dungeon_actor_placements_survive_ai_registration() {
+        // [observed: Oblivion.esm CELL 0001FBB9 ACHR DATA, rounded to game units]
+        // Valen Dreth, Uriel Septim, Baurus, Glenroy and Renote respectively.
+        // Single-owner actor spawning: residents::drive owns TES4 actors when
+        // resident AI is active (`all == true`) so the cell streamer never spawns twins.
+        assert!(nvf_play::oblivion_session::resident_owns_actors(true, true));
+        for pos in [
+            [-250., -69., -100.],
+            [-535., 1157., 489.],
+            [-513., 1195., 514.],
+            [-504., 1093., 458.],
+            [-477., 1144., 487.],
+        ] {
+            check_actor_pose(Vec3::ZERO, pos);
+        }
+    }
+
+    #[test]
+    fn interior_actor_pose_round_trip() {
+        check_actor_pose(Vec3::ZERO, [119.1, -438.4, -189.5]);
+    }
+
+    #[test]
+    fn exterior_actor_pose_round_trip() {
+        check_actor_pose(Vec3::new(-4096.0, 8192.0, 0.0), [-3500.0, 8448.0, 123.5]);
+    }
 
     #[test]
     fn torch02_spec_and_flicker_bounds() {
@@ -1387,4 +1665,418 @@ mod tests {
         let quad = build_billboard_quad_mesh(100.0);
         assert_eq!(quad.count_vertices(), 4);
     }
+
+    #[test]
+    fn p0_5_world_cache_snapshot_hydrate_and_reset_drops_entities() {
+        let mut horse = OblivionHorseMountState {
+            mounted: true,
+            mount_form_id: Some(0x0003_2BF5),
+            mounted_entity: Some(Entity::from_bits(42)),
+            attach_bone_entity: Some(Entity::from_bits(43)),
+            armor_attached_entity: Some(Entity::from_bits(44)),
+            shadowmere_storage_open: true,
+            ..Default::default()
+        };
+        horse.shadowmere_storage.insert(FormId(0x0000_000F), 250);
+
+        let leveled = OblivionLeveledWorldState {
+            active_cell_id: Some(0x1234),
+            ..Default::default()
+        };
+        let mut interactables = OblivionInteractablesState {
+            well_rng_counter: 9,
+            ..Default::default()
+        };
+        interactables.harvested_refs.insert(0x0005_5555);
+        let stealth = OblivionStealthState {
+            sneaking: true,
+            detection_level: 37.5,
+            nearest_detector: Some(FormId(0x0002_0001)),
+            ..Default::default()
+        };
+
+        let snap = snapshot_oblivion_world_caches(&horse, &leveled, &interactables, &stealth);
+        let mut h2 = OblivionHorseMountState::default();
+        let mut l2 = OblivionLeveledWorldState::default();
+        let mut i2 = OblivionInteractablesState::default();
+        let mut s2 = OblivionStealthState::default();
+        hydrate_oblivion_world_caches(&snap, &mut h2, &mut l2, &mut i2, &mut s2);
+
+        assert!(h2.mounted);
+        assert_eq!(h2.mount_form_id, Some(0x0003_2BF5));
+        assert_eq!(h2.mounted_entity, None);
+        assert_eq!(h2.attach_bone_entity, None);
+        assert_eq!(h2.armor_attached_entity, None);
+        assert!(!h2.shadowmere_storage_open);
+        assert_eq!(h2.shadowmere_storage.get(&FormId(0x0000_000F)), Some(&250));
+        assert_eq!(l2.active_cell_id, Some(0x1234));
+        assert!(i2.harvested_refs.contains(&0x0005_5555));
+        assert_eq!(i2.well_rng_counter, 9);
+        assert!(s2.sneaking);
+        assert!((s2.detection_level - 37.5).abs() < 1e-4);
+        assert_eq!(s2.nearest_detector, None);
+
+        reset_oblivion_world_caches(&mut h2, &mut l2, &mut i2, &mut s2);
+        assert!(!h2.mounted);
+        assert!(h2.shadowmere_storage.is_empty());
+        assert_eq!(l2.active_cell_id, None);
+        assert!(i2.harvested_refs.is_empty());
+        assert!(!s2.sneaking);
+    }
+
+    #[test]
+    fn torch_burn_is_tracked_per_instance_and_never_refills_exhausted() {
+        let mut torch = OblivionTorchState::default();
+        torch.equipped_left_hand = true;
+        equip_torch_instance(&mut torch, 1, false);
+        assert_eq!(torch.remaining_burn_secs, DEFAULT_TORCH_BURN_SECS);
+
+        // Burn instance 1 down to exhaustion.
+        step_torch_state(&mut torch, 1.0, DEFAULT_TORCH_BURN_SECS + 5.0, false);
+        assert_eq!(torch.remaining_burn_secs, 0.0);
+        assert_eq!(torch.active_spec.intensity, 0.0);
+        assert_eq!(torch.pending_sfx, Some(TORCH02_SFX_EXTINGUISH));
+
+        // Unequip and re-equip instance 1: must stay exhausted (no free refill).
+        torch.equipped_left_hand = false;
+        reset_fresh_torch(&mut torch, false);
+        equip_torch_instance(&mut torch, 1, false);
+        assert_eq!(torch.remaining_burn_secs, 0.0);
+
+        // Switching to a brand-new instance 2 starts fresh while instance 1 remains exhausted.
+        equip_torch_instance(&mut torch, 2, false);
+        assert_eq!(torch.remaining_burn_secs, DEFAULT_TORCH_BURN_SECS);
+        torch.equipped_left_hand = true;
+        step_torch_state(&mut torch, 2.0, 12.5, false);
+        assert!((torch.remaining_burn_secs - (DEFAULT_TORCH_BURN_SECS - 12.5)).abs() < 1e-3);
+
+        // Round-trip snapshot preserves both instances.
+        let mut snap = snapshot_oblivion_world_caches(
+            &OblivionHorseMountState::default(),
+            &OblivionLeveledWorldState::default(),
+            &OblivionInteractablesState::default(),
+            &OblivionStealthState::default(),
+        );
+        snapshot_torch_into(&mut snap, &torch);
+        let mut restored = OblivionTorchState::default();
+        hydrate_torch_from(&snap, &mut restored);
+        assert_eq!(restored.active_instance_id, 2);
+        assert_eq!(restored.remaining_by_instance.get(&1), Some(&0.0));
+        assert!(
+            (restored.remaining_by_instance[&2] - (DEFAULT_TORCH_BURN_SECS - 12.5)).abs() < 1e-3
+        );
+        equip_torch_instance(&mut restored, 1, false);
+        assert_eq!(restored.remaining_burn_secs, 0.0);
+    }
+}
+
+/// Swept feet against a local trigger box, ignoring continued occupancy.
+pub fn enters_trap(
+    previous: Option<[f32; 3]>,
+    feet: [f32; 3],
+    center: [f32; 3],
+    radius: f32,
+) -> bool {
+    let start = previous.unwrap_or(feet);
+    let extent = [radius, radius, 72.0];
+    let (mut near, mut far) = (0.0_f32, 1.0_f32);
+    let mut inside = true;
+    for axis in 0..3 {
+        let offset = center[axis] - start[axis];
+        let delta = feet[axis] - start[axis];
+        let half = extent[axis];
+        if !offset.is_finite() || !delta.is_finite() {
+            return false;
+        }
+        inside &= offset.abs() <= half;
+        if delta.abs() < f32::EPSILON {
+            if offset.abs() > half {
+                return false;
+            }
+        } else {
+            let a = (offset - half) / delta;
+            let b = (offset + half) / delta;
+            near = near.max(a.min(b));
+            far = far.min(a.max(b));
+        }
+    }
+    near <= far && (!inside || previous.is_none())
+}
+
+#[cfg(test)]
+#[test]
+fn trap_contact_crossing_and_reset() {
+    let origin = [0.0; 3];
+    assert!(enters_trap(None, origin, origin, 48.0));
+    assert!(enters_trap(
+        Some([-100., 0., 0.]),
+        [100., 0., 0.],
+        origin,
+        48.0
+    ));
+    assert!(!enters_trap(Some(origin), origin, origin, 48.0));
+    assert!(!enters_trap(None, [0., 0., 100.], origin, 48.0));
+    let mut trap = AyleidTrapState::new(
+        classify_ayleid_trap_kind(Some("ARTrapSpikePit01"), None),
+        35.,
+        5.,
+    );
+    assert_eq!(trap.trigger(), Some(35.));
+    assert_eq!(trap.trigger(), None);
+    trap.tick_reset(5.);
+    assert_eq!(trap.trigger(), Some(35.));
+}
+
+/// Interior floor fall-through guard for corpses when `terrain_z` is `None`.
+/// Returns `true` when a ragdoll's lowest bone has dropped far below its actor root
+/// (or turned non-finite), preventing corpses from falling into the void and stretching.
+pub fn interior_corpse_fell_through(lowest_z: f32, root_z: f32) -> bool {
+    !lowest_z.is_finite() || !root_z.is_finite() || lowest_z < root_z - 220.0
+}
+
+/// Clamps a ragdoll bone's local translation relative to its parent's bind offset so a
+/// glitched physics body can never stretch skinned corpse vertices infinitely downward.
+pub fn clamp_ragdoll_bone_translation(translation: Vec3, bind_offset: Vec3) -> Vec3 {
+    if !translation.is_finite() {
+        return bind_offset;
+    }
+    let delta = translation - bind_offset;
+    let max_stretch = bind_offset.length().max(24.0) * 2.5 + 36.0;
+    let len = delta.length();
+    if len > max_stretch {
+        bind_offset + delta * (max_stretch / len)
+    } else {
+        translation
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn ragdoll_interior_fall_and_stretch_guards_clamp_explosions() {
+    assert!(!interior_corpse_fell_through(100.0, 120.0));
+    assert!(!interior_corpse_fell_through(-80.0, 120.0));
+    assert!(interior_corpse_fell_through(-150.0, 120.0));
+    assert!(interior_corpse_fell_through(f32::NAN, 120.0));
+
+    let bind = Vec3::new(0.0, 0.0, 18.0);
+    let normal = Vec3::new(4.0, -3.0, 16.0);
+    assert_eq!(clamp_ragdoll_bone_translation(normal, bind), normal);
+
+    let exploded = Vec3::new(0.0, 0.0, -5000.0);
+    let clamped = clamp_ragdoll_bone_translation(exploded, bind);
+    assert!((clamped - bind).length() <= 24.0 * 2.5 + 36.0 + 1e-3);
+    assert_eq!(clamp_ragdoll_bone_translation(Vec3::NAN, bind), bind);
+}
+
+/// Verified Oblivion Natural Caverns tripwire & log/mace trap base FormIDs (`Oblivion.esm`).
+pub const FORM_CG_TRIG_TRIPWIRE_01: FormId = FormId(0x000C_D4CC);
+pub const FORM_CTRAP_SWING_MACE_LONG_01: FormId = FormId(0x0005_1ABF);
+pub const FORM_CTRAP_LOGS_01: FormId = FormId(0x0005_1AC1);
+/// Verified Imperial Prison hanging cell chains `STAT` base (`PrisonCellChains01`, `Oblivion.esm`).
+pub const FORM_PRISON_CELL_CHAINS_01: FormId = FormId(0x0008_5A44);
+
+/// Classification of live Oblivion dungeon tripwires and linked mechanical traps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OblivionCaveTrapKind {
+    Tripwire,
+    SwingingMace,
+    RollingLogs,
+}
+
+/// Classifies an Oblivion cave tripwire or mechanical log/mace trap by verified base FormID
+/// or EditorID, returning `(kind, trap_category_name, sfx_form_id, trigger_radius_units)`.
+pub fn classify_oblivion_tripwire_or_trap(
+    base: FormId,
+    edid: Option<&str>,
+) -> Option<(OblivionCaveTrapKind, &'static str, u32, f32)> {
+    match base {
+        FORM_CG_TRIG_TRIPWIRE_01 => {
+            return Some((OblivionCaveTrapKind::Tripwire, "Tripwire", 0x0008_4A96, 56.0));
+        }
+        FORM_CTRAP_SWING_MACE_LONG_01 => {
+            return Some((OblivionCaveTrapKind::SwingingMace, "SwingBlade", 0x0008_4A96, 112.0));
+        }
+        FORM_CTRAP_LOGS_01 => {
+            return Some((OblivionCaveTrapKind::RollingLogs, "SpikePit", 0x0008_4A96, 128.0));
+        }
+        _ => {}
+    }
+    let low = edid?.to_ascii_lowercase();
+    if low.contains("tripwire") {
+        Some((OblivionCaveTrapKind::Tripwire, "Tripwire", 0x0008_4A96, 56.0))
+    } else if low.contains("trapswingmace") || low.contains("swingmace") {
+        Some((OblivionCaveTrapKind::SwingingMace, "SwingBlade", 0x0008_4A96, 112.0))
+    } else if low.contains("traplogs") || low.contains("logtrap") {
+        Some((OblivionCaveTrapKind::RollingLogs, "SpikePit", 0x0008_4A96, 128.0))
+    } else {
+        None
+    }
+}
+
+/// Returns `true` when `base` / `edid` represents hanging prison/dungeon chains that should
+/// gently sway when bumped by the player without destabilizing Havok/Rapier physics.
+pub fn is_hanging_chain_base(base: FormId, edid: Option<&str>) -> bool {
+    if base == FORM_PRISON_CELL_CHAINS_01 {
+        return true;
+    }
+    edid.is_some_and(|e| {
+        let low = e.to_ascii_lowercase();
+        low.contains("cellchains") || low.contains("hangingchain")
+    })
+}
+
+/// Returns `true` when `edid` / `model` represents a hanging Oblivion inn or shop sign
+/// (e.g. `SignAleswellInn`, `Clutter\Signs\Sign*.nif`, `SignInnOakCrosier`) that should
+/// collide solidly with the player and swing smoothly when brushed.
+pub fn is_hanging_sign_base(edid: Option<&str>, model: Option<&str>) -> bool {
+    if let Some(m) = model {
+        let low = m.replace('/', "\\").to_ascii_lowercase();
+        if low.contains("clutter\\signs\\sign") || low.contains("signinnoak") {
+            return true;
+        }
+    }
+    edid.is_some_and(|e| {
+        let low = e.to_ascii_lowercase();
+        low.starts_with("sign")
+            && (low.contains("inn")
+                || low.contains("tavern")
+                || low.contains("shop")
+                || low.contains("aleswell")
+                || low.contains("guild")
+                || low.contains("blacksmith")
+                || low.contains("arms")
+                || low.contains("books")
+                || low.contains("alchem"))
+    })
+}
+
+/// Smooth underdamped pendulum integrator for hanging prison chains and hanging inn/shop signs.
+/// Bounded to `±max_angle` with non-finite guards so chains/signs swing smoothly on bump and
+/// damp gradually back to rest without snapping.
+pub fn step_pendulum_sway(
+    angle_rad: f32,
+    ang_vel: f32,
+    impulse: f32,
+    dt: f32,
+    max_angle: f32,
+) -> (f32, f32) {
+    if !angle_rad.is_finite() || !ang_vel.is_finite() || !dt.is_finite() || dt <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let step = dt.min(0.05);
+    let limit = if max_angle.is_finite() && max_angle > 0.0 {
+        max_angle.min(0.65)
+    } else {
+        0.42
+    };
+    let imp = if impulse.is_finite() { impulse.clamp(-3.0, 3.0) } else { 0.0 };
+    // Natural pendulum frequency omega^2 = 8.5 (~0.46 Hz) with smooth underdamped drag (1.25,
+    // zeta ≈ 0.21) so chains and hanging signs oscillate naturally 3–4 times before settling cleanly.
+    let accel = -8.5 * angle_rad - 1.25 * ang_vel;
+    let mut next_vel = (ang_vel + imp + accel * step).clamp(-3.6, 3.6);
+    let mut next_angle = angle_rad + next_vel * step;
+    if next_angle.abs() > limit {
+        next_angle = next_angle.clamp(-limit, limit);
+        next_vel *= -0.35;
+    }
+    if next_angle.abs() < 5e-4 && next_vel.abs() < 5e-4 {
+        (0.0, 0.0)
+    } else {
+        (next_angle, next_vel)
+    }
+}
+
+/// Damped pendulum integrator for hanging prison chains. Bounded to `±0.42 rad` (~24°)
+/// with non-finite guards so chains sway smoothly on bump and settle cleanly to rest.
+pub fn step_chain_sway(angle_rad: f32, ang_vel: f32, impulse: f32, dt: f32) -> (f32, f32) {
+    step_pendulum_sway(angle_rad, ang_vel, impulse, dt, 0.42)
+}
+
+#[cfg(test)]
+#[test]
+fn oblivion_tripwire_trap_and_hanging_chain_sway_work_cleanly() {
+    assert_eq!(
+        classify_oblivion_tripwire_or_trap(FORM_CG_TRIG_TRIPWIRE_01, None).map(|t| t.0),
+        Some(OblivionCaveTrapKind::Tripwire)
+    );
+    assert_eq!(
+        classify_oblivion_tripwire_or_trap(FORM_CTRAP_SWING_MACE_LONG_01, None).map(|t| t.0),
+        Some(OblivionCaveTrapKind::SwingingMace)
+    );
+    assert_eq!(
+        classify_oblivion_tripwire_or_trap(FORM_CTRAP_LOGS_01, None).map(|t| t.0),
+        Some(OblivionCaveTrapKind::RollingLogs)
+    );
+    assert_eq!(
+        classify_oblivion_tripwire_or_trap(FormId(0x9999), Some("CTrigTripwire02")).map(|t| t.0),
+        Some(OblivionCaveTrapKind::Tripwire)
+    );
+    assert!(is_hanging_chain_base(FORM_PRISON_CELL_CHAINS_01, None));
+    assert!(is_hanging_chain_base(FormId(0x1), Some("PrisonCellChains02")));
+    assert!(!is_hanging_chain_base(FormId(0x1), Some("ImperialWall01")));
+
+    // Bump imparts sway, stays bounded, and decays cleanly over time.
+    let (mut ang, mut vel) = step_chain_sway(0.0, 0.0, 2.2, 0.016);
+    assert!(ang.abs() > 0.01 && ang.abs() <= 0.42);
+    let peak = ang.abs();
+    for _ in 0..400 {
+        let (a, v) = step_chain_sway(ang, vel, 0.0, 0.016);
+        assert!(a.abs() <= 0.42);
+        ang = a;
+        vel = v;
+    }
+    assert!(ang.abs() < peak * 0.25);
+    assert_eq!(step_chain_sway(f32::NAN, 0.0, 1.0, 0.016), (0.0, 0.0));
+}
+
+/// Defaults are edge-triggered so manual door toggles survive subsequent frames.
+/// Mass is stored on the same simulation reference for actors and movable objects.
+pub fn apply_script_objects(
+    ops: &fnv_game::oblivion_scripts::OblivionScriptState,
+    applied: &mut BTreeMap<FormId, bool>,
+    world: &mut fnv_sim::World<'_>,
+    mut animate: impl FnMut(FormId, bool),
+) {
+    applied.retain(|id, _| ops.door_default_open.contains_key(id));
+    for (&id, &open) in &ops.door_default_open {
+        if applied.get(&id) == Some(&open) {
+            continue;
+        }
+        if let Ok(st) = world.get(id) {
+            st.open = open;
+            animate(id, open);
+            applied.insert(id, open);
+        }
+    }
+    for &id in ops.rigid_body_mass_bits.keys() {
+        let Some(mass) = ops.rigid_body_mass(id).filter(|m| m.is_finite() && *m >= 0.) else {
+            continue;
+        };
+        if let Ok(st) = world.get(id) {
+            if st.actor_values.get("mass") != Some(&mass) {
+                st.actor_values.insert("mass".into(), mass);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn scripted_objects_apply_once_and_reject_nonfinite_mass() {
+    let forms = fnv_sim::FormStore::default();
+    let refs = fnv_sim::RefTable::default();
+    let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+    let mut ops = fnv_game::oblivion_scripts::OblivionScriptState::default();
+    let id = FormId::PLAYER_REF;
+    ops.door_default_open.insert(id, true);
+    ops.rigid_body_mass_bits.insert(id, 25_f32.to_bits());
+    let mut applied = BTreeMap::new();
+    let mut changes = Vec::new();
+    apply_script_objects(&ops, &mut applied, &mut world, |_, open| changes.push(open));
+    ops.rigid_body_mass_bits.insert(id, f32::NAN.to_bits());
+    apply_script_objects(&ops, &mut applied, &mut world, |_, open| changes.push(open));
+    ops.door_default_open.insert(id, false);
+    apply_script_objects(&ops, &mut applied, &mut world, |_, open| changes.push(open));
+    assert_eq!(changes, [true, false]);
+    assert_eq!(world.peek(id).and_then(|s| s.actor_values.get("mass")), Some(&25.));
 }

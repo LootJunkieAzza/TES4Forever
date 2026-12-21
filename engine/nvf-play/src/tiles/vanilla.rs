@@ -239,7 +239,7 @@ impl TileMenus {
     /// [`Self::detect_mod_xml_overrides`] over any `source_of` (a path's source: `"loose"`,
     /// an archive's name, or `None` when no source has it).
     pub fn detect_mod_xml_overrides_by<'a>(source_of: impl Fn(&str) -> Option<&'a str>) -> ModXmlOverrides {
-        let is_loose = |path: &str| source_of(path).is_some_and(|s| s == "loose" || !fnv_vfs::is_game_archive(s));
+        let is_loose = |path: &str| source_of(path).is_some_and(|s| s == "loose" || !fnv_vfs::is_game_archive_for(s, nvf_assets::data::oblivion_game()));
         ModXmlOverrides {
             hud: is_loose("menus/main/hud_main_menu.xml") || is_loose("menus/prefabs/includes_HUDMainMenu.xml"),
             dialog: is_loose("menus/dialog/dialog_menu.xml") || is_loose("menus/prefabs/includes_DialogMenu.xml"),
@@ -345,28 +345,28 @@ pub fn drawn_line(file: usize, code: usize, kept: &[&str]) -> String {
 /// [design] Shared visibility markers moved here from the hand-built modules so the
 /// tile switch can hide their roots without changing their drawing/timing logic.
 #[derive(Component)]
-pub(crate) struct EnemyPiece;
+pub struct EnemyPiece;
 #[derive(Component)]
-pub(crate) struct WordsRoot;
+pub struct WordsRoot;
 #[derive(Component)]
-pub(crate) struct LimbRoot;
+pub struct LimbRoot;
 #[derive(Component)]
-pub(crate) struct MeterRoot;
+pub struct MeterRoot;
 #[derive(Component)]
 pub(crate) struct PromptTexts;
 /// The hand-built corner messages', quest lines' and subtitles' areas
 /// (`corner_messages.rs`, `quest_messages.rs`, `script_hud.rs`); their queues and clocks
 /// still run, only their nodes are hidden [design].
 #[derive(Component)]
-pub(crate) struct MessagesArea;
+pub struct MessagesArea;
 #[derive(Component)]
-pub(crate) struct QuestArea;
+pub struct QuestArea;
 #[derive(Component)]
 pub(crate) struct SubtitlesArea;
 /// The hand-built breath meter's root (`hud_breath.rs`); its model is still read and its
 /// ticks set, only its node is hidden [design].
 #[derive(Component)]
-pub(crate) struct BreathRoot;
+pub struct BreathRoot;
 
 /// The compass window, whose picture is the strip the heading moves [observed: hud.md
 /// §14.4, the name read; §14.5].
@@ -413,6 +413,10 @@ pub fn root_drawn(ui: &Ui, menu: TileId) -> bool {
     let tile = ui.tile(menu);
     tile.live && tile.get("visible").is_none_or(Value::truthy) && tile.get("alpha").map_or(255.0, Value::num) > 0.0
 }
+
+/// SystemSet for `tiles::vanilla::hide_hand_built` so `nvf_oblivion::oblivion_hud` orders before it.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct HideHandBuiltSet;
 
 /// Hide [`DrawnByTiles`] nodes while the HUD is a tile menu and the tree has it (without
 /// the game's menu files the hand-built HUD stays), and the hand-built subtitles while the

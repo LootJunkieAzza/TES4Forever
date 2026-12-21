@@ -801,7 +801,10 @@ pub(crate) fn read(
         match sig {
             b"PKDT" => {
                 p.flags = bits(v.get("general_flags"));
-                let code = v.get("type").and_then(|t| (ctx.code)(sig, "type", t)).unwrap_or(-1);
+                let code = v
+                    .get("type")
+                    .and_then(|t| (ctx.code)(sig, "type", t).or_else(|| t.as_i64()))
+                    .unwrap_or(-1);
                 p.ty = PackageType::from_code_for_format(code.clamp(0, 255) as u8, ctx.format);
                 p.fallout_flags = bits(v.get("fallout_behavior_flags")) as u16;
                 p.type_flags = int(v, "type_specific_flags_raw") as u16;

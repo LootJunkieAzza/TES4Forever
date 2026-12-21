@@ -287,6 +287,7 @@ fn raw_fid(lo: &LoadOrder, pi: usize, r: &Record, sig: &[u8; 4]) -> Option<FormI
 impl SoundForms {
     pub fn build(lo: &LoadOrder) -> SoundForms {
         let mut out = SoundForms::default();
+        let tes4 = crate::sfx::oblivion::sounds(lo);
         for (&g, defs) in &lo.index {
             let Some(d) = defs.last() else { continue };
             let pi = d.plugin as usize;
@@ -302,8 +303,9 @@ impl SoundForms {
                     out.object_sound_counts[kind] += 1;
                 }
             }
-            if ITEM_SIGS.contains(&sig) {
+            if ITEM_SIGS.contains(&sig) || (tes4.is_some() && matches!(sig, b"CLOT"|b"INGR"|b"SLGM"|b"APPA"|b"LIGH")) {
                 let (up, down) = (raw_fid(lo, pi, r, b"YNAM"), raw_fid(lo, pi, r, b"ZNAM"));
+                let (up, down) = tes4.as_ref().map_or((up, down), |map| crate::sfx::oblivion::item(map, r, g, up, down));
                 let c = out.counts.entry(String::from_utf8_lossy(sig).into_owned()).or_default();
                 c[0] += 1;
                 c[1] += up.is_some() as u32;
@@ -738,7 +740,8 @@ fn knocks(
         let code = phys.world.ref_material(id);
         let base = sim.as_deref().and_then(|s| s.base_of(id));
         let se_override = base.and_then(|b| sound_extender.resolve(b));
-        let sound = se_override.or_else(|| knock_sound(sound_extender, phy, base, code, hard));
+        let sound = se_override.or_else(|| knock_sound(sound_extender, phy, base, code, hard))
+            .or_else(|| crate::sfx::oblivion::knock(phy, code, hard));
         ws.stats.knocks += 1;
         ws.stats.knocks_hard += hard as u32;
         if se_override.is_some() {

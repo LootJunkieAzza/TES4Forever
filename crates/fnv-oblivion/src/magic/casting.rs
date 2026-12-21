@@ -1011,20 +1011,36 @@ impl OblivionMagicState {
         })
     }
 
-    /// Drinks a potion (`ALCH`), enforcing Oblivion's maximum of 4 active potions
+    /// Drinks a potion (`ALCH`), enforcing Oblivion's default maximum of 4 active potions
     /// (`[documented: UESP Oblivion Potions]`).
     pub fn drink_potion(
         &mut self,
         potion: &PotionDef,
         magic_data: &OblivionMagicData,
     ) -> Result<DrinkPotionOutcome, PotionError> {
+        self.drink_potion_with_cap(potion, magic_data, MAX_ACTIVE_POTIONS)
+    }
+
+    /// Drinks a potion (`ALCH`), enforcing the caller-supplied active potion cap
+    /// (`iMagicMaxPotions*` GMST override, which may be below or above `4`; `T103 M1`).
+    pub fn drink_potion_with_cap(
+        &mut self,
+        potion: &PotionDef,
+        magic_data: &OblivionMagicData,
+        max_active_potions: usize,
+    ) -> Result<DrinkPotionOutcome, PotionError> {
         if potion.effects.is_empty() {
             return Err(PotionError::EmptyPotion);
         }
-        if self.active_potions.len() >= MAX_ACTIVE_POTIONS {
+        let cap = if max_active_potions > 0 {
+            max_active_potions
+        } else {
+            MAX_ACTIVE_POTIONS
+        };
+        if self.active_potions.len() >= cap {
             return Err(PotionError::PotionCapReached {
                 active: self.active_potions.len(),
-                max: MAX_ACTIVE_POTIONS,
+                max: cap,
             });
         }
         let max_dur = potion

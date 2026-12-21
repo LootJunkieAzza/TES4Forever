@@ -315,11 +315,21 @@ fn despawn_all(commands: &mut Commands, entities: impl IntoIterator<Item = Entit
     }
 }
 
+#[path = "oblivion_lod.rs"]
+mod oblivion_lod;
+
 #[derive(Resource)]
 pub struct LodState {
+    vwd: oblivion_lod::Distant,
     pub settings: LodSettings,
     pub enabled: bool,
     world_name: String,
+    /// Low-24-bit FormID of the LOD worldspace (`world.index.lod_world(world.world) & 0x00FF_FFFF`),
+    /// used by TES4 Oblivion `<wid>.<x>.<y>.32.nif` terrain LOD tiles across Tamriel (60),
+    /// Shivering Isles, Oblivion realms, and Camoran Paradise.
+    world_id: u32,
+    /// Cached VFS check: whether this Oblivion worldspace ships `<wid>.<x>.<y>.32.nif` tiles.
+    oblivion_tiles_checked: Option<bool>,
     /// The south-west cell of the world's LOD grid ([`grid_origin`]).
     origin: Grid,
     /// The camera's cell the drawn chunks were chosen for.
@@ -604,11 +614,15 @@ struct GenChunk {
 impl LodState {
     pub fn new(world: &WorldData, settings: LodSettings, enabled: bool, gen: Option<GenState>) -> LodState {
         // A child with Use LOD Data shows its parent's files (`WorldIndex::lod_world`, #2345).
-        let name = world.index.worldspaces[&world.index.lod_world(world.world)].edid.clone().unwrap_or_default().to_ascii_lowercase();
+        let lod_wid = world.index.lod_world(world.world);
+        let name = world.index.worldspaces[&lod_wid].edid.clone().unwrap_or_default().to_ascii_lowercase();
         LodState {
+            vwd: default(),
             settings,
             enabled,
             world_name: name,
+            world_id: lod_wid & 0x00FF_FFFF,
+            oblivion_tiles_checked: None,
             origin: (0, 0),
             centre: None,
             chosen: Vec::new(),
@@ -657,6 +671,7 @@ impl LodState {
         for (_, b) in self.block_entities.drain() {
             despawn_all(commands, b.entities.into_iter().chain(b.pieces.into_iter().map(|(_, e)| e)));
         }
+        self.vwd.clear(commands);
         self.trees.clear(commands);
         self.chunks = 0;
         self.levels = [0; 4];
@@ -670,7 +685,19 @@ impl LodState {
         format!("LOD chunks {} (levels 4/8/16/32: {}/{}/{}/{}) generated {} (baking {}) blocks {} trees {}", self.chunks, l[0], l[1], l[2], l[3], self.generated, self.gen_pending(), self.blocks, self.trees.count)
     }
 
+    fn uses_oblivion_lod(&self) -> bool {
+        nvf_assets::data::oblivion_game()
+            && (self.oblivion_tiles_checked.unwrap_or(self.world_name == "tamriel"))
+    }
+
     fn terrain_path(&self, (l, x, y): Chunk) -> String {
+        if self.uses_oblivion_lod() {
+            return if l == 32 {
+                nvf_oblivion::landscape::lod_tile_mesh(self.world_id, x, y)
+            } else {
+                String::new()
+            };
+        }
         format!("meshes\\landscape\\lod\\{0}\\{0}.level{l}.x{x}.y{y}.nif", self.world_name)
     }
 
@@ -952,6 +979,7 @@ pub(crate) fn block_masks(cells: &[(Grid, bool)], o: Grid) -> HashMap<Grid, (u16
 /// terrain out and hide their object-block segments alike.
 #[allow(clippy::too_many_arguments)]
 pub fn update_lod(
+    world: Res<WorldData>,
     mut commands: Commands,
     drawn: crate::full_detail::DrawnCells,
     mut lod: ResMut<LodState>,
@@ -975,11 +1003,22 @@ pub fn update_lod(
     poll_generated(&mut lod, &mut models);
     let gen_radius = lod.gen.as_ref().map_or(-1, |g| g.radius);
     let near_gen = move |&(x, y): &Grid| ((x - o.0).div_euclid(LEVEL) - centre_chunk.0).abs().max(((y - o.1).div_euclid(LEVEL) - centre_chunk.1).abs()) <= gen_radius;
+    if nvf_assets::data::oblivion_game() && lod.oblivion_tiles_checked.is_none() {
+        let wid = lod.world_id;
+        let has_tiles = lod.world_name == "tamriel"
+            || nvf_oblivion::landscape::world_has_lod_tiles(wid, |p| models.data.vfs.exists(p));
+        lod.oblivion_tiles_checked = Some(has_tiles);
+    }
+    let obl_lod = lod.uses_oblivion_lod();
     if lod.centre != Some(c) {
         lod.centre = Some(c);
         let p = g.truncate();
         let s = lod.settings;
-        lod.chosen = select_chunks(p, &s, o);
+        lod.chosen = if obl_lod {
+            oblivion_lod::tiles(p, s.terrain_reach(), o, gen_radius)
+        } else {
+            select_chunks(p, &s, o)
+        };
         lod.choice += 1;
         lod.squares = block_squares(p, &s, o);
         let finest: Vec<Grid> = lod.chosen.iter().filter(|ch| ch.0 == LEVEL).map(|ch| (ch.1, ch.2)).filter(near_gen).collect();
@@ -1012,6 +1051,9 @@ pub fn update_lod(
     // Which cells are drawn (loaded, or the full-detail ring's), and which are fully
     // drawn, per level-4 square.
     let full: HashSet<Grid> = drawn.full();
+    if nvf_assets::data::oblivion_game() {
+        lod.vwd.update(&world, c, &full, &mut commands, root, &mut models);
+    }
     let masks = block_masks(&drawn.cells(true), o);
     let mut changed = false;
     let started = std::time::Instant::now();
@@ -1020,8 +1062,11 @@ pub fn update_lod(
     let budget_ms = pace.time(std::time::Duration::from_secs_f32(REBUILD_BUDGET_MS / 1000.0)).as_secs_f32() * 1000.0;
     let over_budget = |rebuilt: usize| rebuilt > 0 && started.elapsed().as_secs_f32() * 1000.0 >= budget_ms;
     let chosen = std::mem::take(&mut lod.chosen);
+    let obl_tamriel = lod.uses_oblivion_lod();
     for &chunk in &chosen {
-        let mut cut: Vec<Grid> = full.iter().filter(|&&c| in_chunk(c, chunk)).copied().collect();
+        let tile_full = obl_tamriel.then(|| oblivion_lod::tile_cut(chunk, &full, lod.gen.as_ref())).flatten();
+        let active_full = tile_full.as_ref().unwrap_or(&full);
+        let mut cut: Vec<Grid> = active_full.iter().filter(|&&c| in_chunk(c, chunk)).copied().collect();
         cut.sort_unstable();
         let generated = chunk.0 == LEVEL
             && near_gen(&(chunk.1, chunk.2))
@@ -1036,13 +1081,13 @@ pub fn update_lod(
         // colour (spawn_terrain).
         if !generated {
             let tp = lod.terrain_path(chunk);
-            if models.data.vfs.exists(&tp) {
+            if !tp.is_empty() && models.data.vfs.exists(&tp) {
                 let Some(model) = models.model_with_cpu_ready(&tp) else {
                     lod.block_stats.terrain_waited += 1;
                     continue;
                 };
                 // A model that did not load draws nothing, as before.
-                let trim = (!key.full.is_empty()).then_some(&full);
+                let trim = (!key.full.is_empty()).then_some(active_full);
                 let surface = model.as_deref().map_or(Surface::Empty, |m| chunk_surface(m, &models.materials, &models.images, trim));
                 if !admit(&surface) {
                     lod.surfaces.texture_waits += 1;
@@ -1057,7 +1102,7 @@ pub fn update_lod(
         if let Some(old) = lod.terrain.remove(&chunk) {
             despawn_all(&mut commands, old.entities);
         }
-        let spawned = spawn_terrain(&mut commands, root, &mut lod, &mut models, chunk, key, &full);
+        let spawned = spawn_terrain(&mut commands, root, &mut lod, &mut models, chunk, key, active_full);
         lod.terrain.insert(chunk, spawned);
         lod.terrain_rebuilds += 1;
         changed = true;
@@ -1272,7 +1317,7 @@ fn spawn_terrain(
     }
     let tp = lod.terrain_path(chunk);
     // Chunks exist only inside the worldspace's LOD grid; skip the rest quietly.
-    let Some(model) = models.data.vfs.exists(&tp).then(|| models.model_with_cpu(&tp)).flatten() else { return out };
+    let Some(model) = (!tp.is_empty() && models.data.vfs.exists(&tp)).then(|| models.model_with_cpu(&tp)).flatten() else { return out };
     let skirt = skirt_depth(level);
     if !overlaps && !lod.meshes.contains_key(&chunk) {
         // The GPU mesh cannot be read back once uploaded; derive from the CPU copy.
@@ -1299,6 +1344,9 @@ fn spawn_terrain(
         // align unflagged terrain chunks with loaded and generated terrain roughness
         // and reflectance (#6158), and mark it as LOD terrain for the Physical
         // macro/strata breakup (#6176).
+        if lod.uses_oblivion_lod() {
+            oblivion_lod::texture(models, &s.material, lod.world_id, cx, cy);
+        }
         let physical = nvf_assets::authored::physical_pbr();
         if models.materials.get(&s.material).is_some_and(|m| lod_terrain_material_needs_setup(m, physical)) {
             if let Some(mut mat) = models.materials.get_mut(&s.material) {

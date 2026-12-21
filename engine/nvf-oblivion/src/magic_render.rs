@@ -231,6 +231,14 @@ pub fn pick_clip_by_keyword(
     None
 }
 
+/// Returns `true` when an active magic effect in TES4 Oblivion must NOT paint a permanent
+/// `EFSH` shader membrane over its actor (passive racial/creature abilities such as
+/// `AbUndeadFleshResist` / `AbRaceBreton` and inactive condition-failed effects).
+#[inline]
+pub const fn skip_passive_effect_shader(permanent: bool, inactive: bool) -> bool {
+    permanent || inactive
+}
+
 /// Applies an `EFSH` shader tint cleanly onto a cloned `NifMaterial` without mutating the source.
 pub fn efsh_tinted_material(
     base_mat: &NifMaterial,
@@ -507,6 +515,7 @@ pub struct OblivionMagicRenderStats {
     pub projectiles_spawned: u64,
     pub impacts_rendered: u64,
     pub efsh_applied: u64,
+    pub impact_material_updates: u64,
     pub summons_spawned: u64,
     pub summons_despawned: u64,
     pub bound_equipped: u64,
@@ -601,5 +610,12 @@ mod tests {
         let (_, r_wide) = projectile_light_params(MagicSchool::Destruction, 50.0);
         assert_eq!(r_wide, 320.0);
         const { assert!(LIVE_CAST_FORWARD_OFFSET >= 64.0) };
+
+        // Passive TES4 abilities (`permanent = true`, e.g. `AbUndeadFleshResist` / `AbRaceBreton`)
+        // must not permanently coat creatures/NPCs in solid red/purple EFSH membranes.
+        assert!(skip_passive_effect_shader(true, false));
+        assert!(skip_passive_effect_shader(false, true));
+        assert!(skip_passive_effect_shader(true, true));
+        assert!(!skip_passive_effect_shader(false, false));
     }
 }

@@ -7,7 +7,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use fnv_combat::oblivion::AnimPerspective;
 use fnv_game::oblivion_magic::{
-    armor_spell_effectiveness, BoundSlot, CastDelivery, EffectActorSnapshot, MagicAiEvent,
+    armor_spell_effectiveness, BoundSlot, CastDelivery, MagicAiEvent,
     MagicSchool, OblivionMagicData, SpellDef, SummonTargetKind, UNITS_PER_FOOT,
 };
 use fnv_phys::{Filter, Owner};
@@ -20,8 +20,8 @@ use nvf_play::combat::ActorStrike;
 use nvf_play::control::{PlayerControl, Pov};
 use nvf_play::hitvol::HitVolumes;
 use nvf_play::activate::HudMessage;
-use nvf_play::oblivion_combat::{OblivionAnimRequest, OblivionCombatState};
-use nvf_play::oblivion_magic::{
+use nvf_oblivion::oblivion_combat::{OblivionAnimRequest, OblivionCombatState};
+use nvf_oblivion::oblivion_magic::{
     cast_oblivion_spell, school_fail_sfx, MagicSfxKind, OblivionBoundEquipRequest,
     OblivionBoundExpireRequest, OblivionEfshVisualRequest, OblivionMagicActorEffects,
     OblivionMagicImpactEvent, OblivionMagicProjectileSpawn, OblivionMagicRuntime,
@@ -29,7 +29,7 @@ use nvf_play::oblivion_magic::{
     OblivionSummonSpawnRequest, RuntimeCastError,
 };
 use nvf_play::phys::PhysState;
-use nvf_play::pipboy::oblivion_menu::OblivionMenuState;
+use nvf_oblivion::oblivion_menu::OblivionMenuState;
 use nvf_play::player::{MoveIntent, Player};
 use nvf_play::script::ScriptState;
 use nvf_play::sfx::PlaySoundPath;
@@ -95,7 +95,7 @@ struct BoundGearFallbackVisual {
 // Bevy Plugin & Schedule Registration
 // ============================================================================
 
-/// Plugin consuming all `nvf_play::oblivion_magic` messages, wiring real `C`/`Shift+C`
+/// Plugin consuming all `nvf_oblivion::oblivion_magic` messages, wiring real `C`/`Shift+C`
 /// casting through [`cast_oblivion_spell`], driving live AI summons & bone-attached bound
 /// gear, and applying core 145 MGEF visual/gameplay consumers.
 pub struct OblivionMagicRenderPlugin;
@@ -105,15 +105,13 @@ impl Plugin for OblivionMagicRenderPlugin {
         app.init_resource::<ActiveOblivionProjectiles>()
             .init_resource::<ActiveOblivionSummons>()
             .init_resource::<ActiveOblivionBoundGear>()
-            .init_resource::<ActiveOblivionEfshOverlays>()
             .init_resource::<OblivionNightEyeState>()
             .init_resource::<OblivionSpellLightState>()
             .init_resource::<OblivionTelekinesisState>()
-            .init_resource::<OblivionPlayerCloakState>()
             .init_resource::<OblivionMagicRenderStats>()
             .add_systems(
                 Update,
-                live_cast_and_summon_hotkeys
+                live_cast_and_summon_hotkeys.run_if(nvf_oblivion::world_unheld)
                     .in_set(PlaySet::Input)
                     .run_if(in_state(PlayState::Playing))
                     .run_if(nvf_assets::data::oblivion_game),
@@ -128,6 +126,7 @@ impl Plugin for OblivionMagicRenderPlugin {
                     consume_summon_despawns,
                     consume_bound_equips,
                     consume_bound_expires,
+                    restore_magic_presentation_on_load,
                 )
                     .chain()
                     .after(PlaySet::Activation)
@@ -139,11 +138,10 @@ impl Plugin for OblivionMagicRenderPlugin {
                 (
                     consume_magic_sfx_requests,
                     consume_efsh_requests,
-                    tick_efsh_overlays,
                     step_rendered_projectiles,
                     step_magic_flashes_and_lights,
-                    step_live_summon_ai,
-                    sync_bound_gear_fallback_transforms,
+                    step_live_summon_ai.run_if(nvf_oblivion::world_unheld),
+                    sync_bound_gear_fallback_transforms.run_if(crate::pilot_frame::first_substep),
                     sync_oblivion_mgef_world_effects,
                 )
                     .chain()
@@ -157,15 +155,23 @@ impl Plugin for OblivionMagicRenderPlugin {
 // M1: Live `C` / `Shift+C` Casting via Real `cast_oblivion_spell`
 // ============================================================================
 
-fn select_live_spell(
-    data: &OblivionMagicData,
+fn select_live_spell<'a>(
+    data: &'a OblivionMagicData,
     selected_id: Option<FormId>,
+    known_spells: &[FormId],
     shift_summon: bool,
-) -> Option<&SpellDef> {
+) -> Option<&'a SpellDef> {
+    let debug_summon = std::env::var("NVF_OBL_DEBUG_SUMMON").is_ok_and(|v| v == "1");
     if shift_summon {
+        // Gate full-library Shift+C summon fallback behind explicit debug env (`P1-08`);
+        // normal gameplay restricts Shift+C to spells the player actually knows.
+        let eligible = |sp: &&SpellDef| {
+            debug_summon || known_spells.contains(&sp.form_id)
+        };
         return data
             .spells
             .values()
+            .filter(eligible)
             .filter(|s| {
                 s.effects.iter().any(|e| {
                     fnv_game::oblivion_magic::MgefKind::from_sig(e.effect_sig)
@@ -177,6 +183,7 @@ fn select_live_spell(
             .or_else(|| {
                 data.spells
                     .values()
+                    .filter(eligible)
                     .filter(|s| {
                         s.effects.iter().any(|e| {
                             fnv_game::oblivion_magic::MgefKind::from_sig(e.effect_sig)
@@ -188,11 +195,15 @@ fn select_live_spell(
     }
     if let Some(id) = selected_id {
         if let Some(sp) = data.spells.get(&id) {
-            return Some(sp);
+            if debug_summon || known_spells.contains(&id) {
+                return Some(sp);
+            }
         }
     }
-    // Prefer a starter OnTarget Fire spell (Flare / Fireball) from Oblivion.esm when none is
-    // selected so live `C` launches a visible projectile, falling back to Heal Minor Wounds.
+    // Only allow silent starter fire/healing fallback when explicit debug flag is set (`P1-08`).
+    if !debug_summon {
+        return known_spells.iter().find_map(|id| data.spells.get(id));
+    }
     data.spells
         .values()
         .find(|s| s.edid.eq_ignore_ascii_case("StandardFireDamageTarget1Novice"))
@@ -214,19 +225,27 @@ fn select_live_spell(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn live_cast_and_summon_hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
     (console, player, control, menu_state): (
         Option<Res<nvf_play::console::Console>>,
         Option<Res<Player>>,
         Option<Res<PlayerControl>>,
         Option<Res<OblivionMenuState>>,
     ),
-    (mut runtime, combat_state, mut phys, mut script, mut hud, game_data): (
+    (mut runtime, mut actor_effects, combat_state, mut phys, mut script, mut sim, mut hud, game_data): (
         Option<ResMut<OblivionMagicRuntime>>,
+        Option<ResMut<OblivionMagicActorEffects>>,
         Option<Res<OblivionCombatState>>,
         Option<ResMut<PhysState>>,
         Option<ResMut<ScriptState>>,
+        Option<ResMut<nvf_play::sim::SimState>>,
         Option<ResMut<HudMessage>>,
         Option<Res<nvf_assets::GameData>>,
+    ),
+    (mut stats, mut feedback, mut actor_hits): (
+        Option<ResMut<nvf_play::combat::CombatStats>>,
+        Option<ResMut<nvf_play::combat::HitFeedback>>,
+        MessageWriter<nvf_play::combat::ActorHit>,
     ),
     (mut casts, mut projectiles, mut impacts, mut efsh_out): (
         MessageWriter<OblivionSpellCastRequest>,
@@ -247,7 +266,16 @@ fn live_cast_and_summon_hotkeys(
     let (Some(player), Some(rt_res)) = (player, runtime.as_deref_mut()) else {
         return;
     };
-    if rt_res.state.paralyzed {
+    let (is_riding, fighting_locked) = script
+        .as_deref()
+        .and_then(|s| s.rt.as_ref())
+        .map_or((false, false), |rt| {
+            (
+                rt.game.oblivion_scripts.riding_horse || rt.game.other.drivables.horses.mounted.is_some(),
+                rt.game.player.controls_disabled[1],
+            )
+        });
+    if rt_res.state.paralyzed || is_riding || fighting_locked {
         return;
     }
     let Some(data) = rt_res.data.clone() else {
@@ -255,7 +283,13 @@ fn live_cast_and_summon_hotkeys(
     };
     let shift_held = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let selected_id = menu_state.as_deref().and_then(|m| m.active_spell);
-    let Some(spell) = select_live_spell(&data, selected_id, shift_held).cloned() else {
+    let known_spells: Vec<FormId> = script
+        .as_deref()
+        .and_then(|s| s.rt.as_ref())
+        .and_then(|rt| rt.game.player.oblivion.as_ref())
+        .map(|c| c.known_spells.clone())
+        .unwrap_or_default();
+    let Some(spell) = select_live_spell(&data, selected_id, &known_spells, shift_held).cloned() else {
         return;
     };
 
@@ -285,50 +319,93 @@ fn live_cast_and_summon_hotkeys(
         )
     });
 
-    // For OnTouch spells, raycast 128u ahead to locate a real target actor!
+    // For OnTouch spells, raycast 128u ahead and build a real target snapshot (`P1-06`).
     let has_touch = spell.effects.iter().any(|e| e.delivery == CastDelivery::OnTouch);
     let direct_target = if has_touch {
         phys.as_deref_mut()
             .and_then(|p| p.ray(eye, look_dir, fnv_game::oblivion_magic::DEFAULT_TOUCH_REACH, Filter::default()))
             .and_then(|hit| match hit.owner {
-                Owner::Actor { form_id, .. } if form_id != FormId::PLAYER_REF.0 => {
-                    Some(EffectActorSnapshot { form_id: FormId(form_id), ..Default::default() })
-                }
+                Owner::Actor { form_id, .. } if form_id != FormId::PLAYER_REF.0 => Some(
+                    nvf_oblivion::oblivion_magic::build_target_effect_snapshot_with_effects(
+                        FormId(form_id),
+                        sim.as_deref(),
+                        script.as_deref(),
+                        actor_effects.as_deref(),
+                    ),
+                ),
                 _ => None,
             })
     } else {
         None
     };
 
-    let Some(character) = script
-        .as_deref_mut()
-        .and_then(|s| s.rt.as_mut())
-        .and_then(|rt| rt.game.player.oblivion.as_mut())
-    else {
-        return;
+    // Derive deterministic runtime rolls in [0.0, 1.0) rather than hardcoded 0.99 (`P1-06`).
+    let tick_seed = (time.elapsed_secs_f64() * 1000.0) as u64 ^ u64::from(spell.form_id.0);
+    let hash_roll = |s: u64| -> f32 {
+        let mut z = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (((z ^ (z >> 31)) >> 40) as f32) / ((1u32 << 24) as f32)
+    };
+    let reflect_roll = hash_roll(tick_seed);
+    let absorb_roll = hash_roll(tick_seed ^ 0xA5A5_5A5A);
+
+    let cast_result = {
+        let Some(character) = script
+            .as_deref_mut()
+            .and_then(|s| s.rt.as_mut())
+            .and_then(|rt| rt.game.player.oblivion.as_mut())
+        else {
+            return;
+        };
+        let vfs = game_data.as_deref().map(|gd| gd.vfs.as_ref());
+        let magicka_before = character.magicka;
+        let magicka_max = character.max_magicka();
+        let res = cast_oblivion_spell(
+            rt_res,
+            character,
+            &spell,
+            perspective,
+            origin,
+            look_dir,
+            effectiveness,
+            direct_target.as_ref(),
+            vfs,
+            reflect_roll,
+            absorb_roll,
+        );
+        (res, magicka_before, character.magicka, magicka_max)
     };
 
-    let vfs = game_data.as_deref().map(|gd| gd.vfs.as_ref());
-    let magicka_before = character.magicka;
-    let magicka_max = character.max_magicka();
-    match cast_oblivion_spell(
-        rt_res,
-        character,
-        &spell,
-        perspective,
-        origin,
-        look_dir,
-        effectiveness,
-        direct_target.as_ref(),
-        vfs,
-        0.99,
-        0.99,
-    ) {
-        Ok((_outcome, events)) => {
+    match cast_result {
+        (Ok((_outcome, events)), magicka_before, magicka_after, magicka_max) => {
             info!(
                 "oblivion magic render: live cast {} (0x{:08X}) magicka {:.1} -> {:.1} / {:.1}",
-                spell.edid, spell.form_id.0, magicka_before, character.magicka, magicka_max
+                spell.edid, spell.form_id.0, magicka_before, magicka_after, magicka_max
             );
+            // P1-06: Commit every non-player target outcome atomically via the shared
+            // authoritative helper BEFORE emitting visual impacts!
+            if let Some(ae) = actor_effects.as_deref_mut() {
+                for ev in &events.impacts {
+                    if ev.target != FormId(0) && ev.target != FormId::PLAYER_REF {
+                        nvf_oblivion::oblivion_magic::apply_magic_outcome_to_target_with_gmst(
+                            ev.target,
+                            ev.caster,
+                            ev.spell_id,
+                            ev.position,
+                            &ev.outcome,
+                            rt_res.difficulty_damage_mult,
+                            ae,
+                            script.as_deref_mut(),
+                            sim.as_deref_mut(),
+                            stats.as_deref_mut(),
+                            feedback.as_deref_mut(),
+                            hud.as_deref_mut(),
+                            &mut actor_hits,
+                        );
+                    }
+                }
+            }
             for ev in events.cast_requests {
                 casts.write(ev);
             }
@@ -354,7 +431,7 @@ fn live_cast_and_summon_hotkeys(
                 sfx.write(ev);
             }
         }
-        Err(err) => {
+        (Err(err), _, _, _) => {
             info!(
                 "oblivion magic render: live cast {} (0x{:08X}) blocked: {:?}",
                 spell.edid, spell.form_id.0, err
@@ -746,6 +823,101 @@ fn load_bound_clip(
     Some((Arc::new(bind_clip(skel, clip)), dur))
 }
 
+/// Restores live visual presentation (summon actor & bone-attached bound gear)
+/// after loading a save whose `OblivionMagicRuntime::state` still carries an active
+/// summon or bound item whose 3D entities were discarded across save/load.
+#[allow(clippy::too_many_arguments)]
+fn restore_magic_presentation_on_load(
+    mut runtime: Option<ResMut<OblivionMagicRuntime>>,
+    active_summons: Res<ActiveOblivionSummons>,
+    active_bound: Res<ActiveOblivionBoundGear>,
+    game_data: Option<Res<nvf_assets::GameData>>,
+    mut summons_out: MessageWriter<OblivionSummonSpawnRequest>,
+    mut bound_out: MessageWriter<OblivionBoundEquipRequest>,
+) {
+    let Some(rt) = runtime.as_deref_mut() else {
+        return;
+    };
+    let caster = FormId::PLAYER_REF;
+    let needs_summon = rt.state.active_summon.is_some_and(|sum| {
+        sum.remaining_secs > 0.0
+            && !active_summons
+                .entries
+                .contains_key(&(caster, sum.source_spell, sum.creature_id))
+    });
+    let needs_bound = rt.state.bound_items.iter().any(|(&slot, bound)| {
+        bound.remaining_secs > 0.0 && !active_bound.entries.contains_key(&(caster, slot))
+    });
+    if !needs_summon && !needs_bound {
+        return;
+    }
+    let rt_ref = &mut *rt;
+    let Some(data) = rt_ref.data.as_ref() else {
+        return;
+    };
+    let vfs = game_data.as_deref().map(|gd| gd.vfs.as_ref());
+
+    if needs_summon {
+        if let Some(sum) = rt_ref.state.active_summon {
+            if let Some(sref) = data.summon_targets.values().find(|t| t.form_id == sum.creature_id) {
+                let anim_folder =
+                    nvf_oblivion::oblivion_magic::resolve_summon_anim_folder(sum.target_kind, &sref.model_path);
+                let kf_clips = vfs
+                    .map(|v| nvf_oblivion::oblivion_magic::scan_creature_kf_clips(v, &anim_folder))
+                    .unwrap_or_default();
+                rt_ref.active_summon = Some(nvf_oblivion::oblivion_magic::OblivionSummonInstance {
+                    caster,
+                    source_spell: sum.source_spell,
+                    target_kind: sum.target_kind,
+                    target_form_id: sum.creature_id,
+                    target_edid: sref.edid.clone(),
+                    nif_path: sref.model_path.clone(),
+                    anim_folder: anim_folder.clone(),
+                    kf_clips: kf_clips.clone(),
+                    remaining_secs: sum.remaining_secs,
+                    allied_to_caster: true,
+                });
+                summons_out.write(OblivionSummonSpawnRequest {
+                    caster,
+                    source_spell: sum.source_spell,
+                    target_kind: sum.target_kind,
+                    target_form_id: sum.creature_id,
+                    target_edid: sref.edid.clone(),
+                    nif_path: sref.model_path.clone(),
+                    anim_folder,
+                    kf_clips,
+                    allied_to_caster: true,
+                    duration_secs: sum.remaining_secs,
+                });
+            }
+        }
+    }
+
+    if needs_bound {
+        for (&slot, bound) in &rt_ref.state.bound_items {
+            if bound.remaining_secs <= 0.0 {
+                continue;
+            }
+            let key: BoundGearKey = (caster, slot);
+            if active_bound.entries.contains_key(&key) {
+                continue;
+            }
+            if let Some(bdef) = data.bound_items.values().find(|b| b.form_id == bound.item_id) {
+                rt_ref.equipped_bound_nifs.insert(slot, bdef.model_paths.clone());
+                bound_out.write(OblivionBoundEquipRequest {
+                    caster,
+                    source_spell: bound.source_spell,
+                    slot,
+                    item_form_id: bound.item_id,
+                    item_edid: bdef.edid.clone(),
+                    nif_paths: bdef.model_paths.clone(),
+                    duration_secs: bound.remaining_secs,
+                });
+            }
+        }
+    }
+}
+
 /// M4: Spawns real animated `CREA`/`NPC_` summons equipped with [`ActiveSummonAi`]
 /// (follows player, engages hostile living actors, attacks via `ActorStrike`, and
 /// despawns cleanly with Conjuration flash on timer expiry!).
@@ -763,8 +935,12 @@ fn consume_summon_spawns(
 ) {
     let root = world_root.iter().next();
     let in_world_root = root.is_some();
+    let mut seen_keys = std::collections::BTreeSet::<SummonKey>::new();
     for msg in spawns.read() {
         let key: SummonKey = (msg.caster, msg.source_spell, msg.target_form_id);
+        if !seen_keys.insert(key) {
+            continue;
+        }
         if let Some(prev) = active.remove(&key) {
             commands.entity(prev).try_despawn();
         }
@@ -1055,74 +1231,131 @@ fn collect_descendant_entities(root: Entity, children_q: &Query<&Children>, out:
     }
 }
 
-fn restore_efsh_entry(
-    entry: ActiveEfshEntry,
-    mat_q: &mut Query<&mut MeshMaterial3d<NifMaterial>>,
-) {
-    for (entity, original) in entry.restored_handles {
-        if let Ok(mut mat) = mat_q.get_mut(entity) {
-            mat.0 = original;
-        }
-    }
+type ShaderColors = ([u8; 4], [u8; 4]);
+type ImpactTints = std::collections::BTreeMap<FormId, (f32, ShaderColors)>;
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct ActorVisual {
+    shader: Option<ShaderColors>,
+    impact: Option<ShaderColors>,
+    alpha: Option<f32>,
 }
 
+struct AppliedVisual {
+    original: Handle<NifMaterial>,
+    displayed: Handle<NifMaterial>,
+    visual: ActorVisual,
+    seen: bool,
+}
+
+// Compose all three writers from the same original. Stopping a persistent shader
+// during a hit flash must neither cancel the flash nor resurrect the shader later.
 #[allow(clippy::too_many_arguments)]
 fn consume_efsh_requests(
+    time: Res<Time>,
     mut requests: MessageReader<OblivionEfshVisualRequest>,
-    mut overlays: ResMut<ActiveOblivionEfshOverlays>,
+    script: Option<Res<ScriptState>>,
+    magic: Option<Res<OblivionMagicRuntime>>,
+    body: Option<Res<PlayerBody>>,
     rigs: Query<(Entity, &ActorRig)>,
-    children_q: Query<&Children>,
-    mut mat_q: Query<&mut MeshMaterial3d<NifMaterial>>,
-    mut materials: Option<ResMut<Assets<NifMaterial>>>,
+    children: Query<&Children>,
+    mut handles: Query<&mut MeshMaterial3d<NifMaterial>>,
+    materials: Option<ResMut<Assets<NifMaterial>>>,
     mut stats: ResMut<OblivionMagicRenderStats>,
+    mut impacts: Local<ImpactTints>,
+    mut applied: Local<std::collections::HashMap<Entity, AppliedVisual>>,
 ) {
+    impacts.retain(|_, (left, _)| {
+        *left -= time.delta_secs();
+        *left > 0.0
+    });
     for msg in requests.read() {
-        if let Some(prev) = overlays.by_target.remove(&msg.target) {
-            restore_efsh_entry(prev, &mut mat_q);
-        }
-
-        let mut restored_handles = Vec::new();
-        if let Some(mats) = materials.as_deref_mut() {
-            if let Some((rig_entity, _)) = rigs.iter().find(|(_, r)| r.reference == msg.target.0) {
-                let mut descendants = Vec::new();
-                collect_descendant_entities(rig_entity, &children_q, &mut descendants);
-                for desc in descendants {
-                    if let Ok(mut mat_comp) = mat_q.get_mut(desc) {
-                        let original = mat_comp.0.clone();
-                        if let Some(base_mat) = mats.get(&original) {
-                            let tinted = efsh_tinted_material(base_mat, msg.fill_color, msg.edge_color);
-                            mat_comp.0 = mats.add(tinted);
-                            restored_handles.push((desc, original));
-                        }
-                    }
+        impacts.insert(msg.target, (msg.duration_secs.max(0.1), (msg.fill_color, msg.edge_color)));
+        stats.efsh_applied = stats.efsh_applied.saturating_add(1);
+    }
+    let Some(mut mats) = materials else { return };
+    let mut wanted = std::collections::BTreeMap::<FormId, ActorVisual>::new();
+    for (&target, &(_, colors)) in impacts.iter() {
+        wanted.entry(target).or_default().impact = Some(colors);
+    }
+    if let Some(rt) = script.as_deref().and_then(|s| s.rt.as_ref()) {
+        let state = &rt.game.oblivion_scripts;
+        if let Some(data) = magic.as_deref().and_then(|m| m.data.as_ref()) {
+            for (&target, shader) in &state.active_magic_shaders {
+                if let Some(def) = data.effect_shaders.get(shader) {
+                    wanted.entry(target).or_default().shader = Some((def.fill_color, def.edge_color));
                 }
             }
         }
-
-        overlays.by_target.insert(
-            msg.target,
-            ActiveEfshEntry {
-                remaining_secs: msg.duration_secs.max(0.1),
-                restored_handles,
-            },
-        );
-        stats.efsh_applied = stats.efsh_applied.saturating_add(1);
+        for (&target, &bits) in &state.actor_refraction_bits {
+            let strength = f32::from_bits(bits);
+            if strength.is_finite() && strength > 0.0 {
+                wanted.entry(target).or_default().alpha = Some(1.0 - 0.92 * strength.min(1.0));
+            }
+        }
     }
-}
-
-// ============================================================================
-// Per-Frame Update Systems (Projectiles, Live Summon AI, Core 145 MGEFs)
-// ============================================================================
-
-fn tick_efsh_overlays(
-    time: Res<Time>,
-    mut overlays: ResMut<ActiveOblivionEfshOverlays>,
-    mut mat_q: Query<&mut MeshMaterial3d<NifMaterial>>,
-) {
-    let expired = overlays.step(time.delta_secs());
-    for entry in expired {
-        restore_efsh_entry(entry, &mut mat_q);
+    if let Some(m) = magic.as_deref() {
+        if m.state.invisible || m.state.chameleon > 0.0 {
+            let alpha = if m.state.invisible { 0.14 } else {
+                (1.0 - m.state.chameleon * 0.0085).clamp(0.15, 0.95)
+            };
+            let player = wanted.entry(FormId::PLAYER_REF).or_default();
+            player.alpha = Some(alpha.min(player.alpha.unwrap_or(1.0)));
+        }
     }
+    if wanted.is_empty() && applied.is_empty() {
+        return;
+    }
+    let mut descendants = Vec::new();
+    let mut visit = |root, visual: ActorVisual| {
+        collect_descendant_entities(root, &children, &mut descendants);
+        for entity in descendants.drain(..) {
+            let Ok(mut handle) = handles.get_mut(entity) else { continue };
+            let mut original = handle.0.clone();
+            if let Some(prev) = applied.get_mut(&entity) {
+                if prev.displayed == handle.0 {
+                    if prev.visual == visual {
+                        prev.seen = true;
+                        continue;
+                    }
+                    original = prev.original.clone();
+                }
+            }
+            let Some(mut material) = mats.get(&original).cloned() else { continue };
+            for (fill, edge) in [visual.shader, visual.impact].into_iter().flatten() {
+                material = efsh_tinted_material(&material, fill, edge);
+            }
+            if let Some(alpha) = visual.alpha {
+                material = stealth_cloak_material(&material, alpha);
+            }
+            handle.0 = mats.add(material);
+            if visual.impact.is_some() { stats.impact_material_updates += 1; }
+            applied.insert(entity, AppliedVisual {
+                original, displayed: handle.0.clone(), visual, seen: true,
+            });
+        }
+    };
+    if let (Some(pb), Some(&visual)) = (body.as_deref(), wanted.get(&FormId::PLAYER_REF)) {
+        for root in pb.oblivion_rig_roots() {
+            visit(root, visual);
+        }
+    }
+    for (entity, rig) in &rigs {
+        if let Some(&visual) = wanted.get(&FormId(rig.reference)) {
+            visit(entity, visual);
+        }
+    }
+    applied.retain(|&entity, prev| {
+        if std::mem::take(&mut prev.seen) {
+            return true;
+        }
+        if let Ok(mut handle) = handles.get_mut(entity) {
+            if handle.0 == prev.displayed {
+                handle.0 = prev.original.clone();
+            }
+        }
+        false
+    });
 }
 
 fn step_rendered_projectiles(
@@ -1183,6 +1416,7 @@ fn step_live_summon_ai(
     time: Res<Time>,
     player: Option<Res<Player>>,
     hitvols: Option<Res<HitVolumes>>,
+    ai_sys: Option<Res<OblivionAiSystemState>>,
     mut phys: Option<ResMut<PhysState>>,
     mut active: ResMut<ActiveOblivionSummons>,
     mut stats: ResMut<OblivionMagicRenderStats>,
@@ -1219,11 +1453,21 @@ fn step_live_summon_ai(
         ai.attack_cooldown = (ai.attack_cooldown - dt).max(0.0);
         ai.attack_anim_secs = (ai.attack_anim_secs - dt).max(0.0);
 
-        // Locate nearest living actor within aggro range (excluding caster/player).
+        // P1-08: Restrict summon targeting strictly to actively hostile actors
+        // (never followers, friendly NPCs, or non-hostile neutral guards).
         let nearest_enemy = hitvols.as_deref().and_then(|hv| {
             hv.living
                 .iter()
                 .filter(|&&(fid, _)| fid != FormId::PLAYER_REF.0 && fid != ai.caster.0 && fid != ai.target_form_id.0)
+                .filter(|&&(fid, _)| {
+                    ai_sys.as_deref().is_some_and(|sys| {
+                        sys.npcs.get(&FormId(fid)).is_some_and(|n| {
+                            n.escort_target != Some(FormId::PLAYER_REF)
+                                && (n.current_disposition == nvf_oblivion::ai::OblivionCombatDisposition::Hostile
+                                    || n.provoked)
+                        })
+                    })
+                })
                 .map(|&(fid, feet)| (fid, feet, dist_sq(ai.position, feet)))
                 .filter(|&(_, _, d2)| d2 <= SUMMON_AGGRO_RADIUS * SUMMON_AGGRO_RADIUS)
                 .min_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
@@ -1360,27 +1604,24 @@ fn sync_oblivion_mgef_world_effects(
         Option<ResMut<OblivionWaterEnvState>>,
         Option<ResMut<OblivionAiSystemState>>,
     ),
-    (mut player, intent, phys, hitvols, player_body): (
+    (mut player, intent, phys, hitvols): (
         Option<ResMut<Player>>,
         Option<Res<MoveIntent>>,
         Option<Res<PhysState>>,
         Option<Res<HitVolumes>>,
-        Option<Res<PlayerBody>>,
     ),
-    (mut night_eye, mut spell_light, mut telekinesis, mut cloak): (
+    (mut night_eye, mut spell_light, mut telekinesis): (
         ResMut<OblivionNightEyeState>,
         ResMut<OblivionSpellLightState>,
         ResMut<OblivionTelekinesisState>,
-        ResMut<OblivionPlayerCloakState>,
     ),
-    (world_root, children_q, mut mat_q, mut materials, mut transforms, mut efsh_out): (
+    (world_root, mut transforms, mut efsh_out): (
         Query<Entity, With<WorldRoot>>,
-        Query<&Children>,
-        Query<&mut MeshMaterial3d<NifMaterial>>,
-        Option<ResMut<Assets<NifMaterial>>>,
         Query<&mut Transform>,
         MessageWriter<OblivionEfshVisualRequest>,
     ),
+    mut ai_baselines: Local<std::collections::BTreeMap<FormId, (u8, u8, bool, Option<FormId>)>>,
+    mut script: Option<ResMut<ScriptState>>,
 ) {
     let Some(rt) = runtime.as_deref() else {
         return;
@@ -1436,6 +1677,7 @@ fn sync_oblivion_mgef_world_effects(
                     shadow_maps_enabled: false,
                     ..default()
                 },
+                SpellLamp,
                 place_transform(orb_pos, Quat::IDENTITY, root.is_some()),
             ));
             if let Some(r) = root {
@@ -1475,42 +1717,6 @@ fn sync_oblivion_mgef_world_effects(
         commands.entity(e).try_despawn();
     }
 
-    // 6. Invisibility (`INVI`) & Chameleon (`CHML`): non-destructive translucent material fade on PlayerBody.
-    let want_alpha = if rt.state.invisible {
-        Some(0.14f32)
-    } else if rt.state.chameleon > 0.0 {
-        Some((1.0 - (rt.state.chameleon / 100.0) * 0.85).clamp(0.15, 0.95))
-    } else {
-        None
-    };
-    if want_alpha != cloak.applied_alpha {
-        // Restore prior original handles first.
-        for (ent, orig) in cloak.restored_handles.drain(..) {
-            if let Ok(mut mat) = mat_q.get_mut(ent) {
-                mat.0 = orig;
-            }
-        }
-        if let (Some(alpha), Some(pb), Some(mats)) =
-            (want_alpha, player_body.as_deref(), materials.as_deref_mut())
-        {
-            for root_e in pb.oblivion_rig_roots() {
-                let mut desc = Vec::new();
-                collect_descendant_entities(root_e, &children_q, &mut desc);
-                for d in desc {
-                    if let Ok(mut mc) = mat_q.get_mut(d) {
-                        let orig = mc.0.clone();
-                        if let Some(base) = mats.get(&orig) {
-                            let cloaked = stealth_cloak_material(base, alpha);
-                            mc.0 = mats.add(cloaked);
-                            cloak.restored_handles.push((d, orig));
-                        }
-                    }
-                }
-            }
-        }
-        cloak.applied_alpha = want_alpha;
-    }
-
     // 7. Detect Life (`DTCT`): glowing purple-pink EFSH aura on living actors within current cell (`GAP-18`).
     if rt.actor.detect_life_radius > 0.0 {
         if let (Some(p), Some(hv)) = (player.as_deref(), hitvols.as_deref()) {
@@ -1521,7 +1727,7 @@ fn sync_oblivion_mgef_world_effects(
                     efsh_out.write(OblivionEfshVisualRequest {
                         target: FormId(fid),
                         shader_id: FormId(0x0000_D7C7),
-                        usage: nvf_play::oblivion_magic::EfshUsage::Hit,
+                        usage: nvf_oblivion::oblivion_magic::EfshUsage::Hit,
                         fill_texture: String::new(),
                         edge_texture: String::new(),
                         fill_color: [220, 70, 210, 180],
@@ -1538,10 +1744,15 @@ fn sync_oblivion_mgef_world_effects(
     if let Some(ae) = actor_effects.as_deref_mut() {
         for (&fid, &rem) in &ae.paralyzed {
             if rem > 0.0 {
+                if let Some(ai_state) = ai_sys.as_deref_mut() {
+                    if let Some(npc) = ai_state.npcs.get_mut(&fid) {
+                        npc.unconscious_timer = npc.unconscious_timer.max(rem);
+                    }
+                }
                 efsh_out.write(OblivionEfshVisualRequest {
                     target: fid,
                     shader_id: FormId(0x0000_BA4A),
-                    usage: nvf_play::oblivion_magic::EfshUsage::Hit,
+                    usage: nvf_oblivion::oblivion_magic::EfshUsage::Hit,
                     fill_texture: String::new(),
                     edge_texture: String::new(),
                     fill_color: [160, 210, 50, 170],
@@ -1551,8 +1762,27 @@ fn sync_oblivion_mgef_world_effects(
             }
         }
         if let Some(ai_state) = ai_sys.as_deref_mut() {
+            // P1-07: Restore saved baseline AI fields when Illusion effects expire.
+            let expired: Vec<FormId> = ai_baselines
+                .keys()
+                .copied()
+                .filter(|fid| !ae.ai_effects.contains_key(fid))
+                .collect();
+            for fid in expired {
+                if let Some((agg, conf, prov, esc)) = ai_baselines.remove(&fid) {
+                    if let Some(npc) = ai_state.npcs.get_mut(&fid) {
+                        npc.aggression = agg;
+                        npc.confidence = conf;
+                        npc.provoked = prov;
+                        npc.escort_target = esc;
+                    }
+                }
+            }
             for (&fid, &(ev, _)) in &ae.ai_effects {
                 if let Some(npc) = ai_state.npcs.get_mut(&fid) {
+                    let (base_agg, base_conf, _base_prov, _base_esc) = *ai_baselines
+                        .entry(fid)
+                        .or_insert((npc.aggression, npc.confidence, npc.provoked, npc.escort_target));
                     match ev {
                         MagicAiEvent::Calm { .. } => {
                             npc.aggression = 0;
@@ -1566,15 +1796,15 @@ fn sync_oblivion_mgef_world_effects(
                             npc.confidence = 0;
                         }
                         MagicAiEvent::Rally { confidence_bonus, .. } => {
-                            npc.confidence = npc
-                                .confidence
+                            // Frame-rate-independent: compute from saved baseline each frame.
+                            npc.confidence = base_conf
                                 .saturating_add(confidence_bonus.round() as u8)
                                 .min(100);
                         }
                         MagicAiEvent::Charm { disposition_bonus, .. } => {
+                            // Frame-rate-independent: compute from saved baseline each frame.
                             npc.provoked = false;
-                            npc.aggression = npc
-                                .aggression
+                            npc.aggression = base_agg
                                 .saturating_sub(disposition_bonus.round() as u8);
                         }
                         MagicAiEvent::CommandCreature { .. } | MagicAiEvent::CommandHumanoid { .. } => {
@@ -1585,9 +1815,91 @@ fn sync_oblivion_mgef_world_effects(
                     }
                 }
             }
+            // P1-07: Wire Reanimate queue (Staff of Worms / Reanimate spell) onto AI state,
+            // enforcing dead simulation state and `max_level` against the target actor's level.
+            for (target_fid, max_level) in ae.pending_reanimates.drain(..) {
+                let is_dead = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .is_some_and(|rt| rt.game.is_dead(target_fid));
+                if !is_dead {
+                    info!(
+                        "oblivion magic render: reanimate ignored on living actor 0x{:08X}",
+                        target_fid.0
+                    );
+                    continue;
+                }
+                let target_level = script
+                    .as_deref()
+                    .and_then(|s| s.rt.as_ref())
+                    .and_then(|rt| {
+                        let base = rt
+                            .game
+                            .world
+                            .placed
+                            .get(target_fid)
+                            .map(|p| p.base)
+                            .unwrap_or(target_fid);
+                        let def = rt.game.data.actors.get(&base)?;
+                        let raw = if def.pc_level_mult {
+                            let plvl = rt
+                                .game
+                                .player
+                                .oblivion
+                                .as_ref()
+                                .map_or(1u32, |o| o.level)
+                                .max(1);
+                            let scaled = (f64::from(plvl) * (def.level_raw as f64 / 1000.0))
+                                .round() as i64;
+                            let lo = def.calc_min.max(1);
+                            let hi = if def.calc_max > 0 {
+                                def.calc_max.max(lo)
+                            } else {
+                                scaled.max(lo)
+                            };
+                            scaled.clamp(lo, hi) as u32
+                        } else {
+                            def.level_raw.max(1) as u32
+                        };
+                        Some(raw)
+                    })
+                    .unwrap_or(1);
+                let within_cap = max_level == 0 || target_level <= max_level;
+                if !within_cap {
+                    info!(
+                        "oblivion magic render: reanimate resisted on 0x{:08X} (level={target_level} > max_level={max_level})",
+                        target_fid.0
+                    );
+                    continue;
+                }
+                if let Some(npc) = ai_state.npcs.get_mut(&target_fid) {
+                    npc.unconscious_timer = 0.0;
+                    npc.hp_ratio = 1.0;
+                    npc.provoked = false;
+                    npc.escort_target = Some(FormId::PLAYER_REF);
+                    info!(
+                        "oblivion magic render: reanimated 0x{:08X} (level={target_level}, max_level={max_level}) as player follower",
+                        target_fid.0
+                    );
+                }
+            }
+        } else {
+            ae.pending_reanimates.clear();
         }
-        ae.pending_reanimates.clear();
-        ae.pending_script_effects.clear();
+        // P1-07: Dispatch any remaining queued SEFF script effects before draining.
+        if !ae.pending_script_effects.is_empty() {
+            if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                for (spell_id, target_id) in ae.pending_script_effects.drain(..) {
+                    rt.game.dispatch_event(
+                        "OnMagicEffectHit",
+                        vec![fnv_script::vm::XVal::Ref(spell_id.0)],
+                        Some(target_id),
+                    );
+                }
+            } else {
+                ae.pending_script_effects.clear();
+            }
+        }
     }
 }
 
@@ -1595,3 +1907,6 @@ fn sync_oblivion_mgef_world_effects(
 // Unit Tests (zero GPU dependency; zero synthetic mesh primitives)
 // ============================================================================
 
+
+#[derive(Component)]
+pub(crate) struct SpellLamp;

@@ -22,6 +22,33 @@ use fnv_collide::anim::{sequence_end, AnimSequence, DoorMotion};
 use fnv_sim::FormId;
 use std::collections::HashMap;
 
+/// [design] The placed rig root owns the REFR transform. TES4 door clips
+/// can name that root as well as the moving leaves (CGprisonCellGate01).
+/// Exclude it from both closed-pose restoration and clip playback.
+pub fn retain_door_parts(nodes: &mut HashMap<String, Entity>, root: Option<&str>, tes4: bool) {
+    if let Some(name) = root.filter(|_| tes4) {
+        nodes.remove(name);
+    }
+}
+
+#[test]
+fn prison_gate_preserves_placement_and_both_leaf_targets() {
+    let root = "CGprisonCellGate01";
+    let mut targets = HashMap::from([
+        (root.to_owned(), Entity::from_bits(1)),
+        ("gate01".to_owned(), Entity::from_bits(2)),
+        ("gate02".to_owned(), Entity::from_bits(3)),
+    ]);
+    let original = targets.clone();
+    retain_door_parts(&mut targets, Some(root), false);
+    assert_eq!(targets, original);
+    retain_door_parts(&mut targets, Some(root), true);
+    assert!(!targets.contains_key(root));
+    for leaf in ["gate01", "gate02"] {
+        assert_eq!(targets.get(leaf), original.get(leaf));
+    }
+}
+
 /// The timing of a door model's two sequences.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DoorTiming {

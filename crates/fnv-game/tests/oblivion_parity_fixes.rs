@@ -921,13 +921,13 @@ fn build_synthetic_ess() -> Vec<u8> {
         0x0003_C3DA,
     ];
 
-    // Change records:
+    // Change records (raw FormIDs in headers, UESP type codes: GLOB=4, QUST=59, NPC_=35, ACHR=50):
     // 1. GLOB 0x00000037 = 14.5
     let mut rec1 = Vec::new();
-    rec1.extend_from_slice(&4u32.to_le_bytes()); // iref 4 -> GLOB
-    rec1.push(6u8); // EssFormType::Glob
+    rec1.extend_from_slice(&0x0000_0037u32.to_le_bytes()); // raw FormID
+    rec1.push(4u8); // EssFormType::Glob
     rec1.extend_from_slice(&CHANGE_GLOB_VALUE.to_le_bytes());
-    rec1.push(0u8);
+    rec1.push(125u8);
     let g_data = 14.5f32.to_le_bytes();
     rec1.extend_from_slice(&(g_data.len() as u16).to_le_bytes());
     rec1.extend_from_slice(&g_data);
@@ -942,10 +942,10 @@ fn build_synthetic_ess() -> Vec<u8> {
     q_data.extend_from_slice(&1u16.to_le_bytes()); // slot 1
     q_data.extend_from_slice(&7.0f64.to_le_bytes());
     let mut rec2 = Vec::new();
-    rec2.extend_from_slice(&3u32.to_le_bytes()); // iref 3 -> MQ02
-    rec2.push(57u8); // EssFormType::Qust
+    rec2.extend_from_slice(&0x0001_E724u32.to_le_bytes()); // raw FormID MQ02
+    rec2.push(59u8); // EssFormType::Qust
     rec2.extend_from_slice(&(CHANGE_QUST_FLAGS | CHANGE_QUST_STAGES | CHANGE_QUST_SCRIPT_VARS).to_le_bytes());
-    rec2.push(0u8);
+    rec2.push(125u8);
     rec2.extend_from_slice(&(q_data.len() as u16).to_le_bytes());
     rec2.extend_from_slice(&q_data);
 
@@ -958,13 +958,13 @@ fn build_synthetic_ess() -> Vec<u8> {
     npc_data.extend_from_slice(&1u16.to_le_bytes()); // 1 spell
     npc_data.extend_from_slice(&7u32.to_le_bytes()); // iref 7 -> SPEL 0x0003C3DA
     let mut rec3 = Vec::new();
-    rec3.extend_from_slice(&1u32.to_le_bytes()); // iref 1 -> PLAYER_BASE
+    rec3.extend_from_slice(&PLAYER_BASE_FORM_ID.to_le_bytes()); // raw FormID PLAYER_BASE
     rec3.push(35u8); // EssFormType::Npc
     rec3.extend_from_slice(
         &(CHANGE_ACTOR_BASE_ATTRIBUTES | CHANGE_ACTOR_BASE_SKILL | CHANGE_ACTOR_BASE_SPELLLIST)
             .to_le_bytes(),
     );
-    rec3.push(0u8);
+    rec3.push(125u8);
     rec3.extend_from_slice(&(npc_data.len() as u16).to_le_bytes());
     rec3.extend_from_slice(&npc_data);
 
@@ -978,8 +978,8 @@ fn build_synthetic_ess() -> Vec<u8> {
     achr_data.extend_from_slice(&6u32.to_le_bytes()); // iref 6 -> FACT
     achr_data.push(2u8); // rank 2
     let mut rec4 = Vec::new();
-    rec4.extend_from_slice(&2u32.to_le_bytes()); // iref 2 -> PLAYER_REF
-    rec4.push(49u8); // EssFormType::Achr
+    rec4.extend_from_slice(&PLAYER_REF_FORM_ID.to_le_bytes()); // raw FormID PLAYER_REF
+    rec4.push(50u8); // EssFormType::Achr
     rec4.extend_from_slice(
         &(CHANGE_FORM_FLAGS | CHANGE_REFR_INVENTORY | CHANGE_REFR_FACTIONS).to_le_bytes(),
     );
@@ -1002,6 +1002,8 @@ fn build_synthetic_ess() -> Vec<u8> {
     b.extend_from_slice(&200.0f32.to_le_bytes()); // pc_pos.y
     b.extend_from_slice(&50.0f32.to_le_bytes()); // pc_pos.z
     b.extend_from_slice(&0u16.to_le_bytes()); // globals_num = 0
+    // Empty TES4 post-global sections before change records
+    b.extend_from_slice(&[0u8; 24]);
     b.extend_from_slice(&all_records);
 
     // Patch form_ids_offset
@@ -1096,6 +1098,46 @@ fn ess_save_listed_by_fnv_save_and_converted_to_restorable_game_snapshot() {
     assert!(mq02.stages_done.contains(&10) && mq02.stages_done.contains(&20));
 
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn p0_4_ess_rejects_native_read_and_applies_negative_inventory_deltas() {
+    use fnv_save::ess::{parse_ess_save, EssInventoryItem};
+
+    assert!(fnv_save::is_ess_path(Path::new("classic.ess")));
+    assert!(fnv_save::read(Path::new("classic.ess")).is_err());
+
+    let (data, forms, refs) = build_game_data(
+        true,
+        &[grup_top(b"MISC", &rec(b"MISC", GOLD_001.0, 0, &sub(b"EDID", b"Gold001\0"), true), true)],
+    );
+    let mut ess = parse_ess_save(&build_synthetic_ess(), Some("quicksave.ess"), &["Oblivion.esm"])
+        .expect("parse synthetic ess");
+    // Apply +50 then -15 on GOLD_001 over whatever synthetic base exists.
+    let prior_gold: i32 = ess
+        .player
+        .inventory
+        .iter()
+        .filter(|i| i.item_form_id == GOLD_001.0)
+        .map(|i| i.count)
+        .sum();
+    ess.player.inventory.push(EssInventoryItem { item_form_id: GOLD_001.0, count: 50 });
+    ess.player.inventory.push(EssInventoryItem { item_form_id: GOLD_001.0, count: -15 });
+    let conv = ess_to_game_snapshot(
+        &ess,
+        &data,
+        World::new(&forms, &refs, SimConfig::default()),
+        &EssConvertOptions::default(),
+    )
+    .expect("ess_to_game_snapshot");
+    let restored_world = World::restore(&forms, &refs, &conv.snapshot.sim)
+        .expect("restore World");
+    let mut restored = Game::restore(&data, restored_world, GameConfig::default(), &conv.snapshot)
+        .expect("restore Game");
+    assert_eq!(
+        restored.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0),
+        prior_gold + 35
+    );
 }
 
 // ---- Real Oblivion.esm verification (env-gated via NVF_OBLIVION_DATA) --------

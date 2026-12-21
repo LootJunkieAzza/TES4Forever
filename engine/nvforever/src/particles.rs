@@ -399,6 +399,7 @@ fn sort_bounds(sort_at: Option<Vec3>) -> Option<bevy::shape::Aabb3d> {
 /// last frames' geometry, and a system that empties drops its scratch set.
 #[derive(Default)]
 struct ParticleGeometry {
+    template: Option<Arc<fnv_nif::scene::MeshData>>,
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
@@ -414,6 +415,9 @@ fn trim<T>(v: &mut Vec<T>) {
         v.shrink_to(v.len() * 2);
     }
 }
+
+#[path = "oblivion_precipitation.rs"]
+mod oblivion_precipitation;
 
 impl ParticleGeometry {
     fn clear(&mut self) {
@@ -475,6 +479,10 @@ impl ParticleGeometry {
         for (k, q) in particles.iter().enumerate().filter(|_| d.strip.is_none()) {
             let t = (q.age / q.life).clamp(0.0, 1.0);
             let half = q.radius * d.scale(q.age, q.life);
+            if self.template.is_some() {
+                self.append_template(d, q, half, t);
+                continue;
+            }
             let (s, c) = q.angle.sin_cos();
             let (x, y) = ((right * c + up * s) * half, (up * c - right * s) * half);
             for corner in [-x - y, x - y, x + y, -x + y] {
@@ -891,7 +899,8 @@ fn systems_of<'a>(
             }
             pp.systems
                 .iter()
-                .map(|def| {
+                .enumerate()
+                .map(|(index, def)| {
                     let mesh = models.meshes.add(particle_mesh());
                     let entity = commands
                         .spawn((Mesh3d(mesh.clone()), MeshMaterial3d(def.material.clone()), Transform::IDENTITY, Visibility::Hidden, NotShadowCaster, NoFrustumCulling, crate::fsr::FsrReactive, ChildOf(root)))
@@ -910,7 +919,8 @@ fn systems_of<'a>(
                     if let Some(idle) = idle {
                         def.bind_idle(&idle.clip);
                     }
-                    Live { def, particles: Vec::new(), geometry: ParticleGeometry::default(), mesh, entity, served: 0, owed: 0.0, camera_local, sort_at: None }
+                    let geometry = ParticleGeometry { template: pp.templates.get(&index).cloned(), ..default() };
+                    Live { def, particles: Vec::new(), geometry, mesh, entity, served: 0, owed: 0.0, camera_local, sort_at: None }
                 })
                 .collect()
         });
@@ -1779,7 +1789,7 @@ mod tests {
             let b = (k * 4) as u32;
             indices.extend([b, b + 1, b + 2, b, b + 2, b + 3]);
         }
-        ParticleGeometry { normals: vec![back.to_array(); positions.len()], positions, uvs, colors, indices, points: Vec::new() }
+        ParticleGeometry { template: None, normals: vec![back.to_array(); positions.len()], positions, uvs, colors, indices, points: Vec::new() }
     }
 
     fn assert_geometry_eq(actual: &ParticleGeometry, expected: &ParticleGeometry) {

@@ -66,6 +66,7 @@ pub struct Lead {
 
 #[derive(Resource)]
 pub struct NavState {
+    pub pathgrids: Option<fnv_nav::pathgrid::PathGrids>,
     pub graph: std::sync::Arc<NavGraph>,
     pub travellers: Vec<Traveller>,
     pub show: bool,
@@ -84,6 +85,7 @@ impl NavState {
     pub(crate) fn from_graph(graph: std::sync::Arc<NavGraph>) -> Self {
         Self {
             graph,
+            pathgrids: None,
             travellers: Vec::new(),
             show: false,
             follow: false,
@@ -258,7 +260,13 @@ impl NavState {
         let mut startup: Vec<(bool, String)> = Vec::new();
         let t0 = std::time::Instant::now();
         let records = NavRecords::read(world.lo);
-        let graph = NavGraph::build(world.lo, world.schema, world.index, &records);
+        let mut graph = NavGraph::build(world.lo, world.schema, world.index, &records);
+        let pathgrids = (nvf_assets::data::oblivion_game() && graph.tris.is_empty()).then(|| {
+            let mut grids = fnv_nav::pathgrid::PathGrids::load(world.lo, world.schema, world.index, &mut graph);
+            nvf_oblivion::pilot::link_niben_bay(&mut grids, &graph);
+            startup.push((true, grids.summary()));
+            grids
+        });
         let s = &graph.stats;
         startup.push((true, format!(
             "nav: graph of {} navmeshes, {} triangles, {} portal and {} ledge links ({} unresolved), {} doors ({} unresolved), built in {:.2}s",
@@ -347,7 +355,7 @@ impl NavState {
                 });
             }
         }
-        Ok(NavState { graph: std::sync::Arc::new(graph), travellers, show, follow, lead: None, cam: None, travel_asked: false, startup })
+        Ok(NavState { pathgrids, graph: std::sync::Arc::new(graph), travellers, show, follow, lead: None, cam: None, travel_asked: false, startup })
     }
 
     /// No nav graph: split screen's player 2's game is a
@@ -359,7 +367,7 @@ impl NavState {
     /// navmesh view is asked for there (main.rs).
     pub fn without_graph() -> NavState {
         let startup = vec![(true, "nav: no graph in player 2's game of split screen (a co-op guest: the host's AI walks the actors)".to_string())];
-        NavState { graph: std::sync::Arc::new(NavGraph::default()), travellers: Vec::new(), show: false, follow: false, lead: None, cam: None, travel_asked: false, startup }
+        NavState { pathgrids: None, graph: std::sync::Arc::new(NavGraph::default()), travellers: Vec::new(), show: false, follow: false, lead: None, cam: None, travel_asked: false, startup }
     }
 }
 

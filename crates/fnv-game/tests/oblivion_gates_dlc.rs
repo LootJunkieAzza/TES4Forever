@@ -183,6 +183,7 @@ fn synthetic_plugin_bytes(tes4: bool) -> Vec<u8> {
     // DOOR base for gate refs.
     let mut door_body = Vec::new();
     push_record(&mut door_body, b"DOOR", 0x0009_1C9C, tes4, &[(b"EDID", b"OblivionGate\0")]);
+    push_record(&mut door_body, b"DOOR", fnv_game::oblivion_gates::DOOR_MS48_GATE.0, tes4, &[(b"EDID", b"TestKvatchGate\0")]);
     push_grup(&mut out, b"DOOR", 0, tes4, &door_body);
 
     // Player base NPC_ (0x07).
@@ -315,6 +316,56 @@ fn make_game<'a>(data: &'a GameData, world: World<'a>) -> Game<'a> {
 // ============================================================================
 // 1. Oblivion Gates & Sigil Stones
 // ============================================================================
+
+#[test]
+fn scripted_gate_records_departure_only_on_player_transfer_to_a_plane() {
+    use fnv_game::oblivion_gates::{DOOR_MS48_GATE, WRLD_OBLIVION_MQ_KVATCH};
+    let tamriel = FormId(0x3C);
+    for (tes4, destination, expected) in [
+        (true, WRLD_OBLIVION_MQ_KVATCH, true),
+        (true, tamriel, false),
+        (false, WRLD_OBLIVION_MQ_KVATCH, false),
+    ] {
+        let (data, forms, mut refs) = synthetic_game_data(tes4);
+        refs.cell_world.insert(TEST_CELL, tamriel);
+        refs.cell_world.insert(CELL_ARENA_MATCH, destination);
+        refs.refs.get_mut(&TEST_GATE_REF_2).unwrap().cell = Some(CELL_ARENA_MATCH);
+        let gate = refs.refs.get_mut(&TEST_GATE_REF).unwrap();
+        gate.base = DOOR_MS48_GATE;
+        gate.enable_parent = Some(fnv_sim::refs::EnableParent {
+            reference: TEST_OBELISK_REF, opposite: false, pop_in: false,
+        });
+        gate.teleport = Some(fnv_sim::refs::Teleport {
+            door: TEST_GATE_REF_2, pos: [900.0, 800.0, 700.0], rot: [0.0; 3], no_alarm: false,
+        });
+        let mut g = make_game(&data, World::new(&forms, &refs, SimConfig::default()));
+        let player = g.world.get(FormId::PLAYER_REF).unwrap();
+        player.pos = [11.0, 22.0, 33.0];
+        player.rot[2] = 1.25;
+        let result = g.activate(FormId::PLAYER_REF, TEST_GATE_REF, fnv_game::game::ActMode::Default).unwrap();
+        assert_eq!(result["result"], "teleported");
+        let state = &g.oblivion_world.gates;
+        assert_eq!(state.active_gate_ref, expected.then_some(TEST_GATE_REF));
+        assert_eq!(state.active_world, expected.then_some(destination));
+        assert_eq!(state.return_anchor, expected.then_some(fnv_game::oblivion_gates::GateReturnAnchor {
+            world: Some(tamriel), cell: Some(TEST_CELL), pos: [11.0, 22.0, 33.0], rot_z: 1.25,
+        }));
+        if expected {
+            let outcome = fnv_game::oblivion_gates::activate_sigil_stone_on_game(
+                &mut g, fnv_game::oblivion_gates::ACTI_KVATCH_SIGIL_STONE, Some(SGST_ABS_AGI_FOR_AGI_1),
+            );
+            assert!(matches!(outcome, SigilCollapseOutcome::Collapsed { total_closed: 1, .. }));
+            assert!(g.present(TEST_OBELISK_REF));
+            assert!(!g.present(TEST_GATE_REF));
+            let again = g.activate(FormId::PLAYER_REF, TEST_GATE_REF, fnv_game::game::ActMode::Default).unwrap();
+            assert_ne!(again["result"], "teleported");
+            assert_eq!(g.world.peek(FormId::PLAYER_REF).unwrap().cell, Some(TEST_CELL));
+            let restored = Game::restore(&data, World::new(&forms, &refs, SimConfig::default()), GameConfig::default(), &g.snapshot()).unwrap();
+            assert!(!restored.present(TEST_GATE_REF));
+            assert!(restored.present(TEST_OBELISK_REF));
+        }
+    }
+}
 
 #[test]
 fn oblivion_gates_and_sigil_stone_collapse() {
@@ -770,4 +821,110 @@ fn fnv_games_are_strictly_no_op() {
 
     let mut horses = HorseArmorState::default();
     assert_eq!(apply_horse_armor(&mut g, &mut horses, ArmoredHorseSlot::Shadowmere, HorseArmorKind::Steel, 1), None);
+}
+
+#[test]
+fn p0_3_gate_idempotency_no_active_guard_great_gate_and_mq16() {
+    use fnv_game::oblivion_gates::{
+        activate_sigil_stone_on_game, close_current_gate_scripted_on_game,
+        enter_oblivion_gate_on_game, force_close_all_gates_on_mq16_on_game,
+        ACTI_KVATCH_SIGIL_STONE, ACTI_MQ14_GREAT_SIGIL_STONE, WRLD_MQ14_GREAT_GATE,
+        WRLD_OBLIVION_MQ_KVATCH,
+    };
+
+    let (data, forms, refs) = synthetic_game_data(true);
+    let mut g = make_game(&data, World::new(&forms, &refs, SimConfig::default()));
+
+    // 1. No-active-gate guard on both interactive and scripted paths.
+    assert_eq!(
+        activate_sigil_stone_on_game(&mut g, ACTI_KVATCH_SIGIL_STONE, None),
+        SigilCollapseOutcome::NoActiveGate
+    );
+    assert_eq!(
+        close_current_gate_scripted_on_game(&mut g, None),
+        SigilCollapseOutcome::NoActiveGate
+    );
+    assert_eq!(g.oblivion_scripts.current_gate_closed_count, 0);
+
+    // 2. Normal gate entry saves exterior return anchor.
+    let pc = g.world.get(FormId::PLAYER_REF).expect("player");
+    pc.cell = Some(TEST_CELL);
+    pc.pos = [100.0, 200.0, 30.0];
+    pc.rot = [0.0, 0.0, 0.5];
+    assert!(enter_oblivion_gate_on_game(
+        &mut g,
+        TEST_GATE_REF,
+        WRLD_OBLIVION_MQ_KVATCH,
+        Some(TEST_CELL),
+        [10.0, 20.0, 30.0]
+    ));
+    assert_eq!(
+        g.oblivion_world.gates.return_anchor,
+        Some(fnv_game::oblivion_gates::GateReturnAnchor {
+            world: None,
+            cell: Some(TEST_CELL),
+            pos: [100.0, 200.0, 30.0],
+            rot_z: 0.5,
+        })
+    );
+
+    // 3. Scripted close prefers stored active_gate_ref over a different subject
+    //    and does NOT double-award stone or fame.
+    let sigil_subject = FormId(0x0000_9991);
+    let out = close_current_gate_scripted_on_game(&mut g, Some(sigil_subject));
+    assert!(matches!(
+        out,
+        SigilCollapseOutcome::Collapsed {
+            gate_ref,
+            fame_awarded: 0,
+            total_closed: 1,
+            ..
+        } if gate_ref == TEST_GATE_REF
+    ));
+    assert_eq!(g.oblivion_scripts.fame, 0);
+    assert_eq!(g.oblivion_world.gates.sigil_stones_collected, 0);
+    assert!(g.oblivion_scripts.closed_gates.contains(&TEST_GATE_REF));
+    assert!(!g.oblivion_scripts.closed_gates.contains(&sigil_subject));
+    assert_eq!(g.world.peek(FormId::PLAYER_REF).unwrap().pos, [100.0, 200.0, 30.0]);
+
+    // 4. Repeat close of the same gate is strictly idempotent.
+    assert_eq!(
+        close_current_gate_scripted_on_game(&mut g, Some(TEST_GATE_REF)),
+        SigilCollapseOutcome::AlreadyClosed(TEST_GATE_REF)
+    );
+    assert_eq!(g.oblivion_scripts.current_gate_closed_count, 1);
+
+    // 5. Great Gate collapse sets great_sigil_stone_taken and awards once.
+    let gate_2 = FormId(0x0000_9992);
+    assert!(enter_oblivion_gate_on_game(
+        &mut g,
+        gate_2,
+        WRLD_MQ14_GREAT_GATE,
+        Some(TEST_CELL),
+        [5.0, 5.0, 5.0]
+    ));
+    let great = activate_sigil_stone_on_game(&mut g, ACTI_MQ14_GREAT_SIGIL_STONE, None);
+    assert!(matches!(
+        great,
+        SigilCollapseOutcome::Collapsed {
+            gate_ref,
+            is_great_sigil_stone: true,
+            fame_awarded: 1,
+            total_closed: 2,
+            ..
+        } if gate_ref == gate_2
+    ));
+    assert!(g.oblivion_world.gates.great_sigil_stone_taken);
+    assert_eq!(g.oblivion_world.gates.sigil_stones_collected, 1);
+
+    // 6. MQ16 stage 100 force-closes remaining open gates without double-counting closed ones.
+    let gate_3 = FormId(0x0000_9993);
+    g.quest(QUST_MQ16_DRAGONFIRES).stages_done.insert(MQ16_STAGE_FORCE_CLOSE_GATES);
+    g.quest(QUST_MQ16_DRAGONFIRES).current_stage = Some(MQ16_STAGE_FORCE_CLOSE_GATES);
+    assert_eq!(
+        force_close_all_gates_on_mq16_on_game(&mut g, &[TEST_GATE_REF, gate_2, gate_3]),
+        1
+    );
+    assert!(g.oblivion_world.gates.crisis_ended);
+    assert_eq!(g.oblivion_scripts.current_gate_closed_count, 3);
 }

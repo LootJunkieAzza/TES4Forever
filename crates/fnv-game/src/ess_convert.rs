@@ -12,7 +12,8 @@ use crate::game::{Game, GameConfig, GameSnapshot, InstKey};
 use crate::oblivion_magic::OblivionMagicState;
 use crate::oblivion_rpg::{starting_health, OblivionAttribute, OblivionCharacterState};
 use fnv_save::ess::{
-    encode_rgb_png, remap_form_id_for_load_order, EssLoadWarning, EssLoadedSave,
+    check_required_masters, encode_rgb_png, remap_form_id_for_load_order, EssLoadWarning,
+    EssLoadedSave, EssWarningCode,
 };
 use fnv_save::{PluginEntry, SaveHeader};
 use fnv_script::vm::Value;
@@ -115,6 +116,11 @@ pub fn ess_to_game_snapshot(
     world: World<'_>,
     opts: &EssConvertOptions,
 ) -> Result<EssConversionResult, String> {
+    let installed_names: Vec<&str> = opts.plugins.iter().map(|p| p.name.as_str()).collect();
+    if !installed_names.is_empty() {
+        check_required_masters(&ess.header.plugins, &installed_names)?;
+    }
+
     let mut game = Game::new(data, world, GameConfig::default());
     let mut remapper = Remapper::new(&ess.header.plugins, opts);
     let mut report = EssConversionReport {
@@ -188,26 +194,62 @@ pub fn ess_to_game_snapshot(
 
     let mapped_cell = ess.player.cell_form_id.and_then(|c| remapper.map(c));
     let mapped_world = ess.player.world_form_id.and_then(|w| remapper.map(w));
+    if ess.player.world_form_id.is_some_and(|w| w != 0) && mapped_world.is_none() {
+        return Err(format!(
+            "save player worldspace {:#010X} could not be mapped to the current load order",
+            ess.player.world_form_id.unwrap_or(0)
+        ));
+    }
+    if ess.player.cell_form_id.is_some_and(|c| c != 0)
+        && mapped_cell.is_none()
+        && mapped_world.is_none()
+    {
+        return Err(format!(
+            "save player cell {:#010X} could not be mapped to the current load order",
+            ess.player.cell_form_id.unwrap_or(0)
+        ));
+    }
     let player_cell = mapped_cell.or_else(|| {
         mapped_world.and_then(|w| game.world.placed.world_cell_at(w, ess.player.position))
     });
+    let Some(resolved_cell) = player_cell else {
+        return Err(format!(
+            "save player placement (cell={:?}, world={:?}) did not resolve to any loaded cell",
+            ess.player.cell_form_id, ess.player.world_form_id
+        ));
+    };
     if let Ok(pc) = game.world.get(FormId::PLAYER_REF) {
-        if player_cell.is_some() {
-            pc.cell = player_cell;
-        }
+        pc.cell = Some(resolved_cell);
         pc.pos = ess.player.position;
         pc.rot = ess.player.rotation;
     }
     game.player_heading = Some(ess.player.rotation[2]);
-    if let Some(cell) = player_cell {
-        game.loaded_cells.insert(cell);
-    }
+    game.loaded_cells.insert(resolved_cell);
 
     for item in &ess.player.inventory {
-        if item.count > 0 {
-            if let Some(item_id) = remapper.map(item.item_form_id) {
+        if let Some(item_id) = remapper.map(item.item_form_id) {
+            if item.count > 0 {
                 if game.world.add_item(FormId::PLAYER_REF, item_id, item.count).is_ok() {
                     report.player_items_applied += 1;
+                }
+            } else if item.count < 0 {
+                let qty = (-i64::from(item.count)).min(i64::from(i32::MAX)) as i32;
+                if qty > 0 {
+                    match game.world.remove_item(FormId::PLAYER_REF, item_id, qty) {
+                        Ok(removed) if removed > 0 => {
+                            report.player_items_applied += 1;
+                            if removed < qty {
+                                report.warnings.push(EssLoadWarning {
+                                    code: EssWarningCode::SkippedChangeRecordPayload,
+                                    detail: format!(
+                                        "player item {:#010X}: requested removal {qty}, removed {removed}",
+                                        item_id.0
+                                    ),
+                                });
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             }
         }
@@ -293,10 +335,28 @@ pub fn ess_to_game_snapshot(
             applied = true;
         }
         for item in &rc.inventory {
-            if item.count > 0 {
-                if let Some(item_id) = remapper.map(item.item_form_id) {
+            if let Some(item_id) = remapper.map(item.item_form_id) {
+                if item.count > 0 {
                     if game.world.add_item(ref_id, item_id, item.count).is_ok() {
                         applied = true;
+                    }
+                } else if item.count < 0 {
+                    let qty = (-i64::from(item.count)).min(i64::from(i32::MAX)) as i32;
+                    if qty > 0 {
+                        if let Ok(removed) = game.world.remove_item(ref_id, item_id, qty) {
+                            if removed > 0 {
+                                applied = true;
+                                if removed < qty {
+                                    report.warnings.push(EssLoadWarning {
+                                        code: EssWarningCode::SkippedChangeRecordPayload,
+                                        detail: format!(
+                                            "ref {:#010X} item {:#010X}: requested removal {qty}, removed {removed}",
+                                            ref_id.0, item_id.0
+                                        ),
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -313,6 +373,14 @@ pub fn ess_to_game_snapshot(
     snapshot.check()?;
 
     let mut header = ess.to_save_header();
+    // Keep header.place aligned with the remapped FormIDs used by `snapshot` so downstream
+    // callers never apply a second identity remap onto original unmapped IDs.
+    header.place.world = mapped_world.map(|w| w.0);
+    header.place.interior = if mapped_world.is_some() {
+        None
+    } else {
+        player_cell.map(|c| c.0)
+    };
     if !opts.plugins.is_empty() {
         header.plugins = opts.plugins.clone();
     }

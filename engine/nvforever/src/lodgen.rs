@@ -19,10 +19,10 @@ use std::sync::{Arc, Mutex};
 
 /// Bumped whenever the generated output changes for the same inputs (part of the cache key).
 pub const GENERATOR_VERSION: u32 = 3;
-/// Oblivion cache format revision: bumped after TES4 `LTEX.ICON` diffuse resolution and
-/// default-base fallback fixes so pre-fix grey-brown Oblivion caches re-bake without
-/// invalidating existing FNV/TTW caches.
-pub const OBLIVION_GENERATOR_VERSION: u32 = 4;
+/// Oblivion cache format revision: bumped after TES4 `LTEX.ICON` diffuse resolution,
+/// top-down remaining-alpha layer partition (eliminating brown contour rings), and
+/// anti-tiling L4 diffuse bake fixes.
+pub const OBLIVION_GENERATOR_VERSION: u32 = 5;
 /// Cells per chunk side (the game's level-4 grid, world.md §7).
 pub const CHUNK_CELLS: i32 = 4;
 const CHUNK_SIZE: f32 = CHUNK_CELLS as f32 * CELL_SIZE;
@@ -137,6 +137,7 @@ fn cell_at(x: f32, y: f32) -> (usize, f32, f32) {
 pub fn bake_diffuse(cells: &ChunkCells, res: usize, tile: f32, origin: Vec2) -> Vec<[f32; 3]> {
     let no_base = NO_BASE_SRGB.map(srgb_to_linear);
     let half = CELL_SIZE / 2.0;
+    let oblivion = nvf_assets::data::oblivion_game();
     let mut out = vec![no_base; res * res];
     for j in 0..res {
         for i in 0..res {
@@ -147,15 +148,54 @@ pub fn bake_diffuse(cells: &ChunkCells, res: usize, tile: f32, origin: Vec2) -> 
             let quad = &cell.quads[q];
             // Same repeat as the loaded terrain: uv = (wx, wy) / tile.
             let (u, v) = ((origin.x + x) / tile, (origin.y + y) / tile);
-            let mut col = quad.base.as_ref().map_or(no_base, |m| m.sample(u, v));
-            let (qx, qy) = ((lx - if q % 2 == 1 { half } else { 0.0 }) / SPACING, (ly - if q >= 2 { half } else { 0.0 }) / SPACING);
-            for (tex, alpha) in &quad.layers {
-                let [a] = grid_bilinear(QUAD_SIDE, qx, qy, |k| [alpha[k]]);
-                if a > 0.0 {
-                    let t = tex.sample(u, v);
-                    col = std::array::from_fn(|k| col[k] + (t[k] - col[k]) * a);
+            let sample_tex = |m: &Mip| -> [f32; 3] {
+                if oblivion {
+                    let ([u1, v1], [u2, v2], w2) = nvf_oblivion::landscape::lod_anti_tile_taps(u, v);
+                    let a = m.sample(u1, v1);
+                    if w2 > 0.001 {
+                        let b = m.sample(u2, v2);
+                        std::array::from_fn(|k| a[k] + (b[k] - a[k]) * w2)
+                    } else {
+                        a
+                    }
+                } else {
+                    m.sample(u, v)
                 }
-            }
+            };
+            let (qx, qy) = ((lx - if q % 2 == 1 { half } else { 0.0 }) / SPACING, (ly - if q >= 2 { half } else { 0.0 }) / SPACING);
+            let mut col = if oblivion && !quad.layers.is_empty() {
+                let alphas: Vec<f32> = quad
+                    .layers
+                    .iter()
+                    .map(|(_, alpha)| grid_bilinear(QUAD_SIDE, qx, qy, |k| [alpha[k]])[0])
+                    .collect();
+                let (base_w, weights) = nvf_oblivion::landscape::oblivion_land_weights(&alphas);
+                let mut acc = if base_w > 0.0 {
+                    let b = quad.base.as_ref().map_or(no_base, |m| sample_tex(m));
+                    [b[0] * base_w, b[1] * base_w, b[2] * base_w]
+                } else {
+                    [0.0; 3]
+                };
+                for ((tex, _), w) in quad.layers.iter().zip(weights) {
+                    if w > 0.0 {
+                        let t = sample_tex(tex);
+                        for k in 0..3 {
+                            acc[k] += t[k] * w;
+                        }
+                    }
+                }
+                acc
+            } else {
+                let mut col = quad.base.as_ref().map_or(no_base, |m| sample_tex(m));
+                for (tex, alpha) in &quad.layers {
+                    let [a] = grid_bilinear(QUAD_SIDE, qx, qy, |k| [alpha[k]]);
+                    if a > 0.0 {
+                        let t = sample_tex(tex);
+                        col = std::array::from_fn(|k| col[k] + (t[k] - col[k]) * a);
+                    }
+                }
+                col
+            };
             if let Some(vc) = &cell.colors {
                 let tint = grid_bilinear(SIDE, lx / SPACING, ly / SPACING, |k| vc[k].map(|b| srgb_to_linear(b as f32 / 255.0)));
                 col = std::array::from_fn(|k| col[k] * tint[k]);

@@ -198,7 +198,7 @@ pub struct PhysState {
     left: HashMap<u32, ([f32; 3], f32)>,
     pub stats: PhysStats,
     /// Feet before the last fixed step (the camera interpolates from it).
-    pub(crate) prev_feet: [f32; 3],
+    pub prev_feet: [f32; 3],
     /// The worldspace's persistent references by the grid square they stand in (shared
     /// with a staged place's state in the same worldspace, [`PhysState::staged_like`]).
     persistent_by_grid: Arc<HashMap<(i32, i32), Vec<u32>>>,
@@ -1186,6 +1186,11 @@ impl PhysState {
         self.models.triggers(path).unwrap_or_default()
     }
 
+    pub fn model_objects_now(&self, data: Option<&GameData>, path: &str) -> Arc<Vec<fnv_collide::CollisionObject>> {
+        let Some(data) = data else { return Arc::default() };
+        self.models.objects(data, path, &mut LoadTimes::default()).unwrap_or_default()
+    }
+
     pub fn has_collision(&self, form_id: u32) -> bool {
         !self.world.ref_bodies(form_id).is_empty()
     }
@@ -1670,7 +1675,12 @@ impl PhysState {
             _ => Default::default(),
         };
         let models = refs.iter().filter_map(|r| self.destruction_models.get(r).map(|m| (*r, m.clone()))).collect();
-        Job { cell, refs, land, lands, surface: crate::smooth_terrain::spec(), poses: Vec::new(), scales: Vec::new(), models }
+        let surface = if nvf_assets::data::oblivion_game() && record.is_some_and(|c| c.land_of_parent) {
+            fnv_world::land_surface::SurfaceSpec::Stored
+        } else {
+            crate::smooth_terrain::spec()
+        };
+        Job { cell, refs, land, lands, surface, poses: Vec::new(), scales: Vec::new(), models }
     }
 
     fn source(&self, ctx: &LoadCtx) -> Source {
@@ -1732,6 +1742,9 @@ impl PhysState {
             let record = ws.and_then(|w| w.grid.get(&(x, y))).and_then(|id| d.index.cells.get(id));
             let surface = record.and_then(|c| c.water_surface(ws.and_then(|w| w.default_water_height)));
             self.world.set_water(water_area(cell), surface);
+        } else if let (PhysCell::Interior(id), true) = (cell, nvf_assets::data::oblivion_game()) {
+            let surface = d.index.cells.get(&id).and_then(oblivion_water::surface);
+            self.world.set_water(WaterArea::Interior, surface.map(|(height, _)| height));
         }
         if let Some(t) = terrain {
             self.world.insert_terrain(t);
@@ -3120,6 +3133,9 @@ impl PhysState {
 /// WRLD PNAM bit 2, "Use Map Data" [documented: xEdit, schemas/fnv/world.json]: the map
 /// is not physics' concern.
 const PNAM_USE_MAP_DATA: u16 = 1 << 2;
+
+#[path = "oblivion_water.rs"]
+pub mod oblivion_water;
 
 /// The water area of a physics cell.
 fn water_area(cell: PhysCell) -> WaterArea {

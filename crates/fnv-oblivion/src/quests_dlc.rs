@@ -1470,9 +1470,26 @@ impl SecurityTrainingChestState {
 pub const BEATING_HEART_LOCAL_ID: u32 = 0x00_1AF2;
 pub const BEATING_HEART_INFAMY_GAIN: i32 = 4;
 pub const DISEASE_PORPHYRIC_HEMOPHILIA: FormId = FormId(0x0003_DB3D);
-/// Cannibal's Prion is added by `DLCMehrunesRazor.esp` (local ID tagged `[design]` placeholder
-/// where ESP-specific local ID is resolved at load time).
+/// Display name for the secondary disease inflicted by eating the Beating Heart
+/// (`DLCMehrunesRazor.esp`); resolve its live FormID via [`resolve_beating_heart_disease_id`]
+/// against the active `DLCMehrunesRazor.esp` load-order index.
 pub const BEATING_HEART_DISEASE_NAME: &str = "Cannibal's Prion";
+
+/// Resolves the secondary `DLCMehrunesRazor.esp` disease `SPEL` FormID strictly within
+/// `razor_mod_index` from loaded `(edid, FormId)` pairs (no guessed FormIDs).
+pub fn resolve_beating_heart_disease_id<'a>(
+    razor_mod_index: Option<u8>,
+    edids: impl IntoIterator<Item = (&'a str, FormId)>,
+) -> Option<FormId> {
+    let mod_idx = u32::from(razor_mod_index?);
+    edids.into_iter().find_map(|(edid, fid)| {
+        if (fid.0 >> 24) != mod_idx {
+            return None;
+        }
+        let low = edid.to_ascii_lowercase();
+        (low.contains("prion") || (low.contains("cannibal") && low.contains("disease"))).then_some(fid)
+    })
+}
 
 /// Instant-kill Daedric Banishing percent chance: `clamp(luck * 0.05, 1.0, 10.0)`.
 pub fn mehrunes_razor_banish_chance_pct(luck: u8) -> f32 {
@@ -1484,6 +1501,9 @@ pub struct BeatingHeartEffect {
     pub infamy_gain: i32,
     pub porphyric_hemophilia: FormId,
     pub secondary_disease: &'static str,
+    /// Resolved `DLCMehrunesRazor.esp` `SPEL` FormID, or `None` when the plugin is absent
+    /// or has no matching disease EDID loaded.
+    pub secondary_disease_form_id: Option<FormId>,
 }
 
 pub const fn beating_heart_consumption_effect() -> BeatingHeartEffect {
@@ -1491,6 +1511,7 @@ pub const fn beating_heart_consumption_effect() -> BeatingHeartEffect {
         infamy_gain: BEATING_HEART_INFAMY_GAIN,
         porphyric_hemophilia: DISEASE_PORPHYRIC_HEMOPHILIA,
         secondary_disease: BEATING_HEART_DISEASE_NAME,
+        secondary_disease_form_id: None,
     }
 }
 

@@ -626,9 +626,9 @@ struct LightValues {
 /// Oblivion point/spot light tuning, strictly gated on `nvf_assets::data::oblivion_game()`.
 /// Balanced to keep dungeon torches/sconces warm and readable without blowing out stone
 /// floors into clipped yellow-white patches while hero interior lights cast real shadows.
-const OBLIVION_LIGHT_FADE_SCALE: f32 = 1.05;
-const OBLIVION_LIGHT_RADIUS_SCALE: f32 = 1.15;
-const OBLIVION_FLAME_RADIUS_SCALE: f32 = 1.05;
+const OBLIVION_LIGHT_FADE_SCALE: f32 = 1.12;
+const OBLIVION_LIGHT_RADIUS_SCALE: f32 = 1.25;
+const OBLIVION_FLAME_RADIUS_SCALE: f32 = 1.15;
 
 /// Maximum number of nearest interior hero lights casting real shadow maps in Oblivion
 /// interiors (guards, pillars, stairs cast shadows while keeping GPU shadow cost bounded).

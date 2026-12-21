@@ -5897,14 +5897,28 @@ name = "nvf-oblivion"
 version = "0.10.0"
 dependencies = [
  "bevy",
+ "fnv-collide",
  "fnv-combat",
  "fnv-esm",
  "fnv-game",
+ "fnv-nav",
+ "fnv-nif",
  "fnv-oblivion",
+ "fnv-phys",
+ "fnv-save",
+ "fnv-script",
  "fnv-sim",
+ "fnv-spt",
+ "fnv-util",
+ "fnv-vfs",
+ "fnv-voice",
  "fnv-world",
  "nvf-assets",
  "nvf-play",
+ "nvf-settings-layout",
+ "png",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

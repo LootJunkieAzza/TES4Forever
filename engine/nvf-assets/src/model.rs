@@ -2261,10 +2261,26 @@ fn prepare_unguarded(sink: &mut impl ModelSink, path: &str, asked: Asked<'_>, sh
     }
     out.light_dimmer = model_light_dimmer(&file, &dec).map(Arc::new);
     out.nodes = nodes;
-    out.particles = file.blocks.iter().any(|b| matches!(b.type_name.as_str(), "NiParticleSystem" | "BSStripParticleSystem"));
+    out.particles = file.blocks.iter().any(|b| crate::particles::particle_system_type(&b.type_name));
     let root = objects.iter().find(|o| o.parent.is_none()).map(|r| r.block);
     if let Some(r) = root.and_then(|r| by_block.get(&r)) {
         out.root = affine(&r.transform);
+    }
+    let tes4_root_rot = crate::nif_spawn::oblivion_nif::root_rotation_for_shapes(
+        file.header.version,
+        crate::data::oblivion_game(),
+        is_lod_model(path),
+        out.root,
+    );
+    if let Some(rot) = tes4_root_rot {
+        // Bake root NiNode rotation into top-level model nodes and clear it from `out.root`
+        // so both static placed refs and VWD `_far.nif` consumers align without double-rotating.
+        for n in &mut out.nodes {
+            if n.parent.is_none() {
+                n.local = rot * n.local;
+            }
+        }
+        out.root = Affine3A::from_translation(Vec3::from(out.root.translation));
     }
 
     // The embedded sequence played from load: Idle, else SpecialIdle, that moves at
@@ -2298,7 +2314,7 @@ fn prepare_unguarded(sink: &mut impl ModelSink, path: &str, asked: Asked<'_>, sh
         .blocks
         .iter()
         .zip(&dec.blocks)
-        .filter(|(b, _)| matches!(b.type_name.as_str(), "NiParticleSystem" | "BSStripParticleSystem"))
+        .filter(|(b, _)| crate::particles::particle_system_type(&b.type_name))
         .filter_map(|(_, d)| d.as_ref().ok().and_then(|s| s.text("name")).map(str::to_string))
         .collect();
     let particle_groups = particle_only_groups(&seqs, &systems, moves);
@@ -2515,6 +2531,9 @@ fn prepare_unguarded(sink: &mut impl ModelSink, path: &str, asked: Asked<'_>, sh
             if depth > 512 {
                 break;
             }
+        }
+        if let Some(rot) = tes4_root_rot {
+            t = rot * t;
         }
         if for_good {
             continue;

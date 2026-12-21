@@ -526,12 +526,14 @@ impl SoundRefDef {
             match &s.sig {
                 b"EDID" => edid = decode_zstring(&s.data),
                 b"FNAM" => raw_path = decode_zstring(&s.data),
-                b"SNDX" if s.data.len() >= 12 => {
+                b"SNDX" | b"SNDD" if s.data.len() >= 8 => {
                     min_dist = read_u8(&s.data, 0).unwrap_or(0);
                     max_dist = read_u8(&s.data, 1).unwrap_or(0);
                     freq_adj = read_i8(&s.data, 2).unwrap_or(0);
                     flags = read_u16(&s.data, 4).unwrap_or(0);
-                    static_atten = read_i16(&s.data, 8).unwrap_or(0);
+                    if s.data.len() >= 10 {
+                        static_atten = read_i16(&s.data, 8).unwrap_or(0);
+                    }
                 }
                 _ => {}
             }

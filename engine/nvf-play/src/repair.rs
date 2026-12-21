@@ -145,7 +145,6 @@ impl Plugin for RepairPlugin {
                     (
                         keys.in_set(NormalInput),
                         draw.run_if(|| !nvf_assets::data::oblivion_game()),
-                        draw_oblivion.run_if(nvf_assets::data::oblivion_game),
                     )
                         .chain()
                         .run_if(in_state(PlayState::Menu)),
@@ -193,7 +192,7 @@ pub struct Open {
     /// The list's first row shown: moved only to keep the choice in view, so the pointer
     /// never scrolls the list.
     first: usize,
-    drawn: Option<View>,
+    pub drawn: Option<View>,
     /// The selection was last moved by the pointer on the tiles: their list stays where it is.
     pointer_pick: bool,
     /// A count of the keys' and the wheel's moves: the tiles' list brings their row into view
@@ -266,10 +265,10 @@ pub enum RepairServicesInput {
 pub(crate) const BEYOND_WORDS: &str = "The vendor's skill is too low to repair this.";
 
 #[derive(Component)]
-struct RepairRoot;
+pub struct RepairRoot;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum RepairButton {
+pub enum RepairButton {
     Row(usize),
     All,
     Done,
@@ -277,40 +276,40 @@ pub(crate) enum RepairButton {
 
 /// One unit group of the player's inventory the vendor lists.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct RowView {
-    pub(crate) item: FormId,
-    pub(crate) extra: Extra,
-    pub(crate) count: i32,
+pub struct RowView {
+    pub item: FormId,
+    pub extra: Extra,
+    pub count: i32,
     /// The item's name, without the count.
-    pub(crate) name: String,
-    pub(crate) label: String,
-    pub(crate) condition: f32,
-    pub(crate) quote: Quote,
+    pub name: String,
+    pub label: String,
+    pub condition: f32,
+    pub quote: Quote,
     /// Repairable now: within the vendor's skill and affordable.
-    pub(crate) ready: bool,
-    pub(crate) icon: Option<String>,
+    pub ready: bool,
+    pub icon: Option<String>,
     /// ("DAM", now, after) or ("DT", now, after).
-    pub(crate) stat: Option<(&'static str, i32, i32)>,
+    pub stat: Option<(&'static str, i32, i32)>,
     /// Resolved ySI tag/icon/template when ySI is active (`None` otherwise).
-    pub(crate) ysi: Option<fnv_game::ui_ysi::YsiItemDisplay>,
+    pub ysi: Option<fnv_game::ui_ysi::YsiItemDisplay>,
 }
 
 /// Everything the menu shows: drawn again when it changes.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct View {
-    pub(crate) rows: Vec<RowView>,
-    pub(crate) selected: usize,
+pub struct View {
+    pub rows: Vec<RowView>,
+    pub selected: usize,
     /// The first row shown ([`window`]).
-    pub(crate) first: usize,
-    pub(crate) skill: i32,
-    pub(crate) caps: i32,
+    pub first: usize,
+    pub skill: i32,
+    pub caps: i32,
     /// What Repair All costs, and whether the player can pay it.
-    pub(crate) total: u32,
-    pub(crate) all_ready: bool,
+    pub total: u32,
+    pub all_ready: bool,
     /// Repair All asks to be pressed again (the player's Repair All Confirmation tweak).
-    pub(crate) confirming: bool,
+    pub confirming: bool,
     /// The names the hints use (`crate::pad::labels`).
-    pub(crate) labels: crate::pad::Labels,
+    pub labels: crate::pad::Labels,
 }
 
 impl View {
@@ -322,7 +321,7 @@ impl View {
 }
 
 /// What `open` lists now (with the world in the runtime).
-fn view(rt: &mut crate::script::Runtime, sim: &mut SimState, combat: Option<&crate::combat::Combat>, open: &Open) -> View {
+pub fn view(rt: &mut crate::script::Runtime, sim: &mut SimState, combat: Option<&crate::combat::Combat>, open: &Open) -> View {
     let forms = sim.forms;
     let mut settings = RepairSettings::from_settings(|n| forms.setting_f32(n));
     crate::script::with_world(rt, sim, |rt| {
@@ -939,120 +938,6 @@ fn spawn(commands: &mut Commands, look: &mut RepairLook, presentation:(&View,cra
             }
         });
     });
-}
-
-/// Oblivion-mode BSA Repair parchment drawer (leaves FNV `draw` untouched).
-#[allow(clippy::too_many_arguments)]
-fn draw_oblivion(
-    mut commands: Commands,
-    mut menu: ResMut<RepairServices>,
-    script: Option<ResMut<ScriptState>>,
-    mut sim: ResMut<SimState>,
-    combat: Option<Res<crate::combat::Combat>>,
-    roots: Query<Entity, With<RepairRoot>>,
-    data: Option<Res<GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<CompressedImageFormatSupport>>,
-    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
-    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
-) {
-    use crate::pipboy::oblivion_menu::assets::paths;
-    use crate::pipboy::oblivion_menu::style::{body_text, BACKDROP_SCRIM, INK_DARK};
-    use crate::pipboy::oblivion_menu::submenus::{
-        spawn_bsa_bg_or_load, spawn_repair_panel_bsa, RepairView,
-    };
-
-    let Some(open) = menu.0.as_mut() else {
-        for e in &roots {
-            commands.entity(e).despawn();
-        }
-        return;
-    };
-    let Some(rt) = script.and_then(|s| s.into_inner().rt.as_mut()) else {
-        return;
-    };
-    let v = view(rt, &mut sim, combat.as_deref(), open);
-    if open.drawn.as_ref() == Some(&v) && !roots.is_empty() {
-        return;
-    }
-    for e in &roots {
-        commands.entity(e).despawn();
-    }
-    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
-    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    for tex in [
-        paths::REPAIR_BG,
-        paths::RIBBON_EMPTY_1,
-        paths::RIBBON_FULL_GREEN,
-        paths::BUTTON_LONG_OFF,
-        paths::BUTTON_SHORT_OFF,
-    ] {
-        let _ = bsa.get(tex, data.as_deref(), &mut images, formats.as_deref());
-    }
-
-    let repair_view = RepairView {
-        hammer_count: 1,
-        armorer_skill: v.skill.clamp(0, 100) as u8,
-        items: v
-            .rows
-            .iter()
-            .map(|r| (r.name.clone(), r.condition))
-            .collect(),
-    };
-    let total_cost = v.total;
-    let kit_ref = &*kit;
-    let bsa_ref = &*bsa;
-
-    commands
-        .spawn((
-            RepairRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
-                ..default()
-            },
-            BackgroundColor(BACKDROP_SCRIM),
-            GlobalZIndex(crate::interface::TOP_MENU_Z),
-            Name::new("Oblivion real-BSA repair"),
-        ))
-        .with_children(|root| {
-            spawn_repair_panel_bsa(root, kit_ref, bsa_ref, &repair_view);
-            root.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(10.0),
-                ..default()
-            })
-            .with_children(|bar| {
-                for (label, btn) in [
-                    (format!("Repair All ({total_cost}g) (A)"), RepairButton::All),
-                    ("Done (E/Esc)".to_string(), RepairButton::Done),
-                ] {
-                    bar.spawn((
-                        Button,
-                        btn,
-                        Node {
-                            height: Val::Px(32.0),
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                            position_type: PositionType::Relative,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        },
-                    ))
-                    .with_children(|b| {
-                        spawn_bsa_bg_or_load(b, bsa_ref, paths::BUTTON_LONG_OFF, Color::WHITE);
-                        b.spawn(body_text(label, 12.5, INK_DARK));
-                    });
-                }
-            });
-        });
-
-    open.drawn = Some(v);
 }
 
 /// Draw the menu again when what it shows changed.

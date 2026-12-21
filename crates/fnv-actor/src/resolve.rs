@@ -12,6 +12,9 @@
 //! 4. The weapon an actor holds: among the same carried items, the drawable weapon with
 //!    the highest damage, a gun's explosion counted (§9; `crate::weapon::choose_weapon`).
 
+#[path = "oblivion_biped.rs"]
+pub mod oblivion_biped;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use fnv_sim::forms::{BaseData, ItemKind};
@@ -556,7 +559,7 @@ impl<'a> Resolver<'a> {
             .iter()
             .filter(|(id, owner)| owner.is_some() || own_slots(id) == 0 || own_slots(id) & !(by_others_addons(id) | by_bigger_items(id)) != 0)
             .map(|(id, _)| *id)
-            .filter(|id| self.actors.armors.get(id).is_some_and(|a| !(hide_backpack && a.slots & slot::BACKPACK != 0)))
+            .filter(|id| self.actors.armors.get(id).is_some_and(|a| !(!self.actors.tes4 && hide_backpack && a.slots & slot::BACKPACK != 0)))
             .fold(Vec::new(), |mut v, id: FormId| {
                 if !v.contains(&id) {
                     v.push(id);
@@ -579,13 +582,8 @@ impl<'a> Resolver<'a> {
                 hand_texture = p.icon.as_deref().map(texture_path);
             }
             let (role, hidden_by) = if tes4 {
-                match p.index {
-                    0 => ("body:upper_body", slot::UPPER_BODY),
-                    1 => ("body:lower_body", 1 << 3),
-                    2 => ("body:hand", 1 << 4),
-                    3 => ("body:foot", 1 << 5),
-                    _ => continue,
-                }
+                oblivion_biped::push_body(&mut parts, race_id, p, covered);
+                continue;
             } else {
                 match p.index {
                     0 => ("body:upper_body", slot::UPPER_BODY),
@@ -630,7 +628,7 @@ impl<'a> Resolver<'a> {
         } else {
             model.hair.or(race.default_hair[sex])
         };
-        let hat = covered & slot::HAT != 0;
+        let hat = !tes4 && covered & slot::HAT != 0;
         if !head_covered && (hat || covered & slot::HAIR == 0) {
             if let Some((id, h)) = hair.and_then(|id| Some((id, self.actors.hairs.get(&id)?))) {
                 if let Some(m) = &h.model {
