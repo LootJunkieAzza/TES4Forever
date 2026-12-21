@@ -204,8 +204,8 @@ fn new_folders_listed_message(count: usize) -> Option<String> {
 }
 
 /// On a start with no game folder set (#2938): at the launcher's start, and on Play.
-const NEEDS_FOLDER: &str = "Set your Fallout: New Vegas folder here, then Save: the game needs it to start.";
-const NEEDS_FOLDER_FIRST: &str = "Set your Fallout: New Vegas folder first (here, then Save): the game cannot start without it.";
+const NEEDS_FOLDER: &str = "Set your Oblivion folder here, then Save: the game needs it to start.";
+const NEEDS_FOLDER_FIRST: &str = "Set your Oblivion folder first (here, then Save): the game cannot start without it.";
 
 #[derive(Clone)]
 struct NewestSave {
@@ -951,9 +951,9 @@ enum PluginAct {
     /// Open the folder the Origin column names, and mark its mod in the mod list.
     Show(usize),
     Copy(String),
-    /// Enable or disable the plugins in the multi-select. FalloutNV.esm stays.
+    /// Enable or disable the plugins in the multi-select. The game's master file stays.
     Selected(bool),
-    /// Enable or disable every plugin except FalloutNV.esm.
+    /// Enable or disable every plugin except the game's master file.
     All(bool),
 }
 
@@ -1371,7 +1371,7 @@ impl App {
     }
 
     fn base_master(&self) -> &'static str {
-        self.game().map_or("FalloutNV.esm", |g| g.master_esm())
+        self.game().map_or("Oblivion.esm", |g| g.master_esm())
     }
 
     /// Whether the game would find its folder when started now ([`launch::folder_known`]).
@@ -2495,7 +2495,7 @@ fn write_dropped_bytes(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
 const COOP_START: Start = Start::MainMenu;
 
 /// The Co-op page's text: the game's own menu names (nvf-play `lobby.rs`, `main_menu.rs`, `pause.rs`).
-const COOP_ABOUT: &str = "Play the Mojave with friends: one player hosts a lobby and the others join it with its code. Co-op is off until you turn it on in the game's Settings, under Gameplay, with the Co-op row. The host then loads a game, opens the pause menu's Co-op and picks Create Lobby; friends (they turn Co-op on too) pick Join Lobby on their main menu and type the code.";
+const COOP_ABOUT: &str = "Play with friends: one player hosts a lobby and the others join it with its code. Co-op is off until you turn it on in the game's Settings, under Gameplay, with the Co-op row. The host then loads a game, opens the pause menu's Co-op and picks Create Lobby; friends (they turn Co-op on too) pick Join Lobby on their main menu and type the code.";
 
 /// The Benchmark page's words (#5085): our own, in English as the rest of the launcher.
 const BENCH_ABOUT: &str = "Measures how smoothly TES4Forever runs on this PC: a camera flies the same route through each scene while every frame's time is recorded. Close other programs first.";
@@ -3468,18 +3468,13 @@ impl App {
     }
 
     /// The card's first row, the new game's start (src/start.rs, #2945, moved here from the
-    /// Mods page by #4313): the TTW on/off switch (on is TTW's start, off the base game's,
-    /// quest `00102037` and `FNVIntro.bik`), a "custom" tag for another mod's start, and
-    /// Custom…; #3229's warning under it while it applies. The card's Save writes it.
+    /// Mods page by #4313): a "custom" tag for another mod's start, and Custom…; #3229's
+    /// warning under it while it applies. The card's Save writes it. TES4Forever shows no
+    /// TTW on/off switch (#10): Tale of Two Wastelands is a New Vegas mod.
     fn start_row(&mut self, ui: &mut egui::Ui, ttw: Option<bool>) {
         use crate::start;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("New game start").strong()).on_hover_text("For mods that start somewhere else (their install guide gives the values). TTW off is the New Vegas opening and its film. Saved to TES4Forever.ini's [General].");
-            let mut ttw_on = self.ini.start.is_ttw();
-            let label = if ttw_on { "TTW on" } else { "TTW off" };
-            if ui.checkbox(&mut ttw_on, label).on_hover_text("On: quest 001FFFF8 and no intro film. Off: the base game, quest 00102037 and FNVIntro.bik. Save to keep it.").changed() {
-                self.ini.start = if ttw_on { start::Fields::ttw() } else { start::Fields::original() };
-            }
+            ui.label(RichText::new("New game start").strong()).on_hover_text("For mods that start somewhere else (their install guide gives the values). Saved to TES4Forever.ini's [General].");
             if self.ini.start.is_custom() {
                 ui.label(RichText::new("custom").small().color(theme::p().accent_text)).on_hover_text("Another mod's start quest or intro film, set with Custom…");
             }
@@ -4631,7 +4626,7 @@ impl App {
                 egui::ScrollArea::vertical().id_salt("profile-tab").auto_shrink([false, false]).show(ui, |ui| self.profile_row(ui));
             }
             TAB_FAQ => coming_tab(ui, "Short answers about the mod list, load order and installs."),
-            TAB_RESOURCES => coming_tab(ui, "Links to guides and tools for New Vegas mods."),
+            TAB_RESOURCES => coming_tab(ui, "Links to guides and tools for Oblivion mods."),
             _ => self.plugin_column(ui),
         }
     }
@@ -7633,11 +7628,11 @@ impl App {
             *act = Some(PluginAct::Selected(false));
             ui.close();
         }
-        if ui.add_enabled(!base, egui::Button::new("Enable all")).on_hover_text("Turns on every plugin except FalloutNV.esm.").clicked() {
+        if ui.add_enabled(!base, egui::Button::new("Enable all")).on_hover_text("Turns on every plugin except the game's master file.").clicked() {
             *act = Some(PluginAct::All(true));
             ui.close();
         }
-        if ui.add_enabled(!base, egui::Button::new("Disable all")).on_hover_text("Turns off every plugin except FalloutNV.esm.").clicked() {
+        if ui.add_enabled(!base, egui::Button::new("Disable all")).on_hover_text("Turns off every plugin except the game's master file.").clicked() {
             *act = Some(PluginAct::All(false));
             ui.close();
         }
@@ -9306,7 +9301,7 @@ impl App {
             ui.add_space(8.0);
             egui::Grid::new("start_custom_fields").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
                 ui.label("Start quest");
-                ui.add(egui::TextEdit::singleline(&mut draft.quest).hint_text("FormID or editor ID; 00102037 is New Vegas").desired_width(300.0));
+                ui.add(egui::TextEdit::singleline(&mut draft.quest).hint_text("FormID or editor ID").desired_width(300.0));
                 ui.end_row();
                 ui.label("Intro film");
                 ui.add_enabled(!draft.no_film, egui::TextEdit::singleline(&mut draft.film).hint_text(r"a .bik file in Data\Video").desired_width(300.0));
@@ -9466,7 +9461,7 @@ impl App {
 
     fn game_page(&mut self, ui: &mut egui::Ui) {
         ui.heading(theme::heading_text("Game folder"));
-        ui.label(RichText::new("Your Oblivion or Fallout: New Vegas folder, the one holding Data. TES4Forever only reads it.").small().color(theme::p().weak));
+        ui.label(RichText::new("Your Oblivion folder, the one holding Data. TES4Forever only reads it.").small().color(theme::p().weak));
         ui.add_space(8.0);
         card(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -9476,16 +9471,16 @@ impl App {
                 ui.add(egui::TextEdit::singleline(&mut self.game_edit).desired_width(ui.available_width() - reserve));
                 if ui.button("Browse…").clicked() {
                     if cfg!(windows) {
-                        if let Some(d) = pick_folder("Your Fallout: New Vegas folder") {
+                        if let Some(d) = pick_folder("Your Oblivion folder") {
                             self.game_edit = d.display().to_string();
                         }
                     } else {
-                        self.ask_path(PathBox::new("Your Fallout: New Vegas folder", PathKind::Folder, PathFor::GameFolder).with_text(&self.game_edit));
+                        self.ask_path(PathBox::new("Your Oblivion folder", PathKind::Folder, PathFor::GameFolder).with_text(&self.game_edit));
                     }
                 }
                 if !cfg!(windows) && ui.button("Find game folder").clicked() {
                     match Self::game_folders().as_slice() {
-                        [] => self.message = Some(("No Fallout: New Vegas folder in Steam, GOG, or Epic.".into(), true)),
+                        [] => self.message = Some(("No Oblivion folder in Steam, GOG, or Epic.".into(), true)),
                         [one] => {
                             self.game_edit = one.0.display().to_string();
                             self.message = Some((format!("Filled in {} from {}.", one.0.display(), one.1), false));

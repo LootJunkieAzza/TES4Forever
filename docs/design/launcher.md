@@ -135,9 +135,10 @@ Graphics, the launcher on High performance [design].
   only forgets the choice. The rules: install-layout.md, Moving the home.
   The start's row (`src/start.rs`, #2945; on the Mods page until #4313) is `[General]
   sCharGenQuest` and `sIntroMovie`, written by the card's Save only when it changed (an empty
-  field takes its line out, the game's default; "No intro film" writes `sIntroMovie=`). A
-  **TTW on/off** switch fills in TTW's values (`001FFFF8`, no film) or the base game's
-  (`00102037` (VCG00), `FNVIntro.bik`; docs/spec-notes/new-game-start.md); a gold "custom" tag
+  field takes its line out, the game's default; "No intro film" writes `sIntroMovie=`).
+  TES4Forever's launcher has no **TTW on/off** switch (#10: Tale of Two Wastelands is a New
+  Vegas mod; NVForever's fills in TTW's values or the base game's,
+  docs/spec-notes/new-game-start.md); a gold "custom" tag
   shows while the start is neither (`start::Fields::is_custom`); **Custom…** opens a window
   with the start quest, the intro film (a `.bik` file in `Data\Video`) and "No intro film",
   whose OK puts them on the card (Cancel, Escape or a click outside changes nothing; #4288).

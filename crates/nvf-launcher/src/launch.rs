@@ -189,10 +189,11 @@ pub fn usual_oblivion_folders(home: Option<&Path>, windows: bool) -> Vec<PathBuf
     [".local/share/Steam", ".steam/steam"].iter().map(|s| home.join(s).join(STEAM_OBLIVION.iter().collect::<PathBuf>())).collect()
 }
 
-/// Usual folders for all supported games (Fallout: New Vegas first, then Oblivion).
+/// Usual folders for all supported games: Oblivion first, TES4Forever's game (#10), then
+/// Fallout: New Vegas.
 pub fn all_usual_game_folders(home: Option<&Path>, windows: bool) -> Vec<PathBuf> {
-    let mut out = usual_game_folders(home, windows);
-    out.extend(usual_oblivion_folders(home, windows));
+    let mut out = usual_oblivion_folders(home, windows);
+    out.extend(usual_game_folders(home, windows));
     out
 }
 
@@ -332,8 +333,9 @@ mod tests {
         assert_eq!(first_usable(&linux, |_| false), None);
         let all_win = all_usual_game_folders(None, true);
         assert_eq!(all_win.len(), 4);
-        assert_eq!(all_win[2], PathBuf::from(r"C:\Program Files (x86)\Steam").join("steamapps").join("common").join("Oblivion"));
-        assert_eq!(all_win[3], PathBuf::from(r"C:\GOG Games\Oblivion"));
+        assert_eq!(all_win[0], PathBuf::from(r"C:\Program Files (x86)\Steam").join("steamapps").join("common").join("Oblivion"));
+        assert_eq!(all_win[1], PathBuf::from(r"C:\GOG Games\Oblivion"));
+        assert_eq!(all_win[2], windows[0], "New Vegas's after Oblivion's (#10)");
     }
 
     /// #2938: when the game would find its folder.

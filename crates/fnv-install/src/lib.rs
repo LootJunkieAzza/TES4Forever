@@ -247,7 +247,7 @@ pub enum InstallError {
     /// The message embeds the io::Error, so it is not declared as #[source].
     #[error("{}: {}", .0.display(), .1)]
     Io(PathBuf, std::io::Error),
-    #[error("{} is not a supported game install (expected Data\\FalloutNV.esm or Data\\Oblivion.esm inside it)", .0.display())]
+    #[error("{} is not a supported game install (expected Data\\Oblivion.esm or Data\\FalloutNV.esm inside it)", .0.display())]
     NotAGameInstall(PathBuf),
     #[error("TES4Forever and the original game overlap:{}", .0.iter().map(|x| format!("\n  - {x}")).collect::<String>())]
     Overlap(Vec<Violation>),
@@ -730,7 +730,7 @@ struct LegacyConfig {
     game_dir: Option<PathBuf>,
 }
 
-const INI_HEADER: &str = "; TES4Forever settings. Path is your Fallout: New Vegas folder (the one holding Data);\n; change it here, or delete this file to be asked again at the next start.\n; [design, #2215] Pip-Boy pages use their menu files by default.\n; To use hand-built Pip-Boy pages, add a [UI] section with an empty TileMenus= line.\n";
+const INI_HEADER: &str = "; TES4Forever settings. Path is your Oblivion folder (the one holding Data);\n; change it here, or delete this file to be asked again at the next start.\n; [design, #2215] Pip-Boy pages use their menu files by default.\n; To use hand-built Pip-Boy pages, add a [UI] section with an empty TileMenus= line.\n";
 
 impl Config {
     /// The INI, else the `nvforever.json` of an earlier build in the same folder, else
