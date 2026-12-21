@@ -679,28 +679,9 @@ mod dialogue_hook {
     use nvf_play::dialogue_menu::{DialogueMenu, MenuView};
 
     pub(crate) fn live_oblivion_disposition(g: &fnv_game::Game<'_>, actor: fnv_sim::FormId) -> u8 {
-        if let Some(&saved) = g
-            .extra
-            .get(&actor)
-            .and_then(|x| x.dispositions.get(&fnv_sim::FormId::PLAYER_REF))
-        {
-            return saved.round().clamp(0.0, 100.0) as u8;
-        }
-        let base_id = g.world.placed.get(actor).map(|p| p.base).unwrap_or(actor);
-        let base = g
-            .data
-            .actors
-            .get(&base_id)
-            .map_or(50, |d| d.disposition_base) as f32;
-        let player_pers = g
-            .player
-            .oblivion
-            .as_ref()
-            .map_or(40.0, |o| f32::from(o.attribute(fnv_game::oblivion_rpg::OblivionAttribute::Personality)));
-        let npc_pers = if base > 0.0 { base } else { 40.0 };
-        let pers_offset = ((player_pers - npc_pers) / 4.0).floor();
-        let fame_bonus = ((g.oblivion_scripts.fame.max(0) / 10) * 3).min(20) as f32;
-        (base + pers_offset + fame_bonus).round().clamp(0.0, 100.0) as u8
+        fnv_game::oblivion_scripts::effective_disposition(g, actor, fnv_sim::FormId::PLAYER_REF)
+            .round()
+            .clamp(0.0, 100.0) as u8
     }
 
 /// Oblivion-mode parchment dialogue drawer (leaves FNV `draw` completely untouched).

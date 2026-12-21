@@ -3443,7 +3443,10 @@ pub fn spawn_model(
     let idle = model.rig.as_ref().and_then(|rig| rig.idle.as_ref()).filter(|c| !(c.only_free_motion() && is_item(&base.sig)));
     // An activator whose model joins its bodies (a swinging trap): its nodes, for its
     // bodies to move once it is let go (swing_traps.rs).
-    let jointed = model.jointed && &base.sig == b"ACTI";
+    let jointed = model.jointed
+        && (&base.sig == b"ACTI"
+            || (nvf_assets::data::oblivion_game()
+                && nvf_oblivion::havok_objects::is_oblivion_constrained_base(&base.sig)));
     // A destroyed reference drawn with its destruction model (destroyed.rs: not its base
     // object's model) whose bodies are loose parts, a car's hulk: its nodes, for the
     // bodies to move once they fall (wrecks.rs). Any other model in place of the base's

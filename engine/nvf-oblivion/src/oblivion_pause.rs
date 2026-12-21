@@ -66,13 +66,13 @@ const BACKDROP_SCRIM: Color = Color::srgba(0.02, 0.015, 0.01, 0.56);
 const HIGHLIGHT_ROW: Color = Color::srgba(0.42, 0.24, 0.10, 0.24);
 const STATUS_INK: Color = Color::srgba(0.46, 0.18, 0.08, 0.96);
 
-/// Authentic 2006 Oblivion Pause System items (Difficulty is in Options -> Gameplay
-/// and UI Layout is in Options -> TES4F Features, eliminating redundant overflow row).
-const MAIN_ITEMS: [MainAction; 5] = [
+/// Authentic Oblivion Pause System items plus ported NVForever Photo Mode.
+const MAIN_ITEMS: [MainAction; 6] = [
     MainAction::Return,
     MainAction::Save,
     MainAction::Load,
     MainAction::Options,
+    MainAction::PhotoMode,
     MainAction::Quit,
 ];
 
@@ -84,6 +84,7 @@ enum MainAction {
     Save,
     Load,
     Options,
+    PhotoMode,
     Quit,
 }
 
@@ -94,6 +95,7 @@ impl MainAction {
             Self::Save => "Save",
             Self::Load => "Load",
             Self::Options => "Options",
+            Self::PhotoMode => "Photo Mode",
             Self::Quit => "Quit",
         }
     }
@@ -291,6 +293,7 @@ pub(crate) fn handle_keys(
     mut state: ResMut<OblivionPauseState>,
     mut commands: Commands,
     mut menu: SaveMenu,
+    mut photo_ask: Option<ResMut<nvf_play::photo_mode::PhotoRequest>>,
     mut ui_settings: Option<ResMut<OblivionUiSettings>>,
     mut to_main: MessageWriter<MainMenuRequest>,
     mut exit: MessageWriter<AppExit>,
@@ -332,7 +335,7 @@ pub(crate) fn handle_keys(
             } else if pick {
                 if let Some(&action) = MAIN_ITEMS.get(state.selected) {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
-                    run_main_action(action, &mut state, &mut commands, &mut menu);
+                    run_main_action(action, &mut state, &mut commands, &mut menu, photo_ask.as_deref_mut());
                 }
             }
         }
@@ -423,6 +426,7 @@ fn run_main_action(
     state: &mut OblivionPauseState,
     commands: &mut Commands,
     menu: &mut SaveMenu,
+    photo_ask: Option<&mut nvf_play::photo_mode::PhotoRequest>,
 ) {
     match action {
         MainAction::Return => commands.queue(request_resume),
@@ -436,6 +440,15 @@ fn run_main_action(
             state.set_page(OblivionPausePage::Load);
         }
         MainAction::Options => commands.insert_resource(nvf_play::pause::PageRequest(Some(settings_page()))),
+        MainAction::PhotoMode => {
+            if let Some(p) = photo_ask {
+                info!("oblivion pause menu: photo mode");
+                p.0 = true;
+                commands.queue(request_resume);
+            } else {
+                warn!("oblivion pause menu: photo mode is not installed");
+            }
+        }
         MainAction::Quit => state.set_page(OblivionPausePage::Quit),
     }
 }
@@ -510,7 +523,7 @@ fn draw_pause(
     state.drawn_revision = Some(state.revision);
 
     let (panel_w, panel_h) = match page {
-        OblivionPausePage::Main => (420.0, 490.0),
+        OblivionPausePage::Main => (420.0, 540.0),
         OblivionPausePage::Load => (700.0, 580.0),
         OblivionPausePage::Options => (560.0, 430.0),
         OblivionPausePage::Quit => (460.0, 368.0),
@@ -1062,6 +1075,7 @@ fn on_pause_btn_click(
     mut state: ResMut<OblivionPauseState>,
     mut commands: Commands,
     mut menu: SaveMenu,
+    mut photo_ask: Option<ResMut<nvf_play::photo_mode::PhotoRequest>>,
     mut ui_settings: Option<ResMut<OblivionUiSettings>>,
     mut to_main: MessageWriter<MainMenuRequest>,
     mut exit: MessageWriter<AppExit>,
@@ -1073,7 +1087,7 @@ fn on_pause_btn_click(
     match *btn {
         PauseBtn::Main(action) => {
             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
-            run_main_action(action, &mut state, &mut commands, &mut menu);
+            run_main_action(action, &mut state, &mut commands, &mut menu, photo_ask.as_deref_mut());
         }
         PauseBtn::LoadRow(idx) => {
             if let Some((path, _)) = state.saves.get(idx) {

@@ -430,16 +430,17 @@
     },
     {
       "opcode": "0x1124",
-      "name": "PlayMagicShaderVisuals",
+      "name": "PlayMagicEffectVisuals",
       "params": ["value", "value"],
       "trailer": [],
-      "note": "nargs=1 (shader) or nargs=2 (shader, duration)"
+      "note": "TES4 pme: nargs=1 (MGEF 4-char code) or nargs=2 (MGEF, duration); 0x1123 is PlayMagicShaderVisuals"
     },
     {
       "opcode": "0x1126",
-      "name": "StopMagicShaderVisuals",
+      "name": "StopMagicEffectVisuals",
       "params": ["value"],
-      "trailer": []
+      "trailer": [],
+      "note": "TES4 sme: 4-char MGEF code; 0x1125 is StopMagicShaderVisuals"
     },
     {
       "opcode": "0x112A",

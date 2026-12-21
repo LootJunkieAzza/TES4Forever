@@ -305,12 +305,21 @@ pub fn say_to(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
         g.coop_replay_say_to(speaker, target, topic);
         return none();
     }
-    if g.say_by_script(speaker, Some(target), topic, true).is_some() {
+    let spoke = g.say_by_script(speaker, Some(target), topic, true).is_some();
+    if spoke {
         if a.num_or(3, 0.0) != 0.0 {
             g.set_line_look(speaker, LineLook::Speaker);
         }
         // forceSubtitleFlag as Say's ForceSubtitles (207 shipped calls pass 1).
         g.set_line_flags(speaker, a.num_or(2, 0.0) != 0.0, false);
+    }
+    if g.is_oblivion() {
+        let secs = if spoke {
+            g.speech.iter().rev().find(|s| s.place() == speaker && s.topic == topic).map_or(0.5, |s| s.remaining.max(0.5))
+        } else {
+            0.0
+        };
+        return Ok(Value::Num(secs));
     }
     none()
 }
@@ -327,8 +336,20 @@ pub fn say_to(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
 pub fn say(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
     let speaker = ctx.subject()?;
     let topic = a.form(0)?;
-    if g.say_by_script(speaker, None, topic, false).is_some() {
-        g.set_line_flags(speaker, a.num_or(1, 0.0) != 0.0, a.num_or(3, 0.0) != 0.0);
+    // Oblivion `Say topic [forceSub] [speakAsActor] [is2D]` allows a 3rd actor override
+    // (e.g. `ArenaGalleryMarkerRef.Say Announcer 1 ArenaMouth 1`).
+    let actor = if g.is_oblivion() { a.opt_form(2).unwrap_or(speaker) } else { speaker };
+    let spoke = g.say_by_script(actor, None, topic, false).is_some();
+    if spoke {
+        g.set_line_flags(actor, a.num_or(1, 0.0) != 0.0, a.num_or(3, 0.0) != 0.0);
+    }
+    if g.is_oblivion() {
+        let secs = if spoke {
+            g.speech.iter().rev().find(|s| s.place() == actor && s.topic == topic).map_or(0.5, |s| s.remaining.max(0.5))
+        } else {
+            0.0
+        };
+        return Ok(Value::Num(secs));
     }
     none()
 }

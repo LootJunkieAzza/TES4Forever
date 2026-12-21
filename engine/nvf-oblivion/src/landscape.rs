@@ -23,8 +23,12 @@ pub fn tree_limit(far: f32) -> f32 {
 }
 
 pub fn far_mesh(path: &str) -> Option<String> {
-    let stem = path.strip_suffix(".nif")?;
-    (!stem.ends_with("_far")).then(|| format!("{stem}_far.nif"))
+    if path.len() < 4 || !path[path.len() - 4..].eq_ignore_ascii_case(".nif") {
+        return None;
+    }
+    let stem = &path[..path.len() - 4];
+    let already_far = stem.len() >= 4 && stem[stem.len() - 4..].eq_ignore_ascii_case("_far");
+    (!already_far).then(|| format!("{stem}_far.nif"))
 }
 
 /// Grid step radius (Chebyshev distance from camera cell) for Oblivion's extended
@@ -159,14 +163,17 @@ pub fn oblivion_leaf_card_size(
         || lower.contains("juniper")
         || lower.contains("yew")
         || lower.contains("spruce")
-        || lower.contains("cedar");
+        || lower.contains("cedar")
+        || lower.contains("deodar");
     if is_conifer {
-        let max_local = 54.0 / tree_scale;
-        let peak = raw_size[0].max(raw_size[1]);
+        let max_local = 38.0 / tree_scale;
+        let scaled = [raw_size[0] * 0.78, raw_size[1] * 0.78];
+        let peak = scaled[0].max(scaled[1]);
         if peak > max_local && peak > 1e-6 {
             let k = max_local / peak;
-            return [raw_size[0] * k, raw_size[1] * k];
+            return [scaled[0] * k, scaled[1] * k];
         }
+        return scaled;
     }
     raw_size
 }
@@ -215,6 +222,65 @@ pub fn lod_tile_textures(world_id: u32, x: i32, y: i32) -> (String, String) {
 /// Oblivion LOD tile mesh path for worldspace FormID `world_id` and level-32 tile `(x, y)`.
 pub fn lod_tile_mesh(world_id: u32, x: i32, y: i32) -> String {
     format!(r"meshes\landscape\lod\{world_id}.{x:02}.{y:02}.32.nif")
+}
+
+/// Returns `true` if the VFS contains any level-32 Oblivion landscape LOD quad for
+/// `world_id` (`world_form_id & 0x00FF_FFFF`), probing standard 32-cell quad origins.
+pub fn world_has_lod_tiles(world_id: u32, exists: impl Fn(&str) -> bool) -> bool {
+    for x in (-96..=64).step_by(32) {
+        for y in (-96..=64).step_by(32) {
+            if exists(&lod_tile_mesh(world_id, x, y)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// One placed distant object decoded from an Oblivion `distantlod\<world>_<x>_<y>.lod` file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DistantLodInstance {
+    pub base_form_id: u32,
+    pub pos: [f32; 3],
+    pub rot: [f32; 3],
+    pub scale: f32,
+}
+
+/// Parses an Oblivion binary `distantlod\<world>_<x>_<y>.lod` placement file
+/// (`u32 num_forms`, then `num_forms × (u32 base_form_id, u32 count, count × 28B)`).
+pub fn parse_distant_lod_file(bytes: &[u8]) -> Option<Vec<DistantLodInstance>> {
+    if bytes.len() < 4 {
+        return None;
+    }
+    let num_forms = u32::from_le_bytes(bytes[0..4].try_into().ok()?) as usize;
+    let mut o = 4usize;
+    let mut out = Vec::new();
+    for _ in 0..num_forms {
+        if o + 8 > bytes.len() {
+            return None;
+        }
+        let base_form_id = u32::from_le_bytes(bytes[o..o + 4].try_into().ok()?);
+        let count = u32::from_le_bytes(bytes[o + 4..o + 8].try_into().ok()?) as usize;
+        o += 8;
+        let need = count.checked_mul(28)?;
+        if o.checked_add(need)? > bytes.len() {
+            return None;
+        }
+        for _ in 0..count {
+            let f = |off: usize| f32::from_le_bytes(bytes[off..off + 4].try_into().unwrap());
+            let inst = DistantLodInstance {
+                base_form_id,
+                pos: [f(o), f(o + 4), f(o + 8)],
+                rot: [f(o + 12), f(o + 16), f(o + 20)],
+                scale: f(o + 24),
+            };
+            o += 28;
+            if inst.pos.iter().all(|v| v.is_finite()) && inst.scale.is_finite() && inst.scale > 0.0 {
+                out.push(inst);
+            }
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]

@@ -1186,6 +1186,11 @@ impl PhysState {
         self.models.triggers(path).unwrap_or_default()
     }
 
+    pub fn model_objects_now(&self, data: Option<&GameData>, path: &str) -> Arc<Vec<fnv_collide::CollisionObject>> {
+        let Some(data) = data else { return Arc::default() };
+        self.models.objects(data, path, &mut LoadTimes::default()).unwrap_or_default()
+    }
+
     pub fn has_collision(&self, form_id: u32) -> bool {
         !self.world.ref_bodies(form_id).is_empty()
     }

@@ -399,12 +399,18 @@ fn handle_arrow_impacts(
     mut impacts: MessageReader<OblivionArrowImpact>,
     mut models: ModelCtx,
     mut active: ResMut<ActiveArrowEntities>,
+    mut phys: Option<ResMut<nvf_play::phys::PhysState>>,
     mut actor_effects: Option<ResMut<nvf_oblivion::oblivion_magic::OblivionMagicActorEffects>>,
     mut transforms: Query<&mut Transform>,
     root: Query<Entity, With<WorldRoot>>,
 ) {
     let world_root = root.single().ok();
     for req in impacts.read() {
+        // Apply Havok impulse to struck loose clutter (e.g. knocking Welkynd & Varla stones off pedestals!).
+        if let (Some(target_raw), Some(p)) = (req.target, phys.as_deref_mut()) {
+            let imp = [0.0, 0.0, 120.0];
+            let _ = p.world.push_ref(target_raw, req.position, imp, 320.0);
+        }
         // P1-11: Commit Marksman Expert/Master paralysis result onto the live target.
         if req.paralyzed {
             if let (Some(target_raw), Some(ae)) = (req.target, actor_effects.as_deref_mut()) {

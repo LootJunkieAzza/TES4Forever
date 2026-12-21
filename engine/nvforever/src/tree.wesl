@@ -203,11 +203,12 @@ fn fragment(
     }
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
-    // Oblivion soft two-sided transmissive canopy fill: prevents razor-sharp 50/50
-    // pitch-black splits when a cliff/tree shadow cuts across a SpeedTree crown.
+    // Oblivion soft two-sided transmissive canopy fill: prevents harsh 50/50 dark
+    // splits across SpeedTree crowns while staying in the same view-exposed radiance
+    // space as `apply_pbr_lighting` (lights.* are unexposed physical units).
     @if(!PREPASS_PIPELINE && OBLIVION_FOLIAGE) {
         let albedo = pbr_input.material.base_color.rgb;
-        let sky_fill = lights.ambient_color.rgb * 0.24;
+        let sky_fill = lights.ambient_color.rgb * view.exposure * 0.12;
         var trans = vec3<f32>(0.0);
         if lights.n_directional_lights > 0u {
             let sun = lights.directional_lights[0];
@@ -215,9 +216,9 @@ fn fragment(
             let v_dir = normalize(view.world_position.xyz - in.world_position.xyz);
             let wrap = saturate(dot(pbr_input.N, l_dir) * 0.5 + 0.5);
             let back = pow(saturate(dot(-l_dir, v_dir)), 2.0) * 0.35;
-            trans = sun.color.rgb * (0.00018 * (0.28 * wrap + back));
+            trans = (sun.color.rgb / 3.14159265) * view.exposure * (0.06 * wrap + 0.14 * back);
         }
-        out.color = vec4<f32>(out.color.rgb + albedo * (sky_fill + trans), out.color.a);
+        out.color = vec4<f32>(out.color.rgb + albedo * min(sky_fill + trans, vec3<f32>(0.35)), out.color.a);
     }
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     @if(!PREPASS_PIPELINE && SOFT_EDGES) out.color.a = edge;

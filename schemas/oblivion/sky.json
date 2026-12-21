@@ -1574,10 +1574,17 @@
           "note": "TES4 REGN.RDMP (117 occurrences across official Oblivion plugins, 5..=28 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDMO": {
-          "name": "Music",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 REGN.RDMO (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "name": "Music Type",
+          "type": {
+            "enum": "u32",
+            "values": {
+              "0": "Default",
+              "1": "Public",
+              "2": "Dungeon"
+            }
+          },
+          "confidence": "observed",
+          "note": "TES4 REGN.RDMO is a 4-byte music-type enum (0=Default, 1=Public, 2=Dungeon), not a FormID"
         },
         "RDSI": {
           "name": "Incidental MediaSet",

@@ -324,6 +324,12 @@ pub struct LodState {
     pub settings: LodSettings,
     pub enabled: bool,
     world_name: String,
+    /// Low-24-bit FormID of the LOD worldspace (`world.index.lod_world(world.world) & 0x00FF_FFFF`),
+    /// used by TES4 Oblivion `<wid>.<x>.<y>.32.nif` terrain LOD tiles across Tamriel (60),
+    /// Shivering Isles, Oblivion realms, and Camoran Paradise.
+    world_id: u32,
+    /// Cached VFS check: whether this Oblivion worldspace ships `<wid>.<x>.<y>.32.nif` tiles.
+    oblivion_tiles_checked: Option<bool>,
     /// The south-west cell of the world's LOD grid ([`grid_origin`]).
     origin: Grid,
     /// The camera's cell the drawn chunks were chosen for.
@@ -608,12 +614,15 @@ struct GenChunk {
 impl LodState {
     pub fn new(world: &WorldData, settings: LodSettings, enabled: bool, gen: Option<GenState>) -> LodState {
         // A child with Use LOD Data shows its parent's files (`WorldIndex::lod_world`, #2345).
-        let name = world.index.worldspaces[&world.index.lod_world(world.world)].edid.clone().unwrap_or_default().to_ascii_lowercase();
+        let lod_wid = world.index.lod_world(world.world);
+        let name = world.index.worldspaces[&lod_wid].edid.clone().unwrap_or_default().to_ascii_lowercase();
         LodState {
             vwd: default(),
             settings,
             enabled,
             world_name: name,
+            world_id: lod_wid & 0x00FF_FFFF,
+            oblivion_tiles_checked: None,
             origin: (0, 0),
             centre: None,
             chosen: Vec::new(),
@@ -676,10 +685,15 @@ impl LodState {
         format!("LOD chunks {} (levels 4/8/16/32: {}/{}/{}/{}) generated {} (baking {}) blocks {} trees {}", self.chunks, l[0], l[1], l[2], l[3], self.generated, self.gen_pending(), self.blocks, self.trees.count)
     }
 
+    fn uses_oblivion_lod(&self) -> bool {
+        nvf_assets::data::oblivion_game()
+            && (self.oblivion_tiles_checked.unwrap_or(self.world_name == "tamriel"))
+    }
+
     fn terrain_path(&self, (l, x, y): Chunk) -> String {
-        if nvf_assets::data::oblivion_game() && self.world_name == "tamriel" {
+        if self.uses_oblivion_lod() {
             return if l == 32 {
-                nvf_oblivion::landscape::lod_tile_mesh(60, x, y)
+                nvf_oblivion::landscape::lod_tile_mesh(self.world_id, x, y)
             } else {
                 String::new()
             };
@@ -989,11 +1003,18 @@ pub fn update_lod(
     poll_generated(&mut lod, &mut models);
     let gen_radius = lod.gen.as_ref().map_or(-1, |g| g.radius);
     let near_gen = move |&(x, y): &Grid| ((x - o.0).div_euclid(LEVEL) - centre_chunk.0).abs().max(((y - o.1).div_euclid(LEVEL) - centre_chunk.1).abs()) <= gen_radius;
+    if nvf_assets::data::oblivion_game() && lod.oblivion_tiles_checked.is_none() {
+        let wid = lod.world_id;
+        let has_tiles = lod.world_name == "tamriel"
+            || nvf_oblivion::landscape::world_has_lod_tiles(wid, |p| models.data.vfs.exists(p));
+        lod.oblivion_tiles_checked = Some(has_tiles);
+    }
+    let obl_lod = lod.uses_oblivion_lod();
     if lod.centre != Some(c) {
         lod.centre = Some(c);
         let p = g.truncate();
         let s = lod.settings;
-        lod.chosen = if nvf_assets::data::oblivion_game() && lod.world_name == "tamriel" {
+        lod.chosen = if obl_lod {
             oblivion_lod::tiles(p, s.terrain_reach(), o, gen_radius)
         } else {
             select_chunks(p, &s, o)
@@ -1041,7 +1062,7 @@ pub fn update_lod(
     let budget_ms = pace.time(std::time::Duration::from_secs_f32(REBUILD_BUDGET_MS / 1000.0)).as_secs_f32() * 1000.0;
     let over_budget = |rebuilt: usize| rebuilt > 0 && started.elapsed().as_secs_f32() * 1000.0 >= budget_ms;
     let chosen = std::mem::take(&mut lod.chosen);
-    let obl_tamriel = nvf_assets::data::oblivion_game() && lod.world_name == "tamriel";
+    let obl_tamriel = lod.uses_oblivion_lod();
     for &chunk in &chosen {
         let tile_full = obl_tamriel.then(|| oblivion_lod::tile_cut(chunk, &full, lod.gen.as_ref())).flatten();
         let active_full = tile_full.as_ref().unwrap_or(&full);
@@ -1323,8 +1344,8 @@ fn spawn_terrain(
         // align unflagged terrain chunks with loaded and generated terrain roughness
         // and reflectance (#6158), and mark it as LOD terrain for the Physical
         // macro/strata breakup (#6176).
-        if nvf_assets::data::oblivion_game() && lod.world_name == "tamriel" {
-            oblivion_lod::texture(models, &s.material, cx, cy);
+        if lod.uses_oblivion_lod() {
+            oblivion_lod::texture(models, &s.material, lod.world_id, cx, cy);
         }
         let physical = nvf_assets::authored::physical_pbr();
         if models.materials.get(&s.material).is_some_and(|m| lod_terrain_material_needs_setup(m, physical)) {

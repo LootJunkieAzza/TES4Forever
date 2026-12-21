@@ -266,13 +266,19 @@ impl BaseObject {
     }
 }
 
-/// OBND as (min, max) corners from a record's fields.
+/// OBND as (min, max) corners from a record's fields, falling back to TES4 4-byte `f32 MODB`
+/// bounding sphere radius (`([-r,-r,-r], [r,r,r])`) when `OBND` is absent.
 fn object_bounds(f: &Fields) -> Option<([f32; 3], [f32; 3])> {
     let corner = |v: &serde_json::Value, k: &str| -> Option<[f32; 3]> {
         let c = v.get(k)?;
         Some([num(c, "x")? as f32, num(c, "y")? as f32, num(c, "z")? as f32])
     };
-    f.get(b"OBND").and_then(|b| Some((corner(&b, "min")?, corner(&b, "max")?)))
+    if let Some(b) = f.get(b"OBND").and_then(|b| Some((corner(&b, "min")?, corner(&b, "max")?))) {
+        return Some(b);
+    }
+    let modb = f.subs.iter().find(|s| &s.sig == b"MODB").filter(|s| s.data.len() >= 4)?;
+    let r = f32::from_le_bytes([modb.data[0], modb.data[1], modb.data[2], modb.data[3]]);
+    (r.is_finite() && r > 0.0).then_some(([-r, -r, -r], [r, r, r]))
 }
 
 pub fn base_object(lo: &LoadOrder, schema: &Schema, fid: u32) -> Option<BaseObject> {
@@ -340,6 +346,8 @@ pub fn tree_record(lo: &LoadOrder, schema: &Schema, fid: u32) -> Option<TreeReco
 /// DOOR FNAM flag bits [documented: xEdit wbDefinitionsFNV.pas DOOR; schemas/fnv
 /// objects.json numbers them from bit 0].
 pub mod door_flags {
+    /// TES4 Oblivion DOOR FNAM bit 0 (`Oblivion Gate`).
+    pub const OBLIVION_GATE: u8 = 0x01;
     pub const AUTOMATIC: u8 = 0x02;
     pub const HIDDEN: u8 = 0x04;
     pub const MINIMAL_USE: u8 = 0x08;

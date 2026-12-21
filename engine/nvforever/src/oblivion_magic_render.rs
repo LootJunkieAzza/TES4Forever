@@ -266,13 +266,16 @@ fn live_cast_and_summon_hotkeys(
     let (Some(player), Some(rt_res)) = (player, runtime.as_deref_mut()) else {
         return;
     };
-    let is_riding = script
+    let (is_riding, fighting_locked) = script
         .as_deref()
         .and_then(|s| s.rt.as_ref())
-        .is_some_and(|rt| {
-            rt.game.oblivion_scripts.riding_horse || rt.game.other.drivables.horses.mounted.is_some()
+        .map_or((false, false), |rt| {
+            (
+                rt.game.oblivion_scripts.riding_horse || rt.game.other.drivables.horses.mounted.is_some(),
+                rt.game.player.controls_disabled[1],
+            )
         });
-    if rt_res.state.paralyzed || is_riding {
+    if rt_res.state.paralyzed || is_riding || fighting_locked {
         return;
     }
     let Some(data) = rt_res.data.clone() else {

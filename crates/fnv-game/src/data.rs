@@ -1814,24 +1814,46 @@ fn carries_units_copying(r: &Record) -> bool {
     UNIT_SIGS.contains(&&r.header.sig) || (&r.header.sig == b"REFR" && r.subrecords().is_ok_and(|subs| subs.iter().any(|s| &s.sig == b"XPPA")))
 }
 
-/// The first OBND of a readable record, if it holds six values.
+/// The first OBND of a readable record, if it holds six values; falls back to TES4
+/// 4-byte `f32 MODB` bounding sphere radius when `OBND` is absent.
 fn bounds_of(r: &Record) -> Option<[i16; 6]> {
     let mut first: Option<Option<[i16; 6]>> = None;
+    let mut modb_r: Option<f32> = None;
     r.visit_subrecords(|sig, data| {
         if sig == b"OBND" && first.is_none() {
             let v = data.as_chunks::<2>().0;
             first = Some((v.len() >= 6).then(|| std::array::from_fn(|i| i16::from_le_bytes(v[i]))));
+        } else if sig == b"MODB" && modb_r.is_none() && data.len() >= 4 {
+            let r = f32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+            if r.is_finite() && r > 0.0 {
+                modb_r = Some(r);
+            }
         }
     })
     .ok()?;
-    first?
+    if let Some(obnd) = first {
+        return obnd;
+    }
+    modb_r.map(|r| {
+        let h = r.round().clamp(1.0, f32::from(i16::MAX)) as i16;
+        [-h, -h, -h, h, h, h]
+    })
 }
 
 /// [`bounds_of`] as it was first written, for [`GameData::build_the_long_way`].
 fn bounds_of_copying(r: &Record) -> Option<[i16; 6]> {
-    let s = r.subrecords().ok()?.into_iter().find(|s| &s.sig == b"OBND")?;
-    let v: Vec<i16> = s.data.as_chunks::<2>().0.iter().take(6).map(|b| i16::from_le_bytes(*b)).collect();
-    <[i16; 6]>::try_from(v).ok()
+    let subs = r.subrecords().ok()?;
+    if let Some(s) = subs.iter().find(|s| &s.sig == b"OBND") {
+        let v: Vec<i16> = s.data.as_chunks::<2>().0.iter().take(6).map(|b| i16::from_le_bytes(*b)).collect();
+        return <[i16; 6]>::try_from(v).ok();
+    }
+    let s = subs.iter().find(|s| &s.sig == b"MODB").filter(|s| s.data.len() >= 4)?;
+    let r = f32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+    if !(r.is_finite() && r > 0.0) {
+        return None;
+    }
+    let h = r.round().clamp(1.0, f32::from(i16::MAX)) as i16;
+    Some([-h, -h, -h, h, h, h])
 }
 
 /// Whether the record is readable and has one of `subs`; an unreadable record has none, as
@@ -4316,7 +4338,14 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                 }
             }
             if is_tes4_actor {
-                a.disposition_base = tes4_personality.unwrap_or(50);
+                // TES4 auto-calc NPCs store placeholder low personality (10..30) in NPC_.DATA
+                // while real Personality is derived from Race+Class (~40..55). Avoid making
+                // auto-calc townsfolk and guards hostile-curt (< 35) by default.
+                a.disposition_base = match tes4_personality {
+                    Some(p) if a.autocalc && p < 35 => 50,
+                    Some(p) if p > 0 => p,
+                    _ => 50,
+                };
                 if a.speed_mult == 0 {
                     a.speed_mult = 100;
                 }
@@ -4349,7 +4378,18 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
             let code = |sub: &[u8; 4], field: &str, v: &Json| field_code(schema, &sig, sub, Some(field), v);
             let ctx = crate::package::ReadCtx { code: &code, map: &map, format: lo.plugins[pi].format };
             let mut issues = Issues::default();
-            out.package = Some(crate::package::read(&decoded, &ctx, &mut |v| cond(v, &mut issues)));
+            let mut pkg = crate::package::read(&decoded, &ctx, &mut |v| cond(v, &mut issues));
+            // TES4 Oblivion stores 4-byte `PKDT` (`u16 flags + u8 type + u8 pad`) on ~561
+            // packages; when decoded under a wider schema, recover directly from raw bytes.
+            if lo.plugins[pi].format == fnv_esm::raw::HeaderFormat::Tes4 {
+                if let Some(raw_pkdt) = subs.iter().find(|s| &s.sig == b"PKDT") {
+                    if raw_pkdt.data.len() == 4 {
+                        pkg.flags = u32::from(u16::from_le_bytes([raw_pkdt.data[0], raw_pkdt.data[1]]));
+                        pkg.ty = crate::package::PackageType::from_code_for_format(raw_pkdt.data[2], lo.plugins[pi].format);
+                    }
+                }
+            }
+            out.package = Some(pkg);
             out.issues.merge(issues);
         }
         b"REPU" => {
@@ -4431,10 +4471,20 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
         }
         b"MGEF" => {
             if let Some((_, Some(v))) = decoded.iter().find(|(s, _)| *s == b"DATA") {
+                let is_tes4 = lo.plugins[pi].format == fnv_esm::raw::HeaderFormat::Tes4;
                 let archetype = v.get("archetype").and_then(|t| field_code(schema, &sig, b"DATA", Some("archetype"), t)).unwrap_or(-1);
                 let item = v.get("associated_item").and_then(hexid).filter(|&x| x != 0).and_then(map).map(FormId);
                 let actor_value = v.get("actor_value").and_then(|t| field_code(schema, &sig, b"DATA", Some("actor_value"), t));
-                let resistance = v.get("resistance_type").and_then(|t| field_code(schema, &sig, b"DATA", Some("resistance_type"), t));
+                let resistance = v
+                    .get("resistance_type")
+                    .or_else(|| is_tes4.then(|| v.get("resist_value")).flatten())
+                    .and_then(|t| {
+                        field_code(schema, &sig, b"DATA", Some("resistance_type"), t)
+                            .or_else(|| t.as_i64())
+                    });
+                let eff_sound = v
+                    .get("effect_sound")
+                    .or_else(|| is_tes4.then(|| v.get("casting_sound")).flatten());
                 out.magic_effect = Some(MagicEffectDef {
                     flags: flag_bits(v.get("flags")),
                     archetype,
@@ -4442,7 +4492,7 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                     actor_value: actor_value.and_then(|c| u16::try_from(c).ok()),
                     shader: v.get("effect_shader").and_then(hexid).filter(|&x| x != 0).and_then(map).map(FormId),
                     resistance: resistance.and_then(|c| u16::try_from(c).ok()),
-                    effect_sound: v.get("effect_sound").and_then(hexid).filter(|&x| x != 0).and_then(map).map(FormId),
+                    effect_sound: eff_sound.and_then(hexid).filter(|&x| x != 0).and_then(map).map(FormId),
                     hit_sound: v.get("hit_sound").and_then(hexid).filter(|&x| x != 0).and_then(map).map(FormId),
                 });
             }

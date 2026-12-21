@@ -9,12 +9,14 @@
 pub mod ai;
 pub mod ai_save_plugin;
 pub mod combat_render;
+pub mod havok_objects;
 pub mod landscape;
 pub mod magic_render;
 pub mod oblivion_actor_fire;
 pub mod oblivion_ai_save;
 pub mod oblivion_combat;
 pub mod oblivion_combat_hooks;
+pub mod oblivion_death;
 pub mod oblivion_draw_hooks;
 mod oblivion_flip_anim;
 pub mod oblivion_functional_probe;
@@ -60,6 +62,7 @@ impl Plugin for OblivionPlayPlugin {
         oblivion_hud::add_systems(app);
         oblivion_menu::install(app);
         oblivion_pause::install(app);
+        oblivion_death::install(app);
         oblivion_title::install(app);
         oblivion_lockpick_input::install(app);
         oblivion_draw_hooks::install(app);

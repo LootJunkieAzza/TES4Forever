@@ -210,19 +210,20 @@ pub(crate) fn oblivion_actor_attacks(
                 );
             }
             // Sync player HP/Fatigue + award Block/Armor XP (unless negated by 100% Reflect Damage).
-            if let Some(ch) = script
-                .as_deref_mut()
-                .and_then(|s| s.rt.as_mut())
-                .and_then(|rt| rt.game.player.oblivion.as_mut())
-            {
-                ch.health = (ch.health - res.final_damage).max(0.0);
-                ch.fatigue = obl.fatigue;
-                if res.blocked {
-                    let _ = ch.add_skill_xp(OblivionSkill::Block, 0.5);
-                } else if obl.reflect_damage_pct < 100.0 && !obl.armor.is_empty() {
-                    let heavy = obl.armor.iter().any(|p| p.heavy && p.condition > 0.0);
-                    let armor_skill = if heavy { OblivionSkill::HeavyArmor } else { OblivionSkill::LightArmor };
-                    let _ = ch.add_skill_xp(armor_skill, 1.0);
+            if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                let auth_hp = fnv_game::functions::actor_health(&mut rt.game, FormId::PLAYER_REF);
+                if let Some(ch) = rt.game.player.oblivion.as_mut() {
+                    ch.health = auth_hp
+                        .map(|h| (h as f32).clamp(0.0, ch.max_health))
+                        .unwrap_or_else(|_| (ch.health - res.final_damage).max(0.0));
+                    ch.fatigue = obl.fatigue;
+                    if res.blocked {
+                        let _ = ch.add_skill_xp(OblivionSkill::Block, 0.5);
+                    } else if obl.reflect_damage_pct < 100.0 && !obl.armor.is_empty() {
+                        let heavy = obl.armor.iter().any(|p| p.heavy && p.condition > 0.0);
+                        let armor_skill = if heavy { OblivionSkill::HeavyArmor } else { OblivionSkill::LightArmor };
+                        let _ = ch.add_skill_xp(armor_skill, 1.0);
+                    }
                 }
             }
         } else {

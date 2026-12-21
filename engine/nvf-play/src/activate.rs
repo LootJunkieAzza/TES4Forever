@@ -825,7 +825,17 @@ impl TargetPicker<'_,'_,'_>{
     let containers = of_kind(|d| matches!(d, BaseData::Container(_)));
     let activators = of_kind(|d| matches!(d, BaseData::Activator));
     let items = of_kind(|d| matches!(d, BaseData::Item(_)));
-    let yields = |outer: u32, inner: u32| containers.contains(&outer) || (activators.contains(&outer) && items.contains(&inner));
+    let open_doors: std::collections::HashSet<u32> = bounds
+        .iter()
+        .map(|b| b.0)
+        .chain(hit.and_then(|h| h.form_id))
+        .filter(|&id| {
+            sim.refs.get(FormId(id)).is_some_and(|p| p.teleport.is_none())
+                && sim.base_of(id).and_then(|b| sim.world.activation_base(b)).is_some_and(|f| matches!(f.data, BaseData::Door(_)))
+                && sim.world.peek(FormId(id)).is_some_and(|s| s.open)
+        })
+        .collect();
+    let yields = |outer: u32, inner: u32| containers.contains(&outer) || ((activators.contains(&outer) || open_doors.contains(&outer)) && items.contains(&inner));
     let beds: std::collections::HashSet<u32> = match script.as_deref().and_then(|s| s.rt.as_ref()) {
         Some(rt) if furniture_seen => {
             let bed = |id: u32| sim.base_of(id).and_then(|b| rt.game.data.furniture.get(&b)).is_some_and(|f| f & fnv_game::package::furniture::SLEEP != 0);

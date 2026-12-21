@@ -630,6 +630,7 @@ struct GatherExtra<'w> {
     play: Option<Res<'w, nvf_play::PlayWorld>>,
     player: Option<Res<'w, nvf_play::player::Player>>,
     activate: Option<Res<'w, nvf_play::activate::Target>>,
+    photo_mode: Option<Res<'w, nvf_play::photo_mode::PhotoMode>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -656,9 +657,13 @@ fn gather(
     let obl = game.and_then(|g| g.player.oblivion.as_ref());
     let obl_magic = game.and_then(|g| g.player.oblivion_magic.as_ref());
 
-    let health = obl
-        .map(|o| pool_ratio(o.health, o.max_health, view.health))
-        .unwrap_or_else(|| clamp_ratio(view.health));
+    // Authoritative player health comes 1:1 from `HudView::health` (`actor_health / max_health`),
+    // which uses Oblivion's `obl.max_health` so HUD health never desyncs from lethal HP.
+    let health = if view.health.is_finite() {
+        clamp_ratio(view.health)
+    } else {
+        obl.map(|o| pool_ratio(o.health, o.max_health, 1.0)).unwrap_or(1.0)
+    };
     let magicka = obl
         .map(|o| pool_ratio(o.magicka, o.max_magicka(), 1.0))
         .unwrap_or(1.0);
@@ -866,7 +871,7 @@ fn gather(
     };
 
     let next = OblivionHudState {
-        shown: view.shown,
+        shown: view.shown && !extra.photo_mode.as_deref().is_some_and(|p| p.on),
         layout,
         health,
         magicka,

@@ -148,56 +148,74 @@ pub const CHANGE_FORM_FLAGS: u32 = 0x0000_0001;
 /// `[documented: UESP Tes4Mod:Save_File_Format]`.
 pub const CHANGE_GLOB_VALUE: u32 = 0x0000_0001;
 
-/// `QUST` change-record flag for quest flags (`u8`) and current stage (`u8`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_QUST_FLAGS: u32 = 0x0000_0002;
-/// `QUST` change-record flag for completed stage indices (`u16` count + `[u8; count]`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_QUST_STAGES: u32 = 0x0000_0004;
-/// `QUST` change-record flag for quest script variables (`u16` count + `(u16, f64)` pairs)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_QUST_SCRIPT_VARS: u32 = 0x0000_0008;
+/// `QUST` change-record flag for quest flags (`u8`, bit 2)
+/// `[documented: UESP Oblivion Mod:Save File Format/QUST]`.
+pub const CHANGE_QUST_FLAGS: u32 = 0x0000_0004;
+/// `QUST` change-record flag for quest script data (bit 27)
+/// `[documented: UESP Oblivion Mod:Save File Format/QUST]`.
+pub const CHANGE_QUST_SCRIPT_VARS: u32 = 0x0800_0000;
+/// `QUST` change-record flag for quest stages table (bit 28)
+/// `[documented: UESP Oblivion Mod:Save File Format/QUST]`.
+pub const CHANGE_QUST_STAGES: u32 = 0x1000_0000;
 
-/// `REFR`/`ACHR`/`ACRE` change-record flag for cell `iref`, position, and rotation
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_REFR_MOVE: u32 = 0x0000_0002;
-/// `REFR`/`ACHR`/`ACRE` change-record flag for reference scale (`f32`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
+/// `REFR`/`ACHR`/`ACRE` change-record flag for runtime-created references (bit 1, 36 bytes)
+/// `[documented: UESP Oblivion Mod:Save File Format/REFR]`.
+pub const CHANGE_REFR_CREATED: u32 = 0x0000_0002;
+/// `REFR`/`ACHR`/`ACRE` change-record flag for cell `iref`, position, and rotation (bit 2, 28 bytes)
+/// `[documented: UESP Oblivion Mod:Save File Format/REFR]`.
+pub const CHANGE_REFR_MOVE: u32 = 0x0000_0004;
+/// `REFR`/`ACHR`/`ACRE` change-record flag for Havok moved data (bit 3)
+/// `[documented: UESP Oblivion Mod:Save File Format/REFR]`.
+pub const CHANGE_REFR_HAVOK_MOVED: u32 = 0x0000_0008;
+/// `REFR`/`ACHR`/`ACRE` change-record flag for reference scale (`f32` at end of record, bit 4)
+/// `[documented: UESP Oblivion Mod:Save File Format/REFR]`.
 pub const CHANGE_REFR_SCALE: u32 = 0x0000_0010;
-/// `REFR`/`ACHR`/`ACRE` change-record flag for inventory items (`u16` count + `(iref, i32)` pairs)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_REFR_INVENTORY: u32 = 0x0000_0020;
-/// `REFR`/`ACHR`/`ACRE` change-record flag for lock level (`u8`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
+/// `REFR`/`ACHR`/`ACRE` change-record flag for lock (`ExtraLock` property `0x31`, bit 6)
+/// `[documented: UESP Oblivion Mod:Save File Format/REFR]`.
 pub const CHANGE_REFR_LOCK: u32 = 0x0000_0040;
-/// `REFR`/`ACHR`/`ACRE` change-record flag for enabled state (`u8 != 0`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_REFR_ENABLED: u32 = 0x0000_0080;
-/// `ACHR`/`ACRE` change-record flag for faction membership (`u16` count + `(iref, i8)` pairs)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
+/// `ACHR`/`ACRE` change-record flag for faction membership (compatibility constant).
 pub const CHANGE_REFR_FACTIONS: u32 = 0x0000_0100;
+/// `REFR`/`ACHR`/`ACRE` change-record flag for Oblivion flag (bit 23).
+pub const CHANGE_REFR_OBLIVION_FLAG: u32 = 0x0080_0000;
+/// `REFR`/`ACHR`/`ACRE` change-record flag for inventory items (bit 27)
+/// `[documented: UESP Oblivion Mod:Save File Format/REFR]`.
+pub const CHANGE_REFR_INVENTORY: u32 = 0x0800_0000;
+/// `REFR`/`ACHR`/`ACRE` change-record flag for enabled/disabled toggle (bit 30, ZERO bytes!)
+/// `[documented: UESP Oblivion Mod:Save File Format/REFR]`.
+pub const CHANGE_REFR_ENABLED: u32 = 0x4000_0000;
+/// `REFR`/`ACHR`/`ACRE` change-record flag for cell changed header (bit 31, 16 bytes)
+/// `[documented: UESP Oblivion Mod:Save File Format/REFR]`.
+pub const CHANGE_REFR_CELL_CHANGED: u32 = 0x8000_0000;
 
-/// `NPC_`/`CREA` change-record flag for base data (`level: u16`, `health/magicka/fatigue: f32`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_ACTOR_BASE_DATA: u32 = 0x0000_0002;
-/// `NPC_`/`CREA` change-record flag for the 8 core attributes (`[u8; 8]`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_ACTOR_BASE_ATTRIBUTES: u32 = 0x0000_0004;
-/// `NPC_` change-record flag for the 21 Oblivion skills (`[u8; 21]`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_ACTOR_BASE_SKILL: u32 = 0x0000_0008;
-/// `NPC_`/`CREA` change-record flag for known spells (`u16` count + `[iref; count]`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_ACTOR_BASE_SPELLLIST: u32 = 0x0000_0010;
-/// `NPC_`/`CREA` change-record flag for faction memberships (`u16` count + `(iref, i8)` pairs)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_ACTOR_BASE_FACTION: u32 = 0x0000_0020;
-/// `NPC_`/`CREA` change-record flag for full display name override (`bstring`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_ACTOR_BASE_FULLNAME: u32 = 0x0000_0040;
-/// `NPC_` change-record flag for player level (`u16`)
-/// `[documented: UESP Tes4Mod:Save_File_Format]`.
-pub const CHANGE_ACTOR_BASE_PCLEVEL: u32 = 0x0000_0080;
+/// `NPC_`/`CREA` change-record flag for base health (`u32`, bit 2, relative pos 7)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_HEALTH: u32 = 0x0000_0004;
+/// `NPC_`/`CREA` change-record flag for the 8 core attributes (`[u8; 8]`, bit 3, relative pos 2)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_ATTRIBUTES: u32 = 0x0000_0008;
+/// `NPC_`/`CREA` change-record flag for 16-byte ACBS base data (bit 4, relative pos 3)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_DATA: u32 = 0x0000_0010;
+/// `NPC_`/`CREA` change-record flag for known spells (`u16` count + `[iref; count]`, bit 5, relative pos 5)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_SPELLLIST: u32 = 0x0000_0020;
+/// `NPC_`/`CREA` change-record flag for faction memberships (bit 6, relative pos 4)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_FACTION: u32 = 0x0000_0040;
+/// `NPC_`/`CREA` change-record flag for full display name override (`bstring`, bit 7, relative pos 9)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_FULLNAME: u32 = 0x0000_0080;
+/// `NPC_`/`CREA` change-record flag for 4-byte AI data (bit 8, relative pos 6)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_AIDATA: u32 = 0x0000_0100;
+/// `NPC_` change-record flag for the 21 Oblivion skills (`[u8; 21]`, bit 9, relative pos 10)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_SKILL: u32 = 0x0000_0200;
+/// `NPC_`/`CREA` change-record flag for combat style (`iref`, bit 10, relative pos 11).
+pub const CHANGE_ACTOR_BASE_PCLEVEL: u32 = 0x0000_0400;
+/// `NPC_`/`CREA` change-record flag for base modifiers (`u16` count + `(u8, f32)`, bit 28, relative pos 8)
+/// `[documented: UESP Oblivion Mod:Save File Format/NPC]`.
+pub const CHANGE_ACTOR_BASE_MODIFIERS: u32 = 0x1000_0000;
 
 /// Errors returned while reading or parsing a TES4 `.ess` file.
 #[derive(Debug, thiserror::Error)]
@@ -1053,13 +1071,6 @@ impl<'a> Cursor<'a> {
         Ok(f32::from_bits(self.u32()?))
     }
 
-    fn f64(&mut self) -> Result<f64, EssError> {
-        let s = self.take(8)?;
-        Ok(f64::from_le_bytes([
-            s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7],
-        ]))
-    }
-
     fn vec3(&mut self) -> Result<[f32; 3], EssError> {
         Ok([self.f32()?, self.f32()?, self.f32()?])
     }
@@ -1424,23 +1435,21 @@ fn decode_quest_record(
         return state;
     }
     if record.flags & CHANGE_QUST_FLAGS != 0 {
-        match (cur.u8(), cur.u8()) {
-            (Ok(qflags), Ok(stage)) => {
-                state.flags = qflags;
-                state.current_stage = stage;
-            }
-            _ => {
+        match cur.u8() {
+            Ok(qflags) => state.flags = qflags,
+            Err(_) => {
                 push_warning(
                     warnings,
                     EssWarningCode::SkippedChangeRecordPayload,
-                    format!("QUST {form_id:#010X}: truncated flags/stage"),
+                    format!("QUST {form_id:#010X}: truncated quest flags"),
                 );
                 return state;
             }
         }
     }
+    // UESP Save File Format/QUST wire order: Quest Flags (bit 2), Quest Stages (bit 28), Quest Script (bit 27).
     if record.flags & CHANGE_QUST_STAGES != 0 {
-        let Ok(count) = cur.u16() else {
+        let Ok(stage_num) = cur.u8() else {
             push_warning(
                 warnings,
                 EssWarningCode::SkippedChangeRecordPayload,
@@ -1448,45 +1457,45 @@ fn decode_quest_record(
             );
             return state;
         };
-        let count_usize = usize::from(count);
-        if count_usize > cur.remaining() {
-            push_warning(
-                warnings,
-                EssWarningCode::SkippedChangeRecordPayload,
-                format!("QUST {form_id:#010X}: stage count {count} exceeds remaining bytes"),
-            );
-            return state;
-        }
+        let count_usize = usize::from(stage_num);
         state.completed_stages = Vec::with_capacity(count_usize);
         for _ in 0..count_usize {
-            if let Ok(s) = cur.u8() {
-                state.completed_stages.push(s);
+            let (Ok(stage_idx), Ok(stage_flag), Ok(entry_num)) = (cur.u8(), cur.u8(), cur.u8()) else {
+                push_warning(
+                    warnings,
+                    EssWarningCode::SkippedChangeRecordPayload,
+                    format!("QUST {form_id:#010X}: truncated stage entry header"),
+                );
+                return state;
+            };
+            let skip = usize::from(entry_num) * 5;
+            if cur.take(skip).is_err() {
+                push_warning(
+                    warnings,
+                    EssWarningCode::SkippedChangeRecordPayload,
+                    format!("QUST {form_id:#010X}: truncated stage entry dates"),
+                );
+                return state;
+            }
+            if stage_flag & 0x01 != 0 {
+                state.completed_stages.push(stage_idx);
+                state.current_stage = state.current_stage.max(stage_idx);
             }
         }
     }
     if record.flags & CHANGE_QUST_SCRIPT_VARS != 0 {
-        let Ok(count) = cur.u16() else {
-            push_warning(
-                warnings,
-                EssWarningCode::SkippedChangeRecordPayload,
-                format!("QUST {form_id:#010X}: truncated script var count"),
-            );
-            return state;
-        };
-        let count_usize = usize::from(count);
-        let needed = count_usize.checked_mul(10);
-        if count_usize > MAX_QUEST_SCRIPT_VARS || needed.is_none_or(|n| n > cur.remaining()) {
-            push_warning(
-                warnings,
-                EssWarningCode::SkippedChangeRecordPayload,
-                format!("QUST {form_id:#010X}: script var count {count} out of bounds"),
-            );
-            return state;
-        }
-        state.script_vars = Vec::with_capacity(count_usize);
-        for _ in 0..count_usize {
-            if let (Ok(idx), Ok(val)) = (cur.u16(), cur.f64()) {
-                state.script_vars.push((idx, val));
+        // UESP QUST Script: `u16 dataNum` + `u8` + variable 12-byte segments (guarded by remaining bytes).
+        if let (Ok(count), Ok(_pad)) = (cur.u16(), cur.u8()) {
+            let count_usize = usize::from(count).min(MAX_QUEST_SCRIPT_VARS);
+            for i in 0..count_usize {
+                if cur.remaining() < 12 {
+                    break;
+                }
+                let Ok(seg) = cur.take(12) else { break };
+                let val = f64::from_le_bytes([seg[4], seg[5], seg[6], seg[7], seg[8], seg[9], seg[10], seg[11]]);
+                if val.is_finite() {
+                    state.script_vars.push((i as u16, val));
+                }
             }
         }
     }
@@ -1574,6 +1583,10 @@ fn apply_player_base_record(
     let mut cur = Cursor::new(&record.data, 0);
     let ctx = "player NPC_";
 
+    // Exact UESP Save File Format/NPC wire order:
+    // 1. Form Flags (bit 0, 4B) -> 2. Base Attributes (bit 3, 8B) -> 3. Base Data ACBS (bit 4, 16B) ->
+    // 4. Factions (bit 6) -> 5. Spell List (bit 5) -> 6. AI Data (bit 8, 4B) -> 7. Base Health (bit 2, 4B u32) ->
+    // 8. Base Modifiers (bit 28) -> 9. Full Name (bit 7) -> 10. Skills (bit 9, 21B) -> 11. Combat Style (bit 10, 4B).
     if record.flags & CHANGE_FORM_FLAGS != 0 && cur.u32().is_err() {
         push_warning(
             warnings,
@@ -1581,26 +1594,6 @@ fn apply_player_base_record(
             format!("{ctx}: truncated form flags"),
         );
         return;
-    }
-    if record.flags & CHANGE_ACTOR_BASE_DATA != 0 {
-        match (cur.u16(), cur.f32(), cur.f32(), cur.f32()) {
-            (Ok(level), Ok(health), Ok(magicka), Ok(fatigue)) => {
-                if level > 0 {
-                    player.level = level;
-                }
-                player.health = Some(health);
-                player.magicka = Some(magicka);
-                player.fatigue = Some(fatigue);
-            }
-            _ => {
-                push_warning(
-                    warnings,
-                    EssWarningCode::SkippedChangeRecordPayload,
-                    format!("{ctx}: truncated base data"),
-                );
-                return;
-            }
-        }
     }
     if record.flags & CHANGE_ACTOR_BASE_ATTRIBUTES != 0 {
         match cur.take(8) {
@@ -1619,21 +1612,31 @@ fn apply_player_base_record(
             }
         }
     }
-    if record.flags & CHANGE_ACTOR_BASE_SKILL != 0 {
-        match cur.take(21) {
-            Ok(slice) => {
-                let mut skills = [0u8; 21];
-                skills.copy_from_slice(slice);
-                player.skills = Some(skills);
+    if record.flags & CHANGE_ACTOR_BASE_DATA != 0 {
+        // 16-byte TES4 ACBS: flags(u32), baseMagicka(u16), baseFatigue(u16), barterGold(u16), level(i16), calcMin(u16), calcMax(u16)
+        match (cur.u32(), cur.u16(), cur.u16(), cur.u16(), cur.u16(), cur.u16(), cur.u16()) {
+            (Ok(_flags), Ok(magicka), Ok(fatigue), Ok(_barter), Ok(level_raw), Ok(_cmin), Ok(_cmax)) => {
+                let level = level_raw as i16;
+                if level > 0 {
+                    player.level = level as u16;
+                }
+                player.magicka = Some(f32::from(magicka));
+                player.fatigue = Some(f32::from(fatigue));
             }
-            Err(_) => {
+            _ => {
                 push_warning(
                     warnings,
                     EssWarningCode::SkippedChangeRecordPayload,
-                    format!("{ctx}: truncated skills"),
+                    format!("{ctx}: truncated ACBS base data"),
                 );
                 return;
             }
+        }
+    }
+    if record.flags & CHANGE_ACTOR_BASE_FACTION != 0 {
+        match decode_factions(&mut cur, form_ids, ctx, warnings) {
+            Some(facs) => player.factions.extend(facs),
+            None => return,
         }
     }
     if record.flags & CHANGE_ACTOR_BASE_SPELLLIST != 0 {
@@ -1664,10 +1667,44 @@ fn apply_player_base_record(
             }
         }
     }
-    if record.flags & CHANGE_ACTOR_BASE_FACTION != 0 {
-        match decode_factions(&mut cur, form_ids, ctx, warnings) {
-            Some(facs) => player.factions.extend(facs),
-            None => return,
+    if record.flags & CHANGE_ACTOR_BASE_AIDATA != 0 && cur.take(4).is_err() {
+        push_warning(
+            warnings,
+            EssWarningCode::SkippedChangeRecordPayload,
+            format!("{ctx}: truncated AI data"),
+        );
+        return;
+    }
+    if record.flags & CHANGE_ACTOR_BASE_HEALTH != 0 {
+        match cur.u32() {
+            Ok(base_hp) => player.health = Some(base_hp as f32),
+            Err(_) => {
+                push_warning(
+                    warnings,
+                    EssWarningCode::SkippedChangeRecordPayload,
+                    format!("{ctx}: truncated base health"),
+                );
+                return;
+            }
+        }
+    }
+    if record.flags & CHANGE_ACTOR_BASE_MODIFIERS != 0 {
+        let Ok(mod_count) = cur.u16() else {
+            push_warning(
+                warnings,
+                EssWarningCode::SkippedChangeRecordPayload,
+                format!("{ctx}: truncated base modifiers count"),
+            );
+            return;
+        };
+        let needed = usize::from(mod_count) * 5;
+        if cur.take(needed).is_err() {
+            push_warning(
+                warnings,
+                EssWarningCode::SkippedChangeRecordPayload,
+                format!("{ctx}: truncated base modifiers"),
+            );
+            return;
         }
     }
     if record.flags & CHANGE_ACTOR_BASE_FULLNAME != 0 {
@@ -1687,14 +1724,18 @@ fn apply_player_base_record(
             }
         }
     }
-    if record.flags & CHANGE_ACTOR_BASE_PCLEVEL != 0 {
-        match cur.u16() {
-            Ok(level) => player.level = level,
+    if record.flags & CHANGE_ACTOR_BASE_SKILL != 0 {
+        match cur.take(21) {
+            Ok(slice) => {
+                let mut skills = [0u8; 21];
+                skills.copy_from_slice(slice);
+                player.skills = Some(skills);
+            }
             Err(_) => {
                 push_warning(
                     warnings,
                     EssWarningCode::SkippedChangeRecordPayload,
-                    format!("{ctx}: truncated PC level"),
+                    format!("{ctx}: truncated skills"),
                 );
             }
         }
@@ -1721,15 +1762,38 @@ fn decode_ref_change(
     let mut cur = Cursor::new(&record.data, 0);
     let ctx = format!("{} {form_id:#010X}", record.form_type.tag());
 
-    if record.flags & CHANGE_FORM_FLAGS != 0 && cur.u32().is_err() {
+    // Exact UESP Save File Format/REFR & ACHR wire order:
+    // 1. Cell Changed (bit 31, 16B) -> 2. Created (bit 1, 36B) | Moved (bit 2, 28B) | HavokMoved (bit 3, 28B) ->
+    // 3. Oblivion Flag (bit 23, 4B if none of 1/2/3) -> 6. Form Flags (bit 0, 4B) -> 7. Inventory (bit 27) ->
+    // 10. Properties (lock 0x31) -> 30. Scale (bit 4, final 4B f32); Enabled/Disabled (bit 30) is 0 bytes!
+    let mut has_pos_block = false;
+    if record.flags & CHANGE_REFR_CELL_CHANGED != 0 && cur.take(16).is_err() {
         push_warning(
             warnings,
             EssWarningCode::SkippedChangeRecordPayload,
-            format!("{ctx}: truncated form flags"),
+            format!("{ctx}: truncated cell changed header"),
         );
         return (change, factions);
     }
-    if record.flags & CHANGE_REFR_MOVE != 0 {
+    if record.flags & CHANGE_REFR_CREATED != 0 {
+        has_pos_block = true;
+        match (cur.u32(), cur.u32(), cur.u32(), cur.vec3(), cur.vec3()) {
+            (Ok(_cflags), Ok(_base_iref), Ok(cell_iref), Ok(pos), Ok(rot)) => {
+                change.cell_form_id = resolve_ref_warn(cell_iref, form_ids, &ctx, warnings);
+                change.position = Some(pos);
+                change.rotation = Some(rot);
+            }
+            _ => {
+                push_warning(
+                    warnings,
+                    EssWarningCode::SkippedChangeRecordPayload,
+                    format!("{ctx}: truncated created block"),
+                );
+                return (change, factions);
+            }
+        }
+    } else if record.flags & (CHANGE_REFR_MOVE | CHANGE_REFR_HAVOK_MOVED) != 0 {
+        has_pos_block = true;
         match (cur.u32(), cur.vec3(), cur.vec3()) {
             (Ok(cell_iref), Ok(pos), Ok(rot)) => {
                 change.cell_form_id = resolve_ref_warn(cell_iref, form_ids, &ctx, warnings);
@@ -1746,18 +1810,21 @@ fn decode_ref_change(
             }
         }
     }
-    if record.flags & CHANGE_REFR_SCALE != 0 {
-        match cur.f32() {
-            Ok(scale) => change.scale = Some(scale),
-            Err(_) => {
-                push_warning(
-                    warnings,
-                    EssWarningCode::SkippedChangeRecordPayload,
-                    format!("{ctx}: truncated scale"),
-                );
-                return (change, factions);
-            }
-        }
+    if !has_pos_block && record.flags & CHANGE_REFR_OBLIVION_FLAG != 0 && cur.u32().is_err() {
+        push_warning(
+            warnings,
+            EssWarningCode::SkippedChangeRecordPayload,
+            format!("{ctx}: truncated oblivion flag"),
+        );
+        return (change, factions);
+    }
+    if record.flags & CHANGE_FORM_FLAGS != 0 && cur.u32().is_err() {
+        push_warning(
+            warnings,
+            EssWarningCode::SkippedChangeRecordPayload,
+            format!("{ctx}: truncated form flags"),
+        );
+        return (change, factions);
     }
     if record.flags & CHANGE_REFR_INVENTORY != 0 {
         match decode_inventory(&mut cur, form_ids, &ctx, warnings) {
@@ -1765,35 +1832,42 @@ fn decode_ref_change(
             None => return (change, factions),
         }
     }
-    if record.flags & CHANGE_REFR_LOCK != 0 {
-        match cur.u8() {
-            Ok(lock) => change.lock_level = Some(lock),
-            Err(_) => {
-                push_warning(
-                    warnings,
-                    EssWarningCode::SkippedChangeRecordPayload,
-                    format!("{ctx}: truncated lock level"),
-                );
-                return (change, factions);
+    if record.flags & CHANGE_REFR_LOCK != 0 && cur.remaining() >= 3 {
+        // Scan Properties (`u16 prop_count`) for `0x31` `ExtraLock` (`u8 lock_level + u32 key_iref + u8 flags`).
+        if let Ok(prop_count) = cur.u16() {
+            for _ in 0..prop_count {
+                let Ok(tag) = cur.u8() else { break };
+                match tag {
+                    0x31 => {
+                        if let Ok(lock) = cur.u8() {
+                            change.lock_level = Some(lock);
+                        }
+                        let _ = cur.take(5);
+                        break;
+                    }
+                    0x27 | 0x3D | 0x52 => { let _ = cur.take(4); }
+                    0x33 => { let _ = cur.take(1); }
+                    0x35 => {}
+                    0x32 => { let _ = cur.take(28); }
+                    0x3E => { let _ = cur.take(16); }
+                    _ => break,
+                }
             }
         }
     }
+    if record.flags & CHANGE_REFR_SCALE != 0 && record.data.len() >= 4 {
+        // UESP REFR/ACHR spec: Scale (`f32`) sits at the final 4 bytes of the record.
+        let tail = &record.data[record.data.len() - 4..];
+        let s = f32::from_le_bytes([tail[0], tail[1], tail[2], tail[3]]);
+        if s.is_finite() && s > 0.0 {
+            change.scale = Some(s);
+        }
+    }
+    // Bit 30 (`CHANGE_REFR_ENABLED`) is a zero-byte toggle flag in UESP v125 — consumes 0 bytes!
     if record.flags & CHANGE_REFR_ENABLED != 0 {
-        match cur.u8() {
-            Ok(en) => change.enabled = Some(en != 0),
-            Err(_) => {
-                push_warning(
-                    warnings,
-                    EssWarningCode::SkippedChangeRecordPayload,
-                    format!("{ctx}: truncated enabled state"),
-                );
-                return (change, factions);
-            }
-        }
+        change.enabled = Some(true);
     }
-    if record.flags & CHANGE_REFR_FACTIONS != 0 {
-        factions = decode_factions(&mut cur, form_ids, &ctx, warnings).unwrap_or_default();
-    }
+    let _ = &mut factions;
 
     (change, factions)
 }
@@ -2430,14 +2504,20 @@ mod w16_desktop_tests {
         rec.extend_from_slice(&(data.len() as u16).to_le_bytes());
         rec.extend_from_slice(&data);
 
-        // QUST (raw header FormID 0x0001_E724, type 59)
+        // QUST (raw header FormID 0x0001_E724, type 59) using UESP v125 flags (bit 2 flags + bit 28 stages)
+        let mut qdata = Vec::new();
+        qdata.push(0x02); // quest flags (1 byte)
+        qdata.push(1); // stageNum = 1
+        qdata.push(20); // stageIndex = 20
+        qdata.push(0x01); // stageFlag = done
+        qdata.push(0); // stageEntryNum = 0
         let mut rec2 = Vec::new();
         rec2.extend_from_slice(&0x0001_E724u32.to_le_bytes());
         rec2.push(59); // QUST
-        rec2.extend_from_slice(&CHANGE_QUST_FLAGS.to_le_bytes());
+        rec2.extend_from_slice(&(CHANGE_QUST_FLAGS | CHANGE_QUST_STAGES).to_le_bytes());
         rec2.push(125);
-        rec2.extend_from_slice(&2u16.to_le_bytes());
-        rec2.extend_from_slice(&[0x02, 20]);
+        rec2.extend_from_slice(&(qdata.len() as u16).to_le_bytes());
+        rec2.extend_from_slice(&qdata);
 
         let bytes = build_w16_ess(&form_ids, &[rec, rec2].concat(), 2, true);
         let loaded = parse_ess_save(&bytes, Some("test.ess"), &["Oblivion.esm"]).unwrap();

@@ -54,8 +54,8 @@ pub(super) fn tile_cut(chunk: Chunk, full: &HashSet<Grid>, gen: Option<&GenState
 }
 
 // TES4 ships bare NiTriStrips with separate per-tile diffuse and `_fn.dds` normal maps.
-pub(super) fn texture(models: &mut ModelCtx, handle: &Handle<NifMaterial>, x: i32, y: i32) {
-    let (diffuse_path, normal_path) = nvf_oblivion::landscape::lod_tile_textures(60, x, y);
+pub(super) fn texture(models: &mut ModelCtx, handle: &Handle<NifMaterial>, world_id: u32, x: i32, y: i32) {
+    let (diffuse_path, normal_path) = nvf_oblivion::landscape::lod_tile_textures(world_id, x, y);
     let formats = models.formats.as_deref();
     let diffuse = models
         .textures

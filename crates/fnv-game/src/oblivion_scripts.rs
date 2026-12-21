@@ -1236,8 +1236,9 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
                 return Some(Ok(Value::ZERO));
             };
             if g.data.effect_items.contains_key(&spell) {
-                // Executes both TES4 `SCIT` (`SEFF` `Begin ScriptEffectStart`/`Finish`)
-                // and `Begin OnMagicEffectHit` on `target` in one canonical pass.
+                // Executes both TES4 `SCIT` (`SEFF` `Begin ScriptEffectStart`/`Finish`),
+                // `Begin OnMagicEffectHit`, and standard non-SEFF `SPEL` MGEF actor-value
+                // effects (`DGHE`/`FIDG`/`FRDG`/`SHDG`/`REHE`/`PARA`) on `target`.
                 let _ = g.apply_magic_item(target, spell, subject, false);
             } else {
                 let _ran = g.on_magic_effect_hit_code(target, spell, subject);
@@ -1311,4 +1312,58 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
         }
         _ => None,
     }
+}
+
+/// Canonical TES IV: Oblivion effective disposition of `actor` towards `target`
+/// (`NPC_Base_Personality + floor((PlayerPers - NPCPers)/4) + Fame - Infamy - Bounty`)
+/// [documented: UESP Oblivion:Disposition].
+///
+/// Used by both `GetDisposition` (`functions::actor::disposition`) and live Oblivion
+/// Dialogue / Persuasion / Barter UI so greeting mood (`< 35` curt vs `>= 35` neutral)
+/// and UI disposition stay 1:1 aligned.
+pub fn effective_disposition(g: &Game<'_>, actor: FormId, target: FormId) -> f64 {
+    if let Some(&saved) = g.extra.get(&actor).and_then(|x| x.dispositions.get(&target)) {
+        return saved.clamp(0.0, 100.0).round();
+    }
+    let def = g.traits_def(actor);
+    let raw_base = def.map_or(50, |d| d.disposition_base);
+    let base = if raw_base <= 0 || (def.is_some_and(|d| d.autocalc) && raw_base < 35) {
+        50.0
+    } else {
+        raw_base as f64
+    };
+    let npc_pers = if base > 0.0 { base } else { 40.0 };
+    let target_pers = if target == FormId::PLAYER_REF {
+        g.player
+            .oblivion
+            .as_ref()
+            .map_or(40.0, |o| f64::from(o.attribute(crate::oblivion_rpg::OblivionAttribute::Personality)))
+    } else {
+        g.traits_def(target)
+            .map_or(40.0, |d| if d.disposition_base > 0 { d.disposition_base as f64 } else { 40.0 })
+    };
+    let pers_offset = ((target_pers - npc_pers) / 4.0).floor();
+    let resp = def.and_then(|d| d.responsibility).unwrap_or(50);
+    let (fame_bonus, infamy_mod, bounty_pen) = if target == FormId::PLAYER_REF {
+        let fame = (((g.oblivion_scripts.fame.max(0) / 10) * 3).min(20)) as f64;
+        let inf = g.oblivion_scripts.infamy.max(0);
+        let inf_delta = if resp >= 30 {
+            -((inf / 2).min(20)) as f64
+        } else if resp <= 10 {
+            ((inf / 2).min(20)) as f64
+        } else {
+            0.0
+        };
+        let bounty = if resp >= 30 && g.oblivion_scripts.crime_gold > 0 {
+            -((g.oblivion_scripts.crime_gold / 25).min(30)) as f64
+        } else {
+            0.0
+        };
+        (fame, inf_delta, bounty)
+    } else {
+        (0.0, 0.0, 0.0)
+    };
+    (base + pers_offset + fame_bonus + infamy_mod + bounty_pen)
+        .clamp(0.0, 100.0)
+        .round()
 }

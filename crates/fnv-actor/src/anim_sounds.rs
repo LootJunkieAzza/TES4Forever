@@ -127,13 +127,13 @@ pub fn parse(key: &str) -> Option<KeySound<'_>> {
         let name = rest.split_whitespace().next()?;
         return Some(KeySound::Sound(name));
     }
-    if !head.trim().eq_ignore_ascii_case("enum") {
+    if !head.trim().eq_ignore_ascii_case("enum") && !head.trim().eq_ignore_ascii_case("eum") {
         return None;
     }
-    if rest.eq_ignore_ascii_case("left") {
+    if rest.eq_ignore_ascii_case("left") || rest.eq_ignore_ascii_case("backleft") {
         return Some(KeySound::Foot(Side::Left));
     }
-    if rest.eq_ignore_ascii_case("right") {
+    if rest.eq_ignore_ascii_case("right") || rest.eq_ignore_ascii_case("backright") {
         return Some(KeySound::Foot(Side::Right));
     }
     for (prefix, armor) in [("armor", true), ("foley", false)] {

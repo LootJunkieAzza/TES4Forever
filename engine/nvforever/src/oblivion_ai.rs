@@ -58,31 +58,91 @@ fn resolve_player_cell_id(
         .unwrap_or(loc.world)
 }
 
+fn lookup_ref_cell_pos(
+    rt: &nvf_play::script::Runtime,
+    sim: Option<&SimState>,
+    r: FormId,
+) -> Option<(Option<u32>, [f32; 3])> {
+    if let Some(st) = sim.and_then(|s| s.world.peek(r)) {
+        return Some((st.cell.map(|c| c.0), st.pos));
+    }
+    if let Some(st) = rt.game.world.peek(r) {
+        return Some((st.cell.map(|c| c.0), st.pos));
+    }
+    // Fall back to immutable ESM `sim.refs` placement (covers XMarker, XMarkerHeading,
+    // CGPrisonWallSwitchRef, and unmutated switches/furniture!).
+    sim.and_then(|s| s.refs.get(r))
+        .map(|p| (p.cell.map(|c| c.0), p.pos))
+}
+
 fn resolve_package_target(
     rt: &nvf_play::script::Runtime,
     sim: Option<&SimState>,
+    actor_id: FormId,
+    actor_cell: u32,
+    actor_pos: [f32; 3],
     def: &fnv_game::package::PackageDef,
 ) -> (Option<FormId>, Option<u32>, Option<[f32; 3]>) {
+    use fnv_game::package::{LocationKind, PackageType, TargetKind};
     let target_ref = def.target.as_ref().and_then(|t| match t.kind {
-        fnv_game::package::TargetKind::Reference(Some(r)) => Some(r),
+        TargetKind::Reference(Some(r)) => Some(r),
         _ => None,
     });
-    let (loc_ref, loc_cell) = match def.location.as_ref().map(|l| l.kind) {
-        Some(fnv_game::package::LocationKind::NearReference(Some(r))) => (Some(r), None),
-        Some(fnv_game::package::LocationKind::InCell(Some(c))) => (None, Some(c.0)),
-        _ => (None, None),
+    let (loc_ref, loc_cell, loc_pos_override) = match def.location.as_ref().map(|l| l.kind) {
+        Some(LocationKind::NearReference(Some(r))) => (Some(r), None, None),
+        Some(LocationKind::InCell(Some(c))) => (None, Some(c.0), None),
+        Some(LocationKind::NearCurrent) => (None, Some(actor_cell), Some(actor_pos)),
+        Some(LocationKind::NearEditor) => {
+            if let Some(p) = sim.and_then(|s| s.refs.get(actor_id)) {
+                (None, p.cell.map(|c| c.0), Some(p.pos))
+            } else {
+                (None, Some(actor_cell), Some(actor_pos))
+            }
+        }
+        _ => (None, None, None),
     };
-    let chosen_ref = target_ref.or(loc_ref);
-    let looked_up = chosen_ref.and_then(|r| {
-        sim.and_then(|s| s.world.peek(r).map(|st| (st.cell.map(|c| c.0), st.pos)))
-            .or_else(|| rt.game.world.peek(r).map(|st| (st.cell.map(|c| c.0), st.pos)))
-    });
+    // Package-type-aware target selection:
+    // - Escort: `PLDT` is the destination marker; `PTDT` is the escorted actor!
+    // - Travel / Ambush / Sleep / Eat / Wander: destination comes from `PLDT`, fallback `PTDT`.
+    // - UseItemAt / Find / Follow / Accompany / CastMagic: primary target comes from `PTDT`, fallback `PLDT`.
+    let dest_ref = match def.ty {
+        PackageType::Escort | PackageType::Travel | PackageType::Ambush | PackageType::Sleep | PackageType::Eat | PackageType::Wander => {
+            loc_ref.or(target_ref)
+        }
+        _ => target_ref.or(loc_ref),
+    };
+    let chosen_ref = match def.ty {
+        PackageType::Escort | PackageType::Follow | PackageType::Accompany => target_ref.or(loc_ref),
+        _ => dest_ref,
+    };
+    let looked_up = dest_ref.and_then(|r| lookup_ref_cell_pos(rt, sim, r));
     let (resolved_cell, resolved_pos) = match looked_up {
-        Some((cell, pos)) => (cell.or(loc_cell), cell.map(|_| pos)),
-        // Preserve `loc_cell` when an endpoint is unloaded without fabricating [0, 0, 0].
-        None => (loc_cell, None),
+        Some((cell, pos)) => (cell.or(loc_cell), Some(pos)),
+        None => (loc_cell, loc_pos_override),
     };
     (chosen_ref, resolved_cell, resolved_pos)
+}
+
+/// Finds an in-cell `XTEL` load door inside `from_cell` whose destination lies in `target_cell`.
+fn find_cross_cell_load_door(
+    sim: Option<&SimState>,
+    from_cell: u32,
+    target_cell: u32,
+) -> Option<([f32; 3], u32, [f32; 3])> {
+    let s = sim?;
+    for p in s.refs.iter().map(|(_, p)| p) {
+        if p.cell != Some(FormId(from_cell)) {
+            continue;
+        }
+        let Some(tp) = p.teleport else {
+            continue;
+        };
+        let dest_cell = s.refs.get(tp.door).and_then(|d| d.cell).map(|c| c.0);
+        if dest_cell == Some(target_cell) {
+            return Some((p.pos, target_cell, tp.pos));
+        }
+    }
+    None
 }
 
 /// Finds a sensible entrance coordinate for a guard summoned to an interior crime scene:
@@ -164,6 +224,9 @@ fn tick_oblivion_ai(
 
     // 1. Lazily load all TES4 PGRD pathgrids and FACT reactions once from WorldData.
     if !state.world_initialized {
+        if let Some(p) = phys.as_deref_mut() {
+            p.world.oblivion_materials = true;
+        }
         if let Some(wd) = world_data.as_deref() {
             state.pathgrids = PathGrid::from_load_order(wd.lo);
             for (pi, recs) in wd.lo.records.iter().enumerate() {
@@ -266,77 +329,119 @@ fn tick_oblivion_ai(
         }
     }
 
-    // Interior Crime Alarm -> Guard Response: when bounty rises inside an interior shop/house
-    // with no awake guard already present, summon a town guard through the entrance door!
+    // Interior Crime Alarm -> Realistic Delayed Guard Response: when bounty rises inside an
+    // interior shop/house with no awake guard already present, queue a realistic alarm delay
+    // (`INTERIOR_CRIME_ALARM_DELAY_SECS`) before a guard enters through the door and walks up.
     if state.player_bounty > state.last_synced_bounty {
         if let Some(interior_cell) = location.as_deref().and_then(|l| l.interior) {
             let guard_present = state.npcs.values().any(|n| {
                 n.is_guard && n.cell_id == interior_cell && !n.is_dead && n.unconscious_timer <= 0.0
             });
             if !guard_present {
-                let candidate_guard = state
-                    .npcs
-                    .values()
-                    .find(|n| n.is_guard && !n.is_dead && n.unconscious_timer <= 0.0)
-                    .map(|n| n.form_id)
-                    .or_else(|| {
-                        let rt = script.as_deref().and_then(|s| s.rt.as_ref())?;
-                        sim.as_deref().and_then(|s| {
-                            s.refs.iter().find_map(|(&ref_id, p)| {
-                                (ref_id != FormId::PLAYER_REF
-                                    && !rt.game.is_dead(ref_id)
-                                    && (fnv_game::oblivion_systems::is_guard_actor(&rt.game, ref_id)
-                                        || fnv_game::oblivion_systems::is_guard_actor(&rt.game, p.base)))
-                                    .then_some(ref_id)
-                            })
-                        })
-                    });
-                if let Some(guard_id) = candidate_guard {
-                    let spawn_pos = find_interior_guard_spawn_pos(world_data.as_deref(), &state, interior_cell);
-                    if let Some(sim_mut) = sim.as_deref_mut() {
-                        if let Ok(gw) = sim_mut.world.get(guard_id) {
-                            gw.cell = Some(FormId(interior_cell));
-                            gw.pos = spawn_pos;
-                        }
-                    }
-                    if let Some(rt_mut) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-                        if let Ok(gw) = rt_mut.game.world.get(guard_id) {
-                            gw.cell = Some(FormId(interior_cell));
-                            gw.pos = spawn_pos;
-                        }
-                    }
-                    let player_pos = state.player_pos;
-                    let planned = state
-                        .pathgrids
-                        .get(&interior_cell)
-                        .and_then(|grid| plan_pgrd_route(grid, spawn_pos, player_pos));
-                    let entry = state.npcs.entry(guard_id).or_insert_with(|| OblivionNpcAiState {
-                        form_id: guard_id,
-                        is_guard: true,
-                        ..Default::default()
-                    });
-                    entry.is_guard = true;
-                    entry.cell_id = interior_cell;
-                    entry.pos = spawn_pos;
-                    entry.guard_arrest_cooldown = 0.0;
-                    entry.path_waypoints = planned.unwrap_or_else(|| vec![player_pos]);
-                    entry.waypoint_idx = 0;
+                if state.pending_crime_alarm.is_none() {
+                    state.pending_crime_alarm = Some((interior_cell, INTERIOR_CRIME_ALARM_DELAY_SECS));
                     if let Some(hud_mut) = hud.as_deref_mut() {
-                        hud_mut.show("The guards have been alerted!".to_string());
+                        hud_mut.show("Guards! Someone help!".to_string());
                     }
-                    info!(
-                        "oblivion_ai: interior crime alarm in 0x{interior_cell:08X} -> summoned guard 0x{:08X} at {:?}",
-                        guard_id.0, spawn_pos
-                    );
+                }
+            } else {
+                // Give nearby guards a brief reaction beat so arrest is never instant on the theft frame.
+                for npc in state.npcs.values_mut() {
+                    if npc.is_guard && npc.cell_id == interior_cell && npc.guard_arrest_cooldown < 1.5 {
+                        npc.guard_arrest_cooldown = 1.5;
+                    }
+                }
+            }
+        } else {
+            let p_cell = state.player_cell_id;
+            for npc in state.npcs.values_mut() {
+                if npc.is_guard && npc.cell_id == p_cell && npc.guard_arrest_cooldown < 1.2 {
+                    npc.guard_arrest_cooldown = 1.2;
                 }
             }
         }
     }
     state.last_synced_bounty = state.player_bounty;
 
+    let p_bounty = state.player_bounty;
+    if let Some((alarm_cell, rem)) = state.pending_crime_alarm.as_mut() {
+        let cur_interior = location.as_deref().and_then(|l| l.interior);
+        if p_bounty <= 0 || cur_interior != Some(*alarm_cell) {
+            state.pending_crime_alarm = None;
+        } else {
+            *rem -= dt.max(0.0);
+            if *rem <= 0.0 {
+                let interior_cell = *alarm_cell;
+                state.pending_crime_alarm = None;
+                let guard_present = state.npcs.values().any(|n| {
+                    n.is_guard && n.cell_id == interior_cell && !n.is_dead && n.unconscious_timer <= 0.0
+                });
+                if !guard_present {
+                    let candidate_guard = state
+                        .npcs
+                        .values()
+                        .find(|n| n.is_guard && !n.is_dead && n.unconscious_timer <= 0.0)
+                        .map(|n| n.form_id)
+                        .or_else(|| {
+                            let rt = script.as_deref().and_then(|s| s.rt.as_ref())?;
+                            sim.as_deref().and_then(|s| {
+                                s.refs.iter().find_map(|(&ref_id, p)| {
+                                    (ref_id != FormId::PLAYER_REF
+                                        && !rt.game.is_dead(ref_id)
+                                        && (fnv_game::oblivion_systems::is_guard_actor(&rt.game, ref_id)
+                                            || fnv_game::oblivion_systems::is_guard_actor(&rt.game, p.base)))
+                                        .then_some(ref_id)
+                                })
+                            })
+                        });
+                    if let Some(guard_id) = candidate_guard {
+                        let spawn_pos = find_interior_guard_spawn_pos(world_data.as_deref(), &state, interior_cell);
+                        if let Some(sim_mut) = sim.as_deref_mut() {
+                            if let Ok(gw) = sim_mut.world.get(guard_id) {
+                                gw.cell = Some(FormId(interior_cell));
+                                gw.pos = spawn_pos;
+                            }
+                        }
+                        if let Some(rt_mut) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+                            if let Ok(gw) = rt_mut.game.world.get(guard_id) {
+                                gw.cell = Some(FormId(interior_cell));
+                                gw.pos = spawn_pos;
+                            }
+                        }
+                        let player_pos = state.player_pos;
+                        let planned = state
+                            .pathgrids
+                            .get(&interior_cell)
+                            .and_then(|grid| plan_pgrd_route(grid, spawn_pos, player_pos));
+                        let entry = state.npcs.entry(guard_id).or_insert_with(|| OblivionNpcAiState {
+                            form_id: guard_id,
+                            is_guard: true,
+                            ..Default::default()
+                        });
+                        entry.is_guard = true;
+                        entry.cell_id = interior_cell;
+                        entry.pos = spawn_pos;
+                        entry.guard_arrest_cooldown = 0.8;
+                        entry.path_waypoints = planned.unwrap_or_else(|| vec![player_pos]);
+                        entry.waypoint_idx = 0;
+                        if let Some(hud_mut) = hud.as_deref_mut() {
+                            hud_mut.show("The guards have been alerted!".to_string());
+                        }
+                        info!(
+                            "oblivion_ai: interior crime alarm in 0x{interior_cell:08X} -> guard 0x{:08X} entered at {:?}",
+                            guard_id.0, spawn_pos
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     // 3. Register live spawned Oblivion ActorRig entities using authoritative `Game`
     //    transforms, factions, AIDT, and active `PACK` records.
     let mut prev_positions: BTreeMap<FormId, [f32; 3]> = BTreeMap::new();
+    let p_cell_sync = state.player_cell_id;
+    let p_pos_sync = state.player_pos;
     for (rig, global, _, _, _) in actors.iter() {
         let fid = FormId(rig.reference);
         if fid == FormId::PLAYER_REF {
@@ -424,7 +529,7 @@ fn tick_oblivion_ai(
                     if let Some(def) = rt.game.package_def(&pid) {
                         let mapped = map_package_type(def.ty);
                         let (target_ref, target_cell, target_pos) =
-                            resolve_package_target(rt, sim_ref, def);
+                            resolve_package_target(rt, sim_ref, fid, entry.cell_id, entry.pos, def);
                         apply_authoritative_game_sync(
                             entry,
                             Some(pid),
@@ -434,6 +539,17 @@ fn tick_oblivion_ai(
                             target_pos,
                             None,
                         );
+                        if let Some(tc) = target_cell {
+                            if tc != entry.cell_id {
+                                if let Some((door_pos, dest_c, dest_p)) = find_cross_cell_load_door(sim_ref, entry.cell_id, tc) {
+                                    entry.cross_cell_door_pos = Some(door_pos);
+                                    entry.cross_cell_dest = Some((dest_c, dest_p));
+                                }
+                            } else {
+                                entry.cross_cell_door_pos = None;
+                                entry.cross_cell_dest = None;
+                            }
+                        }
                     } else if entry.has_authored_packages {
                         // Package FormID is no longer resolvable in `Game`; clear stale escort/package state.
                         apply_authoritative_game_sync(entry, None, None, None, None, None, None);
@@ -448,6 +564,23 @@ fn tick_oblivion_ai(
         } else if !entry.has_authored_packages && entry.packages.is_empty() {
             entry.packages = default_radiant_schedule(rig.reference);
         }
+        // Bridge script `StartConversation` walk-up greets: steer speaker toward player until in talk range.
+        if let Some(rt) = script.as_deref().and_then(|s| s.rt.as_ref()) {
+            if rt.game.walk_up_greets.contains_key(&fid) && entry.cell_id == p_cell_sync {
+                entry.package_target_cell = Some(p_cell_sync);
+                entry.package_target_pos = Some(p_pos_sync);
+            }
+            if rt.game.teleported.contains(&fid) {
+                if let Some(st) = sim_ref.and_then(|s| s.world.peek(fid)) {
+                    entry.pos = st.pos;
+                    if let Some(c) = st.cell {
+                        entry.cell_id = c.0;
+                    }
+                    entry.path_waypoints.clear();
+                    entry.waypoint_idx = 0;
+                }
+            }
+        }
         prev_positions.insert(fid, entry.pos);
     }
 
@@ -455,10 +588,12 @@ fn tick_oblivion_ai(
     {
         let controls = |id| {
             script.as_deref().and_then(|s| s.rt.as_ref()).map_or((false, false), |rt| {
-                (
-                    rt.game.ai_off(id) || rt.game.oblivion_world.dlc.staff.frozen_actors.contains(&id),
-                    rt.game.oblivion_scripts.force_run_actors.contains(&id),
-                )
+                let extra = rt.game.extra.get(&id);
+                let frozen = rt.game.ai_off(id)
+                    || rt.game.oblivion_world.dlc.staff.frozen_actors.contains(&id)
+                    || extra.is_some_and(|e| e.restrained || e.unconscious);
+                let run = rt.game.oblivion_scripts.force_run_actors.contains(&id);
+                (frozen, run)
             })
         };
         step_scripted_ai(&mut state, dt, controls);
@@ -522,22 +657,46 @@ fn tick_oblivion_ai(
     }
     // Fire UseItemAt / Find target activations (e.g. RenoteRef activating CGPrisonWallSwitchRef
     // so CGPrisonSecretWallSwitchSCRIPT opens CGPrisonSecretWallRef) BEFORE package_goal_met.
+    // CRITICAL: Wrap both in `nvf_play::script::with_world` so world mutations (`SetOpenState`,
+    // `Enable`, `MoveTo` in MQ01 and all quest scripts) persist back into live `SimState`!
     for (actor_id, target_ref) in consumed.package_activations {
-        if let Some(rt_mut) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-            let res = rt_mut.game.activate(actor_id, target_ref, fnv_game::game::ActMode::Hand);
+        if let (Some(rt_mut), Some(sim_mut)) = (
+            script.as_deref_mut().and_then(|s| s.rt.as_mut()),
+            sim.as_deref_mut(),
+        ) {
+            let res = nvf_play::script::with_world(rt_mut, sim_mut, |rt| {
+                rt.game.activate(actor_id, target_ref, fnv_game::game::ActMode::Hand)
+            });
             info!(
                 "oblivion_ai: package activation actor=0x{:08X} target=0x{:08X} -> {:?}",
                 actor_id.0, target_ref.0, res.is_ok()
             );
         }
     }
+    for (npc_id, dest_cell, dest_pos) in consumed.door_transitions {
+        if let Some(sim_mut) = sim.as_deref_mut() {
+            if let Ok(npc_world) = sim_mut.world.get(npc_id) {
+                npc_world.cell = Some(FormId(dest_cell));
+                npc_world.pos = dest_pos;
+            }
+        }
+        info!(
+            "oblivion_ai: npc 0x{:08X} crossed load door into cell 0x{dest_cell:08X}",
+            npc_id.0
+        );
+    }
     for (npc_id, pkg_id) in consumed.completed_packages {
         info!(
             "oblivion_ai: package 0x{:08X} completed for npc=0x{:08X}",
             pkg_id.0, npc_id.0
         );
-        if let Some(rt_mut) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-            rt_mut.game.package_goal_met(npc_id);
+        if let (Some(rt_mut), Some(sim_mut)) = (
+            script.as_deref_mut().and_then(|s| s.rt.as_mut()),
+            sim.as_deref_mut(),
+        ) {
+            nvf_play::script::with_world(rt_mut, sim_mut, |rt| {
+                rt.game.package_goal_met(npc_id);
+            });
         }
     }
     // Emit real Oblivion attack swing animations + combat strikes for hostile enemies in range.
@@ -659,22 +818,37 @@ fn tick_oblivion_ai(
         }
         if horiz > 0.05 && dt.is_finite() && dt > 1e-4 && npc.unconscious_timer <= 0.0 {
             let Ok(cell) = globals.get(parent.parent()) else { continue };
-            let heading = dx.atan2(dy);
-            nvf_oblivion::world::set_cell_actor_pose(&mut transform, cell, npc.pos, heading);
+            // Ground NPC feet smoothly on stairs/floors so stepping down stairwells never floats or clips.
+            if let Some(p) = phys.as_deref_mut() {
+                let probe = [npc.pos[0], npc.pos[1], npc.pos[2] + 48.0];
+                let filter = fnv_phys::Filter { no_actors: true, ..Default::default() };
+                if let Some(hit) = p.ray(probe, [0.0, 0.0, -1.0], 112.0, filter) {
+                    let floor_z = hit.point[2];
+                    if (floor_z - npc.pos[2]).abs() <= 64.0 {
+                        npc.pos[2] += (floor_z - npc.pos[2]) * (dt * 12.0).clamp(0.0, 1.0);
+                    }
+                }
+            }
+            let want_heading = dx.atan2(dy);
+            npc.heading = step_heading(npc.heading, npc.has_heading, want_heading, dt);
+            npc.has_heading = true;
+            nvf_oblivion::world::set_cell_actor_pose(&mut transform, cell, npc.pos, npc.heading);
             let speed = (horiz / dt).clamp(0.0, npc.move_speed.max(1.0) * 2.5);
             locomotion.velocity = [0.0, speed];
             locomotion.turn = 0.0;
             if let Some(sim_mut) = sim.as_deref_mut() {
                 if let Ok(npc_world) = sim_mut.world.get(fid) {
                     npc_world.pos = npc.pos;
-                    npc_world.rot[2] = heading;
+                    npc_world.rot[2] = npc.heading;
                 }
             }
         } else if npc.combat_target_player && npc.unconscious_timer <= 0.0 {
-            // Keep hostile attackers facing the player while swinging in melee range.
+            // Keep hostile attackers facing the player smoothly while swinging in melee range.
             if let Ok(cell) = globals.get(parent.parent()) {
-                let heading = (player_pos[0] - npc.pos[0]).atan2(player_pos[1] - npc.pos[1]);
-                nvf_oblivion::world::set_cell_actor_pose(&mut transform, cell, npc.pos, heading);
+                let want_heading = (player_pos[0] - npc.pos[0]).atan2(player_pos[1] - npc.pos[1]);
+                npc.heading = step_heading(npc.heading, npc.has_heading, want_heading, dt);
+                npc.has_heading = true;
+                nvf_oblivion::world::set_cell_actor_pose(&mut transform, cell, npc.pos, npc.heading);
             }
             locomotion.velocity = [0.0, 0.0];
             locomotion.turn = 0.0;

@@ -160,6 +160,13 @@ pub struct OblivionNpcAiState {
     /// Last authoritative `PACK` FormID for which goal completion was already reported
     /// (prevents double-firing `OnPackageDone` while allowing repeatable packages after reset).
     pub reported_goal_met_pkg: Option<FormId>,
+    /// Smoothed yaw heading (radians) to prevent violent frame-to-frame rotation jitter on stairs.
+    pub heading: f32,
+    pub has_heading: bool,
+    /// When the active package targets another cell, the in-cell `XTEL` load door position
+    /// to walk toward and the destination `(cell_id, pos)` on the other side.
+    pub cross_cell_door_pos: Option<[f32; 3]>,
+    pub cross_cell_dest: Option<(u32, [f32; 3])>,
 }
 
 impl Default for OblivionNpcAiState {
@@ -205,6 +212,10 @@ impl Default for OblivionNpcAiState {
             combat_repath_cooldown: 0.0,
             attack_damage: 8.0,
             reported_goal_met_pkg: None,
+            heading: 0.0,
+            has_heading: false,
+            cross_cell_door_pos: None,
+            cross_cell_dest: None,
         }
     }
 }
@@ -219,6 +230,7 @@ pub struct ConsumedAiOutputs {
     pub guard_arrests: Vec<FormId>,
     pub melee_attacks: Vec<OblivionNpcMeleeAttack>,
     pub package_activations: Vec<(FormId, FormId)>,
+    pub door_transitions: Vec<(FormId, u32, [f32; 3])>,
 }
 
 /// Maps `fnv_game::package::PackageType` to `OblivionPackageType`.
@@ -314,6 +326,7 @@ pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> Consumed
     let guard_arrests = std::mem::take(&mut state.pending_guard_arrests);
     let melee_attacks = std::mem::take(&mut state.pending_melee_attacks);
     let package_activations = std::mem::take(&mut state.pending_package_activations);
+    let door_transitions = std::mem::take(&mut state.pending_door_transitions);
     for (&id, &disp) in &dispositions {
         if let Some(npc) = state.npcs.get_mut(&id) {
             npc.current_disposition = disp;
@@ -340,6 +353,7 @@ pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> Consumed
         guard_arrests,
         melee_attacks,
         package_activations,
+        door_transitions,
     }
 }
 
@@ -372,7 +386,11 @@ pub struct OblivionAiSystemState {
     pub pending_guard_arrests: Vec<FormId>,
     pub pending_melee_attacks: Vec<OblivionNpcMeleeAttack>,
     pub pending_package_activations: Vec<(FormId, FormId)>,
+    pub pending_door_transitions: Vec<(FormId, u32, [f32; 3])>,
     pub applied_linked_pathpoints: BTreeMap<FormId, bool>,
+    /// Delayed interior crime alarm `(interior_cell_id, remaining_secs)` so guards never
+    /// teleport-pop instantaneously on the theft frame.
+    pub pending_crime_alarm: Option<(u32, f32)>,
 }
 
 /// Returns `true` for TES4 placed actor record signatures (`ACHR` NPCs and `ACRE` creatures).
@@ -400,7 +418,38 @@ pub fn sync_external_pose(npc: &mut OblivionNpcAiState, cell_id: u32, auth_pos: 
 }
 
 /// Maximum distance (game units) at which a pursuing guard triggers arrest dialogue `[design]`.
-pub const GUARD_ARREST_TRIGGER_DISTANCE: f32 = 256.0;
+pub const GUARD_ARREST_TRIGGER_DISTANCE: f32 = 155.0;
+/// Delay (seconds) after an interior crime before a guard arrives at the entrance door.
+pub const INTERIOR_CRIME_ALARM_DELAY_SECS: f32 = 2.2;
+
+/// Smoothly interpolates an NPC's yaw heading toward `target` (bounded turn rate so narrow
+/// stair/corner PGRD segments never snap or oscillate).
+pub fn step_heading(current: f32, has_current: bool, target: f32, dt: f32) -> f32 {
+    if !has_current || !current.is_finite() || !dt.is_finite() || dt <= 0.0 {
+        return target;
+    }
+    let pi = std::f32::consts::PI;
+    let tau = std::f32::consts::TAU;
+    let diff = (target - current + pi).rem_euclid(tau) - pi;
+    let max_step = (9.0 * dt).min(pi);
+    current + diff.clamp(-max_step, max_step)
+}
+
+/// Returns `true` for package types that have a finite goal completion state (fire `OnPackageDone`).
+/// Continuous packages (`Follow`, `Accompany`, `Sleep`, `Eat`, `Wander`) run until scheduled end.
+pub const fn package_has_done_state(pkg: OblivionPackageType) -> bool {
+    matches!(
+        pkg,
+        OblivionPackageType::Travel
+            | OblivionPackageType::Escort
+            | OblivionPackageType::Find
+            | OblivionPackageType::UseItemAt
+            | OblivionPackageType::Ambush
+            | OblivionPackageType::FleeNonCombat
+            | OblivionPackageType::CastMagic
+            | OblivionPackageType::Dialogue
+    )
+}
 /// Maximum distance (game units) at which an awake guard in the same cell pursues a wanted player `[design]`.
 pub const GUARD_ARREST_PURSUIT_DISTANCE: f32 = 2048.0;
 /// Cooldown (seconds) between guard arrest prompts from the same guard `[design]`.
@@ -817,6 +866,7 @@ pub fn step_scripted_ai(
     state.pending_guard_arrests.clear();
     state.pending_melee_attacks.clear();
     state.pending_package_activations.clear();
+    state.pending_door_transitions.clear();
     if let Some(day) = state.current_calendar_day {
         state.sync_calendar_day(day);
     }
@@ -1041,7 +1091,50 @@ pub fn step_scripted_ai(
             if npc.path_waypoints.is_empty()
                 && active_pkg.is_some_and(package_wants_movement)
             {
-                if active_pkg != Some(OblivionPackageType::Wander) {
+                if active_pkg == Some(OblivionPackageType::FleeNonCombat) {
+                    // FleeNonCombat: steer AWAY from `package_target_pos` (or player).
+                    let threat = npc.package_target_pos.unwrap_or(state.player_pos);
+                    let fx = npc.pos[0] - threat[0];
+                    let fy = npc.pos[1] - threat[1];
+                    let flen = fx.hypot(fy);
+                    let (ux, uy) = if flen > 1e-3 { (fx / flen, fy / flen) } else { (1.0, 0.0) };
+                    let dest = [npc.pos[0] + ux * 384.0, npc.pos[1] + uy * 384.0, npc.pos[2]];
+                    let planned = state
+                        .pathgrids
+                        .get(&npc.cell_id)
+                        .and_then(|grid| plan_pgrd_route(grid, npc.pos, dest));
+                    npc.path_waypoints = planned.unwrap_or_else(|| vec![dest]);
+                    npc.waypoint_idx = 0;
+                } else if active_pkg == Some(OblivionPackageType::Ambush) {
+                    // Ambush: move to ambush hold spot (`package_target_pos`); once there, wait
+                    // until the player or ambush target approaches within 320 units before completing.
+                    if let Some(dest) = npc.package_target_pos {
+                        let same_cell = npc.package_target_cell.is_none_or(|c| c == npc.cell_id);
+                        if same_cell {
+                            let horiz = (dest[0] - npc.pos[0]).hypot(dest[1] - npc.pos[1]);
+                            let dz = (dest[2] - npc.pos[2]).abs();
+                            if horiz > WAYPOINT_ARRIVAL_RADIUS || dz > 64.0 {
+                                let planned = state
+                                    .pathgrids
+                                    .get(&npc.cell_id)
+                                    .and_then(|grid| plan_pgrd_route(grid, npc.pos, dest));
+                                let mut waypoints = planned.unwrap_or_else(|| vec![dest]);
+                                if waypoints
+                                    .last()
+                                    .is_some_and(|w| (w[0] - dest[0]).hypot(w[1] - dest[1]) > WAYPOINT_ARRIVAL_RADIUS)
+                                {
+                                    waypoints.push(dest);
+                                }
+                                npc.path_waypoints = waypoints;
+                                npc.waypoint_idx = 0;
+                            } else if same_cell_as_player && p_dist_sq.is_finite() && p_dist_sq <= 320.0 * 320.0 {
+                                arrived_now = true;
+                            }
+                        }
+                    } else if same_cell_as_player && p_dist_sq.is_finite() && p_dist_sq <= 320.0 * 320.0 {
+                        arrived_now = true;
+                    }
+                } else if active_pkg != Some(OblivionPackageType::Wander) {
                     if let Some(dest) = npc.package_target_pos {
                         let same_cell = npc.package_target_cell.is_none_or(|c| c == npc.cell_id);
                         if same_cell {
@@ -1071,6 +1164,33 @@ pub fn step_scripted_ai(
                                 npc.waypoint_idx = 0;
                             } else if dist_sq.is_finite() {
                                 arrived_now = true;
+                            }
+                        } else if let Some(door_pos) = npc.cross_cell_door_pos {
+                            // Cross-cell travel: walk to the in-cell `XTEL` load door leading to
+                            // `package_target_cell`, then transition cleanly across the door.
+                            let horiz = (door_pos[0] - npc.pos[0]).hypot(door_pos[1] - npc.pos[1]);
+                            let dz = (door_pos[2] - npc.pos[2]).abs();
+                            if horiz <= WAYPOINT_ARRIVAL_RADIUS * 1.5 && dz <= 96.0 {
+                                if let Some((dest_cell, dest_pos)) = npc.cross_cell_dest.take() {
+                                    npc.cross_cell_door_pos = None;
+                                    npc.cell_id = dest_cell;
+                                    npc.pos = dest_pos;
+                                    state.pending_door_transitions.push((id, dest_cell, dest_pos));
+                                }
+                            } else {
+                                let planned = state
+                                    .pathgrids
+                                    .get(&npc.cell_id)
+                                    .and_then(|grid| plan_pgrd_route(grid, npc.pos, door_pos));
+                                let mut waypoints = planned.unwrap_or_else(|| vec![door_pos]);
+                                if waypoints
+                                    .last()
+                                    .is_some_and(|w| (w[0] - door_pos[0]).hypot(w[1] - door_pos[1]) > WAYPOINT_ARRIVAL_RADIUS)
+                                {
+                                    waypoints.push(door_pos);
+                                }
+                                npc.path_waypoints = waypoints;
+                                npc.waypoint_idx = 0;
                             }
                         }
                     }
@@ -1104,7 +1224,7 @@ pub fn step_scripted_ai(
             }
             if arrived_now {
                 if let Some(pkg_id) = npc.authoritative_package_id {
-                    if active_pkg != Some(OblivionPackageType::Wander)
+                    if active_pkg.is_some_and(package_has_done_state)
                         && npc.reported_goal_met_pkg != Some(pkg_id)
                     {
                         npc.reported_goal_met_pkg = Some(pkg_id);
@@ -1756,4 +1876,69 @@ fn use_item_at_package_emits_target_activation_and_stair_z_arrival() {
     let out = consume_pending_ai_outputs(&mut state);
     assert_eq!(out.package_activations, vec![(renote, switch_ref)]);
     assert_eq!(out.completed_packages, vec![(renote, pkg)]);
+}
+
+#[test]
+fn continuous_packages_do_not_complete_and_flee_ambush_door_work() {
+    assert!(!package_has_done_state(OblivionPackageType::Follow));
+    assert!(!package_has_done_state(OblivionPackageType::Accompany));
+    assert!(!package_has_done_state(OblivionPackageType::Sleep));
+    assert!(!package_has_done_state(OblivionPackageType::Eat));
+    assert!(!package_has_done_state(OblivionPackageType::Wander));
+    assert!(package_has_done_state(OblivionPackageType::Travel));
+    assert!(package_has_done_state(OblivionPackageType::Escort));
+    assert!(package_has_done_state(OblivionPackageType::Ambush));
+    assert!(package_has_done_state(OblivionPackageType::FleeNonCombat));
+
+    // Smooth yaw interpolation never snaps more than 9 rad/s * dt.
+    let h = step_heading(0.0, true, std::f32::consts::PI * 0.9, 0.05);
+    assert!(h > 0.0 && h <= 0.46, "expected bounded turn step, got {h}");
+
+    // FleeNonCombat moves away from threat rather than toward it.
+    let mut state = OblivionAiSystemState::default();
+    let cell = 0x1001;
+    let runner = FormId(0x2001);
+    let mut npc = OblivionNpcAiState {
+        form_id: runner,
+        cell_id: cell,
+        pos: [100.0, 0.0, 0.0],
+        ..Default::default()
+    };
+    apply_authoritative_game_sync(
+        &mut npc,
+        Some(FormId(0x3001)),
+        Some(OblivionPackageType::FleeNonCombat),
+        None,
+        Some(cell),
+        Some([0.0, 0.0, 0.0]),
+        None,
+    );
+    state.npcs.insert(runner, npc);
+    step_oblivion_ai_state(&mut state, 0.5);
+    assert!(state.npcs[&runner].pos[0] > 120.0, "FleeNonCombat must move away from threat");
+
+    // Cross-cell travel walks to the XTEL load door and emits a door transition.
+    let mut state2 = OblivionAiSystemState::default();
+    let traveler = FormId(0x2002);
+    let mut npc2 = OblivionNpcAiState {
+        form_id: traveler,
+        cell_id: 0x1001,
+        pos: [10.0, 0.0, 0.0],
+        cross_cell_door_pos: Some([20.0, 0.0, 0.0]),
+        cross_cell_dest: Some((0x1002, [500.0, 500.0, 0.0])),
+        ..Default::default()
+    };
+    apply_authoritative_game_sync(
+        &mut npc2,
+        Some(FormId(0x3002)),
+        Some(OblivionPackageType::Travel),
+        None,
+        Some(0x1002),
+        Some([800.0, 500.0, 0.0]),
+        None,
+    );
+    state2.npcs.insert(traveler, npc2);
+    step_oblivion_ai_state(&mut state2, 0.5);
+    let out2 = consume_pending_ai_outputs(&mut state2);
+    assert_eq!(out2.door_transitions, vec![(traveler, 0x1002, [500.0, 500.0, 0.0])]);
 }

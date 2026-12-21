@@ -122,6 +122,9 @@ fn latest_living(dir: Option<&Path>, plugins: &[fnv_save::PluginEntry]) -> Optio
 /// Runs after the script frame's effects reach the world and before save requests are
 /// flushed. It neither writes a save nor changes the existing dead-save refusal.
 pub(super) fn update(world: &mut World) {
+    if nvf_assets::data::oblivion_game() {
+        return;
+    }
     if world.get_resource::<RecoveryPolicy>().is_some_and(|policy| !policy.enabled) {
         return;
     }

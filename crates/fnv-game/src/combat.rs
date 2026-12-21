@@ -403,6 +403,12 @@ impl Game<'_> {
         // [hypothesis: whether damage to Endurance lowers the maximum].
         let end = actor::inspect_permanent_actor_value(self, r, crate::actor_values::ENDURANCE);
         if r == FormId::PLAYER_REF {
+            if self.is_oblivion() {
+                if let Some(obl) = self.player.oblivion.as_ref() {
+                    return f64::from(obl.max_health.max(1.0));
+                }
+                return (end * setting(self, "fPCBaseHealthMult", 2.0)).max(1.0);
+            }
             return setting(self, "fAVDHealthEnduranceOffset", 0.0)
                 + end * setting(self, "fAVDHealthEnduranceMult", 20.0)
                 + (level - 1.0).max(0.0) * setting(self, "fAVDHealthLevelMult", 5.0)

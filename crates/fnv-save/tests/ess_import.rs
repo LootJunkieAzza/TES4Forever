@@ -12,10 +12,10 @@ use fnv_save::ess::{
     parse_ess_summary, remap_form_id_for_load_order, resolve_iref, resolve_iref_tolerant,
     EssError, EssFormType, EssGlobal, EssRefKind, EssSystemTime, EssWarningCode,
     CHANGE_ACTOR_BASE_ATTRIBUTES, CHANGE_ACTOR_BASE_DATA, CHANGE_ACTOR_BASE_FACTION,
-    CHANGE_ACTOR_BASE_FULLNAME, CHANGE_ACTOR_BASE_PCLEVEL, CHANGE_ACTOR_BASE_SKILL,
+    CHANGE_ACTOR_BASE_FULLNAME, CHANGE_ACTOR_BASE_HEALTH, CHANGE_ACTOR_BASE_SKILL,
     CHANGE_ACTOR_BASE_SPELLLIST, CHANGE_FORM_FLAGS, CHANGE_GLOB_VALUE, CHANGE_QUST_FLAGS,
     CHANGE_QUST_SCRIPT_VARS, CHANGE_QUST_STAGES, CHANGE_RECORD_EXTENDED_SIZE_FLAG,
-    CHANGE_REFR_ENABLED, CHANGE_REFR_FACTIONS, CHANGE_REFR_INVENTORY, CHANGE_REFR_LOCK,
+    CHANGE_REFR_ENABLED, CHANGE_REFR_INVENTORY, CHANGE_REFR_LOCK,
     CHANGE_REFR_MOVE, CHANGE_REFR_SCALE, ESS_IMPORT_FORMAT, ESS_MAGIC, MAX_CHANGE_RECORDS,
     PLAYER_BASE_FORM_ID, PLAYER_REF_FORM_ID,
 };
@@ -198,18 +198,23 @@ fn full_round_trip_fixture() -> (Vec<u8>, Vec<u32>, Vec<u32>) {
         data: 434.0f32.to_le_bytes().to_vec(),
     };
 
-    // 2) QUST record for index 4 (CharacterGen)
+    // 2) QUST record for index 4 (CharacterGen) in UESP v125 wire order:
+    //    FormFlags (bit 0) -> QuestFlags (bit 2, 1B) -> QuestStages (bit 28) -> QuestScript (bit 27).
     let mut qust_data = Vec::new();
     qust_data.extend_from_slice(&0x10u32.to_le_bytes()); // CHANGE_FORM_FLAGS
-    qust_data.push(0x03); // flags
-    qust_data.push(88); // current_stage
-    qust_data.extend_from_slice(&3u16.to_le_bytes()); // completed stage count
-    qust_data.extend_from_slice(&[10, 40, 88]);
-    qust_data.extend_from_slice(&2u16.to_le_bytes()); // script var count
-    qust_data.extend_from_slice(&0u16.to_le_bytes());
-    qust_data.extend_from_slice(&1.0f64.to_le_bytes());
-    qust_data.extend_from_slice(&5u16.to_le_bytes());
-    qust_data.extend_from_slice(&42.5f64.to_le_bytes());
+    qust_data.push(0x03); // quest flags (1 byte)
+    qust_data.push(3); // stageNum = 3
+    for st in [10u8, 40, 88] {
+        qust_data.push(st); // stageIndex
+        qust_data.push(0x01); // stageFlag = done
+        qust_data.push(0); // stageEntryNum = 0
+    }
+    qust_data.extend_from_slice(&2u16.to_le_bytes()); // script dataNum = 2
+    qust_data.push(0); // pad
+    for val in [1.0f64, 42.5] {
+        qust_data.extend_from_slice(&0u32.to_le_bytes());
+        qust_data.extend_from_slice(&val.to_le_bytes());
+    }
     let qust_rec = RawChangeRecord {
         form_id: 0x0002_466E,
         raw_type: EssFormType::Qust.raw(),
@@ -217,29 +222,37 @@ fn full_round_trip_fixture() -> (Vec<u8>, Vec<u32>, Vec<u32>) {
             | CHANGE_QUST_FLAGS
             | CHANGE_QUST_STAGES
             | CHANGE_QUST_SCRIPT_VARS,
-        version: 1,
+        version: 125,
         data: qust_data,
     };
 
-    // 3) Player NPC_ record (index 1 -> 0x0000_0007)
+    // 3) Player NPC_ record (0x0000_0007) in UESP v125 wire order:
+    //    Attributes (bit 3, 8B) -> BaseData ACBS (bit 4, 16B) -> Factions (bit 6) ->
+    //    SpellList (bit 5) -> BaseHealth (bit 2, 4B u32) -> FullName (bit 7) -> Skills (bit 9, 21B).
     let attrs: [u8; 8] = [55, 60, 48, 52, 50, 65, 42, 51];
     let skills: [u8; 21] = [
         28, 35, 52, 44, 30, 18, 49, 25, 31, 14, 46, 22, 19, 39, 27, 21, 33, 24, 17, 29, 16,
     ];
     let mut npc_data = Vec::new();
-    npc_data.extend_from_slice(&9u16.to_le_bytes()); // base level (overridden by PCLEVEL)
-    npc_data.extend_from_slice(&180.5f32.to_le_bytes()); // health
-    npc_data.extend_from_slice(&95.0f32.to_le_bytes()); // magicka
-    npc_data.extend_from_slice(&210.25f32.to_le_bytes()); // fatigue
     npc_data.extend_from_slice(&attrs);
-    npc_data.extend_from_slice(&skills);
-    npc_data.extend_from_slice(&1u16.to_le_bytes()); // spell count
-    npc_data.extend_from_slice(&7u32.to_le_bytes()); // Flare (index 7)
-    npc_data.extend_from_slice(&1u16.to_le_bytes()); // faction count
+    // 16-byte TES4 ACBS: flags(u32), baseMagicka(u16), baseFatigue(u16), barterGold(u16), level(i16), calcMin(u16), calcMax(u16)
+    npc_data.extend_from_slice(&0u32.to_le_bytes());
+    npc_data.extend_from_slice(&95u16.to_le_bytes()); // baseMagicka
+    npc_data.extend_from_slice(&210u16.to_le_bytes()); // baseFatigue
+    npc_data.extend_from_slice(&0u16.to_le_bytes()); // barterGold
+    npc_data.extend_from_slice(&14i16.to_le_bytes()); // level = 14
+    npc_data.extend_from_slice(&1u16.to_le_bytes()); // calcMin
+    npc_data.extend_from_slice(&0u16.to_le_bytes()); // calcMax
+    npc_data.extend_from_slice(&2u16.to_le_bytes()); // faction count
     npc_data.extend_from_slice(&8u32.to_le_bytes()); // FightersGuild (index 8)
     npc_data.push(2u8); // rank 2
+    npc_data.extend_from_slice(&0xFF00_0042u32.to_le_bytes()); // dynamic faction
+    npc_data.push((-1i8).to_le_bytes()[0]);
+    npc_data.extend_from_slice(&1u16.to_le_bytes()); // spell count
+    npc_data.extend_from_slice(&7u32.to_le_bytes()); // Flare (index 7)
+    npc_data.extend_from_slice(&180u32.to_le_bytes()); // baseHealth (u32)
     push_bstring(&mut npc_data, b"Hero of Kvatch", true); // fullname
-    npc_data.extend_from_slice(&14u16.to_le_bytes()); // PC level 14
+    npc_data.extend_from_slice(&skills);
     let npc_rec = RawChangeRecord {
         form_id: PLAYER_BASE_FORM_ID,
         raw_type: EssFormType::Npc.raw(),
@@ -249,12 +262,12 @@ fn full_round_trip_fixture() -> (Vec<u8>, Vec<u32>, Vec<u32>) {
             | CHANGE_ACTOR_BASE_SPELLLIST
             | CHANGE_ACTOR_BASE_FACTION
             | CHANGE_ACTOR_BASE_FULLNAME
-            | CHANGE_ACTOR_BASE_PCLEVEL,
-        version: 1,
+            | CHANGE_ACTOR_BASE_HEALTH,
+        version: 125,
         data: npc_data,
     };
 
-    // 4) Player ACHR record (index 2 -> 0x0000_0014)
+    // 4) Player ACHR record (0x0000_0014) in UESP v125 wire order: Moved (bit 2) -> Inventory (bit 27).
     let mut achr_data = Vec::new();
     achr_data.extend_from_slice(&9u32.to_le_bytes()); // cell iref -> 0x0000_5A1B
     for v in [100.0f32, -250.5, 64.25] {
@@ -268,18 +281,17 @@ fn full_round_trip_fixture() -> (Vec<u8>, Vec<u32>, Vec<u32>) {
     achr_data.extend_from_slice(&500i32.to_le_bytes());
     achr_data.extend_from_slice(&6u32.to_le_bytes()); // MyCustomMod sword
     achr_data.extend_from_slice(&1i32.to_le_bytes());
-    achr_data.extend_from_slice(&1u16.to_le_bytes()); // extra faction entry
-    achr_data.extend_from_slice(&0xFF00_0042u32.to_le_bytes()); // dynamic faction
-    achr_data.push((-1i8).to_le_bytes()[0]);
     let achr_rec = RawChangeRecord {
         form_id: PLAYER_REF_FORM_ID,
         raw_type: EssFormType::Achr.raw(),
-        flags: CHANGE_REFR_MOVE | CHANGE_REFR_INVENTORY | CHANGE_REFR_FACTIONS,
-        version: 1,
+        flags: CHANGE_REFR_MOVE | CHANGE_REFR_INVENTORY,
+        version: 125,
         data: achr_data,
     };
 
-    // 5) Non-player container REFR (index 10 -> 0x0001_8888)
+    // 5) Non-player container REFR (0x0001_8888) in UESP v125 wire order:
+    //    Moved (bit 2) -> Inventory (bit 27) -> Properties (0x31 ExtraLock, bit 6) -> Scale (bit 4, last 4B);
+    //    Enabled/Disabled (bit 30) is 0 bytes!
     let mut refr_data = Vec::new();
     refr_data.extend_from_slice(&9u32.to_le_bytes()); // cell iref
     for v in [10.0f32, 20.0, 30.0] {
@@ -288,12 +300,16 @@ fn full_round_trip_fixture() -> (Vec<u8>, Vec<u32>, Vec<u32>) {
     for v in [0.0f32, 0.0, 1.0] {
         refr_data.extend_from_slice(&v.to_le_bytes());
     }
-    refr_data.extend_from_slice(&1.25f32.to_le_bytes()); // scale
     refr_data.extend_from_slice(&1u16.to_le_bytes()); // inventory count
     refr_data.extend_from_slice(&11u32.to_le_bytes()); // RepairHammer
     refr_data.extend_from_slice(&4i32.to_le_bytes());
+    // Properties section: propCount = 1, property 0x31 (ExtraLock: u8 lock + u32 key + u8 flags)
+    refr_data.extend_from_slice(&1u16.to_le_bytes());
+    refr_data.push(0x31);
     refr_data.push(75); // lock_level
-    refr_data.push(1); // enabled
+    refr_data.extend_from_slice(&0u32.to_le_bytes()); // key_iref
+    refr_data.push(0); // lock_flags
+    refr_data.extend_from_slice(&1.25f32.to_le_bytes()); // scale at end of record
     let refr_rec = RawChangeRecord {
         form_id: 0x0001_8888,
         raw_type: EssFormType::Refr.raw(),
@@ -302,7 +318,7 @@ fn full_round_trip_fixture() -> (Vec<u8>, Vec<u32>, Vec<u32>) {
             | CHANGE_REFR_INVENTORY
             | CHANGE_REFR_LOCK
             | CHANGE_REFR_ENABLED,
-        version: 1,
+        version: 125,
         data: refr_data,
     };
 
@@ -377,7 +393,7 @@ fn round_trips_full_synthetic_ess_and_playable_json() {
     assert_eq!(q.flags, 0x03);
     assert_eq!(q.current_stage, 88);
     assert_eq!(q.completed_stages, vec![10, 40, 88]);
-    assert_eq!(q.script_vars, vec![(0, 1.0), (5, 42.5)]);
+    assert_eq!(q.script_vars, vec![(0, 1.0), (1, 42.5)]);
 
     // Player aggregated from NPC_ + ACHR (and NOT duplicated in ref_changes).
     let p = &loaded.player;
@@ -395,9 +411,9 @@ fn round_trips_full_synthetic_ess_and_playable_json() {
             28, 35, 52, 44, 30, 18, 49, 25, 31, 14, 46, 22, 19, 39, 27, 21, 33, 24, 17, 29, 16,
         ])
     );
-    assert_eq!(p.health, Some(180.5));
+    assert_eq!(p.health, Some(180.0));
     assert_eq!(p.magicka, Some(95.0));
-    assert_eq!(p.fatigue, Some(210.25));
+    assert_eq!(p.fatigue, Some(210.0));
     assert_eq!(p.known_spells, vec![0x0000_0135]);
     assert_eq!(p.inventory.len(), 2);
     assert_eq!(p.inventory[0].item_form_id, 0x0000_000F);

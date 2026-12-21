@@ -509,6 +509,8 @@ pub struct PhysWorld {
     stepped_secs: f64,
     /// Water: cell surfaces by area and placed volumes (`crate::water`).
     pub(crate) water: crate::water::Waters,
+    /// When true, buoyancy selects Oblivion's `OblivionHavokMaterial` floating codes.
+    pub oblivion_materials: bool,
     /// The body held by the player's grab (`crate::grab`), driven before every step.
     pub(crate) grip: Option<crate::grab::Grip>,
     /// New actors' hit volumes get colliders of no body (`crate::actors`; on by default).
@@ -602,6 +604,7 @@ impl PhysWorld {
             steps: 0,
             stepped_secs: 0.0,
             water: Default::default(),
+            oblivion_materials: false,
             grip: None,
             standalone_hit_volumes: true,
             hitvol_colliders_changed: false,
@@ -1181,6 +1184,29 @@ impl PhysWorld {
         // A query before the next step must not lose the wake-up (`update_queries`).
         self.struck.push(b);
         Some(dv.length() / k)
+    }
+
+    /// Release all `Keyframed` bodies with positive mass on `form_id` into awake `Dynamic`
+    /// bodies (used by Oblivion traps such as falling log piles `CTrapLogs01`, cave-ins,
+    /// and swinging maces when triggered). Returns the number of released bodies.
+    pub fn release_keyframed_bodies(&mut self, form_id: u32) -> usize {
+        let Some(bodies) = self.keyframed.remove(&form_id) else {
+            return 0;
+        };
+        let mut released = 0usize;
+        for h in bodies {
+            let Some(body) = self.w.bodies.get_mut(h) else {
+                continue;
+            };
+            body.set_body_type(RigidBodyType::Dynamic, true);
+            body.wake_up(true);
+            self.struck.push(h);
+            released += 1;
+        }
+        if released > 0 {
+            self.dirty = true;
+        }
+        released
     }
 
     /// Set one axis (0 x, 1 y, 2 z) of the velocity of every dynamic body of a reference
@@ -2065,6 +2091,7 @@ impl PhysWorld {
             steps: self.steps,
             stepped_secs: self.stepped_secs,
             water: self.water.clone(),
+            oblivion_materials: self.oblivion_materials,
             grip: self.grip.clone(),
             standalone_hit_volumes: self.standalone_hit_volumes,
             hitvol_colliders_changed: self.hitvol_colliders_changed,

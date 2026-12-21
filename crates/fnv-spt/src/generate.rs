@@ -82,21 +82,39 @@ pub fn generate(tree: &Tree) -> Geometry {
 }
 
 /// Per level: whether its 6007 angle is measured from the parent's axis
-/// ([`springs_from_stub`] or conifer axis-angle curves `0°..>=85°`) rather than from the
+/// ([`springs_from_stub`] or conifer axis-angle curves) rather than from the
 /// plane across the parent.
 pub fn angle_from_axis(tree: &Tree) -> Vec<bool> {
+    let lv1_conifer = tree.levels.len() >= 3 && {
+        let a = tree.levels[1].angle();
+        let len_ratio_max = {
+            let p = tree.levels[0].length();
+            let c = tree.levels[1].length();
+            let p_hi = p.min.max(p.max) + p.variance.abs();
+            let c_hi = c.min.max(c.max) + c.variance.abs();
+            if p_hi > 1e-4 { c_hi / p_hi } else { 0.0 }
+        };
+        // Conifer/pine/hemlock/redwood/deodar primary bough levels author 6007 directly
+        // from the vertical trunk axis (`0°..90..120°`, or yew long-bough `0..60°` where
+        // boughs exceed 2× trunk length). Exclude tiny low-trunk shrubs (`len <= 0.15`).
+        let trunk_len = tree.levels[0].length().max;
+        (trunk_len >= 0.16 && a.min >= -0.01 && a.max >= 85.0 && a.max <= 150.0)
+            || (len_ratio_max >= STUB_RATIO && a.min >= -0.01 && a.max <= 85.0 && a.at(0.0) > a.at(1.0) + 1.0)
+    };
     (0..tree.levels.len())
         .map(|i| {
             if springs_from_stub(tree, i) {
                 return true;
             }
-            // Conifer/pine/hemlock/redwood primary bough levels (level 1 of >=3-level trees)
-            // author 6007 directly from the vertical trunk axis (`0°` at tip to `90°..120°`
-            // drooping boughs at base, `min >= 0° && max >= 85°`). Reading those as `90° - a`
-            // inverted the crown (pointing base boughs upward and top boughs sideways).
-            if i == 1 && i + 1 < tree.levels.len() {
+            if i == 1 && lv1_conifer {
+                return true;
+            }
+            // Conifer Level 2 needle-bearing twigs (`0°..15°` on WhitePine/ScotchPine):
+            // author 6007 along the parent bough axis rather than 85°..90° perpendicular,
+            // preventing flat radial bristle paddles.
+            if i == 2 && lv1_conifer && i + 1 < tree.levels.len() {
                 let a = tree.levels[i].angle();
-                if a.min >= -0.01 && a.max >= 85.0 && a.max <= 150.0 {
+                if a.min >= -0.01 && a.max <= 15.0 {
                     return true;
                 }
             }
@@ -119,8 +137,7 @@ pub fn generate_with(tree: &Tree, from_axis: &[bool]) -> Geometry {
     // on the bottom-most branches and leaving the upper trunk bare.
     let levels = tree.levels.len().min(MAX_LEVELS);
     let mut est_leaves = 1.0f32;
-    for i in 0..levels.saturating_sub(1) {
-        let lv = &tree.levels[i];
+    for lv in tree.levels.iter().take(levels.saturating_sub(1)) {
         let l = lv.length();
         let avg_len = (0.5 * (l.min + l.max)).max(0.01);
         let children = (lv.frequency.max(0.0) * avg_len).max(1.0);
@@ -247,10 +264,19 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
         // [hypothesis: WhiteOak01's level-1 range −10° to 60° only makes sense so]; from
         // the parent's axis for branches springing from a stub (`springs_from_stub`).
         let angle = if axis_reading {
-            // The spread taken as 1 − r: the same branches, up to rounding, as the curve
-            // mirrored about 90° under the plane reading (the probe rows measured in
-            // speedtree.md §7 before this reading).
-            cl.angle().sample(t, 1.0 - rng.f()).to_radians()
+            let raw_deg = cl.angle().sample(t, 1.0 - rng.f());
+            // Deodar-style ascending conifer curves (`80°` at base -> `115°` at top) store
+            // the complement from downward vertical; mirror to `180° - deg` so lower boughs
+            // flare wider (`~98°`) and upper tiers tighten toward the conical apex (`~65°`).
+            let deg = if child == 1 && cl.angle().min >= 60.0 && cl.angle().at(1.0) > cl.angle().at(0.0) + 5.0 {
+                (180.0 - raw_deg).clamp(25.0, 115.0)
+            } else if child == 2 && cl.angle().max <= 15.0 {
+                // Conifer needle-bearing twigs fan forward along their bough at 20°..38°.
+                (20.0 + raw_deg * 1.5).clamp(18.0, 42.0)
+            } else {
+                raw_deg
+            };
+            deg.to_radians()
         } else {
             std::f32::consts::FRAC_PI_2 - cl.angle().sample(t, rng.f()).to_radians()
         };

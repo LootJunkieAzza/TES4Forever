@@ -1501,7 +1501,8 @@ fn tick_submenus(
     mut wheel: MessageReader<MouseWheel>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
     mut script: Option<ResMut<nvf_play::script::ScriptState>>,
-    sim: Option<Res<nvf_play::sim::SimState>>,
+    mut sim: Option<ResMut<nvf_play::sim::SimState>>,
+    mut player: Option<ResMut<nvf_play::player::Player>>,
     magic_rt: Option<Res<crate::oblivion_magic::OblivionMagicRuntime>>,
     cache: Res<OblivionMenuCache>,
     play_world: Option<Res<nvf_play::PlayWorld>>,
@@ -1511,7 +1512,8 @@ fn tick_submenus(
         wheel.clear();
         return;
     }
-    if keys.just_pressed(KeyCode::Escape) {
+    // Oblivion guard arrest cannot be dismissed with Esc (player must Pay, Jail, or Resist).
+    if keys.just_pressed(KeyCode::Escape) && !matches!(overlay.active, Some(ActiveOblivionSubmenu::GuardArrest(_))) {
         let close_cue = match overlay.active.as_ref() {
             Some(ActiveOblivionSubmenu::Book(_)) => OblivionUiSfx::BookClose,
             Some(ActiveOblivionSubmenu::Scroll(_)) => OblivionUiSfx::ScrollClose,
@@ -1680,6 +1682,75 @@ fn tick_submenus(
                 if keys.just_pressed(kc) && ti.value.len() < 32 {
                     ti.value.push(if shift { hi } else { lo });
                     changed = true;
+                }
+            }
+        }
+        Some(ActiveOblivionSubmenu::GuardArrest(ga)) => {
+            // Smoothly face the arresting guard just like Oblivion Dialogue zoom.
+            if let (Some(p), Some(g_pos)) = (
+                player.as_deref_mut(),
+                sim.as_deref()
+                    .and_then(|s| s.world.peek(ga.guard).map(|st| st.pos).or_else(|| s.refs.get(ga.guard).map(|r| r.pos))),
+            ) {
+                let eye = [p.feet[0], p.feet[1], p.feet[2] + 112.0];
+                let face = [g_pos[0], g_pos[1], g_pos[2] + 112.0];
+                let (want_h, want_p) = nvf_play::dialogue_look::aim(eye, face);
+                let alpha = (dt * 10.0).clamp(0.0, 1.0);
+                let dh = nvf_play::dialogue_look::wrap(want_h - p.heading);
+                p.heading = (p.heading + dh * alpha).rem_euclid(std::f32::consts::TAU);
+                p.pitch += (want_p - p.pitch) * alpha;
+            }
+            let hotkey = if keys.just_pressed(KeyCode::Digit1) {
+                Some(ArrestChoice::PayGold)
+            } else if keys.just_pressed(KeyCode::Digit2) {
+                Some(ArrestChoice::GoToJail)
+            } else if keys.just_pressed(KeyCode::Digit3) {
+                Some(ArrestChoice::ResistArrest)
+            } else {
+                None
+            };
+            if let Some(choice) = hotkey {
+                if let (Some(rt), Some(s)) = (
+                    script.as_deref_mut().and_then(|sc| sc.rt.as_mut()),
+                    sim.as_deref_mut(),
+                ) {
+                    let disp = live_oblivion_disposition(&rt.game, ga.guard);
+                    let guard = ga.guard;
+                    let outcome = nvf_play::script::with_world(rt, s, |rt| {
+                        resolve_arrest(&mut rt.game, guard, choice, disp, &[], 0xA1E5_7001)
+                    });
+                    match outcome {
+                        ArrestOutcome::PaidFine { .. } => {
+                            ga.bounty = 0;
+                            ga.resolved = true;
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::GoldCoinDown));
+                            overlay.close();
+                            return;
+                        }
+                        ArrestOutcome::WentToJail { .. } => {
+                            ga.bounty = 0;
+                            ga.resolved = true;
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
+                            overlay.close();
+                            return;
+                        }
+                        ArrestOutcome::ResistedArrest { .. } => {
+                            ga.resolved = true;
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            overlay.close();
+                            return;
+                        }
+                        ArrestOutcome::InsufficientGold { owed, available } => {
+                            ga.status = Some(format!("Need {owed}g to pay fine (have {available}g)."));
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            changed = true;
+                        }
+                        _ => {
+                            ga.resolved = true;
+                            overlay.close();
+                            return;
+                        }
+                    }
                 }
             }
         }
@@ -3176,7 +3247,8 @@ fn draw_submenu_overlay(
 
     let is_persuasion = matches!(active, ActiveOblivionSubmenu::Persuasion(_));
     let is_barter = matches!(active, ActiveOblivionSubmenu::Barter(_));
-    let is_npc_overlay = is_persuasion || is_barter;
+    let is_guard_arrest = matches!(active, ActiveOblivionSubmenu::GuardArrest(_));
+    let is_npc_overlay = is_persuasion || is_barter || is_guard_arrest;
 
     commands
         .spawn((
@@ -3185,12 +3257,16 @@ fn draw_submenu_overlay(
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                align_items: if is_npc_overlay {
+                align_items: if is_guard_arrest {
+                    AlignItems::Stretch
+                } else if is_npc_overlay {
                     AlignItems::FlexStart
                 } else {
                     AlignItems::Center
                 },
-                justify_content: if is_persuasion {
+                justify_content: if is_guard_arrest {
+                    JustifyContent::FlexEnd
+                } else if is_persuasion {
                     JustifyContent::FlexStart
                 } else {
                     JustifyContent::Center
@@ -3199,6 +3275,8 @@ fn draw_submenu_overlay(
                     UiRect::new(Val::Px(24.0), Val::Px(0.0), Val::Px(18.0), Val::Px(0.0))
                 } else if is_barter {
                     UiRect::new(Val::Px(30.0), Val::Px(0.0), Val::Px(0.0), Val::Px(0.0))
+                } else if is_guard_arrest {
+                    UiRect::new(Val::Px(36.0), Val::Px(46.0), Val::Px(24.0), Val::Px(30.0))
                 } else {
                     UiRect::ZERO
                 },
@@ -3591,30 +3669,113 @@ fn draw_submenu_overlay(
                 );
             }
             ActiveOblivionSubmenu::GuardArrest(ga) => {
-                spawn_simple_parchment_card(
-                    root,
-                    kit_ref,
-                    bsa_ref,
-                    &format!("{} — Stop! You violated the law!", ga.guard_name),
-                    ga.status.as_deref(),
-                    |body| {
-                        body.spawn(body_text(
-                            format!("Active Bounty: {} gold   |   Your Gold: {player_gold}g", ga.bounty),
-                            15.0,
-                            INK_DARK,
+                // Authentic transparent full-screen Oblivion Guard Arrest Dialogue:
+                // zero opaque card covering the guard's face, floating arrest subtitle
+                // at bottom-center, choices at bottom-left, guard name at bottom-right.
+                root.spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::Center,
+                    padding: UiRect::horizontal(Val::Px(64.0)),
+                    margin: UiRect::bottom(Val::Px(12.0)),
+                    ..default()
+                })
+                .with_children(|sub| {
+                    sub.spawn((
+                        Node {
+                            max_width: Val::Px(780.0),
+                            padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(4.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.04, 0.03, 0.02, 0.62)),
+                    ))
+                    .with_children(|box_col| {
+                        box_col.spawn(body_text(
+                            "Stop right there, criminal scum! You violated the law. Pay the court a fine or serve your sentence. Your stolen goods are now forfeit.",
+                            16.5,
+                            Color::srgba(0.99, 0.96, 0.88, 0.98),
                         ));
-                        body.spawn(body_text(
-                            "Pay the court a fine, serve your sentence, or resist arrest.",
+                        box_col.spawn(body_text(
+                            format!("Active Bounty: {} gold   |   Your Gold: {}g", ga.bounty, player_gold),
                             13.5,
-                            INK_MUTED,
+                            Color::srgba(0.90, 0.80, 0.56, 0.96),
                         ));
-                    },
-                    &[
-                        ("Pay Gold", SubmenuAction::GuardArrestChoice(ArrestChoice::PayGold)),
-                        ("Go to Jail", SubmenuAction::GuardArrestChoice(ArrestChoice::GoToJail)),
-                        ("Resist Arrest", SubmenuAction::GuardArrestChoice(ArrestChoice::ResistArrest)),
-                    ],
-                );
+                        if let Some(msg) = ga.status.as_deref() {
+                            box_col.spawn(body_text(msg, 13.5, Color::srgba(1.0, 0.48, 0.42, 0.98)));
+                        }
+                    });
+                });
+
+                root.spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::FlexEnd,
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..default()
+                })
+                .with_children(|bottom| {
+                    // Bottom-left Oblivion dialogue choice list.
+                    bottom
+                        .spawn((
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::FlexStart,
+                                row_gap: Val::Px(6.0),
+                                padding: UiRect::axes(Val::Px(16.0), Val::Px(12.0)),
+                                min_width: Val::Px(280.0),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.06, 0.04, 0.02, 0.68)),
+                        ))
+                        .with_children(|choices| {
+                            let pay_label = format!("Pay Gold ({}g)", ga.bounty);
+                            let opts: [(&str, SubmenuAction); 3] = [
+                                (pay_label.as_str(), SubmenuAction::GuardArrestChoice(ArrestChoice::PayGold)),
+                                ("Go to Jail", SubmenuAction::GuardArrestChoice(ArrestChoice::GoToJail)),
+                                ("Resist Arrest", SubmenuAction::GuardArrestChoice(ArrestChoice::ResistArrest)),
+                            ];
+                            for (label, act) in opts {
+                                choices
+                                    .spawn((
+                                        Node {
+                                            min_width: Val::Px(240.0),
+                                            padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                            align_items: AlignItems::Center,
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgba(0.28, 0.19, 0.09, 0.38)),
+                                        act,
+                                        Pickable::default(),
+                                    ))
+                                    .with_children(|row| {
+                                        row.spawn(body_text(
+                                            label,
+                                            16.5,
+                                            Color::srgba(0.98, 0.93, 0.78, 0.98),
+                                        ));
+                                    });
+                            }
+                        });
+
+                    // Bottom-right speaker name matching Oblivion dialogue (`ref_25.jpg`).
+                    bottom
+                        .spawn((
+                            Node {
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(0.04, 0.03, 0.02, 0.52)),
+                        ))
+                        .with_children(|name_box| {
+                            name_box.spawn(body_text(
+                                &ga.guard_name,
+                                21.0,
+                                Color::srgba(0.96, 0.87, 0.64, 0.98),
+                            ));
+                        });
+                });
             }
             ActiveOblivionSubmenu::TextInput(ti) => {
                 let view = TextInputView {
@@ -3724,18 +3885,19 @@ fn spawn_simple_parchment_card<F>(
     F: FnOnce(&mut ChildSpawnerCommands),
 {
     p.spawn(Node {
-        width: Val::Px(540.0),
+        width: Val::Px(600.0),
         min_height: Val::Px(320.0),
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
         padding: UiRect::all(Val::Px(28.0)),
         row_gap: Val::Px(10.0),
+        overflow: Overflow::clip(),
         ..default()
     })
     .with_children(|card| {
         spawn_bsa_bg_or_load(card, bsa, paths::SHARED_PAPER_NO_TABS, Color::WHITE);
-        spawn_title(card, kit, title, 21.0, INK_DARK);
+        spawn_title(card, kit, title, 19.0, INK_DARK);
         spawn_rule(card);
         card.spawn(Node {
             width: Val::Percent(100.0),
@@ -3759,7 +3921,9 @@ fn spawn_simple_parchment_card<F>(
         card.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
+            flex_wrap: FlexWrap::Wrap,
             column_gap: Val::Px(12.0),
+            row_gap: Val::Px(8.0),
             ..default()
         })
         .with_children(|bar| {

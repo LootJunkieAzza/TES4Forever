@@ -232,6 +232,26 @@ pub struct LeafMap {
     pub size: [f32; 2],
 }
 
+/// Frond blade parameters parsed from tags `10003` and `13002..14008` (SpeedTreeCAD v2.x).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FrondInfo {
+    /// Frond style (`13002`: 0 = none, 1 = blades, 2 = extrusion).
+    pub frond_type: u32,
+    /// Number of frond blades per branch (`13004`).
+    pub num_blades: u32,
+    /// Branch level on which fronds attach (`14007` / `13003`, fallback level 1).
+    pub start_level: u32,
+    /// Frond length segments (`13006`).
+    pub length_segments: u32,
+    /// Frond width/length ratios (`14003`, `14004`).
+    pub width: f32,
+    pub length: f32,
+    /// Authored frond texture filename (`14002`).
+    pub texture: String,
+    /// Per-frond UV quads (`10003`).
+    pub uvs: Vec<[f32; 8]>,
+}
+
 /// The parameters the generator uses.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tree {
@@ -244,6 +264,8 @@ pub struct Tree {
     pub leaf_maps: Vec<LeafMap>,
     /// Per leaf map: the (u, v) corners of its cell in the combined leaf texture (10002).
     pub leaf_uvs: Vec<[f32; 8]>,
+    /// Frond metadata parsed from tags `10003` and `13002..14008` (Oblivion/SI trees).
+    pub fronds: FrondInfo,
 }
 
 impl Tree {
@@ -256,7 +278,14 @@ impl Tree {
             return Err(SptError::BadMagic);
         }
         let bad = |tag: u32, msg: &str| SptError::Bad { tag, msg: msg.into() };
-        let mut tree = Tree { bark_texture: String::new(), seed: 0, levels: Vec::new(), leaf_maps: Vec::new(), leaf_uvs: Vec::new() };
+        let mut tree = Tree {
+            bark_texture: String::new(),
+            seed: 0,
+            levels: Vec::new(),
+            leaf_maps: Vec::new(),
+            leaf_uvs: Vec::new(),
+            fronds: FrondInfo::default(),
+        };
         let mut level: Option<LevelBuild> = None;
         let mut leaf: Option<LeafMap> = None;
         for e in entries {
@@ -275,6 +304,29 @@ impl Tree {
                     if let Payload::UvList(v) = p {
                         tree.leaf_uvs = v.clone();
                     }
+                }
+                10003 => {
+                    if let Payload::UvList(v) = p {
+                        tree.fronds.uvs = v.clone();
+                    }
+                }
+                13002 => tree.fronds.frond_type = p.u32().unwrap_or(0),
+                13003 => tree.fronds.start_level = p.u32().unwrap_or(0),
+                13004 => tree.fronds.num_blades = p.u32().unwrap_or(0),
+                13006 => tree.fronds.length_segments = p.u32().unwrap_or(0),
+                14002 => {
+                    if tree.fronds.texture.is_empty() {
+                        tree.fronds.texture = p.str().unwrap_or_default().to_string();
+                    }
+                }
+                14003 if tree.fronds.width == 0.0 => {
+                    tree.fronds.width = p.f32().unwrap_or(0.0);
+                }
+                14004 if tree.fronds.length == 0.0 => {
+                    tree.fronds.length = p.f32().unwrap_or(0.0);
+                }
+                14007 if tree.fronds.start_level == 0 => {
+                    tree.fronds.start_level = p.u32().unwrap_or(0);
                 }
                 t @ 6000..=6017 => {
                     if let Some(l) = level.as_mut() {
