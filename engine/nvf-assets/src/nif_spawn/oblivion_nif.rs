@@ -48,7 +48,7 @@ pub(super) fn specular_override(
     unmasked: bool,
     gloss: f32,
 ) -> Option<(f32, bool, f32)> {
-    if props.shader || !props.oblivion_texturing || !has_normal_map || props.hair || props.eye || props.unlit {
+    if props.shader || !props.oblivion_texturing || !has_normal_map || props.hair || props.eye || props.unlit || props.skin {
         return None;
     }
     let spec_col = props
@@ -133,6 +133,9 @@ pub(super) fn apply(p: &mut Props, dec: &Decoded, chain: &[usize]) {
                     p.unlit = s.int("lighting_mode") == Some(0);
                 }
                 Some("NiMaterialProperty") => {
+                    if s.text("name").is_some_and(|n| n.eq_ignore_ascii_case("skin")) {
+                        p.skin = true;
+                    }
                     surface.diffuse = s.floats("diffuse_color").and_then(|v| v.try_into().ok());
                     surface.specular_color = s.floats("specular_color").and_then(|v| v.try_into().ok());
                 }
@@ -162,6 +165,26 @@ pub(super) fn apply(p: &mut Props, dec: &Decoded, chain: &[usize]) {
                     }
                 }
                 _ => {}
+            }
+        }
+    }
+    // Oblivion plant/fern cut-out foliage NIFs (`landscapefern*.nif`, `plants\*fern*.nif`,
+    // flora fronds): enable two-sided lighting & ambient fill so underside/curved fronds
+    // never turn pitch black in shade.
+    let is_foliage = p.alpha.is_some()
+        && p.textures.first().is_some_and(|t| {
+            let low = t.to_ascii_lowercase();
+            low.contains("fern")
+                || low.contains("\\plants\\")
+                || low.contains("/plants/")
+                || low.contains("flora")
+                || low.contains("foliage")
+        });
+    if is_foliage {
+        p.double_sided = true;
+        if let Some(d) = surface.diffuse.as_mut() {
+            for c in d.iter_mut() {
+                *c = c.max(0.88);
             }
         }
     }

@@ -27,6 +27,150 @@ pub fn far_mesh(path: &str) -> Option<String> {
     (!stem.ends_with("_far")).then(|| format!("{stem}_far.nif"))
 }
 
+/// Grid step radius (Chebyshev distance from camera cell) for Oblivion's extended
+/// render-only distant static architecture/ruins/bridges/rocks (`5` = 11×11 cells).
+pub const DISTANT_STATIC_RADIUS: i32 = 5;
+
+/// Minimum scaled `OBND` bounding radius (game units) required to draw an unflagged
+/// `STAT` structure in Oblivion's extended distant ring at Chebyshev cell distance
+/// `cell_dist` (`3..=DISTANT_STATIC_RADIUS`), keeping hills rich with buildings,
+/// Ayleid ruins, bridges, walls, and boulders while skipping tiny clutter/props.
+pub fn distant_static_admits(cell_dist: i32, bound_radius: f32, scale: f32) -> bool {
+    if cell_dist <= 0 || cell_dist > DISTANT_STATIC_RADIUS {
+        return false;
+    }
+    if !bound_radius.is_finite() || !scale.is_finite() || bound_radius <= 0.0 || scale <= 0.0 {
+        return false;
+    }
+    let scaled = bound_radius * scale;
+    let min_radius = match cell_dist {
+        1..=3 => 150.0,
+        4 => 210.0,
+        _ => 280.0,
+    };
+    scaled >= min_radius
+}
+
+/// Oblivion `LAND` top-down remaining-alpha partition weights for a single vertex/texel.
+///
+/// Oblivion's CS landscape painter writes normalized additive brush weights across `ATXT`
+/// layers (e.g. `0.5 GrassA + 0.5 GrassB` over `BTXT = TerrainMud01.dds`), so naive
+/// sequential Porter-Duff `over` blending leaks `25%` of dark-brown `BTXT` along every
+/// 50/50 transition contour ring. Walking layers from top (`highest layer`) to bottom
+/// while clamping each layer against remaining opacity `rem` gives `(base_weight, layer_weights)`
+/// where `base_weight + sum(layer_weights) == 1.0`, eliminating dark brown contour rings
+/// while preserving stacked opaque roads/overrides.
+pub fn oblivion_land_weights(alphas: &[f32]) -> (f32, Vec<f32>) {
+    let mut weights = vec![0.0f32; alphas.len()];
+    let mut rem = 1.0f32;
+    for (i, &a) in alphas.iter().enumerate().rev() {
+        let clamped = if a.is_finite() { a.clamp(0.0, 1.0) } else { 0.0 };
+        let w = clamped.min(rem);
+        weights[i] = w;
+        rem = (rem - w).max(0.0);
+    }
+    (rem, weights)
+}
+
+/// Converts Oblivion top-down `LAND` layer opacities (`alphas[layer][vertex]`) in-place
+/// into mathematically equivalent bottom-to-top Porter-Duff `over` opacities so the
+/// standard folded terrain shader reproduces exact Oblivion weights with zero `BTXT`
+/// contour-ring bleed and zero shader changes.
+pub fn normalize_oblivion_layer_alphas(alphas: &mut [Vec<f32>]) {
+    let n_layers = alphas.len();
+    if n_layers < 2 {
+        return;
+    }
+    let n_verts = alphas[0].len();
+    let mut raw = vec![0.0f32; n_layers];
+    for v in 0..n_verts {
+        for (l, grid) in alphas.iter().enumerate() {
+            raw[l] = grid.get(v).copied().unwrap_or(0.0);
+        }
+        let (base_w, weights) = oblivion_land_weights(&raw);
+        let mut acc = base_w;
+        for (l, &w) in weights.iter().enumerate() {
+            acc += w;
+            if let Some(slot) = alphas[l].get_mut(v) {
+                *slot = if acc > 1e-6 { (w / acc).clamp(0.0, 1.0) } else { 0.0 };
+            }
+        }
+    }
+}
+
+/// Deterministic two-tap rotated UV offset for Oblivion L4 LOD diffuse bakes so large
+/// mid-distance grass/dirt hillsides break up 256-unit tiling patterns cleanly.
+pub fn lod_anti_tile_taps(u: f32, v: f32) -> ([f32; 2], [f32; 2], f32) {
+    let cell_x = (u * 0.25).floor();
+    let cell_y = (v * 0.25).floor();
+    let fx = (u * 0.25 - cell_x).clamp(0.0, 1.0);
+    let fy = (v * 0.25 - cell_y).clamp(0.0, 1.0);
+    let sx = fx * fx * (3.0 - 2.0 * fx);
+    let sy = fy * fy * (3.0 - 2.0 * fy);
+    let blend = (0.5 - (sx - 0.5).abs().max((sy - 0.5).abs())).clamp(0.0, 0.5);
+    let h = ((cell_x as i32).wrapping_mul(374_761_393)
+        ^ (cell_y as i32).wrapping_mul(668_265_263)) as u32;
+    let angle = ((h & 3) as f32) * std::f32::consts::FRAC_PI_2 + 0.37;
+    let (sn, cs) = angle.sin_cos();
+    let ox = ((h >> 8) & 255) as f32 / 255.0;
+    let oy = ((h >> 16) & 255) as f32 / 255.0;
+    let u2 = u * cs - v * sn + ox;
+    let v2 = u * sn + v * cs + oy;
+    ([u, v], [u2, v2], blend)
+}
+
+/// Softens SpeedTree leaf card brightness on Oblivion so shaded crown undersides keep
+/// natural foliage readability instead of collapsing to pitch black under canopy shadows.
+pub fn oblivion_leaf_brightness(raw_dim: f32, height_frac: f32) -> f32 {
+    let base = 0.78 + 0.22 * raw_dim.clamp(0.0, 1.0);
+    let h = height_frac.clamp(0.0, 1.0);
+    (base * (0.90 + 0.10 * h)).clamp(0.0, 1.0)
+}
+
+/// Scales and clamps Oblivion SpeedTree leaf/flower card sizes so flowering shrubs
+/// (`shrubazaleapinksu.spt`, `shrubrhododendronsu.spt`, `shrubhydrangeabluesu.spt`, etc.)
+/// render with realistic delicate flower clusters and tall conifers (`treewhitepine*`,
+/// `treeredwood*`, `treeeasthemlock*`, `treeswampcypress*`) never render giant paddle fronds.
+pub fn oblivion_leaf_card_size(
+    model_path: &str,
+    tree_size: f32,
+    raw_size: [f32; 2],
+    tree_scale: f32,
+) -> [f32; 2] {
+    if !tree_scale.is_finite() || tree_scale <= 1e-6 {
+        return raw_size;
+    }
+    let lower = model_path.to_ascii_lowercase();
+    let is_shrub = lower.contains("shrub") || lower.contains("bush") || tree_size <= 350.0;
+    if is_shrub {
+        // Oblivion shrub `.spt` leaf maps author oversized billboard ratios (up to 0.24 of
+        // normalized extent -> ~75 game units wide). Scale them down and clamp world card size
+        // to ~24 game units so flowering bushes stay properly proportioned.
+        let max_local = 24.0 / tree_scale;
+        return [
+            (raw_size[0] * 0.48).min(max_local),
+            (raw_size[1] * 0.48).min(max_local),
+        ];
+    }
+    let is_conifer = lower.contains("pine")
+        || lower.contains("hemlock")
+        || lower.contains("redwood")
+        || lower.contains("cypress")
+        || lower.contains("juniper")
+        || lower.contains("yew")
+        || lower.contains("spruce")
+        || lower.contains("cedar");
+    if is_conifer {
+        let max_local = 54.0 / tree_scale;
+        let peak = raw_size[0].max(raw_size[1]);
+        if peak > max_local && peak > 1e-6 {
+            let k = max_local / peak;
+            return [raw_size[0] * k, raw_size[1] * k];
+        }
+    }
+    raw_size
+}
+
 /// Resolve an Oblivion terrain normal map when the exact `<stem>_n.dds` is absent:
 /// handles `*_dark_n.dds` -> `*_n.dds` (e.g. `terrainwetsand02_dark_n.dds`) and
 /// numbered variant twins like `terrainanvilstreet02_n.dds` -> `terrainanvilstreet_n.dds`.

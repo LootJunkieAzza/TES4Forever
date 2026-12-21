@@ -566,6 +566,21 @@ fn reference_unguarded(src: &Source, pl: &Placement, model: Option<&str>, times:
     // XRGD) is joined in that pose, as its drawing shows it.
     join_jointed_item(rc.base_sig, &mut rc.objects, &mut tallies);
     hold_jointed(&mut rc.objects, &mut tallies);
+    // Oblivion hanging inn/shop signs (`clutter\signs\sign*.nif`, `signinnoak*`) author their
+    // signboard body on `CLUTTER` (ignored by character capsules). Promote held sign colliders
+    // to `ANIM_STATIC` so the player collides with hanging signs instead of walking through them.
+    if nvf_assets::data::oblivion_game()
+        && model_path.as_deref().is_some_and(|p| {
+            let low = p.to_ascii_lowercase();
+            low.contains("clutter\\signs\\sign") || low.contains("signinnoak")
+        })
+    {
+        for o in &mut rc.objects {
+            if o.layer == fnv_phys::layers::CLUTTER || o.layer == fnv_phys::layers::NON_COLLIDABLE {
+                o.layer = fnv_phys::layers::ANIM_STATIC;
+            }
+        }
+    }
     // Not a door that opens in place, nor an actor: its bodies that a sequence moves
     // follow what its drawn model plays (issue #1396), keyframed (a fixed one under a
     // moving node is made keyframed: it would stay where the file stores it). Read from

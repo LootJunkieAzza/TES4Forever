@@ -119,7 +119,7 @@ impl OblivionTab {
 }
 
 /// Interactive state for the Oblivion parchment journal.
-#[derive(Resource, Debug, Default)]
+#[derive(Resource, Debug)]
 pub struct OblivionMenuState {
     pub tab: OblivionTab,
     pub pending_tab: Option<OblivionTab>,
@@ -134,6 +134,16 @@ pub struct OblivionMenuState {
     pub quest_selected: usize,
     pub active_quest: Option<FormId>,
     pub map_mode: MapMode,
+    /// World Map viewport zoom span (`0.14..=1.0`, default `0.26`) and normalized center pan offset.
+    pub world_map_zoom: f32,
+    pub world_map_pan: [f32; 2],
+    /// Local Map viewport zoom span (`0.35..=1.0`, default `1.0`) and normalized center pan offset.
+    pub local_map_zoom: f32,
+    pub local_map_pan: [f32; 2],
+    /// True while left-mouse dragging the active map canvas.
+    pub map_dragging: bool,
+    /// Last inspected Local Map door or World Map marker label shown in the parchment banner.
+    pub inspected_pin: Option<String>,
     /// Monotonic counter bumped on click/key actions to force an immediate UI redraw.
     pub revision: u64,
     /// Cached item FormID of the currently displayed inventory selection.
@@ -142,6 +152,36 @@ pub struct OblivionMenuState {
     pub selected_item_entry: Option<HotkeyEntry>,
     /// Cached Hotkey Wheel entry for the currently selected spell (when on Magic).
     pub selected_spell_entry: Option<HotkeyEntry>,
+}
+
+impl Default for OblivionMenuState {
+    fn default() -> Self {
+        Self {
+            tab: OblivionTab::default(),
+            pending_tab: None,
+            stats_subtab: StatsSubTab::default(),
+            stats_skill_scroll: 0,
+            inv_category: InvCategory::default(),
+            inv_selected: 0,
+            magic_filter: MagicFilter::default(),
+            magic_selected: 0,
+            active_spell: None,
+            quest_filter: QuestFilter::default(),
+            quest_selected: 0,
+            active_quest: None,
+            map_mode: MapMode::default(),
+            world_map_zoom: 0.26,
+            world_map_pan: [0.0, 0.0],
+            local_map_zoom: 1.0,
+            local_map_pan: [0.0, 0.0],
+            map_dragging: false,
+            inspected_pin: None,
+            revision: 0,
+            selected_item_id: None,
+            selected_item_entry: None,
+            selected_spell_entry: None,
+        }
+    }
 }
 
 impl OblivionMenuState {
@@ -225,13 +265,17 @@ pub fn install(app: &mut App) {
         .init_resource::<journal_map::OblivionLocalMapCache>()
         .add_observer(journal_map::on_journal_sub_tab_click)
         .add_observer(journal_map::on_fast_travel_pin_click)
+        .add_observer(journal_map::on_local_door_pin_click)
+        .add_observer(journal_map::on_undiscovered_pin_click)
         .add_systems(
             Update,
             (
                 open_hotkeys
                     .run_if(is_oblivion)
                     .run_if(in_state(PlayState::Playing)),
-                (journal_keys, field_wheel, draw_journal).chain().run_if(is_oblivion),
+                (journal_keys, journal_map::handle_map_pan_zoom, field_wheel, draw_journal)
+                    .chain()
+                    .run_if(is_oblivion),
             )
                 .in_set(nvf_play::PlaySet::Ui),
         );

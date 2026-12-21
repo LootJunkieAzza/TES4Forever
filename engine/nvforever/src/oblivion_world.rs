@@ -364,17 +364,17 @@ impl Plugin for OblivionWorldPlugin {
                 Update,
                 (
                     tick_oblivion_world,
-                    sync_oblivion_torch_visuals,
-                    sync_oblivion_sky_and_weather_vfx,
+                    sync_oblivion_torch_visuals.run_if(crate::pilot_frame::first_substep),
+                    sync_oblivion_sky_and_weather_vfx.run_if(crate::pilot_frame::first_substep),
                     sync_oblivion_cell_leveled_spawns,
                     tick_oblivion_rpg_and_stealth,
                     tick_live_contacts,
                     consume_dlc_events,
                     handle_oblivion_world_activations,
-                    sync_flora_visibility,
+                    sync_flora_visibility.run_if(crate::pilot_frame::first_substep),
                     consume_thieves_den_skeleton_deaths,
                     sync_oblivion_horse_mount,
-                    drive_hanging_prison_chains,
+                    drive_hanging_prison_chains.run_if(crate::pilot_frame::first_substep),
                 )
                     .chain()
                     // Standalone screenshots have no play message queues or state.
@@ -2855,16 +2855,18 @@ fn tick_live_contacts(
 
 #[derive(Default)]
 struct HangingChainSwayState {
-    cell: Option<u32>,
+    key: (Option<u32>, u32, i32, i32),
     last_player_feet: Option<[f32; 3]>,
-    /// `(ref_id, base_rotation, angle_rad, ang_vel, sfx_cooldown_secs)`
-    chains: std::collections::BTreeMap<u32, (Option<Quat>, f32, f32, f32)>,
+    /// `ref_id -> (is_sign, base_rotation, angle_x, vel_x, angle_y, vel_y, sfx_cooldown_secs)`
+    fixtures: std::collections::BTreeMap<u32, (bool, Option<Quat>, f32, f32, f32, f32, f32)>,
     sfx_variant: usize,
 }
 
-/// Gives Oblivion hanging prison chains (`PrisonCellChains01`, `0x00085A44`) safe, bounded
-/// damped pendulum sway + chain clink SFX when the player brushes past them — without turning
-/// 32 unjointed Havok rigid bodies unstable in `fnv-phys`.
+/// Gives Oblivion hanging prison chains (`PrisonCellChains01`, `0x00085A44`) and hanging
+/// inn/shop signs (`Clutter\Signs\Sign*.nif`, e.g. `SignAleswellInn`) smooth, bounded
+/// 2-axis underdamped pendulum sway + clink/creak SFX when bumped by the player.
+/// Steps each reference strictly ONCE per frame on its root visual entity so multi-mesh
+/// chains never over-step or snap back instantaneously.
 #[allow(clippy::too_many_arguments)]
 fn drive_hanging_prison_chains(
     gate: OblivionPlayGate,
@@ -2874,7 +2876,9 @@ fn drive_hanging_prison_chains(
     sim: Option<Res<SimState>>,
     wd: Option<Res<WorldData>>,
     mut sway: Local<HangingChainSwayState>,
-    mut visuals: Query<(&nvf_play::RefVisual, &mut Transform, &GlobalTransform)>,
+    parents: Query<&ChildOf>,
+    ref_vis_lookup: Query<&nvf_play::RefVisual>,
+    mut visuals: Query<(Entity, &nvf_play::RefVisual, &mut Transform, &GlobalTransform)>,
     mut play_sfx: MessageWriter<PlaySoundPath>,
 ) {
     if !nvf_assets::data::oblivion_game() || !gate.is_playing() {
@@ -2883,66 +2887,123 @@ fn drive_hanging_prison_chains(
     let (Some(loc), Some(player), Some(sim), Some(wd)) = (loc, player, sim, wd) else {
         return;
     };
-    let cell = loc.interior;
-    if sway.cell != cell {
-        sway.cell = cell;
-        sway.chains.clear();
+    let cell_x = (player.feet[0] / 4096.0).floor() as i32;
+    let cell_y = (player.feet[1] / 4096.0).floor() as i32;
+    let key = (loc.interior, loc.world, cell_x, cell_y);
+    if sway.key != key {
+        sway.key = key;
         sway.last_player_feet = Some(player.feet);
-        if let Some(c) = cell.and_then(|id| wd.index.cells.get(&id)) {
-            for &raw in &c.refs {
-                let Some(r) = sim.refs.get(FormId(raw)) else { continue };
-                let edid = record_edid_and_model(Some(&wd), r.base).0;
-                if is_hanging_chain_base(r.base, edid.as_deref()) {
-                    sway.chains.insert(raw, (None, 0.0, 0.0, 0.0));
+        let mut cell_ids: Vec<u32> = Vec::new();
+        if let Some(id) = loc.interior {
+            cell_ids.push(id);
+        } else if let Some(ws) = wd.index.worldspaces.get(&loc.world) {
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    if let Some(&cid) = ws.grid.get(&(cell_x + dx, cell_y + dy)) {
+                        cell_ids.push(cid);
+                    }
                 }
             }
         }
+        let mut active_ids = std::collections::BTreeSet::new();
+        for cid in cell_ids {
+            if let Some(c) = wd.index.cells.get(&cid) {
+                for &raw in &c.refs {
+                    let Some(r) = sim.refs.get(FormId(raw)) else { continue };
+                    let (edid, model) = record_edid_and_model(Some(&wd), r.base);
+                    let is_chain = is_hanging_chain_base(r.base, edid.as_deref());
+                    let is_sign = !is_chain
+                        && nvf_oblivion::world::is_hanging_sign_base(
+                            edid.as_deref(),
+                            model.as_deref(),
+                        );
+                    if is_chain || is_sign {
+                        active_ids.insert(raw);
+                        sway.fixtures
+                            .entry(raw)
+                            .or_insert((is_sign, None, 0.0, 0.0, 0.0, 0.0, 0.0));
+                    }
+                }
+            }
+        }
+        sway.fixtures.retain(|id, _| active_ids.contains(id));
     }
-    if sway.chains.is_empty() {
+    if sway.fixtures.is_empty() {
         return;
     }
     let dt = time.delta_secs().max(0.0);
     let prev = sway.last_player_feet.replace(player.feet).unwrap_or(player.feet);
     let move_delta = Vec3::from(player.feet) - Vec3::from(prev);
-    let speed = if dt > 1e-4 { move_delta.length() / dt } else { 0.0 };
+    let horiz_vel = if dt > 1e-4 {
+        Vec2::new(move_delta.x / dt, move_delta.y / dt)
+    } else {
+        Vec2::ZERO
+    };
+    let speed = horiz_vel.length();
 
     let sway_ref = &mut *sway;
     let sfx_variant = &mut sway_ref.sfx_variant;
-    let chains = &mut sway_ref.chains;
-    for (vis, mut tr, gt) in &mut visuals {
-        let Some((base_rot, angle, vel, cooldown)) = chains.get_mut(&vis.0) else {
+    let fixtures = &mut sway_ref.fixtures;
+    let mut stepped_this_frame = std::collections::BTreeSet::new();
+    for (ent, vis, mut tr, gt) in &mut visuals {
+        // Only drive the root visual entity of each ref — never double-step or double-rotate child meshes!
+        if parents
+            .get(ent)
+            .ok()
+            .and_then(|p| ref_vis_lookup.get(p.parent()).ok())
+            .is_some_and(|pv| pv.0 == vis.0)
+        {
+            continue;
+        }
+        if !stepped_this_frame.insert(vis.0) {
+            continue;
+        }
+        let Some((is_sign, base_rot, ax, vx, ay, vy, cooldown)) = fixtures.get_mut(&vis.0) else {
             continue;
         };
         let rest = *base_rot.get_or_insert(tr.rotation);
         *cooldown = (*cooldown - dt).max(0.0);
-        let chain_pos = space::to_game(gt.translation());
-        let dx = player.feet[0] - chain_pos[0];
-        let dy = player.feet[1] - chain_pos[1];
+        let pos = space::to_game(gt.translation());
+        let dx = player.feet[0] - pos[0];
+        let dy = player.feet[1] - pos[1];
         let horiz_dist = (dx * dx + dy * dy).sqrt();
-        let dz = (player.feet[2] + 64.0 - chain_pos[2]).abs();
-        let mut impulse = 0.0;
-        if horiz_dist <= 76.0 && dz <= 140.0 && speed > 18.0 {
-            let dir = if dx + dy >= 0.0 { 1.0 } else { -1.0 };
-            impulse = dir * (speed / 220.0).clamp(0.35, 1.8) * dt * 14.0;
+        let dz = (player.feet[2] + 64.0 - pos[2]).abs();
+        let (bump_r, bump_z, max_ang) = if *is_sign {
+            (68.0, 120.0, 0.36)
+        } else {
+            (72.0, 140.0, 0.42)
+        };
+        let (mut imp_x, mut imp_y) = (0.0f32, 0.0f32);
+        if horiz_dist <= bump_r && dz <= bump_z && speed > 14.0 {
+            // Project player movement direction smoothly onto the fixture's local sway axes
+            // so brushing past pushes gently in the travel direction without sign-flip snapping.
+            let dir = horiz_vel / speed.max(1e-3);
+            let strength = (speed / 240.0).clamp(0.25, 1.45) * dt * 8.5;
+            imp_x = dir.y * strength;
+            imp_y = if *is_sign { 0.0 } else { -dir.x * strength };
             if *cooldown <= 0.0 {
-                *cooldown = 0.75;
-                let path = physics_collision_sfx_path(
-                    OblivionPhysicsMaterial::Chain,
-                    OblivionImpactWeight::Light,
-                    *sfx_variant,
-                );
+                *cooldown = 0.85;
+                let mat = if *is_sign {
+                    OblivionPhysicsMaterial::Wood
+                } else {
+                    OblivionPhysicsMaterial::Chain
+                };
+                let path = physics_collision_sfx_path(mat, OblivionImpactWeight::Light, *sfx_variant);
                 *sfx_variant = sfx_variant.wrapping_add(1);
                 play_sfx.write(PlaySoundPath {
                     path: strip_sound_prefix(path),
-                    at: Some(chain_pos),
+                    at: Some(pos),
                 });
             }
         }
-        let (next_a, next_v) = step_chain_sway(*angle, *vel, impulse, dt);
-        *angle = next_a;
-        *vel = next_v;
-        if next_a.abs() > 0.0 {
-            tr.rotation = rest * Quat::from_rotation_x(next_a) * Quat::from_rotation_y(next_a * 0.45);
+        let (nax, nvx) = nvf_oblivion::world::step_pendulum_sway(*ax, *vx, imp_x, dt, max_ang);
+        let (nay, nvy) = nvf_oblivion::world::step_pendulum_sway(*ay, *vy, imp_y, dt, max_ang);
+        *ax = nax;
+        *vx = nvx;
+        *ay = nay;
+        *vy = nvy;
+        if nax.abs() > 0.0 || nay.abs() > 0.0 {
+            tr.rotation = rest * Quat::from_rotation_x(nax) * Quat::from_rotation_y(nay);
         } else if tr.rotation != rest {
             tr.rotation = rest;
         }

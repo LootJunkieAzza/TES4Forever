@@ -33,6 +33,7 @@ import bevy_render::globals::Globals;
 @if(!PREPASS_PIPELINE) import bevy_pbr::render::mesh_view_bindings::globals;
 @if(!PREPASS_PIPELINE) import bevy_pbr::render::pbr_fragment::pbr_input_from_standard_material;
 @if(!PREPASS_PIPELINE) import bevy_pbr::render::pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing};
+@if(!PREPASS_PIPELINE && OBLIVION_FOLIAGE) import bevy_pbr::render::mesh_view_bindings::lights;
 @if(!PREPASS_PIPELINE && VISIBILITY_RANGE_DITHER) import bevy_pbr::render::pbr_functions::visibility_range_dither;
 @if(PREPASS_PIPELINE && MOTION_VECTOR_PREPASS) import bevy_pbr::prepass::bindings::previous_view_uniforms;
 // The prepass view bind group holds the globals at binding 1 (the main pass at 11).
@@ -202,6 +203,22 @@ fn fragment(
     }
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);
+    // Oblivion soft two-sided transmissive canopy fill: prevents razor-sharp 50/50
+    // pitch-black splits when a cliff/tree shadow cuts across a SpeedTree crown.
+    @if(!PREPASS_PIPELINE && OBLIVION_FOLIAGE) {
+        let albedo = pbr_input.material.base_color.rgb;
+        let sky_fill = lights.ambient_color.rgb * 0.24;
+        var trans = vec3<f32>(0.0);
+        if lights.n_directional_lights > 0u {
+            let sun = lights.directional_lights[0];
+            let l_dir = sun.direction_to_light;
+            let v_dir = normalize(view.world_position.xyz - in.world_position.xyz);
+            let wrap = saturate(dot(pbr_input.N, l_dir) * 0.5 + 0.5);
+            let back = pow(saturate(dot(-l_dir, v_dir)), 2.0) * 0.35;
+            trans = sun.color.rgb * (0.00018 * (0.28 * wrap + back));
+        }
+        out.color = vec4<f32>(out.color.rgb + albedo * (sky_fill + trans), out.color.a);
+    }
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     @if(!PREPASS_PIPELINE && SOFT_EDGES) out.color.a = edge;
     return out;

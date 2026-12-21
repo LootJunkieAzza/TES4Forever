@@ -2153,7 +2153,10 @@ pub fn build_quadrant(land: &Land, surface: &Surface, layers: &[Layer], q: u8, d
     let mut out = QuadMeshes { base: quadrant_mesh_drawn(land, surface, q, draw, None, origin, tile), ..default() };
     let quad = quadrant_layers(layers, q);
     let sub = drawn_sub(surface, draw);
-    let alphas: Vec<Vec<f32>> = quad.iter().map(|(_, l)| refine_quad(&alpha_grid(l), sub)).collect();
+    let mut alphas: Vec<Vec<f32>> = quad.iter().map(|(_, l)| refine_quad(&alpha_grid(l), sub)).collect();
+    if nvf_assets::data::oblivion_game() {
+        nvf_oblivion::landscape::normalize_oblivion_layer_alphas(&mut alphas);
+    }
     for ((i, _), alpha) in quad.iter().zip(&alphas) {
         if let Some(mesh) = quadrant_mesh_drawn(land, surface, q, draw, Some(alpha), origin, tile) {
             out.layers.insert(*i, mesh);

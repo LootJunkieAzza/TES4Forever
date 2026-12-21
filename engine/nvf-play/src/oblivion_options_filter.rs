@@ -50,6 +50,7 @@ pub fn is_fnv_only_setting(key: &str) -> bool {
             | "aim-down-sights"
             | "caravan-tips"
             | "poker-tables"
+            | "advanced-recoil"
             | "desert-haze"
             | "heat-haze"
             | "neon-glow"

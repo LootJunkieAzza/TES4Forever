@@ -335,6 +335,11 @@ mod chargen_hook {
 pub(super) fn draw_oblivion_chargen(
     mut control: Option<ResMut<nvf_play::control::PlayerControl>>,
     mut portrait_owned: Local<bool>,
+    mut cam_orbit: Local<Option<(f32, f32, f32)>>,
+    mouse_buttons: Res<ButtonInput<MouseButton>>,
+    mut mouse_motion: MessageReader<bevy::input::mouse::MouseMotion>,
+    mut mouse_wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut commands: Commands,
     mut st: ResMut<ChargenMenus>,
     roots: Query<Entity, With<ChargenRoot>>,
@@ -353,11 +358,56 @@ pub(super) fn draw_oblivion_chargen(
     if let Some(ctrl) = control.as_deref_mut() {
         let race = !st.answered && matches!(&st.open, Some(OpenMenu::Oblivion(m))
             if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu);
-        let portrait = nvf_play::control::Portrait { yaw: -0.12, distance: 36.0, drop: 3.0, pitch: 0.0, shift: 14.0 };
         if race {
-            ctrl.portrait = Some(portrait);
-        } else if *portrait_owned && ctrl.portrait == Some(portrait) {
-            ctrl.portrait = None;
+            let (yaw, pitch, dist) = cam_orbit.get_or_insert((-0.12, 0.0, 42.0));
+            let cursor_x = windows
+                .single()
+                .ok()
+                .and_then(|w| w.cursor_position())
+                .map_or(800.0, |p| p.x);
+            let over_preview = cursor_x > 496.0;
+            let dragging = mouse_buttons.pressed(MouseButton::Right)
+                || (mouse_buttons.pressed(MouseButton::Left) && over_preview);
+            if dragging {
+                let mut delta = Vec2::ZERO;
+                for ev in mouse_motion.read() {
+                    delta += ev.delta;
+                }
+                *yaw = (*yaw - delta.x * 0.008).rem_euclid(std::f32::consts::TAU);
+                *pitch = (*pitch + delta.y * 0.004).clamp(-0.35, 0.35);
+            } else {
+                mouse_motion.clear();
+            }
+            if over_preview {
+                let mut wy = 0.0f32;
+                for ev in mouse_wheel.read() {
+                    wy += match ev.unit {
+                        bevy::input::mouse::MouseScrollUnit::Line => ev.y,
+                        bevy::input::mouse::MouseScrollUnit::Pixel => ev.y / 60.0,
+                    };
+                }
+                if wy.abs() > 0.01 {
+                    *dist = (*dist * 0.90f32.powf(wy.clamp(-4.0, 4.0))).clamp(22.0, 92.0);
+                }
+            } else {
+                mouse_wheel.clear();
+            }
+            // Pull camera drop slightly lower when zoomed out to full-body so feet/torso frame nicely.
+            let drop = 3.0 + ((*dist - 42.0).max(0.0) * 0.25);
+            ctrl.portrait = Some(nvf_play::control::Portrait {
+                yaw: *yaw,
+                distance: *dist,
+                drop,
+                pitch: *pitch,
+                shift: 14.0,
+            });
+        } else {
+            if *portrait_owned {
+                ctrl.portrait = None;
+            }
+            *cam_orbit = None;
+            mouse_motion.clear();
+            mouse_wheel.clear();
         }
         *portrait_owned = race;
     }
@@ -1371,9 +1421,10 @@ pub(super) fn draw_oblivion(
     mut bsa: Local<crate::oblivion_menu::assets::OblivionBsaAssets>,
     mut last_key: Local<Option<(u32, usize, usize, bool)>>,
 ) {
-    use crate::oblivion_menu::assets::paths;
-    use crate::oblivion_menu::style::{body_text, spawn_rule, spawn_title, CRIMSON, INK_DARK, INK_MUTED};
-    use crate::oblivion_menu::submenus::spawn_bsa_bg_or_load;
+    use crate::oblivion_menu::assets::{paths, spawn_bsa_nine_slice};
+    use crate::oblivion_menu::style::{
+        body_text, spawn_rule, spawn_title, CRIMSON, GOLD_ACCENT, INK_DARK, INK_MUTED,
+    };
 
     let playing = *state.get() == PlayState::Playing;
     let shown = ql.shown.as_ref().filter(|_| playing && !hidden.is_some_and(|h| h.on));
@@ -1387,11 +1438,25 @@ pub(super) fn draw_oblivion(
     }
     let Some(s) = shown else { return };
     kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
-    let _ = bsa.get(paths::CONT_BOX_BG_1, data.as_deref(), &mut images, formats.as_deref());
-    let _ = bsa.get(paths::CONT_SELECT_FRAME, data.as_deref(), &mut images, formats.as_deref());
+    for p in [
+        paths::GEN_CENTER,
+        paths::GEN_TL,
+        paths::GEN_TR,
+        paths::GEN_BL,
+        paths::GEN_BR,
+        paths::GEN_EDGE_TOP,
+        paths::GEN_EDGE_BOTTOM,
+        paths::GEN_EDGE_LEFT,
+        paths::GEN_EDGE_RIGHT,
+    ] {
+        let _ = bsa.get(p, data.as_deref(), &mut images, formats.as_deref());
+    }
 
     let sel = s.selected();
     let first = s.first();
+    let visible_rows = s.rows().len().saturating_sub(first).clamp(1, VISIBLE);
+    let card_w = 344.0f32;
+    let card_h = 98.0 + visible_rows as f32 * 30.0;
     let kit_ref = &*kit;
     let bsa_ref = &*bsa;
 
@@ -1400,62 +1465,167 @@ pub(super) fn draw_oblivion(
             OblivionQuickLootRoot,
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Percent(56.0),
-                top: Val::Percent(42.0),
-                width: Val::Px(300.0),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(Val::Px(14.0)),
-                row_gap: Val::Px(4.0),
+                left: Val::Percent(55.0),
+                top: Val::Percent(40.0),
+                width: Val::Px(card_w),
+                height: Val::Px(card_h),
                 ..default()
             },
             GlobalZIndex(70),
             Pickable::IGNORE,
             Name::new("Oblivion parchment quick loot"),
         ))
-        .with_children(|card| {
-            spawn_bsa_bg_or_load(card, bsa_ref, paths::CONT_BOX_BG_1, Color::WHITE.with_alpha(0.95));
-            spawn_title(
-                card,
-                kit_ref,
-                &s.title,
-                16.5,
-                if s.crime { CRIMSON } else { INK_DARK },
-            );
-            spawn_rule(card);
-            if s.rows().is_empty() {
-                card.spawn(body_text("Empty", 13.0, INK_MUTED));
-            } else {
-                for (idx, row) in s.rows().iter().enumerate().skip(first).take(VISIBLE) {
-                    let is_sel = idx == sel;
+        .with_children(|root| {
+            spawn_bsa_nine_slice(
+                root,
+                bsa_ref,
+                Val::Px(card_w),
+                Val::Px(card_h),
+                18.0,
+                Color::WHITE.with_alpha(0.97),
+                |card| {
                     card.spawn(Node {
                         width: Val::Percent(100.0),
-                        position_type: PositionType::Relative,
+                        height: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
-                        padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                        padding: UiRect::new(Val::Px(14.0), Val::Px(14.0), Val::Px(10.0), Val::Px(10.0)),
+                        row_gap: Val::Px(4.0),
+                        overflow: Overflow::clip(),
                         ..default()
                     })
-                    .with_children(|r| {
-                        if is_sel {
-                            spawn_bsa_bg_or_load(r, bsa_ref, paths::CONT_SELECT_FRAME, Color::WHITE);
-                        }
-                        let label = if row.count > 1 {
-                            format!("{} ({})", row.name, row.count)
-                        } else {
-                            row.name.clone()
-                        };
-                        r.spawn(body_text(label, 13.0, if s.crime { CRIMSON } else { INK_DARK }));
-                        if let Some(v) = row.value {
-                            r.spawn(body_text(format!("{v}g"), 12.0, INK_MUTED));
-                        }
+                    .with_children(|inner| {
+                        // Header row (container name + position counter)
+                        inner
+                            .spawn(Node {
+                                width: Val::Percent(100.0),
+                                flex_shrink: 0.0,
+                                flex_direction: FlexDirection::Row,
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|hdr| {
+                                spawn_title(
+                                    hdr,
+                                    kit_ref,
+                                    &s.title,
+                                    16.0,
+                                    if s.crime { CRIMSON } else { INK_DARK },
+                                );
+                                if !s.rows().is_empty() {
+                                    hdr.spawn(body_text(
+                                        format!("{}/{}", sel + 1, s.rows().len()),
+                                        11.5,
+                                        INK_MUTED,
+                                    ));
+                                }
+                            });
+                        spawn_rule(inner);
+
+                        // Item rows container
+                        inner
+                            .spawn(Node {
+                                width: Val::Percent(100.0),
+                                flex_grow: 1.0,
+                                min_height: Val::Px(0.0),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(3.0),
+                                overflow: Overflow::clip(),
+                                ..default()
+                            })
+                            .with_children(|list| {
+                                if s.rows().is_empty() {
+                                    list.spawn(body_text("Empty", 13.0, INK_MUTED));
+                                } else {
+                                    for (idx, row) in
+                                        s.rows().iter().enumerate().skip(first).take(VISIBLE)
+                                    {
+                                        let is_sel = idx == sel;
+                                        list.spawn((
+                                            Node {
+                                                width: Val::Percent(100.0),
+                                                height: Val::Px(26.0),
+                                                flex_shrink: 0.0,
+                                                flex_direction: FlexDirection::Row,
+                                                justify_content: JustifyContent::SpaceBetween,
+                                                align_items: AlignItems::Center,
+                                                column_gap: Val::Px(8.0),
+                                                padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+                                                border: UiRect::left(Val::Px(if is_sel { 3.0 } else { 0.0 })),
+                                                overflow: Overflow::clip(),
+                                                ..default()
+                                            },
+                                            BorderColor::all(if s.crime { CRIMSON } else { GOLD_ACCENT }),
+                                            BackgroundColor(if is_sel {
+                                                Color::srgba(0.56, 0.34, 0.14, 0.24)
+                                            } else {
+                                                Color::NONE
+                                            }),
+                                        ))
+                                        .with_children(|r| {
+                                            let label = if row.count > 1 {
+                                                format!("{} ({})", row.name, row.count)
+                                            } else {
+                                                row.name.clone()
+                                            };
+                                            r.spawn(Node {
+                                                flex_grow: 1.0,
+                                                min_width: Val::Px(0.0),
+                                                overflow: Overflow::clip(),
+                                                ..default()
+                                            })
+                                            .with_children(|left| {
+                                                left.spawn(body_text(
+                                                    label,
+                                                    13.0,
+                                                    if s.crime { CRIMSON } else { INK_DARK },
+                                                ));
+                                            });
+                                            if let Some(v) = row.value {
+                                                r.spawn(Node {
+                                                    flex_shrink: 0.0,
+                                                    ..default()
+                                                })
+                                                .with_children(|right| {
+                                                    right.spawn(body_text(
+                                                        format!("{v}g"),
+                                                        12.0,
+                                                        INK_MUTED,
+                                                    ));
+                                                });
+                                            }
+                                        });
+                                    }
+                                }
+                            });
+
+                        spawn_rule(inner);
+                        // Dedicated non-clipping bottom prompt footer
+                        inner
+                            .spawn(Node {
+                                width: Val::Percent(100.0),
+                                flex_shrink: 0.0,
+                                flex_direction: FlexDirection::Row,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|foot| {
+                                foot.spawn(body_text(
+                                    if s.crime {
+                                        "E: Steal  |  R: Open"
+                                    } else {
+                                        "E: Take  |  R: Open"
+                                    },
+                                    11.5,
+                                    INK_MUTED,
+                                ));
+                            });
                     });
-                }
-            }
-            spawn_rule(card);
-            card.spawn(body_text(
-                if s.crime { "E: Steal  |  R: Open" } else { "E: Take  |  R: Open" },
-                11.5,
-                INK_MUTED,
-            ));
+                },
+            );
         });
 }
 }

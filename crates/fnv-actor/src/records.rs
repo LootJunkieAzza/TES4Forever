@@ -918,6 +918,13 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], tes4: bool, issues
             out.facegen[sex] = FaceGen::from_decoded(&d[start..end]);
         }
     }
+    // TES4 RACE records store a single shared FGGS/FGGA/FGTS preset without MNAM/FNAM markers
+    // inside Section::FaceGen; load it for both sexes so racial skin tone & facial structure match ESM.
+    if tes4 && out.facegen[0].is_none() && out.facegen[1].is_none() {
+        if let Some(fg) = FaceGen::from_decoded(d) {
+            out.facegen = [Some(fg.clone()), Some(fg)];
+        }
+    }
     out
 }
 

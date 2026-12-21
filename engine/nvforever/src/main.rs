@@ -1627,19 +1627,48 @@ fn report_archives(data: Res<GameData>, world: Res<WorldData>) {
 
 /// Arguments that choose a world or a mode. A command line with none of them is the game
 /// on its main menu (`with_default_mode`); with any of them it means what it did before.
-const MODE_ARGS: [&str; 26] = [
+const MODE_ARGS: [&str; 29] = [
     "--play", "--explore", "--menu", "--new-game", "--load", "--handoff", "--cell", "--pos", "--world", "--screenshot", "--frame-json",
     "--timelapse", "--time-scale", "--auto-fly", "--npc-travel", "--npc-sit", "--npc-packages", "--follow-npc", "--head-track-camera",
     "--actor-walk-test", "--actor-turn-test", "--actor-weapon-test", "--show-navmesh", "--benchmark", "--benchmark-compare",
-    "--benchmark-sweep",
+    "--benchmark-sweep", "--pilot", "--pilot-batch", "--pilot-follow",
 ];
+
+fn automated_play_env_active() -> bool {
+    let menu_test = std::env::var("NVF_PLAY_TEST_MAIN_MENU").is_ok_and(|v| !v.trim().is_empty());
+    if menu_test {
+        return false;
+    }
+    ["NVF_PLAY_TEST_SCRIPT", "NVF_PLAY_TEST_FUNCTIONS"]
+        .iter()
+        .any(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
+}
+
+fn should_open_main_menu(args: &Args) -> bool {
+    if !args.menu {
+        return false;
+    }
+    if std::env::var("NVF_PLAY_TEST_MAIN_MENU").is_ok_and(|v| !v.trim().is_empty()) {
+        return true;
+    }
+    let direct_or_pilot = args.cell != "Goodsprings"
+        || args.world != "WastelandNV"
+        || args.pos.is_some()
+        || !args.pilot.is_empty()
+        || args.pilot_batch.is_some()
+        || args.pilot_follow;
+    !(direct_or_pilot || automated_play_env_active())
+}
 
 /// The command line (program name first) with `--play --menu` added when none of its
 /// arguments chooses a world or a mode (`MODE_ARGS`, as `--flag value` or `--flag=value`).
 fn with_default_mode(mut args: Vec<String>) -> Vec<String> {
     let chosen = args.iter().skip(1).any(|a| MODE_ARGS.contains(&a.split('=').next().unwrap_or(a)));
     if !chosen {
-        args.extend(["--play".to_string(), "--menu".to_string()]);
+        args.push("--play".to_string());
+        if !automated_play_env_active() {
+            args.push("--menu".to_string());
+        }
     }
     args
 }
@@ -3168,7 +3197,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
             .run_if(nvf_play::codemods::host_active),
     )
     .add_systems(Update, sky::tell_grade_sources.after(sky::update_sky))
-    .add_systems(Update, (fly::fly.run_if(move || play.is_none() && !benchmarking), sky::sky_keys.run_if(move || play.is_none() && !benchmarking), sky::weather_region.after(nvf_play::PlaySet::Physics), sky::update_sky, sky::interior_clip, sky::update_clouds, sky::update_night_sky, world::stream.run_if(world::world_not_held).run_if(move || !synthetic_benchmark), imposters::update, fade::fade_cells, world::face_billboards, lod::update_lod, treelod::update_distant_trees, overlay, keys.run_if(move || !benchmarking)).chain())
+    .add_systems(Update, (fly::fly.run_if(move || play.is_none() && !benchmarking), sky::sky_keys.run_if(move || play.is_none() && !benchmarking), sky::weather_region.after(nvf_play::PlaySet::Physics), sky::update_sky, sky::interior_clip, sky::update_clouds.run_if(pilot_frame::first_substep), sky::update_night_sky.run_if(pilot_frame::first_substep), world::stream.run_if(world::world_not_held).run_if(move || !synthetic_benchmark), imposters::update.run_if(pilot_frame::first_substep), fade::fade_cells, world::face_billboards.run_if(pilot_frame::first_substep), lod::update_lod.run_if(pilot_frame::first_substep), treelod::update_distant_trees.run_if(pilot_frame::first_substep), overlay, keys.run_if(move || !benchmarking)).chain())
     .add_systems(Update, world::note_other_cameras.after(world::stream))
     // 4 x 4 near's redraws by distance (#2676): after streaming spawned this frame's cells.
     .add_plugins(terrain_lod::TerrainLodPlugin)
@@ -3318,7 +3347,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
     if let Some(pe) = pending_ess {
         app.insert_resource(pe);
     }
-    if args.menu {
+    if should_open_main_menu(&args) {
         app.insert_resource(nvf_play::main_menu::MainMenuStart);
     } else if args.play {
         // A run that starts in the world: held behind a loading screen until its cells,

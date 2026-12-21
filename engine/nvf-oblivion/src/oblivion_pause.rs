@@ -27,10 +27,13 @@ use nvf_play::{PlaySet, PlayState};
 use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use bevy::app::AppExit;
 use bevy::image::CompressedImageFormatSupport;
+use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
+use bevy::render::render_resource::TextureFormat;
 use bevy::ui::RelativeCursorPosition;
 use fnv_save::SaveHeader;
 use nvf_assets::GameData;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 // ---- Verified Oblivion Pause/System BSA textures (Gate 2 & Gate 4) -------------------
@@ -63,14 +66,17 @@ const BACKDROP_SCRIM: Color = Color::srgba(0.02, 0.015, 0.01, 0.56);
 const HIGHLIGHT_ROW: Color = Color::srgba(0.42, 0.24, 0.10, 0.24);
 const STATUS_INK: Color = Color::srgba(0.46, 0.18, 0.08, 0.96);
 
-const MAIN_ITEMS: [MainAction; 6] = [
+/// Authentic 2006 Oblivion Pause System items (Difficulty is in Options -> Gameplay
+/// and UI Layout is in Options -> TES4F Features, eliminating redundant overflow row).
+const MAIN_ITEMS: [MainAction; 5] = [
     MainAction::Return,
     MainAction::Save,
     MainAction::Load,
     MainAction::Options,
-    MainAction::Character,
     MainAction::Quit,
 ];
+
+const LOAD_VISIBLE_ROWS: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MainAction {
@@ -78,7 +84,6 @@ enum MainAction {
     Save,
     Load,
     Options,
-    Character,
     Quit,
 }
 
@@ -89,7 +94,6 @@ impl MainAction {
             Self::Save => "Save",
             Self::Load => "Load",
             Self::Options => "Options",
-            Self::Character => "Difficulty & Layout",
             Self::Quit => "Quit",
         }
     }
@@ -108,7 +112,9 @@ pub enum OblivionPausePage {
 pub struct OblivionPauseState {
     pub page: OblivionPausePage,
     pub selected: usize,
+    pub load_scroll: usize,
     pub saves: Vec<(PathBuf, SaveHeader)>,
+    pub save_thumbs: HashMap<PathBuf, Option<Handle<Image>>>,
     pub revision: u64,
     pub drawn_revision: Option<u64>,
     pub bsa_logged: bool,
@@ -122,15 +128,35 @@ impl OblivionPauseState {
     fn set_page(&mut self, page: OblivionPausePage) {
         self.page = page;
         self.selected = 0;
+        self.load_scroll = 0;
         self.bump();
     }
 
     fn reset(&mut self) {
         self.page = OblivionPausePage::Main;
         self.selected = 0;
+        self.load_scroll = 0;
         self.saves.clear();
+        self.save_thumbs.clear();
         self.drawn_revision = None;
         self.bump();
+    }
+
+    pub(crate) fn clamp_load_scroll(&mut self) {
+        let len = self.saves.len();
+        if len == 0 {
+            self.selected = 0;
+            self.load_scroll = 0;
+            return;
+        }
+        self.selected = self.selected.min(len - 1);
+        let max_scroll = len.saturating_sub(LOAD_VISIBLE_ROWS);
+        if self.selected < self.load_scroll {
+            self.load_scroll = self.selected;
+        } else if self.selected >= self.load_scroll + LOAD_VISIBLE_ROWS {
+            self.load_scroll = self.selected + 1 - LOAD_VISIBLE_ROWS;
+        }
+        self.load_scroll = self.load_scroll.min(max_scroll);
     }
 }
 
@@ -141,6 +167,7 @@ pub struct OblivionPauseRoot;
 enum PauseBtn {
     Main(MainAction),
     LoadRow(usize),
+    LoadScroll(i32),
     DiffStep(i8),
     DiffTrack,
     ToggleLayout,
@@ -259,6 +286,7 @@ fn toggle_ui_layout(ui_settings: Option<&mut OblivionUiSettings>) {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_keys(
     keys: Res<ButtonInput<KeyCode>>,
+    scroll: Res<AccumulatedMouseScroll>,
     paused: Res<Paused>,
     mut state: ResMut<OblivionPauseState>,
     mut commands: Commands,
@@ -311,12 +339,26 @@ pub(crate) fn handle_keys(
         OblivionPausePage::Load => {
             let len = state.saves.len();
             if len > 0 {
+                if scroll.delta.y.abs() > 0.01 {
+                    let max_scroll = len.saturating_sub(LOAD_VISIBLE_ROWS) as i32;
+                    let step = if scroll.delta.y > 0.0 { -1 } else { 1 };
+                    let next = (state.load_scroll as i32 + step).clamp(0, max_scroll) as usize;
+                    if next != state.load_scroll {
+                        state.load_scroll = next;
+                        state.selected = state
+                            .selected
+                            .clamp(state.load_scroll, (state.load_scroll + LOAD_VISIBLE_ROWS - 1).min(len - 1));
+                        state.bump();
+                    }
+                }
                 if up {
                     state.selected = wrap_selection(state.selected, -1, len);
+                    state.clamp_load_scroll();
                     state.bump();
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 } else if down {
                     state.selected = wrap_selection(state.selected, 1, len);
+                    state.clamp_load_scroll();
                     state.bump();
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
                 } else if pick {
@@ -394,7 +436,6 @@ fn run_main_action(
             state.set_page(OblivionPausePage::Load);
         }
         MainAction::Options => commands.insert_resource(nvf_play::pause::PageRequest(Some(settings_page()))),
-        MainAction::Character => state.set_page(OblivionPausePage::Options),
         MainAction::Quit => state.set_page(OblivionPausePage::Quit),
     }
 }
@@ -433,16 +474,44 @@ fn draw_pause(
     }
 
     let page = state.page;
+    state.clamp_load_scroll();
     let selected = state.selected;
+    let load_scroll = state.load_scroll;
+    // Lazily decode `.nvfsave` PNG thumbnails for visible rows on the Load page.
+    if page == OblivionPausePage::Load {
+        let visible_paths: Vec<PathBuf> = state
+            .saves
+            .iter()
+            .skip(load_scroll)
+            .take(LOAD_VISIBLE_ROWS)
+            .map(|(p, _)| p.clone())
+            .collect();
+        for p in visible_paths {
+            state.save_thumbs.entry(p.clone()).or_insert_with(|| {
+                let hdr = fnv_save::read_header(&p).ok()?;
+                let (w, h, rgba) = nvf_play::save::decode_thumbnail(&hdr.shot)?;
+                let img = nvf_assets::texture::checked_image(
+                    w,
+                    h,
+                    1,
+                    TextureFormat::Rgba8UnormSrgb,
+                    rgba,
+                )
+                .ok()?;
+                Some(images.add(img))
+            });
+        }
+    }
     let saves = state.saves.clone();
+    let save_thumbs = state.save_thumbs.clone();
     let status_line = status.line.clone();
     let difficulty = current_difficulty();
     let layout = current_ui_layout();
     state.drawn_revision = Some(state.revision);
 
     let (panel_w, panel_h) = match page {
-        OblivionPausePage::Main => (440.0, 560.0),
-        OblivionPausePage::Load => (620.0, 480.0),
+        OblivionPausePage::Main => (420.0, 490.0),
+        OblivionPausePage::Load => (700.0, 580.0),
         OblivionPausePage::Options => (560.0, 430.0),
         OblivionPausePage::Quit => (460.0, 368.0),
     };
@@ -528,7 +597,17 @@ fn draw_pause(
                                 OblivionPausePage::Options => "Difficulty & Layout",
                                 OblivionPausePage::Quit => "Quit Game",
                             };
-                            body.spawn(body_text(title, 24.0, INK_DARK));
+                            // Full-width centered title row so "Load Game" never wraps onto two lines.
+                            body.spawn(Node {
+                                width: Val::Percent(100.0),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                flex_shrink: 0.0,
+                                ..default()
+                            })
+                            .with_children(|hdr| {
+                                hdr.spawn(body_text(title, 24.0, INK_DARK));
+                            });
 
                             match page {
                                 OblivionPausePage::Main => {
@@ -554,7 +633,7 @@ fn draw_pause(
                                     ));
                                 }
                                 OblivionPausePage::Load => {
-                                    draw_load_page(body, &bsa, &saves, selected);
+                                    draw_load_page(body, &bsa, &saves, &save_thumbs, selected, load_scroll);
                                 }
                                 OblivionPausePage::Options => {
                                     draw_options_page(body, &bsa, difficulty, layout, selected);
@@ -665,13 +744,20 @@ fn draw_load_page(
     body: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
     saves: &[(PathBuf, SaveHeader)],
+    save_thumbs: &HashMap<PathBuf, Option<Handle<Image>>>,
     selected: usize,
+    scroll: usize,
 ) {
+    let total = saves.len();
+    let max_scroll = total.saturating_sub(LOAD_VISIBLE_ROWS);
+    let clamped_scroll = scroll.min(max_scroll);
+
     body.spawn(Node {
         width: Val::Percent(100.0),
         flex_grow: 1.0,
+        min_height: Val::Px(0.0),
         flex_direction: FlexDirection::Column,
-        row_gap: Val::Px(4.0),
+        row_gap: Val::Px(6.0),
         overflow: Overflow::clip(),
         ..default()
     })
@@ -679,7 +765,12 @@ fn draw_load_page(
         if saves.is_empty() {
             list.spawn(body_text("No saved games found.", 15.0, INK_MUTED));
         } else {
-            for (idx, (path, hdr)) in saves.iter().take(8).enumerate() {
+            for (idx, (path, hdr)) in saves
+                .iter()
+                .enumerate()
+                .skip(clamped_scroll)
+                .take(LOAD_VISIBLE_ROWS)
+            {
                 let is_sel = idx == selected;
                 let file_name = path
                     .file_stem()
@@ -691,27 +782,84 @@ fn draw_load_page(
                     hdr.game_day,
                     hdr.game_hour,
                 );
+                let thumb = save_thumbs.get(path).and_then(|o| o.clone());
                 list.spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-                        justify_content: JustifyContent::SpaceBetween,
+                        height: Val::Px(72.0),
+                        flex_shrink: 0.0,
+                        flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
+                        column_gap: Val::Px(12.0),
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                        border: UiRect::all(Val::Px(if is_sel { 1.5 } else { 1.0 })),
                         ..default()
                     },
+                    BorderColor::all(if is_sel {
+                        Color::srgba(0.46, 0.22, 0.08, 0.72)
+                    } else {
+                        Color::srgba(0.42, 0.28, 0.14, 0.22)
+                    }),
                     BackgroundColor(if is_sel { HIGHLIGHT_ROW } else { Color::NONE }),
                     PauseBtn::LoadRow(idx),
                     Pickable::default(),
                 ))
                 .with_children(|row| {
+                    // 16:9 Save Screenshot Thumbnail framed cleanly beside each save row.
+                    row.spawn((
+                        Node {
+                            width: Val::Px(104.0),
+                            height: Val::Px(58.0),
+                            flex_shrink: 0.0,
+                            border: UiRect::all(Val::Px(1.5)),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgba(0.36, 0.24, 0.11, 0.85)),
+                        BackgroundColor(Color::srgba(0.20, 0.14, 0.08, 0.35)),
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|shot| {
+                        if let Some(handle) = thumb {
+                            shot.spawn((
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    height: Val::Percent(100.0),
+                                    ..default()
+                                },
+                                ImageNode {
+                                    image_mode: NodeImageMode::Stretch,
+                                    ..ImageNode::new(handle)
+                                },
+                                Pickable::IGNORE,
+                            ));
+                        } else {
+                            shot.spawn(body_text("No Shot", 10.5, INK_MUTED));
+                        }
+                    });
+
+                    // Save title, player level, location, and Tamrielic date.
                     row.spawn(Node {
+                        flex_grow: 1.0,
+                        min_width: Val::Px(0.0),
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(2.0),
+                        overflow: Overflow::clip(),
                         ..default()
                     })
                     .with_children(|col| {
-                        col.spawn(body_text(format!("{file_name} — {} (Lv. {})", hdr.player_name, hdr.level), 14.0, INK_DARK));
-                        col.spawn(body_text(format!("{}  |  {date_str}", hdr.location), 11.5, INK_MUTED));
+                        col.spawn(body_text(
+                            format!("{file_name} — {} (Lv. {})", hdr.player_name, hdr.level),
+                            14.0,
+                            INK_DARK,
+                        ));
+                        col.spawn(body_text(
+                            format!("{}  |  {date_str}", hdr.location),
+                            11.5,
+                            INK_MUTED,
+                        ));
                     });
                 })
                 .observe(on_pause_btn_click);
@@ -719,16 +867,45 @@ fn draw_load_page(
         }
     });
 
-    spawn_menu_button(
-        body,
-        bsa,
-        "Back",
-        false,
-        false,
-        160.0,
-        40.0,
-        PauseBtn::BackToMain,
-    );
+    // Scroll controls & footer bar when there are more saves than fit at once.
+    body.spawn(Node {
+        width: Val::Percent(100.0),
+        flex_shrink: 0.0,
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::SpaceBetween,
+        padding: UiRect::horizontal(Val::Px(6.0)),
+        ..default()
+    })
+    .with_children(|foot| {
+        if total > LOAD_VISIBLE_ROWS {
+            let first_n = clamped_scroll + 1;
+            let last_n = (clamped_scroll + LOAD_VISIBLE_ROWS).min(total);
+            foot.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(8.0),
+                ..default()
+            })
+            .with_children(|sc| {
+                spawn_menu_button(sc, bsa, "Up", clamped_scroll > 0, false, 72.0, 34.0, PauseBtn::LoadScroll(-1));
+                sc.spawn(body_text(format!("{first_n}-{last_n} of {total}"), 12.0, INK_MUTED));
+                spawn_menu_button(sc, bsa, "Down", clamped_scroll < max_scroll, false, 84.0, 34.0, PauseBtn::LoadScroll(1));
+            });
+        } else {
+            foot.spawn(Node::default());
+        }
+        spawn_menu_button(
+            foot,
+            bsa,
+            "Back",
+            false,
+            false,
+            160.0,
+            40.0,
+            PauseBtn::BackToMain,
+        );
+    });
 }
 
 fn draw_options_page(
@@ -902,6 +1079,19 @@ fn on_pause_btn_click(
             if let Some((path, _)) = state.saves.get(idx) {
                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
                 menu.loads.write(LoadRequest { path: path.clone() });
+            }
+        }
+        PauseBtn::LoadScroll(delta) => {
+            let max_scroll = state.saves.len().saturating_sub(LOAD_VISIBLE_ROWS) as i32;
+            let next = (state.load_scroll as i32 + delta).clamp(0, max_scroll) as usize;
+            if next != state.load_scroll {
+                state.load_scroll = next;
+                if !state.saves.is_empty() {
+                    let max_sel = (state.load_scroll + LOAD_VISIBLE_ROWS - 1).min(state.saves.len() - 1);
+                    state.selected = state.selected.clamp(state.load_scroll, max_sel);
+                }
+                state.bump();
+                ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuFocus));
             }
         }
         PauseBtn::DiffStep(delta) => {

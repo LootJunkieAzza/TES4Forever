@@ -1925,23 +1925,71 @@ pub fn is_hanging_chain_base(base: FormId, edid: Option<&str>) -> bool {
     })
 }
 
-/// Damped pendulum integrator for hanging prison chains. Bounded to `±0.42 rad` (~24°)
-/// with non-finite guards so chains sway smoothly on bump and settle cleanly to rest.
-pub fn step_chain_sway(angle_rad: f32, ang_vel: f32, impulse: f32, dt: f32) -> (f32, f32) {
+/// Returns `true` when `edid` / `model` represents a hanging Oblivion inn or shop sign
+/// (e.g. `SignAleswellInn`, `Clutter\Signs\Sign*.nif`, `SignInnOakCrosier`) that should
+/// collide solidly with the player and swing smoothly when brushed.
+pub fn is_hanging_sign_base(edid: Option<&str>, model: Option<&str>) -> bool {
+    if let Some(m) = model {
+        let low = m.replace('/', "\\").to_ascii_lowercase();
+        if low.contains("clutter\\signs\\sign") || low.contains("signinnoak") {
+            return true;
+        }
+    }
+    edid.is_some_and(|e| {
+        let low = e.to_ascii_lowercase();
+        low.starts_with("sign")
+            && (low.contains("inn")
+                || low.contains("tavern")
+                || low.contains("shop")
+                || low.contains("aleswell")
+                || low.contains("guild")
+                || low.contains("blacksmith")
+                || low.contains("arms")
+                || low.contains("books")
+                || low.contains("alchem"))
+    })
+}
+
+/// Smooth underdamped pendulum integrator for hanging prison chains and hanging inn/shop signs.
+/// Bounded to `±max_angle` with non-finite guards so chains/signs swing smoothly on bump and
+/// damp gradually back to rest without snapping.
+pub fn step_pendulum_sway(
+    angle_rad: f32,
+    ang_vel: f32,
+    impulse: f32,
+    dt: f32,
+    max_angle: f32,
+) -> (f32, f32) {
     if !angle_rad.is_finite() || !ang_vel.is_finite() || !dt.is_finite() || dt <= 0.0 {
         return (0.0, 0.0);
     }
     let step = dt.min(0.05);
-    let imp = if impulse.is_finite() { impulse.clamp(-3.5, 3.5) } else { 0.0 };
-    // Natural frequency omega^2 = 14.0 (~0.6 Hz pendulum), damping zeta = 1.6.
-    let accel = -14.0 * angle_rad - 1.6 * ang_vel;
-    let next_vel = (ang_vel + imp + accel * step).clamp(-4.5, 4.5);
-    let next_angle = (angle_rad + next_vel * step).clamp(-0.42, 0.42);
-    if next_angle.abs() < 1e-4 && next_vel.abs() < 1e-4 {
+    let limit = if max_angle.is_finite() && max_angle > 0.0 {
+        max_angle.min(0.65)
+    } else {
+        0.42
+    };
+    let imp = if impulse.is_finite() { impulse.clamp(-3.0, 3.0) } else { 0.0 };
+    // Natural pendulum frequency omega^2 = 8.5 (~0.46 Hz) with smooth underdamped drag (1.25,
+    // zeta ≈ 0.21) so chains and hanging signs oscillate naturally 3–4 times before settling cleanly.
+    let accel = -8.5 * angle_rad - 1.25 * ang_vel;
+    let mut next_vel = (ang_vel + imp + accel * step).clamp(-3.6, 3.6);
+    let mut next_angle = angle_rad + next_vel * step;
+    if next_angle.abs() > limit {
+        next_angle = next_angle.clamp(-limit, limit);
+        next_vel *= -0.35;
+    }
+    if next_angle.abs() < 5e-4 && next_vel.abs() < 5e-4 {
         (0.0, 0.0)
     } else {
         (next_angle, next_vel)
     }
+}
+
+/// Damped pendulum integrator for hanging prison chains. Bounded to `±0.42 rad` (~24°)
+/// with non-finite guards so chains sway smoothly on bump and settle cleanly to rest.
+pub fn step_chain_sway(angle_rad: f32, ang_vel: f32, impulse: f32, dt: f32) -> (f32, f32) {
+    step_pendulum_sway(angle_rad, ang_vel, impulse, dt, 0.42)
 }
 
 #[cfg(test)]

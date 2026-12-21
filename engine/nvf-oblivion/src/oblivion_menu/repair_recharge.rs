@@ -52,7 +52,7 @@ pub fn is_item_enchanted(
         }
     }
     if let Some(lo) = lo {
-        if let Some((_, _, _, _, _, ench)) = decode_tes4_weapon(lo, form_id) {
+        if let Some((_, _, _, _, _, _, ench)) = decode_tes4_weapon(lo, form_id) {
             return ench;
         }
         if let Some((_, _, _, _, ench)) = decode_tes4_armor(lo, form_id) {

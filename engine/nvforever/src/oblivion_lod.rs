@@ -129,30 +129,68 @@ impl Distant {
                 .into_iter()
                 .flat_map(|cell| &cell.refs)
                 .chain(world.persistent_by_grid.get(&g).into_iter().flatten());
+            let cell_dist = (g.0 - c.0).abs().max((g.1 - c.1).abs());
+            let allow_extended_stat = cell_dist <= nvf_oblivion::landscape::DISTANT_STATIC_RADIUS;
             for &id in refs {
-                // Reject ordinary references before decoding their fields.
-                if !fnv_world::fields::winner(world.lo, id)
-                    .is_some_and(|(_, r)| r.header.sig == *b"REFR" && r.header.flags & 0x8000 != 0)
-                {
+                // Reject ordinary references before decoding their fields unless within
+                // the extended 11×11 distant static structure ring.
+                let Some((_, rec)) = fnv_world::fields::winner(world.lo, id) else {
+                    continue;
+                };
+                if rec.header.sig != *b"REFR" {
+                    continue;
+                }
+                let is_vwd = rec.header.flags & 0x8000 != 0;
+                if !is_vwd && !allow_extended_stat {
                     continue;
                 }
                 let Some(p) = world.index.placement(world.lo, world.schema, id) else {
                     continue;
                 };
-                if !world.enabled(&p, 0) {
+                if !world.enabled(&p, 0) || p.imposter || !p.draws_base_model() {
                     continue;
                 }
-                let Some(path) = p
+                let Some(base) = p
                     .base
                     .and_then(|id| fnv_world::placed::base_object(world.lo, world.schema, id))
-                    .and_then(|b| b.model_path())
-                    .and_then(|s| nvf_oblivion::landscape::far_mesh(&s))
                 else {
                     continue;
                 };
-                if !models.data.vfs.exists(&path) {
+                let Some(raw_model) = base.model_path() else {
                     continue;
-                }
+                };
+                let path = if is_vwd {
+                    if let Some(far) = nvf_oblivion::landscape::far_mesh(&raw_model)
+                        .filter(|fp| models.data.vfs.exists(fp))
+                    {
+                        far
+                    } else if allow_extended_stat
+                        && &base.sig == b"STAT"
+                        && !base.is_speedtree()
+                        && nvf_oblivion::landscape::distant_static_admits(
+                            cell_dist,
+                            base.bound_radius().unwrap_or(0.0),
+                            p.scale,
+                        )
+                        && models.data.vfs.exists(&raw_model)
+                    {
+                        raw_model
+                    } else {
+                        continue;
+                    }
+                } else if &base.sig == b"STAT"
+                    && !base.is_speedtree()
+                    && nvf_oblivion::landscape::distant_static_admits(
+                        cell_dist,
+                        base.bound_radius().unwrap_or(0.0),
+                        p.scale,
+                    )
+                    && models.data.vfs.exists(&raw_model)
+                {
+                    raw_model
+                } else {
+                    continue;
+                };
                 let Some(model) = models.model(&path) else {
                     continue;
                 };

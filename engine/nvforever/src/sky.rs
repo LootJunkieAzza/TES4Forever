@@ -3605,12 +3605,21 @@ pub fn setup_sky(
             .map(|p| Vec3::from_array(*p).length())
             .fold(0.0f32, f32::max)
             .max(1.0);
+        let oblivion = nvf_assets::data::oblivion_game();
         for shape in &shapes {
             let tex = shape.texture.as_deref().and_then(|t| textures.get(t, true, &data, &mut images, None));
+            // Oblivion's `stars.nif` (`Stars:0..3`, including `SkyNebula01.dds`) carries
+            // per-vertex alpha via `NiVertexColorProperty` to feather open mesh borders to 0;
+            // overwriting it with opaque white exposed a curved polygonal seam in the night sky.
+            let star_colors = if oblivion && shape.colors.len() == shape.positions.len() {
+                shape.colors.clone()
+            } else {
+                vec![[1.0; 4]; shape.positions.len()]
+            };
             commands.spawn((
                 Name::new("Stars"),
                 Stars,
-                Mesh3d(meshes.add(sorted_sky_mesh(shape, vec![[1.0; 4]; shape.positions.len()]))),
+                Mesh3d(meshes.add(sorted_sky_mesh(shape, star_colors))),
                 MeshMaterial3d(materials.add({
                     let mut m = sky_material(StandardMaterial {
                         base_color: Color::LinearRgba(LinearRgba::new(0.0, 0.0, 0.0, 1.0)),
@@ -3620,8 +3629,8 @@ pub fn setup_sky(
                         ..default()
                     }, 0.0);
                     // Additive (NiAlphaProperty ONE/ONE): the texture's alpha weighs the
-                    // colour only where the shader flags set Alpha_Texture (sky.wesl).
-                    m.extension.light.params.y = if shape.alpha_texture { 1.0 } else { 0.0 };
+                    // colour where shader flags set Alpha_Texture (FNV) or on Oblivion stars/nebula.
+                    m.extension.light.params.y = if shape.alpha_texture || oblivion { 1.0 } else { 0.0 };
                     m.extension.smooth_sun = smooth_sun.clone();
                     m
                 })),

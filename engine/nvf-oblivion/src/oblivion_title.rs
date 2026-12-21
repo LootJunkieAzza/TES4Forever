@@ -24,6 +24,49 @@ const MAP_CROP_RECT: Rect = Rect {
     max: Vec2::new(1480.0, 1180.0),
 };
 
+/// Usable parchment bounds of `menus/map/world/cyrodiil_full.dds` (`2048x1675`,
+/// excluding the bottom dark padding strip).
+const MAP_VALID_WIDTH: f32 = 2048.0;
+const MAP_VALID_HEIGHT: f32 = 1675.0;
+
+/// Authentic 2006 Oblivion looping parchment-map video path (present in original 2006 Data,
+/// absent in Remastered `ObvData`, in which case [`animate_title_backdrop`] gently pans and
+/// zooms across [`paths::MAP_CYRODIIL`]).
+const MAP_LOOP_BIK: &str = "video\\map loop.bik";
+
+/// Computes a smoothly drifting, gently breathing parchment-map crop rectangle for the
+/// animated Oblivion Main Menu background at `elapsed` seconds.
+pub(crate) fn title_map_drift_rect(elapsed: f32) -> Rect {
+    let t = if elapsed.is_finite() { elapsed.max(0.0) } else { 0.0 };
+    // Slow Lissajous drift across central Cyrodiil (~48s horizontal, ~63s vertical)
+    // with a subtle ~5% breathing zoom, always staying inside the valid map texture.
+    let zoom = 1.0 + 0.05 * (t * 0.11).sin();
+    let base_w = MAP_CROP_RECT.width();
+    let base_h = MAP_CROP_RECT.height();
+    let half_w = (base_w * 0.5 / zoom).clamp(320.0, MAP_VALID_WIDTH * 0.45);
+    let half_h = (base_h * 0.5 / zoom).clamp(180.0, MAP_VALID_HEIGHT * 0.45);
+
+    let cx = 1020.0 + 210.0 * (t * 0.13).sin();
+    let cy = 890.0 + 135.0 * (t * 0.097 + 0.6).cos();
+
+    let cx = cx.clamp(half_w + 16.0, MAP_VALID_WIDTH - half_w - 16.0);
+    let cy = cy.clamp(half_h + 16.0, MAP_VALID_HEIGHT - half_h - 16.0);
+    Rect {
+        min: Vec2::new(cx - half_w, cy - half_h),
+        max: Vec2::new(cx + half_w, cy + half_h),
+    }
+}
+
+/// Marker on the full-bleed Cyrodiil parchment map backdrop behind the Oblivion Main Menu.
+#[derive(Component)]
+struct TitleMapBackdrop;
+
+/// Animation clock for the gently panning Oblivion Main Menu parchment backdrop.
+#[derive(Resource, Default)]
+struct TitleMapDrift {
+    elapsed: f32,
+}
+
 /// Interior leather slice of `main_background.dds` (`1024x1024`), excluding corner stamps.
 const LEATHER_STRIP_RECT: Rect = Rect {
     min: Vec2::new(140.0, 140.0),
@@ -55,15 +98,37 @@ pub(crate) fn title_entry_label(e: Entry) -> &'static str {
 }
 
 pub(crate) fn install(app: &mut App) {
-    app.add_observer(on_credits_click)
+    app.init_resource::<TitleMapDrift>()
+        .add_observer(on_credits_click)
         .add_observer(on_credits_close_click)
         .add_systems(
             Update,
-            (sync_title, horizontal_nav, spawn_loading_hints)
+            (sync_title, animate_title_backdrop, horizontal_nav, spawn_loading_hints)
                 .in_set(PlaySet::Ui)
                 .run_if(nvf_assets::data::oblivion_game),
         )
         .add_systems(Last, cursor.run_if(nvf_assets::data::oblivion_game));
+}
+
+/// Smoothly drifts and subtly zooms the Cyrodiil parchment map behind the Main Menu logo
+/// and horizontal bar, matching the gentle motion of Oblivion's `Map loop.bik`.
+fn animate_title_backdrop(
+    time: Res<Time>,
+    menu: Option<Res<MainMenu>>,
+    mut drift: ResMut<TitleMapDrift>,
+    mut backdrops: Query<&mut ImageNode, With<TitleMapBackdrop>>,
+) {
+    if !menu.as_deref().is_some_and(|m| m.open) {
+        return;
+    }
+    let dt = time.delta_secs();
+    if dt.is_finite() && dt > 0.0 {
+        drift.elapsed += dt.min(0.1);
+    }
+    let rect = title_map_drift_rect(drift.elapsed);
+    for mut img in &mut backdrops {
+        img.rect = Some(rect);
+    }
 }
 
 fn sync_title(
@@ -288,9 +353,11 @@ pub(crate) fn spawn(
             },
         ))
         .with_children(|root| {
-            // Full-bleed Cyrodiil parchment map zoomed cleanly over Imperial City & Lake Rumare.
+            // Full-bleed animated Cyrodiil parchment map drifting smoothly over Imperial City & Lake Rumare.
+            let _has_map_loop_bik = data.is_some_and(|d| d.vfs.exists(MAP_LOOP_BIK));
             if let Some((map_img, _)) = map_tex {
                 root.spawn((
+                    TitleMapBackdrop,
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Px(0.0),
@@ -300,7 +367,7 @@ pub(crate) fn spawn(
                         ..default()
                     },
                     ImageNode {
-                        rect: Some(MAP_CROP_RECT),
+                        rect: Some(title_map_drift_rect(0.0)),
                         image_mode: NodeImageMode::Stretch,
                         ..ImageNode::new(map_img)
                     },
@@ -572,4 +639,18 @@ fn oblivion_title_uses_authentic_2006_button_labels() {
     assert_eq!(title_entry_label(Entry::Load), "Load");
     assert_eq!(title_entry_label(Entry::Settings), "Options");
     assert_eq!(title_entry_label(Entry::Quit), "Exit");
+}
+
+#[test]
+fn title_map_drift_animates_smoothly_within_valid_parchment_bounds() {
+    let r0 = title_map_drift_rect(0.0);
+    let r1 = title_map_drift_rect(12.0);
+    let r2 = title_map_drift_rect(25.0);
+    assert_ne!(r0.min, r1.min, "title backdrop should pan over time");
+    assert_ne!(r1.max, r2.max, "title backdrop should continue drifting");
+    for r in [r0, r1, r2, title_map_drift_rect(123.4), title_map_drift_rect(f32::NAN)] {
+        assert!(r.min.x >= 0.0 && r.max.x <= MAP_VALID_WIDTH);
+        assert!(r.min.y >= 0.0 && r.max.y <= MAP_VALID_HEIGHT);
+        assert!(r.width() > 600.0 && r.height() > 350.0);
+    }
 }

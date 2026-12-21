@@ -372,17 +372,33 @@ impl OblivionChargenMenu {
         let hair_color = Some(
             OBLIVION_HAIR_COLORS[self.hair_color_idx % OBLIVION_HAIR_COLORS.len()].0,
         );
-        // Map the 6 interactive FaceGen sliders onto symmetric shape (`fggs`) and skin (`fgts`)
-        // coefficients so face structure and complexion morph live on the 3D head.
+        // Start from the ESM RACE FaceGen preset (`FGGS`/`FGGA`/`FGTS`) so each race keeps
+        // its authentic skin tone & facial geometry (e.g. golden Altmer, bronze Redguard),
+        // then layer the 6 interactive CharGen slider deltas on top.
+        let base_fg = creator
+            .and_then(|c| c.0.catalogue.race(race.form_id))
+            .and_then(|rc| rc.facegen[sex].as_ref());
         let mut fggs = vec![0.0_f32; 50];
+        let mut fgga = vec![0.0_f32; 30];
         let mut fgts = vec![0.0_f32; 50];
-        fgts[0] = self.face_sliders[0] * 1.4; // Complexion / age texture
-        fgts[1] = self.face_sliders[1] * 1.4; // Skin tone
-        fggs[0] = self.face_sliders[0] * 0.9; // Age shape
-        fggs[4] = self.face_sliders[2] * 1.6; // Brow ridge
-        fggs[8] = self.face_sliders[3] * 1.6; // Jaw width
-        fggs[12] = self.face_sliders[4] * 1.6; // Nose bridge
-        fggs[16] = self.face_sliders[5] * 1.6; // Cheekbones
+        if let Some(fg) = base_fg {
+            for (dst, &src) in fggs.iter_mut().zip(fg.fggs.iter()) {
+                *dst = src as f32;
+            }
+            for (dst, &src) in fgga.iter_mut().zip(fg.fgga.iter()) {
+                *dst = src as f32;
+            }
+            for (dst, &src) in fgts.iter_mut().zip(fg.fgts.iter()) {
+                *dst = src as f32;
+            }
+        }
+        fgts[0] += self.face_sliders[0] * 1.4; // Complexion / age texture
+        fgts[1] += self.face_sliders[1] * 1.4; // Skin tone
+        fggs[0] += self.face_sliders[0] * 0.9; // Age shape
+        fggs[4] += self.face_sliders[2] * 1.6; // Brow ridge
+        fggs[8] += self.face_sliders[3] * 1.6; // Jaw width
+        fggs[12] += self.face_sliders[4] * 1.6; // Nose bridge
+        fggs[16] += self.face_sliders[5] * 1.6; // Cheekbones
 
         let look = fnv_game::chargen::Look {
             race: race.form_id,
@@ -392,7 +408,7 @@ impl OblivionChargenMenu {
             eyes,
             head_parts: Vec::new(),
             fggs,
-            fgga: vec![0.0_f32; 30],
+            fgga,
             fgts,
         };
         fnv_game::chargen::apply_look(game, look);
@@ -862,7 +878,22 @@ fn click_card(
             } else {
                 match menu.kind {
                     OblivionMenuKind::RaceMenu => {
-                        menu.selected_race = i.min(menu.races.len().saturating_sub(1));
+                        let next_race = i.min(menu.races.len().saturating_sub(1));
+                        if next_race != menu.selected_race {
+                            menu.selected_race = next_race;
+                            menu.face_sliders = [0.0; 6];
+                            menu.sync_catalogue(creator_ref);
+                            let sex = usize::from(menu.female);
+                            let def_hair = menu
+                                .races
+                                .get(next_race)
+                                .and_then(|r| creator_ref.and_then(|c| c.0.catalogue.race(r.form_id)))
+                                .and_then(|rc| rc.default_hair[sex]);
+                            menu.hair_idx = def_hair
+                                .and_then(|dh| menu.hair_options.iter().position(|(id, _)| *id == dh))
+                                .unwrap_or(0);
+                            menu.eye_idx = 0;
+                        }
                         menu.editing_name = false;
                         with_game(&mut script, &mut sim, |g| menu.apply_live_appearance(g, creator_ref));
                         menus.dirty = true;

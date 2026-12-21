@@ -82,9 +82,27 @@ pub fn generate(tree: &Tree) -> Geometry {
 }
 
 /// Per level: whether its 6007 angle is measured from the parent's axis
-/// ([`springs_from_stub`]) rather than from the plane across the parent.
+/// ([`springs_from_stub`] or conifer axis-angle curves `0°..>=85°`) rather than from the
+/// plane across the parent.
 pub fn angle_from_axis(tree: &Tree) -> Vec<bool> {
-    (0..tree.levels.len()).map(|i| springs_from_stub(tree, i)).collect()
+    (0..tree.levels.len())
+        .map(|i| {
+            if springs_from_stub(tree, i) {
+                return true;
+            }
+            // Conifer/pine/hemlock/redwood primary bough levels (level 1 of >=3-level trees)
+            // author 6007 directly from the vertical trunk axis (`0°` at tip to `90°..120°`
+            // drooping boughs at base, `min >= 0° && max >= 85°`). Reading those as `90° - a`
+            // inverted the crown (pointing base boughs upward and top boughs sideways).
+            if i == 1 && i + 1 < tree.levels.len() {
+                let a = tree.levels[i].angle();
+                if a.min >= -0.01 && a.max >= 85.0 && a.max <= 150.0 {
+                    return true;
+                }
+            }
+            false
+        })
+        .collect()
 }
 
 /// [`generate`] with the angle reading of each level given (`from_axis[i]`; missing
@@ -96,7 +114,24 @@ pub fn generate_with(tree: &Tree, from_axis: &[bool]) -> Geometry {
     let trunk = &tree.levels[0];
     let length = trunk.length().sample(0.0, rng.f()).max(1e-4);
     let radius = trunk.radius().sample(0.0, rng.f()).max(0.0);
-    let mut budget = Budget { branches: MAX_BRANCHES };
+    // Pre-estimate total leaf count so dense conifers (e.g. WhitePineFree ~46k raw leaves)
+    // scale leaf density evenly across the entire crown instead of exhausting `MAX_LEAVES`
+    // on the bottom-most branches and leaving the upper trunk bare.
+    let levels = tree.levels.len().min(MAX_LEVELS);
+    let mut est_leaves = 1.0f32;
+    for i in 0..levels.saturating_sub(1) {
+        let lv = &tree.levels[i];
+        let l = lv.length();
+        let avg_len = (0.5 * (l.min + l.max)).max(0.01);
+        let children = (lv.frequency.max(0.0) * avg_len).max(1.0);
+        est_leaves *= children;
+    }
+    let leaf_scale = if est_leaves > MAX_LEAVES as f32 * 0.85 {
+        ((MAX_LEAVES as f32 * 0.85) / est_leaves).clamp(0.05, 1.0)
+    } else {
+        1.0
+    };
+    let mut budget = Budget { branches: MAX_BRANCHES, leaf_scale };
     let at = Branch { li: 0, base: [0.0, 0.0, 0.0], dir: [0.0, 0.0, 1.0], length, radius };
     grow(tree, from_axis, at, &mut rng, &mut g, &mut budget);
     light_leaves(&mut g.leaves);
@@ -125,6 +160,9 @@ pub const MAX_BRANCHES: usize = 50_000;
 /// What is left of the whole tree's limits besides the geometry's own counts.
 struct Budget {
     branches: usize,
+    /// Per-twig leaf density scale in `(0, 1]` when a dense tree would otherwise exceed
+    /// `MAX_LEAVES` and starve its upper branches.
+    leaf_scale: f32,
 }
 
 /// Golden angle: successive children turn this far around their parent.
@@ -173,10 +211,24 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
     let leafy = child == levels - 1;
     let axis_reading = from_axis.get(child).copied().unwrap_or(false);
     // Children per unit of length (6012), rounded up or down at random.
-    let n = (lv.frequency.max(0.0) * length + rng.f()).floor().min(MAX_CHILDREN) as usize;
+    let raw_children = lv.frequency.max(0.0) * length;
+    let scaled_children = if leafy {
+        raw_children * budget.leaf_scale
+    } else {
+        raw_children
+    };
+    let n = (scaled_children + rng.f()).floor().min(MAX_CHILDREN) as usize;
     let mut azimuth = rng.f() * std::f32::consts::TAU;
     for k in 0..n {
-        let t = lv.first + (lv.last - lv.first) * ((k as f32 + rng.f()) / n as f32);
+        // On trunk/primary branches when budget is tight, distribute `t` across the whole
+        // span `[first, last]` via a low-discrepancy golden stride rather than strictly
+        // bottom-to-top so upper canopy tiers are never starved into a bare cone.
+        let frac = if !leafy && li == 0 && budget.leaf_scale < 0.999 {
+            ((k as f32 + 0.5) * 0.618_034 + rng.f() * (0.5 / n.max(1) as f32)).fract()
+        } else {
+            (k as f32 + rng.f()) / n as f32
+        };
+        let t = lv.first + (lv.last - lv.first) * frac;
         let (at, along) = point_at(&pts, &dirs, t);
         if leafy {
             if tree.leaf_maps.is_empty() || g.leaves.len() >= MAX_LEAVES {

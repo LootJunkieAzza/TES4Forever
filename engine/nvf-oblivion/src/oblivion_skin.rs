@@ -2,7 +2,7 @@
 //! alive until the head material has taken its handle.
 use super::{ActorCtx, ActorWorld, Appearance, Handle, Image, SkinTint};
 use bevy::render::render_resource::TextureFormat;
-use fnv_actor::resolve::oblivion_biped::mean_tint;
+use fnv_actor::resolve::oblivion_biped::neck_seam_tint;
 
 pub(super) fn prepare(
     a: &Appearance,
@@ -18,19 +18,21 @@ pub(super) fn prepare(
     if image.texture_descriptor.format != TextureFormat::Rgba16Float {
         return None;
     }
-    let mean = mean_tint(
-        image
-            .data
-            .as_deref()?
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|pixel| {
-                std::array::from_fn(|i| {
-                    half::f16::from_le_bytes([pixel[i * 2], pixel[i * 2 + 1]]).to_f32()
-                })
-            }),
-    )?;
+    let w = image.texture_descriptor.size.width as usize;
+    let h = image.texture_descriptor.size.height as usize;
+    let pixels: Vec<[f32; 3]> = image
+        .data
+        .as_deref()?
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|pixel| {
+            std::array::from_fn(|i| {
+                half::f16::from_le_bytes([pixel[i * 2], pixel[i * 2 + 1]]).to_f32()
+            })
+        })
+        .collect();
+    let mean = neck_seam_tint(w, h, &pixels)?;
     let bytes = mean
         .into_iter()
         .chain([0.0])

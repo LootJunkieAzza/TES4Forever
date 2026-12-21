@@ -133,7 +133,7 @@ fn resolve_shooter_bow(
         .clamp(0.0, 1.25);
 
     if let Some(pw) = play_world {
-        if let Some((kind, _reach, base_damage, _max_health, material, _enchanted)) =
+        if let Some((kind, _reach, _speed, base_damage, _max_health, material, _enchanted)) =
             decode_tes4_weapon(pw.lo, s.weapon)
         {
             if kind != OblivionWeaponKind::Bow {

@@ -426,7 +426,7 @@ impl OblivionAction {
 
 /// Unique identifier for every setting row across all 5 authentic Oblivion categories
 /// plus `TES4F Features & Tweaks`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OptionId {
     // ---- Video / Display (27 authentic 2006 Oblivion rows) ----
     Resolution,
@@ -478,7 +478,7 @@ pub enum OptionId {
     InvertY,
     SwapStickControls,
 
-    // ---- TES4F Features & Tweaks (Oblivion-clean engine features) ----
+    // ---- TES4F Features & Tweaks (Oblivion-clean engine features — all 4 categories) ----
     UiLayout,
     FieldOfView,
     VSync,
@@ -489,6 +489,48 @@ pub enum OptionId {
     QuickLoot,
     FastTravel,
     DebugOverlay,
+    // Category 1 — Terrain & Distance
+    FullDetail,
+    TerrainAntiTiling,
+    TerrainHeightBlend,
+    TerrainParallax,
+    MeshTerrainBlend,
+    DistantObjects,
+    DistantLights,
+    // Category 2 — Lighting, RT & Atmosphere
+    AmbientOcclusion,
+    Ssgi,
+    RtBounceLight,
+    RtBounceLightOutdoors,
+    RtLampShadows,
+    PhysicalPbr,
+    SubsurfaceScattering,
+    VolumetricClouds,
+    LightShafts,
+    VolumetricLight,
+    AerialPerspective,
+    NightSkyDetail,
+    TonemapPreset,
+    EyeAdaptation,
+    // Category 3 — Shadows & Water
+    SunShadows,
+    ShadowResolution,
+    ShadowDistance,
+    LightShadows,
+    WaterMirror,
+    // Category 4 — Upscaling, Frame Gen & Animation
+    Upscaler,
+    UpscalerQuality,
+    FrameGeneration,
+    LatencyReduction,
+    HeadTracking,
+    FootIk,
+    NpcDiagonalMovement,
+    SeamlessDoors,
+    Sprint,
+    MovementInertia,
+    AnimationSmoothing,
+    ThirdPersonMotion,
 }
 
 pub const VIDEO_OPTIONS: [OptionId; 27] = [
@@ -545,7 +587,7 @@ pub const CONTROLS_OPTIONS: [OptionId; 3] = [
     OptionId::SwapStickControls,
 ];
 
-pub const FEATURES_OPTIONS: [OptionId; 10] = [
+pub const FEATURES_OPTIONS: [OptionId; 48] = [
     OptionId::UiLayout,
     OptionId::FieldOfView,
     OptionId::VSync,
@@ -556,6 +598,48 @@ pub const FEATURES_OPTIONS: [OptionId; 10] = [
     OptionId::QuickLoot,
     OptionId::FastTravel,
     OptionId::DebugOverlay,
+    // Category 1 — Terrain & Distance
+    OptionId::FullDetail,
+    OptionId::TerrainAntiTiling,
+    OptionId::TerrainHeightBlend,
+    OptionId::TerrainParallax,
+    OptionId::MeshTerrainBlend,
+    OptionId::DistantObjects,
+    OptionId::DistantLights,
+    // Category 2 — Lighting, RT & Atmosphere
+    OptionId::AmbientOcclusion,
+    OptionId::Ssgi,
+    OptionId::RtBounceLight,
+    OptionId::RtBounceLightOutdoors,
+    OptionId::RtLampShadows,
+    OptionId::PhysicalPbr,
+    OptionId::SubsurfaceScattering,
+    OptionId::VolumetricClouds,
+    OptionId::LightShafts,
+    OptionId::VolumetricLight,
+    OptionId::AerialPerspective,
+    OptionId::NightSkyDetail,
+    OptionId::TonemapPreset,
+    OptionId::EyeAdaptation,
+    // Category 3 — Shadows & Water
+    OptionId::SunShadows,
+    OptionId::ShadowResolution,
+    OptionId::ShadowDistance,
+    OptionId::LightShadows,
+    OptionId::WaterMirror,
+    // Category 4 — Upscaling, Frame Gen & Animation
+    OptionId::Upscaler,
+    OptionId::UpscalerQuality,
+    OptionId::FrameGeneration,
+    OptionId::LatencyReduction,
+    OptionId::HeadTracking,
+    OptionId::FootIk,
+    OptionId::NpcDiagonalMovement,
+    OptionId::SeamlessDoors,
+    OptionId::Sprint,
+    OptionId::MovementInertia,
+    OptionId::AnimationSmoothing,
+    OptionId::ThirdPersonMotion,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -620,6 +704,44 @@ impl OptionId {
             Self::QuickLoot => "Quick Loot",
             Self::FastTravel => "Fast Travel",
             Self::DebugOverlay => "Debug Overlay",
+            Self::FullDetail => "Full-Detail Scenery",
+            Self::TerrainAntiTiling => "Terrain Anti-Tiling",
+            Self::TerrainHeightBlend => "Terrain Height Blend",
+            Self::TerrainParallax => "Terrain Parallax",
+            Self::MeshTerrainBlend => "Mesh-Terrain Blend",
+            Self::DistantObjects => "Distant Objects",
+            Self::DistantLights => "Distant Lights",
+            Self::AmbientOcclusion => "Ambient Occlusion",
+            Self::Ssgi => "Screen-Space GI",
+            Self::RtBounceLight => "RT Bounce Light",
+            Self::RtBounceLightOutdoors => "RT Outdoor Bounce",
+            Self::RtLampShadows => "RT Lamp Shadows",
+            Self::PhysicalPbr => "Physical Lighting",
+            Self::SubsurfaceScattering => "Subsurface Scattering",
+            Self::VolumetricClouds => "Volumetric Clouds",
+            Self::LightShafts => "Sun Light Shafts",
+            Self::VolumetricLight => "Volumetric Light",
+            Self::AerialPerspective => "Aerial Perspective",
+            Self::NightSkyDetail => "Night Sky Detail",
+            Self::TonemapPreset => "Tonemap Preset",
+            Self::EyeAdaptation => "Eye Adaptation",
+            Self::SunShadows => "Sun Shadows",
+            Self::ShadowResolution => "Shadow Resolution",
+            Self::ShadowDistance => "Shadow Distance",
+            Self::LightShadows => "Point Light Shadows",
+            Self::WaterMirror => "Mirror Water",
+            Self::Upscaler => "Upscaler",
+            Self::UpscalerQuality => "Upscaler Quality",
+            Self::FrameGeneration => "Frame Generation",
+            Self::LatencyReduction => "Low Latency Mode",
+            Self::HeadTracking => "Actor Head Tracking",
+            Self::FootIk => "Actor Foot IK",
+            Self::NpcDiagonalMovement => "NPC Diagonal Movement",
+            Self::SeamlessDoors => "Seamless Doors",
+            Self::Sprint => "Sprint",
+            Self::MovementInertia => "Movement Inertia",
+            Self::AnimationSmoothing => "Animation Smoothing",
+            Self::ThirdPersonMotion => "Third-Person Motion",
         }
     }
 
@@ -677,6 +799,44 @@ impl OptionId {
             Self::QuickLoot => "Show a live quick-loot container preview without opening the full screen.",
             Self::FastTravel => "Allow fast traveling to discovered map markers on the Cyrodiil map.",
             Self::DebugOverlay => "Display live performance metrics and engine debug overlay.",
+            Self::FullDetail => "Extend full-detail static architecture and trees beyond loaded cells (7x7 or 9x9).",
+            Self::TerrainAntiTiling => "Break up repeating ground texture grids across Cyrodiil hillsides.",
+            Self::TerrainHeightBlend => "Blend landscape layers sharply along stones, roots, and clumped edges.",
+            Self::TerrainParallax => "Add depth relief to ground and road materials that supply height maps.",
+            Self::MeshTerrainBlend => "Softly blend rocks, ruins, and architecture into the surrounding ground.",
+            Self::DistantObjects => "Draw unflagged distant buildings, ruins, and landmarks out to 8 or 12 cells.",
+            Self::DistantLights => "Keep distant torch, campfire, and city street lights visible across valleys.",
+            Self::AmbientOcclusion => "Add soft screen-space contact shading inside crevices, alcoves, and foliage.",
+            Self::Ssgi => "Enable screen-space global illumination for subtle indirect light bounce.",
+            Self::RtBounceLight => "Use hardware ray-traced diffuse bounce lighting inside interiors.",
+            Self::RtBounceLightOutdoors => "Extend ray-traced diffuse bounce lighting to Cyrodiil exteriors.",
+            Self::RtLampShadows => "Cast hardware ray-traced shadows from torches, braziers, and lamps.",
+            Self::PhysicalPbr => "Enable physically calibrated sunlight, sky scattering, and PBR shading.",
+            Self::SubsurfaceScattering => "Add soft translucent light scatter through skin, leaves, and cloth.",
+            Self::VolumetricClouds => "Render multi-layered 3D volumetric cloudscapes across Cyrodiil.",
+            Self::LightShafts => "Cast volumetric sunbeams through forest canopies and city arches.",
+            Self::VolumetricLight => "Add atmospheric light scattering around bright sunbeams and torches.",
+            Self::AerialPerspective => "Blend distant mountains and ruins with physically scaled atmospheric haze.",
+            Self::NightSkyDetail => "Add star twinkle, lunar atmospheric halo, and moonlit cloud edges at night.",
+            Self::TonemapPreset => "Choose the display tonemapping curve and visual colour grading preset.",
+            Self::EyeAdaptation => "Automatically adjust exposure when stepping between bright exteriors and caves.",
+            Self::SunShadows => "Control exterior sun shadow mode (Off, Performance, or Quality cascades).",
+            Self::ShadowResolution => "Set shadow map resolution for exterior sun and local shadows.",
+            Self::ShadowDistance => "Choose how far exterior sun shadows extend across the terrain.",
+            Self::LightShadows => "Control shadow-casting budget for interior candles, torches, and spells.",
+            Self::WaterMirror => "Render crisp planar mirror reflections across rivers and Lake Rumare.",
+            Self::Upscaler => "Select GPU upscaling technology (FSR, DLSS, or XeSS where supported).",
+            Self::UpscalerQuality => "Choose upscaler render resolution preset from Performance to Native.",
+            Self::FrameGeneration => "Enable GPU frame interpolation for smoother frame delivery.",
+            Self::LatencyReduction => "Minimize render queue latency for more responsive combat input.",
+            Self::HeadTracking => "Allow NPCs to turn their heads naturally toward speakers and the player.",
+            Self::FootIk => "Align character feet cleanly onto stairs, slopes, and uneven cobblestones.",
+            Self::NpcDiagonalMovement => "Blend smooth diagonal locomotion cycles for walking and running NPCs.",
+            Self::SeamlessDoors => "Stream interior and exterior portals seamlessly without loading fades.",
+            Self::Sprint => "Enable modern sprint movement consuming fatigue while running.",
+            Self::MovementInertia => "Add realistic momentum and weight when starting, stopping, or turning.",
+            Self::AnimationSmoothing => "Smoothly crossfade locomotion and combat animation state transitions.",
+            Self::ThirdPersonMotion => "Enable modern 360-degree third-person character turning and body lean.",
         }
     }
 
@@ -724,7 +884,34 @@ impl OptionId {
             | Self::AutoSprintAlwaysRun
             | Self::QuickLoot
             | Self::FastTravel
-            | Self::DebugOverlay => ControlWidget::Toggle,
+            | Self::DebugOverlay
+            | Self::TerrainAntiTiling
+            | Self::TerrainHeightBlend
+            | Self::TerrainParallax
+            | Self::MeshTerrainBlend
+            | Self::DistantLights
+            | Self::AmbientOcclusion
+            | Self::Ssgi
+            | Self::RtBounceLight
+            | Self::RtBounceLightOutdoors
+            | Self::RtLampShadows
+            | Self::PhysicalPbr
+            | Self::SubsurfaceScattering
+            | Self::LightShafts
+            | Self::VolumetricLight
+            | Self::AerialPerspective
+            | Self::NightSkyDetail
+            | Self::EyeAdaptation
+            | Self::WaterMirror
+            | Self::LatencyReduction
+            | Self::HeadTracking
+            | Self::FootIk
+            | Self::NpcDiagonalMovement
+            | Self::SeamlessDoors
+            | Self::Sprint
+            | Self::MovementInertia
+            | Self::AnimationSmoothing
+            | Self::ThirdPersonMotion => ControlWidget::Toggle,
 
             Self::Resolution
             | Self::TextureSize
@@ -735,7 +922,18 @@ impl OptionId {
             | Self::UiLayout
             | Self::VSync
             | Self::FrameRateCap
-            | Self::AnisotropicFiltering => ControlWidget::Choice,
+            | Self::AnisotropicFiltering
+            | Self::FullDetail
+            | Self::DistantObjects
+            | Self::VolumetricClouds
+            | Self::TonemapPreset
+            | Self::SunShadows
+            | Self::ShadowResolution
+            | Self::ShadowDistance
+            | Self::LightShadows
+            | Self::Upscaler
+            | Self::UpscalerQuality
+            | Self::FrameGeneration => ControlWidget::Choice,
         }
     }
 
@@ -782,6 +980,44 @@ impl OptionId {
             Self::AnisotropicFiltering => Some("anisotropic"),
             Self::QuickLoot => Some("quick-loot"),
             Self::DebugOverlay => Some("overlay"),
+            Self::FullDetail => Some("full-detail"),
+            Self::TerrainAntiTiling => Some("terrain-anti-tiling"),
+            Self::TerrainHeightBlend => Some("terrain-height-blend"),
+            Self::TerrainParallax => Some("terrain-parallax"),
+            Self::MeshTerrainBlend => Some("mesh-terrain-blend"),
+            Self::DistantObjects => Some("distant-objects"),
+            Self::DistantLights => Some("distant-lights"),
+            Self::AmbientOcclusion => Some("ambient-occlusion"),
+            Self::Ssgi => Some("ssgi"),
+            Self::RtBounceLight => Some("rt-bounce-light"),
+            Self::RtBounceLightOutdoors => Some("rt-bounce-light-outdoors"),
+            Self::RtLampShadows => Some("rt-lamp-shadows"),
+            Self::PhysicalPbr => Some("physical-pbr"),
+            Self::SubsurfaceScattering => Some("subsurface-scattering"),
+            Self::VolumetricClouds => Some("volumetric-clouds"),
+            Self::LightShafts => Some("light-shafts"),
+            Self::VolumetricLight => Some("volumetric-light"),
+            Self::AerialPerspective => Some("aerial-perspective"),
+            Self::NightSkyDetail => Some("night-sky-detail"),
+            Self::TonemapPreset => Some("tonemap-preset"),
+            Self::EyeAdaptation => Some("eye-adaptation"),
+            Self::SunShadows => Some("sun-shadows"),
+            Self::ShadowResolution => Some("shadow-resolution"),
+            Self::ShadowDistance => Some("shadow-distance"),
+            Self::LightShadows => Some("light-shadows"),
+            Self::WaterMirror => Some("water-mirror"),
+            Self::Upscaler => Some("upscaler"),
+            Self::UpscalerQuality => Some("upscaler-quality"),
+            Self::FrameGeneration => Some("frame-generation"),
+            Self::LatencyReduction => Some("latency-reduction"),
+            Self::HeadTracking => Some("head-tracking"),
+            Self::FootIk => Some("foot-ik"),
+            Self::NpcDiagonalMovement => Some("npc-diagonal-movement"),
+            Self::SeamlessDoors => Some("seamless-doors"),
+            Self::Sprint => Some("sprint"),
+            Self::MovementInertia => Some("movement-inertia"),
+            Self::AnimationSmoothing => Some("animation-smoothing"),
+            Self::ThirdPersonMotion => Some("third-person-motion"),
             _ => None,
         }
     }
@@ -842,6 +1078,10 @@ pub struct OblivionExtraSettings {
     pub cast_key: Option<KeyCode>,
     pub cast_mouse: Option<MouseButton>,
     pub cast_pad: Option<PadInput>,
+    /// Fallback bool/choice storage for NVForever engine enhancement rows when running
+    /// minimal headless test apps that don't register the full renderer `Settings` table.
+    pub engine_bool_fallback: std::collections::BTreeMap<OptionId, bool>,
+    pub engine_choice_fallback: std::collections::BTreeMap<OptionId, usize>,
 }
 
 impl Default for OblivionExtraSettings {
@@ -897,7 +1137,26 @@ impl Default for OblivionExtraSettings {
             cast_key: Some(KeyCode::KeyC),
             cast_mouse: None,
             cast_pad: Some(PadInput::Button(GamepadButton::LeftTrigger2)),
+            engine_bool_fallback: std::collections::BTreeMap::new(),
+            engine_choice_fallback: std::collections::BTreeMap::new(),
         }
+    }
+}
+
+fn fallback_choices_for(id: OptionId) -> &'static [&'static str] {
+    match id {
+        OptionId::FullDetail => &["Off", "7 x 7", "9 x 9"],
+        OptionId::DistantObjects => &["Off", "8 cells", "12 cells"],
+        OptionId::VolumetricClouds => &["Off", "Low", "Medium", "High"],
+        OptionId::TonemapPreset => &["Default", "Neutral", "Filmic", "Vibrant"],
+        OptionId::SunShadows => &["Off", "Performance", "Quality"],
+        OptionId::ShadowResolution => &["1024", "2048", "4096"],
+        OptionId::ShadowDistance => &["Near", "Medium", "Far"],
+        OptionId::LightShadows => &["Off", "Low", "Medium", "High"],
+        OptionId::Upscaler => &["Off", "FSR", "DLSS", "XeSS"],
+        OptionId::UpscalerQuality => &["Performance", "Balanced", "Quality", "Native"],
+        OptionId::FrameGeneration => &["Off", "On"],
+        _ => &["Off", "On"],
     }
 }
 
@@ -1494,7 +1753,10 @@ fn snapshot_option(world: &World, id: OptionId) -> OptionSnapshot {
             OptionSnapshot { id, value_text: on_off(b), slider_frac: 0.0, bool_val: b }
         }
         OptionId::DistantBuildings => {
-            let b = read_engine_bool(world, "distant-objects").unwrap_or(ex.distant_buildings);
+            let b = read_engine_choice(world, "distant-objects")
+                .map(|(c, _)| !c.eq_ignore_ascii_case("off"))
+                .or_else(|| read_engine_bool(world, "distant-objects"))
+                .unwrap_or(ex.distant_buildings);
             OptionSnapshot { id, value_text: on_off(b), slider_frac: 0.0, bool_val: b }
         }
         OptionId::DistantTrees => OptionSnapshot { id, value_text: on_off(ex.distant_trees), slider_frac: 0.0, bool_val: ex.distant_trees },
@@ -1697,6 +1959,30 @@ fn snapshot_option(world: &World, id: OptionId) -> OptionSnapshot {
                 .unwrap_or(ex.debug_overlay);
             OptionSnapshot { id, value_text: on_off(b), slider_frac: 0.0, bool_val: b }
         }
+        other => {
+            if let Some(key) = other.engine_key() {
+                if let Some((chosen, _)) = read_engine_choice(world, key) {
+                    let on = !chosen.eq_ignore_ascii_case("off");
+                    return OptionSnapshot { id: other, value_text: chosen, slider_frac: 0.0, bool_val: on };
+                }
+                if let Some(b) = read_engine_bool(world, key) {
+                    return OptionSnapshot { id: other, value_text: on_off(b), slider_frac: 0.0, bool_val: b };
+                }
+                if let Some((f, t)) = read_engine_slider(world, key) {
+                    return OptionSnapshot { id: other, value_text: t, slider_frac: f, bool_val: f > 0.0 };
+                }
+            }
+            if other.widget() == ControlWidget::Choice {
+                let choices = fallback_choices_for(other);
+                let idx = ex.engine_choice_fallback.get(&other).copied().unwrap_or(0) % choices.len();
+                let label = choices[idx].to_string();
+                let on = !label.eq_ignore_ascii_case("off");
+                OptionSnapshot { id: other, value_text: label, slider_frac: 0.0, bool_val: on }
+            } else {
+                let b = ex.engine_bool_fallback.get(&other).copied().unwrap_or(false);
+                OptionSnapshot { id: other, value_text: on_off(b), slider_frac: 0.0, bool_val: b }
+            }
+        }
     }
 }
 
@@ -1804,11 +2090,26 @@ fn apply_toggle(world: &mut World, id: OptionId) {
             write_engine_bool(world, "distant-lod", next);
         }
         OptionId::DistantBuildings => {
-            let cur = read_engine_bool(world, "distant-objects")
+            let cur = read_engine_choice(world, "distant-objects")
+                .map(|(c, _)| !c.eq_ignore_ascii_case("off"))
+                .or_else(|| read_engine_bool(world, "distant-objects"))
                 .unwrap_or_else(|| world.resource::<OblivionExtraSettings>().distant_buildings);
             let next = !cur;
             world.resource_mut::<OblivionExtraSettings>().distant_buildings = next;
-            write_engine_bool(world, "distant-objects", next);
+            if let Some((_, names)) = read_engine_choice(world, "distant-objects") {
+                if let Some(idx) = world.get_resource::<Settings>().and_then(|s| s.index("distant-objects")) {
+                    let target = if next {
+                        names.iter().find(|n| !n.eq_ignore_ascii_case("off")).cloned()
+                    } else {
+                        names.iter().find(|n| n.eq_ignore_ascii_case("off")).cloned()
+                    };
+                    if let Some(choice) = target {
+                        settings::pick(world, idx, &choice);
+                    }
+                }
+            } else {
+                write_engine_bool(world, "distant-objects", next);
+            }
         }
         OptionId::DistantTrees => {
             let mut ex = world.resource_mut::<OblivionExtraSettings>();
@@ -1980,6 +2281,22 @@ fn apply_toggle(world: &mut World, id: OptionId) {
             let hit_fps = write_engine_bool(world, "fps-counter", next);
             let _ = (hit_overlay, hit_fps);
         }
+        other if other.widget() == ControlWidget::Toggle => {
+            if let Some(key) = other.engine_key() {
+                if let Some(cur) = read_engine_bool(world, key) {
+                    let next = !cur;
+                    world.resource_mut::<OblivionExtraSettings>().engine_bool_fallback.insert(other, next);
+                    write_engine_bool(world, key, next);
+                    return;
+                }
+                if step_engine_choice(world, key, 1) {
+                    return;
+                }
+            }
+            let mut ex = world.resource_mut::<OblivionExtraSettings>();
+            let cur = ex.engine_bool_fallback.get(&other).copied().unwrap_or(false);
+            ex.engine_bool_fallback.insert(other, !cur);
+        }
         _ => apply_step(world, id, 1),
     }
 }
@@ -2072,6 +2389,21 @@ fn apply_step(world: &mut World, id: OptionId, delta: i32) {
             }
         }
         other if other.widget() == ControlWidget::Toggle => apply_toggle(world, other),
+        other if other.widget() == ControlWidget::Choice => {
+            if let Some(key) = other.engine_key() {
+                if step_engine_choice(world, key, dir) {
+                    return;
+                }
+                if let Some(b) = read_engine_bool(world, key) {
+                    write_engine_bool(world, key, !b);
+                    return;
+                }
+            }
+            let len = fallback_choices_for(other).len();
+            let mut ex = world.resource_mut::<OblivionExtraSettings>();
+            let entry = ex.engine_choice_fallback.entry(other).or_insert(0);
+            cycle_idx(entry, len, dir);
+        }
         other => {
             let cur = snapshot_option(world, other).slider_frac;
             apply_slider(world, other, (cur + dir as f32 * 0.05).clamp(0.0, 1.0));
@@ -2314,6 +2646,8 @@ fn apply_reset_page(world: &mut World, page: OptionsPage, device: Option<RemapDe
                 ex.quick_loot = def.quick_loot;
                 ex.fast_travel = def.fast_travel;
                 ex.debug_overlay = def.debug_overlay;
+                ex.engine_bool_fallback.clear();
+                ex.engine_choice_fallback.clear();
             }
             if let Some(mut b) = world.get_resource_mut::<Bindings>() {
                 b.always_run_by_default = def.auto_sprint;
@@ -4483,13 +4817,42 @@ mod tests {
         assert_eq!(OblivionAction::ALL[7], OblivionAction::Cast);
         assert_eq!(OblivionAction::ALL[19], OblivionAction::Grab);
 
-        // TES4F Features & Tweaks: Oblivion-clean, zero FNV jargon.
-        assert_eq!(FEATURES_OPTIONS.len(), 10);
+        // TES4F Features & Tweaks: all 4 NVForever enhancement categories, Oblivion-clean.
+        assert_eq!(FEATURES_OPTIONS.len(), 48);
         for opt in FEATURES_OPTIONS {
             let text = format!("{} {}", opt.label(), opt.description()).to_ascii_lowercase();
             for banned in ["pip-boy", "v.a.t.s", "vats", "hardcore", "stewie", "nvf features", "radio"] {
                 assert!(!text.contains(banned), "TES4F option {:?} leaked FNV term {banned}", opt);
             }
+        }
+        // Verify all 4 categories of NVForever engine keys are wired across Video + Features.
+        let exposed_keys: std::collections::BTreeSet<&str> = VIDEO_OPTIONS
+            .into_iter()
+            .chain(FEATURES_OPTIONS)
+            .filter_map(OptionId::engine_key)
+            .collect();
+        for required in [
+            "full-detail", "terrain-anti-tiling", "terrain-height-blend", "terrain-parallax",
+            "mesh-terrain-blend", "distant-lod", "distant-objects", "actor-distance",
+            "object-distance", "item-distance", "grass-distance", "tree-distance", "distant-lights",
+            "ambient-occlusion", "ssgi", "rt-bounce-light", "rt-bounce-light-outdoors",
+            "rt-lamp-shadows", "physical-pbr", "subsurface-scattering", "volumetric-clouds",
+            "light-shafts", "volumetric-light", "aerial-perspective", "night-sky-detail",
+            "tonemap-preset", "bloom", "eye-adaptation", "hdr-output",
+            "sun-shadows", "shadow-filter", "shadow-resolution", "shadow-distance",
+            "fine-shadows", "cloud-shadows", "terrain-shadows", "light-shadows",
+            "screen-space-reflections", "water-reflections", "water-mirror", "water-effects",
+            "upscaler", "upscaler-quality", "frame-generation", "latency-reduction",
+            "head-tracking", "foot-ik", "npc-diagonal-movement", "seamless-doors", "quick-loot",
+            "sprint", "movement-inertia", "animation-smoothing", "third-person-motion",
+        ] {
+            assert!(exposed_keys.contains(required), "Oblivion Options missing required NVF key {required}");
+        }
+        for hidden in [
+            "desert-haze", "heat-haze", "neon-glow", "pipboy-native-res",
+            "PipBoyGlance", "poker-tables", "advanced-recoil", "caravan-tips",
+        ] {
+            assert!(is_fnv_only_setting(hidden), "FNV-only key {hidden} must stay hidden in Oblivion");
         }
     }
 

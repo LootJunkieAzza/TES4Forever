@@ -966,7 +966,11 @@ fn with_reverb_live(
 
 impl<S: Source> Source for PanDecoder<S> {
     fn current_span_len(&self) -> Option<usize> {
-        None
+        if self.reverb.is_some() {
+            return None;
+        }
+        let ch = self.input.channels().get().max(1) as usize;
+        self.input.current_span_len().map(|n| (n / ch) * 2)
     }
 
     fn channels(&self) -> ChannelCount {

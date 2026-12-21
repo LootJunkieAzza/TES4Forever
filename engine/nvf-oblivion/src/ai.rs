@@ -76,6 +76,27 @@ pub struct OblivionChatterIntent {
     pub listener: FormId,
 }
 
+/// Pending melee attack swing emitted by a hostile Oblivion NPC or creature in strike range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OblivionNpcMeleeAttack {
+    pub attacker: FormId,
+    pub damage: f32,
+    pub is_creature: bool,
+}
+
+/// Detection range (game units) for hostile NPCs/creatures against a standing player.
+pub const HOSTILE_DETECT_RANGE: f32 = 1400.0;
+/// Detection range (game units) against a sneaking player.
+pub const HOSTILE_SNEAK_DETECT_RANGE: f32 = 520.0;
+/// Detection/pursuit range (game units) once provoked or already engaged.
+pub const HOSTILE_PROVOKED_RANGE: f32 = 2400.0;
+/// Melee strike range (game units) at which a pursuing enemy swings at the player.
+pub const HOSTILE_MELEE_STRIKE_RANGE: f32 = 128.0;
+/// Cooldown (seconds) between hostile enemy melee swings.
+pub const HOSTILE_ATTACK_COOLDOWN_SECS: f32 = 1.25;
+/// Interval (seconds) between combat pursuit path replans.
+pub const HOSTILE_REPATH_INTERVAL_SECS: f32 = 0.45;
+
 /// Per-NPC Oblivion AI runtime state tracked on entities and in [`OblivionAiSystemState`].
 #[derive(Component, Debug, Clone, PartialEq)]
 #[allow(dead_code)]
@@ -124,6 +145,21 @@ pub struct OblivionNpcAiState {
     pub chatter_events_consumed: u32,
     /// Count of completed authored/scheduled packages consumed by the host.
     pub packages_completed: u32,
+    /// Authoritative dead flag synced from `Game::is_dead`.
+    pub is_dead: bool,
+    /// True for `CREA` / `creatures\*` rigs.
+    pub is_creature: bool,
+    /// True while this hostile NPC/creature is actively pursuing/engaging the player.
+    pub combat_target_player: bool,
+    /// Remaining seconds before this enemy may launch its next melee swing.
+    pub combat_attack_cooldown: f32,
+    /// Remaining seconds before this pursuing enemy replans its path toward the player.
+    pub combat_repath_cooldown: f32,
+    /// Base melee damage dealt when this enemy strikes the player.
+    pub attack_damage: f32,
+    /// Last authoritative `PACK` FormID for which goal completion was already reported
+    /// (prevents double-firing `OnPackageDone` while allowing repeatable packages after reset).
+    pub reported_goal_met_pkg: Option<FormId>,
 }
 
 impl Default for OblivionNpcAiState {
@@ -162,18 +198,27 @@ impl Default for OblivionNpcAiState {
             current_disposition: OblivionCombatDisposition::Neutral,
             chatter_events_consumed: 0,
             packages_completed: 0,
+            is_dead: false,
+            is_creature: false,
+            combat_target_player: false,
+            combat_attack_cooldown: 0.0,
+            combat_repath_cooldown: 0.0,
+            attack_damage: 8.0,
+            reported_goal_met_pkg: None,
         }
     }
 }
 
 /// Drained per-tick AI outputs returned by [`consume_pending_ai_outputs`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ConsumedAiOutputs {
     pub escort_transitions: Vec<(FormId, u32, u32)>,
     pub dispositions: BTreeMap<FormId, OblivionCombatDisposition>,
     pub chatter: Vec<OblivionChatterIntent>,
     pub completed_packages: Vec<(FormId, FormId)>,
     pub guard_arrests: Vec<FormId>,
+    pub melee_attacks: Vec<OblivionNpcMeleeAttack>,
+    pub package_activations: Vec<(FormId, FormId)>,
 }
 
 /// Maps `fnv_game::package::PackageType` to `OblivionPackageType`.
@@ -221,6 +266,7 @@ pub fn apply_authoritative_game_sync(
             npc.escort_target = None;
             npc.last_escort_cell = None;
             npc.needs_door_follow = false;
+            npc.reported_goal_met_pkg = None;
         }
         npc.authoritative_package_id = Some(pid);
         npc.has_authored_packages = true;
@@ -232,6 +278,7 @@ pub fn apply_authoritative_game_sync(
         npc.needs_door_follow = false;
         npc.path_waypoints.clear();
         npc.waypoint_idx = 0;
+        npc.reported_goal_met_pkg = None;
     }
     if let Some(pt) = package_type {
         npc.current_package = Some(pt);
@@ -265,6 +312,8 @@ pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> Consumed
     let chatter = std::mem::take(&mut state.pending_chatter);
     let completed_packages = std::mem::take(&mut state.pending_completed_packages);
     let guard_arrests = std::mem::take(&mut state.pending_guard_arrests);
+    let melee_attacks = std::mem::take(&mut state.pending_melee_attacks);
+    let package_activations = std::mem::take(&mut state.pending_package_activations);
     for (&id, &disp) in &dispositions {
         if let Some(npc) = state.npcs.get_mut(&id) {
             npc.current_disposition = disp;
@@ -289,6 +338,8 @@ pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> Consumed
         chatter,
         completed_packages,
         guard_arrests,
+        melee_attacks,
+        package_activations,
     }
 }
 
@@ -303,8 +354,10 @@ pub struct OblivionAiSystemState {
     pub shop_hours: BTreeMap<FormId, OblivionShopHours>,
     pub player_factions: Vec<(FormId, i32)>,
     pub player_bounty: i32,
+    pub last_synced_bounty: i32,
     pub player_cell_id: u32,
     pub player_pos: [f32; 3],
+    pub player_sneaking: bool,
     pub world_initialized: bool,
     pub wander_tick_counter: u64,
     pub clock: Clock,
@@ -317,6 +370,8 @@ pub struct OblivionAiSystemState {
     pub pending_escort_transitions: Vec<(FormId, u32, u32)>,
     pub pending_completed_packages: Vec<(FormId, FormId)>,
     pub pending_guard_arrests: Vec<FormId>,
+    pub pending_melee_attacks: Vec<OblivionNpcMeleeAttack>,
+    pub pending_package_activations: Vec<(FormId, FormId)>,
     pub applied_linked_pathpoints: BTreeMap<FormId, bool>,
 }
 
@@ -390,7 +445,8 @@ pub fn sync_actor_authored_ai_profile(
     preserve_magic_combat_overrides: bool,
 ) {
     npc.is_guard = is_guard;
-    if !npc.authored_defaults_loaded {
+    let already_loaded = npc.authored_defaults_loaded;
+    if !already_loaded {
         let (agg, conf, energy, resp) = authored_aidt;
         if !preserve_magic_combat_overrides {
             if let Some(a) = agg {
@@ -407,6 +463,10 @@ pub fn sync_actor_authored_ai_profile(
             npc.responsibility = r.clamp(0, 100) as u8;
         }
         npc.authored_defaults_loaded = true;
+    } else if dynamic_factions.is_none_or(|d| d.is_empty()) {
+        // Steady-state fast path: authored factions are immutable once loaded when no
+        // dynamic overrides exist, avoiding per-actor BTreeMap allocations every substep.
+        return;
     }
 
     // Merge authored SNAM factions with dynamic `Game::extra.factions` overrides.
@@ -470,7 +530,10 @@ pub fn step_along_waypoints(
             return true;
         }
         let dist = dist_sq.sqrt();
-        if dist <= radius {
+        let horiz = dx.hypot(dy);
+        // Stairway PGRD nodes can sit vertically offset from an actor's floor Z;
+        // accept arrival once horizontally inside `radius` and within one stair step in Z.
+        if dist <= radius || (horiz <= radius && dz.abs() <= radius.max(64.0)) {
             *waypoint_idx = waypoint_idx.saturating_add(1);
             continue;
         }
@@ -752,6 +815,8 @@ pub fn step_scripted_ai(
     state.pending_escort_transitions.clear();
     state.pending_completed_packages.clear();
     state.pending_guard_arrests.clear();
+    state.pending_melee_attacks.clear();
+    state.pending_package_activations.clear();
     if let Some(day) = state.current_calendar_day {
         state.sync_calendar_day(day);
     }
@@ -767,38 +832,132 @@ pub fn step_scripted_ai(
 
     for (&id, npc) in state.npcs.iter_mut() {
         let (off, run) = controls(id);
-        if off {
+        if off || npc.is_dead {
+            npc.combat_target_player = false;
             continue;
         }
         let _ = tick_essential_recovery(npc, dt);
-        if dt.is_finite() && dt > 0.0 && npc.guard_arrest_cooldown > 0.0 {
-            npc.guard_arrest_cooldown = (npc.guard_arrest_cooldown - dt).max(0.0);
+        if dt.is_finite() && dt > 0.0 {
+            if npc.guard_arrest_cooldown > 0.0 {
+                npc.guard_arrest_cooldown = (npc.guard_arrest_cooldown - dt).max(0.0);
+            }
+            if npc.combat_attack_cooldown > 0.0 {
+                npc.combat_attack_cooldown = (npc.combat_attack_cooldown - dt).max(0.0);
+            }
+            if npc.combat_repath_cooldown > 0.0 {
+                npc.combat_repath_cooldown = (npc.combat_repath_cooldown - dt).max(0.0);
+            }
         }
+
+        // Evaluate combat disposition FIRST so hostile detection and dynamic pursuit
+        // break off passive patrol/wander schedules immediately.
+        let disp = evaluate_npc_combat_disposition(
+            npc,
+            &state.player_factions,
+            &state.faction_reactions,
+            state.player_bounty,
+        );
+        npc.current_disposition = disp;
+        state.pending_dispositions.insert(id, disp);
+
+        let same_cell_as_player = npc.cell_id == state.player_cell_id;
+        let pdx = state.player_pos[0] - npc.pos[0];
+        let pdy = state.player_pos[1] - npc.pos[1];
+        let pdz = state.player_pos[2] - npc.pos[2];
+        let p_horiz = pdx.hypot(pdy);
+        let p_dist_sq = pdx * pdx + pdy * pdy + pdz * pdz;
+
+        // Hostile combat detection, dynamic pursuit, and melee swing emission.
+        if disp == OblivionCombatDisposition::Hostile
+            && same_cell_as_player
+            && npc.unconscious_timer <= 0.0
+            && p_dist_sq.is_finite()
+        {
+            let detect_range = if npc.provoked || npc.combat_target_player {
+                HOSTILE_PROVOKED_RANGE
+            } else if state.player_sneaking {
+                HOSTILE_SNEAK_DETECT_RANGE
+            } else {
+                HOSTILE_DETECT_RANGE
+            };
+            if p_dist_sq <= detect_range * detect_range {
+                npc.combat_target_player = true;
+                if p_horiz <= HOSTILE_MELEE_STRIKE_RANGE && pdz.abs() <= 112.0 {
+                    npc.path_waypoints.clear();
+                    npc.waypoint_idx = 0;
+                    if npc.combat_attack_cooldown <= 0.0 {
+                        state.pending_melee_attacks.push(OblivionNpcMeleeAttack {
+                            attacker: id,
+                            damage: npc.attack_damage.max(2.0),
+                            is_creature: npc.is_creature,
+                        });
+                        npc.combat_attack_cooldown = HOSTILE_ATTACK_COOLDOWN_SECS;
+                    }
+                } else {
+                    if npc.combat_repath_cooldown <= 0.0 || npc.path_waypoints.is_empty() {
+                        let route = if p_horiz > 220.0 {
+                            state
+                                .pathgrids
+                                .get(&npc.cell_id)
+                                .and_then(|grid| plan_pgrd_route(grid, npc.pos, state.player_pos))
+                        } else {
+                            None
+                        };
+                        let mut waypoints = route.unwrap_or_else(|| vec![state.player_pos]);
+                        if waypoints
+                            .last()
+                            .is_some_and(|w| (w[0] - state.player_pos[0]).hypot(w[1] - state.player_pos[1]) > 72.0)
+                        {
+                            waypoints.push(state.player_pos);
+                        }
+                        npc.path_waypoints = waypoints;
+                        npc.waypoint_idx = 0;
+                        npc.combat_repath_cooldown = HOSTILE_REPATH_INTERVAL_SECS;
+                    }
+                    let combat_speed = (npc.move_speed * 1.55).max(185.0);
+                    let _ = step_along_waypoints(
+                        &mut npc.pos,
+                        &npc.path_waypoints,
+                        &mut npc.waypoint_idx,
+                        combat_speed,
+                        dt,
+                        WAYPOINT_ARRIVAL_RADIUS * 0.75,
+                    );
+                }
+                continue;
+            }
+        }
+        npc.combat_target_player = false;
+
         // P1-A1: Only classified guards (`is_guard == true`) pursue and initiate bounty arrest
         // when the player carries an active bounty in the same cell; civilians never arrest.
         if npc.is_guard
             && state.player_bounty > 0
-            && npc.cell_id == state.player_cell_id
+            && same_cell_as_player
             && npc.unconscious_timer <= 0.0
             && npc.guard_arrest_cooldown <= 0.0
         {
-            let dx = state.player_pos[0] - npc.pos[0];
-            let dy = state.player_pos[1] - npc.pos[1];
-            let dz = state.player_pos[2] - npc.pos[2];
-            let dist_sq = dx * dx + dy * dy + dz * dz;
-            if dist_sq.is_finite() && dist_sq <= GUARD_ARREST_TRIGGER_DISTANCE * GUARD_ARREST_TRIGGER_DISTANCE {
+            if p_dist_sq.is_finite() && p_dist_sq <= GUARD_ARREST_TRIGGER_DISTANCE * GUARD_ARREST_TRIGGER_DISTANCE {
                 state.pending_guard_arrests.push(id);
                 npc.guard_arrest_cooldown = GUARD_ARREST_COOLDOWN_SECS;
-            } else if dist_sq.is_finite()
-                && dist_sq <= GUARD_ARREST_PURSUIT_DISTANCE * GUARD_ARREST_PURSUIT_DISTANCE
-                && npc.path_waypoints.is_empty()
+            } else if p_dist_sq.is_finite()
+                && p_dist_sq <= GUARD_ARREST_PURSUIT_DISTANCE * GUARD_ARREST_PURSUIT_DISTANCE
+                && (npc.path_waypoints.is_empty() || npc.combat_repath_cooldown <= 0.0)
             {
                 let planned = state
                     .pathgrids
                     .get(&npc.cell_id)
                     .and_then(|grid| plan_pgrd_route(grid, npc.pos, state.player_pos));
-                npc.path_waypoints = planned.unwrap_or_else(|| vec![state.player_pos]);
+                let mut waypoints = planned.unwrap_or_else(|| vec![state.player_pos]);
+                if waypoints
+                    .last()
+                    .is_some_and(|w| (w[0] - state.player_pos[0]).hypot(w[1] - state.player_pos[1]) > 96.0)
+                {
+                    waypoints.push(state.player_pos);
+                }
+                npc.path_waypoints = waypoints;
                 npc.waypoint_idx = 0;
+                npc.combat_repath_cooldown = 0.75;
             }
         }
         // Reconcile absent/completed authored packages without losing unloaded endpoints:
@@ -875,6 +1034,7 @@ pub fn step_scripted_ai(
                 npc.path_waypoints.clear();
                 npc.waypoint_idx = 0;
             }
+            let mut arrived_now = false;
             // Route authored non-wander packages (`Eat`, `Travel`, `Escort`, `Follow`,
             // `UseItemAt`, `CastMagic`, etc.) toward their resolved `Game` destination
             // rather than a random wander waypoint.
@@ -889,13 +1049,28 @@ pub fn step_scripted_ai(
                             let dy = dest[1] - npc.pos[1];
                             let dz = dest[2] - npc.pos[2];
                             let dist_sq = dx * dx + dy * dy + dz * dz;
-                            if dist_sq.is_finite() && dist_sq > WAYPOINT_ARRIVAL_RADIUS.powi(2) {
+                            let horiz = dx.hypot(dy);
+                            if dist_sq.is_finite()
+                                && dist_sq > WAYPOINT_ARRIVAL_RADIUS.powi(2)
+                                && !(horiz <= WAYPOINT_ARRIVAL_RADIUS && dz.abs() <= 64.0)
+                            {
                                 let planned = state
                                     .pathgrids
                                     .get(&npc.cell_id)
                                     .and_then(|grid| plan_pgrd_route(grid, npc.pos, dest));
-                                npc.path_waypoints = planned.unwrap_or_else(|| vec![dest]);
+                                let mut waypoints = planned.unwrap_or_else(|| vec![dest]);
+                                // Ensure the final authored target coordinate is reached even when
+                                // the nearest PGRD node sits slightly short of the marker/switch.
+                                if waypoints
+                                    .last()
+                                    .is_some_and(|w| (w[0] - dest[0]).hypot(w[1] - dest[1]) > WAYPOINT_ARRIVAL_RADIUS)
+                                {
+                                    waypoints.push(dest);
+                                }
+                                npc.path_waypoints = waypoints;
                                 npc.waypoint_idx = 0;
+                            } else if dist_sq.is_finite() {
+                                arrived_now = true;
                             }
                         }
                     }
@@ -924,39 +1099,42 @@ pub fn step_scripted_ai(
                 if done {
                     npc.path_waypoints.clear();
                     npc.waypoint_idx = 0;
-                    if let Some(pkg_id) = npc.authoritative_package_id {
-                        if active_pkg != Some(OblivionPackageType::Wander)
-                            && npc.completed_daily_packages.insert(pkg_id)
-                        {
-                            if state.completed_daily_day.is_none() {
-                                state.completed_daily_day = state.current_calendar_day;
-                            }
-                            state.pending_completed_packages.push((id, pkg_id));
-                        }
-                    } else if let Some(entry) = npc
-                        .packages
-                        .iter()
-                        .find(|p| Some(p.package_type) == active_pkg && p.once_per_day)
+                    arrived_now = true;
+                }
+            }
+            if arrived_now {
+                if let Some(pkg_id) = npc.authoritative_package_id {
+                    if active_pkg != Some(OblivionPackageType::Wander)
+                        && npc.reported_goal_met_pkg != Some(pkg_id)
                     {
-                        if npc.completed_daily_packages.insert(entry.form_id) {
-                            if state.completed_daily_day.is_none() {
-                                state.completed_daily_day = state.current_calendar_day;
-                            }
-                            state.pending_completed_packages.push((id, entry.form_id));
+                        npc.reported_goal_met_pkg = Some(pkg_id);
+                        if state.completed_daily_day.is_none() {
+                            state.completed_daily_day = state.current_calendar_day;
                         }
+                        if matches!(
+                            active_pkg,
+                            Some(OblivionPackageType::UseItemAt | OblivionPackageType::Find)
+                        ) {
+                            if let Some(target_ref) = npc.package_target_ref {
+                                state.pending_package_activations.push((id, target_ref));
+                            }
+                        }
+                        state.pending_completed_packages.push((id, pkg_id));
+                    }
+                } else if let Some(entry) = npc
+                    .packages
+                    .iter()
+                    .find(|p| Some(p.package_type) == active_pkg && p.once_per_day)
+                {
+                    if npc.completed_daily_packages.insert(entry.form_id) {
+                        if state.completed_daily_day.is_none() {
+                            state.completed_daily_day = state.current_calendar_day;
+                        }
+                        state.pending_completed_packages.push((id, entry.form_id));
                     }
                 }
             }
         }
-
-        let disp = evaluate_npc_combat_disposition(
-            npc,
-            &state.player_factions,
-            &state.faction_reactions,
-            state.player_bounty,
-        );
-        npc.current_disposition = disp;
-        state.pending_dispositions.insert(id, disp);
     }
 
     state.pending_chatter = select_enabled_chatter(&mut state.npcs, dt, |id| !controls(id).0);
@@ -1506,4 +1684,76 @@ fn daily_package_calendar_day_identity_and_rollover() {
     state.npcs.get_mut(&npc_id).unwrap().completed_daily_packages.insert(daily_pkg);
     assert!(state.sync_calendar_day(15));
     assert!(state.npcs[&npc_id].completed_daily_packages.is_empty());
+}
+
+#[test]
+fn hostile_enemy_detects_pursues_and_emits_melee_attack() {
+    let mut state = OblivionAiSystemState::default();
+    let cell = 0x0001_FBB9;
+    let bandit = FormId(0x0003_AA01);
+    state.player_cell_id = cell;
+    state.player_pos = [300.0, 0.0, 0.0];
+    state.npcs.insert(
+        bandit,
+        OblivionNpcAiState {
+            form_id: bandit,
+            cell_id: cell,
+            pos: [0.0, 0.0, 0.0],
+            aggression: 90,
+            confidence: 100,
+            attack_damage: 14.0,
+            ..Default::default()
+        },
+    );
+
+    // Enemy starts 300u away: detects player and runs toward them instead of wandering.
+    step_oblivion_ai_state(&mut state, 0.5);
+    assert!(state.npcs[&bandit].combat_target_player);
+    assert!(state.npcs[&bandit].pos[0] > 50.0, "hostile enemy should pursue player");
+    assert!(state.pending_melee_attacks.is_empty(), "too far to swing on first step");
+
+    // Advance until enemy closes into melee strike range (<= 128u) and swings.
+    let mut swung = false;
+    for _ in 0..8 {
+        step_oblivion_ai_state(&mut state, 0.35);
+        let out = consume_pending_ai_outputs(&mut state);
+        if let Some(atk) = out.melee_attacks.first() {
+            assert_eq!(atk.attacker, bandit);
+            assert_eq!(atk.damage, 14.0);
+            swung = true;
+            break;
+        }
+    }
+    assert!(swung, "hostile enemy must emit a melee attack once inside strike range");
+}
+
+#[test]
+fn use_item_at_package_emits_target_activation_and_stair_z_arrival() {
+    let mut state = OblivionAiSystemState::default();
+    let cell = 0x0001_FBB9;
+    let renote = FormId(0x0003_2A15);
+    let pkg = FormId(0x0004_E90C);
+    let switch_ref = FormId(0x0004_E90D);
+    state.player_cell_id = cell;
+    let mut npc = OblivionNpcAiState {
+        form_id: renote,
+        cell_id: cell,
+        pos: [760.0, 128.0, -76.0], // 44u vertical stair offset from switch at z=-32
+        ..Default::default()
+    };
+    apply_authoritative_game_sync(
+        &mut npc,
+        Some(pkg),
+        Some(OblivionPackageType::UseItemAt),
+        Some(switch_ref),
+        Some(cell),
+        Some([800.0, 128.0, -32.0]),
+        None,
+    );
+    state.npcs.insert(renote, npc);
+
+    step_oblivion_ai_state(&mut state, 0.5);
+    let out = consume_pending_ai_outputs(&mut state);
+    assert_eq!(out.package_activations, vec![(renote, switch_ref)]);
+    assert_eq!(out.completed_packages, vec![(renote, pkg)]);
 }

@@ -4936,10 +4936,14 @@ fn card_button(
     label: &str,
     action: CardAction,
 ) {
-    let wide = label == "Custom Class";
+    let (wide, w) = match label {
+        "Custom Class" => (true, 160.0),
+        "Randomize" => (true, 138.0),
+        _ => (false, 104.0),
+    };
     parent.spawn((Node::default(), Pickable::default(), action)).with_children(|slot| {
         let path = if wide { paths::BUTTON_LONG_OFF } else { paths::BUTTON_SHORT_OFF };
-        spawn_real_button(slot, bsa, path, label, if wide { 160.0 } else { 100.0 }, 32.0, INK_DARK);
+        spawn_real_button(slot, bsa, path, label, w, 32.0, INK_DARK);
     });
 }
 
@@ -5006,7 +5010,7 @@ fn spawn_race_only_chargen_panel(
     };
 
     // Dedicated Race & Appearance left panel leaving the 3D character fully visible on the right.
-    spawn_gen_nine_slice(p, bsa, Val::Px(456.0), Val::Px(610.0), 18.0, Color::WHITE, |c| {
+    spawn_gen_nine_slice(p, bsa, Val::Px(476.0), Val::Px(616.0), 18.0, Color::WHITE, |c| {
         c.spawn(Node {
             width: Val::Percent(100.0),
             flex_grow: 1.0,
@@ -5167,10 +5171,10 @@ fn spawn_race_only_chargen_panel(
                                         CardAction::Choose(i),
                                         Pickable::default(),
                                         Node {
-                                            height: Val::Px(24.0),
+                                            min_height: Val::Px(26.0),
                                             align_items: AlignItems::Center,
                                             justify_content: JustifyContent::Center,
-                                            padding: UiRect::axes(Val::Px(6.0), Val::Px(1.0)),
+                                            padding: UiRect::axes(Val::Px(4.0), Val::Px(2.0)),
                                             border: UiRect::all(Val::Px(if sel { 1.5 } else { 1.0 })),
                                             ..default()
                                         },
@@ -5189,9 +5193,10 @@ fn spawn_race_only_chargen_panel(
                                         cell.spawn((
                                             body_text(
                                                 name,
-                                                12.5,
+                                                12.0,
                                                 if sel { CRIMSON } else { INK_DARK },
                                             ),
+                                            TextLayout::no_wrap(),
                                             Pickable::IGNORE,
                                         ));
                                     });
@@ -5376,14 +5381,27 @@ fn spawn_race_only_chargen_panel(
             inner
                 .spawn(Node {
                     width: Val::Percent(100.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(4.0),
                     padding: UiRect::top(Val::Px(4.0)),
                     ..default()
                 })
-                .with_children(|btns| {
-                    card_button(btns, bsa, "Randomize", CardAction::Randomize);
-                    card_button(btns, bsa, "Done", CardAction::Accept);
+                .with_children(|foot| {
+                    foot.spawn(body_text(
+                        "Drag preview / Right-drag: Rotate  |  Scroll: Zoom",
+                        11.0,
+                        INK_MUTED,
+                    ));
+                    foot.spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|btns| {
+                        card_button(btns, bsa, "Randomize", CardAction::Randomize);
+                        card_button(btns, bsa, "Done", CardAction::Accept);
+                    });
                 });
         });
     });

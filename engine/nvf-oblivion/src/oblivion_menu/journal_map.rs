@@ -419,14 +419,31 @@ pub struct WorldMapCrop {
 
 impl WorldMapCrop {
     pub fn for_map(player_u: f32, player_v: f32, is_cyrodiil: bool) -> Self {
-        let zoom_span: f32 = if is_cyrodiil { 0.26 } else { 1.0 };
-        let crop_u0 = if is_cyrodiil {
-            (player_u - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
+        Self::with_view(player_u, player_v, is_cyrodiil, 1.0, [0.0, 0.0])
+    }
+
+    pub fn with_view(
+        player_u: f32,
+        player_v: f32,
+        is_cyrodiil: bool,
+        zoom: f32,
+        pan: [f32; 2],
+    ) -> Self {
+        let base_span: f32 = if is_cyrodiil { 0.26 } else { 1.0 };
+        let z = if zoom.is_finite() && zoom > 0.0 {
+            zoom.clamp(0.26, 4.0)
+        } else {
+            1.0
+        };
+        let zoom_span = (base_span / z).clamp(0.08, 1.0);
+        let max_off = (1.0 - zoom_span).max(0.0);
+        let crop_u0 = if is_cyrodiil || zoom_span < 0.999 {
+            (player_u + pan[0] - zoom_span * 0.5).clamp(0.0, max_off)
         } else {
             0.0
         };
-        let crop_v0 = if is_cyrodiil {
-            (player_v - zoom_span * 0.5).clamp(0.0, 1.0 - zoom_span)
+        let crop_v0 = if is_cyrodiil || zoom_span < 0.999 {
+            (player_v + pan[1] - zoom_span * 0.5).clamp(0.0, max_off)
         } else {
             0.0
         };
@@ -883,10 +900,28 @@ pub fn on_journal_sub_tab_click(
     state.bump();
 }
 
+/// Clickable local map door pin for inspecting destination doors.
+#[derive(Component, Clone, Debug)]
+pub struct LocalDoorPinButton {
+    pub name: String,
+    pub outside: bool,
+}
+
+/// Clickable undiscovered world map marker pin (shows name & undiscovered status).
+#[derive(Component, Clone, Debug)]
+pub struct UndiscoveredPinButton {
+    pub name: String,
+}
+
+/// Interactive map canvas marker.
+#[derive(Component)]
+pub struct MapInteractiveCanvas;
+
 /// Observer handler for clicking a discovered map marker pin to initiate fast travel.
 pub fn on_fast_travel_pin_click(
     click: On<PointerClick>,
     pins: Query<&FastTravelPinButton>,
+    mut state: ResMut<OblivionMenuState>,
     mut ft_ask: MessageWriter<nvf_play::pipboy::data::travel::FastTravelAsk>,
 ) {
     let Ok(pin) = pins.get(click.entity) else {
@@ -896,8 +931,113 @@ pub fn on_fast_travel_pin_click(
         "oblivion map: fast travel pin clicked: '{}' ({:.3}, {:.3})",
         pin.name, pin.u, pin.v
     );
+    state.inspected_pin = Some(format!("Fast Travel: {}", pin.name));
+    state.bump();
     if let Some(form_id) = pin.form {
         ft_ask.write(nvf_play::pipboy::data::travel::FastTravelAsk(form_id));
+    }
+}
+
+/// Observer handler for clicking a local map door pin to inspect its destination.
+pub fn on_local_door_pin_click(
+    click: On<PointerClick>,
+    pins: Query<&LocalDoorPinButton>,
+    mut state: ResMut<OblivionMenuState>,
+) {
+    let Ok(pin) = pins.get(click.entity) else {
+        return;
+    };
+    let kind = if pin.outside { "Exit to Exterior" } else { "Interior Door" };
+    state.inspected_pin = Some(format!("{} ({kind})", pin.name));
+    state.bump();
+}
+
+/// Observer handler for clicking an undiscovered world map marker pin.
+pub fn on_undiscovered_pin_click(
+    click: On<PointerClick>,
+    pins: Query<&UndiscoveredPinButton>,
+    mut state: ResMut<OblivionMenuState>,
+) {
+    let Ok(pin) = pins.get(click.entity) else {
+        return;
+    };
+    state.inspected_pin = Some(format!("{} (Undiscovered)", pin.name));
+    state.bump();
+}
+
+/// Handle mouse drag-to-pan and scroll-wheel zoom on Oblivion's World and Local Maps.
+pub fn handle_map_pan_zoom(
+    mut state: ResMut<OblivionMenuState>,
+    canvases: Query<(), With<MapInteractiveCanvas>>,
+    mouse_buttons: Res<ButtonInput<MouseButton>>,
+    mut motion: MessageReader<bevy::input::mouse::MouseMotion>,
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+) {
+    if canvases.is_empty()
+        || state.tab != super::OblivionTab::JournalMap
+        || !current_journal_sub_tab().is_map()
+    {
+        state.map_dragging = false;
+        motion.clear();
+        wheel.clear();
+        return;
+    }
+    let is_local = current_journal_sub_tab() == JournalSubTab::LocalMap;
+    let mut changed = false;
+
+    // Scroll wheel zoom.
+    let mut wheel_y = 0.0f32;
+    for ev in wheel.read() {
+        wheel_y += match ev.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => ev.y,
+            bevy::input::mouse::MouseScrollUnit::Pixel => ev.y / 60.0,
+        };
+    }
+    if wheel_y.abs() > 0.01 {
+        let factor = 1.15f32.powf(wheel_y.clamp(-5.0, 5.0));
+        if is_local {
+            let next = (state.local_map_zoom * factor).clamp(0.6, 4.0);
+            if (next - state.local_map_zoom).abs() > 1e-4 {
+                state.local_map_zoom = next;
+                changed = true;
+            }
+        } else {
+            let next = (state.world_map_zoom * factor).clamp(0.26, 4.0);
+            if (next - state.world_map_zoom).abs() > 1e-4 {
+                state.world_map_zoom = next;
+                changed = true;
+            }
+        }
+    }
+
+    // Left-button drag to pan.
+    if mouse_buttons.pressed(MouseButton::Left) {
+        let mut delta = Vec2::ZERO;
+        for ev in motion.read() {
+            delta += ev.delta;
+        }
+        if delta.length_squared() > 0.25 {
+            state.map_dragging = true;
+            if is_local {
+                let span = (1.0 / state.local_map_zoom.clamp(0.6, 4.0)).clamp(0.25, 1.0);
+                let step = span / 560.0;
+                state.local_map_pan[0] = (state.local_map_pan[0] - delta.x * step).clamp(-0.5, 0.5);
+                state.local_map_pan[1] = (state.local_map_pan[1] - delta.y * step).clamp(-0.5, 0.5);
+            } else {
+                let span = (0.26 / state.world_map_zoom.clamp(0.26, 4.0)).clamp(0.08, 1.0);
+                let step = span / 640.0;
+                state.world_map_pan[0] = (state.world_map_pan[0] - delta.x * step).clamp(-0.6, 0.6);
+                state.world_map_pan[1] = (state.world_map_pan[1] - delta.y * step).clamp(-0.6, 0.6);
+            }
+            changed = true;
+        }
+    } else {
+        state.map_dragging = false;
+        motion.clear();
+    }
+
+    if changed {
+        state.bump();
     }
 }
 
@@ -1182,13 +1322,16 @@ fn draw_bsa_map_viewport(
     .with_children(|frame| {
         // Real World / Local map DDS layer.
         frame
-            .spawn(Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                position_type: PositionType::Relative,
-                overflow: Overflow::clip(),
-                ..default()
-            })
+            .spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    position_type: PositionType::Relative,
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                MapInteractiveCanvas,
+            ))
             .with_children(|canvas| {
                 let is_cyrodiil = !is_local && !snap.is_shivering_isles;
                 let map_path = if is_local {
@@ -1198,14 +1341,30 @@ fn draw_bsa_map_viewport(
                 } else {
                     paths::MAP_CYRODIIL
                 };
-                // Regional zoomed crop for World Map (`ref_18.jpg` / `T113 P1 R18/R28`):
+                // Regional zoomed/panned crop for World Map (`ref_18.jpg` / `T156`):
                 // single shared `WorldMapCrop` transform governs background, pins,
                 // player arrow, and click hit-testing.
-                let crop = WorldMapCrop::for_map(snap.player_u, snap.player_v, is_cyrodiil);
+                let crop = if is_local {
+                    WorldMapCrop::with_view(
+                        0.5,
+                        0.5,
+                        false,
+                        state.local_map_zoom,
+                        state.local_map_pan,
+                    )
+                } else {
+                    WorldMapCrop::with_view(
+                        snap.player_u,
+                        snap.player_v,
+                        is_cyrodiil,
+                        state.world_map_zoom,
+                        state.world_map_pan,
+                    )
+                };
                 let remap_u = |u: f32| crop.remap(u, 0.0).0;
                 let remap_v = |v: f32| crop.remap(0.0, v).1;
 
-                if is_cyrodiil {
+                if !is_local && (is_cyrodiil || crop.zoom_span < 0.999) {
                     let (bg_left, bg_top, full_w_pct, full_h_pct) = crop.bg_rect_pct();
                     canvas
                         .spawn((
@@ -1227,16 +1386,17 @@ fn draw_bsa_map_viewport(
                 }
 
                 // Real Local Map rendering: raycasted cell floorplan/terrain outline tinted in
-                // warm sepia ink over `MAP_LOCAL_PAPER` + real teleport door markers + player arrow.
+                // warm sepia ink over `MAP_LOCAL_PAPER` + clickable teleport door markers + player arrow.
                 if is_local {
                     if let Some(ref outline_img) = snap.local_outline {
+                        let (bg_left, bg_top, full_w_pct, full_h_pct) = crop.bg_rect_pct();
                         canvas.spawn((
                             Node {
                                 position_type: PositionType::Absolute,
-                                left: Val::Px(0.0),
-                                top: Val::Px(0.0),
-                                width: Val::Percent(100.0),
-                                height: Val::Percent(100.0),
+                                left: Val::Percent(bg_left),
+                                top: Val::Percent(bg_top),
+                                width: Val::Percent(full_w_pct),
+                                height: Val::Percent(full_h_pct),
                                 ..default()
                             },
                             ImageNode {
@@ -1248,8 +1408,13 @@ fn draw_bsa_map_viewport(
                         ));
                     }
                     for door in snap.local_doors.iter().take(24) {
-                        let left_pct = (door.u * 100.0).clamp(3.0, 95.0);
-                        let top_pct = (door.v * 100.0).clamp(4.0, 93.0);
+                        let du = remap_u(door.u);
+                        let dv = remap_v(door.v);
+                        if !(-0.02..=1.02).contains(&du) || !(-0.02..=1.02).contains(&dv) {
+                            continue;
+                        }
+                        let left_pct = (du * 100.0).clamp(3.0, 95.0);
+                        let top_pct = (dv * 100.0).clamp(4.0, 93.0);
                         let door_icon = if door.outside {
                             paths::MAP_WORLD_DOOR
                         } else {
@@ -1272,7 +1437,11 @@ fn draw_bsa_map_viewport(
                                     column_gap: Val::Px(3.0),
                                     ..default()
                                 },
-                                Pickable::IGNORE,
+                                LocalDoorPinButton {
+                                    name: door.name.clone(),
+                                    outside: door.outside,
+                                },
+                                Pickable::default(),
                             ))
                             .with_children(|m| {
                                 spawn_bsa_img_or_load(
@@ -1289,11 +1458,13 @@ fn draw_bsa_map_viewport(
                                         ..default()
                                     },
                                     BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.76)),
+                                    Pickable::IGNORE,
                                 ))
                                 .with_children(|lbl| {
                                     lbl.spawn(body_text(&door.name, 10.5, INK_DARK));
                                 });
-                            });
+                            })
+                            .observe(on_local_door_pin_click);
                     }
                 } else {
                     // Plot real discovered & undiscovered map markers using TES4 `REFR.TNAM` types
@@ -1301,7 +1472,7 @@ fn draw_bsa_map_viewport(
                     for (idx, pin) in snap.markers.iter().enumerate() {
                         let ru = remap_u(pin.u);
                         let rv = remap_v(pin.v);
-                        if is_cyrodiil && (!(0.0..=1.0).contains(&ru) || !(0.0..=1.0).contains(&rv)) {
+                        if !(0.0..=1.0).contains(&ru) || !(0.0..=1.0).contains(&rv) {
                             continue;
                         }
                         let icon_path =
@@ -1391,7 +1562,10 @@ fn draw_bsa_map_viewport(
                                         ),
                                         ..default()
                                     },
-                                    Pickable::IGNORE,
+                                    UndiscoveredPinButton {
+                                        name: pin.name.clone(),
+                                    },
+                                    Pickable::default(),
                                 ))
                                 .with_children(|m| {
                                     spawn_bsa_img_or_load(
@@ -1423,21 +1597,22 @@ fn draw_bsa_map_viewport(
                                             );
                                         });
                                     }
-                                });
+                                })
+                                .observe(on_undiscovered_pin_click);
                         }
                     }
                 }
 
                 // Player arrow icon (`world_map_arrow_icon.dds`), enlarged and remapped into crop.
                 let pu = if is_local {
-                    (snap.local_player_u * 100.0).clamp(4.0, 96.0)
+                    (remap_u(snap.local_player_u) * 100.0).clamp(2.0, 98.0)
                 } else {
-                    (remap_u(snap.player_u) * 100.0).clamp(4.0, 96.0)
+                    (remap_u(snap.player_u) * 100.0).clamp(2.0, 98.0)
                 };
                 let pv = if is_local {
-                    (snap.local_player_v * 100.0).clamp(4.0, 96.0)
+                    (remap_v(snap.local_player_v) * 100.0).clamp(2.0, 98.0)
                 } else {
-                    (remap_v(snap.player_v) * 100.0).clamp(4.0, 96.0)
+                    (remap_v(snap.player_v) * 100.0).clamp(2.0, 98.0)
                 };
                 canvas
                     .spawn((
@@ -1461,30 +1636,58 @@ fn draw_bsa_map_viewport(
                         spawn_bsa_bg_or_load(arrow, bsa, paths::MAP_PLAYER_ARROW, Color::WHITE);
                     });
 
-                // Remove diagnostic marker-count footer over terrain (`ref_18.jpg`, `T107`);
-                // only show realm title stamp unobtrusively when on local map.
-                if is_local {
+                // Inspected pin banner (clicked local door or undiscovered marker).
+                if let Some(ref inspected) = state.inspected_pin {
+                    canvas
+                        .spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Px(12.0),
+                                bottom: Val::Px(10.0),
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                ..default()
+                            },
+                            BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.92)),
+                            BorderColor::all(BORDER_BRONZE),
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|tag| {
+                            tag.spawn(body_text(inspected, 12.0, INK_DARK));
+                        });
+                }
+
+                // Unobtrusive bottom-right map hint / zoom readout.
+                let zoom_pct = if is_local {
+                    (state.local_map_zoom * 100.0).round() as i32
+                } else {
+                    (state.world_map_zoom * 100.0).round() as i32
+                };
+                let right_label = if is_local {
                     let realm = if snap.in_interior {
                         "Local Interior"
                     } else {
                         "Local Area"
                     };
-                    canvas
-                        .spawn((
-                            Node {
-                                position_type: PositionType::Absolute,
-                                right: Val::Px(12.0),
-                                bottom: Val::Px(10.0),
-                                padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
-                                ..default()
-                            },
-                            BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.78)),
-                            Pickable::IGNORE,
-                        ))
-                        .with_children(|tag| {
-                            tag.spawn(body_text(realm, 11.5, INK_DARK));
-                        });
-                }
+                    format!("{realm}  |  {zoom_pct}%  (Drag: Pan, Wheel: Zoom)")
+                } else {
+                    format!("{zoom_pct}%  (Drag: Pan, Wheel: Zoom, Click: Travel)")
+                };
+                canvas
+                    .spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            right: Val::Px(12.0),
+                            bottom: Val::Px(10.0),
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                            ..default()
+                        },
+                        BackgroundColor(PAGE_HIGHLIGHT.with_alpha(0.78)),
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|tag| {
+                        tag.spawn(body_text(right_label, 11.0, INK_DARK));
+                    });
             });
 
         // Real bronze map border overlays (`MAP_BORDER_TOP/BOTTOM/LEFT/RIGHT`).

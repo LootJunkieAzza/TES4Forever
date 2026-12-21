@@ -369,6 +369,12 @@ pub struct OblivionCombatState {
     pub reflect_damage_pct: f32,
     /// Weapon reach multiplier synced from TES4 `WEAP.DATA.reach` (default `1.0`).
     pub weapon_reach_mult: f32,
+    /// Weapon speed multiplier synced from TES4 `WEAP.DATA.speed` (default `1.0`).
+    pub weapon_speed: f32,
+    /// Remaining melee swing cooldown (seconds) gating the next swing per UESP
+    /// Oblivion attack timing formulas (`2/(5*speed)` normal, `11/(9*speed)` power).
+    #[serde(skip)]
+    pub attack_cooldown_secs: f32,
     /// Live armor rating cap synced from TES4 `fMaxArmorRating` (`OblivionGmsts`).
     pub max_armor_rating: f32,
     /// Live difficulty multiplier synced from TES4 `fDifficultyDamageMultiplier` (`OblivionGmsts`).
@@ -409,6 +415,8 @@ impl Default for OblivionCombatState {
             magic_armor_rating_bonus: 0.0,
             reflect_damage_pct: 0.0,
             weapon_reach_mult: 1.0,
+            weapon_speed: 1.0,
+            attack_cooldown_secs: 0.0,
             max_armor_rating: MAX_ARMOR_RATING,
             difficulty_damage_mult: 5.0,
             blocking: false,
@@ -870,8 +878,33 @@ pub fn power_dir_from_intent(intent: &MoveIntent) -> PowerDir {
     }
 }
 
-/// Decodes TES4 `WEAP` metadata (`kind`, `reach`, `base_damage`, `max_health`, `material`, `enchanted`).
-pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(OblivionWeaponKind, f32, f32, i32, OblivionWeaponMaterial, bool)> {
+/// Computes the Oblivion melee attack swing duration (seconds) after swing release
+/// `[documented: UESP CS fPowerAttackDelay]`:
+/// - Hand-to-Hand: `0.50 s` normal, `1.00 s` post-hold power attack.
+/// - Armed melee: `2 / (5 * WeaponSpeed)` normal (clamped `>= 0.35 s`), `11 / (9 * WeaponSpeed)`
+///   post-hold power attack (clamped `0.65..=1.85 s`).
+pub fn oblivion_melee_swing_duration(
+    kind: OblivionWeaponKind,
+    weapon_speed: f32,
+    power: bool,
+) -> f32 {
+    if kind == OblivionWeaponKind::HandToHand {
+        return if power { 1.0 } else { 0.50 };
+    }
+    let spd = if weapon_speed.is_finite() && weapon_speed > 0.0 {
+        weapon_speed.clamp(0.4, 2.0)
+    } else {
+        1.0
+    };
+    if power {
+        (11.0 / (9.0 * spd)).clamp(0.65, 1.85)
+    } else {
+        (2.0 / (5.0 * spd)).clamp(0.35, 1.25)
+    }
+}
+
+/// Decodes TES4 `WEAP` metadata (`kind`, `speed`, `reach`, `base_damage`, `max_health`, `material`, `enchanted`).
+pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Option<(OblivionWeaponKind, f32, f32, f32, i32, OblivionWeaponMaterial, bool)> {
     let defs = lo.index.get(&form_id.0)?;
     let last = defs.last()?;
     let rec = lo.records[last.plugin as usize][last.ordinal as usize];
@@ -881,6 +914,7 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
     let subs = rec.subrecords().ok()?;
     let mut edid = String::new();
     let mut kind = OblivionWeaponKind::Blade1H;
+    let mut speed = 1.0f32;
     let mut reach = 1.0f32;
     let mut base_damage = 8.0f32;
     let mut max_health = 100i32;
@@ -901,6 +935,10 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
             b"DATA" if s.data.len() >= 30 => {
                 let raw_type = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
                 kind = OblivionWeaponKind::from_tes4_type(raw_type).unwrap_or(OblivionWeaponKind::Blade1H);
+                let sp = f32::from_le_bytes([s.data[4], s.data[5], s.data[6], s.data[7]]);
+                if sp.is_finite() && sp > 0.1 {
+                    speed = sp;
+                }
                 let r = f32::from_le_bytes([s.data[8], s.data[9], s.data[10], s.data[11]]);
                 if r.is_finite() && r > 0.1 {
                     reach = r;
@@ -926,7 +964,7 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
     } else {
         OblivionWeaponMaterial::Normal
     };
-    Some((kind, reach, base_damage, max_health, material, enchanted))
+    Some((kind, speed, reach, base_damage, max_health, material, enchanted))
 }
 
 /// Decodes TES4 `ARMO` metadata (`is_shield`, `heavy`, `base_ar`, `max_health`, `enchanted`).
@@ -1113,6 +1151,7 @@ fn sync_oblivion_combat_from_world(
     let prev_weapon_id = state.weapon.as_ref().map(|w| w.form_id);
 
     let mut next_weapon: Option<EquippedOblivionWeapon> = None;
+    let mut next_speed = 1.0f32;
     let mut next_reach = 1.0f32;
     let mut next_shield: Option<EquippedOblivionShield> = None;
     let mut next_armor: Vec<ArmorPiece> = Vec::new();
@@ -1120,10 +1159,11 @@ fn sync_oblivion_combat_from_world(
 
     for &id in &equipped {
         let cond = inv.condition_in_use(id).unwrap_or(1.0);
-        if let Some((kind, reach, base_damage, max_health, material, enchanted)) =
+        if let Some((kind, speed, reach, base_damage, max_health, material, enchanted)) =
             decode_tes4_weapon(pw.lo, id)
         {
             let keep_poison = if prev_weapon_id == Some(id) { prev_poison } else { None };
+            next_speed = speed;
             next_reach = reach;
             next_weapon = Some(EquippedOblivionWeapon {
                 form_id: id,
@@ -1198,9 +1238,10 @@ fn sync_oblivion_combat_from_world(
 
     // If a Conjuration Bound Weapon is active, it takes the active weapon slot as unbreakable Bound!
     if let Some(bw) = bound_weapon {
-        if let Some((kind, reach, base_damage, max_health, _, _)) =
+        if let Some((kind, speed, reach, base_damage, max_health, _, _)) =
             decode_tes4_weapon(pw.lo, bw.item_id)
         {
+            next_speed = speed;
             next_reach = reach;
             next_weapon = Some(EquippedOblivionWeapon {
                 form_id: bw.item_id,
@@ -1269,6 +1310,7 @@ fn sync_oblivion_combat_from_world(
 
     state.weapon = next_weapon;
     state.weapon_reach_mult = next_reach;
+    state.weapon_speed = next_speed;
     state.shield = next_shield;
     state.armor = next_armor;
     state.ammo = next_ammo;
@@ -1419,6 +1461,17 @@ fn step_oblivion_player_combat(
 ) {
     let (Some(control), Some(player)) = (control, player) else { return };
     let dt = time.delta_secs();
+    if dt.is_finite() && dt > 0.0 && state.attack_cooldown_secs > 0.0 {
+        state.attack_cooldown_secs = (state.attack_cooldown_secs - dt).max(0.0);
+    }
+    // Never allow weapon swings or bow draws while a portrait/CharGen menu is open.
+    if control.portrait.is_some() {
+        state.blocking = false;
+        state.bow_draw_secs = None;
+        state.attack_hold_secs = None;
+        state.was_trigger = control.trigger;
+        return;
+    }
     let perspective = if control.pov == Pov::Third {
         AnimPerspective::ThirdPerson
     } else {
@@ -1670,7 +1723,12 @@ fn step_oblivion_player_combat(
         return;
     }
 
-    // Melee light tap vs 4-directional charged power attack (`C2` + `GAP-10`).
+    // Melee light tap vs 4-directional charged power attack (`C2` + `GAP-10`),
+    // gated by UESP weapon-speed swing cooldown so clicks cannot spam infinite instant swings.
+    if state.attack_cooldown_secs > 0.0 {
+        state.attack_hold_secs = None;
+        return;
+    }
     if control.trigger {
         if state.attack_hold_secs.is_none() {
             state.attack_hold_secs = Some(0.0);
@@ -1692,6 +1750,8 @@ fn step_oblivion_player_combat(
         if let Some(m) = magic.as_deref_mut() {
             m.state.break_invisibility_on_action(false);
         }
+        state.attack_cooldown_secs =
+            oblivion_melee_swing_duration(kind, state.weapon_speed, power.is_some());
         let swing = state.start_player_melee(perspective, control.sneak, power);
         // Sync fatigue burn back to OblivionCharacterState.
         if let Some(ch) = script

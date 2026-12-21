@@ -1391,7 +1391,7 @@ fn cannot_walk(world: &WorldData, data: &nvf_assets::GameData, actors: Option<&A
     }
     let s = fnv_vfs::normalize(&skeleton);
     let folder = s.rfind('\\').map_or("", |i| &s[..i]);
-    let set = LocomotionSet::find(folder, Body::Male, crate::locomotion::STANCE, |p| data.vfs.exists(p));
+    let set = LocomotionSet::find_for(folder, Body::Male, crate::locomotion::STANCE, nvf_assets::data::oblivion_game(), |p| data.vfs.exists(p));
     !set.clips.contains_key(&Move::Forward) && !set.clips.contains_key(&Move::FastForward)
 }
 

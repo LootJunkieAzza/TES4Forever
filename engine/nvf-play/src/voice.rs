@@ -889,17 +889,35 @@ fn play(
                     }
                     _ => match (settings.play, sounds.as_mut(), bank.read(path).and_then(|b| crate::sfx::checked(path, b))) {
                         (true, Some(assets), Some(bytes)) => {
-                            let source = AudioSource { bytes: bytes.into() };
                             let volume = Volume::Linear(settings.volume.max(0.0));
                             let playback = PlaybackSettings::DESPAWN.with_volume(volume);
                             // The conversation's line, filtered, at both ears whole.
                             let pan = pan.clone().or_else(|| (filtered || intercom || needs_voice_ctrl).then(|| Pan::new([1.0, 1.0])));
-                            match (&pan, panned.as_mut()) {
-                                (Some(pan), Some(panned)) => {
-                                    let handle = panned.add(Panned { voice_filter: filtered, intercom_eq: intercom, reverb: reverb.clone(), ..Panned::new(source, pan.clone()) });
-                                    (Some(commands.spawn((AudioPlayer::<Panned<AudioSource>>(handle), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), Some(pan.clone()))
+                            // Oblivion MP3 voices (`Oblivion - Voices1/2.bsa`) carry ID3v2.4 +
+                            // Xing headers at mixed 44.1/48 kHz mono; decoding cleanly to PCM
+                            // avoids streaming Symphonia span/rate hiccups inside PanDecoder.
+                            let decoded_obl_mp3 = (nvf_assets::data::oblivion_game()
+                                && path.to_ascii_lowercase().ends_with(".mp3"))
+                                .then(|| PcmSound::from_encoded(bytes.clone()).ok())
+                                .flatten();
+                            if let (Some(pcm), Some(cut_sounds)) = (decoded_obl_mp3, cut_sounds.as_mut()) {
+                                let pan = pan.unwrap_or_else(|| Pan::new([1.0, 1.0]));
+                                let handle = cut_sounds.add(Panned {
+                                    voice_filter: filtered,
+                                    intercom_eq: intercom,
+                                    reverb: reverb.clone(),
+                                    ..Panned::new(pcm, pan.clone())
+                                });
+                                (Some(commands.spawn((AudioPlayer::<Panned<PcmSound>>(handle), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), Some(pan))
+                            } else {
+                                let source = AudioSource { bytes: bytes.into() };
+                                match (&pan, panned.as_mut()) {
+                                    (Some(pan), Some(panned)) => {
+                                        let handle = panned.add(Panned { voice_filter: filtered, intercom_eq: intercom, reverb: reverb.clone(), ..Panned::new(source, pan.clone()) });
+                                        (Some(commands.spawn((AudioPlayer::<Panned<AudioSource>>(handle), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), Some(pan.clone()))
+                                    }
+                                    _ => (Some(commands.spawn((AudioPlayer::new(assets.add(source)), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), None),
                                 }
-                                _ => (Some(commands.spawn((AudioPlayer::new(assets.add(source)), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), None),
                             }
                         }
                         _ => (None, None),

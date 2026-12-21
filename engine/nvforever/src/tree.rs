@@ -133,6 +133,9 @@ impl MaterialExtension for LeafCards {
         if !descriptor.vertex.shader_defs.contains(&"PREPASS_PIPELINE".into()) {
             if let Some(fragment) = descriptor.fragment.as_mut() {
                 fragment.shader_defs.push("NVF_CROWN_SHADOW".into());
+                if nvf_assets::data::oblivion_game() {
+                    fragment.shader_defs.push("OBLIVION_FOLIAGE".into());
+                }
             }
         }
         Ok(())
@@ -413,9 +416,9 @@ fn build(
     let (spt, g) = match nvf_assets::guard::guarded(|| {
         let spt = fnv_spt::Tree::parse(&bytes).map_err(|e| e.to_string())?;
         let mut g = fnv_spt::generate(&spt);
-        // Physical lighting: the canopy's dome normals in place of the original-look rule
-        // (fnv_spt `canopy_normals`; speedtree.md §6).
-        if nvf_assets::authored::physical_pbr() {
+        // Physical lighting & Oblivion: use smooth dome canopy normals so foliage crowns
+        // don't suffer harsh 50/50 vertical black splits across shadowed sides.
+        if nvf_assets::data::oblivion_game() || nvf_assets::authored::physical_pbr() {
             fnv_spt::canopy_normals(&mut g.leaves);
         }
         Ok((spt, g))
@@ -498,8 +501,13 @@ fn build(
         };
         // Each card's first vertex and its place, for the draw orders (`LeafOrder`).
         let mut cards: Vec<(u32, Vec3)> = Vec::with_capacity(n);
+        let tree_size = rec.size.unwrap_or(0.0);
         for l in &g.leaves {
-            let [w, h] = l.size;
+            let [w, h] = if oblivion {
+                nvf_oblivion::landscape::oblivion_leaf_card_size(&rec.model, tree_size, l.size, scale)
+            } else {
+                l.size
+            };
             let [px, py] = l.pivot;
             let (x0, x1, y0, y1) = (-px * w, (1.0 - px) * w, -py * h, (1.0 - py) * h);
             reach = reach.max(x0.abs()).max(x1.abs()).max(y0.abs()).max(y1.abs());
@@ -527,15 +535,17 @@ fn build(
             let (x0, x1, y0, y1) = (x0 + s0 * (x1 - x0), x0 + s1 * (x1 - x0), y0 + t0 * (y1 - y0), y0 + t1 * (y1 - y0));
             let first = pos.len() as u32;
             cards.push((first, Vec3::from_array(l.position)));
-            let mut light = rec.leaf_dimming.map_or(1.0, |d| g.brightness(d, l.position[2]));
-            if oblivion {
+            let raw_light = rec.leaf_dimming.map_or(1.0, |d| g.brightness(d, l.position[2]));
+            let light = if oblivion {
                 let height = (l.position[2] / g.top().max(1.0)).clamp(0.0, 1.0);
-                light *= 0.86 + 0.14 * height;
-            }
+                nvf_oblivion::landscape::oblivion_leaf_brightness(raw_light, height)
+            } else {
+                raw_light
+            };
             let mut tint = dim_colour(light);
             if canopy_depth {
                 let r_norm = (Vec3::from_array(l.position).distance(crown_core) / crown_max_dist).clamp(0.0, 1.0);
-                let (floor, span) = if oblivion { (0.80, 0.20) } else { (0.60, 0.40) };
+                let (floor, span) = if oblivion { (0.86, 0.14) } else { (0.60, 0.40) };
                 let depth = floor + span * r_norm.powf(0.75);
                 tint[0] *= depth;
                 tint[1] *= depth;
@@ -572,7 +582,7 @@ fn build(
                 base_color_texture: Some(image),
                 alpha_mode: AlphaMode::Mask(if oblivion { 0.42 } else { 0.5 }),
                 cull_mode: None,
-                double_sided: false,
+                double_sided: oblivion,
                 perceptual_roughness: 1.0,
                 reflectance: 0.1,
                 ..default()
