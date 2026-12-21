@@ -139,6 +139,7 @@ pub struct OblivionNpcAiState {
     /// so `Travel`/`Escort`/`Follow`/`Eat`/`UseItemAt`/`CastMagic` move to their
     /// authored goal instead of picking random wander waypoints.
     pub package_target_pos: Option<[f32; 3]>,
+    pub follow_radius: Option<f32>,
     /// Latest consumed combat disposition produced by `evaluate_npc_combat_disposition`.
     pub current_disposition: OblivionCombatDisposition,
     /// Count of consumed ambient chatter exchanges involving this NPC.
@@ -202,6 +203,7 @@ impl Default for OblivionNpcAiState {
             package_target_ref: None,
             package_target_cell: None,
             package_target_pos: None,
+            follow_radius: None,
             current_disposition: OblivionCombatDisposition::Neutral,
             chatter_events_consumed: 0,
             packages_completed: 0,
@@ -1223,9 +1225,14 @@ pub fn step_scripted_ai(
                     arrived_now = true;
                 }
             }
-            if arrived_now {
+            let follow_done = active_pkg == Some(OblivionPackageType::Follow)
+                && npc.package_target_cell == Some(npc.cell_id)
+                && npc.follow_radius.zip(npc.package_target_pos).is_some_and(|(radius,pos)| {
+                    bevy::math::Vec3::from(npc.pos).distance(pos.into()) <= radius.max(WAYPOINT_ARRIVAL_RADIUS)
+                });
+            if arrived_now || follow_done {
                 if let Some(pkg_id) = npc.authoritative_package_id {
-                    if active_pkg.is_some_and(package_has_done_state)
+                    if (follow_done || active_pkg.is_some_and(package_has_done_state))
                         && npc.reported_goal_met_pkg != Some(pkg_id)
                     {
                         npc.reported_goal_met_pkg = Some(pkg_id);
@@ -2115,7 +2122,35 @@ fn installed_prison_packages_select_real_marker_targets() {
     state.pathgrids = PathGrid::from_load_order(&lo);
     for (stage, id, expected) in [(10, 0x32a18, 0x32ae8), (10, 0x32a15, 0x32ae9), (10, 0x32a16, 0x32aea), (14, 0x32a17, 0x32aeb)] {
         if state.prison_stage != Some(stage) {
-            assert!(g.set_stage(chargen_quest, stage));
+            if let Some(path) = std::env::var_os("NVF_TEST_ZONE") {
+                let bytes = std::fs::read(path).unwrap();
+                let schema = fnv_nif::Schema::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/nif")).unwrap();
+                let file = fnv_nif::NifFile::parse(&bytes, Some(&schema)).unwrap();
+                let decoded = fnv_nif::scene::Decoded::new(&file, &bytes, &schema);
+                let (_, objects, problems) = fnv_collide::nif::collision_and_phantoms(&file, &decoded);
+                let zone = FormId(0x97a3b);
+                let placed = refs.get(zone).unwrap();
+                let shapes = nvf_play::script_trigger::model_shapes(&objects, placed.pos, fnv_world::transform::ref_rotation(placed.rot), placed.scale.unwrap());
+                assert!(problems.is_empty(), "{problems:?}");
+                assert_eq!(objects[0].layer, fnv_phys::layers::TRIGGER);
+                assert!(data.scripted_by_cell[&cell].contains(&zone));
+                let shape = &shapes[0];
+                assert!(g.set_stage(chargen_quest, 13));
+                let feet = &mut g.world.get(FormId::PLAYER_REF).unwrap().pos;
+                let inside = |feet| shape.touches(&nvf_play::script_events::Capsule { feet, radius: 16., height: 128.9 });
+                assert!(!inside(*feet));
+                for _ in 0..100 {
+                    let goal = window_goal(shape, *feet);
+                    let [forward, right] = prison_input(13, *feet, 0., marker, goal);
+                    feet[0] += right * 5.;
+                    feet[1] += forward * 5.;
+                    if inside(*feet) { break; }
+                }
+                assert!(inside(*feet));
+                g.trigger_frame(zone);
+                g.ref_event(zone, fnv_game::game::event::ON_TRIGGER, Some(fnv_script::vm::Value::Ref(0x14)), Some(FormId::PLAYER_REF));
+                assert_eq!(g.quest_state(chargen_quest).stage(),14);
+            } else { assert!(g.set_stage(chargen_quest, stage)); }
             sync_prison_packages(&mut g, &mut state);
         }
         let actor = FormId(id);
@@ -2140,7 +2175,25 @@ fn installed_prison_packages_select_real_marker_targets() {
         assert!(pos[2] < start.pos[2] - 10., "{id:x} {:?} -> {pos:?}, target {:?}", start.pos, dest.pos);
     }
 
-    assert!(g.set_stage(chargen_quest, 18));
+    // Feed actual package completion events to the installed actor scripts,
+    // then the real Emperor dialogue result, without forcing stages 15..18.
+    for (id, package, stage) in [(0x32a16, 0x32b16, 15), (0x32a18, 0x4d84e, 16)] {
+        let actor = FormId(id);
+        assert_eq!(g.extra[&actor].current_package, Some(FormId(package)));
+        finish_tes4_package(&mut g, actor, FormId(package));
+        assert_eq!(g.quest_state(chargen_quest).stage(), stage);
+        sync_prison_packages(&mut g, &mut state);
+    }
+    for _ in 0..300 {
+        g.tick();
+        if g.quest_state(chargen_quest).stage() == 17 { break; }
+    }
+    assert_eq!(g.quest_state(chargen_quest).stage(), 17);
+    let line = &data.infos[&FormId(0x4d84c)];
+    g.run_result(line.begin.or(line.end).unwrap(), fnv_game::game::RunCtx {
+        self_ref: Some(FormId(0x32a18)), quest: Some(chargen_quest), ..Default::default()
+    });
+    assert_eq!(g.quest_state(chargen_quest).stage(), 18);
     sync_prison_packages(&mut g, &mut state);
     let renote = FormId(0x32a15);
     let switch = FormId(0x4e90d);
@@ -2175,7 +2228,13 @@ pub fn pilot_prison_approach(
         return false;
     }
     let Some(trigger) = sim.refs.get(FormId(0x97a3b)) else { return false };
-    let [forward, right] = prison_input(stage, player.feet, player.heading, marker.pos, trigger.pos);
+    let mut goal = trigger.pos;
+    if stage == 13 {
+        if let Some(shape) = rt.triggers.shapes_of(trigger.id).and_then(|s| s.first()) {
+            goal = window_goal(shape, player.feet);
+        }
+    }
+    let [forward, right] = prison_input(stage, player.feet, player.heading, marker.pos, goal);
     intent.forward = forward;
     intent.right = right;
     true
@@ -2186,7 +2245,7 @@ fn prison_input(stage: i32, feet: [f32; 3], heading: f32, marker: [f32; 3], retr
     // walking against the wall once inside the retreat trigger.
     let (goal, radius) = match stage {
         6 => (marker, 520.0),
-        13 => (retreat, 48.0),
+        13 => (retreat, 8.0),
         _ => return [0.; 2],
     };
     let dx = goal[0] - feet[0];
@@ -2196,4 +2255,42 @@ fn prison_input(stage: i32, feet: [f32; 3], heading: f32, marker: [f32; 3], retr
     }
     let bearing = dx.atan2(dy) - heading;
     [bearing.cos(), bearing.sin()]
+}
+
+
+// TrigZone02 is a long thin phantom. Project onto its long local X axis
+// instead of steering diagonally into the furniture by its midpoint.
+fn window_goal(zone: &nvf_play::script_events::TriggerShape, feet: [f32; 3]) -> [f32; 3] {
+    use nvf_play::script_events::TriggerKind;
+    let TriggerKind::Box { half_extents } = zone.kind else { return zone.pos };
+    let axis = [zone.rot[0], zone.rot[3]];
+    let along = (feet[0] - zone.pos[0]) * axis[0] + (feet[1] - zone.pos[1]) * axis[1];
+    let limit = half_extents[0] * zone.scale * 0.8;
+    let offset = along.clamp(-limit, limit);
+    [zone.pos[0] + axis[0] * offset, zone.pos[1] + axis[1] * offset, zone.pos[2]]
+}
+
+
+// [documented: UESP CS Follow Package, Location] A follow with an explicit
+// destination can finish there. The actor target is not the destination.
+pub fn follow_radius(def: &fnv_game::package::PackageDef) -> Option<f32> {
+    use fnv_game::package::{LocationKind, PackageType};
+    let loc = def.location.as_ref()?;
+    (def.ty == PackageType::Follow && matches!(loc.kind, LocationKind::NearReference(Some(_))))
+        .then_some(loc.radius.max(0) as f32)
+}
+
+pub fn finish_tes4_package(game: &mut fnv_game::Game<'_>, actor: FormId, package: FormId) {
+    if game.extra.get(&actor).and_then(|e| e.current_package) != Some(package) { return; }
+    game.package_goal_met(actor);
+    // The shared scheduler treats Follow as continuous, so dispatch the
+    // authored OnPackageDone exactly once for a destination-bound follow.
+    if game.package_def(&package).and_then(follow_radius).is_some() {
+        if let Some(extra) = game.extra.get_mut(&actor) {
+            if extra.package_goal_met { return; }
+            extra.package_goal_met = true;
+            extra.package_goal_met_at = Some(game.time);
+        }
+        game.package_event(actor, package, 1);
+    }
 }

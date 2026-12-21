@@ -13,6 +13,7 @@ fnv-esm.workspace = true
 fnv-game.workspace = true
 fnv-oblivion.workspace = true
 fnv-phys.workspace = true
+fnv-spt.workspace = true
 fnv-save.workspace = true
 fnv-script.workspace = true
 fnv-sim.workspace = true

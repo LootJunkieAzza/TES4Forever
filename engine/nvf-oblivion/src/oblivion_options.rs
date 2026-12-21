@@ -4033,6 +4033,8 @@ fn draw_remastered_options(
             root.spawn(Node {
                 width: Val::Percent(100.0),
                 flex_grow: 1.0,
+                flex_basis: Val::Px(0.0),
+                min_height: Val::Px(0.0),
                 flex_direction: FlexDirection::Row,
                 padding: UiRect::axes(Val::Px(48.0), Val::Px(22.0)),
                 column_gap: Val::Px(28.0),
@@ -4281,18 +4283,9 @@ fn draw_remastered_options(
                 ));
 
                 // ---- Right Column: Live Setting Title & Description Panel ----
-                main.spawn(Node {
-                    width: Val::Percent(38.0),
-                    height: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::FlexStart,
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(44.0)),
-                    row_gap: Val::Px(16.0),
-                    ..default()
-                })
+                main.spawn(detail_panel())
                 .with_children(|right| {
-                    right.spawn((RemasteredDetailText::Title, body_text(detail_title, 26.0, REM_IVORY)));
+                    right.spawn((detail_line(), RemasteredDetailText::Title, body_text(detail_title, 22.0, REM_IVORY)));
                     right
                         .spawn(Node {
                             width: Val::Percent(82.0),
@@ -4318,8 +4311,9 @@ fn draw_remastered_options(
                                 spawn_bsa_image(div, dec_r, Val::Px(24.0), Val::Px(12.0), REM_GOLD_BRIGHT);
                             }
                         });
-                    right.spawn((RemasteredDetailText::Desc, body_text(detail_desc, 16.5, REM_IVORY)));
+                    right.spawn((detail_line(), RemasteredDetailText::Desc, body_text(detail_desc, 15.0, REM_IVORY)));
                     right.spawn((
+                        detail_line(),
                         RemasteredDetailText::Val,
                         body_text(
                             if detail_val.is_empty() {
@@ -4331,7 +4325,7 @@ fn draw_remastered_options(
                             REM_GOLD_BRIGHT,
                         ),
                     ));
-                    right.spawn((RemasteredDetailText::Hint, body_text(detail_hint, 13.5, REM_MUTED)));
+                    right.spawn((detail_line(), RemasteredDetailText::Hint, body_text(detail_hint, 13.5, REM_MUTED)));
                 });
             });
 
@@ -4340,6 +4334,7 @@ fn draw_remastered_options(
                 Node {
                     width: Val::Percent(100.0),
                     height: Val::Px(54.0),
+                    flex_shrink: 0.0,
                     flex_direction: FlexDirection::Row,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
@@ -5249,4 +5244,41 @@ mod tests {
 
         set_ui_layout(prev);
     }
+}
+
+
+fn detail_panel() -> Node {
+    Node {
+        flex_grow: 1.0,
+        flex_basis: Val::Px(0.0),
+        min_width: Val::Px(0.0),
+        height: Val::Percent(100.0),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        padding: UiRect::axes(Val::Px(12.0), Val::Px(16.0)),
+        row_gap: Val::Px(10.0),
+        overflow: Overflow::clip(),
+        ..default()
+    }
+}
+
+fn detail_line() -> Node {
+    Node {
+        width: Val::Percent(100.0),
+        min_width: Val::Px(0.0),
+        flex_shrink: 0.0,
+        justify_content: JustifyContent::Center,
+        ..default()
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn remastered_help_wraps_inside_its_own_column() {
+    let pane = detail_panel();
+    assert_eq!(pane.flex_direction, FlexDirection::Column);
+    assert_eq!(pane.flex_basis, Val::Px(0.0));
+    assert_eq!(pane.min_width, Val::Px(0.0));
+    assert_eq!(detail_line().width, Val::Percent(100.0));
+    assert_eq!(detail_line().flex_shrink, 0.0);
 }

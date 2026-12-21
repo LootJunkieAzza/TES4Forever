@@ -59,7 +59,9 @@ pub fn install_speed(app: &mut App, speed: f64) {
         .add_systems(
             PilotFrame,
             move |world: &mut World, mut budget: Local<TickBudget>| {
-                for tick in 0..budget.take(speed) {
+                let ticks = budget.take(speed);
+                for (tick, count) in nvf_oblivion::pilot_ticks(world, ticks).enumerate() {
+                    *world.resource_mut::<TimeUpdateStrategy>() = TimeUpdateStrategy::ManualDuration(TICK * count);
                     world.resource_mut::<FirstRenderSubstep>().0 = tick == 0;
                     world.run_schedule(Main);
                     // Loading needs real opportunities to stream, compile and present. Let

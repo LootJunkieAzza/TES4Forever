@@ -5907,6 +5907,7 @@ dependencies = [
  "fnv-save",
  "fnv-script",
  "fnv-sim",
+ "fnv-spt",
  "fnv-util",
  "fnv-vfs",
  "fnv-voice",

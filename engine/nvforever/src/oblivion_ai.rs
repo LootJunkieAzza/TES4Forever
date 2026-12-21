@@ -106,6 +106,7 @@ fn resolve_package_target(
     // - Travel / Ambush / Sleep / Eat / Wander: destination comes from `PLDT`, fallback `PTDT`.
     // - UseItemAt / Find / Follow / Accompany / CastMagic: primary target comes from `PTDT`, fallback `PLDT`.
     let dest_ref = match def.ty {
+        PackageType::Follow if follow_radius(def).is_some() => loc_ref,
         PackageType::Escort | PackageType::Travel | PackageType::Ambush | PackageType::Sleep | PackageType::Eat | PackageType::Wander => {
             loc_ref.or(target_ref)
         }
@@ -531,6 +532,7 @@ fn tick_oblivion_ai(
                     }
                     if let Some(def) = rt.game.package_def(&pid) {
                         let mapped = map_package_type(def.ty);
+                        entry.follow_radius = follow_radius(def);
                         let (target_ref, target_cell, target_pos) =
                             resolve_package_target(rt, sim_ref, fid, entry.cell_id, entry.pos, def);
                         apply_authoritative_game_sync(
@@ -698,7 +700,7 @@ fn tick_oblivion_ai(
             sim.as_deref_mut(),
         ) {
             nvf_play::script::with_world(rt_mut, sim_mut, |rt| {
-                rt.game.package_goal_met(npc_id);
+                finish_tes4_package(&mut rt.game, npc_id, pkg_id);
             });
         }
     }

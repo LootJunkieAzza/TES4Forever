@@ -71,3 +71,29 @@ impl Plugin for OblivionPlayPlugin {
         nvf_play::save::add_reset_hook(app, oblivion_ai_save::reset_runtime);
     }
 }
+
+
+/// Amortize Main/Update over up to four 60 Hz ticks. The fixed schedules and
+/// the player physics stepper still consume the full duration. Keep loading,
+/// menu input, and other games on single ticks.
+pub fn pilot_ticks(world: &World, ticks: u32) -> impl Iterator<Item = u32> {
+    let batch = nvf_assets::data::oblivion_game()
+        && world.get_resource::<State<nvf_play::PlayState>>().is_some_and(|s| *s.get() == nvf_play::PlayState::Playing)
+        && !world.get_resource::<nvf_play::loading::Loading>().is_some_and(|s| s.active());
+    tick_groups(ticks, batch)
+}
+
+fn tick_groups(ticks: u32, batch: bool) -> impl Iterator<Item = u32> {
+    let stride = if batch && ticks >= 4 { 4 } else { 1 };
+    (0..ticks).step_by(stride).map(move |i| (ticks - i).min(stride as u32))
+}
+
+#[cfg(test)]
+#[test]
+fn pilot_preserves_fixed_tick_budget() {
+    for ticks in 1..=12 {
+        assert_eq!(tick_groups(ticks, true).sum::<u32>(), ticks);
+        assert_eq!(tick_groups(ticks, false).count(), ticks as usize);
+    }
+    assert_eq!(tick_groups(8, true).collect::<Vec<_>>(), [4, 4]);
+}

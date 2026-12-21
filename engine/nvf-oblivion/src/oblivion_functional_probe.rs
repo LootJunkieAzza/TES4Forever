@@ -4,6 +4,7 @@
 //! (or a `proof <id>` step is explicitly scheduled via `NVF_PLAY_TEST_SCRIPT`).
 //! Zero overhead and zero log noise during normal gameplay, FNV, or TTW runs.
 
+mod interactions;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
@@ -77,6 +78,7 @@ enum StepStage {
 #[derive(Resource)]
 struct ProbeRunner {
     request: ProofRequest,
+    interaction: interactions::Interaction,
     cursor: usize,
     stage: StepStage,
     frame: u64,
@@ -91,6 +93,7 @@ impl ProbeRunner {
     fn new(request: ProofRequest) -> Self {
         Self {
             request,
+            interaction: Default::default(),
             cursor: 0,
             stage: StepStage::Prepare,
             frame: 0,
@@ -137,6 +140,7 @@ pub(crate) fn install(app: &mut App) {
         .add_systems(Startup, move || {
             info!("NVF_PROOF_READY {ready_run} {ready_phase}");
         })
+        .add_systems(Update, interactions::tap.after(nvf_play::PlaySet::Input).before(nvf_play::PlaySet::Activation))
         .add_systems(Update, step_probe_world.after(nvf_play::PlaySet::Ui));
 }
 
@@ -582,6 +586,7 @@ fn step_probe_world(world: &mut World) {
                 .get_resource::<nvf_play::player::Player>()
                 .map(|p| p.feet);
             runner.step_fields.clear();
+            runner.interaction = Default::default();
             if step_id == "save" {
                 // Trigger real console save to `t141` so `t141.nvfsave` is written to disk.
                 if let Some(mut aid) = world.get_resource_mut::<nvf_play::console::ConsoleAid>() {
@@ -603,7 +608,9 @@ fn step_probe_world(world: &mut World) {
                     intent.forward = 1.0;
                 }
             }
-            runner.stage = StepStage::Observe;
+            if runner.interaction.drive(world, &step_id, &mut runner.step_fields) {
+                runner.stage = StepStage::Observe;
+            }
         }
         StepStage::Observe => {
             if step_id == "goodsprings" {
@@ -611,7 +618,7 @@ fn step_probe_world(world: &mut World) {
                     intent.forward = 0.0;
                 }
             }
-            runner.step_fields = observe_step_state(world, &step_id, runner.baseline_feet);
+            runner.step_fields.extend(observe_step_state(world, &step_id, runner.baseline_feet));
             let file_name = format!("{step_id}.png");
             let file_path = PathBuf::from(&file_name);
             let receipt_slot = Arc::clone(&runner.pending_receipt);
@@ -643,6 +650,9 @@ fn step_probe_world(world: &mut World) {
                 .lock()
                 .ok()
                 .and_then(|mut g| g.take());
+            if matches!(step_id.as_str(), "take_one" | "theft") && (taken.is_some() || runner.screenshot_wait_frames >= 240) {
+                world.write_message(nvf_play::menu::MenuInput(nvf_play::menu::model::Command::Close));
+            }
             if let Some(receipt) = taken {
                 let line = format_proof_event(
                     &runner.request.run,

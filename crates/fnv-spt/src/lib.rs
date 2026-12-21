@@ -427,3 +427,15 @@ fn tes4_pine_cards_keep_the_large_spray_separate_from_the_two_small_sprays() {
     assert_eq!(tree.leaf_uvs[0], [1., 1., 0., 1., 0., 1. - split, 1., 1. - split]);
     assert_eq!(tree.leaf_uvs[1], [0.5, 1. - split, 0., 1. - split, 0., 0., 0.5, 0.]);
 }
+
+
+/// Scale a card as a unit so its atlas aspect and branch anchor survive a
+/// world-space size limit. The caller chooses the species' size policy.
+pub fn fit_card(size: [f32; 2], max_side: f32) -> [f32; 2] {
+    let peak = size[0].max(size[1]);
+    if peak > max_side && max_side > 0.0 {
+        size.map(|v| v * (max_side / peak))
+    } else {
+        size
+    }
+}

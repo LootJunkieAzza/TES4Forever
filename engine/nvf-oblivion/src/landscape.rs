@@ -175,7 +175,9 @@ pub fn oblivion_leaf_card_size(
         }
         return scaled;
     }
-    raw_size
+    // [design] Broadleaf species have large multi-spray maps, too. Preserve
+    // aspect ratio and cap their footprint independently of TREE height.
+    fnv_spt::fit_card(raw_size, 64.0 / tree_scale)
 }
 
 /// Resolve an Oblivion terrain normal map when the exact `<stem>_n.dds` is absent:
@@ -313,5 +315,32 @@ mod tests {
                 r"textures\landscapelod\generated\60.00.-32.32_fn.dds".to_string(),
             )
         );
+    }
+}
+
+
+#[cfg(test)]
+#[test]
+fn installed_tamriel_leaf_cards() {
+    let Some(root) = std::env::var_os("NVF_TEST_SPT_DIR") else { return };
+    let root = std::path::PathBuf::from(root);
+    // Oblivion.esm TREE BNAM maximum dimension for each installed model.
+    for (name, size) in [
+        ("treesugarmapleforestfa.spt", 1600.0),
+        ("treeenglishoakfreesu.spt", 1300.0),
+        ("treewillowoakforest01su.spt", 1475.0),
+        ("treesilverbirchforest01su.spt", 1560.0),
+    ] {
+        let tree = fnv_spt::Tree::parse(&std::fs::read(root.join(name)).unwrap()).unwrap();
+        let geometry = fnv_spt::generate(&tree);
+        let scale = size / geometry.width().max(geometry.top()).max(1e-6);
+        let mut max = 0.0f32;
+        for leaf in &geometry.leaves {
+            let card = oblivion_leaf_card_size(name, size, leaf.size, scale);
+            max = max.max(leaf.size[0].max(leaf.size[1])*scale);
+            assert!(card[0].max(card[1])*scale <= 64.01, "{name}");
+        }
+        assert!(max > 175.0, "{name} should reproduce oversized cards");
+        assert!(tree.fronds.uvs.is_empty());
     }
 }
