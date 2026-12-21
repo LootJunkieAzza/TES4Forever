@@ -4274,8 +4274,15 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
             let first = between.into_iter().find(|w| h.game(|g| !g.is_dead(FormId(*w))).unwrap_or(true));
             if let Some(who) = first.filter(|w| !hostile(h, *w)) {
                 h.control.trigger = false;
-                let side = if (p.now as i64) % 2 == 0 { 1.0 } else { -1.0 };
+                let (side, forward) = if nvf_assets::data::oblivion_game() {
+                    let bpos = h.game(|g| where_is(g, FormId(who))).flatten().map(|(_, pos)| pos).unwrap_or(eye);
+                    let (s, fwd, _) = nvf_oblivion::pilot::avoid_blocker(eye, at.unwrap_or(bpos), bpos, (p.now - f.began).max(0.0), None, melee.is_some());
+                    (s, fwd)
+                } else {
+                    (if (p.now as i64) % 2 == 0 { 1.0 } else { -1.0 }, 0.0)
+                };
                 h.intent.right = side;
+                if forward > 0.0 { h.intent.forward = forward; }
                 if f.in_the_way != Some(who) {
                     info!("pilot: step {}: {who:08X} stands between the player and {name}: no shot, a step aside", p.i);
                     f.in_the_way = Some(who);

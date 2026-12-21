@@ -4,9 +4,139 @@ use crate::oblivion_combat::{OblivionArrowImpact, OblivionArrowSpawnRequest};
 use crate::oblivion_magic::{
     OblivionMagicImpactEvent, OblivionMagicRuntime, OblivionSpellCastRequest,
 };
+use fnv_game::oblivion_magic::{MagicSchool, OblivionMagicData, SpellDef};
+
+/// Picks the lowest-cost real `Oblivion.esm` spell matching `school`, preferring
+/// already-known spells first and falling back to loaded ESM spells of that school
+/// (for probe coverage when a brand-new character lacks Alteration/Conjuration).
+fn select_probe_spell<'a>(
+    data: &'a OblivionMagicData,
+    known: &[FormId],
+    school: &str,
+) -> Option<&'a SpellDef> {
+    let matches_school = |s: &&SpellDef| {
+        s.effects
+            .first()
+            .and_then(|e| data.effect_by_sig(e.effect_sig))
+            .is_some_and(|m| format!("{:?}", m.school) == school)
+    };
+    known
+        .iter()
+        .filter_map(|k| data.spells.get(k))
+        .filter(matches_school)
+        .min_by_key(|s| (s.cost, s.form_id.0))
+        .or_else(|| {
+            data.spells
+                .values()
+                .filter(|s| s.spell_type == fnv_game::oblivion_magic::SpellType::Spell)
+                .filter(matches_school)
+                .min_by_key(|s| (s.cost, s.form_id.0))
+        })
+}
+
+/// Ensures the player can honestly execute the requested school cast through the
+/// real `live_cast_and_summon_hotkeys` -> `cast_oblivion_spell` pipeline:
+/// - closes any open menus so `PlayState::Playing` and `world_unheld` are true;
+/// - ensures a real `Oblivion.esm` spell for `school` is in `known_spells`;
+/// - ensures sufficient magicka and mastery for that real spell;
+/// - wounds the player before `cast_Restoration` so healing produces `hp_delta > 0`;
+/// - stages a real `CreatureRat` ahead if needed for `cast_Destruction`.
+pub(super) fn prepare(world: &mut World, id: &str) {
+    let Some(school) = id.strip_prefix("cast_") else {
+        return;
+    };
+    super::close_all_menus(world);
+    let Some(data) = world
+        .get_resource::<OblivionMagicRuntime>()
+        .and_then(|m| m.data.clone())
+    else {
+        warn!("functional probe: {id} skipped, OblivionMagicRuntime data not loaded");
+        return;
+    };
+    let known = world
+        .get_resource::<nvf_play::script::ScriptState>()
+        .and_then(|s| s.rt.as_ref())
+        .and_then(|rt| rt.game.player.oblivion.as_ref())
+        .map(|o| o.known_spells.clone())
+        .unwrap_or_default();
+    let Some(spell) = select_probe_spell(&data, &known, school).cloned() else {
+        warn!("functional probe: {id} found no spell in school {school}");
+        return;
+    };
+    let dom_school = spell
+        .effects
+        .first()
+        .and_then(|e| data.effect_by_sig(e.effect_sig))
+        .map(|m| m.school)
+        .unwrap_or(MagicSchool::Destruction);
+    let req_skill = match spell.mastery {
+        fnv_game::oblivion_rpg::MasteryTier::Novice => 5,
+        fnv_game::oblivion_rpg::MasteryTier::Apprentice => 25,
+        fnv_game::oblivion_rpg::MasteryTier::Journeyman => 50,
+        fnv_game::oblivion_rpg::MasteryTier::Expert => 75,
+        fnv_game::oblivion_rpg::MasteryTier::Master => 100,
+    };
+    let needed_mp = (spell.cost as f32).max(40.0) + 10.0;
+    let player_pos = world
+        .get_resource::<nvf_play::player::Player>()
+        .map(|p| (p.feet, p.heading));
+    let staged_rat = super::interactions::live(world, |g| {
+        if let Some(o) = g.player.oblivion.as_mut() {
+            if !o.known_spells.contains(&spell.form_id) {
+                o.known_spells.push(spell.form_id);
+            }
+            let sk = dom_school.as_skill();
+            if o.skill(sk) < req_skill {
+                o.skills[sk.index()] = req_skill;
+            }
+            let max_mp = o.max_magicka();
+            if max_mp < needed_mp {
+                o.magicka_bonus += needed_mp - max_mp;
+            }
+            o.magicka = o.max_magicka();
+            if school == "Restoration" {
+                let target_hp = (o.max_health * 0.5).max(1.0);
+                if o.health > target_hp {
+                    o.health = target_hp;
+                }
+            }
+        }
+        if school == "Destruction" {
+            let (feet, heading) = player_pos?;
+            let (s, c) = heading.sin_cos();
+            let rat_base = g.world.forms.by_edid("CreatureRat")?;
+            let cell = g.world.peek(FormId::PLAYER_REF)?.cell?;
+            let actor = g
+                .world
+                .place(
+                    rat_base,
+                    Some(cell),
+                    [feet[0] + s * 110., feet[1] + c * 110., feet[2]],
+                    [0.; 3],
+                    1,
+                )
+                .ok()?;
+            return Some((actor, [feet[0] + s * 110., feet[1] + c * 110., feet[2]]));
+        }
+        None
+    })
+    .flatten();
+    if let Some((rat, pos)) = staged_rat {
+        world.write_message(nvf_play::RefChanged::new(rat.0));
+        if let Some(mut p) = world.get_resource_mut::<nvf_play::player::Player>() {
+            let (h, pitch) = nvf_play::dialogue_look::aim(p.eye(), [pos[0], pos[1], pos[2] + 32.]);
+            p.heading = h;
+            p.pitch = pitch;
+        }
+    }
+    if let Some(mut menu) = world.get_resource_mut::<crate::oblivion_menu::OblivionMenuState>() {
+        menu.active_spell = Some(spell.form_id);
+    }
+}
 
 pub(super) fn keys(
     r: Option<Res<ProbeRunner>>,
+    play: Option<Res<State<nvf_play::PlayState>>>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     runtime: Option<Res<OblivionMagicRuntime>>,
     menu: Option<ResMut<crate::oblivion_menu::OblivionMenuState>>,
@@ -15,9 +145,16 @@ pub(super) fn keys(
     if std::mem::take(&mut *sent) {
         keys.release(KeyCode::KeyC);
     }
-    let Some(r) = r.filter(|r| r.stage == StepStage::Drive && r.ticks == 0) else {
+    let Some(r) = r.filter(|r| {
+        r.stage == StepStage::Drive
+            && !r.step_fields.contains_key("spell")
+            && (r.ticks == 0 || (r.ticks <= 30 && r.ticks % 10 == 0))
+    }) else {
         return;
     };
+    if play.is_some_and(|p| *p.get() != nvf_play::PlayState::Playing) {
+        return;
+    }
     let Some(school) = r.request.steps[r.cursor].id.strip_prefix("cast_") else {
         return;
     };
@@ -25,22 +162,12 @@ pub(super) fn keys(
         return;
     };
     let Some(mut menu) = menu else { return };
-    if let Some(spell) = r
-        .before
-        .spells
-        .iter()
-        .filter_map(|k| data.spells.get(k))
-        .filter(|s| {
-            s.effects
-                .first()
-                .and_then(|e| data.effect_by_sig(e.effect_sig))
-                .is_some_and(|m| format!("{:?}", m.school) == school)
-        })
-        .min_by_key(|s| s.cost)
-    {
+    if let Some(spell) = select_probe_spell(data, &r.before.spells, school) {
         menu.active_spell = Some(spell.form_id);
         keys.press(KeyCode::KeyC);
         *sent = true;
+    } else if r.ticks == 0 {
+        warn!("functional probe: cast_{school} has no castable spell");
     }
 }
 
@@ -89,4 +216,99 @@ pub(super) fn results(
                 .insert("impact_damage".into(), json!(e.damage));
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn select_probe_spell_prefers_known_and_falls_back_to_school_spell() {
+    use fnv_game::oblivion_magic::{CastDelivery, EffectItemDef, OblivionMagicEffectDef, SpellType};
+    use fnv_game::oblivion_rpg::MasteryTier;
+    let mut data = OblivionMagicData::default();
+    for (fid, edid, sig, school) in [
+        (0x1872, "FIDG", *b"FIDG", MagicSchool::Destruction),
+        (0x188c, "REHE", *b"REHE", MagicSchool::Restoration),
+        (0x189c, "SHLD", *b"SHLD", MagicSchool::Alteration),
+        (0x18bc, "ZSKE", *b"ZSKE", MagicSchool::Conjuration),
+    ] {
+        data.magic_effects_by_sig.insert(sig, FormId(fid));
+        data.magic_effects.insert(
+            FormId(fid),
+            OblivionMagicEffectDef {
+                form_id: FormId(fid),
+                edid: edid.into(),
+                sig,
+                name: edid.into(),
+                description: String::new(),
+                model_path: String::new(),
+                icon_path: String::new(),
+                flags: 0,
+                base_cost: 1.0,
+                associated_item: FormId(0),
+                school,
+                resist_value: -1,
+                counter_effect_count: 0,
+                counter_effects: Vec::new(),
+                light_id: FormId(0),
+                projectile_speed: 0.0,
+                enchant_effect_id: FormId(0),
+                enchant_shader_id: FormId(0),
+                casting_sound_id: FormId(0),
+                bolt_sound_id: FormId(0),
+                hit_sound_id: FormId(0),
+                area_sound_id: FormId(0),
+                ce_enchant_factor: 1.0,
+                ce_barter_factor: 1.0,
+            },
+        );
+    }
+    let mk = |fid, edid: &str, sig, cost, delivery| SpellDef {
+        form_id: FormId(fid),
+        edid: edid.into(),
+        name: edid.into(),
+        spell_type: SpellType::Spell,
+        cost,
+        mastery: MasteryTier::Novice,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: sig,
+            magnitude: 10,
+            area: 0,
+            duration: 10,
+            delivery,
+            actor_value: -1,
+        }],
+    };
+    data.spells.insert(
+        FormId(0xa97df),
+        mk(0xa97df, "Flare", *b"FIDG", 11, CastDelivery::OnTarget),
+    );
+    data.spells.insert(
+        FormId(0x27442),
+        mk(0x27442, "Heal", *b"REHE", 14, CastDelivery::OnSelf),
+    );
+    data.spells.insert(
+        FormId(0xa97a7),
+        mk(0xa97a7, "Protect", *b"SHLD", 10, CastDelivery::OnSelf),
+    );
+    data.spells.insert(
+        FormId(0xaa05f),
+        mk(0xaa05f, "SummonSkel", *b"ZSKE", 45, CastDelivery::OnSelf),
+    );
+    let known = [FormId(0xa97df)];
+    assert_eq!(
+        select_probe_spell(&data, &known, "Destruction").unwrap().form_id,
+        FormId(0xa97df)
+    );
+    assert_eq!(
+        select_probe_spell(&data, &known, "Restoration").unwrap().form_id,
+        FormId(0x27442)
+    );
+    assert_eq!(
+        select_probe_spell(&data, &known, "Alteration").unwrap().form_id,
+        FormId(0xa97a7)
+    );
+    assert_eq!(
+        select_probe_spell(&data, &known, "Conjuration").unwrap().form_id,
+        FormId(0xaa05f)
+    );
 }

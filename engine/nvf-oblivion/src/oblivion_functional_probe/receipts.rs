@@ -596,6 +596,66 @@ pub(super) fn movement(
     }
 }
 
+pub(super) fn aim_nearest_activatable(world: &mut World) {
+    if world
+        .get_resource::<nvf_play::activate::Target>()
+        .is_some_and(|t| t.0.is_some())
+    {
+        return;
+    }
+    let Some((eye, feet)) = world
+        .get_resource::<Player>()
+        .map(|p| (Vec3::from(p.eye()), Vec3::from(p.feet)))
+    else {
+        return;
+    };
+    let Some(sim) = world.get_resource::<SimState>() else {
+        return;
+    };
+    let best = world
+        .get_resource::<nvf_play::Location>()
+        .and_then(|loc| {
+            let cell = loc.interior.map(FormId).or_else(|| {
+                let side = nvf_play::pipboy::data::model::CELL;
+                world
+                    .get_resource::<nvf_play::PlayWorld>()?
+                    .0
+                    .index
+                    .worldspaces
+                    .get(&loc.world)?
+                    .grid
+                    .get(&((feet.x / side).floor() as i32, (feet.y / side).floor() as i32))
+                    .copied()
+                    .map(FormId)
+            })?;
+            sim.refs
+                .by_cell
+                .get(&cell)
+                .into_iter()
+                .flatten()
+                .filter_map(|&id| {
+                    if id == FormId::PLAYER_REF || !nvf_play::activate::drawn(sim, None, id.0) {
+                        return None;
+                    }
+                    let r = sim.refs.get(id)?;
+                    let sig = sim.forms.sig(r.base)?;
+                    if !matches!(&sig, b"DOOR" | b"CONT" | b"MISC" | b"ACTI" | b"NPC_" | b"NOTE") {
+                        return None;
+                    }
+                    let pos = Vec3::from(r.pos);
+                    let dist = pos.distance(eye);
+                    (dist > 8.0 && dist <= 220.0).then_some((dist, pos))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, pos)| pos)
+        });
+    if let (Some(pos), Some(mut player)) = (best, world.get_resource_mut::<Player>()) {
+        let (h, p) = nvf_play::dialogue_look::aim(player.eye(), [pos.x, pos.y, pos.z + 32.0]);
+        player.heading = h;
+        player.pitch = p;
+    }
+}
+
 pub(super) fn activate(world: &mut World) -> bool {
     use fnv_sim::world::Outcome;
     use nvf_play::script::{activate_by_hand, ByHand};

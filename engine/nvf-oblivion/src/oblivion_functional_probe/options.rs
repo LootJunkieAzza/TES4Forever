@@ -132,6 +132,7 @@ pub(super) struct Trial {
     before: Option<OptionSnapshot>,
     changed: Option<OptionSnapshot>,
     direction: i32,
+    phase: u8,
 }
 impl Trial {
     pub(super) fn drive(
@@ -148,22 +149,31 @@ impl Trial {
             .get_resource::<OblivionOptionsState>()
             .is_some_and(|s| s.open)
         {
-            return true;
+            if tick == 1 {
+                if let Some(mut req) = world.get_resource_mut::<nvf_play::pause::PageRequest>() {
+                    req.0 = Some(Page::Settings { selected: None });
+                }
+            }
+            return tick >= 12;
         }
         let value = snapshot_option(world, key);
         let mut state = world.resource_mut::<OblivionOptionsState>();
-        match tick {
-            1 => state.set_page(page),
-            2 => {
+        match self.phase {
+            0 => {
+                state.set_page(page);
+                self.phase = 1;
+            }
+            1 => {
                 if !state.snapshot(key).is_some_and(|v| same(v, &value)) {
-                    return true;
+                    return tick >= 12;
                 }
                 out.insert("control".into(), json!(name));
                 self.direction = if value.slider_frac > 0.5 { -1 } else { 1 };
                 state.pending.push(OptionCommand::Step(key, self.direction));
                 self.before = Some(value);
+                self.phase = 2;
             }
-            3 => {
+            2 => {
                 let changed = !same(&value, self.before.as_ref().unwrap());
                 out.insert("changed".into(), json!(changed));
                 out.insert(
@@ -179,9 +189,13 @@ impl Trial {
                 }
                 self.changed = Some(value);
                 state.set_page(OptionsPage::Hub);
+                self.phase = 3;
             }
-            4 => state.set_page(page),
-            5 => {
+            3 => {
+                state.set_page(page);
+                self.phase = 4;
+            }
+            4 => {
                 let before = self.before.as_ref().unwrap();
                 out.insert(
                     "reopened".into(),
@@ -199,6 +213,7 @@ impl Trial {
                         ControlWidget::Choice => OptionCommand::Step(key, -self.direction),
                     });
                 }
+                self.phase = 5;
             }
             _ => {
                 out.insert(

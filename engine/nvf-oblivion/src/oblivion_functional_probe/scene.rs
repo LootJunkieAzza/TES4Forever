@@ -91,7 +91,9 @@ pub fn install_materials<
 pub(super) fn prepare(world: &mut World, id: &str) {
     use crate::oblivion_test_aid::dispatch_capture;
     let cell = match id {
-        "population_ICMarketDistrict" | "plaza" | "theft" => Some("ICMarketDistrict03"),
+        "population_ICMarketDistrict" | "theft" => Some("ICMarketDistrict03"),
+        "plaza" => Some("ICMarketDistrict02"),
+        "water" => Some("ICMarketDistrict04"),
         "population_WeynonPrioryHouse" => Some("WeynonPrioryHouse"),
         "population_WeynonPrioryExterior" | "population_Tamriel" | "terrain" => {
             Some("WeynonPrioryExterior")
@@ -164,12 +166,24 @@ impl Survey {
             }
         }
         if id == "plaza" && tick == 10 {
-            // Existing stock market fixture, in game-space units.
+            // `ICMarketStreet01` center in `ICMarketDistrict02` (verified in Oblivion.esm:
+            // [32960, 70784, 3584]), framed north along the paved central street.
             crate::oblivion_test_aid::dispatch_capture(
                 world,
                 Capture::Goto(
-                    [32930., 67863., 3605.],
-                    Some((90f32.to_radians(), -10f32.to_radians())),
+                    [32960., 70350., 3680.],
+                    Some((0f32.to_radians(), -18f32.to_radians())),
+                ),
+            );
+        }
+        if id == "water" && tick == 10 {
+            // Unobstructed promenade edge in `ICMarketDistrict04` overlooking the 77-lilypad
+            // pool (`water_height = 3450.0`, lily centroid around [30100, 68300, 3450]).
+            crate::oblivion_test_aid::dispatch_capture(
+                world,
+                Capture::Goto(
+                    [30700., 68300., 3600.],
+                    Some((-90f32.to_radians(), -14f32.to_radians())),
                 ),
             );
         }
@@ -296,8 +310,21 @@ impl Survey {
                         .and_then(|b| b.edid.clone())
                     {
                         let name = name.to_ascii_lowercase();
-                        cobbles += usize::from(name.contains("cobble"));
-                        slabs += usize::from(name.contains("slab"));
+                        // Zero STAT/ACTI records in Oblivion.esm contain "cobble" or "slab";
+                        // the Market District plaza paving & masonry are `ICMarketStreet01`,
+                        // `ICDoorSteps01`, `ICStatueBase02`, and `ICHStonewallWell01`.
+                        cobbles += usize::from(
+                            name.contains("cobble")
+                                || name.contains("icmarketstreet")
+                                || name.contains("street")
+                                || name.contains("plaza"),
+                        );
+                        slabs += usize::from(
+                            name.contains("slab")
+                                || name.contains("doorsteps")
+                                || name.contains("statuebase")
+                                || name.contains("stonewallwell"),
+                        );
                     }
                 }
                 put!("cobbles", cobbles);

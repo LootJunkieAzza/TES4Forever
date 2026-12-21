@@ -1006,12 +1006,16 @@ fn sync(
     sim: Option<ResMut<SimState>>,
     vigor: Option<Res<vigor::VigorMenu>>,
     creator: Option<Res<crate::creator::CreatorData>>,
+    main_menu: Option<Res<crate::main_menu::MainMenu>>,
 ) {
     let (Some(mut script), Some(mut sim)) = (script, sim) else { return };
     // Native Oblivion typed menu queue (`fnv_game::oblivion_chargen`): RaceMenu,
     // ClassMenu, BirthsignMenu, and SewerExitReview consume straight from
     // `Game::oblivion_scripts.menu_requests` (SpellMaking/Enchantment are forwarded in `nvf_oblivion`).
     if nvf_assets::data::oblivion_game() {
+        if main_menu.is_some_and(|m| m.open) {
+            return;
+        }
         let obl_open = matches!(st.open, Some(OpenMenu::Oblivion(_)));
         if obl_open && st.answered {
             st.open = None;

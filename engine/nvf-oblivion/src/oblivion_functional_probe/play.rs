@@ -282,14 +282,33 @@ pub(super) fn hotkeys(
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut last: Local<Option<KeyCode>>,
 ) {
-    if let Some(k) = last.take() {
-        keys.release(k);
-    }
-    let Some(r) = r.filter(|r| r.stage == StepStage::Drive && matches!(r.ticks, 0 | 8)) else {
+    let Some(r) = r else {
+        if let Some(k) = last.take() {
+            keys.release(k);
+        }
         return;
     };
-    let Some(slot) = r.request.steps[r.cursor]
-        .id
+    let current_id = r
+        .request
+        .steps
+        .get(r.cursor)
+        .map(|s| s.id.as_str())
+        .unwrap_or("");
+    // Keep the field Hotkey Wheel visibly open through Observe/AwaitScreenshot so
+    // `hotkey1..8.png` capture the open brass wheel (`oblivion_menu` keeps
+    // `wheel.open = keys.any_pressed(DIGITS)` while outside Inventory).
+    let hold_wheel = current_id.starts_with("hotkey")
+        && ((r.stage == StepStage::Drive && r.ticks >= 8)
+            || matches!(r.stage, StepStage::Observe | StepStage::AwaitScreenshot));
+    if !hold_wheel {
+        if let Some(k) = last.take() {
+            keys.release(k);
+        }
+    }
+    if r.stage != StepStage::Drive || !matches!(r.ticks, 0 | 8) {
+        return;
+    }
+    let Some(slot) = current_id
         .strip_prefix("hotkey")
         .and_then(|s| s.parse::<usize>().ok())
         .and_then(|n| n.checked_sub(1))

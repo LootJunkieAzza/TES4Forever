@@ -106,6 +106,7 @@ struct ProbeRunner {
     option: options::Trial,
     before: receipts::Sample,
     baseline_feet: Option<[f32; 3]>,
+    save_issued: bool,
     step_fields: Map<String, Value>,
     screenshot_wait_frames: u16,
     pending_receipt: Arc<Mutex<Option<CapturedPngReceipt>>>,
@@ -133,6 +134,7 @@ impl ProbeRunner {
             option: default(),
             before: default(),
             baseline_feet: None,
+            save_issued: false,
             step_fields: Map::new(),
             screenshot_wait_frames: 0,
             pending_receipt: Arc::new(Mutex::new(None)),
@@ -721,6 +723,61 @@ fn after_capture(world: &mut World, request: &ProofRequest, cursor: usize) -> St
     StepStage::AwaitClose(60)
 }
 
+/// Closes every open menu/overlay so `PlayState::Playing` is restored before
+/// `save t141` or live `cast_*` spell probes execute (prevents `save: not now: a menu is open`).
+pub(super) fn close_all_menus(world: &mut World) {
+    if let Some(mut active) = world.get_resource_mut::<nvf_play::menu::ActiveMenu>() {
+        active.0 = None;
+    }
+    world.write_message(nvf_play::menu::MenuInput(
+        nvf_play::menu::model::Command::Close,
+    ));
+    if let Some(mut overlay) =
+        world.get_resource_mut::<crate::oblivion_menu::live_submenus::OblivionSubmenuOverlay>()
+    {
+        overlay.parent = None;
+        overlay.close();
+    }
+    if let Some(mut opts) = world.get_resource_mut::<crate::oblivion_options::OblivionOptionsState>()
+    {
+        opts.close();
+    }
+    if let Some(mut page) = world.get_resource_mut::<nvf_play::pause::Page>() {
+        *page = nvf_play::pause::Page::Main;
+    }
+    if let Some(mut req) = world.get_resource_mut::<nvf_play::pause::PageRequest>() {
+        req.0 = None;
+    }
+    if let Some(mut paused) = world.get_resource_mut::<nvf_play::pause::Paused>() {
+        paused.0 = false;
+    }
+    if let Some(mut wait) = world.get_resource_mut::<nvf_play::wait::WaitMenu>() {
+        wait.0 = None;
+    }
+    if let Some(mut levelup) = world.get_resource_mut::<nvf_play::levelup::LevelUpMenu>() {
+        levelup.open = None;
+    }
+    if let Some(mut lockpick) = world.get_resource_mut::<nvf_play::lockpick::LockpickScreen>() {
+        lockpick.0 = None;
+    }
+    if let Some(mut chargen) = world.get_resource_mut::<nvf_play::chargen::ChargenMenus>() {
+        chargen.open = None;
+        chargen.answered = false;
+    }
+    if let Some(mut main) = world.get_resource_mut::<nvf_play::main_menu::MainMenu>() {
+        main.open = false;
+    }
+    if let Some(mut script) = world.get_resource_mut::<nvf_play::script::ScriptState>() {
+        if let Some(rt) = script.rt.as_mut() {
+            rt.game.dialogue = None;
+            rt.game.menu = None;
+        }
+    }
+    if let Some(mut next) = world.get_resource_mut::<NextState<nvf_play::PlayState>>() {
+        next.set(nvf_play::PlayState::Playing);
+    }
+}
+
 /// Exclusive World system stepping the bounded functional probe state machine.
 fn step_probe_world(world: &mut World) {
     if world
@@ -778,9 +835,20 @@ fn step_probe_world(world: &mut World) {
             runner.survey = default();
             runner.items = default();
             runner.play = default();
+            runner.save_issued = false;
             if runner.request.phase == "story" {
                 scene::prepare(world, &step_id);
                 services::open(world, &step_id);
+                combat::prepare(world, &step_id);
+            }
+            if step_id.starts_with("opt_")
+                && !world
+                    .get_resource::<crate::oblivion_options::OblivionOptionsState>()
+                    .is_some_and(|s| s.open)
+            {
+                if let Some(mut req) = world.get_resource_mut::<nvf_play::pause::PageRequest>() {
+                    req.0 = Some(nvf_play::pause::Page::Settings { selected: None });
+                }
             }
             if matches!(
                 step_id.as_str(),
@@ -816,16 +884,14 @@ fn step_probe_world(world: &mut World) {
                 });
             }
             if step_id == "save" {
+                close_all_menus(world);
                 if let Some(mut checkpoint) = world.get_resource_mut::<Checkpoint>() {
                     checkpoint.armed = true;
                     if let Ok(mut values) = checkpoint.values.lock() {
                         *values = None;
                     }
                 }
-                // Trigger real console save to `t141` so `t141.nvfsave` is written to disk.
-                if let Some(mut aid) = world.get_resource_mut::<nvf_play::console::ConsoleAid>() {
-                    aid.capture_line("save t141".to_string());
-                }
+                runner.save_issued = false;
             }
             runner.stage = StepStage::Settle(4);
         }
@@ -852,6 +918,22 @@ fn step_probe_world(world: &mut World) {
             {
                 world.insert_resource(runner);
                 return;
+            }
+            if step_id == "save" && !runner.save_issued {
+                if let Some(why) = nvf_play::save::not_now(world) {
+                    if runner.ticks % 10 == 1 {
+                        info!("functional probe: save waiting to clear ({why}), closing menus");
+                    }
+                    close_all_menus(world);
+                } else if let Some(mut aid) =
+                    world.get_resource_mut::<nvf_play::console::ConsoleAid>()
+                {
+                    aid.capture_line("save t141".to_string());
+                    runner.save_issued = true;
+                }
+            }
+            if step_id == "goodsprings" && (15..30).contains(&runner.ticks) {
+                receipts::aim_nearest_activatable(world);
             }
             if runner.request.phase == "story" {
                 runner.survey.tick(world, &step_id, runner.ticks);
@@ -1317,4 +1399,46 @@ fn test_chargen_pause(g: &mut fnv_game::Game<'_>) {
     assert_eq!(game.actor_race(FormId::PLAYER_REF), Some(race));
     frame(&mut app, &mut game);
     assert!(game.is_dead(FormId::PLAYER_REF));
+}
+
+#[cfg(test)]
+#[test]
+fn close_all_menus_clears_every_blocking_menu() {
+    let mut world = World::new();
+    world.insert_resource(nvf_play::menu::ActiveMenu::default());
+    world.insert_resource(
+        crate::oblivion_menu::live_submenus::OblivionSubmenuOverlay::default(),
+    );
+    let mut opts = crate::oblivion_options::OblivionOptionsState::default();
+    opts.open = true;
+    world.insert_resource(opts);
+    world.insert_resource(nvf_play::pause::Page::Settings { selected: None });
+    world.insert_resource(nvf_play::pause::PageRequest(Some(
+        nvf_play::pause::Page::Settings { selected: None },
+    )));
+    world.insert_resource(nvf_play::pause::Paused(true));
+    world.insert_resource(nvf_play::wait::WaitMenu::default());
+    world.insert_resource(nvf_play::levelup::LevelUpMenu::default());
+    world.insert_resource(nvf_play::lockpick::LockpickScreen::default());
+    let mut chargen = nvf_play::chargen::ChargenMenus::default();
+    chargen.answered = true;
+    world.insert_resource(chargen);
+    let mut main = nvf_play::main_menu::MainMenu::default();
+    main.open = true;
+    world.insert_resource(main);
+    world.init_resource::<Messages<nvf_play::menu::MenuInput>>();
+    world.insert_resource(NextState::Pending(nvf_play::PlayState::Menu));
+
+    close_all_menus(&mut world);
+
+    assert!(!world.resource::<crate::oblivion_options::OblivionOptionsState>().open);
+    assert!(!world.resource::<nvf_play::pause::Paused>().0);
+    assert!(matches!(
+        *world.resource::<nvf_play::pause::Page>(),
+        nvf_play::pause::Page::Main
+    ));
+    assert!(world.resource::<nvf_play::pause::PageRequest>().0.is_none());
+    assert!(!world.resource::<nvf_play::main_menu::MainMenu>().open);
+    assert!(!world.resource::<nvf_play::chargen::ChargenMenus>().answered);
+    assert!(world.resource::<nvf_play::menu::ActiveMenu>().0.is_none());
 }

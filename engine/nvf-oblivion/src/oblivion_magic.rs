@@ -914,6 +914,35 @@ impl OblivionMagicRuntime {
     }
 }
 
+/// Resolves a real loaded `EFSH` shader for casting `effect_sig` in `school`.
+/// Prefers `MGEF.DATA[0x20]` (`effect_shader_id`), then `MGEF.DATA[0x24]`
+/// (`enchant_shader_id`), then the matching vanilla `Oblivion.esm` school shader
+/// (e.g. `effectEnchantConjuration` for `ZSKE`, which leaves `MGEF.DATA[0x20] = 0`).
+pub(crate) fn resolve_effect_shader_for_cast<'a>(
+    data: &'a OblivionMagicData,
+    cues: &fnv_game::oblivion_magic::SpellCuePaths,
+    school: MagicSchool,
+) -> Option<&'a EffectShaderDef> {
+    data.effect_shader(cues.effect_shader_id)
+        .or_else(|| data.effect_shader(cues.enchant_shader_id))
+        .or_else(|| {
+            let candidates: &[&str] = match school {
+                MagicSchool::Conjuration => &["effectEnchantConjuration", "effectSummonMythicDawn"],
+                MagicSchool::Destruction => &["effectFireDamage", "effectEnchantFireDamage"],
+                MagicSchool::Restoration => &["effectRestoreHealth", "effectFortifyHealth"],
+                MagicSchool::Alteration => &["effectShield", "effectFireShield"],
+                MagicSchool::Illusion => &["effectLight", "effectNightEye"],
+                MagicSchool::Mysticism => &["effectEnchantMysticism", "effectSoulTrap"],
+            };
+            candidates.iter().find_map(|want| {
+                data.effect_shaders
+                    .values()
+                    .find(|sh| sh.edid.eq_ignore_ascii_case(want))
+            })
+        })
+        .or_else(|| data.effect_shaders.values().next())
+}
+
 /// Builds an `OblivionEfshVisualRequest` from a resolved `EffectShaderDef`.
 fn build_efsh_request(
     target: FormId,
@@ -1445,7 +1474,7 @@ pub fn cast_oblivion_spell(
         let nif_path = resolve_effect_nif(mgef, eff_school);
         let cues = data.effect_cues(eff.effect_sig);
         let (_, bolt_sfx, hit_sfx, area_sfx) = resolve_effect_sfx(&data, eff.effect_sig, eff_school);
-        let efsh = data.effect_shader(cues.effect_shader_id).cloned();
+        let efsh = resolve_effect_shader_for_cast(&data, &cues, eff_school).cloned();
         let enchant_efsh = data.effect_shader(cues.enchant_shader_id).cloned();
         let delivery_spec = resolve_delivery(eff, mgef, spell.ignores_los());
 
@@ -4653,5 +4682,147 @@ mod tests {
         assert_eq!(rt2.item_charges.get(&FormId(0x0200_1234)), Some(&420.0));
         assert!(rt2.custom_item_enchants.contains_key(&FormId(0x0200_1234)));
         assert_eq!(roundtrip.paralyzed_actors, vec![(0x0200_0088, 4.5)]);
+    }
+
+    #[test]
+    fn cast_all_four_schools_deducts_magicka_and_emits_efsh() {
+        use fnv_game::oblivion_magic::{EffectShaderDef, OblivionMagicEffectDef};
+        let mut data = OblivionMagicData::default();
+        for (fid, edid) in [
+            (0x0008_52FE, "effectFireDamage"),
+            (0x0005_62C3, "effectRestoreHealth"),
+            (0x0017_7E4F, "effectShield"),
+            (0x0018_B576, "effectEnchantConjuration"),
+        ] {
+            data.effect_shaders.insert(
+                FormId(fid),
+                EffectShaderDef {
+                    form_id: FormId(fid),
+                    edid: edid.into(),
+                    flags: 0,
+                    fill_texture: String::new(),
+                    edge_texture: String::new(),
+                    fill_color: [128, 128, 255, 255],
+                    edge_color: [255, 255, 255, 255],
+                    fill_alpha_fade_in: 0.0,
+                    fill_full_alpha_time: 0.0,
+                    fill_alpha_fade_out: 0.0,
+                    fill_persist_alpha_ratio: 1.0,
+                    fill_alpha_pulse_amp: 0.0,
+                    fill_alpha_pulse_freq: 0.0,
+                    tex_anim_uv: [0.0, 0.0],
+                    edge_falloff: 1.0,
+                    edge_alpha_fade_in: 0.0,
+                    edge_full_alpha_time: 0.0,
+                    edge_alpha_fade_out: 0.0,
+                    edge_persist_alpha_ratio: 1.0,
+                    edge_alpha_pulse_amp: 0.0,
+                    edge_alpha_pulse_freq: 0.0,
+                    fill_full_alpha_ratio: 1.0,
+                    edge_full_alpha_ratio: 1.0,
+                    mem_src_blend: 0,
+                    mem_blend_op: 0,
+                    mem_ztest: 0,
+                    mem_dest_blend: 0,
+                    data_size: 96,
+                },
+            );
+        }
+        for (fid, sig, school, efsh_id) in [
+            (0x1872, *b"FIDG", MagicSchool::Destruction, 0x0008_52FE),
+            (0x188C, *b"REHE", MagicSchool::Restoration, 0x0005_62C3),
+            (0x189C, *b"SHLD", MagicSchool::Alteration, 0x0017_7E4F),
+            // Intentionally 0x0 to mirror vanilla Oblivion.esm `ZSKE`!
+            (0x18BC, *b"ZSKE", MagicSchool::Conjuration, 0),
+        ] {
+            let name = String::from_utf8_lossy(&sig).into_owned();
+            data.magic_effects_by_sig.insert(sig, FormId(fid));
+            data.magic_effects.insert(
+                FormId(fid),
+                OblivionMagicEffectDef {
+                    form_id: FormId(fid),
+                    edid: name.clone(),
+                    sig,
+                    name,
+                    description: String::new(),
+                    model_path: String::new(),
+                    icon_path: String::new(),
+                    flags: 0,
+                    base_cost: 1.0,
+                    associated_item: FormId(0),
+                    school,
+                    resist_value: -1,
+                    counter_effect_count: 0,
+                    counter_effects: Vec::new(),
+                    light_id: FormId(0),
+                    projectile_speed: 0.0,
+                    enchant_effect_id: FormId(efsh_id),
+                    enchant_shader_id: FormId(0),
+                    casting_sound_id: FormId(0),
+                    bolt_sound_id: FormId(0),
+                    hit_sound_id: FormId(0),
+                    area_sound_id: FormId(0),
+                    ce_enchant_factor: 1.0,
+                    ce_barter_factor: 1.0,
+                },
+            );
+        }
+        let mut rt = OblivionMagicRuntime {
+            data: Some(data),
+            ..Default::default()
+        };
+        let mut ch = OblivionCharacterState {
+            magicka: 200.0,
+            max_health: 100.0,
+            health: 50.0,
+            ..Default::default()
+        };
+        ch.skills[fnv_game::oblivion_rpg::OblivionSkill::Destruction.index()] = 25;
+        ch.skills[fnv_game::oblivion_rpg::OblivionSkill::Restoration.index()] = 25;
+        ch.skills[fnv_game::oblivion_rpg::OblivionSkill::Alteration.index()] = 25;
+        ch.skills[fnv_game::oblivion_rpg::OblivionSkill::Conjuration.index()] = 25;
+        let cases = [
+            (0xA97DF, *b"FIDG", CastDelivery::OnTarget, 10),
+            (0x27442, *b"REHE", CastDelivery::OnSelf, 10),
+            (0xA97A7, *b"SHLD", CastDelivery::OnSelf, 10),
+            (0xAA05F, *b"ZSKE", CastDelivery::OnSelf, 20),
+        ];
+        for (fid, sig, delivery, cost) in cases {
+            let spell = SpellDef {
+                form_id: FormId(fid),
+                edid: format!("Probe_{fid:X}"),
+                name: format!("Probe_{fid:X}"),
+                spell_type: SpellType::Spell,
+                cost,
+                mastery: fnv_game::oblivion_rpg::MasteryTier::Novice,
+                flags: 0,
+                effects: vec![EffectItemDef {
+                    effect_sig: sig,
+                    magnitude: 8,
+                    area: 0,
+                    duration: 10,
+                    delivery,
+                    actor_value: -1,
+                }],
+            };
+            let mp_before = ch.magicka;
+            let (_outcome, events) = cast_oblivion_spell(
+                &mut rt,
+                &mut ch,
+                &spell,
+                AnimPerspective::FirstPerson,
+                [0.0; 3],
+                [0.0, 1.0, 0.0],
+                1.0,
+                None,
+                None,
+                1.0,
+                1.0,
+            )
+            .expect("probe school cast succeeds");
+            assert!(ch.magicka < mp_before, "spell {fid:X} must deduct magicka");
+            assert!(!events.cast_requests.is_empty(), "spell {fid:X} must emit cast_request");
+            assert!(!events.efsh_requests.is_empty(), "spell {fid:X} must emit efsh_request");
+        }
     }
 }

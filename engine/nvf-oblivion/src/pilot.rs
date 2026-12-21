@@ -275,6 +275,66 @@ impl ExteriorProgress {
         base + f64::from((self.previous + self.best - 12288.).max(0.) / 80.).min(3600.)
     }
 }
+/// [design] Oblivion melee flank steering around a friendly actor blocking the
+/// direct line to a hostile target. Instead of toggling left/right every second
+/// (which yields zero net displacement behind allies during `MQ04` Weynon Priory),
+/// commit to the open lateral side derived from the 2D cross product of
+/// `(target - eye)` and `(blocker - eye)`, push forward to circle around the
+/// ally, and flip sides only after staying blocked for a full flank cycle.
+pub fn avoid_blocker(
+    eye: [f32; 3],
+    target: [f32; 3],
+    blocker: [f32; 3],
+    stuck_secs: f64,
+    prev_side: Option<f32>,
+    is_melee: bool,
+) -> (f32, f32, f32) {
+    const FLIP_AFTER_SECS: f64 = 2.5;
+    let dx = target[0] - eye[0];
+    let dy = target[1] - eye[1];
+    let bx = blocker[0] - eye[0];
+    let by = blocker[1] - eye[1];
+    // Positive cross => blocker lies to the left of player->target line (in XY where
+    // +heading turns clockwise: forward = (sin h, cos h), right = (cos h, -sin h)).
+    // So blocker on left => strafe right (+1.0); blocker on right => strafe left (-1.0).
+    let cross = dx * by - dy * bx;
+    let preferred = if cross.abs() > 1e-2 {
+        if cross > 0.0 { 1.0 } else { -1.0 }
+    } else {
+        1.0
+    };
+    let cycle = (stuck_secs.max(0.0) / FLIP_AFTER_SECS).floor() as i64;
+    let base_side = prev_side.filter(|s| s.abs() > 0.5).unwrap_or(preferred);
+    let side = if cycle % 2 == 0 { base_side } else { -base_side };
+    let forward = if is_melee { 0.85 } else { 0.0 };
+    (side, forward, base_side)
+}
+
+#[test]
+fn ally_blocker_flanks_without_oscillating_and_advances_in_melee() {
+    let eye = [0.0, 0.0, 112.0];
+    let target = [0.0, 300.0, 112.0];
+    // Blocker offset slightly left (-X) -> choose right flank (+1.0) and push forward.
+    let (s0, f0, base) = avoid_blocker(eye, target, [-25.0, 120.0, 112.0], 0.0, None, true);
+    assert_eq!(s0, 1.0);
+    assert_eq!(base, 1.0);
+    assert!(f0 > 0.5);
+    // Remains committed through 1.0s and 2.0s instead of oscillating back left!
+    let (s1, _, _) = avoid_blocker(eye, target, [-25.0, 120.0, 112.0], 1.1, Some(base), true);
+    let (s2, _, _) = avoid_blocker(eye, target, [-25.0, 120.0, 112.0], 2.2, Some(base), true);
+    assert_eq!(s1, 1.0);
+    assert_eq!(s2, 1.0);
+    // After a full 2.5s flank cycle still blocked, flips cleanly to break corner traps.
+    let (s3, _, _) = avoid_blocker(eye, target, [-25.0, 120.0, 112.0], 2.6, Some(base), true);
+    assert_eq!(s3, -1.0);
+    // Blocker on right (+X) -> choose left flank (-1.0).
+    let (sr, _, _) = avoid_blocker(eye, target, [30.0, 120.0, 112.0], 0.0, None, true);
+    assert_eq!(sr, -1.0);
+    // Ranged keeps forward 0.0.
+    let (_, fr, _) = avoid_blocker(eye, target, [-10.0, 120.0, 112.0], 0.0, None, false);
+    assert_eq!(fr, 0.0);
+}
+
 #[test]
 fn long_walk_earns_bounded_time_without_credit_for_loops() {
     let mut p = ExteriorProgress::default();
