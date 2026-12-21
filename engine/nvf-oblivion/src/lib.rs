@@ -59,6 +59,7 @@ impl Plugin for OblivionPlayPlugin {
             oblivion_magic::OblivionMagicPlugin,
         ));
         oblivion_combat_hooks::install(app);
+        app.add_systems(Update, ai::sync_prison_wall);
         oblivion_hud::add_systems(app);
         oblivion_menu::install(app);
         oblivion_pause::install(app);

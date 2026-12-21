@@ -361,6 +361,7 @@ pub fn consume_pending_ai_outputs(state: &mut OblivionAiSystemState) -> Consumed
 /// shop operating hours, and pending intents produced each frame.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct OblivionAiSystemState {
+    pub prison_stage: Option<i32>,
     pub pathgrids: BTreeMap<u32, PathGrid>,
     pub npcs: BTreeMap<FormId, OblivionNpcAiState>,
     pub faction_reactions: BTreeMap<(FormId, FormId), i32>,
@@ -1941,4 +1942,258 @@ fn continuous_packages_do_not_complete_and_flee_ambush_door_work() {
     step_oblivion_ai_state(&mut state2, 0.5);
     let out2 = consume_pending_ai_outputs(&mut state2);
     assert_eq!(out2.door_transitions, vec![(traveler, 0x1002, [500.0, 500.0, 0.0])]);
+}
+
+
+// Oblivion.esm CharacterGen stage 10 runs EVP on the three leaders. Baurus
+// has his own later travel condition. Recheck on transitions, including a
+// restored save, without restarting a package on every simulation step.
+pub fn sync_prison_packages(game: &mut fnv_game::Game<'_>, state: &mut OblivionAiSystemState) {
+    let stage = game.quests.get(&fnv_game::oblivion_chargen::QUEST_CHARACTERGEN).map(|q| q.stage());
+    if state.prison_stage == stage {
+        return;
+    }
+    state.prison_stage = stage;
+    if let Some(stage @ 10..=19) = stage {
+        for id in [0x32a15, 0x32a16, 0x32a17, 0x32a18] {
+            let actor = FormId(id);
+            if game.present(actor) && !game.ai_off(actor) && !game.is_dead(actor) {
+                let package = game.evaluate_package(actor);
+                bevy::log::info!("CharacterGen {stage} actor {actor:?} selected {package:?}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn prison_marker_travel_moves_the_emperor_and_blades_downstairs() {
+    let mut state = OblivionAiSystemState::default();
+    let cell = 0x1fbb9;
+    state.player_cell_id = cell;
+    for (actor, package) in [(0x32a18, 0x32ae8), (0x32a15, 0x32ae9), (0x32a16, 0x32aea), (0x32a17, 0x32aeb)] {
+        let mut npc = OblivionNpcAiState {
+            form_id: FormId(actor), cell_id: cell, pos: [-500., 1100., 480.], ..Default::default()
+        };
+        apply_authoritative_game_sync(&mut npc, Some(FormId(package)), Some(OblivionPackageType::Travel),
+            None, Some(cell), Some([0., 400., 0.]), None);
+        state.npcs.insert(npc.form_id, npc);
+    }
+    for _ in 0..60 {
+        step_oblivion_ai_state(&mut state, 1.0 / 60.0);
+    }
+    for npc in state.npcs.values() {
+        assert!(npc.pos[1] < 1100. && npc.pos[2] < 480., "{:?}", npc.pos);
+    }
+}
+
+
+// Oblivion.esm CGPrisonSecretWallSwitchSCRIPT requests Forward on this
+// ACTI. CharacterGen 19 is the timer's completion, including on restored saves.
+// Other activators (including the switch itself) retain their collision.
+const PRISON_WALL: FormId = FormId(0x1fc41);
+
+fn wall_open(group: Option<&str>, stage: i32) -> bool {
+    group.map_or(stage >= 19, |name| name.eq_ignore_ascii_case("Forward"))
+}
+
+pub(crate) fn sync_prison_wall(
+    script: Option<bevy::prelude::Res<nvf_play::script::ScriptState>>,
+    phys: Option<bevy::prelude::ResMut<nvf_play::phys::PhysState>>,
+) {
+    let Some(rt) = script.as_deref().and_then(|s| s.rt.as_ref()) else { return };
+    let Some(mut phys) = phys else { return };
+    if !rt.game.is_oblivion() || !phys.ref_cell.contains_key(&PRISON_WALL.0) {
+        return;
+    }
+    let stage = rt.game.quests.get(&fnv_game::oblivion_chargen::QUEST_CHARACTERGEN).map_or(0, |q| q.stage());
+    let group = rt.game.anims.asked(PRISON_WALL).map(|(_, name)| name);
+    if wall_open(group, stage) && phys.has_collision(PRISON_WALL.0) && release_wall(&mut phys.world, group, stage) {
+        phys.animated.remove(&PRISON_WALL.0);
+        bevy::log::info!("CharacterGen {stage} prison wall collision released ({group:?})");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn secret_wall_only_clears_after_switch_or_restored_open_stage() {
+    assert!(!wall_open(None, 18));
+    assert!(wall_open(Some("forward"), 18));
+    assert!(wall_open(None, 19));
+    assert!(!wall_open(Some("Backward"), 19));
+}
+
+
+fn release_wall(world: &mut fnv_phys::PhysWorld, group: Option<&str>, stage: i32) -> bool {
+    wall_open(group, stage) && world.remove_ref(PRISON_WALL.0)
+}
+
+#[cfg(test)]
+#[test]
+fn prison_wall_nif_loses_its_real_collision_bodies_on_forward() {
+    let Some(path) = std::env::var_os("NVF_TEST_PRISON_WALL_NIF") else { return };
+    let bytes = std::fs::read(path).unwrap();
+    let schema = fnv_nif::Schema::load_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/nif")).unwrap();
+    let file = fnv_nif::NifFile::parse(&bytes, Some(&schema)).unwrap();
+    let decoded = fnv_nif::scene::Decoded::new(&file, &bytes, &schema);
+    let (objects, _) = fnv_collide::nif::collision_objects(&file, &decoded);
+    let mut world = fnv_phys::PhysWorld::new(Default::default());
+    let pose = fnv_phys::RefPose {
+        form_id: PRISON_WALL.0, position: [0.; 3],
+        rotation: [1., 0., 0., 0., 1., 0., 0., 0., 1.], scale: 1.,
+    };
+    world.add_ref(&pose, &objects);
+    assert!(!release_wall(&mut world, None, 18));
+    assert!(!world.ref_bodies(PRISON_WALL.0).is_empty());
+    assert!(release_wall(&mut world, Some("Forward"), 18));
+    assert!(world.ref_bodies(PRISON_WALL.0).is_empty());
+}
+
+
+#[cfg(test)]
+#[test]
+fn installed_prison_packages_select_real_marker_targets() {
+    use fnv_esm::{LoadOrder, Plugin, Schema};
+    use fnv_game::data::GameData;
+    use fnv_game::game::{Game, GameConfig};
+    use fnv_script::FunctionTable;
+    use fnv_sim::{FormStore, RefTable, SimConfig, World};
+    use std::path::Path;
+    let Ok(root) = std::env::var("NVF_OBLIVION_DATA") else { return };
+
+    let esm = Path::new(&root).join("Data").join("Oblivion.esm");
+    let plugins = [Plugin::open(&esm).expect("open Oblivion.esm")];
+    let lo = LoadOrder::new(&plugins).expect("load order builds");
+    let schema_dir = fnv_esm::schema::schema_dir_for(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas"),
+        fnv_esm::HeaderFormat::Tes4,
+    );
+    let schema = Schema::load_dir(&schema_dir).expect("oblivion schema loads");
+    let forms = FormStore::build(&lo, &schema);
+    let refs = RefTable::build(&lo, &schema);
+    let table = FunctionTable::builtin().expect("builtin table");
+    let functions: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+    let data = GameData::build(&lo, &schema, table, &functions, &refs);
+    assert!(data.is_oblivion());
+
+    let chargen_quest = FormId(0x0002_466E);
+    let chargen_script = FormId(0x0002_480B);
+    assert!(data.quests.contains_key(&chargen_quest), "CharacterGen quest present");
+    assert!(data.scripts.contains_key(&chargen_script), "CharGenQuest script present");
+
+    let world = World::new(&forms, &refs, SimConfig::default());
+    let mut g = Game::new(&data, world, GameConfig::default());
+    let cell = refs.get(FormId(0x32a15)).unwrap().cell.unwrap();
+    g.world.get(FormId::PLAYER_REF).unwrap().cell = Some(cell);
+
+    g.set_loaded([cell].into_iter().collect());
+    g.start_chargen_quest(chargen_quest);
+    g.start_quest(fnv_game::oblivion_chargen::QUEST_MQ01);
+    g.cfg.frame_seconds = 0.1;
+    g.cfg.package_interval = Some(1.);
+    let mut state = OblivionAiSystemState::default();
+    for _ in 0..300 {
+        g.tick();
+        if g.quest_state(chargen_quest).stage() == 6 { break; }
+    }
+    assert_eq!(g.quest_state(chargen_quest).stage(), 6);
+    let marker = refs.get(FormId(0x4f702)).unwrap().pos;
+    let retreat = refs.get(FormId(0x97a3b)).unwrap().pos;
+    let feet = &mut g.world.get(FormId::PLAYER_REF).unwrap().pos;
+    for _ in 0..30 {
+        let [forward, right] = prison_input(6, *feet, 0., marker, retreat);
+        feet[0] += right * 5.;
+        feet[1] += forward * 5.;
+    }
+    assert!(prison_input(13, *feet, 0., marker, retreat)[1] > 0.);
+    for _ in 0..600 {
+        g.tick();
+        sync_prison_packages(&mut g, &mut state);
+        if g.quest_state(chargen_quest).stage() >= 10 { break; }
+    }
+    assert_eq!(g.quest_state(chargen_quest).stage(), 10);
+    state.pathgrids = PathGrid::from_load_order(&lo);
+    for (stage, id, expected) in [(10, 0x32a18, 0x32ae8), (10, 0x32a15, 0x32ae9), (10, 0x32a16, 0x32aea), (14, 0x32a17, 0x32aeb)] {
+        if state.prison_stage != Some(stage) {
+            assert!(g.set_stage(chargen_quest, stage));
+            sync_prison_packages(&mut g, &mut state);
+        }
+        let actor = FormId(id);
+        let package = g.extra.get(&actor).and_then(|e| e.current_package);
+        assert_eq!(package, Some(FormId(expected)), "actor {id:x}, expected {:?}", g.package_def(&FormId(expected)));
+        let def = g.package_def(&FormId(expected)).unwrap();
+        let Some(fnv_game::package::LocationKind::NearReference(Some(marker))) = def.location.as_ref().map(|l| l.kind) else {
+            panic!("missing marker {def:?}");
+        };
+        let start = refs.get(actor).unwrap();
+        let dest = refs.get(marker).unwrap();
+        assert_eq!(start.cell, dest.cell);
+        let cell = start.cell.unwrap().0;
+        state.player_cell_id = cell;
+        let mut npc = OblivionNpcAiState { form_id: actor, cell_id: cell, pos: start.pos, ..Default::default() };
+        apply_authoritative_game_sync(&mut npc, package, map_package_type(def.ty), Some(marker), Some(cell), Some(dest.pos), None);
+        state.npcs.insert(actor, npc);
+        for _ in 0..300 {
+            step_oblivion_ai_state(&mut state, 1.0 / 60.0);
+        }
+        let pos = state.npcs[&actor].pos;
+        assert!(pos[2] < start.pos[2] - 10., "{id:x} {:?} -> {pos:?}, target {:?}", start.pos, dest.pos);
+    }
+
+    assert!(g.set_stage(chargen_quest, 18));
+    sync_prison_packages(&mut g, &mut state);
+    let renote = FormId(0x32a15);
+    let switch = FormId(0x4e90d);
+    assert_eq!(g.extra[&renote].current_package, Some(FormId(0x4d84d)));
+    g.activate(renote, switch, fnv_game::game::ActMode::Hand).unwrap();
+    assert!(wall_open(g.anims.asked(PRISON_WALL).map(|(_, name)| name), 18));
+}
+
+
+// The first MQ01 walk targets IDCrumbleWall01 beyond a scripted barrier.
+// Approach the gate for ValenDrethScript, then move away when Glenroy asks
+// (CGTriggerZoneCellScript). Use ordinary pilot input. Never set a quest
+// stage, complete a package, or report arrival on behalf of the pilot.
+pub fn pilot_prison_approach(
+    to: &str,
+    script: &nvf_play::script::ScriptState,
+    sim: &nvf_play::sim::SimState,
+    player: &nvf_play::player::Player,
+    intent: &mut nvf_play::player::MoveIntent,
+) -> bool {
+    let Some(rt) = script.rt.as_ref() else { return false };
+    if !rt.game.is_oblivion() || !to.eq_ignore_ascii_case("0x0003E31C") {
+        return false;
+    }
+    let Some(quest) = rt.game.quests.get(&fnv_game::oblivion_chargen::QUEST_CHARACTERGEN) else { return false };
+    let stage = quest.stage();
+    let Some(marker) = sim.refs.get(FormId(0x4f702)) else { return false };
+    if stage >= 19 || !quest.running || marker.cell.is_none()
+        || sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.cell) != marker.cell
+        || wall_open(rt.game.anims.asked(PRISON_WALL).map(|(_, name)| name), stage)
+    {
+        return false;
+    }
+    let Some(trigger) = sim.refs.get(FormId(0x97a3b)) else { return false };
+    let [forward, right] = prison_input(stage, player.feet, player.heading, marker.pos, trigger.pos);
+    intent.forward = forward;
+    intent.right = right;
+    true
+}
+
+fn prison_input(stage: i32, feet: [f32; 3], heading: f32, marker: [f32; 3], retreat: [f32; 3]) -> [f32; 2] {
+    // [design] Leave room inside the script's 610-unit radius, and stop
+    // walking against the wall once inside the retreat trigger.
+    let (goal, radius) = match stage {
+        6 => (marker, 520.0),
+        13 => (retreat, 48.0),
+        _ => return [0.; 2],
+    };
+    let dx = goal[0] - feet[0];
+    let dy = goal[1] - feet[1];
+    if dx.hypot(dy) <= radius {
+        return [0.; 2];
+    }
+    let bearing = dx.atan2(dy) - heading;
+    [bearing.cos(), bearing.sin()]
 }

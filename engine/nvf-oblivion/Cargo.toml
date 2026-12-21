@@ -28,4 +28,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
+fnv-nif.workspace = true
+fnv-collide.workspace = true
 nvf-play = { workspace = true, features = ["test-support"] }

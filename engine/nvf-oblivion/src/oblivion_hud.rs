@@ -603,12 +603,14 @@ pub(crate) fn add_systems(app: &mut App) {
                 draw_notifications,
             )
                 .chain()
+                .run_if(first_render_substep)
                 .in_set(PlaySet::Ui)
                 .after(HudSet),
         )
         .add_systems(
             PostUpdate,
             hide_fnv_hud
+                .run_if(first_render_substep)
                 .after(nvf_play::hud::HudHidePartsSet)
                 .before(nvf_play::tiles::vanilla::HideHandBuiltSet)
                 .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
@@ -2722,4 +2724,9 @@ mod tests {
         assert_eq!(activate_icon_rect(5), Rect::new(320.0, 0.0, 384.0, 64.0));
         assert_eq!(activate_icon_rect(99), Rect::new(704.0, 0.0, 768.0, 64.0));
     }
+}
+
+
+fn first_render_substep(step: Option<Res<bevy::pbr::FirstRenderSubstep>>) -> bool {
+    step.is_none_or(|s| s.0)
 }

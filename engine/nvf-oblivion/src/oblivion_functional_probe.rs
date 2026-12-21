@@ -547,6 +547,11 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
 
 /// Exclusive World system stepping the bounded functional probe state machine.
 fn step_probe_world(world: &mut World) {
+    if world.get_resource::<nvf_play::loading::Loading>().is_some_and(|l| l.active())
+        || world.get_resource::<nvf_play::pause::WorldAidClock>().is_some_and(|c| c.at(0.0).is_none())
+    {
+        return;
+    }
     let Some(mut runner) = world.remove_resource::<ProbeRunner>() else {
         return;
     };
@@ -782,4 +787,22 @@ mod tests {
         );
         assert_eq!(nvf_play::script::parse_capture("4.5:proof"), None);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn probe_starts_on_first_uncovered_frame() {
+    let mut world = World::new();
+    world.insert_resource(ProbeRunner::new(ProofRequest {
+        version: 1, run: String::new(), phase: String::new(), steps: Vec::new(),
+    }));
+    world.insert_resource(nvf_play::loading::Loading::starting_for_test(true));
+    for _ in 0..40 {
+        step_probe_world(&mut world);
+    }
+    assert_eq!(world.resource::<ProbeRunner>().frame, 0);
+    assert!(!world.resource::<ProbeRunner>().announced_ready);
+    world.remove_resource::<nvf_play::loading::Loading>();
+    step_probe_world(&mut world);
+    assert_eq!(world.resource::<ProbeRunner>().frame, 1);
 }

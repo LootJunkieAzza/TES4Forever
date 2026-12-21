@@ -395,3 +395,35 @@ impl LevelBuild {
 
 #[cfg(test)]
 mod tests;
+
+
+impl Tree {
+    /// TES4 leaf atlas rows are indexed from the bottom. Translate the stored
+    /// rectangle into DDS rows without mirroring the image inside the card.
+    pub fn align_tes4_leaf_rows(&mut self) {
+        for quad in &mut self.leaf_uvs {
+            let rows = [quad[1], quad[3], quad[5], quad[7]];
+            let low = rows.into_iter().fold(f32::INFINITY, f32::min);
+            let high = rows.into_iter().fold(f32::NEG_INFINITY, f32::max);
+            for v in quad.iter_mut().skip(1).step_by(2) {
+                *v = (1.0 - high + (*v - low)).clamp(0.0, 1.0);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn tes4_pine_cards_keep_the_large_spray_separate_from_the_two_small_sprays() {
+    let split = 300.0 / 512.0;
+    let mut tree = Tree {
+        bark_texture: String::new(), seed: 0, levels: vec![], leaf_maps: vec![], fronds: FrondInfo::default(),
+        leaf_uvs: vec![
+            [1., split, 0., split, 0., 0., 1., 0.],
+            [0.5, 1., 0., 1., 0., split, 0.5, split],
+        ],
+    };
+    tree.align_tes4_leaf_rows();
+    assert_eq!(tree.leaf_uvs[0], [1., 1., 0., 1., 0., 1. - split, 1., 1. - split]);
+    assert_eq!(tree.leaf_uvs[1], [0.5, 1. - split, 0., 1. - split, 0., 0., 0.5, 0.]);
+}

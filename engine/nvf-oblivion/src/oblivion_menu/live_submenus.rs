@@ -542,6 +542,10 @@ fn run_obl_ui_test_aid(
     mut open_sub: MessageWriter<OpenOblivionSubmenu>,
     mut menu_state: ResMut<super::OblivionMenuState>,
     mut open_inv: MessageWriter<super::OpenInventory>,
+    mut paused: Option<ResMut<nvf_play::pause::Paused>>,
+    mut next: Option<ResMut<NextState<nvf_play::PlayState>>>,
+    mut options: Option<ResMut<crate::oblivion_options::OblivionOptionsState>>,
+    mut page: Option<ResMut<nvf_play::pause::Page>>,
     mut open_container: MessageWriter<nvf_play::OpenContainer>,
 ) {
     if !aid.loaded {
@@ -703,8 +707,21 @@ fn run_obl_ui_test_aid(
                 menu_state.set_tab(super::OblivionTab::JournalMap);
                 open_inv.write(super::OpenInventory);
             }
-            "map" => {
-                super::journal_map::set_journal_sub_tab(super::journal_map::JournalSubTab::WorldMap);
+            alias if options_alias(alias).is_some() => {
+                if let (Some(state), Some(page), Some(paused), Some(next)) = (
+                    options.as_deref_mut(), page.as_deref_mut(), paused.as_deref_mut(), next.as_deref_mut(),
+                ) {
+                    paused.0 = true;
+                    next.set(nvf_play::PlayState::Menu);
+                    *page = nvf_play::pause::Page::Settings { selected: None };
+                    state.open_from(crate::oblivion_options::OptionsOrigin::PauseMenu, super::assets::current_ui_layout());
+                    if let Some(Some(target)) = options_alias(alias) {
+                        state.set_page(target);
+                    }
+                }
+            }
+            alias if map_alias(alias).is_some() => {
+                super::journal_map::set_journal_sub_tab(map_alias(alias).unwrap());
                 menu_state.pending_tab = Some(super::OblivionTab::JournalMap);
                 menu_state.set_tab(super::OblivionTab::JournalMap);
                 open_inv.write(super::OpenInventory);
@@ -3988,4 +4005,40 @@ mod tests {
         assert_eq!(recharge_gold_cost(10.0, g), 10);
         assert_eq!(format_recharge_rate_label(g), "1g/pt");
     }
+}
+
+fn map_alias(name: &str) -> Option<super::journal_map::JournalSubTab> {
+    use super::journal_map::JournalSubTab::*;
+    match name {
+        "map" => Some(WorldMap),
+        "local_map" => Some(LocalMap),
+        _ => None,
+    }
+}
+
+// None inside Some preserves the active layout's landing page.
+fn options_alias(name: &str) -> Option<Option<crate::oblivion_options::OptionsPage>> {
+    use crate::oblivion_options::OptionsPage::*;
+    Some(match name {
+        "options" => None,
+        "options_video" => Some(Video),
+        "options_audio" => Some(Audio),
+        "options_gameplay" => Some(Gameplay),
+        "options_controls" => Some(Controls),
+        "options_tweaks" => Some(Features),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn capture_aliases_select_native_pages() {
+    use crate::oblivion_options::OptionsPage::*;
+    assert_eq!(map_alias("local_map"), Some(super::journal_map::JournalSubTab::LocalMap));
+    assert_eq!(options_alias("options"), Some(None));
+    for (name, page) in [("video", Video), ("audio", Audio), ("gameplay", Gameplay),
+        ("controls", Controls), ("tweaks", Features)] {
+        assert_eq!(options_alias(&format!("options_{name}")), Some(Some(page)));
+    }
+    assert_eq!(options_alias("options_missing"), None);
 }

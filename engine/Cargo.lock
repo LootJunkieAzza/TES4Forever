@@ -5897,9 +5897,11 @@ name = "nvf-oblivion"
 version = "0.10.0"
 dependencies = [
  "bevy",
+ "fnv-collide",
  "fnv-combat",
  "fnv-esm",
  "fnv-game",
+ "fnv-nif",
  "fnv-oblivion",
  "fnv-phys",
  "fnv-save",

@@ -168,8 +168,8 @@ impl Plugin for OblivionCombatRenderPlugin {
                 Update,
                 (
                     handle_arrow_spawns,
-                    sync_nocked_bow_arrow,
-                    pose_first_bow,
+                    sync_nocked_bow_arrow.run_if(crate::pilot_frame::first_substep),
+                    pose_first_bow.run_if(crate::pilot_frame::first_substep),
                     handle_arrow_impacts,
                     step_flying_arrows,
                     age_stuck_arrows,
@@ -186,7 +186,7 @@ impl Plugin for OblivionCombatRenderPlugin {
                 (
                     queue_oblivion_anims,
                     forward_oblivion_combat_sfx,
-                    sync_player_shield_block_pose,
+                    sync_player_shield_block_pose.run_if(crate::pilot_frame::first_substep),
                 )
                     .after(PlaySet::Activation)
                     .before(SfxSet)
@@ -394,6 +394,7 @@ fn handle_arrow_spawns(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn handle_arrow_impacts(
     mut commands: Commands,
     mut impacts: MessageReader<OblivionArrowImpact>,

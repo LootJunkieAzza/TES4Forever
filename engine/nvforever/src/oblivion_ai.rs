@@ -130,7 +130,7 @@ fn find_cross_cell_load_door(
     target_cell: u32,
 ) -> Option<([f32; 3], u32, [f32; 3])> {
     let s = sim?;
-    for p in s.refs.iter().map(|(_, p)| p) {
+    for p in s.refs.by_cell.get(&FormId(from_cell))?.iter().filter_map(|&id| s.refs.get(id)) {
         if p.cell != Some(FormId(from_cell)) {
             continue;
         }
@@ -219,6 +219,9 @@ fn tick_oblivion_ai(
         || paused.as_deref().is_some_and(|p| p.0)
     {
         return;
+    }
+    if let (Some(rt), Some(sim)) = (script.as_deref_mut().and_then(|s| s.rt.as_mut()), sim.as_deref_mut()) {
+        nvf_play::script::with_world(rt, sim, |rt| sync_prison_packages(&mut rt.game, &mut state));
     }
     let dt = time.delta_secs();
 

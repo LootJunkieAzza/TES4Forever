@@ -141,7 +141,7 @@ impl Plugin for OblivionMagicRenderPlugin {
                     step_rendered_projectiles,
                     step_magic_flashes_and_lights,
                     step_live_summon_ai,
-                    sync_bound_gear_fallback_transforms,
+                    sync_bound_gear_fallback_transforms.run_if(crate::pilot_frame::first_substep),
                     sync_oblivion_mgef_world_effects,
                 )
                     .chain()
