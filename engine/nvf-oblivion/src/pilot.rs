@@ -521,6 +521,139 @@ fn pilot_auto_confirm_leaves_real_player_chargen_open() {
     assert_eq!(app.world().resource::<Seen>().0, Some(false));
 }
 
+/// Idempotently blacklists a disabled load door in `tried` so route planning
+/// excludes it instead of looping on `Outcome::Disabled` (e.g. `0x04000D40` in `MS05`/`MS13`).
+/// Returns `true` when the door was newly added and callers should replan.
+pub fn blacklist_disabled_door(tried: &mut Vec<(u32, String)>, door: u32, reason: &str) -> bool {
+    if tried.iter().any(|(d, _)| *d == door) {
+        return false;
+    }
+    tried.push((door, reason.to_string()));
+    true
+}
+
+/// Returns `true` when `live` sits near world origin (`|pos| < 64u`) while the
+/// authoritative ESM placement sits far away (`|placed| > 1024u`), indicating a
+/// corrupted origin pose (such as `SavlianMatiusRef` `0x00028A7A` resolving to
+/// `(-9, -1, 1)` instead of `(-144866.2, -20019.7, 11366.6)` in `MQ03`).
+pub fn is_corrupted_origin_pose(live: [f32; 3], placed: [f32; 3]) -> bool {
+    let live_mag = live[0].hypot(live[1]).hypot(live[2]);
+    let placed_mag = placed[0].hypot(placed[1]).hypot(placed[2]);
+    live_mag < 64.0 && placed_mag > 1024.0
+}
+
+/// Resolves an Oblivion actor's cell and position, rejecting corrupted near-origin
+/// live poses unless the actor was explicitly moved there via script `teleported`.
+pub fn resolve_actor_pos(
+    live: Option<(Option<FormId>, [f32; 3])>,
+    placed: Option<(Option<FormId>, [f32; 3])>,
+    teleported: bool,
+) -> Option<(Option<FormId>, [f32; 3])> {
+    match (live, placed) {
+        (Some(l), Some(p)) if !teleported && is_corrupted_origin_pose(l.1, p.1) => Some(p),
+        (Some(l), _) => Some(l),
+        (None, Some(p)) => Some(p),
+        (None, None) => None,
+    }
+}
+
+/// Pure classifier for whether an Oblivion actor should be treated as a hostile
+/// pilot combat target. Rejects passive livestock (`WeynonPriorySheepRam`,
+/// `AIDT.aggression <= 5`) and friendly non-hostile NPCs (`Eronor`, `aggr <= 5`,
+/// `responsibility >= 50`) unless scripted into combat against the player via
+/// `StartCombat` (`forced == true`).
+pub fn classify_oblivion_threat(
+    aggression: i64,
+    responsibility: i64,
+    base_edid: &str,
+    forced_against_player: bool,
+) -> bool {
+    if forced_against_player {
+        return true;
+    }
+    if aggression <= 5 {
+        let lower = base_edid.to_ascii_lowercase();
+        let passive_livestock = ["sheep", "ram", "deer", "doe", "stag", "buck", "cow", "pig", "goat", "horse"]
+            .iter()
+            .any(|k| lower.contains(k));
+        if passive_livestock || responsibility >= 50 {
+            return false;
+        }
+        return false;
+    }
+    true
+}
+
+/// Checks whether `actor` is a genuine hostile Oblivion threat for pilot combat
+/// (excluding passive sheep `0x00027389` and friendly monk Eronor `0x00028C8E` in `MQ04`).
+pub fn is_valid_oblivion_threat(game: &Game<'_>, actor: FormId) -> bool {
+    if !game.is_oblivion() {
+        return true;
+    }
+    let forced = game.awareness.forced.contains(&(actor, FormId::PLAYER_REF));
+    if forced {
+        return true;
+    }
+    let base = game
+        .world
+        .peek(actor)
+        .map(|s| s.base)
+        .or_else(|| game.world.placed.get(actor).map(|p| p.base));
+    let Some(base_id) = base else {
+        return true;
+    };
+    let edid = game
+        .world
+        .forms
+        .get(base_id)
+        .and_then(|b| b.edid.clone())
+        .unwrap_or_default();
+    let (aggr, resp) = game
+        .data
+        .actors
+        .get(&base_id)
+        .map(|d| (d.aggression.unwrap_or(5), d.responsibility.unwrap_or(0)))
+        .unwrap_or((5, 0));
+    classify_oblivion_threat(aggr, resp, &edid, false)
+}
+
+#[test]
+fn disabled_door_is_excluded_and_blacklisted_without_looping() {
+    let mut tried = Vec::new();
+    let door = 0x0400_0D40;
+    assert!(blacklist_disabled_door(&mut tried, door, "activation returned disabled"));
+    assert!(!blacklist_disabled_door(&mut tried, door, "activation returned disabled"));
+    assert_eq!(tried.len(), 1);
+    assert_eq!(tried[0].0, door);
+}
+
+#[test]
+fn savlian_origin_pose_falls_back_to_esm_placement() {
+    let esm = (Some(FormId(0x0003_C3D8)), [-144866.2, -20019.7, 11366.6]);
+    let bad_live = (Some(FormId(0x0003_C3D8)), [-9.0, -1.0, 1.0]);
+    assert_eq!(resolve_actor_pos(Some(bad_live), Some(esm), false), Some(esm));
+    // Explicitly teleported actor keeps its live position.
+    assert_eq!(resolve_actor_pos(Some(bad_live), Some(esm), true), Some(bad_live));
+    // Normally moved actor (far from origin) keeps its live position.
+    let moved = (Some(FormId(0x0003_C3D8)), [-144200.0, -19800.0, 11400.0]);
+    assert_eq!(resolve_actor_pos(Some(moved), Some(esm), false), Some(moved));
+    // Actor legitimately placed near world origin keeps its live position.
+    let origin_esm = (Some(FormId(0x1000)), [10.0, 20.0, 0.0]);
+    assert_eq!(resolve_actor_pos(Some(bad_live), Some(origin_esm), false), Some(bad_live));
+}
+
+#[test]
+fn mq04_sheep_and_eronor_excluded_while_mythic_dawn_and_hostiles_kept() {
+    // MQ04MythicDawnAgent03Ref: AIDT aggr=0, resp=0, scripted StartCombat -> valid threat.
+    assert!(classify_oblivion_threat(0, 0, "MQ04MythicDawnAgent03", true));
+    // EronorRef: AIDT aggr=0, conf=10, resp=80, not forced -> excluded.
+    assert!(!classify_oblivion_threat(0, 80, "Eronor", false));
+    // CreatureRamWeynonPrioryRef: AIDT aggr=5, conf=35, resp=0, sheep -> excluded.
+    assert!(!classify_oblivion_threat(5, 0, "WeynonPriorySheepRam", false));
+    // Genuine aggressive hostile (e.g. wolf/bandit aggr=80) -> valid threat.
+    assert!(classify_oblivion_threat(80, 0, "CreatureWolf", false));
+}
+
 #[test]
 fn long_walk_earns_bounded_time_without_credit_for_loops() {
     let mut p = ExteriorProgress::default();

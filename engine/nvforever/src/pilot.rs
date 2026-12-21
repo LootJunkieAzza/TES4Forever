@@ -1307,7 +1307,12 @@ fn hdist(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 /// Where a reference is now: its cell and position.
 fn where_is(g: &Game, r: FormId) -> Option<(Option<FormId>, [f32; 3])> {
-    g.world.peek(r).map(|s| (s.cell, s.pos)).or_else(|| g.world.placed.get(r).map(|p| (p.cell, p.pos)))
+    let live = g.world.peek(r).map(|s| (s.cell, s.pos));
+    let placed = g.world.placed.get(r).map(|p| (p.cell, p.pos));
+    if g.is_oblivion() {
+        return nvf_oblivion::pilot::resolve_actor_pos(live, placed, g.teleported.contains(&r));
+    }
+    live.or(placed)
 }
 
 /// Whether two references' cells are in one space: the same interior, or the same
@@ -2199,6 +2204,21 @@ fn walk_inner(
         let gone: Vec<u32> = h.game(|g| nav.graph.door_locks.keys().copied().filter(|&d| is_disabled(g, d)).collect()).unwrap_or_default();
         params.owned_doors.extend(gone.iter().copied());
         params.open_doors.extend(gone);
+        // On TES4 PGRD routes, exclude disabled teleport load doors (e.g. `0x04000D40` in
+        // `MS05`/`MS13`) up front unless a switch wait is active for them.
+        if grid.is_some() {
+            let disabled_portals: Vec<u32> = h.game(|g| {
+                g.world.changed()
+                    .filter(|(id, _)| {
+                        g.world.placed.get(*id).is_some_and(|p| p.teleport.is_some())
+                            && g.world.is_enabled(*id) == Ok(false)
+                            && !w.poked.iter().any(|(_, tried)| *tried == id.0)
+                    })
+                    .map(|(id, _)| id.0)
+                    .collect()
+            }).unwrap_or_default();
+            params.refused_doors.extend(disabled_portals);
+        }
         // Standing off the navmesh (a given state's place, a ledge): onto the nearest
         // point of it within 500 units first, as the pilot's own clumsiness.
         // Or, none within the search's own reach of the start (512 units), within 4,096:
@@ -2717,6 +2737,12 @@ fn walk_inner(
         Steer::Door(d) => {
             // Out of the world, its switch used: the player waits at it, as for a lift's ride.
             let gone = h.game(|g| is_disabled(g, d.door)).unwrap_or(false);
+            if gone && !w.poked.iter().any(|(_, x)| *x == d.door) {
+                nvf_oblivion::pilot::blacklist_disabled_door(&mut w.tried, d.door, "door is disabled");
+                info!("pilot: step {}: door {:08X} is disabled with no pending switch: blacklisting and replanning", p.i, d.door);
+                (w.follower, w.door_since) = (None, None);
+                return Walked::Going;
+            }
             if gone && w.poked.iter().any(|(_, x)| *x == d.door) {
                 let since = *w.enable_wait.get_or_insert_with(|| {
                     info!("pilot: step {}: door {:08X} is not in the world yet after the player used its switch: waits for it (up to {ENABLE_WAIT:.0} s)", p.i, d.door);
@@ -2735,6 +2761,14 @@ fn walk_inner(
                 w.door_since = Some(p.now);
                 w.door_from = feet;
                 let r = h.activate(FormId(d.door));
+                if matches!(&r, Some(Ok(ByHand::Default(a))) if a.outcome == fnv_sim::world::Outcome::Disabled)
+                    && !w.poked.iter().any(|(_, x)| *x == d.door)
+                {
+                    nvf_oblivion::pilot::blacklist_disabled_door(&mut w.tried, d.door, "activation returned disabled");
+                    info!("pilot: step {}: door {:08X} returned disabled: blacklisting and replanning", p.i, d.door);
+                    (w.follower, w.door_since) = (None, None);
+                    return Walked::Going;
+                }
                 remember_scripted_load_door(w, d.door, here, p.now, h.phys.travel_serial, r.as_ref());
                 info!("pilot: step {}: goes through door {:08X}: {}", p.i, d.door, outcome(r.as_ref()));
                 // Why a door refused, for the report: a co-op guest was turned away at Doc
@@ -3848,6 +3882,7 @@ fn threat(g: &Game, friend: Option<FormId>, feet: [f32; 3], given_up: &[FormId])
         // [observed]); the bot fought them, and a flamer blast on Dog set off the gas
         // trap whose script kills the player (SCPT 0x01010DAB, round 17 [observed]).
         .filter(|(a, _)| !g.is_immune(**a))
+        .filter(|(a, _)| !g.is_oblivion() || nvf_oblivion::pilot::is_valid_oblivion_threat(g, **a))
         .filter_map(|(a, _)| where_is(g, *a).map(|(cell, pos)| (*a, cell, pos)))
         .filter(|(_, _, pos)| hdist(*pos, feet) < THREAT_RANGE)
         .min_by(|a, b| hdist(a.2, feet).total_cmp(&hdist(b.2, feet)))

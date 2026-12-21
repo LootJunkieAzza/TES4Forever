@@ -454,11 +454,15 @@ fn tick_oblivion_ai(
         let game_pos = space::to_game(global.translation());
         let sim_ref = sim.as_deref();
         let (cell_id, auth_pos) = sim_ref
-            .and_then(|s| s.world.peek(fid).map(|st| (st.cell.map_or(state.player_cell_id, |c| c.0), st.pos)))
-            .or_else(|| {
-                sim_ref
-                    .and_then(|s| s.refs.get(fid).and_then(|p| p.cell))
-                    .map(|c| (c.0, game_pos))
+            .and_then(|s| {
+                let placed = s.refs.get(fid).map(|p| (p.cell, p.pos));
+                let live = s.world.peek(fid).map(|st| (st.cell, st.pos));
+                let teleported = script
+                    .as_deref()
+                    .and_then(|sc| sc.rt.as_ref())
+                    .is_some_and(|rt| rt.game.teleported.contains(&fid));
+                nvf_oblivion::pilot::resolve_actor_pos(live, placed, teleported)
+                    .map(|(c, pos)| (c.map_or(state.player_cell_id, |c| c.0), pos))
             })
             .unwrap_or((state.player_cell_id, game_pos));
         let is_essential = script.as_deref().and_then(|s| s.rt.as_ref()).is_some_and(|rt| {
@@ -842,9 +846,14 @@ fn tick_oblivion_ai(
             locomotion.velocity = [0.0, speed];
             locomotion.turn = 0.0;
             if let Some(sim_mut) = sim.as_deref_mut() {
-                if let Ok(npc_world) = sim_mut.world.get(fid) {
-                    npc_world.pos = npc.pos;
-                    npc_world.rot[2] = npc.heading;
+                let placed_pos = sim_mut.refs.get(fid).map(|p| p.pos);
+                let poisoned = placed_pos
+                    .is_some_and(|p| nvf_oblivion::pilot::is_corrupted_origin_pose(npc.pos, p));
+                if !poisoned {
+                    if let Ok(npc_world) = sim_mut.world.get(fid) {
+                        npc_world.pos = npc.pos;
+                        npc_world.rot[2] = npc.heading;
+                    }
                 }
             }
         } else if npc.combat_target_player && npc.unconscious_timer <= 0.0 {
