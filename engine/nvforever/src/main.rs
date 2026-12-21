@@ -3375,6 +3375,8 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         } else {
             install_code_mods(&mut app, &args, &dev_cfg, fnv_install::EngineHome::user);
         }
+        nvf_oblivion::oblivion_functional_probe::install_materials::<water::WaterMaterial, tree::LeafMaterial, grass::GrassMaterial, grass::GrassInstancedMaterial, sky::SkyDome, sky::MoonDisc, terrain::TerrainMaterial, lod::LodState, sky::SkyState, anim_sounds::PlayerFootstep>(
+            &mut app, |m|m.extension.count, |l|(l.chunks,l.gen_pending()), |p|usize::from(wind_dust::precipitation_falls(p)));
         app.add_plugins(nvf_play::PlayPlugin(data))
             .add_plugins(nvf_oblivion::OblivionPlayPlugin)
             .init_resource::<world::ZeroEspClimateBackup>()
@@ -3697,7 +3699,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
         if let Some(r) = residents {
             app.insert_resource(r)
                 .add_systems(Startup, residents::log_startup)
-                .add_systems(Update, residents::drive.after(cell_buffer::remember).after(readahead::read_ahead).after(nvf_play::PlaySet::Scripts).before(nav::drive))
+                .add_systems(Update, residents::drive.run_if(nvf_oblivion::world_unheld).after(cell_buffer::remember).after(readahead::read_ahead).after(nvf_play::PlaySet::Scripts).before(nav::drive))
                 .add_systems(Update, residents::melee_knockback::arrange.after(residents::drive).run_if(resource_exists::<nvf_play::MeleeKnockbackAid>))
                 .add_systems(Last, residents::report.after(bevy::window::ExitSystems));
             // Patrols and sandboxes go on after a load where the save had them.

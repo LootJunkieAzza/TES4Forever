@@ -2592,7 +2592,8 @@ impl Plugin for OblivionMagicPlugin {
                     .chain()
                     .in_set(PlaySet::Input)
                     .run_if(in_state(PlayState::Playing))
-                    .run_if(nvf_assets::data::oblivion_game),
+                    .run_if(nvf_assets::data::oblivion_game)
+                    .run_if(crate::world_unheld),
             )
             .add_systems(
                 Update,
@@ -2605,7 +2606,8 @@ impl Plugin for OblivionMagicPlugin {
                     .chain()
                     .in_set(PlaySet::Activation)
                     .run_if(in_state(PlayState::Playing))
-                    .run_if(nvf_assets::data::oblivion_game),
+                    .run_if(nvf_assets::data::oblivion_game)
+                    .run_if(crate::world_unheld),
             );
     }
 }

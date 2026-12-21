@@ -515,6 +515,7 @@ pub struct OblivionMagicRenderStats {
     pub projectiles_spawned: u64,
     pub impacts_rendered: u64,
     pub efsh_applied: u64,
+    pub impact_material_updates: u64,
     pub summons_spawned: u64,
     pub summons_despawned: u64,
     pub bound_equipped: u64,

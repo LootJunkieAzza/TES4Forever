@@ -4,11 +4,18 @@
 //! (or a `proof <id>` step is explicitly scheduled via `NVF_PLAY_TEST_SCRIPT`).
 //! Zero overhead and zero log noise during normal gameplay, FNV, or TTW runs.
 
+mod combat;
 mod interactions;
+mod options;
+mod play;
+mod receipts;
+mod scene;
+mod services;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use fnv_sim::FormId;
+pub use scene::install_materials;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -48,6 +55,8 @@ pub struct ProofStep {
     pub id: String,
     #[allow(dead_code)]
     pub action: String,
+    #[serde(default)]
+    pub after: Option<String>,
 }
 
 /// Queue for ad-hoc `proof <id>` script commands (`script.rs` -> `test_aid.rs`).
@@ -72,6 +81,7 @@ enum StepStage {
     Drive,
     Observe,
     AwaitScreenshot,
+    AwaitClose(u8),
 }
 
 /// Active functional probe driver resource (only inserted when `NVF_PLAY_TEST_FUNCTIONS` is set).
@@ -83,6 +93,18 @@ struct ProbeRunner {
     stage: StepStage,
     frame: u64,
     announced_ready: bool,
+    story_start: Option<receipts::Sample>,
+    active_gate: Option<FormId>,
+    walk_speed: Option<f32>,
+    start_secs: Option<f32>,
+    initial: Option<BTreeMap<&'static str, String>>,
+    ticks: u16,
+    apex: f32,
+    play: play::Actions,
+    items: services::Items,
+    survey: scene::Survey,
+    option: options::Trial,
+    before: receipts::Sample,
     baseline_feet: Option<[f32; 3]>,
     step_fields: Map<String, Value>,
     screenshot_wait_frames: u16,
@@ -98,6 +120,18 @@ impl ProbeRunner {
             stage: StepStage::Prepare,
             frame: 0,
             announced_ready: false,
+            story_start: None,
+            active_gate: None,
+            walk_speed: None,
+            start_secs: None,
+            initial: None,
+            ticks: 0,
+            apex: 0.,
+            play: default(),
+            items: default(),
+            survey: default(),
+            option: default(),
+            before: default(),
             baseline_feet: None,
             step_fields: Map::new(),
             screenshot_wait_frames: 0,
@@ -116,14 +150,20 @@ pub(crate) fn install(app: &mut App) {
     let raw = match std::fs::read_to_string(&path) {
         Ok(s) => s,
         Err(e) => {
-            warn!("oblivion_functional_probe: cannot read {}: {e}", path.display());
+            warn!(
+                "oblivion_functional_probe: cannot read {}: {e}",
+                path.display()
+            );
             return;
         }
     };
     let req: ProofRequest = match serde_json::from_str(&raw) {
         Ok(r) => r,
         Err(e) => {
-            warn!("oblivion_functional_probe: invalid request {}: {e}", path.display());
+            warn!(
+                "oblivion_functional_probe: invalid request {}: {e}",
+                path.display()
+            );
             return;
         }
     };
@@ -134,13 +174,83 @@ pub(crate) fn install(app: &mut App) {
         );
         return;
     }
+    let valid = match req.phase.as_str() {
+        "story" | "cold" => nvf_assets::data::oblivion_game(),
+        "fnv" => {
+            !nvf_assets::data::oblivion_game() && req.steps.iter().all(|s| s.id == "goodsprings")
+        }
+        _ => false,
+    };
+    if !valid
+        || req.steps.iter().any(|s| {
+            s.id.is_empty() || !s.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        })
+    {
+        warn!("functional probe: incompatible game or invalid request");
+        return;
+    }
+    if req.phase == "story" || req.phase == "cold" {
+        app.init_resource::<Checkpoint>();
+        // Registered only for the isolated runner. The observer contributes
+        // no bytes to the save and does not participate in restoration.
+        nvf_play::save::add_save_hook(
+            app,
+            nvf_play::save::SaveHook {
+                key: "functional_snapshot_observer",
+                save: |world| {
+                    if let Some(checkpoint) = world.get_resource::<Checkpoint>() {
+                        if checkpoint.armed {
+                            if let Ok(mut values) = checkpoint.values.lock() {
+                                if values.is_none() {
+                                    *values = Some(compute_six_state_digests(world));
+                                }
+                            }
+                        }
+                    }
+                    None
+                },
+                load: |_, _| {},
+                remap: None,
+            },
+        );
+        if req.phase == "cold" {
+            app.add_systems(PostUpdate, cold_checkpoint);
+        }
+    }
+    if req.phase == "story" {
+        app.add_systems(
+            PreUpdate,
+            options::pointer
+                .after(bevy::input::InputSystems)
+                .before(bevy::ui::UiSystems::Focus),
+        )
+        .add_systems(
+            Update,
+            options::picked.before(nvf_play::main_menu::MenuChoice),
+        )
+        .add_systems(
+            Update,
+            interactions::tap
+                .after(nvf_play::PlaySet::Input)
+                .before(nvf_play::PlaySet::Activation),
+        )
+        .add_systems(PreUpdate, play::hotkeys.after(bevy::input::InputSystems))
+        .add_systems(Last, play::rested)
+        .add_systems(PreUpdate, combat::keys.after(bevy::input::InputSystems))
+        .add_systems(Last, combat::results);
+    }
     let ready_run = req.run.clone();
     let ready_phase = req.phase.clone();
     app.insert_resource(ProbeRunner::new(req))
         .add_systems(Startup, move || {
             info!("NVF_PROOF_READY {ready_run} {ready_phase}");
         })
-        .add_systems(Update, interactions::tap.after(nvf_play::PlaySet::Input).before(nvf_play::PlaySet::Activation))
+        .add_systems(
+            Update,
+            receipts::movement
+                .after(nvf_play::PlaySet::Input)
+                .before(nvf_play::PlaySet::Physics),
+        )
         .add_systems(Update, step_probe_world.after(nvf_play::PlaySet::Ui));
 }
 
@@ -241,7 +351,12 @@ fn write_captured_png(image: &Image, path: &Path) -> Option<String> {
         TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
     );
     let mut rgba = Vec::with_capacity((w as usize) * (h as usize) * 4);
-    for px in data.as_chunks::<4>().0.iter().take((w as usize) * (h as usize)) {
+    for px in data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .take((w as usize) * (h as usize))
+    {
         if bgra {
             rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
         } else {
@@ -258,6 +373,25 @@ fn write_captured_png(image: &Image, path: &Path) -> Option<String> {
     }
     std::fs::write(path, &encoded).ok()?;
     Some(sha256_hex(&encoded))
+}
+
+#[derive(Resource, Default)]
+struct Checkpoint {
+    armed: bool,
+    values: Mutex<Option<BTreeMap<&'static str, String>>>,
+}
+
+// apply_engine runs after PlaySet::Sync in Update. Read the restored
+// resources at the first PostUpdate before the next simulation tick.
+fn cold_checkpoint(world: &World) {
+    if !receipts::saved(world, "Loaded ") {
+        return;
+    }
+    if let Ok(mut values) = world.resource::<Checkpoint>().values.lock() {
+        if values.is_none() {
+            *values = Some(compute_six_state_digests(world));
+        }
+    }
 }
 
 /// Builds the 6 independent canonical state-group digests (`magic`, `world`, `combat`,
@@ -285,8 +419,8 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
                 "year": c.year,
                 "month": c.month,
                 "day": c.day,
-                "hour": (c.hour * 1000.0).round() as i64,
-                "days_passed": (c.days_passed * 1000.0).round() as i64,
+                "hour": c.hour.to_bits(),
+                "days_passed": c.days_passed.to_bits(),
             })
         })
         .unwrap_or(Value::Null);
@@ -295,7 +429,11 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
         .and_then(|s| s.rt.as_ref())
         .map(|rt| serde_json::to_value(&rt.game.oblivion_world).unwrap_or(Value::Null))
         .unwrap_or(Value::Null);
-    let world_val = json!({ "calendar": cal_val, "oblivion_world": obl_world_val });
+    let location = world
+        .get_resource::<nvf_play::Location>()
+        .map(|l| (l.world, l.interior));
+    let world_val =
+        json!({ "calendar": cal_val,"location":location, "oblivion_world": obl_world_val });
     out.insert("world", sha256_hex(canonical_json(&world_val).as_bytes()));
 
     // 3. combat: OblivionCombatState persistent snapshot
@@ -318,7 +456,21 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
             })
         })
         .unwrap_or(Value::Null);
-    out.insert("ai", sha256_hex(canonical_json(&ai_val).as_bytes()));
+    use crate::oblivion_ai_save::AiPersistence;
+    let ai_progress = world
+        .get_resource::<crate::ai::OblivionAiSystemState>()
+        .map(|ai| {
+            let mut payload = ai.save_payload();
+            payload.npcs.sort_by_key(|n| n.id);
+            for n in &mut payload.npcs {
+                n.completed.sort_unstable();
+            }
+            payload
+        });
+    out.insert(
+        "ai",
+        sha256_hex(canonical_json(&json!([ai_val, ai_progress])).as_bytes()),
+    );
 
     // 5. inventory: sorted PLAYER_REF inventory groups (base FormId, count, condition bits, equipped)
     let inv_val = world
@@ -326,10 +478,21 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
         .and_then(|s| s.world.peek(FormId::PLAYER_REF))
         .and_then(|r| r.inventory.as_ref())
         .map(|inv| {
-            let mut rows: Vec<(u32, i32, u32, bool)> = inv
+            let mut rows: Vec<_> = inv
                 .groups()
                 .filter(|(_, _, c)| *c > 0)
-                .map(|(id, ex, c)| (id.0, c, ex.condition.map_or(u32::MAX, f32::to_bits), ex.equipped))
+                .map(|(id, ex, c)| {
+                    (
+                        id.0,
+                        c,
+                        ex.condition.map_or(u32::MAX, f32::to_bits),
+                        ex.equipped,
+                        ex.owner,
+                        ex.mods,
+                        ex.live,
+                        ex.magazine,
+                    )
+                })
                 .collect();
             rows.sort_unstable();
             json!(rows)
@@ -342,11 +505,11 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
         .get_resource::<nvf_play::script::ScriptState>()
         .and_then(|s| s.rt.as_ref())
         .map(|rt| {
-            let mut quests: Vec<(u32, i32)> = rt
+            let mut quests: Vec<_> = rt
                 .game
                 .quests
                 .iter()
-                .map(|(qid, st)| (qid.0, st.stage()))
+                .map(|(qid, st)| (qid.0, st.stage(),st.running,st.completed,st.failed,&st.stages_done))
                 .collect();
             quests.sort_unstable();
             json!({
@@ -398,7 +561,9 @@ fn find_t141_save_sha256() -> Option<String> {
     let mut stack = vec![home];
     let mut found = Vec::new();
     while let Some(dir) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in rd.flatten() {
             let p = entry.path();
             if p.is_dir() {
@@ -408,7 +573,7 @@ fn find_t141_save_sha256() -> Option<String> {
             }
         }
     }
-    if found.len() != 1 {
+    if found.len() != 1 || found[0].metadata().ok()?.len() == 0 {
         return None;
     }
     sha256_file(&found[0])
@@ -447,27 +612,21 @@ pub fn format_proof_event(
 }
 
 /// Observes live committed engine state for a step without fabricating outcomes from expected values.
-fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 3]>) -> Map<String, Value> {
+fn observe_step_state(
+    world: &World,
+    step_id: &str,
+    baseline_feet: Option<[f32; 3]>,
+) -> Map<String, Value> {
     let mut f = Map::new();
     match step_id {
         "goodsprings" => {
             let is_obl = nvf_assets::data::oblivion_game();
             f.insert("game".into(), json!(if is_obl { "TES4" } else { "FNV" }));
-            let place = world
-                .get_resource::<nvf_play::Location>()
-                .and_then(|l| {
-                    let fid = FormId(l.interior.unwrap_or(l.world));
-                    world.get_resource::<nvf_play::sim::SimState>().and_then(|s| {
-                        s.forms
-                            .get(fid)
-                            .and_then(|b| b.name.clone().or_else(|| b.edid.clone()))
-                    })
-                })
-                .unwrap_or_default();
-            f.insert("place".into(), json!(place));
             let walked = match (
                 baseline_feet,
-                world.get_resource::<nvf_play::player::Player>().map(|p| p.feet),
+                world
+                    .get_resource::<nvf_play::player::Player>()
+                    .map(|p| p.feet),
             ) {
                 (Some(a), Some(b)) => {
                     let dx = b[0] - a[0];
@@ -477,14 +636,13 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
                 _ => false,
             };
             f.insert("walked".into(), json!(walked));
-            let activated = world
-                .get_resource::<nvf_play::activate::Target>()
-                .is_some_and(|t| t.0.is_some());
-            f.insert("activated".into(), json!(activated));
             f.insert("tes4_systems".into(), json!(tes4_system_ticks()));
         }
         "save" | "reload" => {
-            let digests = compute_six_state_digests(world);
+            let digests = world
+                .get_resource::<Checkpoint>()
+                .and_then(|c| c.values.lock().ok()?.clone())
+                .unwrap_or_default();
             let mut state_map = Map::new();
             for (k, v) in digests {
                 state_map.insert(k.to_string(), json!(v));
@@ -492,41 +650,6 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
             f.insert("state".into(), Value::Object(state_map));
             if let Some(save_sha) = find_t141_save_sha256() {
                 f.insert("save_sha256".into(), json!(save_sha));
-                if step_id == "save" {
-                    f.insert("written".into(), json!(true));
-                    f.insert("changed_groups".into(), json!(6));
-                } else {
-                    f.insert("restored".into(), json!(true));
-                }
-            } else if step_id == "save" {
-                f.insert("written".into(), json!(false));
-                f.insert("changed_groups".into(), json!(0));
-            } else {
-                f.insert("restored".into(), json!(false));
-            }
-        }
-        "npc_bow" => {
-            if let Some(fs) =
-                world.get_resource::<crate::oblivion_actor_fire::OblivionActorFireStats>()
-            {
-                f.insert("npc_fire".into(), json!(fs.launched));
-                f.insert("incoming".into(), json!(fs.npc_hits_player));
-            }
-        }
-        "persuade" => {
-            if let Some(ov) =
-                world.get_resource::<crate::oblivion_menu::live_submenus::OblivionSubmenuOverlay>()
-            {
-                if let Some(
-                    crate::oblivion_menu::live_submenus::ActiveOblivionSubmenu::Persuasion(p),
-                ) = ov.active.as_ref()
-                {
-                    f.insert("wedges".into(), json!(4));
-                    f.insert(
-                        "action_disposition_delta".into(),
-                        json!(p.action_disposition_delta),
-                    );
-                }
             }
         }
         "wait" => {
@@ -549,10 +672,67 @@ fn observe_step_state(world: &World, step_id: &str, baseline_feet: Option<[f32; 
     f
 }
 
+fn race_open(world: &World) -> bool {
+    use nvf_play::chargen::{ChargenMenus, OpenMenu};
+    matches!(world.get_resource::<ChargenMenus>().and_then(|m| m.open.as_ref()),
+        Some(OpenMenu::Oblivion(m)) if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu)
+}
+
+fn commit_race(
+    menu: &mut nvf_play::chargen::OblivionChargenMenu,
+    g: &mut fnv_game::Game<'_>,
+    creator: Option<&nvf_play::creator::CreatorData>,
+) -> Result<bool, String> {
+    if menu.kind != fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu {
+        return Ok(false);
+    }
+    menu.apply_live_appearance(g, creator);
+    menu.commit(g)
+}
+
+fn after_capture(world: &mut World, request: &ProofRequest, cursor: usize) -> StepStage {
+    use nvf_play::chargen::{ChargenMenus, OpenMenu};
+    let step = &request.steps[cursor];
+    if request.phase != "story"
+        || step.id != "mq01_race"
+        || step.after.as_deref() != Some("chargen_finish")
+        || !race_open(world)
+    {
+        return StepStage::Prepare;
+    }
+    world.resource_scope(|world, mut menus: Mut<ChargenMenus>| {
+        if menus.answered {
+            return;
+        }
+        let Some(OpenMenu::Oblivion(menu)) = menus.open.as_mut() else {
+            return;
+        };
+        let creator = world
+            .get_resource::<nvf_play::creator::CreatorData>()
+            .cloned();
+        match interactions::live(world, |g| commit_race(menu, g, creator.as_ref())) {
+            Some(Ok(true)) => {
+                menus.answered = true;
+                menus.dirty = true;
+            }
+            other => warn!("functional probe: RaceMenu Done refused: {other:?}"),
+        }
+    });
+    StepStage::AwaitClose(60)
+}
+
 /// Exclusive World system stepping the bounded functional probe state machine.
 fn step_probe_world(world: &mut World) {
-    if world.get_resource::<nvf_play::loading::Loading>().is_some_and(|l| l.active())
-        || world.get_resource::<nvf_play::pause::WorldAidClock>().is_some_and(|c| c.at(0.0).is_none())
+    if world
+        .get_resource::<nvf_play::loading::Loading>()
+        .is_some_and(|l| l.active())
+        || (world
+            .get_resource::<nvf_play::pause::WorldAidClock>()
+            .is_some_and(|c| c.at(0.0).is_none())
+            && !world
+                .get_resource::<nvf_play::main_menu::MainMenu>()
+                .is_some_and(|m| m.open)
+            && !race_open(world))
     {
         return;
     }
@@ -565,11 +745,18 @@ fn step_probe_world(world: &mut World) {
     }
 
     // Drain any ad-hoc `proof <id>` steps scheduled from `NVF_PLAY_TEST_SCRIPT`.
-    if let Some(mut q) = world.get_resource_mut::<OblivionFunctionalProbeQueue>() {
+    if let Some(mut q) = world
+        .get_resource_mut::<OblivionFunctionalProbeQueue>()
+        .filter(|_| runner.request.phase == "story")
+    {
         for id in q.pending_ids.drain(..) {
+            if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                continue;
+            }
             runner.request.steps.push(ProofStep {
                 id,
                 action: String::new(),
+                after: None,
             });
         }
     }
@@ -585,9 +772,56 @@ fn step_probe_world(world: &mut World) {
             runner.baseline_feet = world
                 .get_resource::<nvf_play::player::Player>()
                 .map(|p| p.feet);
+            runner.ticks = 0;
+            runner.start_secs = world.get_resource::<Time>().map(|t| t.elapsed_secs());
+            runner.option = default();
+            runner.survey = default();
+            runner.items = default();
+            runner.play = default();
+            if runner.request.phase == "story" {
+                scene::prepare(world, &step_id);
+                services::open(world, &step_id);
+            }
+            if matches!(
+                step_id.as_str(),
+                "title_options" | "title_new" | "title_quit" | "display_confirm"
+            ) {
+                if let Some(mut page) = world.get_resource_mut::<nvf_play::pause::Page>() {
+                    *page = nvf_play::pause::Page::Main;
+                }
+            }
+            runner.apex = 0.;
+            runner.before = receipts::Sample::read(world);
+            if runner.initial.is_none() && runner.request.phase == "story" && step_id == "mq01_race"
+            {
+                runner.story_start = Some(receipts::Sample::read(world));
+                runner.initial = Some(compute_six_state_digests(world));
+            }
             runner.step_fields.clear();
             runner.interaction = Default::default();
+            if step_id.starts_with("hotkey")
+                || matches!(
+                    step_id.as_str(),
+                    "inventory" | "weapon" | "armor" | "drop" | "journal" | "local" | "world"
+                )
+            {
+                services::tab(world, &step_id);
+                world.write_message(nvf_play::menu::OpenInventory);
+            }
+            if step_id == "wait" {
+                world.write_message(nvf_play::wait::OpenWait {
+                    sleep: Some(false),
+                    unchecked: false,
+                    hours: Some(1),
+                });
+            }
             if step_id == "save" {
+                if let Some(mut checkpoint) = world.get_resource_mut::<Checkpoint>() {
+                    checkpoint.armed = true;
+                    if let Ok(mut values) = checkpoint.values.lock() {
+                        *values = None;
+                    }
+                }
                 // Trigger real console save to `t141` so `t141.nvfsave` is written to disk.
                 if let Some(mut aid) = world.get_resource_mut::<nvf_play::console::ConsoleAid>() {
                     aid.capture_line("save t141".to_string());
@@ -603,22 +837,166 @@ fn step_probe_world(world: &mut World) {
             }
         }
         StepStage::Drive => {
-            if step_id == "goodsprings" {
-                if let Some(mut intent) = world.get_resource_mut::<nvf_play::player::MoveIntent>() {
-                    intent.forward = 1.0;
-                }
+            runner.ticks += 1;
+            if let Some((a, b)) = runner.before.feet.zip(
+                world
+                    .get_resource::<nvf_play::player::Player>()
+                    .map(|p| p.feet),
+            ) {
+                runner.apex = runner.apex.max(b[2] - a[2]);
             }
-            if runner.interaction.drive(world, &step_id, &mut runner.step_fields) {
+            if step_id.starts_with("opt_")
+                && !runner
+                    .option
+                    .drive(world, &step_id, runner.ticks, &mut runner.step_fields)
+            {
+                world.insert_resource(runner);
+                return;
+            }
+            if runner.request.phase == "story" {
+                runner.survey.tick(world, &step_id, runner.ticks);
+                if (runner.ticks == 1 && services::supported(&step_id))
+                    || (step_id == "recharge" && runner.ticks == 4)
+                {
+                    runner.before = receipts::Sample::read(world);
+                }
+                runner.items.tick(world, &step_id, runner.ticks);
+                runner.play.tick(world, &step_id, runner.ticks);
+                services::click(world, &step_id, runner.ticks);
+            }
+            let limit = match step_id.as_str() {
+                id if id.starts_with("population_") => 48,
+                "weapon" | "armor" | "drop" | "take_all" | "exit" => 6,
+                "lock" if !runner.play.unlocked(world) => 240,
+                "sleep" if !runner.play.slept => 240,
+                "sack" | "grab" => 20,
+                key if key.starts_with("aim_") => 24,
+                name if name.starts_with("hotkey") => 12,
+                "fire" | "audio" => 90,
+                "closed" => 15,
+                "opened" => 105,
+                "door_collision" => 180,
+                "schedule" => 90,
+                "persuade" => 18,
+                name if services::supported(name) => 10,
+                "plaza" | "water" | "terrain" | "sewer" => 25,
+                "title_load" | "title_new" | "title_options" | "title_quit" => 6,
+                "goodsprings" | "walk" | "run" | "stairs" | "swim" | "breath" => 30,
+                "jump" | "npc_bow" | "release" => 90,
+                id if id.starts_with("cast_") => 60,
+                "wait"
+                    if world
+                        .get_resource::<nvf_play::wait::WaitMenu>()
+                        .is_some_and(|m| m.is_open()) =>
+                {
+                    240
+                }
+                "save" if !receipts::saved(world, "Saved ") => 300,
+                "mq01_race" if !race_open(world) => 180,
+                _ => 1,
+            };
+            if runner.ticks < limit {
+                world.insert_resource(runner);
+                return;
+            }
+            if step_id == "goodsprings" {
+                let activated = receipts::activate(world);
+                runner
+                    .step_fields
+                    .insert("activated".into(), json!(activated));
+            }
+            if runner
+                .interaction
+                .drive(world, &step_id, &mut runner.step_fields)
+            {
                 runner.stage = StepStage::Observe;
             }
         }
         StepStage::Observe => {
-            if step_id == "goodsprings" {
-                if let Some(mut intent) = world.get_resource_mut::<nvf_play::player::MoveIntent>() {
-                    intent.forward = 0.0;
+            runner
+                .step_fields
+                .extend(observe_step_state(world, &step_id, runner.baseline_feet));
+            let now = receipts::Sample::read(world);
+            runner
+                .before
+                .deltas(&now, &step_id, &mut runner.step_fields);
+            if let Some(start) = &runner.story_start {
+                receipts::quest_events(
+                    world,
+                    &step_id,
+                    start,
+                    &now,
+                    &mut runner.active_gate,
+                    &mut runner.step_fields,
+                );
+            }
+            receipts::observe(world, &step_id, &mut runner.step_fields);
+            options::view(world, &step_id, &mut runner.step_fields);
+            runner
+                .survey
+                .report(world, &step_id, &mut runner.step_fields);
+            runner
+                .items
+                .report(world, &step_id, &mut runner.step_fields);
+            runner.play.report(world, &step_id, &mut runner.step_fields);
+            if let Some((a, b)) = runner.before.feet.zip(now.feet).filter(|_| {
+                matches!(
+                    step_id.as_str(),
+                    "walk" | "run" | "jump" | "stairs" | "swim" | "goodsprings"
+                )
+            }) {
+                let d = Vec3::from(b) - Vec3::from(a);
+                runner
+                    .step_fields
+                    .insert("distance".into(), json!(d.truncate().length()));
+                runner.step_fields.insert("rise".into(), json!(d.z));
+                runner
+                    .step_fields
+                    .insert("apex_delta".into(), json!(runner.apex));
+                if let Some((from, to)) = runner
+                    .start_secs
+                    .zip(world.get_resource::<Time>().map(|t| t.elapsed_secs()))
+                    .filter(|(a, b)| b > a)
+                {
+                    let speed = d.truncate().length() / (to - from);
+                    if step_id == "walk" {
+                        runner.walk_speed = Some(speed);
+                    }
+                    if let Some(walk) = runner.walk_speed.filter(|_| step_id == "run") {
+                        runner
+                            .step_fields
+                            .insert("speed_gain".into(), json!(speed - walk));
+                    }
+                }
+                if step_id == "jump" {
+                    let landed = runner.apex > 0.
+                        && runner.step_fields.get("grounded") == Some(&Value::Bool(true));
+                    runner.step_fields.insert("landed".into(), json!(landed));
                 }
             }
-            runner.step_fields.extend(observe_step_state(world, &step_id, runner.baseline_feet));
+            if step_id == "save" || step_id == "reload" {
+                let saving = step_id == "save";
+                let ok = runner
+                    .step_fields
+                    .get("state")
+                    .and_then(Value::as_object)
+                    .is_some_and(|m| m.len() == 6)
+                    && runner.step_fields.contains_key("save_sha256")
+                    && receipts::saved(world, if saving { "Saved " } else { "Loaded " });
+                runner.step_fields.insert(
+                    if saving { "written" } else { "restored" }.into(),
+                    json!(ok),
+                );
+                if let Some(initial) = runner.initial.as_ref().filter(|_| ok && saving) {
+                    let changed = initial
+                        .iter()
+                        .filter(|(k, v)| runner.step_fields["state"][**k] != v.as_str())
+                        .count();
+                    runner
+                        .step_fields
+                        .insert("changed_groups".into(), json!(changed));
+                }
+            }
             let file_name = format!("{step_id}.png");
             let file_path = PathBuf::from(&file_name);
             let receipt_slot = Arc::clone(&runner.pending_receipt);
@@ -643,6 +1021,18 @@ fn step_probe_world(world: &mut World) {
             runner.screenshot_wait_frames = 0;
             runner.stage = StepStage::AwaitScreenshot;
         }
+        StepStage::AwaitClose(left) => {
+            if race_open(world) {
+                if left == 0 {
+                    error!("functional probe: RaceMenu failed to close, aborting story");
+                    return;
+                }
+                runner.stage = StepStage::AwaitClose(left - 1);
+            } else {
+                info!("functional probe: RaceMenu closed");
+                runner.stage = StepStage::Prepare;
+            }
+        }
         StepStage::AwaitScreenshot => {
             runner.screenshot_wait_frames = runner.screenshot_wait_frames.saturating_add(1);
             let taken = runner
@@ -650,8 +1040,38 @@ fn step_probe_world(world: &mut World) {
                 .lock()
                 .ok()
                 .and_then(|mut g| g.take());
-            if step_id == "take_one" && (taken.is_some() || runner.screenshot_wait_frames >= 240) {
-                world.write_message(nvf_play::menu::MenuInput(nvf_play::menu::model::Command::Close));
+            if (taken.is_some() || runner.screenshot_wait_frames >= 240) && step_id == "lock" {
+                world.write_message(nvf_play::lockpick::LockpickInput::Exit);
+            }
+            if services::supported(&step_id)
+                && (taken.is_some() || runner.screenshot_wait_frames >= 240)
+            {
+                services::close(world);
+            }
+            let keep_container = step_id == "take_one"
+                && runner
+                    .request
+                    .steps
+                    .get(runner.cursor + 1)
+                    .is_some_and(|s| s.id == "take_all");
+            if !keep_container
+                && (step_id.starts_with("hotkey")
+                    || matches!(
+                        step_id.as_str(),
+                        "take_one"
+                            | "inventory"
+                            | "weapon"
+                            | "armor"
+                            | "drop"
+                            | "journal"
+                            | "local"
+                            | "world"
+                    ))
+                && (taken.is_some() || runner.screenshot_wait_frames >= 240)
+            {
+                world.write_message(nvf_play::menu::MenuInput(
+                    nvf_play::menu::model::Command::Close,
+                ));
             }
             if let Some(receipt) = taken {
                 let line = format_proof_event(
@@ -664,15 +1084,15 @@ fn step_probe_world(world: &mut World) {
                     &runner.step_fields,
                 );
                 info!("{line}");
+                runner.stage = after_capture(world, &runner.request, runner.cursor);
                 runner.cursor += 1;
-                runner.stage = StepStage::Prepare;
             } else if runner.screenshot_wait_frames >= 240 {
                 warn!(
                     "oblivion_functional_probe: screenshot timeout for step '{}'",
                     step_id
                 );
+                runner.stage = after_capture(world, &runner.request, runner.cursor);
                 runner.cursor += 1;
-                runner.stage = StepStage::Prepare;
             }
         }
     }
@@ -804,7 +1224,10 @@ mod tests {
 fn probe_starts_on_first_uncovered_frame() {
     let mut world = World::new();
     world.insert_resource(ProbeRunner::new(ProofRequest {
-        version: 1, run: String::new(), phase: String::new(), steps: Vec::new(),
+        version: 1,
+        run: String::new(),
+        phase: String::new(),
+        steps: Vec::new(),
     }));
     world.insert_resource(nvf_play::loading::Loading::starting_for_test(true));
     for _ in 0..40 {
@@ -815,4 +1238,83 @@ fn probe_starts_on_first_uncovered_frame() {
     world.remove_resource::<nvf_play::loading::Loading>();
     step_probe_world(&mut world);
     assert_eq!(world.resource::<ProbeRunner>().frame, 1);
+}
+
+#[cfg(test)]
+fn test_chargen_pause(g: &mut fnv_game::Game<'_>) {
+    use fnv_game::oblivion_chargen::OblivionMenuKind;
+    use fnv_game::{actor_values::HEALTH, functions::actor_value};
+    use nvf_play::chargen::{ChargenMenus, OblivionChargenMenu, OpenMenu};
+    let mut game = fnv_game::Game::new(
+        g.data,
+        fnv_sim::World::new(g.world.forms, g.world.placed, default()),
+        default(),
+    );
+    game.player.oblivion = Some(default());
+    let mut app = App::new();
+    #[derive(Resource, Default)]
+    struct Attacks(Vec<fnv_game::combat::HitInfo>);
+    let attacker = game
+        .world
+        .placed
+        .refs
+        .of_sig(b"ACRE")
+        .iter()
+        .copied()
+        .find(|id| {
+            game.world
+                .placed
+                .get(*id)
+                .and_then(|r| game.world.forms.get(r.base))
+                .is_some_and(|b| b.name.as_deref() == Some("Rat"))
+        })
+        .expect("installed rat");
+    app.init_resource::<ChargenMenus>()
+        .init_resource::<Attacks>()
+        .configure_sets(
+            Update,
+            nvf_play::combat::CombatSteps.run_if(crate::world_unheld),
+        )
+        .add_systems(
+            Update,
+            (move |mut attacks: ResMut<Attacks>| {
+                attacks.0.push(fnv_game::combat::HitInfo {
+                    attacker: Some(attacker),
+                    ..default()
+                });
+            })
+            .in_set(nvf_play::combat::CombatSteps),
+        );
+    let frame = |app: &mut App, game: &mut fnv_game::Game<'_>| {
+        app.update();
+        for hit in app.world_mut().resource_mut::<Attacks>().0.drain(..) {
+            game.hit(FormId::PLAYER_REF, 10000., hit);
+        }
+    };
+    for kind in [
+        OblivionMenuKind::ClassMenu,
+        OblivionMenuKind::BirthsignMenu,
+        OblivionMenuKind::RaceMenu,
+    ] {
+        app.world_mut().resource_mut::<ChargenMenus>().open =
+            Some(OpenMenu::Oblivion(OblivionChargenMenu::open(kind, &game)));
+        let before = actor_value(&mut game, FormId::PLAYER_REF, HEALTH).unwrap();
+        frame(&mut app, &mut game);
+        assert_eq!(
+            actor_value(&mut game, FormId::PLAYER_REF, HEALTH).unwrap(),
+            before
+        );
+        assert!(!game.is_dead(FormId::PLAYER_REF));
+    }
+    assert!(race_open(app.world()));
+    let Some(OpenMenu::Oblivion(mut m)) =
+        app.world_mut().resource_mut::<ChargenMenus>().open.take()
+    else {
+        unreachable!()
+    };
+    let race = m.races[m.selected_race].form_id;
+    assert!(commit_race(&mut m, &mut game, None).unwrap());
+    assert_eq!(game.actor_race(FormId::PLAYER_REF), Some(race));
+    frame(&mut app, &mut game);
+    assert!(game.is_dead(FormId::PLAYER_REF));
 }

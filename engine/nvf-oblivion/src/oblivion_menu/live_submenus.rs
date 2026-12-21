@@ -984,7 +984,7 @@ fn actor_spell_list_for_sale(
     out
 }
 
-fn collect_apparatus_loadout(sim: &nvf_play::sim::SimState, magic: &OblivionMagicData) -> ApparatusLoadout {
+pub(crate) fn collect_apparatus_loadout(sim: &nvf_play::sim::SimState, magic: &OblivionMagicData) -> ApparatusLoadout {
     let mut out = ApparatusLoadout::default();
     let Some(inv) = sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.inventory.as_ref()) else {
         return out;

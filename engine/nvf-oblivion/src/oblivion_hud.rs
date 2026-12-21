@@ -537,10 +537,10 @@ struct StealthEyeRoot;
 struct StealthEyeImage;
 
 #[derive(Component)]
-struct BreathMeterRoot;
+pub(crate) struct BreathMeterRoot;
 
 #[derive(Component)]
-struct BreathMeterFill;
+pub(crate) struct BreathMeterFill;
 
 #[derive(Component)]
 struct EnemyBarRoot;
@@ -555,7 +555,7 @@ struct EnemyBarLabel;
 struct ActivatorPromptRoot;
 
 #[derive(Component)]
-struct ActivatorPromptIcon {
+pub(crate) struct ActivatorPromptIcon {
     is_sheet: bool,
 }
 

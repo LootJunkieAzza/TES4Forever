@@ -1711,7 +1711,7 @@ fn pct(frac: f32) -> String {
     format!("{:.0}%", frac.clamp(0.0, 1.0) * 100.0)
 }
 
-fn snapshot_option(world: &World, id: OptionId) -> OptionSnapshot {
+pub(crate) fn snapshot_option(world: &World, id: OptionId) -> OptionSnapshot {
     let ex = world.resource::<OblivionExtraSettings>();
     match id {
         OptionId::Resolution => {

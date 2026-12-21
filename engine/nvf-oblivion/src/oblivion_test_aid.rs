@@ -104,7 +104,7 @@ fn close_capture(world: &mut World, screen: String) {
     }
 }
 
-fn dispatch_capture(world: &mut World, step: Capture) {
+pub(crate) fn dispatch_capture(world: &mut World, step: Capture) {
     use crate::oblivion_menu::live_submenus::OpenOblivionSubmenu as Open;
     use fnv_game::oblivion_chargen::{enqueue_oblivion_menu, OblivionMenuKind};
     match step {

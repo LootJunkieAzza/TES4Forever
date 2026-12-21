@@ -30,7 +30,7 @@ impl Plugin for OblivionAiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<OblivionAiSystemState>().add_systems(
             Update,
-            tick_oblivion_ai
+            tick_oblivion_ai.run_if(nvf_oblivion::world_unheld)
                 .after(crate::residents::drive)
                 .before(crate::locomotion::drive),
         );

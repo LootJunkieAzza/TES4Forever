@@ -59,6 +59,7 @@ impl Plugin for OblivionPlayPlugin {
             oblivion_magic::OblivionMagicPlugin,
         ));
         oblivion_combat_hooks::install(app);
+        app.configure_sets(Update, nvf_play::combat::CombatSteps.run_if(world_unheld));
         app.add_systems(Update, ai::sync_prison_wall);
         oblivion_hud::add_systems(app);
         oblivion_menu::install(app);
@@ -140,4 +141,11 @@ fn fast_exterior_cadence_ignores_substeps_and_resets_on_travel() {
     }
     assert!(visual_due(false, false, &mut phase));
     assert!(visual_due(true, true, &mut phase));
+}
+
+/// Native character cards are modal even though PlayState remains Playing.
+/// Leave input, UI and streaming running so Done and load cleanup still work.
+pub fn world_unheld(menus: Option<Res<nvf_play::chargen::ChargenMenus>>) -> bool {
+    !matches!(menus.as_deref().and_then(|m| m.open.as_ref()),
+        Some(nvf_play::chargen::OpenMenu::Oblivion(_)))
 }

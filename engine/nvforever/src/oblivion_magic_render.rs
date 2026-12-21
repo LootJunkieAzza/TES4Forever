@@ -111,7 +111,7 @@ impl Plugin for OblivionMagicRenderPlugin {
             .init_resource::<OblivionMagicRenderStats>()
             .add_systems(
                 Update,
-                live_cast_and_summon_hotkeys
+                live_cast_and_summon_hotkeys.run_if(nvf_oblivion::world_unheld)
                     .in_set(PlaySet::Input)
                     .run_if(in_state(PlayState::Playing))
                     .run_if(nvf_assets::data::oblivion_game),
@@ -140,7 +140,7 @@ impl Plugin for OblivionMagicRenderPlugin {
                     consume_efsh_requests,
                     step_rendered_projectiles,
                     step_magic_flashes_and_lights,
-                    step_live_summon_ai,
+                    step_live_summon_ai.run_if(nvf_oblivion::world_unheld),
                     sync_bound_gear_fallback_transforms.run_if(crate::pilot_frame::first_substep),
                     sync_oblivion_mgef_world_effects,
                 )
@@ -1325,6 +1325,7 @@ fn consume_efsh_requests(
                 material = stealth_cloak_material(&material, alpha);
             }
             handle.0 = mats.add(material);
+            if visual.impact.is_some() { stats.impact_material_updates += 1; }
             applied.insert(entity, AppliedVisual {
                 original, displayed: handle.0.clone(), visual, seen: true,
             });

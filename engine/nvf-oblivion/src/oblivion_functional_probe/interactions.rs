@@ -22,7 +22,7 @@ pub(super) struct Interaction {
     target: Option<(FormId, f64, u8)>,
 }
 
-fn live<T>(world: &mut World, f: impl FnOnce(&mut fnv_game::Game<'_>) -> T) -> Option<T> {
+pub(super) fn live<T>(world: &mut World, f: impl FnOnce(&mut fnv_game::Game<'_>) -> T) -> Option<T> {
     if !world.contains_resource::<ScriptState>() {
         return None;
     }
@@ -532,6 +532,8 @@ fn installed_market_interactions() {
 
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
+
+    super::test_chargen_pause(&mut g);
 
     let market = &refs.world_grid[&FormId(0x2c108)];
     let cells = market.values().copied().collect();
