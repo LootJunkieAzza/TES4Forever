@@ -2773,7 +2773,8 @@ pub fn pilot_melee_reach(world: &mut fnv_sim::World<'_>, supply: bool) -> f32 {
             }
         }
     }
-    80.0
+    // 3D eye-to-center distance at dz=48u is hypot(96, 48) = 107.3 <= 110.0 live reach.
+    96.0
 }
 
 pub fn pilot_actor_center(world: &fnv_sim::World<'_>, target: FormId) -> Option<[f32;3]> {

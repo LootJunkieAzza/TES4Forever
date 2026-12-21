@@ -12,12 +12,29 @@ use nvf_play::pipboy::data::{
 #[derive(Resource)]
 pub struct Turbo;
 
-/// Inserted only on explicit opt-in. Attempt at most one trip per action.
+/// Inserted only on explicit opt-in. Re-evaluates per `move_player` step and
+/// after exiting an interior onto Tamriel without looping to the same marker.
 #[derive(Resource, Default)]
 pub struct FastTravel {
-    attempted: Option<(usize, usize)>,
-    pending: Option<u32>,
+    step: Option<(usize, usize)>,
+    used_markers: Vec<u32>,
+    pending: Option<(u32, u8)>,
     markers: Option<Vec<nvf_play::pipboy::data::read::Marker>>,
+}
+
+impl FastTravel {
+    fn sync_step(&mut self, step: (usize, usize)) {
+        if self.step != Some(step) {
+            self.step = Some(step);
+            self.used_markers.clear();
+        }
+    }
+
+    fn note_used(&mut self, marker: u32) {
+        if !self.used_markers.contains(&marker) {
+            self.used_markers.push(marker);
+        }
+    }
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
@@ -49,6 +66,7 @@ fn nearest_settlement(
     world: u32,
     here: Place,
     dest: Place,
+    excluded: &[u32],
 ) -> Option<(f32, u32)> {
     // [observed: Remastered Oblivion.esm XMRK/FULL/TNAM scan, 39 each]
     // 3 includes Bruma North Gate. 9 includes Weye and farms, so restrict
@@ -56,7 +74,8 @@ fn nearest_settlement(
     markers
         .iter()
         .filter(|m| {
-            (m.world == world || refs.world_parents.get(&FormId(m.world)) == Some(&FormId(world)))
+            !excluded.contains(&m.form)
+                && (m.world == world || refs.world_parents.get(&FormId(m.world)) == Some(&FormId(world)))
                 && (m.kind == 3
                     || (m.kind == 9
                         && matches!(
@@ -103,25 +122,41 @@ impl TravelAid<'_> {
         ) else {
             return false;
         };
-        if let Some(id) = policy.pending.take() {
+        if let Some((id, waited)) = policy.pending {
             match map.popup.as_ref().map(|p| &p.ask) {
                 Some(Ask::Travel(target)) if *target == id => {
                     map.popup = None;
+                    policy.pending = None;
+                    policy.note_used(id);
                     yes.write(FastTravelConfirmed(id));
                     info!("pilot: confirmed fast travel to {:?}", FormId(id));
                     return true;
                 }
                 Some(Ask::Refused) => {
+                    policy.pending = None;
+                    policy.note_used(id);
                     warn!(
                         "pilot: native fast travel refused for {:?}: {:?}",
                         FormId(id),
                         map.popup.take()
                     );
                 }
-                _ => {}
+                _ if waited < 30 => {
+                    policy.pending = Some((id, waited.saturating_add(1)));
+                    return true;
+                }
+                _ => {
+                    policy.pending = None;
+                    policy.note_used(id);
+                    warn!(
+                        "pilot: fast travel popup timed out for {:?}",
+                        FormId(id)
+                    );
+                }
             }
         }
-        if policy.attempted == Some(step) || !rt.game.is_oblivion() || map.has_popup() {
+        policy.sync_step(step);
+        if !rt.game.is_oblivion() || map.has_popup() {
             return false;
         }
         let Some(&FormId(world)) = rt.game.data.edids.get("tamriel") else {
@@ -130,7 +165,6 @@ impl TravelAid<'_> {
         if here.space != Space::World(world) {
             return false;
         }
-        policy.attempted = Some(step);
         // For interiors or walled cities, measure the actual outdoor approach
         // to the first entrance, never the interior's local coordinates.
         let dest = if dest.space == here.space {
@@ -164,20 +198,30 @@ impl TravelAid<'_> {
         let markers = policy.markers.get_or_insert_with(|| {
             nvf_play::pipboy::data::read::markers(play.0.lo, play.0.schema, sim.refs)
         });
-        let marker = nearest_settlement(markers, map, sim.refs, world, here, dest);
+        let marker = nearest_settlement(
+            markers,
+            map,
+            sim.refs,
+            world,
+            here,
+            dest,
+            &policy.used_markers,
+        );
         let Some((remaining, id)) = marker else {
-            warn!(
-                "pilot: no eligible settlement among {} markers for {:?}, walking",
-                markers.len(),
-                dest
-            );
+            if policy.used_markers.is_empty() {
+                warn!(
+                    "pilot: no eligible settlement among {} markers for {:?}, walking",
+                    markers.len(),
+                    dest
+                );
+            }
             return false;
         };
         info!(
             "pilot: requesting fast travel to {:?}, {remaining:.0} units left to walk",
             FormId(id)
         );
-        policy.pending = Some(id);
+        policy.pending = Some((id, 0));
         ask.write(FastTravelAsk(id));
         true
     }
@@ -525,7 +569,7 @@ pub(crate) fn installed_portals(
     gate.space = wey.space;
     assert!(long_leg(true, wey, gate, 60));
     let (left, id) =
-        nearest_settlement(&markers, &DataState::default(), refs, 60, wey, gate).unwrap();
+        nearest_settlement(&markers, &DataState::default(), refs, 60, wey, gate, &[]).unwrap();
     assert_eq!(left, 0.);
     assert_eq!(markers.iter().find(|m| m.form == id).unwrap().flags & 3, 3);
     let start = at(Space::World(60), 0x7a67);
@@ -1165,4 +1209,107 @@ fn long_walk_earns_bounded_time_without_credit_for_loops() {
     assert_eq!(at(None, -99999.), long);
     assert_eq!(at(Some(42), -99999.), long);
     assert_eq!(at(Some(42), 1e9), 3840.);
+}
+
+/// Decides whether a moving target has shifted far enough to discard the
+/// current PGRD path and run a full replan. Prevents stop-and-replan churn
+/// behind patrolling exterior NPCs (e.g. Hieronymus Lex in `TG03Elven`).
+pub fn should_replan_moving_target(
+    feet: [f32; 3],
+    old_goal: [f32; 3],
+    new_pos: [f32; 3],
+    same_space: bool,
+) -> bool {
+    if !same_space {
+        return true;
+    }
+    let drift = (new_pos[0] - old_goal[0]).hypot(new_pos[1] - old_goal[1]);
+    let dist = (old_goal[0] - feet[0]).hypot(old_goal[1] - feet[1]);
+    let threshold = if dist <= 512.0 {
+        160.0
+    } else {
+        (dist * 0.25).clamp(256.0, 1024.0)
+    };
+    drift > threshold
+}
+
+#[test]
+fn multi_leg_fast_travel_resets_per_step_and_skips_used_markers() {
+    let mut ft = FastTravel::default();
+    let refs = fnv_sim::RefTable::default();
+    let map = DataState::default();
+    let m1 = nvf_play::pipboy::data::read::Marker {
+        form: 0x101,
+        world: 60,
+        pos: [100_000.0, 0.0, 0.0],
+        kind: 3,
+        flags: 3,
+        name: "Anvil".into(),
+        radius: 0.0,
+        reputation: None,
+    };
+    let m2 = nvf_play::pipboy::data::read::Marker {
+        form: 0x102,
+        world: 60,
+        pos: [200_000.0, 0.0, 0.0],
+        kind: 3,
+        flags: 3,
+        name: "Cheydinhal".into(),
+        radius: 0.0,
+        reputation: None,
+    };
+    let here = Place { space: Space::World(60), pos: [0.0, 0.0, 0.0] };
+    let dest = Place { space: Space::World(60), pos: [205_000.0, 0.0, 0.0] };
+    // Step 1 selects the closest eligible marker (m2).
+    ft.sync_step((0, 1));
+    assert_eq!(
+        nearest_settlement(&[m1.clone(), m2.clone()], &map, &refs, 60, here, dest, &ft.used_markers)
+            .map(|(_, id)| id),
+        Some(0x102)
+    );
+    // Marking m2 used on step 1 prevents re-jumping to m2 on the same step.
+    ft.note_used(0x102);
+    assert_eq!(
+        nearest_settlement(&[m1.clone(), m2.clone()], &map, &refs, 60, here, dest, &ft.used_markers)
+            .map(|(_, id)| id),
+        Some(0x101)
+    );
+    // Advancing to step 2 clears used_markers so a subsequent long leg jumps again.
+    ft.sync_step((0, 2));
+    assert!(ft.used_markers.is_empty());
+    assert_eq!(
+        nearest_settlement(&[m1, m2], &map, &refs, 60, here, dest, &ft.used_markers)
+            .map(|(_, id)| id),
+        Some(0x102)
+    );
+}
+
+#[test]
+fn moving_target_pursuit_avoids_churn_and_replans_on_space_or_large_drift() {
+    let feet = [0.0, 0.0, 0.0];
+    let old = [2000.0, 0.0, 0.0];
+    // Small patrol step (120u) at 2000u distance must NOT trigger a PGRD replan.
+    assert!(!should_replan_moving_target(feet, old, [2120.0, 0.0, 0.0], true));
+    // Large shift (>500u at 2000u distance) MUST replan.
+    assert!(should_replan_moving_target(feet, old, [2600.0, 0.0, 0.0], true));
+    // Space change (entering/exiting a cell/city) ALWAYS replans.
+    assert!(should_replan_moving_target(feet, old, [2010.0, 0.0, 0.0], false));
+    // Close range (<=512u) skips minor 100u shifts so dialogue closes cleanly.
+    assert!(!should_replan_moving_target(feet, [300.0, 0.0, 0.0], [400.0, 0.0, 0.0], true));
+    assert!(should_replan_moving_target(feet, [300.0, 0.0, 0.0], [480.0, 0.0, 0.0], true));
+}
+
+#[test]
+fn pilot_melee_reach_fits_within_live_oblivion_weapon_reach() {
+    let mut world = fnv_sim::World::new(
+        Box::leak(Box::new(fnv_sim::forms::FormStore::default())),
+        Box::leak(Box::new(fnv_sim::refs::RefTable::default())),
+        fnv_sim::SimConfig::default(),
+    );
+    let reach = crate::oblivion_combat::pilot_melee_reach(&mut world, false);
+    assert!(
+        reach >= 90.0 && reach.hypot(48.0) <= 110.0,
+        "melee reach {reach} must land inside 110u 3D strike sphere (hypot={})",
+        reach.hypot(48.0)
+    );
 }

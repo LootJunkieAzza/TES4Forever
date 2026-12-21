@@ -2151,16 +2151,27 @@ fn walk_inner(
         return Walked::Going;
     }
     w.talking_at_start = Some(false);
-    // The reference walked to has moved: a new path.
+    // The reference walked to has moved: replan when it shifts meaningfully (or changes space),
+    // and always test arrival against its live coordinates so dialogue opens immediately.
+    let mut live_pos = None;
     if let Some(now) = w.target.and_then(|t| h.game(|g| where_is(g, t)).flatten()) {
-        if hdist(now.1, w.goal.pos) > 96.0 {
+        live_pos = Some(now.1);
+        let next_space = now.0.and_then(|c| crate::nav::space_of_cell(h.world, c.0));
+        let same_space = next_space.is_none_or(|s| s == w.goal.space);
+        let should_replan = if nvf_assets::data::oblivion_game() {
+            nvf_oblivion::pilot::should_replan_moving_target(feet, w.goal.pos, now.1, same_space)
+        } else {
+            !same_space || hdist(now.1, w.goal.pos) > 96.0
+        };
+        if should_replan {
             w.goal.pos = now.1;
-            if let Some(space) = now.0.and_then(|c| crate::nav::space_of_cell(h.world, c.0)) {
+            if let Some(space) = next_space {
                 w.goal.space = space;
             }
             w.follower = None;
         }
     }
+    let goal_pos = live_pos.unwrap_or(w.goal.pos);
     let arrived = match arrival {
         Some(place) => !say_info_moved(here, place, w.radius),
         None if switch => {
@@ -2174,8 +2185,8 @@ fn walk_inner(
         }
         None => {
             here.space == w.goal.space
-                && hdist(feet, w.goal.pos) <= w.radius
-                && (feet[2] - w.goal.pos[2]).abs() < 160.0
+                && hdist(feet, goal_pos) <= w.radius
+                && (feet[2] - goal_pos[2]).abs() < 160.0
         }
     };
     if arrived {
@@ -4248,7 +4259,7 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
     // In range with a clear line: it shoots from where it stands, as a player does, and
     // does not chase a target that moves about (Joe Cobb ran round the saloon and the walk
     // was planned again and again, the trigger never pulled).
-    let (reach, rise) = if let Some(reach) = melee { (reach, reach) } else if f.afar { (LONG_SHOT, LONG_SHOT) } else { (w.radius.min(SHOOT_FROM), 400.0) };
+    let (reach, rise) = if let Some(reach) = melee { (reach, reach.max(128.0)) } else if f.afar { (LONG_SHOT, LONG_SHOT) } else { (w.radius.min(SHOOT_FROM), 400.0) };
     let clear_strike = |h: &mut Hands, eye: [f32; 3], at: [f32; 3]| {
         let head = [at[0], at[1], at[2] + 40.0];
         if melee.is_some() {
@@ -4303,6 +4314,12 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
             if melee.is_some() && !in_range(h, reach, rise) {
                 f.shooting = None;
                 h.control.trigger = false;
+                if w.replans < REPLANS {
+                    w.replans = w.replans.saturating_add(1);
+                    w.radius = (w.radius * 0.75).max(32.0);
+                    w.follower = None;
+                    return None;
+                }
                 return Some(format!("reached the approach to {name} without a clear melee strike"));
             }
             if f.shooting.is_none() {
@@ -8849,7 +8866,7 @@ fn drive(
                 // up to a locked door after an attacker, behind the spot its walk out was
                 // caught at, until the walk gave up (fail-kimball-graham step 75, rerun 4
                 // [observed]).
-                let through_door = w.locked_way || w.cut || w.follower.as_ref().is_some_and(|fl| fl.path.legs.len() > 1);
+                let through_door = w.locked_way || w.cut || (!nvf_assets::data::oblivion_game() && w.follower.as_ref().is_some_and(|fl| fl.path.legs.len() > 1));
                 if through_door && !f.afar {
                     info!("pilot: step {}: the way to the attacker {who} goes through a door: left alone, the step goes on", p.i);
                     p.given_up.push(who);
@@ -8956,9 +8973,21 @@ fn drive(
         if p.i >= p.actions.len() {
             break;
         }
-        if travel_aid.ready() && matches!(p.phase, Phase::Begin) {
-            if let Action::MovePlayer { to } = &p.actions[p.i] {
-                if h.place_of(to).is_ok_and(|(_, dest)| travel_aid.request((p.chains_done, p.i), h.here(), dest, h.script, h.sim, h.nav.and_then(|nav| Some((nav.pathgrids.as_ref()?, nav.graph.as_ref()))))) { return; }
+        if travel_aid.ready() && p.defend.is_none() && !h.locks.movement {
+            let can_travel = match &p.phase {
+                Phase::Begin => true,
+                Phase::Walk(w) => !w.locked_way && w.errand.is_none(),
+                _ => false,
+            };
+            if can_travel {
+                if let Action::MovePlayer { to } = &p.actions[p.i] {
+                    if h.place_of(to).is_ok_and(|(_, dest)| travel_aid.request((p.chains_done, p.i), h.here(), dest, h.script, h.sim, h.nav.and_then(|nav| Some((nav.pathgrids.as_ref()?, nav.graph.as_ref()))))) {
+                        if let Phase::Walk(w) = &mut p.phase {
+                            w.follower = None;
+                        }
+                        return;
+                    }
+                }
             }
         }
         let step_result = step(p, &mut h);
