@@ -4251,7 +4251,10 @@ fn people_in_the_way(phys: &mut PhysState, eye: [f32; 3], at: [f32; 3], target: 
 /// One frame of shooting at an actor: nearer while it is out of range, the view on its
 /// trunk and the trigger pulled when in range. `Some(why)`: the actor cannot be reached.
 fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk) -> Option<String> {
-    let melee = if nvf_assets::data::oblivion_game() {
+    // Oblivion's looser melee (height, aim without a hit volume, a nearer second approach)
+    // is its own: New Vegas's walkthrough fights keep their rules (TES4Forever #13).
+    let oblivion = nvf_assets::data::oblivion_game();
+    let melee = if oblivion {
         Some(nvf_oblivion::oblivion_combat::pilot_melee_reach(&mut h.sim.world, p.god))
     } else { keep_weapon(p, h, p.now - f.began) };
     let target = f.target;
@@ -4259,7 +4262,7 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
     // In range with a clear line: it shoots from where it stands, as a player does, and
     // does not chase a target that moves about (Joe Cobb ran round the saloon and the walk
     // was planned again and again, the trigger never pulled).
-    let (reach, rise) = if let Some(reach) = melee { (reach, reach.max(128.0)) } else if f.afar { (LONG_SHOT, LONG_SHOT) } else { (w.radius.min(SHOOT_FROM), 400.0) };
+    let (reach, rise) = if let Some(reach) = melee { (reach, if oblivion { reach.max(128.0) } else { reach }) } else if f.afar { (LONG_SHOT, LONG_SHOT) } else { (w.radius.min(SHOOT_FROM), 400.0) };
     let clear_strike = |h: &mut Hands, eye: [f32; 3], at: [f32; 3]| {
         let head = [at[0], at[1], at[2] + 40.0];
         if melee.is_some() {
@@ -4280,7 +4283,7 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
     };
     let in_range = |h: &mut Hands, reach: f32, rise: f32| {
         h.phys.world.actor_aim_point(target.0)
-            .or_else(|| nvf_oblivion::oblivion_combat::pilot_actor_center(&h.sim.world, target))
+            .or_else(|| oblivion.then(|| nvf_oblivion::oblivion_combat::pilot_actor_center(&h.sim.world, target)).flatten())
             .is_some_and(|at| {
             let eye = h.player.eye();
             hdist(eye, at) <= reach && (eye[2] - at[2]).abs() < rise && clear_strike(h, eye, at).is_some()
@@ -4314,7 +4317,7 @@ fn engage(p: &mut Pilot, h: &mut Hands, name: &str, f: &mut Fight, w: &mut Walk)
             if melee.is_some() && !in_range(h, reach, rise) {
                 f.shooting = None;
                 h.control.trigger = false;
-                if w.replans < REPLANS {
+                if oblivion && w.replans < REPLANS {
                     w.replans = w.replans.saturating_add(1);
                     w.radius = (w.radius * 0.75).max(32.0);
                     w.follower = None;
