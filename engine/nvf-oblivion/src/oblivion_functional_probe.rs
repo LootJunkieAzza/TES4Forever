@@ -107,7 +107,7 @@ struct ProbeRunner {
     before: receipts::Sample,
     baseline_feet: Option<[f32; 3]>,
     save_issued: bool,
-    save_closed: (u32, std::time::Instant),
+    save_closed: SaveWindow,
     step_fields: Map<String, Value>,
     screenshot_wait_frames: u16,
     pending_receipt: Arc<Mutex<Option<CapturedPngReceipt>>>,
@@ -136,7 +136,7 @@ impl ProbeRunner {
             before: default(),
             baseline_feet: None,
             save_issued: false,
-            save_closed: (0, std::time::Instant::now()),
+            save_closed: default(),
             step_fields: Map::new(),
             screenshot_wait_frames: 0,
             pending_receipt: Arc::new(Mutex::new(None)),
@@ -697,19 +697,11 @@ fn commit_race(
 fn after_capture(world: &mut World, request: &ProofRequest, cursor: usize) -> StepStage {
     use nvf_play::chargen::{ChargenMenus, OpenMenu};
     let step = &request.steps[cursor];
-    if step.id == "cast_Conjuration" {
-        if let Some(mut magic) =
-            world.get_resource_mut::<crate::oblivion_magic::OblivionMagicRuntime>()
-        {
-            if let Some(summon) = magic
-                .active_summon
-                .as_mut()
-                .filter(|s| s.caster == FormId::PLAYER_REF)
-            {
-                // Let the native expiry tick emit the despawn event.
-                summon.remaining_secs = 0.0;
-            }
-        }
+    if step.id.starts_with("opt_") {
+        close_all_menus(world);
+    }
+    if step.id.eq_ignore_ascii_case("cast_conjuration") {
+        combat::dismiss_summons(world);
     }
     if request.phase != "story"
         || step.id != "mq01_race"
@@ -742,6 +734,10 @@ fn after_capture(world: &mut World, request: &ProofRequest, cursor: usize) -> St
 /// Closes every open menu/overlay so `PlayState::Playing` is restored before
 /// `save t141` or live `cast_*` spell probes execute (prevents `save: not now: a menu is open`).
 pub(super) fn close_all_menus(world: &mut World) {
+    if let Some(mut console) = world.get_resource_mut::<nvf_play::console::Console>() {
+        console.open = false;
+        console.open_asked = false;
+    }
     if let Some(mut active) = world.get_resource_mut::<nvf_play::menu::ActiveMenu>() {
         active.0 = None;
     }
@@ -794,6 +790,97 @@ pub(super) fn close_all_menus(world: &mut World) {
     }
 }
 
+#[derive(Default)]
+struct SaveWindow {
+    first: Option<std::time::Instant>,
+    consecutive: u16,
+}
+
+impl SaveWindow {
+    fn sample(&mut self, clear: bool, now: std::time::Instant) -> bool {
+        if !clear {
+            *self = Self::default();
+            return false;
+        }
+        self.consecutive = self.consecutive.saturating_add(1);
+        let first = *self.first.get_or_insert(now);
+        self.consecutive >= 3 && now.duration_since(first) >= std::time::Duration::from_millis(150)
+    }
+}
+
+fn save_blocker(world: &World) -> Option<String> {
+    use nvf_play::PlayState;
+    let blocked = if world
+        .get_resource::<nvf_play::console::Console>()
+        .is_some_and(|c| c.open || c.open_asked)
+    {
+        "console"
+    } else if world
+        .get_resource::<nvf_play::console::ConsoleAid>()
+        .is_some_and(|c| c.capture_pending())
+    {
+        "queued console command"
+    } else if world
+        .get_resource::<nvf_play::menu::ActiveMenu>()
+        .is_some_and(|m| m.0.is_some())
+    {
+        "active menu"
+    } else if world
+        .get_resource::<nvf_play::pause::Paused>()
+        .is_some_and(|p| p.0)
+    {
+        "pause"
+    } else if world
+        .get_resource::<crate::oblivion_options::OblivionOptionsState>()
+        .is_some_and(|m| m.open)
+    {
+        "options"
+    } else if world
+        .get_resource::<crate::oblivion_menu::live_submenus::OblivionSubmenuOverlay>()
+        .is_some_and(|m| m.active.is_some() || m.parent.is_some())
+    {
+        "submenu overlay"
+    } else if world
+        .get_resource::<State<PlayState>>()
+        .is_some_and(|s| *s.get() != PlayState::Playing)
+        || matches!(world.get_resource::<NextState<PlayState>>(), Some(NextState::Pending(s)) if *s != PlayState::Playing)
+    {
+        "gameplay transition"
+    } else {
+        return nvf_play::save::not_now(world);
+    };
+    Some(blocked.into())
+}
+
+#[test]
+fn save_waits_for_uninterrupted_play_after_console_close() {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let mut window = SaveWindow::default();
+    let mut world = World::new();
+    world.insert_resource(nvf_play::pause::Paused(true));
+    assert!(save_blocker(&world).is_some());
+    world.insert_resource(nvf_play::pause::Paused(false));
+    world.insert_resource(State::new(nvf_play::PlayState::Playing));
+    world.insert_resource(NextState::Pending(nvf_play::PlayState::Menu));
+    assert_eq!(save_blocker(&world).as_deref(), Some("gameplay transition"));
+    world.insert_resource(NextState::<nvf_play::PlayState>::Unchanged);
+    assert!(save_blocker(&world).is_none());
+    for (ms, clear, expected) in [
+        (0, true, false),
+        (80, true, false),
+        (160, false, false),
+        (180, true, false),
+        (340, true, false),
+        (350, true, true),
+    ] {
+        assert_eq!(
+            window.sample(clear, start + Duration::from_millis(ms)),
+            expected
+        );
+    }
+}
+
 /// Exclusive World system stepping the bounded functional probe state machine.
 fn step_probe_world(world: &mut World) {
     if world
@@ -805,7 +892,13 @@ fn step_probe_world(world: &mut World) {
             && !world
                 .get_resource::<nvf_play::main_menu::MainMenu>()
                 .is_some_and(|m| m.open)
-            && !race_open(world))
+            && !race_open(world)
+            && !world.get_resource::<ProbeRunner>().is_some_and(|r| {
+                r.request
+                    .steps
+                    .get(r.cursor)
+                    .is_some_and(|s| s.id.starts_with("opt_") || s.id == "save")
+            }))
     {
         return;
     }
@@ -857,14 +950,8 @@ fn step_probe_world(world: &mut World) {
                 services::open(world, &step_id);
                 combat::prepare(world, &step_id);
             }
-            if step_id.starts_with("opt_")
-                && !world
-                    .get_resource::<crate::oblivion_options::OblivionOptionsState>()
-                    .is_some_and(|s| s.open)
-            {
-                if let Some(mut req) = world.get_resource_mut::<nvf_play::pause::PageRequest>() {
-                    req.0 = Some(nvf_play::pause::Page::Settings { selected: None });
-                }
+            if step_id.starts_with("opt_") {
+                options::open(world);
             }
             if matches!(
                 step_id.as_str(),
@@ -901,7 +988,7 @@ fn step_probe_world(world: &mut World) {
             }
             if step_id == "save" {
                 close_all_menus(world);
-                runner.save_closed = (0, std::time::Instant::now());
+                runner.save_closed = default();
                 if let Some(mut checkpoint) = world.get_resource_mut::<Checkpoint>() {
                     checkpoint.armed = true;
                     if let Ok(mut values) = checkpoint.values.lock() {
@@ -937,24 +1024,40 @@ fn step_probe_world(world: &mut World) {
                 return;
             }
             if step_id == "save" && !runner.save_issued {
-                if let Some(why) = nvf_play::save::not_now(world) {
+                let blocked = save_blocker(world);
+                let ready = runner
+                    .save_closed
+                    .sample(blocked.is_none(), std::time::Instant::now());
+                if let Some(why) = blocked {
                     if runner.ticks % 10 == 1 {
-                        info!("functional probe: save waiting to clear ({why}), closing menus");
+                        info!("functional probe: waiting to save t141 ({why})");
                     }
                     close_all_menus(world);
-                    runner.save_closed = (runner.ticks as u32, std::time::Instant::now());
-                } else if runner.ticks as u32 >= runner.save_closed.0 + 3
-                    && runner.save_closed.1.elapsed() >= std::time::Duration::from_millis(150)
-                {
-                    if let Some(mut aid) = world.get_resource_mut::<nvf_play::console::ConsoleAid>()
-                    {
-                        aid.capture_line("save t141".to_string());
-                        runner.save_issued = true;
-                    }
+                } else if ready {
+                    // The console aid also queues a close, changing PlayState
+                    // before write_saves. Submit the same manual request directly.
+                    world.write_message(nvf_play::save::SaveRequest {
+                        name: "t141".into(),
+                        kind: fnv_save::SaveKind::Manual,
+                    });
+                    runner.save_issued = true;
+                    info!("functional probe: submitted manual save t141 after stable gameplay");
                 }
             }
-            if step_id == "goodsprings" && (15..30).contains(&runner.ticks) {
-                receipts::aim_nearest_activatable(world);
+            if step_id == "goodsprings" && runner.ticks >= 10 {
+                let walked = runner
+                    .baseline_feet
+                    .zip(world.get_resource::<nvf_play::player::Player>())
+                    .is_some_and(|(a, p)| (a[0] - p.feet[0]).hypot(a[1] - p.feet[1]) > 1.);
+                if walked && receipts::activate(world) {
+                    info!(
+                        "functional probe: Goodsprings activation succeeded at tick {}",
+                        runner.ticks
+                    );
+                    runner.step_fields.insert("activated".into(), json!(true));
+                } else {
+                    receipts::aim_nearest_activatable(world, runner.ticks);
+                }
             }
             if runner.request.phase == "story" {
                 runner.survey.tick(world, &step_id, runner.ticks);
@@ -984,7 +1087,8 @@ fn step_probe_world(world: &mut World) {
                 name if services::supported(name) => 10,
                 "plaza" | "water" | "terrain" | "sewer" => 25,
                 "title_load" | "title_new" | "title_options" | "title_quit" => 6,
-                "goodsprings" | "walk" | "run" | "stairs" | "swim" | "breath" => 30,
+                "goodsprings" if !runner.step_fields.contains_key("activated") => 600,
+                "walk" | "run" | "stairs" | "swim" | "breath" => 30,
                 "jump" | "npc_bow" | "release" => 90,
                 id if id.starts_with("cast_") => 60,
                 "wait"
@@ -1003,10 +1107,10 @@ fn step_probe_world(world: &mut World) {
                 return;
             }
             if step_id == "goodsprings" {
-                let activated = receipts::activate(world);
                 runner
                     .step_fields
-                    .insert("activated".into(), json!(activated));
+                    .entry("activated")
+                    .or_insert(json!(false));
             }
             if runner
                 .interaction

@@ -299,34 +299,28 @@ impl Survey {
             }
         }
         if id == "plaza" {
-            let mut query = world.query_filtered::<(&RefVisual, &ViewVisibility), With<Mesh3d>>();
-            if let Some(sim) = world.get_resource::<SimState>() {
-                let mut cobbles = 0;
-                let mut slabs = 0;
-                for (r, _) in query.iter(world).filter(|(_, v)| v.get()) {
-                    if let Some(name) = sim
-                        .base_of(r.0)
-                        .and_then(|k| sim.forms.get(k))
-                        .and_then(|b| b.edid.clone())
-                    {
-                        let name = name.to_ascii_lowercase();
-                        // Zero STAT/ACTI records in Oblivion.esm contain "cobble" or "slab";
-                        // the Market District plaza paving & masonry are `ICMarketStreet01`,
-                        // `ICDoorSteps01`, `ICStatueBase02`, and `ICHStonewallWell01`.
-                        cobbles += usize::from(
-                            name.contains("cobble")
-                                || name.contains("icmarketstreet")
-                                || name.contains("street")
-                                || name.contains("plaza"),
-                        );
-                        slabs += usize::from(
-                            name.contains("slab")
-                                || name.contains("doorsteps")
-                                || name.contains("statuebase")
-                                || name.contains("stonewallwell"),
-                        );
-                    }
+            // Mesh leaves can inherit their reference from a model holder.
+            // STATs are render data and need not have a simulation form.
+            let mut meshes = world.query_filtered::<(Entity, &ViewVisibility), With<Mesh3d>>();
+            let mut visible = BTreeSet::new();
+            for (entity, visibility) in meshes.iter(world) {
+                if !visibility.get() {
+                    continue;
                 }
+                let mut current = entity;
+                loop {
+                    if let Some(r) = world.get::<RefVisual>(current) {
+                        visible.insert(r.0);
+                        break;
+                    }
+                    let Some(parent) = world.get::<ChildOf>(current) else {
+                        break;
+                    };
+                    current = parent.parent();
+                }
+            }
+            if let Some(play) = world.get_resource::<nvf_play::PlayWorld>() {
+                let (cobbles, slabs) = masonry(play.0.lo, play.0.schema, visible);
                 put!("cobbles", cobbles);
                 put!("slabs", slabs);
                 put!("drawn", cobbles + slabs > 0);
@@ -503,4 +497,36 @@ fn passage(world: &mut World, id: &str) -> Option<Passage> {
         );
     }
     Some(door)
+}
+
+/// Count each visible reference once even when the NIF has multiple shapes.
+pub(super) fn masonry(
+    lo: &fnv_esm::LoadOrder,
+    schema: &fnv_esm::Schema,
+    visible: BTreeSet<u32>,
+) -> (usize, usize) {
+    let mut cobbles = 0;
+    let mut slabs = 0;
+    for r in visible {
+        let Some(base) = fnv_world::placed::placement(lo, schema, r)
+            .and_then(|p| p.base)
+            .and_then(|b| fnv_world::placed::base_object(lo, schema, b))
+        else {
+            continue;
+        };
+        // [observed: Oblivion.esm STAT records by the market street]
+        let name = base.edid.unwrap_or_default().to_ascii_lowercase();
+        cobbles += usize::from(name.starts_with("icmarketstreet") || name.contains("cobble"));
+        slabs += usize::from(
+            [
+                "icdoorsteps",
+                "icstatuebase",
+                "ichstonewallwell",
+                "iccolarc",
+            ]
+            .iter()
+            .any(|prefix| name.starts_with(prefix)),
+        );
+    }
+    (cobbles, slabs)
 }

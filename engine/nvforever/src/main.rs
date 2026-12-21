@@ -3653,7 +3653,8 @@ fn run_with_args(line: Vec<String>) -> AppExit {
     }
     if reuse_pilot || !args.pilot.is_empty() || args.pilot_follow {
         if args.pilot_fast_travel && is_oblivion {
-            app.init_resource::<nvf_oblivion::pilot::FastTravel>();
+            app.init_resource::<nvf_oblivion::pilot::FastTravel>()
+                .init_resource::<nvf_play::pipboy::data::DataState>();
         }
         if args.pilot_low_render || args.pilot_turbo {
             pilot_frame::install_low_render(&mut app, args.pilot_turbo);

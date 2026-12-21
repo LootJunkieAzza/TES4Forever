@@ -324,3 +324,62 @@ fn select_probe_spell_prefers_known_and_falls_back_to_school_spell() {
         FormId(0xaa05f)
     );
 }
+
+/// The restore system rehydrates render summons from the casting state.
+/// Clear both copies before despawning every player-owned render root.
+pub(super) fn dismiss_summons(world: &mut World) {
+    use crate::magic_render::ActiveOblivionSummons;
+    if let Some(mut magic) = world.get_resource_mut::<OblivionMagicRuntime>() {
+        magic.state.active_summon = None;
+        magic.active_summon = None;
+    }
+    let mut roots = Vec::new();
+    if let Some(mut active) = world.get_resource_mut::<ActiveOblivionSummons>() {
+        active.entries.retain(|(caster, _, _), entry| {
+            if *caster != FormId::PLAYER_REF {
+                return true;
+            }
+            roots.push(entry.entity);
+            false
+        });
+    }
+    info!(
+        "functional probe: dismissing {} player summons",
+        roots.len()
+    );
+    for entity in roots {
+        if let Ok(e) = world.get_entity_mut(entity) {
+            e.despawn();
+        }
+    }
+}
+
+#[test]
+fn dismissal_removes_all_player_summon_roots() {
+    use crate::magic_render::{ActiveOblivionSummons, ActiveSummonEntry};
+    let mut world = World::new();
+    let mut active = ActiveOblivionSummons::default();
+    let mut roots = Vec::new();
+    for id in 1..=3 {
+        let caster = if id == 3 {
+            FormId(9)
+        } else {
+            FormId::PLAYER_REF
+        };
+        let entity = world.spawn_empty().id();
+        roots.push(entity);
+        active.insert(
+            (caster, FormId(id), FormId(4)),
+            ActiveSummonEntry {
+                entity,
+                remaining_secs: 10.,
+            },
+        );
+    }
+    world.insert_resource(active);
+    dismiss_summons(&mut world);
+    assert_eq!(world.resource::<ActiveOblivionSummons>().entries.len(), 1);
+    assert!(world.get_entity(roots[0]).is_err());
+    assert!(world.get_entity(roots[1]).is_err());
+    assert!(world.get_entity(roots[2]).is_ok());
+}

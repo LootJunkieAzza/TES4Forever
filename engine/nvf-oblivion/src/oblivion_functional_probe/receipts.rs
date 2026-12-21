@@ -596,63 +596,59 @@ pub(super) fn movement(
     }
 }
 
-pub(super) fn aim_nearest_activatable(world: &mut World) {
-    if world
-        .get_resource::<nvf_play::activate::Target>()
-        .is_some_and(|t| t.0.is_some())
-    {
-        return;
-    }
+/// Keep walking until the real activation picker reports a usable prompt.
+/// Re-aim at several heights so the ray does not stay below a handle.
+pub(super) fn aim_nearest_activatable(world: &mut World, tick: u16) {
     let Some((eye, feet)) = world
         .get_resource::<Player>()
         .map(|p| (Vec3::from(p.eye()), Vec3::from(p.feet)))
     else {
         return;
     };
-    let Some(sim) = world.get_resource::<SimState>() else {
+    let (Some(sim), Some(play), Some(loc)) = (
+        world.get_resource::<SimState>(),
+        world.get_resource::<nvf_play::PlayWorld>(),
+        world.get_resource::<nvf_play::Location>(),
+    ) else {
         return;
     };
-    let best = world
-        .get_resource::<nvf_play::Location>()
-        .and_then(|loc| {
-            let cell = loc.interior.map(FormId).or_else(|| {
-                let side = nvf_play::pipboy::data::model::CELL;
-                world
-                    .get_resource::<nvf_play::PlayWorld>()?
-                    .0
-                    .index
-                    .worldspaces
-                    .get(&loc.world)?
-                    .grid
-                    .get(&((feet.x / side).floor() as i32, (feet.y / side).floor() as i32))
-                    .copied()
-                    .map(FormId)
-            })?;
-            sim.refs
-                .by_cell
-                .get(&cell)
-                .into_iter()
-                .flatten()
-                .filter_map(|&id| {
-                    if id == FormId::PLAYER_REF || !nvf_play::activate::drawn(sim, None, id.0) {
-                        return None;
-                    }
-                    let r = sim.refs.get(id)?;
-                    let sig = sim.forms.sig(r.base)?;
-                    if !matches!(&sig, b"DOOR" | b"CONT" | b"MISC" | b"ACTI" | b"NPC_" | b"NOTE") {
-                        return None;
-                    }
-                    let pos = Vec3::from(r.pos);
-                    let dist = pos.distance(eye);
-                    (dist > 8.0 && dist <= 220.0).then_some((dist, pos))
-                })
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, pos)| pos)
-        });
-    if let (Some(pos), Some(mut player)) = (best, world.get_resource_mut::<Player>()) {
-        let (h, p) = nvf_play::dialogue_look::aim(player.eye(), [pos.x, pos.y, pos.z + 32.0]);
-        player.heading = h;
-        player.pitch = p;
+    let Some(cell) = loc
+        .interior
+        .map(FormId)
+        .or_else(|| sim.refs.world_cell_at(FormId(loc.world), feet.to_array()))
+    else {
+        return;
+    };
+    let mut candidates = sim
+        .refs
+        .by_cell
+        .get(&cell)
+        .into_iter()
+        .flatten()
+        .filter_map(|&id| {
+            let r = sim.refs.get(id)?;
+            let pos = Vec3::from(sim.world.peek(id).map_or(r.pos, |s| s.pos));
+            let dist = pos.distance(eye);
+            if id == FormId::PLAYER_REF
+                || !(8.0..=1600.0).contains(&dist)
+                || r.teleport.is_some()
+                || sim.world.lock_of(id).is_some_and(|l| l.locked)
+                || !nvf_play::activate::drawn(sim, world.get_resource::<ScriptState>(), id.0)
+                || nvf_play::activate::describe(sim, play.0.index, id.0).is_none()
+            {
+                return None;
+            }
+            Some((dist, pos))
+        })
+        .collect::<Vec<_>>();
+    candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, pos)) = candidates.get(usize::from(tick / 150) % candidates.len().clamp(1, 4)) {
+        let z = [32., 12., 56., 4.][usize::from(tick / 8) % 4];
+        let (heading, pitch) =
+            nvf_play::dialogue_look::aim(eye.to_array(), [pos.x, pos.y, pos.z + z]);
+        let mut player = world.resource_mut::<Player>();
+        player.heading = heading;
+        player.pitch = pitch;
     }
 }
 
@@ -662,6 +658,7 @@ pub(super) fn activate(world: &mut World) -> bool {
     let Some(id) = world
         .get_resource::<nvf_play::activate::Target>()
         .and_then(|t| t.0.as_ref())
+        .filter(|t| t.prompted())
         .map(|t| t.form_id)
     else {
         return false;

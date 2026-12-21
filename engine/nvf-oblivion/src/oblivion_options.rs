@@ -477,6 +477,9 @@ pub enum OptionId {
     MouseSensitivity,
     InvertY,
     SwapStickControls,
+    StickHorizontal,
+    StickVertical,
+    ControllerRumble,
 
     // ---- TES4F Features & Tweaks (Oblivion-clean engine features — all 4 categories) ----
     UiLayout,
@@ -693,6 +696,9 @@ impl OptionId {
             Self::MusicVolume => "Music Volume",
             Self::MouseSensitivity => "Mouse Sensitivity",
             Self::InvertY => "Invert Y",
+            Self::StickHorizontal => "Horizontal Sensitivity",
+            Self::StickVertical => "Vertical Sensitivity",
+            Self::ControllerRumble => "Rumble",
             Self::SwapStickControls => "Swap Stick Controls",
             Self::UiLayout => "UI Layout",
             Self::FieldOfView => "Field of View",
@@ -788,6 +794,9 @@ impl OptionId {
             Self::MusicVolume => "Volume for Cyrodiil exploration, town, dungeon, and combat music.",
             Self::MouseSensitivity => "Adjust horizontal and vertical camera look speed.",
             Self::InvertY => "Invert vertical camera pitch when looking up and down.",
+            Self::StickHorizontal => "Adjust the look stick speed.",
+            Self::StickVertical => "Adjust vertical speed relative to horizontal stick movement.",
+            Self::ControllerRumble => "Enable controller vibration.",
             Self::SwapStickControls => "Swap Left Stick (Move) and Right Stick (Look) on controllers.",
             Self::UiLayout => "Switch immediately between Classic (2006) parchment and Remastered tabbed UI.",
             Self::FieldOfView => "Adjust horizontal field of view in degrees (75° is original default).",
@@ -858,6 +867,8 @@ impl OptionId {
             | Self::EffectVolume
             | Self::FootstepVolume
             | Self::MusicVolume
+            | Self::StickHorizontal
+            | Self::StickVertical
             | Self::MouseSensitivity
             | Self::FieldOfView => ControlWidget::Slider,
 
@@ -879,6 +890,7 @@ impl OptionId {
             | Self::SaveOnWait
             | Self::SaveOnTravel
             | Self::InvertY
+            | Self::ControllerRumble
             | Self::SwapStickControls
             | Self::DistantVwdTerrainLod
             | Self::AutoSprintAlwaysRun
@@ -1422,6 +1434,9 @@ pub fn remastered_rows(tab: RemasteredTab) -> Vec<RemasteredRow> {
         RemasteredTab::Controller => {
             let mut v = vec![
                 RemasteredRow::Setting(OptionId::SwapStickControls),
+                RemasteredRow::Setting(OptionId::StickHorizontal),
+                RemasteredRow::Setting(OptionId::StickVertical),
+                RemasteredRow::Setting(OptionId::ControllerRumble),
                 RemasteredRow::Setting(OptionId::InvertY),
             ];
             v.extend(OblivionAction::ALL.into_iter().map(RemasteredRow::Bind));
@@ -1878,6 +1893,16 @@ pub(crate) fn snapshot_option(world: &World, id: OptionId) -> OptionSnapshot {
             let (f, t) = read_engine_slider(world, "volume-music").unwrap_or((ex.music_volume, pct(ex.music_volume)));
             OptionSnapshot { id, value_text: t, slider_frac: f, bool_val: false }
         }
+        OptionId::StickHorizontal | OptionId::StickVertical => {
+            let sens = world.get_resource::<Bindings>().map_or(1.0, |b| {
+                if id == OptionId::StickVertical { b.vertical[1] } else { b.stick_sensitivity }
+            });
+            OptionSnapshot { id, value_text: bindings::sensitivity_text(sens), slider_frac: sensitivity_part(sens), bool_val: false }
+        }
+        OptionId::ControllerRumble => {
+            let b = world.get_resource::<Bindings>().is_some_and(|b| b.rumble);
+            OptionSnapshot { id, value_text: on_off(b), slider_frac: 0.0, bool_val: b }
+        }
         OptionId::MouseSensitivity => {
             let sens = world
                 .get_resource::<Bindings>()
@@ -1992,6 +2017,7 @@ fn snapshot_all_options(world: &World) -> Vec<OptionSnapshot> {
         .chain(GAMEPLAY_OPTIONS)
         .chain(AUDIO_OPTIONS)
         .chain(CONTROLS_OPTIONS)
+        .chain([OptionId::StickHorizontal, OptionId::StickVertical, OptionId::ControllerRumble])
         .chain(FEATURES_OPTIONS)
         .map(|id| snapshot_option(world, id))
         .collect()
@@ -2220,6 +2246,10 @@ fn apply_toggle(world: &mut World, id: OptionId) {
             world.resource_mut::<OblivionExtraSettings>().save_on_travel = next;
             write_engine_bool(world, "autosave-travel", next);
             write_engine_bool(world, "autosave-fast-travel", next);
+        }
+        OptionId::ControllerRumble => {
+            let next = !world.get_resource::<Bindings>().is_some_and(|b| b.rumble);
+            bindings::set_rumble(world, next);
         }
         OptionId::InvertY => {
             let next = !world.get_resource::<Bindings>().is_some_and(|b| b.invert_y);
@@ -2480,6 +2510,16 @@ fn apply_slider(world: &mut World, id: OptionId, frac: f32) {
             world.resource_mut::<OblivionExtraSettings>().music_volume = f;
             write_engine_slider_frac(world, "volume-music", f);
         }
+        OptionId::StickHorizontal | OptionId::StickVertical => {
+            let Some(previous) = world.get_resource::<Bindings>().map(|b| b.device) else { return };
+            world.resource_mut::<Bindings>().device = InputDevice::Controller;
+            if id == OptionId::StickVertical {
+                bindings::set_vertical(world, sensitivity_at_part(f));
+            } else {
+                bindings::set_sensitivity(world, sensitivity_at_part(f));
+            }
+            world.resource_mut::<Bindings>().device = previous;
+        }
         OptionId::MouseSensitivity => {
             let m = sensitivity_at_part(f);
             let prev_dev = world.get_resource::<Bindings>().map(|b| b.device);
@@ -2666,7 +2706,7 @@ fn apply_reset_page(world: &mut World, page: OptionsPage, device: Option<RemapDe
 
 /// Exclusive World system that drains queued `OptionCommand`s into live engine state and
 /// refreshes `OblivionOptionsState`'s live snapshots.
-fn sync_live_options_world(world: &mut World) {
+pub(crate) fn sync_live_options_world(world: &mut World) {
     if !world.resource::<OblivionOptionsState>().open {
         return;
     }

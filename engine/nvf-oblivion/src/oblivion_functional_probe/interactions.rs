@@ -518,6 +518,21 @@ fn installed_market_interactions() {
         serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
     let data = GameData::build(&lo, &schema, table, &functions, &refs);
     assert!(data.is_oblivion());
+    let market = refs
+        .refs
+        .values()
+        .filter(|r| {
+            (r.pos[0] - 32960.).abs() < 1600.
+                && (r.pos[1] - 70784.).abs() < 1800.
+                && (r.pos[2] - 3584.).abs() < 500.
+        })
+        .map(|r| r.id.0)
+        .collect();
+    let (street, slabs) = super::scene::masonry(&lo, &schema, market);
+    assert!(
+        street > 0 && slabs > 0,
+        "market STAT references: {street}, {slabs}"
+    );
 
     let chargen_quest = FormId(0x0002_466E);
     let chargen_script = FormId(0x0002_480B);

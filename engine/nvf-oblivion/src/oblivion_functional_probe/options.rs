@@ -99,11 +99,18 @@ pub(super) fn view(world: &World, id: &str, out: &mut Map<String, Value>) {
     out.insert("view".into(), json!(value));
 }
 
-// The three platform-specific controller axes and rumble have no corresponding
-// controls. Never substitute the mouse sliders for them.
 fn control(id: &str) -> Option<(OptionsPage, OptionId, &'static str)> {
     let key = id.strip_prefix("opt_")?;
-    let rows:[(OptionsPage,&[OptionId],&str);4]=[
+    // Left and right assignments are complementary on the live swap row.
+    if key == "controls_right_stick" {
+        return Some((
+            OptionsPage::Controls,
+            OptionId::SwapStickControls,
+            "controls_right_stick",
+        ));
+    }
+    let rows:[(OptionsPage,&[OptionId],&str);5]=[
+        (OptionsPage::Controls,&[OptionId::StickVertical, OptionId::StickHorizontal, OptionId::InvertY, OptionId::ControllerRumble],"xcontrols_vertsens xcontrols_horizsens xcontrols_invert_y xcontrols_rumble"),
         (OptionsPage::Video,&VIDEO_OPTIONS,"video_resolution video_gamma video_texsize video_tree_lod video_actor_lod video_item_lod video_object_lod video_grass video_viewdist video_LOD video_distbuild video_disttrees video_intshad video_extshad video_self_shadows video_grass_shadows video_canopy video_shadow_filter video_speclight video_hdr video_bloom video_water_detail video_water_reflections video_water_displacement video_window_reflections video_blood video_antialias"),
         (OptionsPage::Audio,&AUDIO_OPTIONS,"audio_master audio_voice audio_effect audio_foot audio_music"),
         (OptionsPage::Controls,&CONTROLS_OPTIONS,"controls_sensitivity controls_invert_y controls_left_stick"),
@@ -134,6 +141,42 @@ pub(super) struct Trial {
     direction: i32,
     phase: u8,
 }
+pub(super) fn open(world: &mut World) {
+    world.insert_resource(nvf_play::pause::Paused(true));
+    world.insert_resource(Page::Settings { selected: None });
+    world.insert_resource(NextState::Pending(nvf_play::PlayState::Menu));
+    if let Some(mut state) = world.get_resource_mut::<OblivionOptionsState>() {
+        state.open_from(
+            OptionsOrigin::PauseMenu,
+            crate::oblivion_menu::assets::current_ui_layout(),
+        );
+    }
+}
+
+fn select(state: &mut OblivionOptionsState, page: OptionsPage, key: OptionId, id: &str) {
+    let layout = crate::oblivion_menu::assets::current_ui_layout();
+    state.set_page(page);
+    if id.starts_with("opt_xcontrols_") || key == OptionId::SwapStickControls {
+        state.set_remastered_tab(RemasteredTab::Controller);
+    }
+    state.selected = if layout == crate::oblivion_menu::assets::OblivionUiLayout::Remastered {
+        remastered_rows(state.remastered_tab)
+            .iter()
+            .position(|r| *r == RemasteredRow::Setting(key))
+    } else {
+        [
+            VIDEO_OPTIONS.as_slice(),
+            &GAMEPLAY_OPTIONS,
+            &AUDIO_OPTIONS,
+            &CONTROLS_OPTIONS,
+        ]
+        .iter()
+        .find_map(|rows| rows.iter().position(|r| *r == key))
+    }
+    .unwrap_or_default();
+    state.clamp_scroll(layout);
+}
+
 impl Trial {
     pub(super) fn drive(
         &mut self,
@@ -145,35 +188,52 @@ impl Trial {
         let Some((page, key, name)) = control(id) else {
             return true;
         };
+        if tick > 90 {
+            warn!("options trial timed out: {id} phase {}", self.phase);
+            return true;
+        }
         if !world
             .get_resource::<OblivionOptionsState>()
             .is_some_and(|s| s.open)
         {
-            if tick == 1 {
-                if let Some(mut req) = world.get_resource_mut::<nvf_play::pause::PageRequest>() {
-                    req.0 = Some(Page::Settings { selected: None });
-                }
-            }
-            return tick >= 12;
+            open(world);
+            return false;
+        }
+        if world
+            .get_resource::<State<nvf_play::PlayState>>()
+            .is_some_and(|s| *s.get() != nvf_play::PlayState::Menu)
+        {
+            open(world);
+            return false;
         }
         let value = snapshot_option(world, key);
         let mut state = world.resource_mut::<OblivionOptionsState>();
         match self.phase {
             0 => {
-                state.set_page(page);
+                select(&mut state, page, key, id);
                 self.phase = 1;
             }
             1 => {
                 if !state.snapshot(key).is_some_and(|v| same(v, &value)) {
-                    return tick >= 12;
+                    return tick >= 60;
                 }
                 out.insert("control".into(), json!(name));
                 self.direction = if value.slider_frac > 0.5 { -1 } else { 1 };
-                state.pending.push(OptionCommand::Step(key, self.direction));
+                let command = match key.widget() {
+                    ControlWidget::Slider => {
+                        OptionCommand::SetSlider(key, if self.direction > 0 { 1.0 } else { 0.0 })
+                    }
+                    ControlWidget::Toggle => OptionCommand::Toggle(key),
+                    ControlWidget::Choice => OptionCommand::Step(key, self.direction),
+                };
+                state.pending.push(command);
                 self.before = Some(value);
                 self.phase = 2;
             }
             2 => {
+                if !state.pending.is_empty() {
+                    return tick >= 60;
+                }
                 let changed = !same(&value, self.before.as_ref().unwrap());
                 out.insert("changed".into(), json!(changed));
                 out.insert(
@@ -184,15 +244,12 @@ impl Trial {
                             && state.snapshot(key).is_some_and(|v| same(v, &value))
                     ),
                 );
-                if !changed {
-                    return true;
-                }
                 self.changed = Some(value);
-                state.set_page(OptionsPage::Hub);
+                state.close();
                 self.phase = 3;
             }
             3 => {
-                state.set_page(page);
+                select(&mut state, page, key, id);
                 self.phase = 4;
             }
             4 => {
@@ -200,7 +257,8 @@ impl Trial {
                 out.insert(
                     "reopened".into(),
                     json!(
-                        state.page == page
+                        state.open
+                            && state.page == page
                             && state
                                 .snapshot(key)
                                 .is_some_and(|v| same(v, self.changed.as_ref().unwrap()))
@@ -216,6 +274,9 @@ impl Trial {
                 self.phase = 5;
             }
             _ => {
+                if !state.pending.is_empty() {
+                    return tick >= 60;
+                }
                 out.insert(
                     "restored".into(),
                     json!(same(&value, self.before.as_ref().unwrap())),
@@ -231,5 +292,83 @@ impl Trial {
 fn distinct_input_devices_and_video_rows() {
     assert_eq!(control("opt_video_LOD").unwrap().1, OptionId::DistantLand);
     assert_eq!(control("opt_audio_voice").unwrap().1, OptionId::VoiceVolume);
-    assert!(control("opt_xcontrols_invert_y").is_none());
+    assert_eq!(
+        control("opt_xcontrols_invert_y").unwrap().1,
+        OptionId::InvertY
+    );
+}
+
+#[test]
+fn pause_controls_round_trip_through_the_live_command_consumer() {
+    let mut world = World::new();
+    world.init_resource::<OblivionOptionsState>();
+    world.init_resource::<OblivionExtraSettings>();
+    world.init_resource::<nvf_play::bindings::Bindings>();
+    for id in [
+        "opt_video_resolution",
+        "opt_video_gamma",
+        "opt_video_texsize",
+        "opt_video_tree_lod",
+        "opt_video_actor_lod",
+        "opt_video_item_lod",
+        "opt_video_object_lod",
+        "opt_video_grass",
+        "opt_video_viewdist",
+        "opt_video_LOD",
+        "opt_video_distbuild",
+        "opt_video_disttrees",
+        "opt_video_intshad",
+        "opt_video_extshad",
+        "opt_video_self_shadows",
+        "opt_video_grass_shadows",
+        "opt_video_canopy",
+        "opt_video_shadow_filter",
+        "opt_video_speclight",
+        "opt_video_hdr",
+        "opt_video_bloom",
+        "opt_video_water_detail",
+        "opt_video_water_reflections",
+        "opt_video_water_displacement",
+        "opt_video_window_reflections",
+        "opt_video_blood",
+        "opt_video_antialias",
+        "opt_audio_master",
+        "opt_audio_voice",
+        "opt_audio_effect",
+        "opt_audio_foot",
+        "opt_audio_music",
+        "opt_xcontrols_vertsens",
+        "opt_xcontrols_horizsens",
+        "opt_xcontrols_invert_y",
+        "opt_xcontrols_rumble",
+        "opt_controls_sensitivity",
+        "opt_controls_invert_y",
+        "opt_controls_left_stick",
+        "opt_controls_right_stick",
+        "opt_gameplay_difficulty",
+        "opt_gameplay_general_subtitles",
+        "opt_gameplay_dialogue_subtitles",
+        "opt_gameplay_crosshair",
+        "opt_gameplay_rest_save",
+        "opt_gameplay_wait_save",
+        "opt_gameplay_travel_save",
+    ] {
+        let mut trial = Trial::default();
+        let mut fields = Map::new();
+        open(&mut world);
+        for tick in 1..20 {
+            sync_live_options_world(&mut world);
+            if trial.drive(&mut world, id, tick, &mut fields) {
+                break;
+            }
+        }
+        assert_eq!(
+            fields.get("control"),
+            Some(&json!(&id[4..])),
+            "{id}: {fields:?}"
+        );
+        for field in ["changed", "applied", "reopened", "restored"] {
+            assert_eq!(fields[field], true, "{id}: {fields:?}");
+        }
+    }
 }

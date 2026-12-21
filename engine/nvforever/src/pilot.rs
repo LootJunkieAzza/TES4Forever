@@ -8958,7 +8958,7 @@ fn drive(
         }
         if travel_aid.ready() && matches!(p.phase, Phase::Begin) {
             if let Action::MovePlayer { to } = &p.actions[p.i] {
-                if h.place_of(to).is_ok_and(|(_, dest)| travel_aid.request((p.chains_done, p.i), h.here(), dest, h.script)) { return; }
+                if h.place_of(to).is_ok_and(|(_, dest)| travel_aid.request((p.chains_done, p.i), h.here(), dest, h.script, h.sim, h.nav.and_then(|nav| Some((nav.pathgrids.as_ref()?, nav.graph.as_ref()))))) { return; }
             }
         }
         let step_result = step(p, &mut h);

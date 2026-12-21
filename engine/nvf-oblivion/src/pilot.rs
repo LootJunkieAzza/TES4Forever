@@ -17,11 +17,13 @@ pub struct Turbo;
 pub struct FastTravel {
     attempted: Option<(usize, usize)>,
     pending: Option<u32>,
+    markers: Option<Vec<nvf_play::pipboy::data::read::Marker>>,
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct TravelAid<'w> {
     policy: Option<ResMut<'w, FastTravel>>,
+    play: Option<Res<'w, nvf_play::PlayWorld>>,
     map: Option<ResMut<'w, DataState>>,
     ask: Option<ResMut<'w, Messages<FastTravelAsk>>>,
     yes: Option<ResMut<'w, Messages<FastTravelConfirmed>>>,
@@ -38,6 +40,46 @@ fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
+// TES4 does not run Pip-Boy DATA preparation. Read authored XMRK flags
+// as well as discoveries, just like the native map travel validator.
+fn nearest_settlement(
+    markers: &[nvf_play::pipboy::data::read::Marker],
+    map: &DataState,
+    refs: &fnv_sim::RefTable,
+    world: u32,
+    here: Place,
+    dest: Place,
+) -> Option<(f32, u32)> {
+    // [observed: Remastered Oblivion.esm XMRK/FULL/TNAM scan, 39 each]
+    // 3 includes Bruma North Gate. 9 includes Weye and farms, so restrict
+    // that mixed category to named towns [design].
+    markers
+        .iter()
+        .filter(|m| {
+            (m.world == world || refs.world_parents.get(&FormId(m.world)) == Some(&FormId(world)))
+                && (m.kind == 3
+                    || (m.kind == 9
+                        && matches!(
+                            m.name.as_str(),
+                            "Weye"
+                                | "Pell's Gate"
+                                | "Harlun's Watch"
+                                | "Blankenmarch"
+                                | "Water's Edge"
+                                | "Border Watch"
+                                | "Brindle Home"
+                                | "Bleaker's Way"
+                                | "Cropsford"
+                                | "Aleswell"
+                                | "Hackdirt"
+                        )))
+                && (m.flags & 3 == 3 || map.is_discovered(m.form))
+        })
+        .map(|m| (distance(m.pos, dest.pos), m.form))
+        .filter(|(d, _)| *d < distance(here.pos, dest.pos))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
 impl TravelAid<'_> {
     pub fn ready(&self) -> bool {
         self.policy.is_some()
@@ -49,6 +91,8 @@ impl TravelAid<'_> {
         here: Place,
         dest: Place,
         script: &nvf_play::script::ScriptState,
+        sim: &nvf_play::sim::SimState,
+        nav: Option<(&fnv_nav::pathgrid::PathGrids, &fnv_nav::NavGraph)>,
     ) -> bool {
         let (Some(policy), Some(map), Some(ask), Some(yes), Some(rt)) = (
             self.policy.as_deref_mut(),
@@ -67,7 +111,13 @@ impl TravelAid<'_> {
                     info!("pilot: confirmed fast travel to {:?}", FormId(id));
                     return true;
                 }
-                Some(Ask::Refused) => map.popup = None,
+                Some(Ask::Refused) => {
+                    warn!(
+                        "pilot: native fast travel refused for {:?}: {:?}",
+                        FormId(id),
+                        map.popup.take()
+                    );
+                }
                 _ => {}
             }
         }
@@ -77,22 +127,50 @@ impl TravelAid<'_> {
         let Some(&FormId(world)) = rt.game.data.edids.get("tamriel") else {
             return false;
         };
-        if !long_leg(true, here, dest, world) {
+        if here.space != Space::World(world) {
             return false;
         }
         policy.attempted = Some(step);
-        // [observed: Remastered Oblivion.esm XMRK/FULL/TNAM scan, 39 each]
-        // 3 includes Bruma North Gate. 9 includes Weye and farms, so restrict
-        // that mixed category to named towns [design].
-        let marker = map
-            .all_markers()
-            .filter(|m| m.world == world && (m.kind == 3 || (m.kind == 9 && matches!(m.name.as_str(),
-                "Weye" | "Pell's Gate" | "Harlun's Watch" | "Blankenmarch" | "Water's Edge"
-                | "Border Watch" | "Brindle Home" | "Bleaker's Way" | "Cropsford" | "Aleswell" | "Hackdirt"))) && map.is_discovered(m.form))
-            .map(|m| (distance(m.pos, dest.pos), m.form))
-            .filter(|(d, _)| *d < distance(here.pos, dest.pos))
-            .min_by(|a, b| a.0.total_cmp(&b.0));
+        // For interiors or walled cities, measure the actual outdoor approach
+        // to the first entrance, never the interior's local coordinates.
+        let dest = if dest.space == here.space {
+            dest
+        } else {
+            let Some((grid, graph)) = nav else {
+                return false;
+            };
+            let mut params = fnv_nav::PathParams {
+                open_locked: true,
+                ..Default::default()
+            };
+            exclude_disabled(grid, graph, &sim.world, &[], &mut params);
+            let Ok(path) = route(grid, here, dest, &params, graph) else {
+                return false;
+            };
+            let Some(pos) = path.legs.first().and_then(|l| l.door?.door_at) else {
+                return false;
+            };
+            Place {
+                space: here.space,
+                pos,
+            }
+        };
+        if !long_leg(true, here, dest, world) {
+            return false;
+        }
+        let Some(play) = self.play.as_deref() else {
+            return false;
+        };
+        let markers = policy.markers.get_or_insert_with(|| {
+            nvf_play::pipboy::data::read::markers(play.0.lo, play.0.schema, sim.refs)
+        });
+        let marker = nearest_settlement(markers, map, sim.refs, world, here, dest);
         let Some((remaining, id)) = marker else {
+            warn!(
+                "pilot: no eligible settlement among {} markers for {:?}, walking",
+                markers.len(),
+                dest
+            );
             return false;
         };
         info!(
@@ -429,6 +507,27 @@ pub(crate) fn installed_portals(
         space,
         pos: refs.get(FormId(id)).unwrap().pos,
     };
+    let markers = nvf_play::pipboy::data::read::markers(lo, schema, refs);
+    let pose = |name: &str| {
+        let m = markers
+            .iter()
+            .find(|m| m.name == name)
+            .expect("Tamriel marker");
+        Place {
+            space: Space::World(m.world),
+            pos: m.pos,
+        }
+    };
+    let wey = pose("Weynon Priory");
+    let mut gate = pose("Leyawiin - West Gate");
+    assert_eq!(gate.space, Space::World(115483));
+    // The Tamriel city approach uses the child world's map coordinates.
+    gate.space = wey.space;
+    assert!(long_leg(true, wey, gate, 60));
+    let (left, id) =
+        nearest_settlement(&markers, &DataState::default(), refs, 60, wey, gate).unwrap();
+    assert_eq!(left, 0.);
+    assert_eq!(markers.iter().find(|m| m.form == id).unwrap().flags & 3, 3);
     let start = at(Space::World(60), 0x7a67);
     for goal in [
         at(Space::World(74469), 0x1302b),
@@ -480,6 +579,7 @@ pub(crate) fn installed_routes(
         fnv_sim::World::new(forms, refs, Default::default()),
         Default::default(),
     );
+    assert_eq!(g.data.edids.get("tamriel"), Some(&FormId(60)));
     assert!(secret_door(&g, 0x54965));
     for switch in [0x83434, 0x56130] {
         assert!(secret_switch(&g, FormId(switch), 0x54965));
