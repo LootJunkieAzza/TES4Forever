@@ -61,7 +61,15 @@ impl Plugin for OblivionPlayPlugin {
         ));
         oblivion_combat_hooks::install(app);
         app.configure_sets(Update, nvf_play::combat::CombatSteps.run_if(world_unheld));
-        app.add_systems(Update, ai::sync_prison_wall);
+        app.add_systems(
+            Update,
+            (
+                ai::sync_prison_wall,
+                pilot::auto_confirm_chargen_for_pilot
+                    .after(nvf_play::chargen::ChargenSet)
+                    .run_if(resource_exists::<pilot::PilotActive>),
+            ),
+        );
         oblivion_hud::add_systems(app);
         oblivion_menu::install(app);
         oblivion_pause::install(app);

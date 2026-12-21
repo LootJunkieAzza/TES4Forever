@@ -481,6 +481,7 @@ fn grid_pace(intent: Res<MoveIntent>, mut pace: ResMut<nvf_play::player::StatSpe
 
 fn install(app: &mut App, pilot: Pilot) {
     if nvf_assets::data::oblivion_game() {
+        app.insert_resource(nvf_oblivion::pilot::PilotActive);
         app.add_systems(Update, grid_pace.in_set(PlaySet::Input).after(drive).before(nvf_play::control::enforce_locks));
     }
     app.insert_resource(pilot)
@@ -848,8 +849,10 @@ struct Pilot {
     /// The current chain's plugins and file (`Chain::plugins`).
     chain_plugins: Vec<String>,
     chain_raw: Json,
-    /// Seconds of real time after which the run ends (`--pilot-minutes`).
+    /// Seconds of real wall-clock time after which the run ends (`--pilot-minutes`).
     deadline: Option<f64>,
+    /// Real wall-clock instant when the pilot started (unaffected by `--pilot-speed`).
+    started_at: std::time::Instant,
     /// A campaign's chains have their given state set all the same (`--pilot-given`).
     set_given: bool,
     /// God mode is on, and when the weapon is looked at next.
@@ -986,6 +989,7 @@ impl Pilot {
             chain_plugins: Vec::new(),
             chain_raw: Json::Null,
             deadline: None,
+            started_at: std::time::Instant::now(),
             set_given: false,
             god: false,
             weapon_check: 0.0,
@@ -2628,9 +2632,13 @@ fn walk_inner(
                 // blocker before using it, and allow its animation time to clear.
                 if grid.is_some() {
                     if let Some(door) = blocking_grid_door(h, feet, dir).filter(|&id| !w.poked.contains(&(id, id))) {
+                        let locked = h.game(|g| g.world.locked_against(FormId::PLAYER_REF, FormId(door))) == Some(true);
+                        if nvf_oblivion::pilot::grid_door_action(locked) == nvf_oblivion::pilot::GridDoorAction::PickLockThenActivate {
+                            let _ = pick_lock(p, h, door, true);
+                        }
                         w.poked.push((door, door));
                         let r = h.activate(FormId(door));
-                        info!("pilot: step {}: opens PGRD door {door:08X}: {}", p.i, outcome(r.as_ref()));
+                        info!("pilot: step {}: opens PGRD door {door:08X} (locked={locked}): {}", p.i, outcome(r.as_ref()));
                         return Walked::Going;
                     }
                 }
@@ -2851,15 +2859,38 @@ fn blocking_grid_door(h: &mut Hands, feet: [f32; 3], dir: [f32; 2]) -> Option<u3
     use fnv_phys::world::{Filter, Owner};
     let mut filter = Filter { no_actors: true, ..Default::default() };
     filter.exclude_layers.insert(fnv_phys::layers::TRIGGER);
-    let hit = h.phys.ray([feet[0], feet[1], feet[2] + 64.0], [dir[0], dir[1], 0.0], 96.0, filter)?;
-    let Owner::Ref { form_id, .. } = hit.owner else { return None };
-    let door = h.doors.get(form_id)?;
-    if door.motion.phase != fnv_collide::anim::DoorPhase::Closed {
-        return None;
+    if let Some(hit) = h.phys.ray([feet[0], feet[1], feet[2] + 64.0], [dir[0], dir[1], 0.0], 96.0, filter) {
+        if let Owner::Ref { form_id, .. } = hit.owner {
+            if let Some(door) = h.doors.get(form_id) {
+                if door.motion.phase == fnv_collide::anim::DoorPhase::Closed {
+                    if let Some(pl) = fnv_world::placed::placement(h.world.lo, h.world.schema, form_id) {
+                        if !pl.teleport && pl.base.and_then(|b| fnv_world::placed::door_record(h.world.lo, h.world.schema, b)).is_some() {
+                            return Some(form_id);
+                        }
+                    }
+                }
+            }
+        }
     }
-    let pl = fnv_world::placed::placement(h.world.lo, h.world.schema, form_id)?;
-    fnv_world::placed::door_record(h.world.lo, h.world.schema, pl.base?)?;
-    (!pl.teleport).then_some(form_id)
+    // Fallback for barred/offset doors (e.g. `SkingradPCCellDoorRef` `0x000937E7`,
+    // `PrisonCellDoor.NIF`) where a single ray slips between bars or misses the pivot.
+    let doors = h.game(|g| {
+        let mut out = Vec::new();
+        for cell in &g.loaded_cells {
+            for &id in g.world.placed.by_cell.get(cell).into_iter().flatten() {
+                let Some(r) = g.world.placed.get(id) else { continue };
+                if r.teleport.is_some() || g.world.forms.sig(r.base) != Some(*b"DOOR") {
+                    continue;
+                }
+                out.push((id.0, r.pos));
+            }
+        }
+        out
+    }).unwrap_or_default();
+    let candidates = doors.into_iter().filter(|(id, _)| {
+        h.doors.get(*id).is_some_and(|d| d.motion.phase == fnv_collide::anim::DoorPhase::Closed)
+    });
+    nvf_oblivion::pilot::grid_door_ahead_candidate(feet, dir, candidates)
 }
 
 /// What the player walks into: the first collider a knee-high and a chest-high ray
@@ -7961,15 +7992,24 @@ fn close_engine_menus(real: Res<Time<Real>>, mut pilot: ResMut<Pilot>, active: R
     }
 }
 
-/// `--pilot-minutes` of real time are up: the game exits, and [`report_on_exit`] writes
-/// the report with where the run stopped (`run_ended`). The batch's hard kill a few
-/// minutes later wrote nothing.
-fn out_of_time(real: Res<Time<Real>>, pilot: Res<Pilot>, mut exit: MessageWriter<AppExit>, mut told: Local<bool>) {
-    if pilot.done || *told || pilot.deadline.is_none_or(|d| real.elapsed_secs_f64() < d) {
+fn deadline_reached(started: std::time::Instant, now: std::time::Instant, deadline_secs: Option<f64>) -> Option<f64> {
+    let limit = deadline_secs?;
+    let elapsed = now.saturating_duration_since(started).as_secs_f64();
+    (elapsed >= limit).then_some(elapsed)
+}
+
+/// `--pilot-minutes` of real wall-clock time are up: the game exits, and [`report_on_exit`]
+/// writes the report with where the run stopped (`run_ended`). Uses `Instant::now()` rather
+/// than `Time<Real>` because `--pilot-speed` advances Bevy's clock with `ManualDuration`.
+fn out_of_time(pilot: Res<Pilot>, mut exit: MessageWriter<AppExit>, mut told: Local<bool>) {
+    if pilot.done || *told {
         return;
     }
+    let Some(elapsed) = deadline_reached(pilot.started_at, std::time::Instant::now(), pilot.deadline) else {
+        return;
+    };
     *told = true;
-    info!("pilot: {:.0} minutes of real time are up (--pilot-minutes): the run ends at step {}", real.elapsed_secs_f64() / 60.0, pilot.i);
+    info!("pilot: {:.1} minutes of real time are up (--pilot-minutes): the run ends at step {}", elapsed / 60.0, pilot.i);
     exit.write(AppExit::Success);
 }
 
@@ -9747,5 +9787,16 @@ mod lockpick_menu_state_tests {
             close_menu_state(h);
             assert_eq!(h.game(|g| g.menu), Some(None));
         });
+    }
+
+    #[test]
+    fn pilot_minutes_uses_wall_clock_not_scaled_time() {
+        let start = std::time::Instant::now();
+        let before = start + std::time::Duration::from_secs(84);
+        let at_limit = start + std::time::Duration::from_secs(180);
+        // Under --pilot-speed 8, 84s wall clock is under a 3-minute (180s) deadline.
+        assert_eq!(deadline_reached(start, before, Some(180.0)), None);
+        assert_eq!(deadline_reached(start, at_limit, Some(180.0)), Some(180.0));
+        assert_eq!(deadline_reached(start, at_limit, None), None);
     }
 }

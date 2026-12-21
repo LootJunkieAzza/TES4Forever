@@ -1,6 +1,116 @@
 //! Native pilot policy. Keep world interactions on the same paths as play.
+use bevy::prelude::*;
 use fnv_game::Game;
 use fnv_sim::FormId;
+
+/// Marker resource inserted only by `PilotPlugin` on Oblivion runs so `--pilot`
+/// auto-confirms chargen cards (`RaceMenu`, `ClassMenu`, `BirthsignMenu`) while
+/// real players retain the `T174` combat/AI pause during chargen.
+#[derive(Resource, Default, Debug, Clone, Copy)]
+pub struct PilotActive;
+
+/// Auto-confirms `RaceMenu`, `ClassMenu`, and `BirthsignMenu` when `--pilot` is active
+/// so `MQ01` unfreezes immediately instead of stalling inside `ImperialDungeon01` under
+/// the `T174` chargen AI pause. Real players never insert [`PilotActive`].
+pub(crate) fn auto_confirm_chargen_for_pilot(
+    mut menus: Option<ResMut<nvf_play::chargen::ChargenMenus>>,
+    mut script: Option<ResMut<nvf_play::script::ScriptState>>,
+    mut sim: Option<ResMut<nvf_play::sim::SimState>>,
+    creator: Option<Res<nvf_play::creator::CreatorData>>,
+) {
+    use fnv_game::oblivion_chargen::OblivionMenuKind;
+    use nvf_play::chargen::OpenMenu;
+    let (Some(menus), Some(script), Some(sim)) =
+        (menus.as_deref_mut(), script.as_deref_mut(), sim.as_deref_mut())
+    else {
+        return;
+    };
+    if menus.answered {
+        return;
+    }
+    let Some(OpenMenu::Oblivion(menu)) = menus.open.as_mut() else {
+        return;
+    };
+    if !matches!(
+        menu.kind,
+        OblivionMenuKind::RaceMenu
+            | OblivionMenuKind::ClassMenu
+            | OblivionMenuKind::BirthsignMenu
+    ) {
+        return;
+    }
+    let Some(rt) = script.rt.as_mut() else {
+        return;
+    };
+    let kind = menu.kind;
+    let committed = nvf_play::script::with_world(rt, sim, |rt| {
+        if kind == OblivionMenuKind::RaceMenu {
+            menu.apply_live_appearance(&mut rt.game, creator.as_deref());
+        }
+        menu.commit(&mut rt.game)
+    });
+    match committed {
+        Ok(true) => {
+            menus.answered = true;
+            menus.dirty = true;
+            info!("oblivion pilot: auto-confirmed {kind:?} so MQ01 proceeds");
+        }
+        Ok(false) => {}
+        Err(err) => warn!("oblivion pilot: auto-confirm {kind:?} refused: {err}"),
+    }
+}
+
+/// Action to take when a closed non-teleport door blocks a `PGRD` path segment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GridDoorAction {
+    PickLockThenActivate,
+    Activate,
+}
+
+/// Decides whether a closed non-teleport `PGRD` door needs lockpicking first.
+pub fn grid_door_action(locked: bool) -> GridDoorAction {
+    if locked {
+        GridDoorAction::PickLockThenActivate
+    } else {
+        GridDoorAction::Activate
+    }
+}
+
+/// Fallback selector for closed non-teleport doors along a blocked `PGRD` segment
+/// when a single chest-high ray slips between vertical bars (such as
+/// `SkingradPCCellDoorRef` `0x000937E7`, `PrisonCellDoor.NIF`) or misses an offset
+/// hinge pivot.
+pub fn grid_door_ahead_candidate(
+    feet: [f32; 3],
+    dir: [f32; 2],
+    doors: impl IntoIterator<Item = (u32, [f32; 3])>,
+) -> Option<u32> {
+    let norm = dir[0].hypot(dir[1]);
+    let (fx, fy) = if norm > 1e-4 {
+        (dir[0] / norm, dir[1] / norm)
+    } else {
+        (0.0, 1.0)
+    };
+    doors
+        .into_iter()
+        .filter_map(|(id, pos)| {
+            let dx = pos[0] - feet[0];
+            let dy = pos[1] - feet[1];
+            let dz = (pos[2] - feet[2]).abs();
+            let hdist = dx.hypot(dy);
+            if hdist > 140.0 || dz > 128.0 {
+                return None;
+            }
+            let dot = if hdist > 1e-4 {
+                (dx * fx + dy * fy) / hdist
+            } else {
+                1.0
+            };
+            (dot > 0.15 || hdist <= 72.0).then_some((hdist, id))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, id)| id)
+}
 
 /// Nav records describe one side. The simulation also resolves an XTEL
 /// partner's lock, including changes made since the route was planned.
@@ -333,6 +443,82 @@ fn ally_blocker_flanks_without_oscillating_and_advances_in_melee() {
     // Ranged keeps forward 0.0.
     let (_, fr, _) = avoid_blocker(eye, target, [-10.0, 120.0, 112.0], 0.0, None, false);
     assert_eq!(fr, 0.0);
+}
+
+#[test]
+fn skingrad_jail_door_detected_and_unlocked_along_pgrd() {
+    // Exact Oblivion.esm coordinates from `SkingradCastleDungeon` (`ShumgroYarugRef`
+    // failure in `HouseSkingrad` / `HouseSkingradQuest`): player at `(1185, -310, -287)`
+    // walking west toward `PGRD[12]` `(1060, -310, -288)` through locked bar door
+    // `SkingradPCCellDoorRef` (`0x000937E7`) pivoted at `(1154, -362, -212)`.
+    let feet = [1185.0, -310.0, -287.0];
+    let dir = [-1.0, 0.0];
+    let doors = [
+        (0x0009_37E7, [1154.0, -362.0, -212.0]),
+        (0x0002_0095, [893.0, -10.0, -209.0]),
+    ];
+    assert_eq!(grid_door_ahead_candidate(feet, dir, doors), Some(0x0009_37E7));
+    assert_eq!(grid_door_action(true), GridDoorAction::PickLockThenActivate);
+    assert_eq!(grid_door_action(false), GridDoorAction::Activate);
+    // Out-of-range door is ignored.
+    assert_eq!(
+        grid_door_ahead_candidate(feet, dir, [(0x0002_0095, [893.0, -10.0, -209.0])]),
+        None
+    );
+    // Far-behind door (>72u away) is ignored.
+    assert_eq!(
+        grid_door_ahead_candidate(feet, dir, [(0x0000_0001, [1290.0, -310.0, -287.0])]),
+        None
+    );
+}
+
+#[test]
+fn pilot_auto_confirm_leaves_real_player_chargen_open() {
+    use fnv_game::oblivion_chargen::OblivionMenuKind;
+    use nvf_play::chargen::{ChargenMenus, OblivionChargenMenu, OpenMenu};
+    let mut app = App::new();
+    let mut menus = ChargenMenus::default();
+    let card = OblivionChargenMenu {
+        player_name: String::new(),
+        female: false,
+        kind: OblivionMenuKind::RaceMenu,
+        races: Vec::new(),
+        classes: Vec::new(),
+        birthsigns: Vec::new(),
+        selected_race: 0,
+        selected_class: 0,
+        selected_birthsign: 0,
+        race_tab: 0,
+        editing_name: false,
+        hair_idx: 0,
+        hair_color_idx: 0,
+        eye_idx: 0,
+        face_sliders: [0.0; 6],
+        hair_options: Vec::new(),
+        eye_options: Vec::new(),
+        sewer_choice_idx: 0,
+        draft: None,
+        custom_class: None,
+        last_error: None,
+    };
+    menus.open = Some(OpenMenu::Oblivion(card));
+    app.insert_resource(menus);
+    app.add_systems(
+        Update,
+        auto_confirm_chargen_for_pilot.run_if(resource_exists::<PilotActive>),
+    );
+    // Without PilotActive, real player's chargen stays paused (world_unheld == false).
+    #[derive(Resource, Default)]
+    struct Seen(Option<bool>);
+    app.init_resource::<Seen>();
+    app.add_systems(
+        Update,
+        |menus: Option<Res<ChargenMenus>>, mut seen: ResMut<Seen>| {
+            seen.0 = Some(crate::world_unheld(menus));
+        },
+    );
+    app.update();
+    assert_eq!(app.world().resource::<Seen>().0, Some(false));
 }
 
 #[test]
