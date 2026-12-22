@@ -875,8 +875,8 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], tes4: bool, issues
             b"MODL" | b"ICON" => {
                 let v = path(s.value.as_ref());
                 if section == Section::Head && tes4 && !saw_head_sex {
-                    for s_idx in 0..2 {
-                        if head_targets[s_idx] {
+                    for (s_idx, &target) in head_targets.iter().enumerate() {
+                        if target {
                             if let Some(part) = out.head[s_idx].last_mut() {
                                 if &s.sig == b"MODL" {
                                     part.model = v.clone();
@@ -916,6 +916,13 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], tes4: bool, issues
         if let Some(start) = *start {
             let end = d[start..].iter().position(|s| &s.sig == b"MNAM" || &s.sig == b"FNAM").map_or(d.len(), |p| start + p);
             out.facegen[sex] = FaceGen::from_decoded(&d[start..end]);
+        }
+    }
+    // TES4 RACE records store a single shared FGGS/FGGA/FGTS preset without MNAM/FNAM markers
+    // inside Section::FaceGen; load it for both sexes so racial skin tone & facial structure match ESM.
+    if tes4 && out.facegen[0].is_none() && out.facegen[1].is_none() {
+        if let Some(fg) = FaceGen::from_decoded(d) {
+            out.facegen = [Some(fg.clone()), Some(fg)];
         }
     }
     out

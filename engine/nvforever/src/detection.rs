@@ -827,7 +827,7 @@ type NotFlashlight = (Without<crate::flashlight::PlayerFlashlight>, Without<crat
 /// and roulette tables' lamps, the pool table's), the creator view's, photo mode's, the
 /// torture benchmark's [design: they are not the game's lights, as the flashlight cone
 /// is not].
-type WorldLight = (NotFlashlight, Or<(With<crate::lights::SessionLight>, With<crate::light_shadows::ShadowSource>)>);
+type WorldLight = (NotFlashlight, Or<(With<crate::lights::SessionLight>, With<crate::light_shadows::ShadowSource>, With<crate::oblivion_world::OblivionTorchLight>, With<crate::oblivion_magic_render::SpellLamp>)>);
 
 /// What the player is doing and where, the player's weapons and the sky.
 type Inputs<'w> = (
@@ -1077,7 +1077,7 @@ fn measure(
     // The Pip-Boy light, on the player while it is on (the module notes).
     let pip_on = flashlight.as_deref().is_some_and(|f| f.on);
     let lit_puppets = lit_puppets.as_deref().map(|l| &l.0).filter(|l| !l.is_empty());
-    let pip = if pip_on || lit_puppets.is_some() {
+    let pip = if !nvf_assets::data::oblivion_game() && (pip_on || lit_puppets.is_some()) {
         *state.pip_light.get_or_insert_with(|| {
             let w = world.as_deref()?;
             let l = fnv_world::lighting::light_data(w.lo, w.schema, PIPBOY_LIGHT)?;

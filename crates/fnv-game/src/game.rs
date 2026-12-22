@@ -4904,36 +4904,46 @@ impl<'a> Game<'a> {
         self.jip_event("queststage", None, vec![fnv_script::vm::XVal::Ref(q.0), fnv_script::vm::XVal::Num(f64::from(stage))]);
         for i in ran {
             let e = &entries[i];
-            if self.is_oblivion() && !self.ui.quest_messages_off {
+            if self.is_oblivion() {
                 if let Some(log) = e.log.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                     let title = def.name.as_deref().map(str::trim).unwrap_or("");
-                    let banner = if !title.is_empty() {
-                        format!("Quest Updated: {title}\n{log}")
-                    } else {
-                        format!("Quest Updated: {log}")
+                    // Always record the evaluated journal entry in order, even when
+                    // notification popups are suppressed (`quest_messages_off`).
+                    let entry = crate::oblivion_scripts::OblivionQuestUpdate {
+                        quest: q,
+                        stage,
+                        title: title.to_string(),
+                        log: log.to_string(),
                     };
-                    self.oblivion_scripts.quest_updates.push(
-                        crate::oblivion_scripts::OblivionQuestUpdate {
-                            quest: q,
-                            stage,
-                            title: title.to_string(),
-                            log: log.to_string(),
-                        },
-                    );
-                    self.oblivion_scripts.messages.push(
-                        crate::oblivion_scripts::OblivionMessage {
-                            text: banner.clone(),
-                            buttons: Vec::new(),
-                            is_box: false,
-                            owner: format!("quest:{q}"),
-                        },
-                    );
-                    self.queue_corner_message(&banner, "", 5.0);
-                    self.emit(EventKind::NoteShown {
-                        text: banner,
-                        icon: None,
-                        seconds: 5.0,
-                    });
+                    if !self
+                        .oblivion_scripts
+                        .quest_updates
+                        .iter()
+                        .any(|u| u.quest == q && u.stage == stage && u.log == log)
+                    {
+                        self.oblivion_scripts.quest_updates.push(entry.clone());
+                    }
+                    if !self.ui.quest_messages_off {
+                        let banner = if !title.is_empty() {
+                            format!("Quest Updated: {title}\n{log}")
+                        } else {
+                            format!("Quest Updated: {log}")
+                        };
+                        self.oblivion_scripts.messages.push(
+                            crate::oblivion_scripts::OblivionMessage {
+                                text: banner.clone(),
+                                buttons: Vec::new(),
+                                is_box: false,
+                                owner: format!("quest:{q}"),
+                            },
+                        );
+                        self.queue_corner_message(&banner, "", 5.0);
+                        self.emit(EventKind::NoteShown {
+                            text: banner,
+                            icon: None,
+                            seconds: 5.0,
+                        });
+                    }
                 }
             }
             if let Some(u) = e.unit.filter(|_| !skip) {
@@ -7465,6 +7475,54 @@ impl<'a> Game<'a> {
         self.is_oblivion() && self.oblivion_scripts.yielding_actors.contains(&actor)
     }
 
+    /// Oblivion CTDA `IsHorseStolen` (`282`): returns `true` when the target horse
+    /// (or player's `last_ridden_horse` when `on` is `None`/player) is registered in
+    /// `oblivion_world.horses` as unowned and not in `oblivion_scripts.owned_horses`.
+    /// Always `false` for non-Oblivion (FNV/TTW) sessions.
+    pub fn is_horse_stolen(&self, on: Option<FormId>) -> bool {
+        if !self.is_oblivion() {
+            return false;
+        }
+        let target = on
+            .filter(|&id| id != FormId::PLAYER_REF)
+            .or(self.oblivion_scripts.last_ridden_horse);
+        let Some(horse) = target else {
+            return false;
+        };
+        if self.oblivion_scripts.owned_horses.contains(&horse) {
+            return false;
+        }
+        self.oblivion_world
+            .horses
+            .get(&horse)
+            .is_some_and(|st| !st.owned)
+    }
+
+    /// Oblivion CTDA `GetUsedItemLevel` (`258`): returns `0.0` for FNV/TTW and for
+    /// ground pick-up idles (`None`/player), or the referenced non-player actor's
+    /// level when present in `data.actors`.
+    pub fn used_item_level(&self, on: Option<FormId>) -> f64 {
+        if !self.is_oblivion() {
+            return 0.0;
+        }
+        let Some(target) = on.filter(|&id| id != FormId::PLAYER_REF) else {
+            return 0.0;
+        };
+        let base = self.world.placed.get(target).map(|p| p.base).unwrap_or(target);
+        let Some(def) = self.data.actors.get(&base) else {
+            return 0.0;
+        };
+        if def.pc_level_mult {
+            let player_level = self.player.oblivion.as_ref().map_or(1, |o| o.level).max(1);
+            let scaled = (f64::from(player_level) * (def.level_raw as f64 / 1000.0)).round();
+            let lo = def.calc_min.max(1) as f64;
+            let hi = if def.calc_max > 0 { def.calc_max.max(def.calc_min.max(1)) as f64 } else { scaled.max(lo) };
+            scaled.clamp(lo, hi)
+        } else {
+            def.level_raw.max(0) as f64
+        }
+    }
+
     /// An actor equipped `item`: OnActorEquip on the actor's own script, then, unless the
     /// item was used up (an aid item), OnEquip on the item's script.
     pub fn equip_events(&mut self, actor: FormId, item: FormId, consumed: bool) {
@@ -9824,6 +9882,10 @@ impl<'a> Game<'a> {
     /// only doors and activators]. Other references (actors, containers, items) keep
     /// their activation: the wiki names only doors and activators.
     pub fn activation_refused(&self, target: FormId) -> bool {
+        // [design] Refuse even an explicit scripted Activate of a closed portal.
+        if self.is_oblivion() && self.oblivion_world.gates.closed_gates.contains(&target) {
+            return true;
+        }
         if !self.extra.get(&target).is_some_and(|e| e.destroyed) {
             return false;
         }
@@ -10119,6 +10181,22 @@ impl<'a> Game<'a> {
         // Where the player was, for whoever follows them through a door
         // (`Game::bring_teammates`).
         let from = self.world.peek(FormId::PLAYER_REF).map(|p| (p.cell, p.pos));
+        // [design] A scripted Activate can complete a door transfer without the
+        // engine's hand-activation travel effect. Capture the actual departure
+        // before activate_with moves the player, but commit only on success.
+        let gate_departure = if !by_hand && actor == FormId::PLAYER_REF && self.is_oblivion()
+            && base.is_some_and(crate::oblivion_gates::is_oblivion_gate_door)
+        {
+            let world = self.world.worldspace_of(actor);
+            let pose = self.world.peek(actor).map(|p| (p.cell, p.pos, p.rot[2]))
+                .or_else(|| self.world.placed.get(actor).map(|p| (p.cell, p.pos, p.rot[2])));
+            pose.filter(|(_, pos, yaw)| {
+                world.is_some_and(|w| !crate::oblivion_gates::is_oblivion_plane_world(w))
+                    && pos.iter().all(|x| x.is_finite()) && yaw.is_finite()
+            }).map(|(cell, pos, rot_z)| crate::oblivion_gates::GateReturnAnchor { world, cell, pos, rot_z })
+        } else {
+            None
+        };
         let pushed = self.knockout(target).is_some_and(|k| k.pushed && k.lying());
         let dead_actor = (self.extra.get(&target).is_some_and(|e| e.dead) || pushed)
             && base.and_then(|b| self.data.sig(b)).is_some_and(|s| matches!(&s, b"NPC_" | b"CREA" | b"LVLN" | b"LVLC"));
@@ -10179,7 +10257,15 @@ impl<'a> Game<'a> {
             }
             // Deferred: nobody moved yet (`Game::complete_door_crossing`).
             Outcome::Teleported { .. } if defer_door => {}
-            Outcome::Teleported { cell, .. } if actor == FormId::PLAYER_REF => {
+            Outcome::Teleported { cell, pos, rot, .. } if actor == FormId::PLAYER_REF => {
+                if let Some(anchor) = gate_departure.filter(|_| pos.iter().chain(&rot).all(|x| x.is_finite())) {
+                    let destination = cell.and_then(|c| self.world.placed.world_of(c));
+                    if let Some(plane) = destination.filter(|&w| crate::oblivion_gates::is_oblivion_plane_world(w)) {
+                        if crate::oblivion_gates::record_gate_entry_anchor_on_game(self, target, plane, anchor) {
+                            tracing::info!("scripted gate {target} entered {plane}, saved return anchor {anchor:?}");
+                        }
+                    }
+                }
                 self.arrived_through(target, cell);
                 if enter_cell {
                     self.player_entered(cell);
@@ -10472,6 +10558,66 @@ impl<'a> Game<'a> {
     /// item (and effect index) merge]. Returns the effects started.
     pub fn apply_magic_item(&mut self, target: FormId, source: FormId, caster: Option<FormId>, permanent: bool) -> Vec<u32> {
         self.apply_magic_item_with(target, source, caster, permanent, &crate::aid::Mods::default()).into_iter().filter(|a| !a.extended).map(|a| a.id).collect()
+    }
+
+    /// Starts a single TES4 Oblivion `SCIT` scripted magic effect (`effect_index`)
+    /// on `target` without re-applying the rest of the spell's effect items.
+    /// Returns `true` if a matching `SCIT` script effect was started.
+    pub fn start_oblivion_script_effect(
+        &mut self,
+        target: FormId,
+        source: FormId,
+        effect_index: usize,
+        caster: Option<FormId>,
+    ) -> bool {
+        if !self.is_oblivion() {
+            return false;
+        }
+        let data = self.data;
+        let base_source = self.unclone(source);
+        let Some(sc) = data.script_effects.get(&(base_source, effect_index)).copied() else {
+            return false;
+        };
+        if data.enabled_script(sc.script).is_none() {
+            return false;
+        }
+        let items = {
+            let own = self.applied_effects(source);
+            if own.is_empty() && self.clones.contains_key(&source) {
+                self.applied_effects(base_source)
+            } else {
+                own
+            }
+        };
+        let Some(e) = items.get(effect_index).cloned() else {
+            return false;
+        };
+        let id = self.next_effect;
+        self.next_effect += 1;
+        let seconds = e.duration as f64;
+        self.effects.push(ActiveEffect {
+            id,
+            target,
+            source,
+            effect: e.effect,
+            index: effect_index,
+            magnitude: e.magnitude,
+            duration: seconds,
+            elapsed: 0.0,
+            permanent: false,
+            caster,
+            script: Some(sc.script),
+            change: None,
+            usage: 0.0,
+            worn: None,
+            inactive: false,
+        });
+        self.emit(EventKind::EffectStarted { id, target, source, effect: e.effect });
+        self.effect_event(id, event::SCRIPT_EFFECT_START, 0.0);
+        if e.duration == 0 && self.effects.iter().any(|x| x.id == id) {
+            self.finish_effect(id, true);
+        }
+        true
     }
 
     /// [`Game::apply_magic_item`] with the beneficial Value Modifier effects' magnitudes
@@ -11043,16 +11189,13 @@ impl<'a> Game<'a> {
         if c.function == cond::IS_GREETING_PLAYER {
             return if on.is_some_and(|a| self.is_greeting_player(a)) { 1.0 } else { 0.0 };
         }
-        // What "the used item's level" counts is not documented; 0 keeps the only
-        // conditions on it (the ground pick-up idles, `== 0`) passing, as they did before
-        // the index was named [hypothesis: a level of 0 is the ground, the idles' case].
-        // IsHorseStolen: New Vegas has no horses, so none is stolen [hypothesis: a check
-        // left from the engine's earlier game; the name is xEdit's, #3617].
+        // GetUsedItemLevel (258) / IsHorseStolen (282): FNV keeps 0.0 unchanged;
+        // Oblivion evaluates against canonical horse ownership / actor state.
         if c.function == cond::IS_HORSE_STOLEN {
-            return 0.0;
+            return if self.is_horse_stolen(on) { 1.0 } else { 0.0 };
         }
         if c.function == cond::GET_USED_ITEM_LEVEL {
-            return 0.0;
+            return self.used_item_level(on);
         }
         // The VATS area functions have condition indices only, too (`crate::vats`).
         if crate::vats::is_area_function(c.function) {
@@ -11434,6 +11577,11 @@ impl<'a> Game<'a> {
         g.player = s.player.clone();
         g.oblivion_scripts = s.oblivion_scripts.clone();
         g.oblivion_world = s.oblivion_world.clone();
+        if g.is_oblivion() {
+            for &gate in &g.oblivion_world.gates.closed_gates {
+                crate::oblivion_gates::disable_closed_portal(&mut g.world, gate);
+            }
+        }
         g.story_locked = g.player.reconcile_restored_controls();
         // The world does not save the level it rolls at.
         g.sync_player_level();

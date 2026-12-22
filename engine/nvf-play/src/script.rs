@@ -530,21 +530,76 @@ pub struct TickStats {
     pub events: u64,
 }
 
+/// Oblivion capture steps share the world aid clock, including WAIT_READY.
+/// Example: 1:tcl,2:goto 10 20 300 90 -15,4:shot view.png,5:obl_ui repair,7:shot repair.png,8:obl_ui close
+#[derive(Debug, PartialEq)]
+pub enum Capture {
+    Ui(String),
+    Console(String),
+    Goto([f32; 3], Option<(f32, f32)>),
+    Shot(String),
+    Proof(String),
+}
+
+pub fn parse_capture(item: &str) -> Option<(f32, Capture)> {
+    let (time, command) = item.trim().split_once(':')?;
+    let time = time.trim().parse::<f32>().ok().filter(|t| t.is_finite() && *t >= 0.0)?;
+    let command = command.trim();
+    let (op, arg) = command.split_once([' ', ':', '\t']).unwrap_or((command, ""));
+    let arg = arg.trim();
+    let op = op.to_ascii_lowercase();
+    let step = match op.as_str() {
+        "obl_ui" if !arg.is_empty() => Capture::Ui(arg.to_ascii_lowercase()),
+        "tcl" | "tfc" | "tgm" if arg.is_empty() => Capture::Console(op),
+        "coc" if !arg.is_empty() => Capture::Console(format!("coc {arg}")),
+        "shot" if !arg.is_empty() => Capture::Shot(arg.into()),
+        "proof" if !arg.is_empty() => Capture::Proof(arg.into()),
+        "goto" => {
+            let nums = arg
+                .split([' ', ':', '\t'])
+                .filter(|v| !v.is_empty())
+                .map(|v| v.parse::<f32>().ok().filter(|n| n.is_finite()))
+                .collect::<Option<Vec<_>>>()?;
+            match *nums.as_slice() {
+                [x, y, z] => Capture::Goto([x, y, z], None),
+                [x, y, z, h, p] => Capture::Goto([x, y, z], Some((h.to_radians(), p.to_radians()))),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    Some((time, step))
+}
+
+/// Stashed Oblivion capture steps consumed by `nvf_oblivion::oblivion_test_aid`.
+#[derive(Resource, Default)]
+pub struct OblivionCaptureSteps(pub Vec<(f32, Capture)>);
+
+fn capture_script(app: &mut App, raw: &str) -> String {
+    if !nvf_assets::data::oblivion_game() {
+        return raw.into();
+    }
+    let mut steps = Vec::new();
+    let mut normal = Vec::new();
+    for item in raw.split(',') {
+        if let Some(step) = parse_capture(item) {
+            steps.push(step);
+        } else {
+            normal.push(item);
+        }
+    }
+    if !steps.is_empty() {
+        steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        app.insert_resource(OblivionCaptureSteps(steps));
+    }
+    normal.join(",")
+}
+
 impl ScriptState {
-    fn new(d: PlayData, refs: &'static RefTable, new_game: bool, unattended: bool, no_messages: bool) -> ScriptState {
+    fn new(d: PlayData, refs: &'static RefTable, new_game: bool, unattended: bool, no_messages: bool, aids: Vec<TimedAid>) -> ScriptState {
         let off = match std::env::var("NVF_PLAY_SCRIPTS").as_deref() {
             Ok("0") | Ok("off") | Ok("false") => Some("NVF_PLAY_SCRIPTS=0".to_string()),
             _ => None,
-        };
-        let aids = match std::env::var("NVF_PLAY_TEST_SCRIPT") {
-            Ok(v) => match script_events::parse_aids(&v) {
-                Ok(a) => a,
-                Err(e) => {
-                    warn!("NVF_PLAY_TEST_SCRIPT: {e}");
-                    Vec::new()
-                }
-            },
-            Err(_) => Vec::new(),
         };
         let auto_close = match std::env::var("NVF_PLAY_TEST_SCRIPT_MENUS").as_deref() {
             Ok("off") | Ok("false") => None,
@@ -1180,6 +1235,9 @@ impl Runtime {
         match effective.quest(g) {
             Ok(q) => {
                 g.start_chargen_quest(q);
+                if g.is_oblivion() {
+                    crate::oblivion_session::start_tutorial(g, q);
+                }
                 let name = g.data.edid_of.get(&q).cloned().unwrap_or_else(|| q.to_string());
                 let state = g.quest_state(q);
                 let at = if state.stages_done.contains(&0) { " at stage 0" } else { "" };
@@ -2485,7 +2543,17 @@ impl Plugin for ScriptPlugin {
         let new_game = app.world().contains_resource::<NewGame>();
         let unattended = crate::test_aid::Unattended::from_env().0;
         let no_messages = app.world().contains_resource::<NoMessages>();
-        let mut st = ScriptState::new(d, refs, new_game, unattended, no_messages);
+        let aids = match std::env::var("NVF_PLAY_TEST_SCRIPT") {
+            Ok(v) => match script_events::parse_aids(&capture_script(app, &v)) {
+                Ok(a) => a,
+                Err(e) => {
+                    warn!("NVF_PLAY_TEST_SCRIPT: {e}");
+                    Vec::new()
+                }
+            },
+            Err(_) => Vec::new(),
+        };
+        let mut st = ScriptState::new(d, refs, new_game, unattended, no_messages, aids);
         st.start = GameStart::of_app(app);
         crate::codemods::schedule_frame_begin(app);
         app.insert_resource(st)

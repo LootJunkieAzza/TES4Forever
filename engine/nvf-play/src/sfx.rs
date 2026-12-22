@@ -966,7 +966,11 @@ fn with_reverb_live(
 
 impl<S: Source> Source for PanDecoder<S> {
     fn current_span_len(&self) -> Option<usize> {
-        None
+        if self.reverb.is_some() {
+            return None;
+        }
+        let ch = self.input.channels().get().max(1) as usize;
+        self.input.current_span_len().map(|n| (n / ch) * 2)
     }
 
     fn channels(&self) -> ChannelCount {
@@ -1853,6 +1857,9 @@ pub fn voice_free(voices: usize, same: usize) -> bool {
     voices < MAX_VOICES && same < MAX_SAME
 }
 
+#[path = "oblivion_sfx.rs"]
+pub(crate) mod oblivion;
+
 fn init(mut commands: Commands, d: Res<PlayWorld>, data: Option<Res<nvf_assets::GameData>>) {
     let t = std::time::Instant::now();
     let forms = FxForms::build(d.lo, d.schema);
@@ -1865,6 +1872,7 @@ fn init(mut commands: Commands, d: Res<PlayWorld>, data: Option<Res<nvf_assets::
         t.elapsed().as_secs_f64() * 1000.0
     );
     let mut sfx = Sfx::new(forms);
+    if nvf_assets::data::oblivion_game() { oblivion::register(&mut sfx.forms); }
     if let Some(data) = data {
         // The folders the records name, listed on a worker (a folder's first use would
         // otherwise go through every path of the archives in the frame).
@@ -2422,6 +2430,11 @@ fn play(
     let vfs = &data.vfs;
     let ss = &mut *script_sounds;
     let mut out = Out { commands: &mut commands, assets: &mut assets, settings: &settings, player: player.as_deref(), second: second.as_deref(), pipeline: pipeline.as_deref_mut() };
+    // Register synthetic file-backed sounds (`ScriptSounds::paths`) BEFORE `LoopSound`
+    // lookup so loops registered and started on the same frame resolve immediately.
+    for (id, path, looping) in std::mem::take(&mut ss.paths) {
+        sfx.add_path_sound(id, &path, looping);
+    }
     // LoopSound: any word on a SOUN stops it going round, also one started earlier in
     // this frame, and drops a start of it still waiting for its file; on starts it anew.
     // So on then off in one frame leaves nothing playing [engineering choice; hypothesis:
@@ -2455,9 +2468,6 @@ fn play(
     // frame's asked for before the stop (`PlaySound X; StopSound X`); one asked for after
     // it (`StopSound X; PlaySound X`, a higher id) plays [engineering choice; hypothesis:
     // the original's order in one frame is not known, audio.md §11.5, observer check 82].
-    for (id, path, looping) in std::mem::take(&mut ss.paths) {
-        sfx.add_path_sound(id, &path, looping);
-    }
     sfx.fades_in.extend(std::mem::take(&mut ss.fades_in));
     let stops = std::mem::take(&mut ss.stops);
     let fades_out = std::mem::take(&mut ss.fades_out);

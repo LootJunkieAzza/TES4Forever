@@ -138,7 +138,8 @@ fn unaided_successor_child() {
     assert_eq!(Path::new(parsed.load.as_ref().unwrap()).canonicalize().unwrap(), selected);
     let before = std::fs::read(&selected).unwrap();
     let opened = crate::world::OpenedPlugins { plugins: Vec::new(), dropped: Vec::new() };
-    let pending = crate::start_from_save(&parsed.load.clone().unwrap(), &opened, &mut parsed, None).unwrap();
+    let (pending, _) = crate::start_from_save(&parsed.load.clone().unwrap(), &opened, &mut parsed, None).unwrap();
+    let pending = pending.expect("native recovery save");
     assert_eq!(pending.path.canonicalize().unwrap(), selected);
     assert_eq!(parsed.heading, 81.0);
     assert_eq!(parsed.hour, Some(13.0));

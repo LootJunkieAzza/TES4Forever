@@ -159,6 +159,7 @@ pub enum OblivionMenuKind {
     RaceMenu,
     ClassMenu,
     BirthsignMenu,
+    SewerExitReview,
     SpellMaking,
     Enchantment,
     Alchemy,
@@ -175,6 +176,7 @@ impl OblivionMenuKind {
             Self::RaceMenu => "RaceMenu",
             Self::ClassMenu => "ClassMenu",
             Self::BirthsignMenu => "BirthsignMenu",
+            Self::SewerExitReview => "SewerExitMenu",
             Self::SpellMaking => "SpellmakingMenu",
             Self::Enchantment => "EnchantmentMenu",
             Self::Alchemy => "AlchemyMenu",
@@ -192,6 +194,7 @@ impl OblivionMenuKind {
             "racemenu" => Some(Self::RaceMenu),
             "classmenu" => Some(Self::ClassMenu),
             "birthsignmenu" => Some(Self::BirthsignMenu),
+            "sewerexitmenu" | "sewerexit" | "sewerexitreview" => Some(Self::SewerExitReview),
             "spellmakingmenu" | "spellmaking" => Some(Self::SpellMaking),
             "enchantmentmenu" | "enchantment" | "enchantingmenu" => Some(Self::Enchantment),
             "alchemymenu" | "alchemy" => Some(Self::Alchemy),
@@ -202,6 +205,28 @@ impl OblivionMenuKind {
             _ => None,
         }
     }
+}
+
+/// Enqueues a typed Oblivion menu request onto `game.oblivion_scripts.menu_requests`.
+/// Strictly gated on `Game::is_oblivion()` and avoids duplicating consecutive identical entries.
+pub fn enqueue_oblivion_menu(game: &mut Game<'_>, kind: OblivionMenuKind) -> bool {
+    if !game.is_oblivion() {
+        return false;
+    }
+    let name = kind.request_name();
+    if game
+        .oblivion_scripts
+        .menu_requests
+        .last()
+        .is_some_and(|last| last.eq_ignore_ascii_case(name))
+    {
+        return false;
+    }
+    if kind == OblivionMenuKind::SewerExitReview {
+        game.oblivion_scripts.sewer_exit_review_open = true;
+    }
+    game.oblivion_scripts.menu_requests.push(name.to_string());
+    true
 }
 
 /// Pops and returns the earliest recognized Oblivion menu request from
@@ -235,6 +260,10 @@ pub enum SewerExitChoice {
 pub enum SewerExitOutcome {
     NotOblivion,
     OpenedMenu(OblivionMenuKind),
+    StageFailed {
+        quest: FormId,
+        stage: i32,
+    },
     ExitedSewers {
         stage: i32,
         crime_gold_cleared: i32,
@@ -242,7 +271,8 @@ pub enum SewerExitOutcome {
 }
 
 /// Handles `CGSewerExitScript` choices: queues the requested chargen menu, or
-/// advances `MQ01` to stage `88` and clears `crime_gold = 0`.
+/// advances `MQ01` to stage `88` and clears `crime_gold = 0` **only** if
+/// `game.set_stage(QUEST_MQ01, MQ01_EXIT_STAGE)` actually succeeds.
 pub fn handle_sewer_exit_choice(game: &mut Game<'_>, choice: SewerExitChoice) -> SewerExitOutcome {
     if !game.is_oblivion() {
         return SewerExitOutcome::NotOblivion;
@@ -268,12 +298,14 @@ pub fn handle_sewer_exit_choice(game: &mut Game<'_>, choice: SewerExitChoice) ->
         }
         SewerExitChoice::ExitSewers => {
             if !game.set_stage(QUEST_MQ01, MQ01_EXIT_STAGE) {
-                let q = game.quest(QUEST_MQ01);
-                q.running = true;
-                q.stages_done.insert(MQ01_EXIT_STAGE);
+                return SewerExitOutcome::StageFailed {
+                    quest: QUEST_MQ01,
+                    stage: MQ01_EXIT_STAGE,
+                };
             }
             let crime_gold_cleared = game.oblivion_scripts.crime_gold;
             game.oblivion_scripts.crime_gold = 0;
+            game.oblivion_scripts.sewer_exit_review_open = false;
             SewerExitOutcome::ExitedSewers {
                 stage: MQ01_EXIT_STAGE,
                 crime_gold_cleared,
@@ -324,26 +356,81 @@ fn sanitize_bonus(bonus: f32) -> f32 {
     }
 }
 
-/// Applies Race menu selections to `game.player.oblivion`, updating base
-/// attributes (clamped `1..=100`), magicka bonus, and pool caps.
+/// Recomputes `game.player.oblivion` derived attributes, skills, `magicka_bonus`,
+/// `max_health`, and clamped pools from independent race, birthsign, class, and
+/// active-effect sources so edits in any order never clobber or double-stack
+/// [documented: UESP Oblivion:Magicka, Oblivion:Classes].
+pub fn recompute_oblivion_chargen_profile(game: &mut Game<'_>) -> Result<(), ChargenError> {
+    if !game.is_oblivion() {
+        return Err(ChargenError::NotOblivion);
+    }
+    let race_bonus = sanitize_bonus(game.oblivion_scripts.race_magicka_bonus());
+    let sign_bonus = sanitize_bonus(game.oblivion_scripts.birthsign_magicka_bonus());
+    let eff_bonus = sanitize_bonus(game.oblivion_scripts.effect_magicka_bonus());
+    let base_attrs = game.oblivion_scripts.race_base_attributes;
+    let class_applied = game.oblivion_scripts.class_bonuses_applied;
+    let state = game.player.oblivion.as_mut().ok_or(ChargenError::MissingCharacterState)?;
+
+    if let Some(base) = base_attrs {
+        for (dst, &raw) in state.attributes.iter_mut().zip(base.iter()) {
+            *dst = raw.clamp(1, BASE_ATTRIBUTE_MAX);
+        }
+        if class_applied {
+            for &attr in &state.favored_attributes {
+                let idx = attr.index();
+                state.attributes[idx] = state.attributes[idx]
+                    .saturating_add(FAVORED_ATTRIBUTE_START_BONUS)
+                    .min(BASE_ATTRIBUTE_MAX);
+            }
+        }
+    }
+    state.magicka_bonus = race_bonus + sign_bonus + eff_bonus;
+    state.max_health = starting_health(state.attribute(OblivionAttribute::Endurance));
+    state.clamp_pools();
+    Ok(())
+}
+
+/// Records the independent active-effect Magicka bonus contribution and recomputes
+/// the player's Oblivion profile without clobbering Race or Birthsign bonuses.
+pub fn set_active_effect_magicka_bonus(
+    game: &mut Game<'_>,
+    effect_magicka_bonus: f32,
+) -> Result<(), ChargenError> {
+    if !game.is_oblivion() {
+        return Err(ChargenError::NotOblivion);
+    }
+    game.oblivion_scripts
+        .set_effect_magicka_bonus(sanitize_bonus(effect_magicka_bonus));
+    recompute_oblivion_chargen_profile(game)
+}
+
+/// Applies Race menu selections to `game.player.oblivion`, storing independent
+/// base attributes (`1..=100`) and race Magicka bonus, then recomputing the full
+/// profile across race, class, birthsign, and active effects.
 pub fn apply_race_menu(game: &mut Game<'_>, selection: RaceSelection) -> Result<(), ChargenError> {
     if !game.is_oblivion() {
         return Err(ChargenError::NotOblivion);
     }
-    let state = game.player.oblivion.as_mut().ok_or(ChargenError::MissingCharacterState)?;
-    for (dst, &raw) in state.attributes.iter_mut().zip(selection.base_attributes.iter()) {
+    if game.player.oblivion.is_none() {
+        return Err(ChargenError::MissingCharacterState);
+    }
+    let mut clamped = [1u8; 8];
+    for (dst, &raw) in clamped.iter_mut().zip(selection.base_attributes.iter()) {
         *dst = raw.clamp(1, BASE_ATTRIBUTE_MAX);
     }
-    state.magicka_bonus = sanitize_bonus(selection.magicka_bonus);
-    state.max_health = starting_health(state.attribute(OblivionAttribute::Endurance));
-    state.clamp_pools();
+    game.oblivion_scripts.race_base_attributes = Some(clamped);
+    game.oblivion_scripts
+        .set_race_magicka_bonus(sanitize_bonus(selection.magicka_bonus));
+    recompute_oblivion_chargen_profile(game)?;
     game.extra.entry(FormId::PLAYER_REF).or_default().race = Some(selection.race);
+    game.change_race(FormId::PLAYER_REF, selection.race);
     Ok(())
 }
 
 /// Applies Class menu selections to `game.player.oblivion`, validating 2
 /// distinct favored attributes and 7 distinct major skills, re-applying
-/// starting bonuses cleanly, and recalculating Health/Magicka/Fatigue pools.
+/// starting bonuses cleanly from independent racial base attributes, and
+/// recalculating Health/Magicka/Fatigue pools.
 pub fn apply_class_menu(
     game: &mut Game<'_>,
     selection: ClassSelection,
@@ -362,48 +449,67 @@ pub fn apply_class_menu(
         }
     }
 
+    let had_race_base = game.oblivion_scripts.race_base_attributes.is_some();
+    let prev_class_applied = game.oblivion_scripts.class_bonuses_applied;
     let state = game.player.oblivion.as_mut().ok_or(ChargenError::MissingCharacterState)?;
 
-    // Reverse previous class favored-attribute bonuses when re-picking at the sewer exit.
-    if state.class.is_some() {
-        for &prev_attr in &state.favored_attributes {
-            let idx = prev_attr.index();
-            state.attributes[idx] = state.attributes[idx]
-                .saturating_sub(FAVORED_ATTRIBUTE_START_BONUS)
-                .max(1);
+    // Snapshot pre-class attributes when Race menu has not yet recorded them.
+    if !had_race_base {
+        let mut base = state.attributes;
+        if prev_class_applied || state.class.is_some() {
+            for &prev_attr in &state.favored_attributes {
+                let idx = prev_attr.index();
+                base[idx] = base[idx]
+                    .saturating_sub(FAVORED_ATTRIBUTE_START_BONUS)
+                    .max(1);
+            }
         }
+        game.oblivion_scripts.race_base_attributes = Some(base);
     }
+
+    let old_spec = state.specialization;
+    let old_majors = state.major_skills;
 
     state.class = selection.class;
     state.specialization = selection.specialization;
     state.favored_attributes = selection.favored_attributes;
     state.major_skills = selection.major_skills;
 
-    for &attr in &selection.favored_attributes {
-        let idx = attr.index();
-        state.attributes[idx] = state.attributes[idx]
-            .saturating_add(FAVORED_ATTRIBUTE_START_BONUS)
-            .min(BASE_ATTRIBUTE_MAX);
-    }
-
+    // Recompute starting skill bases cleanly while preserving earned skill deltas
+    // across BOTH initial class selection (e.g., tutorial skill-ups) and sewer-exit
+    // re-edits in any order.
     for skill in OblivionSkill::ALL {
-        let mut val = BASE_SKILL_START;
+        let idx = skill.index();
+        let mut new_base = BASE_SKILL_START;
         if skill.specialization() == selection.specialization {
-            val = val.saturating_add(SPEC_SKILL_START_BONUS);
+            new_base = new_base.saturating_add(SPEC_SKILL_START_BONUS);
         }
         if selection.major_skills.contains(&skill) {
-            val = val.saturating_add(MAJOR_SKILL_START_BONUS);
+            new_base = new_base.saturating_add(MAJOR_SKILL_START_BONUS);
         }
-        state.skills[skill.index()] = val.min(BASE_SKILL_MAX);
+        // What was earned is measured from the starting skills of the specialization and
+        // majors the state holds now: a chosen class's, or before any class the default
+        // state's own (`OblivionCharacterState::default`, `initial_skills`), so its
+        // starting majors are not counted as earned (TES4Forever #13).
+        let mut old_base = BASE_SKILL_START;
+        if skill.specialization() == old_spec {
+            old_base = old_base.saturating_add(SPEC_SKILL_START_BONUS);
+        }
+        if old_majors.contains(&skill) {
+            old_base = old_base.saturating_add(MAJOR_SKILL_START_BONUS);
+        }
+        let earned = i16::from(state.skills[idx]) - i16::from(old_base);
+        let final_val = (i16::from(new_base) + earned).clamp(1, i16::from(BASE_SKILL_MAX)) as u8;
+        state.skills[idx] = final_val;
     }
-    state.skill_xp = [0.0; 21];
-    state.max_health = starting_health(state.attribute(OblivionAttribute::Endurance));
-    state.clamp_pools();
+    game.oblivion_scripts.class_bonuses_applied = true;
+    recompute_oblivion_chargen_profile(game)?;
     Ok(())
 }
 
-/// Applies Birthsign menu selections to `game.player.oblivion`, updating
-/// `birthsign`, `magicka_bonus`, and clamping pools.
+/// Applies Birthsign menu selections to `game.player.oblivion`, storing the
+/// independent birthsign Magicka bonus and recomputing the full profile so
+/// racial and active-effect bonuses are preserved.
 pub fn apply_birthsign_menu(
     game: &mut Game<'_>,
     birthsign: FormId,
@@ -414,8 +520,9 @@ pub fn apply_birthsign_menu(
     }
     let state = game.player.oblivion.as_mut().ok_or(ChargenError::MissingCharacterState)?;
     state.birthsign = Some(birthsign);
-    state.magicka_bonus = sanitize_bonus(magicka_bonus);
-    state.clamp_pools();
+    game.oblivion_scripts
+        .set_birthsign_magicka_bonus(sanitize_bonus(magicka_bonus));
+    recompute_oblivion_chargen_profile(game)?;
     Ok(())
 }
 

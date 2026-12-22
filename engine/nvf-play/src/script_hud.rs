@@ -489,7 +489,11 @@ fn draw(
         }
         if (subs.on_screen != shown.on_screen || font_changed) && !rebuilt {
             let _hud = crate::interface::hud_units();
-            let face = font.get_or_make(|| crate::interface::screen_face(SUBTITLE_FONT, plain_font(36.0, 17.0), data.as_deref(), &mut images, bc_supported(formats.as_deref())));
+            let oblivion = nvf_assets::data::oblivion_game();
+            let face = font.get_or_make(|| {
+                let fallback = if oblivion { plain_font(22.0, 10.5) } else { plain_font(36.0, 17.0) };
+                crate::interface::screen_face(SUBTITLE_FONT, fallback, data.as_deref(), &mut images, bc_supported(formats.as_deref()))
+            });
             let lines = subtitle_layout(&subs.on_screen, &face.font);
             // Centred by their ink (the sharp lines' start shift is for words set from their
             // start; 0 for the game's font). While Sharp, their middle (the first line's
@@ -498,10 +502,16 @@ fn draw(
             // upstream's place, [`SUBTITLE_BASE`].
             let shift = face.vector.as_ref().map_or(0.0, |v| v.shift);
             let top = subtitle_first_base(face, lines.len(), crate::vector_font::sharp());
+            // Authentic 2006 Oblivion subtitles use crisp white/cream Kingthings with a subtle
+            // dark drop shadow; FNV keeps HUD amber.
+            let color = if oblivion { Color::srgba(0.96, 0.94, 0.88, 0.98) } else { amber(255.0) };
             for area in &areas {
                 commands.entity(area).despawn_related::<Children>().with_children(|a| {
                     for (line, x, base) in &lines {
-                        set_line(a, face, line, *x - shift, top + *base, amber(255.0));
+                        if oblivion {
+                            set_line(a, face, line, *x - shift + 1.5, top + *base + 1.5, Color::srgba(0.03, 0.02, 0.01, 0.85));
+                        }
+                        set_line(a, face, line, *x - shift, top + *base, color);
                     }
                 });
             }

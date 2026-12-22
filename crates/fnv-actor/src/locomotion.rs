@@ -431,7 +431,14 @@ pub fn foot_phase_of(start: f32, stop: f32, text_keys: &[(f32, String)]) -> Opti
     }
     text_keys
         .iter()
-        .find(|(_, k)| k.trim().strip_prefix("Enum:").is_some_and(|r| r.trim().eq_ignore_ascii_case("left")))
+        .find(|(_, k)| {
+            k.trim()
+                .split_once(':')
+                .is_some_and(|(head, rest)| {
+                    (head.trim().eq_ignore_ascii_case("enum") || head.trim().eq_ignore_ascii_case("eum"))
+                        && (rest.trim().eq_ignore_ascii_case("left") || rest.trim().eq_ignore_ascii_case("backleft"))
+                })
+        })
         .map(|(t, _)| ((t - start) / len).clamp(0.0, 1.0))
         .filter(|p| p.is_finite())
 }

@@ -82,21 +82,84 @@ pub fn generate(tree: &Tree) -> Geometry {
 }
 
 /// Per level: whether its 6007 angle is measured from the parent's axis
-/// ([`springs_from_stub`]) rather than from the plane across the parent.
+/// ([`springs_from_stub`] or conifer axis-angle curves) rather than from the
+/// plane across the parent.
 pub fn angle_from_axis(tree: &Tree) -> Vec<bool> {
-    (0..tree.levels.len()).map(|i| springs_from_stub(tree, i)).collect()
+    let lv1_conifer = tree.levels.len() >= 3 && {
+        let a = tree.levels[1].angle();
+        let len_ratio_max = {
+            let p = tree.levels[0].length();
+            let c = tree.levels[1].length();
+            let p_hi = p.min.max(p.max) + p.variance.abs();
+            let c_hi = c.min.max(c.max) + c.variance.abs();
+            if p_hi > 1e-4 { c_hi / p_hi } else { 0.0 }
+        };
+        // Conifer/pine/hemlock/redwood/deodar primary bough levels author 6007 directly
+        // from the vertical trunk axis (`0°..90..120°`, or yew long-bough `0..60°` where
+        // boughs exceed 2× trunk length). Exclude tiny low-trunk shrubs (`len <= 0.15`).
+        let trunk_len = tree.levels[0].length().max;
+        (trunk_len >= 0.16 && a.min >= -0.01 && a.max >= 85.0 && a.max <= 150.0)
+            || (len_ratio_max >= STUB_RATIO && a.min >= -0.01 && a.max <= 85.0 && a.at(0.0) > a.at(1.0) + 1.0)
+    };
+    (0..tree.levels.len())
+        .map(|i| {
+            if springs_from_stub(tree, i) {
+                return true;
+            }
+            if i == 1 && lv1_conifer {
+                return true;
+            }
+            // Conifer Level 2 needle-bearing twigs (`0°..15°` on WhitePine/ScotchPine):
+            // author 6007 along the parent bough axis rather than 85°..90° perpendicular,
+            // preventing flat radial bristle paddles.
+            if i == 2 && lv1_conifer && i + 1 < tree.levels.len() {
+                let a = tree.levels[i].angle();
+                if a.min >= -0.01 && a.max <= 15.0 {
+                    return true;
+                }
+            }
+            false
+        })
+        .collect()
 }
 
 /// [`generate`] with the angle reading of each level given (`from_axis[i]`; missing
 /// entries read from the plane): for the measuring aids of `crate::probe`, which hold the
 /// readings fixed while they edit other parameters.
 pub fn generate_with(tree: &Tree, from_axis: &[bool]) -> Geometry {
+    grow_tree(tree, from_axis, false)
+}
+
+/// TES4 frond-bearing plants. Keep FNV and models without a frond atlas on
+/// the original path, including their seed stream and exact geometry.
+pub fn generate_tes4(tree: &Tree) -> Geometry {
+    let sprays = !tree.fronds.uvs.is_empty() && tree.fronds.num_blades > 0;
+    grow_tree(tree, &angle_from_axis(tree), sprays)
+}
+
+fn grow_tree(tree: &Tree, from_axis: &[bool], sprays: bool) -> Geometry {
     let mut g = Geometry::default();
     let mut rng = Rng::new(tree.seed);
     let trunk = &tree.levels[0];
     let length = trunk.length().sample(0.0, rng.f()).max(1e-4);
     let radius = trunk.radius().sample(0.0, rng.f()).max(0.0);
-    let mut budget = Budget { branches: MAX_BRANCHES };
+    // Pre-estimate total leaf count so dense conifers (e.g. WhitePineFree ~46k raw leaves)
+    // scale leaf density evenly across the entire crown instead of exhausting `MAX_LEAVES`
+    // on the bottom-most branches and leaving the upper trunk bare.
+    let levels = tree.levels.len().min(MAX_LEVELS);
+    let mut est_leaves = 1.0f32;
+    for lv in tree.levels.iter().take(levels.saturating_sub(1)) {
+        let l = lv.length();
+        let avg_len = (0.5 * (l.min + l.max)).max(0.01);
+        let children = (lv.frequency.max(0.0) * avg_len).max(1.0);
+        est_leaves *= children;
+    }
+    let leaf_scale = if est_leaves > MAX_LEAVES as f32 * 0.85 {
+        ((MAX_LEAVES as f32 * 0.85) / est_leaves).clamp(0.05, 1.0)
+    } else {
+        1.0
+    };
+    let mut budget = Budget { branches: MAX_BRANCHES, leaf_scale, sprays };
     let at = Branch { li: 0, base: [0.0, 0.0, 0.0], dir: [0.0, 0.0, 1.0], length, radius };
     grow(tree, from_axis, at, &mut rng, &mut g, &mut budget);
     light_leaves(&mut g.leaves);
@@ -124,7 +187,11 @@ pub const MAX_BRANCHES: usize = 50_000;
 
 /// What is left of the whole tree's limits besides the geometry's own counts.
 struct Budget {
+    sprays: bool,
     branches: usize,
+    /// Per-twig leaf density scale in `(0, 1]` when a dense tree would otherwise exceed
+    /// `MAX_LEAVES` and starve its upper branches.
+    leaf_scale: f32,
 }
 
 /// Golden angle: successive children turn this far around their parent.
@@ -161,7 +228,11 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
         dirs.push(d);
     }
     if radius > 0.0 {
-        tube(lv, &pts, &dirs, radius, g);
+        // [design] Very short stems (notably Mugo Pine) can have radius
+        // variance greater than their base radius. Do not inflate a support
+        // into a broad polygon when the authored length approaches zero.
+        let wood = if budget.sprays { radius.min(length * 0.045) } else { radius };
+        tube(lv, &pts, &dirs, wood, g);
     }
 
     let child = li + 1;
@@ -173,10 +244,24 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
     let leafy = child == levels - 1;
     let axis_reading = from_axis.get(child).copied().unwrap_or(false);
     // Children per unit of length (6012), rounded up or down at random.
-    let n = (lv.frequency.max(0.0) * length + rng.f()).floor().min(MAX_CHILDREN) as usize;
+    let raw_children = lv.frequency.max(0.0) * length;
+    let scaled_children = if leafy {
+        raw_children * budget.leaf_scale
+    } else {
+        raw_children
+    };
+    let n = (scaled_children + rng.f()).floor().min(MAX_CHILDREN) as usize;
     let mut azimuth = rng.f() * std::f32::consts::TAU;
     for k in 0..n {
-        let t = lv.first + (lv.last - lv.first) * ((k as f32 + rng.f()) / n as f32);
+        // On trunk/primary branches when budget is tight, distribute `t` across the whole
+        // span `[first, last]` via a low-discrepancy golden stride rather than strictly
+        // bottom-to-top so upper canopy tiers are never starved into a bare cone.
+        let frac = if !leafy && li == 0 && budget.leaf_scale < 0.999 {
+            ((k as f32 + 0.5) * 0.618_034 + rng.f() * (0.5 / n.max(1) as f32)).fract()
+        } else {
+            (k as f32 + rng.f()) / n as f32
+        };
+        let t = lv.first + (lv.last - lv.first) * frac;
         let (at, along) = point_at(&pts, &dirs, t);
         if leafy {
             if tree.leaf_maps.is_empty() || g.leaves.len() >= MAX_LEAVES {
@@ -185,6 +270,27 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
             let map = ((rng.f() * tree.leaf_maps.len() as f32) as usize).min(tree.leaf_maps.len() - 1);
             let m = &tree.leaf_maps[map];
             let s = 0.85 + 0.3 * rng.f();
+            // [design] Preserve the leaf atlas and pivot. The last level
+            // has no tube, but still carries attachment angles and lengths.
+            // Distribute its cards around the axis instead of collapsing
+            // every attachment onto the same central line.
+            let at = if budget.sprays {
+                let turn = azimuth + k as f32 * GOLDEN;
+                let radial = rotate(perpendicular(along), along, turn);
+                let width = tree.fronds.width.abs().clamp(0.25, 1.0);
+                let spread = cl.length().at(t).abs().max(m.size[0].abs() * width * 0.35);
+                let pitch = cl.angle().at(t).to_radians();
+                // [hypothesis] An axial bough's terminal angle is also
+                // axial. TreeYewForest uses 90 degrees throughout: reading
+                // it from the plane collapses every spray onto the stem.
+                let (out, up) = if from_axis.get(li) == Some(&true) {
+                    pitch.sin_cos()
+                } else {
+                    (pitch.cos(), pitch.sin())
+                };
+                let arm = add(scale(radial, out), scale(along, up));
+                add(at, scale(arm, spread.min(length * 0.3) * s))
+            } else { at };
             g.leaves.push(Leaf { position: at, map, size: [m.size[0] * s, m.size[1] * s], pivot: m.pivot, normal: [0.0, 0.0, 1.0] });
             continue;
         }
@@ -195,10 +301,19 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
         // [hypothesis: WhiteOak01's level-1 range −10° to 60° only makes sense so]; from
         // the parent's axis for branches springing from a stub (`springs_from_stub`).
         let angle = if axis_reading {
-            // The spread taken as 1 − r: the same branches, up to rounding, as the curve
-            // mirrored about 90° under the plane reading (the probe rows measured in
-            // speedtree.md §7 before this reading).
-            cl.angle().sample(t, 1.0 - rng.f()).to_radians()
+            let raw_deg = cl.angle().sample(t, 1.0 - rng.f());
+            // Deodar-style ascending conifer curves (`80°` at base -> `115°` at top) store
+            // the complement from downward vertical; mirror to `180° - deg` so lower boughs
+            // flare wider (`~98°`) and upper tiers tighten toward the conical apex (`~65°`).
+            let deg = if child == 1 && cl.angle().min >= 60.0 && cl.angle().at(1.0) > cl.angle().at(0.0) + 5.0 {
+                (180.0 - raw_deg).clamp(25.0, 115.0)
+            } else if child == 2 && cl.angle().max <= 15.0 {
+                // Conifer needle-bearing twigs fan forward along their bough at 20°..38°.
+                (20.0 + raw_deg * 1.5).clamp(18.0, 42.0)
+            } else {
+                raw_deg
+            };
+            deg.to_radians()
         } else {
             std::f32::consts::FRAC_PI_2 - cl.angle().sample(t, rng.f()).to_radians()
         };

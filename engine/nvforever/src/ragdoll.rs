@@ -975,6 +975,26 @@ pub(crate) fn pose(
         if !ragdolls.sank.contains(&id) && !phys.world.ragdoll_asleep(id) {
             note_sinking(&mut phys, &mut ragdolls, id, &c, &nodes, first);
         }
+        // Guard interior-cell corpses (no terrain heightmap) and exploded/torn live ragdolls
+        // so dead NPCs/creatures never sink through dungeon floors or stretch infinitely.
+        if phys.terrain_z(first[0], first[1]).is_none() {
+            let root_z = globals.get(rig.nodes[0]).map_or(first[2], |g| space::to_game(g.translation())[2]);
+            let scale = globals.get(rig.nodes[0]).map_or(1.0, |g| g.affine().matrix3.x_axis.length().max(0.1));
+            let cut = phys.world.ragdoll_cut(id);
+            let poses: Vec<Option<Iso>> = nodes.iter().map(|b| b.as_ref().map(iso_of)).collect();
+            let torn = fnv_phys::ragdoll::widest_joint_gap(&c.data, scale, &cut, &poses)
+                .is_some_and(|(_, gap)| gap > TORN_GAP * scale.max(1.0));
+            if torn || nvf_oblivion::world::interior_corpse_fell_through(lowest, root_z) {
+                warn!("ragdoll: actor {id:08X} stopped (interior fall/stretch guard: lowest_z={lowest:.0}, root_z={root_z:.0}, torn={torn})");
+                phys.world.remove_ragdoll(id);
+                ragdolls.rest.remove(&id);
+                ragdolls.falling.remove(&id);
+                c.lifts = MAX_LIFTS + 1;
+                c.live = false;
+                c.ragdolled = false;
+                continue;
+            }
+        }
         if let Some(t) = phys.terrain_z(first[0], first[1]).filter(|t| lowest < t - FELL_THROUGH) {
             warn!("ragdoll: actor {id:08X} fell through at ({:.0}, {:.0}, {lowest:.0}), terrain z {t:.0}: back above the ground", first[0], first[1]);
             // From where it last lay when that is known (its pose now may be torn), else
@@ -1301,14 +1321,28 @@ pub(crate) fn write_bones(rig: &ActorRig, c: &Corpse, bodies: &[Option<BodyState
                 // The bone's own scale in the bind pose stays on it.
                 let own = rig.skel.bind_world.get(i).map_or(1.0, |w| w.matrix3.x_axis.length());
                 let g = bevy_affine(b.translation, &b.rotation, scale * own);
+                let mut written = g;
                 if let Ok(mut t) = transforms.get_mut(rig.nodes[i]) {
                     let (_, rotation, translation) = (parent.inverse() * g).to_scale_rotation_translation();
                     if rotation.is_finite() && translation.is_finite() {
-                        t.translation = translation;
+                        let clamped = if i > 1 {
+                            let bind_local = rig
+                                .skel
+                                .bind_world
+                                .get(i)
+                                .zip(rig.skel.parents[i].and_then(|p| rig.skel.bind_world.get(p)))
+                                .map(|(child_b, parent_b)| (parent_b.inverse() * *child_b).translation.into())
+                                .unwrap_or(t.translation);
+                            nvf_oblivion::world::clamp_ragdoll_bone_translation(translation, bind_local)
+                        } else {
+                            translation
+                        };
+                        t.translation = clamped;
                         t.rotation = rotation.normalize();
+                        written = parent * t.compute_affine();
                     }
                 }
-                g
+                written
             }
             None => parent * transforms.get(rig.nodes[i]).map_or(Affine3A::IDENTITY, |t| t.compute_affine()),
         };

@@ -892,6 +892,7 @@ pub fn read_controls(
         Option<Res<crate::codemod_p3f::Phase3fBridge>>,
         Option<Res<crate::codemod_p3g::Phase3gBridge>>,
     ),
+    chargen: Option<Res<crate::chargen::ChargenMenus>>,
     aim: AimContext<'_, '_>,
 ) {
     control.holstered_by_input = false;
@@ -901,6 +902,7 @@ pub fn read_controls(
     if *state.get() != PlayState::Playing
         || phase3f.as_deref().is_some_and(|b| b.has_modal_open())
         || phase3g.as_deref().is_some_and(|b| b.is_devtools_open())
+        || chargen.as_deref().is_some_and(|c| c.open.is_some() && !c.answered)
     {
         if (cfg!(target_os = "android") || held_sneak.is_some()) && std::mem::take(&mut *native_sneak_hold) {
             control.sneak = false;

@@ -192,8 +192,8 @@ pub fn get_current_ai_package(g: &mut Game, ctx: &Ctx, _a: &Args) -> Result<Valu
         Doing::Fighting | Doing::Fleeing => 5,
         Doing::FleeingByPackage => 10,
         Doing::Warning => 35,
-        Doing::TakingBack => package_type(g, r).map_or(0, package_code),
-        Doing::ObservingCombat(t) | Doing::Package(t) => t.map_or(0, package_code),
+        Doing::TakingBack => package_type(g, r).map_or(0, |t| if g.is_oblivion() { i32::from(t.code()) } else { package_code(t) }),
+        Doing::ObservingCombat(t) | Doing::Package(t) => t.map_or(0, |t| if g.is_oblivion() { i32::from(t.code()) } else { package_code(t) }),
     };
     Ok(Value::Num(code as f64))
 }

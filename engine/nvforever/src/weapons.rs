@@ -36,19 +36,20 @@ pub const SHIELD_BONE: &str = "Bip01 L Forearm";
 /// Alternate dedicated shield helper bone checked before [`SHIELD_BONE`].
 pub const SHIELD_ALT_BONE: &str = "Shield";
 
-/// Local transform offset and rotation applied to attached Oblivion shield shapes
-/// while actively blocking.
-const SHIELD_BLOCK_TRANSLATION: Vec3 = Vec3::new(0.0, 2.5, 4.5);
-const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.35, -0.55, 0.25);
+// The Iron Shield Prn names the twist bone. Its face is on local -Y,
+// while the rear strap reaches +Y. BlockIdle already raises the forearm.
+const SHIELD_BLOCK_TRANSLATION: Vec3 = Vec3::new(0.0, -0.6, 0.0);
+const SHIELD_BLOCK_EULER_XYZ: (f32, f32, f32) = (0.0, 0.11, 0.0);
 
-/// Resolves the Oblivion left-hand shield bone on `skel`, preferring [`SHIELD_ALT_BONE`]
-/// (`Shield`) and falling back to [`SHIELD_BONE`] (`Bip01 L Forearm`).
 pub fn oblivion_shield_bone(skel: &PreparedSkeleton) -> Option<(usize, &'static str)> {
-    if let Some(&idx) = skel.by_name.get(SHIELD_ALT_BONE) {
-        Some((idx, SHIELD_ALT_BONE))
-    } else {
-        skel.by_name.get(SHIELD_BONE).map(|&idx| (idx, SHIELD_BONE))
-    }
+    [SHIELD_ALT_BONE, "Bip01 L ForearmTwist", SHIELD_BONE]
+        .into_iter()
+        .find_map(|name| skel.by_name.get(name).map(|&idx| (idx, name)))
+}
+
+pub fn oblivion_1p_shield_rest_transform(mut base: Transform) -> Transform {
+    base.translation.y -= 1.0;
+    base
 }
 
 /// Computes the local transform for an Oblivion shield shape given its rest `base`

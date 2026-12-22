@@ -648,7 +648,18 @@ pub fn streams_by_path(path: &str) -> bool {
         return false;
     }
     let lower = format!("\\{}", path.to_ascii_lowercase());
-    !["\\pipboy3000\\", "\\landscape\\", "\\interface\\"].iter().any(|folder| lower.contains(folder))
+    ![
+        "\\pipboy3000\\",
+        "\\landscape\\",
+        "\\landscapelod\\",
+        "\\interface\\",
+        "\\menus\\",
+        "\\menus50\\",
+        "\\menus75\\",
+        "\\menus80\\",
+    ]
+    .iter()
+    .any(|folder| lower.contains(folder))
 }
 
 thread_local! {
@@ -1320,7 +1331,12 @@ fn read_levels(data: &GameData, file: &str, usage: TextureUsage, bc_supported: b
 /// game's loading-screen pictures lie in such folders, docs/spec-notes/loading-screens.md;
 /// a mod's loading screen named elsewhere is cut like a world texture]
 fn keeps_full_size(path: &str) -> bool {
-    path.contains("\\interface\\")
+    let lower = path.to_ascii_lowercase();
+    lower.contains("\\interface\\")
+        || lower.contains("\\menus\\")
+        || lower.contains("\\menus50\\")
+        || lower.contains("\\menus75\\")
+        || lower.contains("\\menus80\\")
 }
 
 /// Build a cube-map GPU image from DDS bytes: the six faces in the file's order (+X, -X,

@@ -1391,7 +1391,7 @@ fn cannot_walk(world: &WorldData, data: &nvf_assets::GameData, actors: Option<&A
     }
     let s = fnv_vfs::normalize(&skeleton);
     let folder = s.rfind('\\').map_or("", |i| &s[..i]);
-    let set = LocomotionSet::find(folder, Body::Male, crate::locomotion::STANCE, |p| data.vfs.exists(p));
+    let set = LocomotionSet::find_for(folder, Body::Male, crate::locomotion::STANCE, nvf_assets::data::oblivion_game(), |p| data.vfs.exists(p));
     !set.clips.contains_key(&Move::Forward) && !set.clips.contains_key(&Move::FastForward)
 }
 
@@ -3241,6 +3241,9 @@ impl Core {
         staged_render: StagedRender,
         mut phys: Option<&mut PhysState>,
     ) {
+        if nvf_assets::data::oblivion_game() {
+            return;
+        }
         {
             let _span = info_span!("ai::arrive").entered();
             self.after_hour_jump(game, nav, world, streamer, staged, phys.as_deref_mut());
@@ -3649,6 +3652,20 @@ impl Core {
             game.tick();
         }
         self.clock_text = clock_text(game);
+        if nvf_assets::data::oblivion_game() {
+            self.sync_oblivion_world(game);
+            self.knock(game, phys.as_deref(), dt);
+            self.carry(game, phys.as_deref_mut(), dt);
+            if let Some(b) = blocks.as_deref_mut().filter(|b| b.carried.len() != self.carried.len() || !b.carried.iter().all(|id| self.carried.contains_key(id))) {
+                b.carried = self.carried.keys().copied().collect();
+            }
+            if own {
+                game.events.clear();
+            }
+            self.no_room.retain(|_, until| now < *until);
+            self.note(game, blocks, &held, now);
+            return;
+        }
         // Standing actors give way to who walked into them, where they have room.
         for (id, by) in pushed.into_iter().flatten() {
             let from = self.ai.agents.get(&FormId(id)).map_or([0.0; 3], |a| a.walker.feet);
@@ -3875,6 +3892,26 @@ impl Core {
         }
         self.no_room.retain(|_, until| now < *until);
         self.note(game, blocks, &held, now);
+    }
+
+    /// Syncs Oblivion residents' walkers from `game.world` (`oblivion_ai.rs` PGRD movement,
+    /// cross-door escorts, and scripts) while skipping FNV `NAVM`-only travel.
+    fn sync_oblivion_world(&mut self, game: &Game) {
+        for r in self.list.iter().filter(|r| r.joined && !r.failed) {
+            let (Some(agent), Some(st)) = (self.ai.agents.get_mut(&r.actor), game.world.peek(r.actor)) else {
+                continue;
+            };
+            if let Some(place) = fnv_ai::goal::place_of_ref(game, r.actor) {
+                agent.walker.space = place.space;
+            }
+            let moved = (st.pos[0] - agent.walker.feet[0]).hypot(st.pos[1] - agent.walker.feet[1]) > 0.05;
+            agent.walker.feet = st.pos;
+            agent.walker.heading = st.rot[2];
+            agent.walker.moving = moved;
+            agent.walker.turning = false;
+            agent.walker.air = None;
+            agent.activity = if moved { Activity::Travelling } else { Activity::There };
+        }
     }
 
     /// The first think sets the package interval and applies the direct-start clock.

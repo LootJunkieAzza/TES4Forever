@@ -212,6 +212,7 @@ fn show_notes(
     let major = g.crime_settings().killing_evil.abs();
     for n in notes {
         match n {
+            Note::Karma { .. } if nvf_assets::data::oblivion_game() => continue,
             Note::Karma { change, now, why } => {
                 stats.karma_changes += 1;
                 stats.karma_first.get_or_insert(now - change);
@@ -251,6 +252,15 @@ fn show_notes(
                 e.0 += 1;
                 e.1 += u32::from(!seen_by.is_empty());
                 stats.turned += hostile.len();
+                if nvf_assets::data::oblivion_game() && !seen_by.is_empty() {
+                    let fine = match kind {
+                        Kind::Theft | Kind::Lock | Kind::Pickpocket => 25,
+                        Kind::Trespass => 5,
+                        Kind::Assault => 40,
+                        Kind::Murder => 1000,
+                    };
+                    g.oblivion_scripts.crime_gold = g.oblivion_scripts.crime_gold.saturating_add(fine);
+                }
                 let seen: Vec<String> = seen_by.iter().map(|&w| name(g, w)).collect();
                 let turned: Vec<String> = hostile.iter().map(|&w| name(g, w)).collect();
                 info!(

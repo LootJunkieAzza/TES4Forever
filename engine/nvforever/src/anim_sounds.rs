@@ -60,6 +60,8 @@ use crate::limbs::ActorRig;
 use crate::player_body::PlayerBody;
 use crate::world::bevy_to_game;
 use bevy::prelude::*;
+use fnv_actor::anim_sounds::oblivion;
+use nvf_assets::data::oblivion_game;
 use fnv_actor::anim_sounds::{
     Gait, Side, armour_foley, armour_step, clip_gait, footstep_candidates, footstep_family, foley_for, land_texture_material, normalize_sound_path, parse, parse_script_line, passed, worn_foley, ArmourStep, FoleySound, KeySound,
 };
@@ -314,6 +316,7 @@ fn ground(s: &mut AnimSounds, phys: &mut PhysState, d: &PlayWorld, world: u32, f
     let filter = Filter { exclude, exclude_layers: layers::object_ignores(), ..Default::default() };
     let from = [feet[0], feet[1], feet[2] + 30.0];
     let Some(hit) = phys.world.queries().ray(from, [0.0, 0.0, -1.0], 90.0, &filter) else { return ("Dirt", false) };
+    let footstep_family = if oblivion_game() { oblivion::surface } else { footstep_family };
     match hit.owner {
         Owner::Terrain { x, y } => {
             let code = terrain_material(s, d, world, x, y, hit.point);
@@ -430,7 +433,8 @@ fn sound_heard(
                 (false, Some(p)) => ground(s, p, d, world, feet, exclude),
                 (false, None) => ("Dirt", false),
             };
-            let Some(sound) = footstep_candidates(family, stairs, gait, side).iter().find_map(|n| s.by_edid.get(&n.to_ascii_lowercase()).copied()) else {
+            let names = if oblivion_game() { vec![oblivion::step_cue(family, gait, swimming)] } else { footstep_candidates(family, stairs, gait, side) };
+            let Some(sound) = names.iter().find_map(|n| s.by_edid.get(&n.to_ascii_lowercase()).copied()) else {
                 s.counts.unknown_keys += 1;
                 return;
             };
@@ -444,7 +448,8 @@ fn sound_heard(
             s.told.push((sound, source, false));
             // Armour's footfall, beside the ground's step (#2541).
             if let Some(step) = armour.filter(|_| !swimming) {
-                if let Some(sound) = s.sound(step.record(side)) {
+                let name = oblivion_game().then(|| oblivion::armour_cue(step, gait));
+                if let Some(sound) = s.sound(name.as_deref().unwrap_or_else(|| step.record(side))) {
                     s.counts.armour_steps += 1;
                     play_key(out, actor, sound, at);
                     s.told.push((sound, source, false));
@@ -1004,7 +1009,7 @@ fn jumps_and_landings(s: &mut AnimSounds, out: &mut MessageWriter<PlaySound>, ph
 fn jump_sound(s: &mut AnimSounds, out: &mut MessageWriter<PlaySound>, actor: Option<&mut MessageWriter<ActorSound>>, p: &mut PhysState, d: &PlayWorld, world: u32, feet: [f32; 3], exclude: Vec<Key>, landing: bool, at: Option<[f32; 3]>) -> Option<&'static str> {
     let what = if landing { "Land" } else { "Jump" };
     let (family, _) = ground(s, p, d, world, feet, exclude);
-    let sound = s.first_of(&[format!("FST{family}{what}"), format!("FSTDirt{what}")])?;
+    let sound = if oblivion_game() { s.sound(&oblivion::cue(family, Gait::Walk, landing)) } else { s.first_of(&[format!("FST{family}{what}"), format!("FSTDirt{what}")]) }?;
     play_key(out, actor, sound, at);
     Some(family)
 }

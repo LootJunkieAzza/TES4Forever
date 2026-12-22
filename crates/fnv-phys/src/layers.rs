@@ -280,3 +280,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "oblivion_layer_tests.rs"]
+pub mod oblivion_layer_tests;

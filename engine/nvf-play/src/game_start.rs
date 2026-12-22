@@ -106,7 +106,8 @@ impl GameStart {
                 s.chargen_quest = OBLIVION_DEFAULT_CHARGEN_QUEST.into();
             }
             if s.intro.as_deref() == Some(DEFAULT_INTRO) {
-                s.intro = None;
+                // Optional classic loose media. Remastered only ships Bink 2.
+                s.intro = film_path("OblivionIntro.bik");
             }
         }
         info!("game start: {CHARGEN_KEY}={} {INTRO_KEY}={} ({from})", s.chargen_quest, s.intro.as_deref().unwrap_or("(none)"));

@@ -952,6 +952,7 @@ pub fn drawn_for_enable_state(enabled: bool, deleted: bool, simulated: bool) -> 
 /// built here, [`TREE_BUILDS_PER_FRAME`] at most.
 #[allow(clippy::too_many_arguments)]
 fn spawn_ring_tree(commands: &mut Commands, ctx: &RefCtx, sp: Target, r: u32, p: &Placement, base: &BaseObject, rt: Affine3A, models: &mut ModelCtx, trees: &mut crate::tree::TreeCtx, ring: &mut FullDetailRing) -> Option<bool> {
+    if trees.turbo.is_some() { return Some(false); }
     if !trees.built(base.form_id) {
         let first = *ring.tree_waits.entry(base.form_id).or_insert(ctx.now);
         if ctx.now - first < TREE_WAIT_SECS || ctx.tree_builds.get() >= TREE_BUILDS_PER_FRAME {

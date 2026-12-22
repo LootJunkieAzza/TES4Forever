@@ -60,8 +60,8 @@ pub struct VoiceIndex {
     pub speaker_forms: HashSet<u32>,
     /// True when built from a TES4 (Oblivion) load order (`sound\voice\<plugin>\<race>\<gender>\`).
     pub is_oblivion: bool,
-    /// Oblivion synthetic voice-type FormID -> `(race_folder_lower, gender_folder)`.
-    pub oblivion_voices: HashMap<u32, (String, String)>,
+    /// Oblivion synthetic voice-type FormID -> `(own_race_lower, Option<vnam_fallback_race_lower>, gender_folder)`.
+    pub oblivion_voices: HashMap<u32, (String, Option<String>, String)>,
 }
 
 fn formid(lo: &LoadOrder, pi: usize, s: &Subrecord) -> Option<u32> {
@@ -202,7 +202,7 @@ impl VoiceIndex {
             });
         }
         if is_oblivion && ix.voice_types.is_empty() && !npc_race_gender.is_empty() {
-            let mut key_to_id: BTreeMap<(String, String), u32> = BTreeMap::new();
+            let mut key_to_id: BTreeMap<(String, Option<String>, String), u32> = BTreeMap::new();
             let mut next_id: u32 = 0xF000_0001;
             let mut npc_ids: Vec<u32> = npc_race_gender.keys().copied().collect();
             npc_ids.sort_unstable();
@@ -211,19 +211,25 @@ impl VoiceIndex {
                     continue;
                 }
                 let (race_id, female) = npc_race_gender[&npc_id];
-                let effective_race = race_voice_overrides
+                let override_race = race_voice_overrides
                     .get(&race_id)
-                    .and_then(|&(m, f)| if female { f } else { m })
-                    .unwrap_or(race_id);
-                let Some(race_name) = races.get(&effective_race).or_else(|| races.get(&race_id)) else {
-                    continue;
+                    .and_then(|&(m, f)| if female { f } else { m });
+                let own_name = races.get(&race_id).cloned();
+                let fallback_name = override_race
+                    .filter(|&ov| ov != race_id)
+                    .and_then(|ov| races.get(&ov).cloned());
+                let (primary_race, secondary_race) = match (own_name, fallback_name) {
+                    (Some(own), Some(fb)) if own != fb => (own, Some(fb)),
+                    (Some(own), _) => (own, None),
+                    (None, Some(fb)) => (fb, None),
+                    (None, None) => continue,
                 };
                 let gender = if female { "f" } else { "m" }.to_string();
-                let key = (race_name.clone(), gender);
+                let key = (primary_race.clone(), secondary_race.clone(), gender.clone());
                 let vt_id = *key_to_id.entry(key.clone()).or_insert_with(|| {
                     let id = next_id;
                     next_id = next_id.saturating_add(1);
-                    ix.voice_types.insert(id, format!("{}\\{}", key.0, key.1));
+                    ix.voice_types.insert(id, format!("{primary_race}\\{gender}"));
                     ix.oblivion_voices.insert(id, key.clone());
                     id
                 });
@@ -278,16 +284,28 @@ impl VoiceIndex {
             return Vec::new();
         };
         if self.is_oblivion {
-            let pair = self.oblivion_voices.get(&voice_type).map(|(r, g)| (r.as_str(), g.as_str())).or_else(|| {
-                self.voice_types.get(&voice_type).and_then(|v| v.split_once('\\'))
-            });
-            let Some((race, gender)) = pair else {
+            let entry = self
+                .oblivion_voices
+                .get(&voice_type)
+                .map(|(own, fb, g)| (own.as_str(), fb.as_deref(), g.as_str()))
+                .or_else(|| {
+                    self.voice_types
+                        .get(&voice_type)
+                        .and_then(|v| v.split_once('\\'))
+                        .map(|(r, g)| (r, None, g))
+                });
+            let Some((own_race, fallback_race, gender)) = entry else {
                 return Vec::new();
             };
-            let mut out = Vec::with_capacity(OBLIVION_SOUND_EXTENSIONS.len() * 3);
-            for alt in [None, Some("altvoice"), Some("beggar")] {
-                for ext in OBLIVION_SOUND_EXTENSIONS {
-                    out.push(oblivion_voice_path(plugin, race, gender, alt, quest, topic, info, r.number, ext));
+            // Always probe the speaker's OWN race folder (root, altvoice, beggar) BEFORE the
+            // `RACE.VNAM` fallback race (unlocks 60,121 Dark Elf / Wood Elf / Khajiit / Orc /
+            // Breton female MP3s in Oblivion - Voices*.bsa).
+            let mut out = Vec::with_capacity(OBLIVION_SOUND_EXTENSIONS.len() * 6);
+            for race in std::iter::once(own_race).chain(fallback_race.filter(|&fb| fb != own_race)) {
+                for alt in [None, Some("altvoice"), Some("beggar")] {
+                    for ext in OBLIVION_SOUND_EXTENSIONS {
+                        out.push(oblivion_voice_path(plugin, race, gender, alt, quest, topic, info, r.number, ext));
+                    }
                 }
             }
             return out;
@@ -322,12 +340,15 @@ mod tests {
             },
         );
         let vt = 0xF000_0001;
-        ix.voice_types.insert(vt, "high elf\\f".into());
-        ix.oblivion_voices.insert(vt, ("high elf".into(), "f".into()));
+        ix.voice_types.insert(vt, "dark elf\\f".into());
+        ix.oblivion_voices.insert(vt, ("dark elf".into(), Some("high elf".into()), "f".into()));
         let paths = ix.paths(0x0001_C1CD, 0, vt);
         assert_eq!(
             paths,
             vec![
+                "sound\\voice\\oblivion.esm\\dark elf\\f\\ms14longquestnameexceedingfnv_returnhomewithlongtopic_0001c1cd_1.mp3",
+                "sound\\voice\\oblivion.esm\\dark elf\\f\\altvoice\\ms14longquestnameexceedingfnv_returnhomewithlongtopic_0001c1cd_1.mp3",
+                "sound\\voice\\oblivion.esm\\dark elf\\f\\beggar\\ms14longquestnameexceedingfnv_returnhomewithlongtopic_0001c1cd_1.mp3",
                 "sound\\voice\\oblivion.esm\\high elf\\f\\ms14longquestnameexceedingfnv_returnhomewithlongtopic_0001c1cd_1.mp3",
                 "sound\\voice\\oblivion.esm\\high elf\\f\\altvoice\\ms14longquestnameexceedingfnv_returnhomewithlongtopic_0001c1cd_1.mp3",
                 "sound\\voice\\oblivion.esm\\high elf\\f\\beggar\\ms14longquestnameexceedingfnv_returnhomewithlongtopic_0001c1cd_1.mp3",

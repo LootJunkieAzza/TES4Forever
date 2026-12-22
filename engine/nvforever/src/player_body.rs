@@ -314,6 +314,7 @@ const TAG_SPECIAL: u32 = 1000;
 
 /// Biped slots of headgear hidden in first person when the third-person body has to stand
 /// in for the first-person rig ([`first_person::HEAD_SLOTS`]).
+#[cfg(test)]
 const HEAD_SLOTS: u32 = first_person::HEAD_SLOTS;
 
 /// Time in the air before the jump loop plays, and the shortest fall that plays a
@@ -2919,9 +2920,15 @@ impl Plugin for PlayerBodyPlugin {
     }
 }
 
+fn bow_key(clip: &Clip, name: &str, fallback_frame: f32) -> f32 {
+    clip.text_keys.iter()
+        .find(|(_, key)| key.trim().eq_ignore_ascii_case(name))
+        .map_or(fallback_frame / 30.0, |(time, _)| (*time - clip.start).max(0.0))
+}
+
 /// C5 + M6: Consumes queued Oblivion combat & spellcast `.kf` clips from
 /// [`PendingOblivionCombatAnims`] onto the player's 1P/3P rig animators, attaches/detaches
-/// equipped shields onto `Shield`/`Bip01 L Forearm` with [`PlayerShield`] (hiding visually
+/// equipped shields onto the shield helper or left forearm twist with [`PlayerShield`] (hiding visually
 /// on 2H/Bow/Staff/Unarmed per `GAP-01` while keeping constant-effect enchants), and syncs
 /// `WeaponHip`/`WeaponBack`/`Weapon` bone reparenting on draw/sheathe toggles.
 #[allow(clippy::too_many_arguments)]
@@ -2929,41 +2936,152 @@ fn consume_oblivion_combat_anim_and_attachments(
     mut commands: Commands,
     mut body: ResMut<PlayerBody>,
     mut pending: Option<ResMut<crate::oblivion_combat_render::PendingOblivionCombatAnims>>,
-    combat_state: Option<Res<nvf_play::oblivion_combat::OblivionCombatState>>,
+    combat_state: Option<Res<nvf_oblivion::oblivion_combat::OblivionCombatState>>,
     control: Option<Res<PlayerControl>>,
     world: Option<Res<ActorWorld>>,
     mut parts: Option<ResMut<ActorParts>>,
     mut models: ModelCtx,
-    shield_holds: Query<(Entity, &crate::weapons::ShieldHold), With<crate::oblivion_combat_render::PlayerShield>>,
+    mut shield_holds: Query<(Entity, &mut crate::weapons::ShieldHold), With<crate::oblivion_combat_render::PlayerShield>>,
     mut transforms: Query<&mut Transform>,
-    mut last_sheathe: Local<Option<(bool, fnv_combat::oblivion::OblivionWeaponKind)>>,
+    player: Option<Res<Player>>,
+    mut last_sheathe: Local<Option<(Entity, bool, fnv_combat::oblivion::OblivionWeaponKind)>>,
+    mut bow_pose: Local<Option<Arc<Clip>>>,
+    mut shield_block_loop_active: Local<bool>,
 ) {
     let third_layer = body.third_person_layer();
     let Some(b) = body.body.as_mut() else {
         return;
     };
 
+    let shield_active = combat_state
+        .as_deref()
+        .is_some_and(|obl| obl.shield_is_active_for_combat());
+    let shield_blocking = control.as_deref().is_none_or(|c| c.portrait.is_none()) && combat_state
+        .as_deref()
+        .is_some_and(|obl| obl.blocking && obl.shield_is_active_for_combat());
+
     // 1. Drain PendingOblivionCombatAnims and bind onto 1P/3P Rig animators (`C5` + `M6`).
+    //    When a shield is actively equipped, remap 1H weapon-only `onehandblockidle.kf` to
+    //    Oblivion's shield-guard `blockidle.kf` so the left forearm & shield raise cleanly
+    //    into the 1P frustum instead of parrying with the sword alone across the aim line.
     if let (Some(pending), Some(cache)) = (pending.as_deref_mut(), parts.as_deref_mut()) {
         let mut ctx = ActorCtx { cache, models: &mut models };
         while let Some(req) = crate::oblivion_combat_render::take_pending_anim(pending) {
+            let lower = req.clip_path.to_ascii_lowercase();
+            // Let the held attack play its release tail before the normal
+            // aim layer resumes. The gameplay idle request would replace it.
+            if bow_pose.is_some() && req.looping && lower.ends_with("bowidle.kf")
+                && matches!(req.perspective, fnv_combat::oblivion::AnimPerspective::FirstPerson)
+            {
+                continue;
+            }
+            let is_1h_block_idle =
+                lower.ends_with("\\onehandblockidle.kf") || lower.ends_with("\\sneakonehandblockidle.kf");
+            let clip_path = if shield_active && is_1h_block_idle {
+                match req.perspective {
+                    fnv_combat::oblivion::AnimPerspective::FirstPerson => {
+                        r"meshes\characters\_1stperson\blockidle.kf"
+                    }
+                    fnv_combat::oblivion::AnimPerspective::ThirdPerson => {
+                        r"meshes\characters\_male\blockidle.kf"
+                    }
+                }
+            } else {
+                req.clip_path
+            };
             let target_rig = match req.perspective {
                 fnv_combat::oblivion::AnimPerspective::FirstPerson => b.first.as_mut().unwrap_or(&mut b.third),
                 fnv_combat::oblivion::AnimPerspective::ThirdPerson => &mut b.third,
             };
-            if let Some(clip) = ctx.clip(req.clip_path) {
+            if let Some(clip) = ctx.clip(clip_path) {
                 let mode = if req.looping { Mode::Loop } else { Mode::Once };
                 let _ = target_rig.animator.restart(&clip, TAG_ATTACK, 1.0, mode, ATTACK_FADE);
+                *shield_block_loop_active = shield_active && req.looping && (is_1h_block_idle || clip_path.to_ascii_lowercase().ends_with("\\blockidle.kf"));
             }
         }
+    }
+
+    // Ensure releasing right-mouse drops the looping shield-block guard cleanly, and
+    // equipping a shield while holding block immediately raises `blockidle.kf`.
+    if shield_blocking && !*shield_block_loop_active {
+        if let Some(cache) = parts.as_deref_mut() {
+            let mut ctx = ActorCtx { cache, models: &mut models };
+            if let Some(first) = b.first.as_mut() {
+                if let Some(clip) = ctx.clip(r"meshes\characters\_1stperson\blockidle.kf") {
+                    let l = first.animator.restart(&clip, TAG_ATTACK, 1.0, Mode::Loop, ATTACK_FADE);
+                    first.animator.layers[l].ease = 1.0;
+                }
+            }
+            if let Some(clip) = ctx.clip(r"meshes\characters\_male\blockidle.kf") {
+                let _ = b.third.animator.restart(&clip, TAG_ATTACK, 1.0, Mode::Loop, ATTACK_FADE);
+            }
+            *shield_block_loop_active = true;
+        }
+    } else if !shield_blocking && *shield_block_loop_active {
+        if let Some(first) = b.first.as_mut() {
+            first.animator.cut(TAG_ATTACK);
+        }
+        b.third.animator.cut(TAG_ATTACK);
+        *shield_block_loop_active = false;
     }
 
     let Some(obl) = combat_state.as_deref() else {
         return;
     };
 
+    if let Some(first) = b.first.as_mut() {
+        if let (Some(seconds), Some(cache)) = (obl.bow_draw_secs, parts.as_deref_mut()) {
+            let mut ctx = ActorCtx { cache, models: &mut models };
+            let path = if control.as_deref().is_some_and(|c| c.sneak) {
+                r"meshes\characters\_1stperson\sneakbowattack.kf"
+            } else {
+                r"meshes\characters\_1stperson\bowattack.kf"
+            };
+            // Both clips place Attach, Hold and Release at frames 8, 41 and 43.
+            if let Some(clip) = ctx.clip(path) {
+                let a = &mut first.animator;
+                if !bow_pose.as_ref().is_some_and(|old| Arc::ptr_eq(old, &clip)) {
+                    a.restart(&clip, TAG_ATTACK, 1.0, Mode::Once, ATTACK_FADE);
+                }
+                let index = a.want(&clip, TAG_ATTACK, 1.0, Mode::Once, ATTACK_FADE);
+                *bow_pose = Some(clip);
+                let layer = &mut a.layers[index];
+                layer.rate = 0.0;
+                let attach = bow_key(&layer.clip, "Attach", 8.0);
+                let hold = bow_key(&layer.clip, "Hold", 41.0);
+                layer.time = attach + (hold - attach) * crate::oblivion_combat_render::draw_fraction(seconds);
+            }
+        }
+        if obl.bow_draw_secs.is_none() {
+            if let Some(clip) = bow_pose.take() {
+                for l in &mut first.animator.layers {
+                    if l.tag == TAG_ATTACK && Arc::ptr_eq(&l.clip, &clip) {
+                        l.rate = 1.0;
+                        l.time = bow_key(&clip, "Release", 43.0);
+                    }
+                }
+            }
+        }
+        if obl.active_weapon_kind() == fnv_combat::oblivion::OblivionWeaponKind::Bow {
+            if let (Some(holder), Some(root), Some(player), Some(&hand)) = (
+                first.weapon_model, first.posed_root, player.as_deref(),
+                first.animator.skel.by_name.get("Bip01 L Hand"),
+            ) {
+                let palm = (affine(root) * first.animator.model_space(hand)).to_scale_rotation_translation().1;
+                let forward = Vec3::from_array(player.look_dir()).normalize_or(Vec3::Y);
+                let right = forward.cross(Vec3::Z).normalize_or(Vec3::X);
+                let up = right.cross(forward);
+                if let Ok(mut tr) = transforms.get_mut(holder) {
+                    tr.rotation = palm.inverse() * Quat::from_mat3(&Mat3::from_cols(forward, up, right));
+                }
+            }
+        }
+    }
+
     // 2. Attach / detach PlayerShield on BOTH 3P and 1P rigs honoring GAP-01 visibility suppression.
     let active_weapon_kind = obl.active_weapon_kind();
+    let portrait_idle =
+        nvf_assets::data::oblivion_game() && control.as_deref().is_some_and(|c| c.portrait.is_some());
     let want_shield = if obl.shield_is_active_for_combat() {
         obl.shield.as_ref().map(|s| (s.form_id, s.heavy))
     } else {
@@ -3012,7 +3130,7 @@ fn consume_oblivion_combat_anim_and_attachments(
                 };
                 if let Some(part) = part {
                     if need_third {
-                        if let Some(hold) = crate::weapons::attach_oblivion_shield(
+                        if let Some(mut hold) = crate::weapons::attach_oblivion_shield(
                             &mut commands,
                             &b.third.animator.nodes,
                             &b.third.animator.skel,
@@ -3024,6 +3142,9 @@ fn consume_oblivion_combat_anim_and_attachments(
                             for &shape_e in &hold.shapes {
                                 commands.entity(shape_e).insert((PlayerThirdLayer, third_layer.clone()));
                             }
+                            if shield_blocking {
+                                crate::weapons::set_oblivion_shield_blocking(&mut hold, true, &mut transforms);
+                            }
                             commands
                                 .entity(third_root)
                                 .insert((hold, crate::oblivion_combat_render::PlayerShield));
@@ -3032,7 +3153,7 @@ fn consume_oblivion_combat_anim_and_attachments(
                     }
                     if need_first {
                         if let Some(first) = b.first.as_ref() {
-                            if let Some(hold) = crate::weapons::attach_oblivion_shield(
+                            if let Some(mut hold) = crate::weapons::attach_oblivion_shield(
                                 &mut commands,
                                 &first.animator.nodes,
                                 &first.animator.skel,
@@ -3041,14 +3162,31 @@ fn consume_oblivion_combat_anim_and_attachments(
                                 heavy,
                                 active_weapon_kind,
                             ) {
-                                for (s, &shape_e) in part.shapes.iter().filter(|s| !s.cap).zip(&hold.shapes) {
+                                let bone_name = crate::weapons::oblivion_shield_bone(&first.animator.skel)
+                                    .map(|(_, n)| n)
+                                    .unwrap_or("unknown");
+                                for (i, (s, &shape_e)) in part.shapes.iter().filter(|s| !s.cap).zip(&hold.shapes).enumerate() {
                                     let mat = arms_material(&mut models.materials, &s.material);
-                                    commands.entity(shape_e).insert((MeshMaterial3d(mat), RenderLayers::layer(ARMS_LAYER)));
+                                    let rest_tr = crate::weapons::oblivion_1p_shield_rest_transform(hold.base_transforms[i]);
+                                    hold.base_transforms[i] = rest_tr;
+                                    commands.entity(shape_e).insert((
+                                        MeshMaterial3d(mat),
+                                        rest_tr,
+                                        RenderLayers::layer(ARMS_LAYER),
+                                        Visibility::Inherited,
+                                        NoFrustumCulling,
+                                    ));
                                 }
+                                if shield_blocking {
+                                    crate::weapons::set_oblivion_shield_blocking(&mut hold, true, &mut transforms);
+                                }
+                                let shape_count = hold.shapes.len();
                                 commands
                                     .entity(first.root)
                                     .insert((hold, crate::oblivion_combat_render::PlayerShield));
-                                info!("oblivion shield: attached 1P shield {shield_id} ({mesh_path})");
+                                info!(
+                                    "oblivion shield: attached 1P shield {shield_id} ({mesh_path}) to bone={bone_name} shapes={shape_count}"
+                                );
                             }
                         }
                     }
@@ -3057,27 +3195,31 @@ fn consume_oblivion_combat_anim_and_attachments(
         }
     }
 
+    // 2b. Apply raised-block local transform offset/rotation onto all attached 1P and 3P shields.
+    for (_, mut hold) in shield_holds.iter_mut() {
+        crate::weapons::set_oblivion_shield_blocking(&mut hold, shield_blocking, &mut transforms);
+    }
+
     // 3. Sync drawn vs sheathed weapon mount bone (`Weapon` / `WeaponHip` / `WeaponBack`).
     if let Some(ctrl) = control.as_deref() {
-        let state_key = (ctrl.weapon_out, active_weapon_kind);
+        let Some(holder) = b.third.weapon_model else { return };
+        let state_key = (holder, ctrl.weapon_out || portrait_idle, active_weapon_kind);
         if *last_sheathe != Some(state_key) {
-            if let Some(weapon_ent) = b.third.weapon_model {
-                let _ = crate::weapons::sync_oblivion_weapon_sheathe(
-                    &mut commands,
-                    weapon_ent,
-                    &b.third.animator.nodes,
-                    &b.third.animator.skel,
-                    active_weapon_kind,
-                    ctrl.weapon_out,
-                );
-                if active_weapon_kind == fnv_combat::oblivion::OblivionWeaponKind::Bow {
-                    if let Ok(mut tr) = transforms.get_mut(weapon_ent) {
-                        tr.rotation = if ctrl.weapon_out {
-                            nvf_oblivion::combat_render::oblivion_3p_bow_rotation()
-                        } else {
-                            Quat::IDENTITY
-                        };
-                    }
+            let _ = crate::weapons::sync_oblivion_weapon_sheathe(
+                &mut commands,
+                holder,
+                &b.third.animator.nodes,
+                &b.third.animator.skel,
+                active_weapon_kind,
+                state_key.1,
+            );
+            if active_weapon_kind == fnv_combat::oblivion::OblivionWeaponKind::Bow {
+                if let Ok(mut tr) = transforms.get_mut(holder) {
+                    tr.rotation = if state_key.1 {
+                        nvf_oblivion::combat_render::oblivion_3p_bow_rotation()
+                    } else {
+                        Quat::IDENTITY
+                    };
                 }
             }
             *last_sheathe = Some(state_key);
@@ -3588,15 +3730,28 @@ fn ensure_body(
         match pm {
             Some(pm) => {
                 rig.weapon_root = held_model_root(rig.view, pm.root);
-                if nvf_assets::data::oblivion_game()
-                    && rig.view == View::Third
+                let bow = nvf_assets::data::oblivion_game()
                     && crate::weapons::oblivion_weapon_kind_for_prefix(m.prefix)
-                        == Some(fnv_combat::oblivion::OblivionWeaponKind::Bow)
-                {
+                        == Some(fnv_combat::oblivion::OblivionWeaponKind::Bow);
+                let mut mount = node;
+                if bow && rig.view == View::First {
+                    // Torch's grip translation in the 1P skeleton, relative to
+                    // the left palm. Weapon itself belongs to the right hand.
+                    if let Some(&hand) = rig.animator.skel.by_name.get("Bip01 L Hand") {
+                        mount = hand;
+                        let skel = &rig.animator.skel;
+                        rig.weapon_root.translation = skel.by_name.get("Torch")
+                            .and_then(|&i| skel.locals.get(i))
+                            .map_or(Vec3::new(6.505, 1.369, -2.411), |t| t.translation);
+                    }
+                } else if bow {
                     rig.weapon_root.rotation *= nvf_oblivion::combat_render::oblivion_3p_bow_rotation();
                 }
                 let holder = commands.spawn((Name::new(format!("Player weapon {path}")), rig.weapon_root, Visibility::Inherited)).id();
-                commands.entity(rig.animator.nodes[node]).add_child(holder);
+                if bow && rig.view == View::First {
+                    commands.entity(holder).insert(crate::oblivion_combat_render::FirstBow::default());
+                }
+                commands.entity(rig.animator.nodes[mount]).add_child(holder);
                 if rig.weapon_root != Transform::IDENTITY {
                     let t = rig.weapon_root;
                     info!(
@@ -3708,7 +3863,11 @@ fn ensure_body(
                         View::Third => commands.spawn((Mesh3d(s.mesh.clone()), MeshMaterial3d(s.material.clone()), place, visibility)).id(),
                         View::First => {
                             let material = arms_material(&mut models.materials, &s.material);
-                            commands.spawn((Mesh3d(s.mesh.clone()), MeshMaterial3d(material), place, visibility, RenderLayers::layer(ARMS_LAYER))).id()
+                            let e = commands.spawn((Mesh3d(s.mesh.clone()), MeshMaterial3d(material), place, visibility, RenderLayers::layer(ARMS_LAYER))).id();
+                            if bow {
+                                crate::oblivion_combat_render::bind_bow(&mut commands, &mut models, &path, holder, e, &s.mesh);
+                            }
+                            e
                         }
                     };
                     commands.entity(parent).add_child(e);
@@ -4249,13 +4408,14 @@ fn build_rig(commands: &mut Commands, parent: Entity, world: &ActorWorld, ctx: &
         .collect();
     // Per shape, whether it is of the head: the head, the hair and headgear whole; of a
     // suit with a hood, the hood alone (#6525).
+    let head_slots = first_person::head_slots(nvf_assets::data::oblivion_game());
     let hide: Vec<Vec<bool>> = uses
         .iter_mut()
         .map(|(i, u)| {
             let p = &a.parts[*i];
             let slots = world.actors.armors.get(&p.form).map_or(0, |ar| ar.slots);
-            let whole = p.role.starts_with("head") || p.role == "hair" || slots & HEAD_SLOTS != 0;
-            let by_shape = view == View::Third && p.role == "armor" && first_person::head_by_shape(slots);
+            let whole = p.role.starts_with("head") || p.role == "hair" || slots & head_slots != 0;
+            let by_shape = view == View::Third && p.role == "armor" && whole && first_person::head_by_shape(slots);
             let head = body_head_shapes(u, &mut ctx.models.meshes, whole, by_shape);
             if by_shape {
                 let kept: Vec<&str> = u.part.shapes.iter().zip(&head).filter(|(s, &h)| !h && !s.cap).filter_map(|(s, _)| s.name.as_deref()).collect();
@@ -4556,8 +4716,8 @@ struct Posed<'a> {
     /// down the sights it is held square to the view (0–1; [`turn_upper_body`]): the
     /// third-person rig in third person, while the motion shows.
     motion: Option<(ThirdMotionPose, f32)>,
-    /// Oblivion inventory/journal portrait: layer the unarmed `handtohandidle.kf` stance
-    /// over `idle.kf` and keep advancing the third-person idle even when world `dt` is 0.
+    /// Oblivion inventory portrait uses the equipped stance
+    /// and advances its idle while the game is paused.
     portrait_idle: bool,
 }
 
@@ -4826,7 +4986,15 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
     // arms-down idle showed through: the gun went down and came up again (seventh playtest).
     // Putting the weapon away the arms go to the arms-down pose under the clip instead (below).
     let holding = if first_inertia { f.hands.phase == WeaponPhase::Drawing || (f.hands.in_hand && f.hands.phase != WeaponPhase::Holstering) } else { f.hands.in_hand && f.hands.phase != WeaponPhase::Drawing };
-    if holding {
+    if portrait_idle && rig.view == View::Third {
+        for tag in TAG_ATTACK..TAG_ATTACK + 3 {
+            rig.animator.cut(tag);
+        }
+        // Keep the weapon-specific idle level in the inventory camera.
+        if let Some(c) = rig.clip(ctx, ClipKey::Aim(Stance::Stand, f.prefix, Aim::Level, false)) {
+            want.push((c, TAG_AIM, 1.0, Mode::Loop));
+        }
+    } else if holding {
         if f.aiming && blocks(f.prefix) {
             if let Some(c) = rig.clip(ctx, ClipKey::Block(f.stance, f.prefix)) {
                 want.push((c, TAG_AIM, 1.0, Mode::Loop));
@@ -4857,21 +5025,17 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
                 want.push((c, TAG_GRIP, 1.0, Mode::Loop));
             }
         }
-    } else if portrait_idle && rig.view == View::Third {
-        // Classic & Remastered Oblivion inventory portraits frame the character in the
-        // raised-fists hand-to-hand idle stance over `idle.kf`.
-        if let Some(c) = rig.clip(ctx, ClipKey::Aim(Stance::Stand, UNARMED, Aim::Level, false)) {
-            want.push((c, TAG_AIM, 1.0, Mode::Loop));
-        }
     }
     // With movement inertia in first person the arms-down pose is under the put-away clip all
     // through it, so the clip hands over to it as it ends (below).
-    if !f.hands.in_hand || (first_inertia && f.hands.phase == WeaponPhase::Holstering) {
+    if (!f.hands.in_hand && !(portrait_idle && rig.view == View::Third))
+        || (first_inertia && f.hands.phase == WeaponPhase::Holstering)
+    {
         if let Some(c) = &holster {
             want.push((c.clone(), TAG_HOLSTER, 1.0, Mode::Once));
         }
     }
-    if f.hands.in_hand && (f.attack_now || f.spin_now || f.wind_now) {
+    if !portrait_idle && f.hands.in_hand && (f.attack_now || f.spin_now || f.wind_now) {
         if let Some(c) = f.attack.and_then(|a| rig.clip(ctx, ClipKey::Attack(f.stance, f.prefix, a, sights_clips))) {
             // A clip with a `Loop` key plays on through the shots that follow while it
             // runs (a minigun's spin) instead of starting again at each, going round from
@@ -5008,7 +5172,11 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
         }
     };
     for (c, tag, w, mode) in want.iter().filter(|_| !covered) {
-        let fade = if *tag == TAG_HOLSTER { 0.0 } else { fade_for(*tag).unwrap_or_else(|| c.fade()) };
+        let fade = if *tag == TAG_HOLSTER || (portrait_idle && rig.view == View::Third && *tag == TAG_AIM) {
+            0.0
+        } else {
+            fade_for(*tag).unwrap_or_else(|| c.fade())
+        };
         let l = a.want(&c.clip, *tag, *w, *mode, fade);
         if *tag == TAG_EQUIP {
             a.layers[l].rate = f.equip_rate;
@@ -7026,7 +7194,17 @@ fn drive_body(
     let root = Transform { translation: Vec3::from_array(feet) - sink + heading_turn * body_motion.root_offset, rotation: heading_turn * lean * body_motion.root_rotation, scale: Vec3::splat(body.scale * script_scale) };
     let portrait_idle = nvf_assets::data::oblivion_game() && control.portrait.is_some();
     let real_dt = real.as_ref().map_or(0.0, |r| r.delta_secs());
-    let third = Posed { root, look_pitch: player.pitch, special: &idles.third, sequences: &sequences.third, sequence_dt: if portrait_idle { dt.max(real_dt) } else { dt }, pipboy_dt: 0.0, pipboy: None, glance: false, pipboy_seek: None, check: Some((want, &mut check.0)), sway: SwayPose::NONE, sights: None, motion: (!body_motion.is_none()).then_some((body_motion, m.third_square)), portrait_idle };
+    let third_root = if portrait_idle {
+        // Turn slightly open so the sword arm stays clear of the character's face and
+        // the silhouette frames cleanly beside the open journal book.
+        Transform {
+            rotation: root.rotation * Quat::from_rotation_z(0.12),
+            ..root
+        }
+    } else {
+        root
+    };
+    let third = Posed { root: third_root, look_pitch: if portrait_idle { 0.0 } else { player.pitch }, special: &idles.third, sequences: &sequences.third, sequence_dt: if portrait_idle { dt.max(real_dt) } else { dt }, pipboy_dt: 0.0, pipboy: None, glance: false, pipboy_seek: None, check: Some((want, &mut check.0)), sway: SwayPose::NONE, sights: None, motion: (!body_motion.is_none()).then_some((body_motion, m.third_square)), portrait_idle };
     let third_eye = pose_rig(&mut body.third, &frame, &events, third, &mut ctx, (&mut transforms, &parents, &script_edited)).map(|(e, _)| e + eye_sink);
     // The third-person body's melee attack clip carries the player by its root's travel
     // (actors.md §8.13), turned by the heading and scaled with the body.
@@ -7532,7 +7710,9 @@ fn drive_body(
     if seen.ejected && m.hands.in_hand {
         anim.ejects = anim.ejects.wrapping_add(1);
     }
-    let seen = if frame.upright {
+    let seen = if portrait_idle {
+        Seen { body: true, head: true, arms: true, weapon: true }
+    } else if frame.upright {
         Seen::upright(m.hands.in_hand, m.hands.phase != WeaponPhase::Holstered, pipboy.is_some())
     } else {
         // The glance checked: the weapon in the hand is not seen (`pipboy_check.rs`).
@@ -7552,7 +7732,7 @@ fn drive_body(
     let own_hidden = talk.hides(frame.upright);
     note_own_hidden(&mut state.own_hidden, own_hidden);
     let seen = Seen { body: seen.body && !state.out_of_view && !own_hidden, ..seen };
-    show_rigs(body, &mut commands, &mut visibility, seen, (!third_view || s1st) && !scoped && !targeting, hidden);
+    show_rigs(body, &mut commands, &mut visibility, seen, !portrait_idle && (!third_view || s1st) && !scoped && !targeting, hidden);
 
     m.log_elapsed += dt;
     if m.log_elapsed >= 1.0 {

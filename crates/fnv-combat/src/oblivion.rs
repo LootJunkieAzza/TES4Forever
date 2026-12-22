@@ -154,6 +154,18 @@ impl OblivionWeaponKind {
         }
     }
 
+    /// Maps an optional TES4 `WEAP.DATA.type` to its weapon kind, defaulting unarmed /
+    /// missing weapon types to [`Self::HandToHand`] instead of misclassifying as `Blade1H`.
+    pub const fn from_tes4_type_or_unarmed(raw: Option<u32>) -> Self {
+        match raw {
+            Some(code) => match Self::from_tes4_type(code) {
+                Some(kind) => kind,
+                None => Self::HandToHand,
+            },
+            None => Self::HandToHand,
+        }
+    }
+
     /// Governing TES4 skill actor-value code (`None` for staves).
     pub const fn governing_skill_av(self) -> Option<u16> {
         match self {
@@ -234,13 +246,19 @@ pub enum DamageSourceKind {
     TrapOrFall,
 }
 
-/// Computes Oblivion's Difficulty Slider multiplier (`1/6× .. 6×`) for `slider` in `[-1.0, 1.0]`
-/// (`-1.0` = easiest / UI `0`, `0.0` = default / UI `50`, `+1.0` = hardest / UI `100`).
+/// Computes Oblivion's Difficulty Slider multiplier using a live GMST
+/// `fDifficultyDamageMultiplier` value (default `5.0`, yielding `1/6× .. 6×`
+/// across `slider` in `[-1.0, 1.0]`).
 ///
 /// Exempt sources (`Poison`, `ConjuredSummon`, `NpcVsNpc`, `TrapOrFall`) always return `1.0`
 /// (`GAP-03`).
 /// [documented: UESP CS FDifficultyDamageMultiplier, UESP Oblivion:The Complete Damage Formula]
-pub fn difficulty_damage_mult(slider: f32, source: DamageSourceKind, player_is_target: bool) -> f32 {
+pub fn difficulty_damage_mult_with_gmst(
+    slider: f32,
+    source: DamageSourceKind,
+    player_is_target: bool,
+    gmst_mult: f32,
+) -> f32 {
     if !matches!(source, DamageSourceKind::PlayerDirect | DamageSourceKind::PlayerReflected) {
         return 1.0;
     }
@@ -248,14 +266,29 @@ pub fn difficulty_damage_mult(slider: f32, source: DamageSourceKind, player_is_t
         return 1.0;
     }
     let s = slider.clamp(-1.0, 1.0);
-    let scale = 1.0 + s.abs() * F_DIFFICULTY_DAMAGE_MULT;
+    let m = if gmst_mult.is_finite() && gmst_mult > 0.0 {
+        gmst_mult
+    } else {
+        F_DIFFICULTY_DAMAGE_MULT
+    };
+    let scale = 1.0 + s.abs() * m;
     if s < 0.0 {
-        // Easier: player deals up to 6x, takes down to 1/6x.
+        // Easier: player deals up to (1+m)x, takes down to 1/(1+m)x.
         if player_is_target { 1.0 / scale } else { scale }
     } else {
-        // Harder: player deals down to 1/6x, takes up to 6x.
+        // Harder: player deals down to 1/(1+m)x, takes up to (1+m)x.
         if player_is_target { scale } else { 1.0 / scale }
     }
+}
+
+/// Computes Oblivion's Difficulty Slider multiplier (`1/6× .. 6×`) for `slider` in `[-1.0, 1.0]`
+/// (`-1.0` = easiest / UI `0`, `0.0` = default / UI `50`, `+1.0` = hardest / UI `100`).
+///
+/// Exempt sources (`Poison`, `ConjuredSummon`, `NpcVsNpc`, `TrapOrFall`) always return `1.0`
+/// (`GAP-03`).
+/// [documented: UESP CS FDifficultyDamageMultiplier, UESP Oblivion:The Complete Damage Formula]
+pub fn difficulty_damage_mult(slider: f32, source: DamageSourceKind, player_is_target: bool) -> f32 {
+    difficulty_damage_mult_with_gmst(slider, source, player_is_target, F_DIFFICULTY_DAMAGE_MULT)
 }
 
 /// Outcome of applying Oblivion `Reflect Damage` (`REDG`) BEFORE Armor Rating (`GAP-05`).
@@ -2587,5 +2620,31 @@ mod tests {
         assert!(!is_over_encumbered(200.0, 40.0));
         assert!(is_over_encumbered(200.1, 40.0));
         assert!(!is_over_encumbered(f32::NAN, 40.0));
+    }
+
+    #[test]
+    fn weapon_type_classification_maps_all_tes4_kinds_and_unarmed() {
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(0)).governing_skill_av(), Some(skill_av::BLADE));
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(1)), OblivionWeaponKind::Blade2H);
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(2)).governing_skill_av(), Some(skill_av::BLUNT));
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(3)), OblivionWeaponKind::Blunt2H);
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(4)).governing_skill_av(), None);
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(Some(5)).governing_skill_av(), Some(skill_av::MARKSMAN));
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(None), OblivionWeaponKind::HandToHand);
+        assert_eq!(OblivionWeaponKind::from_tes4_type_or_unarmed(None).governing_skill_av(), Some(skill_av::HAND_TO_HAND));
+    }
+
+    #[test]
+    fn difficulty_damage_mult_with_gmst_honors_custom_multiplier_and_poison_exemption() {
+        let easiest_deal = difficulty_damage_mult_with_gmst(-1.0, DamageSourceKind::PlayerDirect, false, 7.0);
+        let easiest_take = difficulty_damage_mult_with_gmst(-1.0, DamageSourceKind::PlayerDirect, true, 7.0);
+        let hardest_deal = difficulty_damage_mult_with_gmst(1.0, DamageSourceKind::PlayerDirect, false, 7.0);
+        let hardest_take = difficulty_damage_mult_with_gmst(1.0, DamageSourceKind::PlayerDirect, true, 7.0);
+        assert!((easiest_deal - 8.0).abs() < 1e-5);
+        assert!((easiest_take - 0.125).abs() < 1e-5);
+        assert!((hardest_deal - 0.125).abs() < 1e-5);
+        assert!((hardest_take - 8.0).abs() < 1e-5);
+        assert_eq!(difficulty_damage_mult_with_gmst(1.0, DamageSourceKind::Poison, false, 7.0), 1.0);
+        assert_eq!(difficulty_damage_mult_with_gmst(-1.0, DamageSourceKind::Poison, true, 7.0), 1.0);
     }
 }

@@ -161,7 +161,7 @@ pub(crate) fn is_marker(path: &str) -> bool {
 
 /// Whether a base form is of a type drawn from its model ([`DRAWN`]; not a SpeedTree).
 pub(crate) fn drawn_type(b: &BaseObject) -> bool {
-    DRAWN.contains(&&b.sig) && !b.is_speedtree()
+    (DRAWN.contains(&&b.sig) || (nvf_assets::data::oblivion_game() && fnv_world::placed::oblivion_placed::drawable(&b.sig))) && !b.is_speedtree()
 }
 
 /// The dormant references of a render cell.

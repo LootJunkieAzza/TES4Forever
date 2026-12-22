@@ -172,6 +172,26 @@ pub struct Framing {
     pub from_top: f32,
 }
 
+/// TES IV: Oblivion dialogue framing (`ref_25.jpg`, `ref_29.jpg`, `T113 P0 R25`):
+/// bust shot giving helmets/crowns comfortable headroom while keeping face centered.
+pub const OBLIVION_HEAD_SHARE: f32 = 0.42;
+pub const OBLIVION_FACE_FROM_TOP: f32 = 0.40;
+pub const OBLIVION_HUMAN_FRAMING: Framing = Framing {
+    view_height: HEAD_HEIGHT / OBLIVION_HEAD_SHARE,
+    from_top: OBLIVION_FACE_FROM_TOP,
+};
+
+/// Returns `true` when a static-geometry ray hit sits between camera and speaker face,
+/// leaving at least `clearance` units before the face point (avoids flagging the
+/// speaker's own backdrop/wall right behind the head).
+pub fn los_hit_occludes_face(hit_distance: f32, face_distance: f32, clearance: f32) -> bool {
+    hit_distance.is_finite()
+        && face_distance.is_finite()
+        && hit_distance >= 0.0
+        && face_distance > clearance
+        && hit_distance < (face_distance - clearance)
+}
+
 /// A human-style speaker.
 pub const HUMAN_FRAMING: Framing = Framing { view_height: HUMAN_VIEW_HEIGHT, from_top: FACE_FROM_TOP };
 
@@ -210,6 +230,7 @@ pub struct Applied {
 /// The zoom of the conversation now, or easing out of the last one.
 #[derive(Resource, Debug, Clone, Default, PartialEq)]
 pub struct DialogueZoom {
+    speaker_eye: Option<([f32; 3], f32)>,
     /// 0 (the player's view) to 1 (framed), before [`smooth`].
     weight: f32,
     /// The field of view wanted this frame; none when the zoom is not wanted.
@@ -444,6 +465,22 @@ fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a[0] - b[0]).hypot(a[1] - b[1]).hypot(a[2] - b[2])
 }
 
+// [design] Prefer a frontal close-up. Probe from the head past the lens so a wall
+// behind the desired position cannot leave the camera embedded in geometry.
+fn clear_eye(point: [f32; 3], yaw: f32, mut clear: impl FnMut([f32; 3], f32) -> bool) -> Option<([f32; 3], f32)> {
+    for offset in [0.0, 0.5, -0.5, 1.0, -1.0] {
+        let heading = yaw + offset;
+        let dir = crate::space::look_dir(heading, 0.0);
+        for d in [72.0, 56.0] {
+            if clear(dir, d + 6.0) {
+                let eye = [point[0] + dir[0] * d, point[1] + dir[1] * d, point[2]];
+                return Some((eye, heading + std::f32::consts::PI));
+            }
+        }
+    }
+    None
+}
+
 /// What the zoom wants this frame, and the third-person camera's travel with it. Before
 /// `crate::dialogue_look::face_speaker`, which aims under the face by the result.
 #[allow(clippy::too_many_arguments)]
@@ -453,7 +490,7 @@ pub(crate) fn track(
     (mode, paused): (Res<MenuPause>, Res<Paused>),
     script: Option<Res<ScriptState>>,
     face: Res<SpeakerFace>,
-    (phys, sim): (Res<PhysState>, Res<SimState>),
+    (mut phys, sim): (ResMut<PhysState>, Res<SimState>),
     free: Option<Res<FreeCam>>,
     player: Option<ResMut<Player>>,
     mut control: ResMut<PlayerControl>,
@@ -506,8 +543,35 @@ pub(crate) fn track(
     let dt = if vats_ease { real.delta_secs().min(0.25) * if vats_target.is_some() { IN_SECONDS / VATS_IN_SECONDS } else { OUT_SECONDS / VATS_OUT_SECONDS } } else { time.delta_secs() };
     let mut said = None;
     let mut seen = None;
-    let want = found.ok().map(|(actor, (point, from))| {
-        let d = distance(player.eye(), point);
+    zoom.speaker_eye = None;
+    let want = found.ok().and_then(|(actor, (point, from))| {
+        let eye = player.eye();
+        let mut d = distance(eye, point);
+        // Check camera-to-speaker-head line of sight against static world geometry
+        // (tables, pillars, counters, walls) in Oblivion so inn conversations
+        // (e.g. Velus Hosidius, T113 P0 R20/R25/R29) do not zoom straight into an occluder.
+        if nvf_assets::data::oblivion_game() && vats_target.is_none() && d > 24.0 {
+            let inv = 1.0 / d;
+            let dir = [(point[0] - eye[0]) * inv, (point[1] - eye[1]) * inv, (point[2] - eye[2]) * inv];
+            let filter = fnv_phys::Filter {
+                no_actors: true,
+                ..Default::default()
+            };
+            if let Some(hit) = phys.ray(eye, dir, d, filter) {
+                if los_hit_occludes_face(hit.distance, d, 20.0) {
+                    let yaw = sim.world.peek(actor).map(|r| r.rot[2]).or_else(|| sim.refs.get(actor).map(|r| r.rot[2]))?;
+                    let shot = clear_eye(point, yaw, |dir, len| {
+                        phys.ray(point, dir, len, fnv_phys::Filter { no_actors: true, ..Default::default() }).is_none()
+                    })?;
+                    if zoom.told_none != Some(actor) {
+                        zoom.told_none = Some(actor);
+                        info!("dialogue zoom: occluded at {:.0}/{d:.0}, clear speaker camera {:?}", hit.distance, shot.0);
+                    }
+                    d = distance(shot.0, point);
+                    zoom.speaker_eye = Some(shot);
+                }
+            }
+        }
         seen = Some(d);
         // From the start of a zoom the distance is taken as it is, then followed.
         let followed = zoom.follow_distance(d, from, dt, instant);
@@ -524,7 +588,17 @@ pub(crate) fn track(
                 let drawn = phys.world.actor_volume(actor.0).filter(|_| creature || vats_target.is_some());
                 let framing = match (vats_target, drawn) {
                     (Some(_), v) => vats_framing(v.map_or(HUMAN_HEIGHT, |v| v.height)),
-                    (None, v) => v.map_or(HUMAN_FRAMING, |v| creature_framing(v.height, v.feet[2] + v.height - point[2])),
+                    (None, v) => {
+                        if nvf_assets::data::oblivion_game()
+                            && v.is_none_or(|d| d.height <= HUMAN_HEIGHT)
+                        {
+                            OBLIVION_HUMAN_FRAMING
+                        } else {
+                            v.map_or(HUMAN_FRAMING, |v| {
+                                creature_framing(v.height, v.feet[2] + v.height - point[2])
+                            })
+                        }
+                    }
                 };
                 zoom.framed = Some((actor, framing, drawn.map(|v| v.height)));
                 (framing, drawn.map(|v| v.height))
@@ -532,7 +606,7 @@ pub(crate) fn track(
         };
         zoom.from_top = framing.from_top;
         said = Some((actor, from, framing, tall));
-        framed_vfov(followed, framing.view_height).min(base)
+        Some(framed_vfov(followed, framing.view_height).min(base))
     });
     if want.is_none() {
         zoom.framed = None;
@@ -585,9 +659,9 @@ pub(crate) fn apply(
     script: Option<Res<ScriptState>>,
     kill_cam: Option<Res<crate::kill_cam::KillCam>>,
     mut zoom: ResMut<DialogueZoom>,
-    mut cams: Query<&mut Projection, With<PlayerCamera>>,
+    mut cams: Query<(&mut Projection, Option<&mut Transform>), With<PlayerCamera>>,
 ) {
-    let Ok(mut proj) = cams.single_mut() else { return };
+    let Ok((mut proj, transform)) = cams.single_mut() else { return };
     // Read first: a write every frame would mark the projection changed.
     let Projection::Perspective(p) = &*proj else { return };
     // What a VATS camera shot laid over the projection is not our base.
@@ -595,6 +669,14 @@ pub(crate) fn apply(
     // The Vigor Tester may have written its own this frame, before [`track`] saw it open.
     let vigor = script.as_ref().and_then(|s| s.rt.as_ref()).is_some_and(|rt| rt.game.menu == Some(menus::LOVE_TESTER));
     let done = if vigor { zoom.let_go(seen) } else { zoom.apply(seen) };
+    if let (Some((eye, heading)), Some(mut transform)) = (zoom.speaker_eye.filter(|_| !vigor), transform) {
+        transform.translation = crate::space::to_bevy(eye);
+        // [design] Keep the face at 67% of the viewport width, clear of
+        // the left-hand barter list. Scale the turn with the live field of view.
+        let vfov = done.write.unwrap_or(seen);
+        let turn = (0.34 * (vfov * 0.5).tan() * p.aspect_ratio).atan();
+        transform.rotation = crate::space::look_rotation(heading - turn, -zoom.face_drop());
+    }
     if let Some(fov) = done.write {
         if let Projection::Perspective(p) = &mut *proj {
             p.fov = fov;
@@ -1122,5 +1204,25 @@ mod tests {
         }
         assert_eq!(app.world().resource::<DialogueZoom>().weight, 0.0);
         assert_eq!(cam_fov(&app, cam), BASE);
+    }
+
+    #[test]
+    fn blocked_dialogue_checks_clearance_and_keeps_eye_height() {
+        let head = [1.0, 2.0, 3.0];
+        assert_eq!(clear_eye(head, 0.0, |_, _| false), None);
+        let front = clear_eye(head, 0.0, |_, len| len < 70.0);
+        assert_eq!(front.map(|s| s.0), Some([1.0, 58.0, 3.0]));
+        let side = clear_eye(head, 0.0, |dir, _| dir[0] > 0.1);
+        assert!(side.is_some_and(|(eye, _)| eye[0] > head[0] && eye[2] == head[2]));
+    }
+
+    #[test]
+    fn w16_desktop_los_occlusion_detects_inn_furniture_without_flagging_backdrop() {
+        // Table/pillar 55 units away in front of speaker 120 units away -> occluded!
+        assert!(los_hit_occludes_face(55.0, 120.0, 20.0));
+        // Wall right behind speaker's head (115 vs 120) -> NOT occluded!
+        assert!(!los_hit_occludes_face(115.0, 120.0, 20.0));
+        // Very close speaker (<= clearance) -> safe.
+        assert!(!los_hit_occludes_face(10.0, 18.0, 20.0));
     }
 }

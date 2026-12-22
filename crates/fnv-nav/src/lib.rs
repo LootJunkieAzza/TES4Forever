@@ -24,6 +24,7 @@ pub mod jump;
 pub mod load;
 pub mod obstacles;
 pub mod path;
+pub mod pathgrid;
 mod reach;
 pub mod record;
 pub mod runtime_patch;

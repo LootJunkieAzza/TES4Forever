@@ -83,9 +83,9 @@ pub const FADE_SECS: f32 = 0.9;
 const SLIDE_BRIGHTNESS: f32 = 0.55;
 
 const LOGO: &str = "textures\\interface\\main\\main_title.dds";
-/// Oblivion logo paths: check the Remastered/main_menu.xml path first, then classic BSA path.
-const OBLIVION_LOGO_SE: &str = "textures\\menus\\loading\\tesoblivionlogofinalse.dds";
-const OBLIVION_LOGO: &str = "textures\\menus\\loading\\tes_oblivion_logo_final.dds";
+/// Parchment title layout for TES4.
+pub const OBLIVION_LOGO_SE: &str = "textures\\menus\\loading\\tesoblivionlogofinalse.dds";
+pub const OBLIVION_LOGO: &str = "textures\\menus\\loading\\tes_oblivion_logo_final.dds";
 /// The theme [documented: Fallout_default.ini `SMainMenuMusicTrack`].
 const THEME: &str = "music\\special\\maintitle.mp3";
 /// Oblivion's main menu theme [documented: Oblivion_default.ini `SMainMenuMusicTrack`].
@@ -206,10 +206,10 @@ impl Phase {
 #[derive(Resource, Default)]
 pub struct MainMenu {
     pub open: bool,
-    selected: usize,
-    saves: usize,
+    pub selected: usize,
+    pub saves: usize,
     /// The Co-op switch as of this frame (`crate::lobby::CoopSwitch`).
-    coop: bool,
+    pub coop: bool,
     /// The Co-op switch the entries were last drawn with (none before they are drawn): they
     /// are drawn again when it differs from [`Self::coop`] (#5136).
     drawn_coop: Option<bool>,
@@ -251,15 +251,15 @@ struct Theme {
 struct MenuAid(Vec<(f32, String)>);
 
 #[derive(Component)]
-struct MenuRoot;
+pub struct MenuRoot;
 #[derive(Component)]
 struct Slide;
 /// The logo, hidden while a page of the pause menu is up [design: it showed through the
 /// settings' list].
 #[derive(Component)]
-struct Logo;
+pub struct Logo;
 #[derive(Component, Clone, Copy)]
-struct EntryNode(usize);
+pub struct EntryNode(pub usize);
 /// The highlight box round an entry's words (as the pause menu's column, `crate::pause`).
 #[derive(Component)]
 struct EntryBox;
@@ -343,7 +343,11 @@ fn open_at_start(
         return;
     }
     commands.remove_resource::<MainMenuStart>();
-    let list = cfg.dir.as_deref().map(fnv_save::list).unwrap_or_default();
+    let list = cfg
+        .dir
+        .as_deref()
+        .map(|d| fnv_save::list_for_game(d, crate::save::active_save_game_kind()))
+        .unwrap_or_default();
     menu.update_saves(&list);
     // Player 2's game in split screen: a black screen, under the Load Game page.
     if bare.is_some() {
@@ -384,7 +388,7 @@ fn open_at_start(
             crate::interface::texture(LOGO, d, &mut images, bc)
         }
     });
-    let edge = images.add(vignette());
+
     let theme_path = if oblivion { OBLIVION_THEME } else { THEME };
     let theme = data.as_deref().and_then(|d| match d.vfs.read(theme_path) {
         Some(Ok(b)) => crate::music::LayeredMusic::single(std::sync::Arc::from(b), true),
@@ -406,6 +410,8 @@ fn open_at_start(
     menu.open = true;
     paused.0 = true;
     next.set(PlayState::Menu);
+    if oblivion { return; }
+    let edge = images.add(vignette());
     let shade = images.add(shade());
     let view = windows.single().ok().map_or(Vec2::new(1280.0, 720.0), |w| Vec2::new(w.width(), w.height()));
     if crate::interface::menu_scale() > 1.0 {
@@ -647,6 +653,7 @@ fn relabel(
     mut logos: Query<(&mut Node, &mut Visibility), With<Logo>>,
     mut commands: Commands,
 ) {
+    if nvf_assets::data::oblivion_game() { return; }
     let sharp = menu_font.as_deref().is_some_and(crate::pause::MenuFont::drawn_sharp);
     let scale = crate::interface::menu_scale();
     let view = windows.single().ok().map_or(Vec2::new(1280.0, 720.0), |w| Vec2::new(w.width(), w.height()));
@@ -956,6 +963,7 @@ fn show_entries(
             color(if entry.enabled(menu.saves, menu.coop) { Shade::Bright } else { Shade::Dim })
         };
         let chosen = e.0 == menu.selected;
+        if nvf_assets::data::oblivion_game() { continue; }
         let (mut ink, mut count) = (None, 0);
         // [design, #2247] set_line/set_marked put the coloured nodes below a line
         // anchor (interface.rs); reach them even when the label has extra containers.
@@ -1295,6 +1303,20 @@ mod tests {
     }
 
     include!("main_menu_retained_cursor_tests.rs");
+
+    #[test]
+    fn oblivion_title_mouse_opens_load_and_options() {
+        use bevy::input::{mouse::MouseButtonInput, ButtonState};
+        for (index, page) in [(2, Page::Load { selected: 0 }), (3, Page::Settings { selected: None })] {
+            let (mut app, window, button) = retained_cursor_main_menu_scene();
+            app.world_mut().get_mut::<EntryNode>(button).unwrap().0 = index;
+            app.world_mut().get_mut::<Window>(window).unwrap().set_cursor_position(Some(Vec2::splat(40.0)));
+            app.update();
+            app.world_mut().write_message(MouseButtonInput { window, button: MouseButton::Left, state: ButtonState::Pressed });
+            app.update();
+            assert_eq!(app.world().resource::<PageRequest>().0, Some(page));
+        }
+    }
 
     #[test]
     fn main_menu_holds_input_while_message_box_is_open_and_unblocks_load_game_after_dismissal() {

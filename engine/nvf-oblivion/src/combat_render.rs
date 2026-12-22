@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use fnv_combat::oblivion::{step_arrow_ballistics, ARROW_GRAVITY};
 use fnv_sim::FormId;
 use nvf_assets::GameData;
-use nvf_play::oblivion_combat::{OblivionAnimRequest, OblivionCombatSfxRequest};
+use crate::oblivion_combat::{OblivionAnimRequest, OblivionCombatSfxRequest};
 use nvf_play::sfx::PlaySoundPath;
 
 /// Maximum number of stuck arrows kept alive in the world simultaneously.
@@ -105,6 +105,25 @@ pub fn take_pending_anim(anims: &mut PendingOblivionCombatAnims) -> Option<Obliv
 }
 
 
+
+/// Returns the vertex count of `mesh` only when its vertex buffers are still readable
+/// in `MAIN_WORLD` (preventing Bevy's `ExtractedToRenderWorld` panic on GPU-only meshes).
+pub fn mesh_vertex_count_if_readable(mesh: &Mesh) -> Option<usize> {
+    if !mesh
+        .asset_usage
+        .contains(bevy::asset::RenderAssetUsages::MAIN_WORLD)
+    {
+        return None;
+    }
+    Some(mesh.count_vertices())
+}
+
+/// Returns `true` when `mesh` retains `MAIN_WORLD` vertex buffers and can safely accept
+/// CPU-side attribute updates (e.g. first-person bowstring draw morphing).
+pub fn mesh_can_mutate_vertices(mesh: &Mesh) -> bool {
+    mesh.asset_usage
+        .contains(bevy::asset::RenderAssetUsages::MAIN_WORLD)
+}
 
 /// Converts a game-space coordinate (`+Z` up) to Bevy world space (`+Y` up).
 #[cfg_attr(not(test), allow(dead_code))]
@@ -409,5 +428,25 @@ mod tests {
         let curve = q * Vec3::X;
         assert!(limbs.distance(Vec3::Z) < 1e-5, "bow limbs (+Y) must stand upright (+Z): {limbs:?}");
         assert!(curve.distance(Vec3::X) < 1e-5, "bow curve/aim axis (+X) must stay unchanged: {curve:?}");
+    }
+
+    #[test]
+    fn extracted_to_render_world_bow_mesh_never_panics() {
+        use bevy::asset::RenderAssetUsages;
+        use bevy::mesh::PrimitiveTopology;
+
+        let mut extracted = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+        // Put the mesh into the exact `ExtractedToRenderWorld` state that crashed `bind_bow`.
+        let _ = extracted.take_gpu_data();
+        assert_eq!(mesh_vertex_count_if_readable(&extracted), None);
+        assert!(!mesh_can_mutate_vertices(&extracted));
+
+        let mut readable = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::all());
+        readable.insert_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        );
+        assert_eq!(mesh_vertex_count_if_readable(&readable), Some(3));
+        assert!(mesh_can_mutate_vertices(&readable));
     }
 }

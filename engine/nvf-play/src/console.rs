@@ -1343,7 +1343,18 @@ impl Console {
 
 /// `NVF_PLAY_TEST_CONSOLE`: (seconds, line), soonest first.
 #[derive(Resource, Default)]
-struct ConsoleAid(Vec<(f32, String)>);
+pub struct ConsoleAid(Vec<(f32, String)>);
+
+impl ConsoleAid {
+    pub fn capture_line(&mut self, line: String) {
+        let at = self.0.partition_point(|(t, _)| *t <= 0.0);
+        self.0.splice(at..at, [(0.0, line), (0.0, "close".into())]);
+    }
+
+    pub fn capture_pending(&self) -> bool {
+        self.0.first().is_some_and(|(t, _)| *t <= 0.0)
+    }
+}
 
 /// The console lines an observer job asked for (`crate::observe_job`, test aid
 /// `NVF_PLAY_TEST_OBSERVE`) become lines of the console aid, due now and in the job's
@@ -2132,7 +2143,8 @@ fn typing(
                 Err(e) => c.print(e),
             },
             "saves" => {
-                let list = save_cfg.dir.as_deref().map(fnv_save::list).unwrap_or_default();
+                let active = crate::save::active_save_game_kind();
+                let list = save_cfg.dir.as_deref().map(|d| fnv_save::list_for_game(d, active)).unwrap_or_default();
                 if list.is_empty() {
                     c.print("No saves yet");
                 }

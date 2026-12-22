@@ -54,7 +54,8 @@ use fnv_actor::creator::Creator;
 use fnv_actor::records::FaceGen;
 use fnv_game::chargen as rules;
 use fnv_game::game::menus;
-use model::{Action, Model, Row, RowView, Tab, ACTIONS, TABS};
+pub use model::RowView;
+use model::{Action, Model, Row, Tab, ACTIONS, TABS};
 use nvf_assets::GameData;
 use std::sync::Arc;
 use view::{Hit, HitWhat};
@@ -109,9 +110,9 @@ pub fn draws(code: u16, data: bool) -> bool {
 
 #[derive(Resource, Default)]
 pub struct CreatorMenu {
-    model: Option<Model>,
-    dirty: bool,
-    answered: bool,
+    pub model: Option<Model>,
+    pub dirty: bool,
+    pub answered: bool,
     hits: Vec<Hit>,
     /// The slider row being dragged.
     drag: Option<usize>,
@@ -157,10 +158,14 @@ impl CreatorMenu {
     pub fn in_studio(&self) -> bool {
         self.is_open() && self.studio
     }
+
+    pub fn clear_hits(&mut self) {
+        self.hits.clear();
+    }
 }
 
 #[derive(Component)]
-struct CreatorRoot;
+pub struct CreatorRoot;
 
 /// What a drag on the picture does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -311,7 +316,6 @@ impl Plugin for CreatorPlugin {
                     write_look,
                     camera,
                     draw.run_if(|| !nvf_assets::data::oblivion_game()),
-                    draw_oblivion.run_if(nvf_assets::data::oblivion_game),
                 )
                     .chain()
                     .in_set(PlaySet::Ui),
@@ -1199,7 +1203,10 @@ fn write_look(mut st: ResMut<CreatorMenu>, mut script: Option<ResMut<ScriptState
 /// pointer closely and a tab's new framing still glides].
 fn camera(mut st: ResMut<CreatorMenu>, real: Res<Time<Real>>, mut control: ResMut<crate::control::PlayerControl>) {
     let Some(m) = st.model.as_mut() else { return };
-    let want = m.camera();
+    let mut want = m.camera();
+    if nvf_assets::data::oblivion_game() {
+        want.shift = want.distance * 0.39;
+    }
     let k = 1.0 - (-real.delta_secs() / 0.1).exp();
     let now = control.portrait.unwrap_or(want);
     let mix = |a: f32, b: f32| a + (b - a) * k;
@@ -1212,96 +1219,6 @@ fn camera(mut st: ResMut<CreatorMenu>, real: Res<Time<Real>>, mut control: ResMu
         pitch: mix(now.pitch, want.pitch),
         shift: mix(now.shift, want.shift),
     });
-}
-
-/// Oblivion-mode BSA Race / Class / Birthsign Character Creator parchment drawer
-/// (leaves FNV `draw` untouched).
-#[allow(clippy::too_many_arguments)]
-fn draw_oblivion(
-    mut commands: Commands,
-    mut st: ResMut<CreatorMenu>,
-    roots: Query<Entity, With<CreatorRoot>>,
-    data: Option<Res<GameData>>,
-    mut images: ResMut<Assets<Image>>,
-    formats: Option<Res<CompressedImageFormatSupport>>,
-    mut kit: Local<crate::pipboy::oblivion_menu::style::OblivionUiKit>,
-    mut bsa: Local<crate::pipboy::oblivion_menu::assets::OblivionBsaAssets>,
-) {
-    use crate::pipboy::oblivion_menu::submenus::{spawn_chargen_panel_bsa, ChargenCardView};
-
-    if !st.dirty && (!roots.is_empty() || st.model.is_none()) {
-        return;
-    }
-    st.dirty = false;
-    for e in &roots {
-        commands.entity(e).despawn();
-    }
-    let Some(m) = st.model.as_ref().filter(|_| !st.answered) else {
-        st.hits.clear();
-        return;
-    };
-    kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
-    bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
-    let races: Vec<String> = m
-        .data
-        .catalogue
-        .races
-        .iter()
-        .map(|r| r.name.clone())
-        .collect();
-    let view = ChargenCardView {
-        races: if races.is_empty() {
-            vec![
-                "Imperial", "Breton", "Redguard", "Nord", "Dark Elf", "High Elf", "Wood Elf",
-                "Orc", "Khajiit", "Argonian",
-            ]
-            .into_iter()
-            .map(String::from)
-            .collect()
-        } else {
-            races
-        },
-        classes: vec![
-            "Warrior", "Mage", "Thief", "Assassin", "Battlemage", "Knight", "Scout", "Spellsword",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect(),
-        birthsigns: vec![
-            "The Warrior", "The Mage", "The Thief", "The Steed", "The Lady", "The Lord",
-            "The Lover", "The Apprentice", "The Atronach", "The Ritual", "The Serpent",
-            "The Shadow", "The Tower",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect(),
-        selected_race: m
-            .race()
-            .and_then(|r| m.data.catalogue.races.iter().position(|c| c.name == r.name))
-            .unwrap_or(0),
-        selected_class: 0,
-        selected_birthsign: 0,
-    };
-    let kit_ref = &*kit;
-    let bsa_ref = &*bsa;
-
-    commands
-        .spawn((
-            CreatorRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(18.0),
-                top: Val::Px(28.0),
-                width: Val::Percent(52.0),
-                height: Val::Auto,
-                ..default()
-            },
-            GlobalZIndex(30),
-            Name::new("Oblivion real-BSA character creator"),
-        ))
-        .with_children(|r| {
-            spawn_chargen_panel_bsa(r, kit_ref, bsa_ref, &view);
-        });
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -77,7 +77,8 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use crate::ui_pointer::PointerState;
 use bevy::window::PrimaryWindow;
-use fnv_game::lockpick::{self as rules, Opening, Phase, Picking, Refusal, Settings, PIN_RANGE};
+pub use fnv_game::lockpick as rules;
+use fnv_game::lockpick::{Opening, Phase, Picking, Refusal, Settings, PIN_RANGE};
 use fnv_sim::FormId;
 use fnv_util::words::{tr, trf};
 use rand_chacha::ChaCha8Rng;
@@ -705,10 +706,9 @@ impl Plugin for LockpickPlugin {
             (
                 run_aid,
                 open,
-                (touch::input, keys, stick::input, buttons, apply, step).chain().run_if(in_state(PlayState::Menu)),
+                (touch::input, keys, stick::input, buttons, apply.in_set(LockpickApplySet), step).chain().run_if(in_state(PlayState::Menu)),
                 pointer,
                 (screen::draw, screen::draw_debug, screen::fade).chain().run_if(|| !nvf_assets::data::oblivion_game()),
-                crate::pipboy::oblivion_menu::submenus::draw_lockpick.run_if(nvf_assets::data::oblivion_game),
             )
                 .chain()
                 .after(crate::menu::open_menus)
@@ -721,10 +721,9 @@ impl Plugin for LockpickPlugin {
             (
                 run_aid,
                 open,
-                (keys, stick::input, buttons, apply, step).chain().run_if(in_state(PlayState::Menu)),
+                (keys, stick::input, buttons, apply.in_set(LockpickApplySet), step).chain().run_if(in_state(PlayState::Menu)),
                 pointer,
                 (screen::draw, screen::draw_debug, screen::fade).chain().run_if(|| !nvf_assets::data::oblivion_game()),
-                crate::pipboy::oblivion_menu::submenus::draw_lockpick.run_if(nvf_assets::data::oblivion_game),
             )
                 .chain()
                 .after(crate::menu::open_menus)
@@ -967,24 +966,19 @@ fn keys(
     if keys.just_pressed(KeyCode::KeyF) {
         out.write(LockpickInput::Force(None));
     }
-    // Oblivion tumbler controls: A/D or Left/Right move pick between tumblers, W/Up/Right-Click
-    // lifts the tumbler (retaining speed if re-pushed before bottom), Space/Enter/Left-Click sets.
+    // Oblivion tumbler keyboard controls: A/D or Left/Right move pick between tumblers,
+    // W/Up lifts, Space/Enter sets; mouse/pin clicks run in `nvf_oblivion::oblivion_lockpick_input`.
     if s.oblivion.is_some() {
-        let on_button = over_button.iter().any(|i| *i != PointerState::None);
         if keys.any_just_pressed([KeyCode::KeyA, KeyCode::ArrowLeft]) {
             out.write(LockpickInput::OblivionMove(-1));
         }
         if keys.any_just_pressed([KeyCode::KeyD, KeyCode::ArrowRight]) {
             out.write(LockpickInput::OblivionMove(1));
         }
-        if keys.any_just_pressed([KeyCode::KeyW, KeyCode::ArrowUp])
-            || (!on_button && input.mouse.just_pressed(MouseButton::Right))
-        {
+        if keys.any_just_pressed([KeyCode::KeyW, KeyCode::ArrowUp]) {
             out.write(LockpickInput::OblivionPush);
         }
-        if keys.any_just_pressed([KeyCode::Space, KeyCode::Enter])
-            || (!on_button && input.mouse.just_pressed(MouseButton::Left))
-        {
+        if keys.any_just_pressed([KeyCode::Space, KeyCode::Enter]) {
             out.write(LockpickInput::OblivionSet);
         }
         return;
@@ -1079,6 +1073,10 @@ fn leave(next: &mut NextState<PlayState>, why: &str) {
     info!("lockpick: closed ({why})");
     next.set(PlayState::Playing);
 }
+
+/// SystemSet for `lockpick::apply` so `nvf_oblivion::oblivion_lockpick_input` runs before it.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LockpickApplySet;
 
 #[allow(clippy::too_many_arguments)]
 fn apply(
