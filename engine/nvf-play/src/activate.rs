@@ -72,14 +72,10 @@ pub enum OblivionActivateKind {
     Flora,
     Bed,
     Horse,
-    AyleidWell,
-    Doomstone(fnv_game::oblivion_living_world::DoomstoneKind),
-    Runestone(fnv_game::oblivion_living_world::RunestoneKind),
     WelkyndStone,
     VarlaStone,
     DungeonTrap,
     Pickpocket,
-    SigilStone,
 }
 
 /// Bevy message emitted by [`activate`] when the player activates an Oblivion-specific
@@ -128,73 +124,9 @@ fn is_oblivion_horse_base(base_id: FormId, edid: Option<&str>) -> bool {
     })
 }
 
-/// Classifies an Oblivion activator EDID as a Doomstone (`20` stones), Runestone (`3` stones),
-/// Ayleid Well (`35` wells), or Dungeon Trap (`ACTI`).
+/// Classifies an Oblivion activator EDID as a Dungeon Trap (`ACTI`).
 fn classify_oblivion_activator_edid(edid: &str) -> Option<OblivionActivateKind> {
-    use fnv_game::oblivion_living_world::{DoomstoneKind, RunestoneKind};
     let low = edid.to_ascii_lowercase();
-    if low.contains("ayleidwell") || low.contains("arwell") {
-        return Some(OblivionActivateKind::AyleidWell);
-    }
-    if low.contains("runestone") || low.contains("rune") {
-        if low.contains("hestra") {
-            return Some(OblivionActivateKind::Runestone(RunestoneKind::Hestra));
-        }
-        if low.contains("reman") {
-            return Some(OblivionActivateKind::Runestone(RunestoneKind::Reman));
-        }
-        if low.contains("sidri") {
-            return Some(OblivionActivateKind::Runestone(RunestoneKind::SidriAshak));
-        }
-    }
-    if low.contains("doomstone") || low.contains("birthsign") || low.contains("heavenstone") || low.starts_with("stone") {
-        let stone = if low.contains("apprentice") {
-            Some(DoomstoneKind::Apprentice)
-        } else if low.contains("atronach") {
-            Some(DoomstoneKind::Atronach)
-        } else if low.contains("lady") {
-            Some(DoomstoneKind::Lady)
-        } else if low.contains("lord") {
-            Some(DoomstoneKind::Lord)
-        } else if low.contains("lover") {
-            Some(DoomstoneKind::Lover)
-        } else if low.contains("mage") {
-            Some(DoomstoneKind::Mage)
-        } else if low.contains("ritual") {
-            Some(DoomstoneKind::Ritual)
-        } else if low.contains("serpent") {
-            Some(DoomstoneKind::Serpent)
-        } else if low.contains("shadow") {
-            Some(DoomstoneKind::Shadow)
-        } else if low.contains("steed") {
-            Some(DoomstoneKind::Steed)
-        } else if low.contains("thief") {
-            Some(DoomstoneKind::Thief)
-        } else if low.contains("tower") {
-            Some(DoomstoneKind::Tower)
-        } else if low.contains("warrior") {
-            Some(DoomstoneKind::Warrior)
-        } else if low.contains("aetherius") {
-            Some(DoomstoneKind::Aetherius)
-        } else if low.contains("dragon") {
-            Some(DoomstoneKind::Dragon)
-        } else if low.contains("jode") {
-            Some(DoomstoneKind::Jode)
-        } else if low.contains("jone") {
-            Some(DoomstoneKind::Jone)
-        } else if low.contains("magnus") {
-            Some(DoomstoneKind::Magnus)
-        } else if low.contains("shezarr") {
-            Some(DoomstoneKind::Shezarr)
-        } else if low.contains("sithian") {
-            Some(DoomstoneKind::Sithian)
-        } else {
-            None
-        };
-        if let Some(kind) = stone {
-            return Some(OblivionActivateKind::Doomstone(kind));
-        }
-    }
     if low.contains("artrap")
         || low.contains("ruinstrap")
         || low.contains("pressureplate")
@@ -249,9 +181,6 @@ pub fn classify_oblivion_target(
         return Some(OblivionActivateKind::Horse);
     }
     if sig == Some(*b"ACTI") {
-        if fnv_game::oblivion_gates::is_sigil_stone_activator(base_id) {
-            return Some(OblivionActivateKind::SigilStone);
-        }
         if let Some(e) = edid {
             if let Some(kind) = classify_oblivion_activator_edid(e) {
                 return Some(kind);
@@ -1723,66 +1652,6 @@ pub(crate) fn activate(
         }
         let game_ref = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
         if let Some(kind) = classify_oblivion_target(&sim, game_ref, t.form_id, &t.action) {
-            if kind == OblivionActivateKind::SigilStone {
-                let base_id = sim.base_of(t.form_id).unwrap_or(FormId(0));
-                let outcome = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| {
-                    crate::script::with_world(rt, &mut sim, |rt| {
-                        fnv_game::oblivion_gates::activate_sigil_stone_on_game(
-                            &mut rt.game,
-                            base_id,
-                            None,
-                        )
-                    })
-                });
-                match outcome {
-                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::Collapsed {
-                        gate_ref,
-                        stone_form,
-                        tier,
-                        return_anchor,
-                        total_closed,
-                        ..
-                    }) => {
-                        changed.write(RefChanged::new(gate_ref.0));
-                        changed.write(RefChanged::new(t.form_id));
-                        sounds.write(crate::world_sounds::Activated { reference: t.form_id });
-                        hud.show(format!(
-                            "Oblivion Gate closed ({} Sigil Stone added, {} closed).",
-                            tier.name(),
-                            total_closed
-                        ));
-                        info!(
-                            "oblivion sigil stone 0x{:08X} closed gate 0x{:08X} (stone=0x{:08X}, total={total_closed})",
-                            t.form_id, gate_ref.0, stone_form.0
-                        );
-                        if let Some(anchor) = return_anchor {
-                            if let Some(s) = screen.as_deref_mut() {
-                                s.arriving = true;
-                            }
-                            travel.write(TravelRequest(Travel {
-                                world: anchor.world.map(|w| w.0),
-                                interior: anchor.cell.filter(|_| anchor.world.is_none()).map(|c| c.0),
-                                feet: anchor.pos,
-                                heading_deg: anchor.rot_z.to_degrees(),
-                                pitch_deg: None,
-                            }));
-                        }
-                    }
-                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::NoActiveGate) => {
-                        warn!("oblivion sigil stone 0x{:08X}: no active gate recorded", t.form_id);
-                        hud.show("The Sigil Stone cannot collapse an unknown gate.".to_string());
-                    }
-                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::AlreadyClosed(gate_ref)) => {
-                        info!("oblivion sigil stone 0x{:08X}: gate 0x{:08X} already closed", t.form_id, gate_ref.0);
-                    }
-                    Some(fnv_game::oblivion_gates::SigilCollapseOutcome::AwardFailed(stone_form)) => {
-                        warn!("oblivion sigil stone 0x{:08X}: failed to award stone 0x{:08X}; gate closure aborted", t.form_id, stone_form.0);
-                        hud.show("Could not remove the Sigil Stone.".to_string());
-                    }
-                    _ => {}
-                }
-                return;
-            }
             if let Some(writer) = obl_activate.as_mut() {
                 writer.write(OblivionActivateEvent {
                     reference: t.form_id,
@@ -1860,7 +1729,6 @@ pub(crate) fn activate(
     }
     // The actor's place before, to put back if a teleport cannot be followed.
     let before = sim.world.peek(FormId::PLAYER_REF).map(|p| (p.cell, p.pos, p.rot));
-    let before_world = sim.world.worldspace_of(FormId::PLAYER_REF);
     // The player's Quick Use tweak: Shift held as an item is taken [design: docs/design/tweaks.md].
     let quick = script.as_ref().and_then(|s| s.rt.as_ref()).is_some_and(|rt| rt.game.tweaks.quick_use) && input.keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     // Picked through bars or a fence (#3233, [`see_through`]): E only opens the
@@ -1955,7 +1823,7 @@ pub(crate) fn activate(
                 None => true,
             };
             if allowed {
-                let r = crate::hotkeys::use_live_slot(&mut sim, script.as_deref_mut(), Some(crate::hotkeys::Slot::new(item.0, 0)));
+                let r = crate::hotkeys::use_live_slot(&mut sim, script, Some(crate::hotkeys::Slot::new(item.0, 0)));
                 if let crate::hotkeys::Used::UsedUp(u) = r {
                     if let Some(m) = used.as_mut() {
                         m.write(crate::ItemUsed { item: u.0, limb: None });
@@ -2056,49 +1924,6 @@ pub(crate) fn activate(
                         t.form_id, t.name
                     );
                     return;
-                }
-                // Only record the Cyrodiil return anchor after confirming the travel
-                // destination exists in the load order and coordinates are finite so
-                // failed or rejected transfers never leave a stale anchor.
-                if nvf_assets::data::oblivion_game() {
-                    if let (Some(dest_world), Some(base_id), Some((cell, pos, rot))) =
-                        (world, sim.base_of(t.form_id), before)
-                    {
-                        let dest_fid = FormId(dest_world);
-                        if fnv_game::oblivion_gates::is_oblivion_gate_door(base_id)
-                            && fnv_game::oblivion_gates::is_oblivion_plane_world(dest_fid)
-                        {
-                            let already_closed = script
-                                .as_deref()
-                                .and_then(|s| s.rt.as_ref())
-                                .is_some_and(|rt| {
-                                    rt.game.oblivion_world.gates.closed_gates.contains(&FormId(t.form_id))
-                                        || rt.game.oblivion_scripts.closed_gates.contains(&FormId(t.form_id))
-                                });
-                            if !already_closed {
-                                let anchor = fnv_game::oblivion_gates::GateReturnAnchor {
-                                    world: before_world,
-                                    cell,
-                                    pos,
-                                    rot_z: rot[2],
-                                };
-                                if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-                                    let saved = fnv_game::oblivion_gates::record_gate_entry_anchor_on_game(
-                                        &mut rt.game,
-                                        FormId(t.form_id),
-                                        dest_fid,
-                                        anchor,
-                                    );
-                                    if saved {
-                                        info!(
-                                            "oblivion gate 0x{:08X} -> world 0x{:08X}: saved return anchor {:?}",
-                                            t.form_id, dest_world, anchor
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
                 let to = match (interior, world) {
                     (Some(c), _) => format!("interior 0x{c:08X}"),
@@ -2338,16 +2163,9 @@ mod guest_talk_tests {
 #[cfg(test)]
 mod oblivion_activate_tests {
     use super::*;
-    use fnv_game::oblivion_living_world::{DoomstoneKind, RunestoneKind};
 
     #[test]
     fn oblivion_classifier_edids_and_horses() {
-        assert_eq!(classify_oblivion_activator_edid("AyleidWell01"), Some(OblivionActivateKind::AyleidWell));
-        assert_eq!(classify_oblivion_activator_edid("DoomstoneTower01"), Some(OblivionActivateKind::Doomstone(DoomstoneKind::Tower)));
-        assert_eq!(classify_oblivion_activator_edid("HeavenStoneDragon"), Some(OblivionActivateKind::Doomstone(DoomstoneKind::Dragon)));
-        assert_eq!(classify_oblivion_activator_edid("RunestoneHestra01"), Some(OblivionActivateKind::Runestone(RunestoneKind::Hestra)));
-        assert_eq!(classify_oblivion_activator_edid("RunestoneReman01"), Some(OblivionActivateKind::Runestone(RunestoneKind::Reman)));
-        assert_eq!(classify_oblivion_activator_edid("RunestoneSidriAshak01"), Some(OblivionActivateKind::Runestone(RunestoneKind::SidriAshak)));
         assert_eq!(classify_oblivion_activator_edid("ARTrapSwingBladeONCE01"), Some(OblivionActivateKind::DungeonTrap));
         assert_eq!(classify_oblivion_activator_edid("RuinsTRAPpressurePlate"), Some(OblivionActivateKind::DungeonTrap));
         assert!(is_oblivion_horse_base(FormId(0x0003_2BF4), None));

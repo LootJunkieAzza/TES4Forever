@@ -1858,79 +1858,6 @@ fn step_oblivion_player_combat(
                     }
                 }
             }
-            // P1-19 / P1-12: Mehrunes' Razor Luck-scaled banish roll on Razor strike
-            // (checks all DLCMehrunesRazor.esp leveled tiers, both extra & base essential flags,
-            // immune/ethereal/Oblivion-creature targets, and uses an advancing RNG roll).
-            let mut razor_banished = false;
-            if let (Some(wid), Some(sc)) = (weapon_id, script.as_deref_mut()) {
-                let base_opt = sim.as_deref().and_then(|s| s.base_of(target_fid.0));
-                let target_name_immune = base_opt
-                    .and_then(|b| sim.as_deref()?.forms.get(b))
-                    .is_some_and(|f| {
-                        let el = f.edid.as_deref().unwrap_or("").to_ascii_lowercase();
-                        let nl = f.name.as_deref().unwrap_or("").to_ascii_lowercase();
-                        el.contains("mehrunes")
-                            || el.contains("dagon")
-                            || el.contains("oblivion")
-                            || nl.contains("mehrunes dagon")
-                    });
-                let weapon_is_razor_edid = sim
-                    .as_deref()
-                    .and_then(|s| s.forms.get(wid))
-                    .is_some_and(|f| {
-                        let el = f.edid.as_deref().unwrap_or("").to_ascii_lowercase();
-                        let nl = f.name.as_deref().unwrap_or("").to_ascii_lowercase();
-                        el.contains("mehrunesrazor")
-                            || el.contains("mehrunes_razor")
-                            || nl.contains("mehrunes' razor")
-                    });
-                if let Some(rt) = sc.rt.as_mut() {
-                    let is_razor = fnv_game::oblivion_dlc::dlc_mod_index(
-                        rt.game.data,
-                        fnv_game::oblivion_dlc::PLUGIN_MEHRUNES_RAZOR,
-                    )
-                    .is_some_and(|mi| {
-                        let same_mod = (wid.0 >> 24) as u8 == mi;
-                        let exact_base =
-                            wid == fnv_game::oblivion_dlc::WEAP_MEHRUNES_RAZOR_01.with_mod_index(mi);
-                        exact_base || (same_mod && weapon_is_razor_edid)
-                    });
-                    if is_razor && !target_ethereal {
-                        let actor_def = base_opt.and_then(|b| rt.game.data.actors.get(&b));
-                        let base_essential = actor_def.is_some_and(|d| d.essential);
-                        let is_essential = rt
-                            .game
-                            .extra
-                            .get(&target_fid)
-                            .and_then(|e| e.essential)
-                            .unwrap_or(base_essential);
-                        let is_daedra_type =
-                            actor_def.is_some_and(|d| d.creature_type == Some(1));
-                        let is_creature_immune = is_daedra_type || target_name_immune;
-                        let luck = state.luck;
-                        let roll = if let Ok(dur) =
-                            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                        {
-                            let seed = dur.subsec_nanos()
-                                ^ (u32::from(state.swing_variant).wrapping_mul(0x9E37_79B9))
-                                ^ target_fid.0.rotate_left(11);
-                            ((seed ^ (seed >> 16)) % 10_000) as f32 / 100.0
-                        } else {
-                            ((u32::from(state.swing_variant).wrapping_mul(2654435761)) % 10_000)
-                                as f32
-                                / 100.0
-                        };
-                        razor_banished = fnv_game::oblivion_quests_dlc::dispatch_mehrunes_razor_strike(
-                            &mut rt.game,
-                            is_essential,
-                            is_creature_immune,
-                            luck,
-                            roll,
-                        );
-                    }
-                }
-            }
-
             // Deliver authoritative damage scaled by live GMST difficulty multiplier (`P1-11`).
             let slider = crate::oblivion_magic::live_difficulty_slider();
             let diff_mult = difficulty_damage_mult_with_gmst(
@@ -1940,11 +1867,7 @@ fn step_oblivion_player_combat(
                 state.difficulty_damage_mult,
             );
             let mut target_died = false;
-            let hit_damage = if razor_banished {
-                100_000.0
-            } else {
-                hit_res.health_damage * diff_mult
-            };
+            let hit_damage = hit_res.health_damage * diff_mult;
             if hit_damage > 0.0 {
                 if let (Some(sim_st), Some(st), Some(fb)) =
                     (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())

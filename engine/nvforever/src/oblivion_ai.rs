@@ -599,7 +599,6 @@ fn tick_oblivion_ai(
             script.as_deref().and_then(|s| s.rt.as_ref()).map_or((false, false), |rt| {
                 let extra = rt.game.extra.get(&id);
                 let frozen = rt.game.ai_off(id)
-                    || rt.game.oblivion_world.dlc.staff.frozen_actors.contains(&id)
                     || extra.is_some_and(|e| e.restrained || e.unconscious);
                 let run = rt.game.oblivion_scripts.force_run_actors.contains(&id);
                 (frozen, run)
@@ -782,7 +781,7 @@ fn tick_oblivion_ai(
             continue;
         }
         let ai_paused = script.as_deref().and_then(|s| s.rt.as_ref()).is_some_and(|rt| {
-            rt.game.ai_off(fid) || rt.game.oblivion_world.dlc.staff.frozen_actors.contains(&fid)
+            rt.game.ai_off(fid)
         });
         if ai_paused {
             locomotion.velocity = [0.0; 2];

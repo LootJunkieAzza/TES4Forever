@@ -6,9 +6,9 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use fnv_game::oblivion_living_world::{
     can_reverse_pickpocket_item, effective_sneak_or_power_attack_multiplier,
-    evaluate_mastery_perks, sneak_attack_multiplier, AyleidTrapState, AyleidWellTracker,
-    CellRespawnTracker, DoomstoneTracker, FloraNode, HorseState, LeveledListDef, LeveledListKind,
-    MasteryPerkEffects, NirnrootTracker, PickpocketCooldownTracker, RunestoneTracker,
+    evaluate_mastery_perks, sneak_attack_multiplier, AyleidTrapState,
+    CellRespawnTracker, FloraNode, HorseState, LeveledListDef, LeveledListKind,
+    MasteryPerkEffects, NirnrootTracker, PickpocketCooldownTracker,
     SleepLevelUpSession, SneakAttackKind, StealthAlertTier, StealthStatus,
 };
 use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionCharacterState};
@@ -1095,9 +1095,6 @@ impl Default for OblivionProgressionRuntime {
 pub struct OblivionInteractablesState {
     pub flora_nodes: BTreeMap<FormId, FloraNode>,
     pub nirnroot: NirnrootTracker,
-    pub ayleid_wells: AyleidWellTracker,
-    pub doomstones: DoomstoneTracker,
-    pub runestones: RunestoneTracker,
     pub traps: BTreeMap<FormId, AyleidTrapState>,
     pub pending_sleep_level_up: Option<SleepLevelUpSession>,
     pub active_nirnroot_hum_sfx: Option<&'static str>,
@@ -1118,9 +1115,6 @@ pub struct OblivionWorldCacheSnapshot {
     pub flora_nodes: BTreeMap<FormId, FloraNode>,
     pub harvested_refs: BTreeSet<u32>,
     pub nirnroot: NirnrootTracker,
-    pub ayleid_wells: AyleidWellTracker,
-    pub doomstones: DoomstoneTracker,
-    pub runestones: RunestoneTracker,
     pub traps: BTreeMap<FormId, AyleidTrapState>,
     pub well_rng_counter: u64,
     pub sneaking: bool,
@@ -1213,9 +1207,6 @@ pub fn snapshot_oblivion_world_caches(
         flora_nodes: interactables.flora_nodes.clone(),
         harvested_refs: interactables.harvested_refs.clone(),
         nirnroot: interactables.nirnroot.clone(),
-        ayleid_wells: interactables.ayleid_wells.clone(),
-        doomstones: interactables.doomstones.clone(),
-        runestones: interactables.runestones.clone(),
         traps: interactables.traps.clone(),
         well_rng_counter: interactables.well_rng_counter,
         sneaking: stealth.sneaking,
@@ -1253,9 +1244,6 @@ pub fn hydrate_oblivion_world_caches(
     interactables.flora_nodes = snap.flora_nodes.clone();
     interactables.harvested_refs = snap.harvested_refs.clone();
     interactables.nirnroot = snap.nirnroot.clone();
-    interactables.ayleid_wells = snap.ayleid_wells.clone();
-    interactables.doomstones = snap.doomstones.clone();
-    interactables.runestones = snap.runestones.clone();
     interactables.traps = snap.traps.clone();
     interactables.well_rng_counter = snap.well_rng_counter;
     interactables.pending_sleep_level_up = None;

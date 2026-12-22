@@ -29,10 +29,10 @@ use fnv_game::oblivion_magic::{
     apply_feather_capped, armor_spell_effectiveness, capture_soul, cast_spell, cast_staff,
     execute_effect, recharge_weapon_with_gem, resolve_delivery, spell_dominant_school_and_base_cost,
     use_varla_stone, use_welkynd_stone, ActiveBoundItem, ActiveEffectRevert,
-    ActiveEffectSourceKind, BirthsignKind, BoundSlot, CastDelivery, CastError, CastOutcome,
+    ActiveEffectSourceKind, BoundSlot, CastDelivery, CastError, CastOutcome,
     DrinkPotionOutcome, EffectActorSnapshot, EffectExecOutcome, EffectItemDef, EffectShaderDef,
     EnchantmentDef, EnchantmentType, IncomingEffectOutcome, InventorySoulGem, MagicAiEvent,
-    MagicSchool, OblivionMagicData, OblivionMagicEffectDef, OblivionMagicState, PlayableRace,
+    MagicSchool, OblivionMagicData, OblivionMagicEffectDef, OblivionMagicState,
     PoisonHitOutcome, PotionDef, PotionError, RechargeOutcome, ResistKind, SoulLevel,
     SoulTrapResult, SpellDef, SpellType, SummonTargetKind, POISON_APPLY_SOUND_VFS,
     POTION_DRINK_SOUND_VFS,
@@ -606,10 +606,6 @@ pub struct OblivionMagicRuntime {
     /// Versioned persistent table of player-created custom Enchanting definitions (`0xFD80_0001..`).
     pub custom_enchantments: BTreeMap<FormId, EnchantmentDef>,
     pub soul_gems: Vec<InventorySoulGem>,
-    pub race: Option<PlayableRace>,
-    pub birthsign: Option<BirthsignKind>,
-    /// Revision guard so racial/birthsign profile is applied once per origin change.
-    pub last_origin_applied: Option<(Option<PlayableRace>, Option<BirthsignKind>)>,
     pub one_hand_weapon_out: bool,
     /// Cached signature of last synced apparel + weapon equipment to avoid redundant recomputes.
     pub last_synced_equip_hash: u64,
@@ -628,26 +624,6 @@ pub struct OblivionMagicRuntime {
 }
 
 impl OblivionMagicRuntime {
-    /// Applies verified passive racial & birthsign stats (including Atronach
-    /// stunted Magicka regen + 50% Spell Absorption + +150 Magicka bonus).
-    /// Guarded so identical `(race, birthsign)` pairs are applied once per revision change.
-    pub fn apply_race_and_birthsign(
-        &mut self,
-        character: &mut OblivionCharacterState,
-        race: Option<PlayableRace>,
-        birthsign: Option<BirthsignKind>,
-    ) {
-        let key = (race, birthsign);
-        if self.last_origin_applied == Some(key) {
-            return;
-        }
-        self.race = race;
-        self.birthsign = birthsign;
-        self.last_origin_applied = Some(key);
-        self.state.apply_race_and_birthsign(character, race, birthsign);
-        self.sync_actor_from_character(character);
-    }
-
     /// Merges all persistent player-created Spellmaking/Alchemy/Enchanting definitions into `self.data`.
     pub fn merge_custom_defs_into_data(&mut self) {
         if let Some(d) = self.data.as_mut() {
@@ -2236,10 +2212,6 @@ pub struct OblivionMagicRuntimeSnapshot {
     pub ai_effect_actors: Vec<(u32, MagicAiEvent, f32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub target_resource_timers: Vec<(u32, f32)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub race: Option<PlayableRace>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub birthsign: Option<BirthsignKind>,
     #[serde(default)]
     pub max_active_potions: usize,
     #[serde(default)]
@@ -2319,8 +2291,6 @@ pub fn snapshot_oblivion_magic_state_with_actors(
         paralyzed_actors,
         ai_effect_actors,
         target_resource_timers,
-        race: runtime.race,
-        birthsign: runtime.birthsign,
         max_active_potions: runtime.max_active_potions,
         recharge_gold_mult: runtime.recharge_gold_mult,
     }
@@ -2366,9 +2336,6 @@ pub fn hydrate_oblivion_magic_state(
         .map(|(id, att)| (FormId(*id), att.clone()))
         .collect();
     runtime.soul_gems = snap.soul_gems.clone();
-    runtime.race = snap.race;
-    runtime.birthsign = snap.birthsign;
-    runtime.last_origin_applied = Some((snap.race, snap.birthsign));
     if snap.max_active_potions > 0 {
         runtime.max_active_potions = snap.max_active_potions;
     }
@@ -2413,9 +2380,6 @@ pub fn reset_oblivion_magic_runtime(runtime: &mut OblivionMagicRuntime) {
     runtime.custom_potions.clear();
     runtime.custom_enchantments.clear();
     runtime.soul_gems.clear();
-    runtime.race = None;
-    runtime.birthsign = None;
-    runtime.last_origin_applied = None;
     runtime.last_synced_equip_hash = 0;
     runtime.carried_weight = 0.0;
     runtime.last_vitals_tick_secs = None;
@@ -4269,30 +4233,6 @@ mod tests {
     }
 
     #[test]
-    fn atronach_stunts_magicka_regen_and_absorbs_50_percent() {
-        let (mut rt, mut ch) = make_runtime();
-        rt.apply_race_and_birthsign(&mut ch, Some(PlayableRace::Breton), Some(BirthsignKind::Atronach));
-        assert!(rt.state.stunted_magicka);
-        assert!((rt.state.resists.spell_absorb - 50.0).abs() < 1e-4);
-
-        ch.magicka = 50.0;
-        let _ = advance_magic_timers(&mut rt, Some(&mut ch), 5.0, 5.0, false);
-        assert!((ch.magicka - 50.0).abs() < 1e-4, "Atronach must not passively regen Magicka");
-
-        let incoming = EffectItemDef {
-            effect_sig: *b"FIDG",
-            magnitude: 20,
-            area: 0,
-            duration: 1,
-            delivery: CastDelivery::OnTarget,
-            actor_value: 0,
-        };
-        let absorbed = rt.receive_incoming_effect(Some(&mut ch), FormId(0x777), &incoming, 40.0, false, 0.99, 0.25);
-        assert_eq!(absorbed, IncomingEffectOutcome::Absorbed { magicka_restored: 40.0 });
-        assert!((ch.magicka - 90.0).abs() < 1e-4);
-    }
-
-    #[test]
     fn all_145_mgef_signatures_execute_through_runtime() {
         let base_data = make_test_magic_data();
         for (idx, &sig) in ALL_OBLIVION_MGEF_SIGS.iter().enumerate() {
@@ -4523,8 +4463,6 @@ mod tests {
     #[test]
     fn p0_5_magic_snapshot_hydrate_reset_and_alchemy_tier_gmst() {
         let mut rt = OblivionMagicRuntime {
-            race: Some(PlayableRace::HighElf),
-            birthsign: Some(BirthsignKind::Atronach),
             max_active_potions: 6,
             recharge_gold_mult: 1.5,
             ..Default::default()
@@ -4546,8 +4484,6 @@ mod tests {
 
         let mut rt2 = OblivionMagicRuntime::default();
         hydrate_oblivion_magic_state(&mut rt2, &back);
-        assert_eq!(rt2.race, Some(PlayableRace::HighElf));
-        assert_eq!(rt2.birthsign, Some(BirthsignKind::Atronach));
         assert_eq!(rt2.max_active_potions, 6);
         assert!((rt2.recharge_gold_mult - 1.5).abs() < 1e-4);
         assert_eq!(rt2.state.power_cooldowns.get(&FormId(0x0001_2345)), Some(&120.0));
@@ -4561,7 +4497,6 @@ mod tests {
         assert!(rt2.state.power_cooldowns.is_empty());
         assert!(!rt2.state.stunted_magicka);
         assert!(rt2.soul_gems.is_empty());
-        assert_eq!(rt2.race, None);
 
         assert_eq!(max_potions_gmst_for_skill(10), "iMagicMaxPotionsNovice");
         assert_eq!(max_potions_gmst_for_skill(30), "iMagicMaxPotionsApprentice");
