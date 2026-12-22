@@ -46,6 +46,15 @@ zero subrecords decode with leftover bytes, and the only errors are two 2-byte Q
 subrecords on records with old form versions (probably a legacy layout [hypothesis]; see
 `docs/spec-notes/esm.md`).
 
+**Oblivion (`oblivion/*.json`).** These files began as copies of the New Vegas schemas.
+No layout in them has yet been re-derived from a TES4 source (xEdit's TES4 definitions
+read as documentation, UESP's format pages, or the data, written up in a spec note). So
+every entry whose note says its layout is inherited or unused, and every `documented`
+entry with no note, is marked `hypothesis` (#31): a subrecord that has the same size in
+both games need not hold the same fields. Raise an entry to `documented` or `observed`
+only with its source in the `note`. The New Vegas-only record types and the New Vegas
+`ActorValue` enum in `common.json` are still there and are wrong for Oblivion (#31).
+
 **Rules for editing** (also apply to agents):
 - Never change a layout just to make the coverage numbers go up. A layout change needs a
   cited source or an observation that is written up in `docs/spec-notes/`.

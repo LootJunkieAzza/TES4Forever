@@ -305,7 +305,7 @@
   "records": {
     "GLOB": {
       "name": "Global",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "FNAM": {
           "name": "Type",
@@ -317,54 +317,54 @@
               "102": "Float"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 GLOB.FNAM (95 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FLTV": {
           "name": "Value",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 GLOB.FLTV (95 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "GMST": {
       "name": "Game Setting",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Value",
           "type": "bytes",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 GMST.DATA (383 occurrences across official Oblivion plugins, 4..=188 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "SCPT": {
       "name": "Script",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {}
     },
     "FLST": {
       "name": "FormID List",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "LNAM": {
           "name": "FormID",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of FLST across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "LVLI": {
       "name": "Leveled Item",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "LVLD": {
           "name": "Chance none",
           "type": "u8",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LVLI.LVLD (1496 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "LVLF": {
@@ -377,19 +377,19 @@
               "2": "Use All"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LVLI.LVLF (1474 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "LVLO": {
           "name": "Leveled List Entry",
           "type": "LeveledListEntry",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LVLI.LVLO (17547 occurrences across official Oblivion plugins, 8..=12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "LVLG": {
           "name": "Global",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 LVLI.LVLG (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
@@ -401,12 +401,12 @@
     },
     "LVLN": {
       "name": "Leveled NPC",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "LVLD": {
           "name": "Chance none",
           "type": "u8",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of LVLN across official Oblivion plugins; retained from shared base schema)"
         },
         "LVLF": {
@@ -418,25 +418,25 @@
               "1": "Calculate for each item in count"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of LVLN across official Oblivion plugins; retained from shared base schema)"
         },
         "LVLO": {
           "name": "Leveled List Entry",
           "type": "LeveledListEntry",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of LVLN across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "LVLC": {
       "name": "Leveled Creature",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "LVLD": {
           "name": "Chance none",
           "type": "u8",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LVLC.LVLD (701 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "LVLF": {
@@ -448,13 +448,13 @@
               "1": "Calculate for each item in count"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LVLC.LVLF (664 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "LVLO": {
           "name": "Leveled List Entry",
           "type": "LeveledListEntry",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LVLC.LVLO (4231 occurrences across official Oblivion plugins, 8..=12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TNAM": {
@@ -466,7 +466,7 @@
     },
     "FACT": {
       "name": "Faction",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "XNAM": {
           "name": "Relation",
@@ -510,50 +510,50 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 FACT.DATA (496 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CNAM": {
           "name": "Unused",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 FACT.CNAM (367 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Rank#",
           "type": "i32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 FACT.RNAM (210 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "MNAM": {
           "name": "Rank Male Title",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 FACT.MNAM (194 occurrences across official Oblivion plugins, 4..=22 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
           "name": "Rank Female Title",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 FACT.FNAM (171 occurrences across official Oblivion plugins, 4..=22 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "INAM": {
           "name": "Rank Insignia (Unused)",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 FACT.INAM (73 occurrences across official Oblivion plugins, 34..=80 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "WMI1": {
           "name": "Reputation",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 FACT.WMI1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "CLAS": {
       "name": "Class",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
@@ -623,19 +623,19 @@
         "ATTR": {
           "name": "Attributes",
           "type": "Attributes7",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CLAS.ATTR (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "MESG": {
       "name": "Message",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "INAM": {
           "name": "Icon",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
@@ -647,86 +647,86 @@
               "1": "Auto Display"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "TNAM": {
           "name": "Display Time",
           "type": "u32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "ITXT": {
           "name": "Button Text",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM0": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM1": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM2": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM3": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM4": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM5": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM6": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM7": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM8": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM9": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MESG across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "QUST": {
       "name": "Quest",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "General",
@@ -763,13 +763,13 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 QUST.DATA (416 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "INDX": {
           "name": "Stage Index",
           "type": "i16",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 QUST.INDX (2740 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "QSDT": {
@@ -781,31 +781,31 @@
               "1": "Fail Quest"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 QUST.QSDT (3245 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CNAM": {
           "name": "Log Entry",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 QUST.CNAM (2475 occurrences across official Oblivion plugins, 21..=516 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM0": {
           "name": "Next Quest",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 QUST.NAM0 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "QOBJ": {
           "name": "Objective Index",
           "type": "i32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 QUST.QOBJ (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NNAM": {
           "name": "Objective Description",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 QUST.NNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "QSTA": {
@@ -834,49 +834,49 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 QUST.QSTA (1228 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "DIAL": {
       "name": "Dialog Topic",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "QSTI": {
           "name": "Added Quest",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 DIAL.QSTI (7702 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "INFC": {
           "name": "Info Connection",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 DIAL.INFC (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "INFX": {
           "name": "Info Index",
           "type": "i32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 DIAL.INFX (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "QSTR": {
           "name": "Removed Quest",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 DIAL.QSTR (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "PNAM": {
           "name": "Priority",
           "type": "f32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 DIAL.PNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TDUM": {
           "name": "Dumb Response",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 DIAL.TDUM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
@@ -912,7 +912,7 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 DIAL.DATA (4126 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "INOM": {
@@ -935,7 +935,7 @@
     },
     "INFO": {
       "name": "Dialog response",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
@@ -990,25 +990,25 @@
         "QSTI": {
           "name": "Quest",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.QSTI (20333 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TPIC": {
           "name": "Previous Topic",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.TPIC (9 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "PNAM": {
           "name": "Previous INFO",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.PNAM (1055 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAME": {
           "name": "Add Topic",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.NAME (1429 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TRDT": {
@@ -1073,85 +1073,85 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.TRDT (25193 occurrences across official Oblivion plugins, 16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM1": {
           "name": "Response Text",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.NAM1 (25193 occurrences across official Oblivion plugins, 2..=156 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM2": {
           "name": "Script Notes",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.NAM2 (25193 occurrences across official Oblivion plugins, 1..=150 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM3": {
           "name": "Edits",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.NAM3 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "SNAM": {
           "name": "Speaker Animation",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.SNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "LNAM": {
           "name": "Listener Animation",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.LNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TCLT": {
           "name": "Link To Topic",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.TCLT (10570 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TCLF": {
           "name": "Link From Topic",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.TCLF (4387 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TCFU": {
           "name": "Follow Up Info",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.TCFU (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NEXT": {
           "name": "Script (End) Marker",
           "type": "Empty",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.NEXT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "SNDD": {
           "name": "Unused",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.SNDD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RNAM": {
           "name": "Prompt",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
           "name": "Speaker",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.ANAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "KNAM": {
           "name": "ActorValue/Perk",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.KNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DNAM": {
@@ -1167,7 +1167,7 @@
               "5": "Very Hard"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 INFO.DNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "CTDT": {
@@ -1184,7 +1184,7 @@
     },
     "NPC_": {
       "name": "Non-Player Character",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "ACBS": {
           "name": "Configuration",
@@ -1194,43 +1194,43 @@
         "SNAM": {
           "name": "Faction",
           "type": "ActorFactionEntry",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.SNAM (4848 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "INAM": {
           "name": "Death item",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.INAM (205 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "VTCK": {
           "name": "Voice",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.VTCK (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TPLT": {
           "name": "Template",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.TPLT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RNAM": {
           "name": "Race",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.RNAM (2664 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SPLO": {
           "name": "Actor Effect",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.SPLO (4036 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "EAMT": {
           "name": "Unarmed Attack Animation",
           "type": "AttackAnimation",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.EAMT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "AIDT": {
@@ -1241,13 +1241,13 @@
         "PKID": {
           "name": "Package",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.PKID (11395 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CNAM": {
           "name": "Class",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.CNAM (2664 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "DATA": {
@@ -1412,49 +1412,49 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.DNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "PNAM": {
           "name": "Head Part",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.PNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "HNAM": {
           "name": "Hair",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.HNAM (2542 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "LNAM": {
           "name": "Hair length",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.LNAM (2542 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ENAM": {
           "name": "Eyes",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.ENAM (1992 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "HCLR": {
           "name": "Hair color",
           "type": "ByteColor",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.HCLR (2664 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ZNAM": {
           "name": "Combat Style",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.ZNAM (457 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM4": {
           "name": "Impact Material Type",
           "type": "ActorImpactMaterial",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.NAM4 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "FGGS": {
@@ -1487,25 +1487,25 @@
         "NAM5": {
           "name": "unknown_NAM5",
           "type": "u16",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.NAM5 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM6": {
           "name": "Height",
           "type": "f32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.NAM6 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM7": {
           "name": "Weight",
           "type": "f32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.NAM7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "KFFZ": {
           "name": "Animations",
           "type": "zstring_array",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 NPC_.KFFZ (3 occurrences across official Oblivion plugins, 94 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
@@ -1517,18 +1517,18 @@
     },
     "CREA": {
       "name": "Creature",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "SPLO": {
           "name": "Actor Effect",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.SPLO (1542 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "EAMT": {
           "name": "Unarmed Attack Animation",
           "type": "AttackAnimation",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.EAMT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ACBS": {
@@ -1539,25 +1539,25 @@
         "SNAM": {
           "name": "Faction",
           "type": "ActorFactionEntry",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.SNAM (1520 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "INAM": {
           "name": "Death item",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.INAM (9 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "VTCK": {
           "name": "Voice",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.VTCK (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TPLT": {
           "name": "Template",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.TPLT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "AIDT": {
@@ -1568,7 +1568,7 @@
         "PKID": {
           "name": "Package",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.PKID (1822 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "DATA": {
@@ -1625,55 +1625,55 @@
         "RNAM": {
           "name": "Attack reach",
           "type": "u8",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.RNAM (1001 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ZNAM": {
           "name": "Combat Style",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.ZNAM (970 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "PNAM": {
           "name": "Body Part Data",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.PNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TNAM": {
           "name": "Turning Speed",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.TNAM (1001 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "BNAM": {
           "name": "Base Scale",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.BNAM (1001 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "WNAM": {
           "name": "Foot Weight",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.WNAM (1001 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM4": {
           "name": "Impact Material Type",
           "type": "ActorImpactMaterial",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.NAM4 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM5": {
           "name": "Sound Level",
           "type": "SoundLevel",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.NAM5 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "CSCR": {
           "name": "Inherits Sounds from",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.CSCR (889 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CSDT": {
@@ -1706,7 +1706,7 @@
               "22": "PlayRandom/Loop"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.CSDT (771 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CSDI": {
@@ -1724,25 +1724,25 @@
         "CNAM": {
           "name": "Impact Dataset",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.CNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "LNAM": {
           "name": "Melee Weapon List",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.LNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "KFFZ": {
           "name": "Animations",
           "type": "zstring_array",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.KFFZ (116 occurrences across official Oblivion plugins, 14..=367 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NIFZ": {
           "name": "Model List",
           "type": "zstring_array",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CREA.NIFZ (990 occurrences across official Oblivion plugins, 9..=216 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM0": {
@@ -1764,7 +1764,7 @@
     },
     "RACE": {
       "name": "Race",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "XNAM": {
           "name": "Relation",
@@ -1828,25 +1828,25 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.DATA (15 occurrences across official Oblivion plugins, 36 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ONAM": {
           "name": "Older",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.ONAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "YNAM": {
           "name": "Younger",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM2": {
           "name": "Unknown Marker",
           "type": "Empty",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.NAM2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "VTCK": {
@@ -1863,7 +1863,7 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.VTCK (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DNAM": {
@@ -1880,7 +1880,7 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.DNAM (12 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CNAM": {
@@ -1891,43 +1891,43 @@
         "PNAM": {
           "name": "FaceGen - Main clamp",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.PNAM (7 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "UNAM": {
           "name": "FaceGen - Face clamp",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.UNAM (7 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ATTR": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.ATTR (15 occurrences across official Oblivion plugins, 16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM0": {
           "name": "Head Data Marker",
           "type": "Empty",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.NAM0 (15 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM1": {
           "name": "Body Data Marker",
           "type": "Empty",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.NAM1 (15 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "MNAM": {
           "name": "Male Data Marker",
           "type": "Empty",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.MNAM (15 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
           "name": "Female Data Marker",
           "type": "Empty",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.FNAM (15 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "HNAM": {
@@ -1935,7 +1935,7 @@
           "type": {
             "array": "formid"
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.HNAM (15 occurrences across official Oblivion plugins, 0..=88 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ENAM": {
@@ -1943,7 +1943,7 @@
           "type": {
             "array": "formid"
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.ENAM (15 occurrences across official Oblivion plugins, 0..=16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FGGS": {
@@ -1976,13 +1976,13 @@
         "SNAM": {
           "name": "unknown_SNAM",
           "type": "u16",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.SNAM (15 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "INDX": {
           "name": "Index",
           "type": "u32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 RACE.INDX (285 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SPLO": {
@@ -2010,7 +2010,7 @@
     },
     "HAIR": {
       "name": "Hair",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Flags",
@@ -2023,14 +2023,14 @@
               "3": "Fixed"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 HAIR.DATA (57 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "EYES": {
       "name": "Eyes",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Flags",
@@ -2042,14 +2042,14 @@
               "2": "Not Female"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 EYES.DATA (13 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "HDPT": {
       "name": "Head Part",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Playable",
@@ -2060,20 +2060,20 @@
               "1": "True"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of HDPT across official Oblivion plugins; retained from shared base schema)"
         },
         "HNAM": {
           "name": "Extra Part",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of HDPT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "PERK": {
       "name": "Perk",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "PRKE": {
           "name": "Effect Header",
@@ -2100,25 +2100,25 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PERK across official Oblivion plugins; retained from shared base schema)"
         },
         "PRKC": {
           "name": "Perk Condition Run On",
           "type": "i8",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PERK across official Oblivion plugins; retained from shared base schema)"
         },
         "EPFT": {
           "name": "Entry Point Function Parameter Type",
           "type": "u8",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PERK across official Oblivion plugins; retained from shared base schema)"
         },
         "EPF2": {
           "name": "Button Label",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PERK across official Oblivion plugins; retained from shared base schema)"
         },
         "EPF3": {
@@ -2130,20 +2130,20 @@
               "1": "True"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PERK across official Oblivion plugins; retained from shared base schema)"
         },
         "PRKF": {
           "name": "End Marker",
           "type": "Empty",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PERK across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "IDLE": {
       "name": "Idle Animation",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "ANAM": {
           "name": "Animation Group Section",
@@ -2191,7 +2191,7 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 IDLE.DATA (681 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CTDT": {
@@ -2203,19 +2203,19 @@
     },
     "REPU": {
       "name": "Reputation",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Value",
           "type": "f32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of REPU across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "CHAL": {
       "name": "Challenge",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
@@ -2285,26 +2285,26 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CHAL across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Value (depends on type)",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CHAL across official Oblivion plugins; retained from shared base schema)"
         },
         "XNAM": {
           "name": "Value (depends on type)",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CHAL across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "MGEF": {
       "name": "Base Effect",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
@@ -2400,19 +2400,19 @@
           "type": {
             "array": "formid"
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 MGEF.ESCE (41 occurrences across official Oblivion plugins, 4..=20 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "LSCR": {
       "name": "Load Screen",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Displays In Main Menu"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 LSCR header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
@@ -2438,20 +2438,20 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LSCR.LNAM (461 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "WMI1": {
           "name": "Load Screen Type",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 LSCR.WMI1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "LSCT": {
       "name": "Load Screen Type",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
@@ -2537,69 +2537,69 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of LSCT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "DOBJ": {
       "name": "Default Object Manager",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Default Objects",
           "type": {
             "array": "formid"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of DOBJ across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "RADS": {
       "name": "Radiation Stage",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "NeedStage",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of RADS across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "DEHY": {
       "name": "Dehydration Stage",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "NeedStage",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of DEHY across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "HUNG": {
       "name": "Hunger Stage",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "NeedStage",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of HUNG across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "SLPD": {
       "name": "Sleep Deprivation Stage",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "NeedStage",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of SLPD across official Oblivion plugins; retained from shared base schema)"
         }
       }

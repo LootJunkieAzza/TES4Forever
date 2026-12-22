@@ -750,26 +750,26 @@
   "records": {
     "CLMT": {
       "name": "Climate",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "WLST": {
           "name": "Weather Types",
           "type": {
             "array": "WeatherType"
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CLMT.WLST (18 occurrences across official Oblivion plugins, 8..=56 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
           "name": "Sun Texture",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CLMT.FNAM (17 occurrences across official Oblivion plugins, 12..=13 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "GNAM": {
           "name": "Sun Glare Texture",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CLMT.GNAM (17 occurrences across official Oblivion plugins, 17..=18 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TNAM": {
@@ -782,36 +782,36 @@
     },
     "WTHR": {
       "name": "Weather",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DNAM": {
           "name": "Cloud Texture Layer 0",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.DNAM (38 occurrences across official Oblivion plugins, 17..=30 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CNAM": {
           "name": "Cloud Texture Layer 1",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.CNAM (39 occurrences across official Oblivion plugins, 16..=35 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ANAM": {
           "name": "Cloud Texture Layer 2",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.ANAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "BNAM": {
           "name": "Cloud Texture Layer 3",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.BNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "LNAM": {
           "name": "Max Cloud Layers",
           "type": "u32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.LNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ONAM": {
@@ -820,7 +820,7 @@
             "array": "u8",
             "count": 4
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.ONAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "PNAM": {
@@ -848,13 +848,13 @@
         "INAM": {
           "name": "Unused",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
           "type": "WeatherData",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.DATA (40 occurrences across official Oblivion plugins, 15 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SNAM": {
@@ -885,37 +885,37 @@
         "\u0000IAD": {
           "name": "Sunrise Image Space Adapter",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.\u0000IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0001IAD": {
           "name": "Day Image Space Adapter",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.\u0001IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0002IAD": {
           "name": "Sunset Image Space Adapter",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.\u0002IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0003IAD": {
           "name": "Night Image Space Adapter",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.\u0003IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0004IAD": {
           "name": "High Noon Image Space Adapter",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.\u0004IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "\u0005IAD": {
           "name": "Midnight Image Space Adapter",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WTHR.\u0005IAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "HNAM": {
@@ -930,18 +930,18 @@
     },
     "WATR": {
       "name": "Water",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "NNAM": {
           "name": "Noise Map",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WATR.NNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
           "name": "Opacity",
           "type": "u8",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 WATR.ANAM (24 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
@@ -953,25 +953,25 @@
               "1": "Reflective"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 WATR.FNAM (24 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "MNAM": {
           "name": "Material ID",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 WATR.MNAM (21 occurrences across official Oblivion plugins, 1..=5 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 WATR.SNAM (19 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "XNAM": {
           "name": "Actor Effect",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WATR.XNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
@@ -1008,13 +1008,13 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 WATR.GNAM (17 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "DNAM": {
           "name": "Visual Data",
           "type": "WaterVisual",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WATR.DNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TNAM": {
@@ -1026,36 +1026,36 @@
     },
     "LGTM": {
       "name": "Lighting Template",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Lighting",
           "type": "LightingData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of LGTM across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "IMGS": {
       "name": "Image Space",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DNAM": {
           "name": "Data",
           "type": "ImageSpaceData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMGS across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "IMAD": {
       "name": "Image Space Adapter",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DNAM": {
           "name": "Data",
           "type": "ImageSpaceAdapterHeader",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "TNAM": {
@@ -1063,7 +1063,7 @@
           "type": {
             "array": "ColorKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM3": {
@@ -1071,7 +1071,7 @@
           "type": {
             "array": "ColorKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0000IAD": {
@@ -1079,7 +1079,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "@IAD": {
@@ -1087,7 +1087,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0001IAD": {
@@ -1095,7 +1095,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "AIAD": {
@@ -1103,7 +1103,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0002IAD": {
@@ -1111,7 +1111,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "BIAD": {
@@ -1119,7 +1119,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0003IAD": {
@@ -1127,7 +1127,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "CIAD": {
@@ -1135,7 +1135,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0004IAD": {
@@ -1143,7 +1143,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "DIAD": {
@@ -1151,7 +1151,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0005IAD": {
@@ -1159,7 +1159,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "EIAD": {
@@ -1167,7 +1167,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0006IAD": {
@@ -1175,7 +1175,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "FIAD": {
@@ -1183,7 +1183,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0007IAD": {
@@ -1191,7 +1191,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "GIAD": {
@@ -1199,7 +1199,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\bIAD": {
@@ -1207,7 +1207,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "HIAD": {
@@ -1215,7 +1215,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\tIAD": {
@@ -1223,7 +1223,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "IIAD": {
@@ -1231,7 +1231,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\nIAD": {
@@ -1239,7 +1239,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "JIAD": {
@@ -1247,7 +1247,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u000bIAD": {
@@ -1255,7 +1255,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "KIAD": {
@@ -1263,7 +1263,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\fIAD": {
@@ -1271,7 +1271,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "LIAD": {
@@ -1279,7 +1279,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\rIAD": {
@@ -1287,7 +1287,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "MIAD": {
@@ -1295,7 +1295,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u000eIAD": {
@@ -1303,7 +1303,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NIAD": {
@@ -1311,7 +1311,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u000fIAD": {
@@ -1319,7 +1319,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "OIAD": {
@@ -1327,7 +1327,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0010IAD": {
@@ -1335,7 +1335,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "PIAD": {
@@ -1343,7 +1343,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0011IAD": {
@@ -1351,7 +1351,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "QIAD": {
@@ -1359,7 +1359,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0012IAD": {
@@ -1367,7 +1367,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "RIAD": {
@@ -1375,7 +1375,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0013IAD": {
@@ -1383,7 +1383,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "SIAD": {
@@ -1391,7 +1391,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "\u0014IAD": {
@@ -1399,7 +1399,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "TIAD": {
@@ -1407,7 +1407,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "BNAM": {
@@ -1415,7 +1415,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "VNAM": {
@@ -1423,7 +1423,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "RNAM": {
@@ -1431,7 +1431,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
@@ -1439,7 +1439,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "UNAM": {
@@ -1447,7 +1447,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM1": {
@@ -1455,7 +1455,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM2": {
@@ -1463,7 +1463,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "WNAM": {
@@ -1471,7 +1471,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "XNAM": {
@@ -1479,7 +1479,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "YNAM": {
@@ -1487,7 +1487,7 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM4": {
@@ -1495,43 +1495,43 @@
           "type": {
             "array": "TimeKey"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "RDSD": {
           "name": "Sound - Intro",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         },
         "RDSI": {
           "name": "Sound - Outro",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMAD across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "REGN": {
       "name": "Region",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "RCLR": {
           "name": "Map Color",
           "type": "ByteColor",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RCLR (226 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "WNAM": {
           "name": "Worldspace",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.WNAM (225 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RPLI": {
           "name": "Edge Fall-off",
           "type": "u32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RPLI (403 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RPLD": {
@@ -1550,13 +1550,13 @@
               ]
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RPLD (403 occurrences across official Oblivion plugins, 24..=3272 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDAT": {
           "name": "Data Header",
           "type": "RegionDataHeader",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RDAT (404 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDWT": {
@@ -1564,13 +1564,13 @@
           "type": {
             "array": "WeatherType"
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RDWT (69 occurrences across official Oblivion plugins, 8..=48 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDMP": {
           "name": "Map Name",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RDMP (117 occurrences across official Oblivion plugins, 5..=28 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDMO": {
@@ -1589,13 +1589,13 @@
         "RDSI": {
           "name": "Incidental MediaSet",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RDSI (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RDSB": {
           "name": "Battle MediaSet",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RDSB (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RDID": {
@@ -1603,7 +1603,7 @@
           "type": {
             "array": "formid"
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RDID (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RDSD": {
@@ -1611,7 +1611,7 @@
           "type": {
             "array": "RegionSound"
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REGN.RDSD (142 occurrences across official Oblivion plugins, 0..=384 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RDGS": {

@@ -82,7 +82,7 @@
         "bits": {
           "27": "Unknown 27"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 PACK header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
@@ -144,7 +144,7 @@
         "PLDT": {
           "name": "Location 1",
           "type": "PackageLocation",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 PACK.PLDT (7040 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "PLD2": {
@@ -195,7 +195,7 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 PACK.PSDT (7716 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "PTDT": {
@@ -219,7 +219,7 @@
               "2": "Do Once"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 PACK.IDLF (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "IDLC": {
@@ -594,7 +594,7 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CSTY.CSAD (71 occurrences across official Oblivion plugins, 84 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CSSD": {
@@ -677,7 +677,7 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CSTY.CSSD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }

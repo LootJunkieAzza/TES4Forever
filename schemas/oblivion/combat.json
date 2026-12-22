@@ -514,18 +514,18 @@
   "records": {
     "PROJ": {
       "name": "Projectile",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "ProjectileData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PROJ across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM1": {
           "name": "Muzzle Flash Model FileName",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PROJ across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM2": {
@@ -533,85 +533,85 @@
           "type": {
             "array": "TextureHash"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PROJ across official Oblivion plugins; retained from shared base schema)"
         },
         "VNAM": {
           "name": "Sound Level",
           "type": "SoundLevel",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PROJ across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "EXPL": {
       "name": "Explosion",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "MNAM": {
           "name": "Image Space Modifier",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of EXPL across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Data",
           "type": "ExplosionData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of EXPL across official Oblivion plugins; retained from shared base schema)"
         },
         "INAM": {
           "name": "Placed Impact Object",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of EXPL across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "BPTD": {
       "name": "Body Part Data",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "BPTN": {
           "name": "Part Name",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         },
         "BPNN": {
           "name": "Part Node",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         },
         "BPNT": {
           "name": "VATS Target",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         },
         "BPNI": {
           "name": "IK Data - Start Node",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         },
         "BPND": {
           "name": "Node Data",
           "type": "BodyPartNodeData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM1": {
           "name": "Limb Replacement Model",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM4": {
           "name": "Gore Effects - Target Bone",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM5": {
@@ -619,37 +619,37 @@
           "type": {
             "array": "TextureHash"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         },
         "RAGA": {
           "name": "Ragdoll",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of BPTD across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "AMEF": {
       "name": "Ammo Effect",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "AmmoEffectData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of AMEF across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "ENCH": {
       "name": "Object Effect",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "ENIT": {
           "name": "Effect Data",
           "type": "EnchantmentData",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 ENCH.ENIT (1694 occurrences across official Oblivion plugins, 16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SCIT": {
@@ -661,12 +661,12 @@
     },
     "SPEL": {
       "name": "Actor Effect",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "SPIT": {
           "name": "Data",
           "type": "ActorEffectData",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 SPEL.SPIT (1314 occurrences across official Oblivion plugins, 16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SCIT": {
@@ -678,30 +678,30 @@
     },
     "RGDL": {
       "name": "Ragdoll",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "NVER": {
           "name": "Version",
           "type": "u32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of RGDL across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "General Data",
           "type": "RagdollGeneralData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of RGDL across official Oblivion plugins; retained from shared base schema)"
         },
         "XNAM": {
           "name": "Actor Base",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of RGDL across official Oblivion plugins; retained from shared base schema)"
         },
         "TNAM": {
           "name": "Body Part Data",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of RGDL across official Oblivion plugins; retained from shared base schema)"
         }
       }
