@@ -349,7 +349,7 @@ fn journal_quest_filters_and_map_mode_toggle() {
         quests: vec![
             QuestRow {
                 id: FormId(1),
-                title: "Deliver the Amulet".into(),
+                title: "Sample quest".into(),
                 stage: 20,
                 log_text: "Speak to Jauffre.".into(),
                 history: vec![

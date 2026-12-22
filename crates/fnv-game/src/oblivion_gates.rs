@@ -1188,8 +1188,10 @@ pub const CELL_CHEYDINHAL_SANCTUARY_TRAINING: FormId = FormId(0x0004_CF47);
 pub const NPC_LUCIEN_LACHANCE: FormId = FormId(0x0002_24ED);
 pub const NPC_LUCIEN_LACHANCE_HUNTED: FormId = FormId(0x0000_34AF);
 
-/// Verbatim message from `DarkBrotherhoodScript (0x0002D078)` [observed: Oblivion.esm].
-pub const DB_OBSERVED_MESSAGE: &str = "Your killing has been observed by forces unknown....";
+/// The notice shown when `DarkBrotherhoodScript (0x0002D078)` marks the player a murderer.
+/// Our own wording: the script's own message is game text and is not kept here (#27); it
+/// is shown from the load order once the script itself runs (#29).
+pub const DB_OBSERVED_MESSAGE: &str = "Someone saw the murder.";
 
 /// Cells excluded from Lucien Lachance's sleep visit (`RufioDieScript 0x0002505A`)
 /// [observed: Oblivion.esm].
@@ -1217,7 +1219,7 @@ pub struct DarkBrotherhoodState {
 }
 
 /// Records an innocent murder (`DarkBrotherhoodScript 0x0002D078`):
-/// starts `Dark01Knife`, emits `"Your killing has been observed by forces unknown...."`,
+/// starts `Dark01Knife`, emits [`DB_OBSERVED_MESSAGE`],
 /// and sets `murderer = true`. Returns `true` on the first qualifying murder.
 pub fn record_innocent_murder(game: &mut Game<'_>, state: &mut DarkBrotherhoodState) -> bool {
     if !game.is_oblivion() || state.murderer {

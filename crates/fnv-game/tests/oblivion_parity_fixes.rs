@@ -267,14 +267,14 @@ fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
     // legacy 20-byte CTDT GetStage (func 58) == 10 vs == 20.
     let mut qust = Vec::new();
     qust.extend_from_slice(&sub(b"EDID", b"MQTest\0"));
-    qust.extend_from_slice(&sub(b"FULL", b"Deliver the Amulet\0"));
+    qust.extend_from_slice(&sub(b"FULL", b"Carry the Parcel\0"));
     qust.extend_from_slice(&sub(b"DATA", &[0x01, 50])); // start-enabled, priority 50
     // Quest-level legacy CTDT (GetStage MQTest >= 0 -> 58, quest, 0 == 0)
     qust.extend_from_slice(&ctdt_eq(58, quest_id, 0, 0.0));
     // Stage 10 with CNAM log
     qust.extend_from_slice(&sub(b"INDX", &10i16.to_le_bytes()));
     qust.extend_from_slice(&sub(b"QSDT", &[0u8]));
-    qust.extend_from_slice(&sub(b"CNAM", b"I must bring the Amulet to Jauffre at Weynon Priory.\0"));
+    qust.extend_from_slice(&sub(b"CNAM", b"I must bring the parcel to the keeper.\0"));
     // Stage 20 with CNAM log
     qust.extend_from_slice(&sub(b"INDX", &20i16.to_le_bytes()));
     qust.extend_from_slice(&sub(b"QSDT", &[0u8]));
@@ -319,14 +319,14 @@ fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
     assert_eq!(g.oblivion_scripts.quest_updates.len(), 1);
     assert_eq!(g.oblivion_scripts.quest_updates[0].quest, FormId(quest_id));
     assert_eq!(g.oblivion_scripts.quest_updates[0].stage, 10);
-    assert_eq!(g.oblivion_scripts.quest_updates[0].title, "Deliver the Amulet");
+    assert_eq!(g.oblivion_scripts.quest_updates[0].title, "Carry the Parcel");
     assert!(g.oblivion_scripts.quest_updates[0].log.contains("Jauffre"));
     assert!(
-        g.oblivion_scripts.messages.iter().any(|m| m.text.starts_with("Quest Updated: Deliver the Amulet")),
+        g.oblivion_scripts.messages.iter().any(|m| m.text.starts_with("Quest Updated: Carry the Parcel")),
         "Quest Updated message emitted"
     );
     assert!(
-        g.events.iter().any(|e| matches!(&e.kind, EventKind::NoteShown { text, .. } if text.starts_with("Quest Updated: Deliver the Amulet"))),
+        g.events.iter().any(|e| matches!(&e.kind, EventKind::NoteShown { text, .. } if text.starts_with("Quest Updated: Carry the Parcel"))),
         "EventKind::NoteShown emitted for Quest Updated banner"
     );
 

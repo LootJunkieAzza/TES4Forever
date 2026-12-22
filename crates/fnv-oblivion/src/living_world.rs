@@ -5,7 +5,7 @@
 //! - Leveled lists (`LVLC`, `LVLI`, `LVSP`) decoding, deterministic resolution, and 73-hour cell respawn
 //! - Real `FACT` / `AIDT` hostility evaluation, essential knockout, door-crossing escort/follower AI,
 //!   Radiant NPC chatter scheduling, and shop hours / trespassing checks
-//! - All 21-skill use-based XP triggers, bed-to-sleep level-up session & lore quotes,
+//! - All 21-skill use-based XP triggers, bed-to-sleep level-up session,
 //!   all 84 skill mastery perks (`21 * 4`), and sneak-attack multipliers
 //! - Stealth eye detection, pickpocketing, stolen inventory & Thieves Guild fence tiers,
 //!   evidence chest preservation, and guard arrest/jail/yield flow
@@ -1210,34 +1210,6 @@ pub fn compute_oblivion_movement_speed(inputs: &OblivionMovementInputs) -> f32 {
     (base_speed * encum_mult * weapon_mult * sneak_mult * move_type_mult * race_height).max(0.0)
 }
 
-/// Authentic Oblivion level-up reflection quotes for levels `2..=20` and `21+`
-/// [documented: UESP Oblivion:Leveling].
-pub const fn level_up_lore_quote(new_level: u32) -> &'static str {
-    match new_level {
-        0 | 1 => "Your journey in Cyrodiil begins.",
-        2 => "You realize that all your life you have been coasting along as if you were in a dream. Suddenly, facing the trials of the last few days, you have come alive.",
-        3 => "You realize that you are catching on to the secret of success. It's just a matter of concentration.",
-        4 => "It's all suddenly obvious to you. You just have to concentrate. All the energy and time you've wasted -- it's a sin. But without the experience you've gained, taking risks, taking responsibility for failure, how could you have understood?",
-        5 => "Everything you do is just a bit easier, more instinctive, more satisfying. It is as though you had suddenly developed keen senses and instincts.",
-        6 => "You sense yourself more aware, more open to new ideas. You've learned a lot about Cyrodiil. It's hard to believe how ignorant you were -- but now you have so much more to learn.",
-        7 => "You resolve to continue pushing yourself. Perhaps there's more to you than you thought.",
-        8 => "The secret does seem to be hard work, yes, but it's also a kind of blind passion, an inspiration.",
-        9 => "So that's how it works. You plod along, putting one foot before the other, look up, and suddenly, there you are. Right where you wanted to be all along.",
-        10 => "You woke today with a new sense of purpose. You're no longer afraid of failure. Failure is just an opportunity to learn something new.",
-        11 => "Being smart doesn't hurt. And a little luck now and then is nice. But the key is patience and hard work. And when it pays off, it's SWEET!",
-        12 => "You can't believe how easy it is. You just have to go -- a little crazy. And then, suddenly, it all makes sense, and everything you do turns to gold.",
-        13 => "It's the most amazing thing. Yesterday it was hard, and today it is easy. Just a good night's sleep, and yesterday's mysteries are today's masteries.",
-        14 => "Today you wake up, full of energy and ideas, and you know, somehow, that overnight everything has changed. What a difference a day makes.",
-        15 => "Today you suddenly realized the life you've been living, the punishment your body has taken -- there are limits to what the body can do, and perhaps you have reached them. You've wondered if it's time to slow down, take it easy. But you're not ready to give up yet.",
-        16 => "You've been trying too hard, thinking too much. Relax. Trust your instincts. Just be yourself. Do the little things, and the big things take care of themselves.",
-        17 => "Life isn't over. You can still get smarter, or cleverer, or more experienced, or meaner -- but your body and soul just aren't going to get any younger.",
-        18 => "The challenge now is to stay at the peak as long as you can. You may be as strong today as any mortal who has ever walked the earth, but there's always someone younger, a new challenger.",
-        19 => "You're really good. Maybe the best. And that's why it's so hard to get better. But you just keep trying, because that's the way you are.",
-        20 => "You'll never be better than you are today. If you are lucky, by superhuman effort, you can avoid slipping backwards for a while. But sooner or later, you're going to lose a step, or drop a beat, or miss a detail -- and you'll be gone forever.",
-        _ => "The results of hard work and dedication always look like luck to saps. But you know you've earned every ounce of your success.",
-    }
-}
-
 /// Errors produced by [`SleepLevelUpSession`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SleepLevelUpError {
@@ -1248,14 +1220,15 @@ pub enum SleepLevelUpError {
     DuplicateAttribute(OblivionAttribute),
 }
 
-/// Bed -> Sleep -> Level-Up flow tracking readiness, quote, and 3-attribute selection.
+/// Bed -> Sleep -> Level-Up flow tracking readiness and 3-attribute selection.
+///
+/// The text the level-up menu shows for the new level is the game's own and is not kept
+/// here: a menu that shows it reads it from the load order at run time (#27).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SleepLevelUpSession {
     pub hours_slept: u32,
     pub ready_to_level_up: bool,
     pub pending_new_level: u32,
-    #[serde(skip_deserializing, default)]
-    pub quote: &'static str,
     pub attribute_multipliers: [u8; 8],
 }
 
@@ -1287,16 +1260,10 @@ impl SleepLevelUpSession {
         } else {
             state.level
         };
-        let quote = if ready {
-            level_up_lore_quote(pending_new_level)
-        } else {
-            ""
-        };
         Ok(Self {
             hours_slept: hours,
             ready_to_level_up: ready,
             pending_new_level,
-            quote,
             attribute_multipliers: state.attribute_multipliers(),
         })
     }

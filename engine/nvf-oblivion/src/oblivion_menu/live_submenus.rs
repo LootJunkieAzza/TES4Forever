@@ -587,7 +587,7 @@ fn run_obl_ui_test_aid(
             .as_deref()
             .and_then(|s| s.name(vid).map(|n| n.into_owned()))
             .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| "Velus Hosidius".to_string());
+            .unwrap_or_else(|| "Merchant".to_string());
         (vid, name)
     };
 
@@ -608,16 +608,16 @@ fn run_obl_ui_test_aid(
                 open_sub.write(OpenOblivionSubmenu::Barter { actor, name });
             }
             "scroll" => {
-                // Real Oblivion letter/scroll `BOOK` 0x000AA084 ("Letter to Mother", ref_26.jpg).
+                // Real Oblivion letter/scroll `BOOK` 0x000AA084 (ref_26.jpg).
                 let (title, body) = g
                     .and_then(|g| g.data.book_def(FormId(0x000AA084)))
                     .map(|b| {
                         (
-                            b.title.unwrap_or_else(|| "Letter to Mother".to_string()),
+                            b.title.unwrap_or_else(|| "Scroll".to_string()),
                             b.text.unwrap_or_default(),
                         )
                     })
-                    .unwrap_or_else(|| ("Letter to Mother".to_string(), String::new()));
+                    .unwrap_or_else(|| ("Scroll".to_string(), String::new()));
                 let cleaned = nvf_play::book_menu::parse_book_text(&body);
                 open_sub.write(OpenOblivionSubmenu::Scroll(BookReaderView {
                     title,
@@ -627,16 +627,16 @@ fn run_obl_ui_test_aid(
                 }));
             }
             "book" => {
-                // Real Oblivion multi-page `BOOK` 0x000243EC ("The Warp in the West", ref_31.jpg).
+                // Real Oblivion multi-page `BOOK` 0x000243EC (ref_31.jpg).
                 let (title, body) = g
                     .and_then(|g| g.data.book_def(FormId(0x000243EC)))
                     .map(|b| {
                         (
-                            b.title.unwrap_or_else(|| "The Warp in the West".to_string()),
+                            b.title.unwrap_or_else(|| "Book".to_string()),
                             b.text.unwrap_or_default(),
                         )
                     })
-                    .unwrap_or_else(|| ("The Warp in the West".to_string(), String::new()));
+                    .unwrap_or_else(|| ("Book".to_string(), String::new()));
                 let pages = split_book_pages(&body, 620);
                 open_sub.write(OpenOblivionSubmenu::Book(BookReaderView {
                     title,
@@ -646,7 +646,7 @@ fn run_obl_ui_test_aid(
                 }));
             }
             "quest_updated" => {
-                // Prefer real MQ02 ("Deliver the Amulet", ref_23.jpg) from loaded ESM `QUST` records.
+                // Prefer real MQ02 (ref_23.jpg) from loaded ESM `QUST` records.
                 let (title, body) = g
                     .and_then(|g| {
                         g.data
@@ -658,7 +658,7 @@ fn run_obl_ui_test_aid(
                                     .is_some_and(|e| e.eq_ignore_ascii_case("MQ02"))
                             })
                             .map(|q| {
-                                let t = q.name.clone().unwrap_or_else(|| "Deliver the Amulet".to_string());
+                                let t = q.name.clone().unwrap_or_else(|| "Sample quest".to_string());
                                 let b = q
                                     .stages
                                     .get(&40)
@@ -670,20 +670,20 @@ fn run_obl_ui_test_aid(
                     })
                     .unwrap_or_else(|| {
                         (
-                            "Deliver the Amulet".to_string(),
-                            "I've arrived at Weynon Priory. Now I must take the Amulet of Kings to Jauffre.".to_string(),
+                            "Sample quest".to_string(),
+                            "A sample journal entry, shown when the load order has no such quest.".to_string(),
                         )
                     });
                 open_sub.write(OpenOblivionSubmenu::QuestUpdated(QuestUpdatedPopupView {
                     quest_title: title,
-                    date_label: "27th of Last Seed, 3E433".to_string(),
+                    date_label: "Sample date".to_string(),
                     body,
                     icon_path: Some("textures\\menus\\icons\\quest\\icon_amulet_of_king.dds".to_string()),
                 }));
             }
             "loading" => {
                 open_sub.write(OpenOblivionSubmenu::Loading(LoadingScreenView {
-                    tip_text: "The Magic Schools allow you to learn better spells as you become Apprentice, Journeyman, Expert, and Master in them.".to_string(),
+                    tip_text: "A sample loading tip. The game's own tips come from the load order.".to_string(),
                     progress: 0.62,
                     art_path: Some("textures\\menus\\loading\\load_forest_priory.dds".to_string()),
                 }));
@@ -3709,7 +3709,7 @@ fn draw_submenu_overlay(
                     ))
                     .with_children(|box_col| {
                         box_col.spawn(body_text(
-                            "Stop right there, criminal scum! You violated the law. Pay the court a fine or serve your sentence. Your stolen goods are now forfeit.",
+                            "You are under arrest. Pay the fine or serve the sentence. Stolen goods are taken either way.",
                             16.5,
                             Color::srgba(0.99, 0.96, 0.88, 0.98),
                         ));

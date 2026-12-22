@@ -2058,7 +2058,7 @@ fn draw_bsa_quest_spread(
     });
 }
 
-/// Real quest icon + title banner (`ref_19.jpg`: `"Two Sides of the Coin"` + date).
+/// Real quest icon + title banner (`ref_19.jpg`: quest title + date).
 fn spawn_quest_title_banner(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,

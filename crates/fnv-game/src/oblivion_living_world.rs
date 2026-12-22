@@ -741,14 +741,6 @@ mod tests {
             assert_eq!(unlocked_mastery_perks(skill, 100).len(), 4);
         }
 
-        let mut quotes = BTreeSet::new();
-        for lvl in 2..=20 {
-            let q = level_up_lore_quote(lvl);
-            assert!(!q.is_empty());
-            assert!(quotes.insert(q), "duplicate level-up quote at level {lvl}");
-        }
-        assert!(!level_up_lore_quote(21).is_empty());
-
         let mut st = OblivionCharacterState::default();
         let (_, _) = apply_skill_use_event(&mut st, SkillUseEvent::BladeHit);
         st.major_skill_ups_since_level = 10;
