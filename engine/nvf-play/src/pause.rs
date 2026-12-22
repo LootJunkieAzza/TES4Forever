@@ -1044,11 +1044,10 @@ fn delete_save(path: &Path) -> std::io::Result<()> {
     if path.extension().is_none_or(|x| x != fnv_save::EXTENSION) {
         return Err(std::io::Error::other("not a save file"));
     }
+    // Another game's save is refused; one whose header cannot be read (truncated, broken)
+    // can still be deleted, as before (TES4Forever #14).
     let active = crate::save::active_save_game_kind();
-    let header = fnv_save::read_header(path)
-        .map_err(|e| std::io::Error::other(format!("cannot verify save header: {e}")))?
-        .header;
-    if header.game_kind != active {
+    if fnv_save::read_header(path).is_ok_and(|h| h.header.game_kind != active) {
         return Err(std::io::Error::other("save belongs to a different game"));
     }
     std::fs::remove_file(path)?;
