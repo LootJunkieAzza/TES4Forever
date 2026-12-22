@@ -293,3 +293,59 @@ Separate from the aspect: the renderer sets the tree's larger side to the whole 
 (§5), while the billboards' opaque part covers 0.85-0.99 of the square (§4). If the
 billboard shows the tree at the BNAM size, the original bush is about 0.85 × BNAM wide,
 so NVForever's would be about 18 % larger [hypothesis].
+
+### TES4 recipe archive inventory and geometry calibration
+
+- [observed: 2026-12-22, TES IV: Oblivion GOTY Deluxe 1.2.0416 (GOG), generic
+  read-only BSA v103 reader and sequential `.spt` TLV walk matching the tag table
+  in `crates/fnv-spt/src/lib.rs` at `83a7750123ee`]:
+  - **Archive selection and deduplication:** Read `Oblivion - Meshes.bsa`
+    (version 103, flags `0x787`) and `DLCShiveringIsles - Meshes.bsa` (version 103,
+    flags `0x703`). Normalize each entry path to lowercase with backslash separators,
+    select entries whose folder begins with `trees` and whose filename ends with
+    `.spt`, and deduplicate by normalized path. That yields **113** base recipes and
+    **26** expansion recipes (**0** overlapping paths, **139** unique recipes). All
+    **139** parse with **0** unknown tags or truncation errors.
+  - **Parsed tag `10003` (UV-list entry count > 0) vs tag `13002` (last 4-byte
+    unsigned value):** **39** of 139 recipes contain a nonempty `10003` entry (all
+    **39** in the base archive; **0** in the expansion archive). For `13002 = 1`,
+    **59** recipes lack a nonempty `10003` entry and **35** include one (**94**
+    total). For `13002 = 2`, **41** lack a nonempty `10003` entry and **4** include
+    one (**45** total). All **26** expansion recipes carry a `13002` entry with no
+    nonempty `10003` entry.
+  - **Parsed tag `6012` (4-byte float entries per recipe, in file order):** All
+    **139** recipes end with a trailing `6012` value `<= 0.0`. Looking at the
+    penultimate `6012` entry (`freqs[-2] <= 0.0`), **5** of 139 recipes are `<= 0.0`
+    (**1** base, **4** expansion). Full `(entry_count, nonzero_indices)` counts:
+    `(3, (0, 1))` = **22** (all base), `(4, (0, 1))` = **5** (**1** base, **4**
+    expansion), `(4, (0, 1, 2))` = **106** (**84** base, **22** expansion),
+    `(5, (0, 1, 2, 3))` = **6** (all base).
+  - These counts report **parsed binary tag structure only**. They do not establish
+    original runtime behavior when a `10003` UV list is absent or whether a recipe
+    with no foliage texture produces zero cards at runtime.
+- [hypothesis] Inferred semantic roles for parsed tags (not verified against
+  authoritative format documentation): `6001` as restoring influence, `6002` as load
+  and `6003` as variation along a branch, `6004` as relative reach, `6005`/`6006`
+  as branch-radius bounds, `6007` as angle, `6010`–`6011` as attachment bounds,
+  `6012` as per-level child frequency, `10003` as frond UV-quad list, and `13002`
+  as frond style selector. No semantics are established for `6017`, flare fields, or
+  frond orientation.
+- [hypothesis] Changing only a material name in an earlier generator could alter
+  generated geometry; this is a suspected generator defect rather than evidence of
+  original runtime behavior. Measuring only the widest horizontal axis may understate
+  slenderness when forks occupy an uneven arc, and sparse terminal sprays versus
+  deep overlapping forks may need distinct spacing. A wider shoulder transition
+  before 85 degrees is hypothesized to reduce overlap on shallower forks; exact
+  numeric breakpoints remain unverified pending side-by-side probes near those
+  boundaries.
+- [design] Keep geometry generation independent of asset names, material names,
+  texture alpha, renderer clipping, projection, and camera. Use missing levels to
+  yield empty geometry; treat negative secondary reach as zero for curve fitting
+  while leaving the original curve and Fallout path unchanged. Bound raw card area
+  and frame-relative limits only on a measurable wood scaffold (zero-radius supports
+  may still carry cards), share lateral support across sibling attachments, and
+  keep empirical coefficients clearly separated from decoded binary fields.
+- [design] Runtime comparison of unmodified card projections, canopy voids,
+  missing-UV strip handling, and synthetic boundary regressions (including
+  negative-reach fitting and sibling-ring support bounds) are deferred to the
+  test-bearing implementation slice.

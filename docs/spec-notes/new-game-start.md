@@ -67,3 +67,44 @@ so the written lines match a fresh game (code: `GameStart::parse` in
 - #3229 asked the launcher to clear or flag those lines. The card flags them
   (`start::ttw_missing` in `crates/nvf-launcher/src/start.rs`), and TTW off clears them in
   one step: it writes the base game's two values above over TTW's.
+
+## TES4 interior New Game entry
+
+1. **Engine operation** [design] Resolve an interior placement before streaming and
+   dispatch the opening through the normal quest interpreter after `NewGame`.
+2. **Data-file observations** [observed: 2026-12-22, TES IV: Oblivion GOTY Deluxe
+   1.2.0416 (GOG), read-only generic INI text read and TES4 ESM record walk;
+   no executables or DLLs inspected]:
+   - Reading `[General]` from the shipped `Oblivion_default.ini` yields empty values
+     for `SStartingCell`, `SStartingCellX`, `SStartingCellY`, and `SStartingWorld`,
+     and no `sCharGenQuest` key.
+   - Walking `Oblivion.esm` alone (single-master load order) finds `QUST`
+     `0x0002466E` (`EDID` `Charactergen`) with `DATA` bytes `00 5A` (start-game-enabled
+     bit `0x01` is `0`). Its `INDX` stage 5 result script (`SCDA`, 153 bytes) contains
+     the little-endian opcodes `0x10E7` (`SetInCharGen`) and `0x109E` (`MoveTo`)
+     alongside matching `SCTX` calls (`setinchargen` and `player.moveto`).
+3. **Engine ownership policy** [design] All subsequent gameplay effects, dialogue,
+   quest progression, and rewards belong to the loaded plugin records and scripts,
+   never to engine-side quest rules. An unresolved explicit `sCharGenQuest` starts
+   nothing. An explicit quest uses normal quest startup with no implicit stage
+   dispatch. Missing or ambiguous destinations without a usable explicit cell return
+   a placement error and never synthesize coordinates. Engine-home imports
+   (`Oblivion.ini` and `Oblivion_default.ini`) yield to explicit engine settings,
+   never read the original game profile, and do not implement exterior grid starts.
+4. **Code divergence at base `83a7750123ee`** [observed: repository source at
+   `83a7750123ee`]: `engine/nvf-play/src/game_start.rs` defines the hardcoded
+   constants `OBLIVION_DEFAULT_CHARGEN_QUEST`, `OBLIVION_NEW_GAME_CELL`, and
+   `OBLIVION_NEW_GAME_START`; `engine/nvf-play/src/script.rs` (`new_game_start` and
+   `Runtime::start_opening`) consumes those constants rather than resolving an
+   opening entry generically from loaded plugin records.
+5. **Generalized startup pattern** [hypothesis] Original 2006 runtime dispatch when
+   `sCharGenQuest` is omitted has not yet been probed in-game. As a candidate
+   generic rule for arbitrary plugins, absent an explicit `sCharGenQuest`, search
+   for a unique unconditional quest-stage result script containing `SetInCharGen`
+   enabled followed by a player `MoveTo`, resolving local slots through the winning
+   plugin and restricting candidates to an explicit `SStartingCell` when given (or
+   falling back to a placed marker inside that explicit cell).
+6. **Disproof controls** [design] A missing explicit quest, unrelated cell,
+   ambiguous entry, or Fallout load order starting an inferred stage violates this
+   contract. Verify with synthetic remapped stages and destinations as well as the
+   installed master.
