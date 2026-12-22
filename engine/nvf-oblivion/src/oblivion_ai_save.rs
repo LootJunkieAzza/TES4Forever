@@ -94,6 +94,10 @@ pub(crate) fn reset_runtime(world: &mut World) {
     reset_res::<OblivionActiveArrows>(world);
     reset_res::<OblivionMagicRuntime>(world);
     reset_res::<OblivionMagicActorEffects>(world);
+    // As the AI part's own load does (`restore_payload`); a save without that part (an older
+    // one) does not keep the last game's bounty, packages and NPC timers (TES4Forever #14).
+    // Path grids and faction reactions are built again from the load order.
+    reset_res::<crate::ai::OblivionAiSystemState>(world);
     if let Some(mut menu) = world.get_resource_mut::<crate::oblivion_menu::OblivionMenuState>() {
         menu.active_spell = None;
     }

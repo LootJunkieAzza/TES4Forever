@@ -1650,20 +1650,27 @@ fn automated_play_env_active() -> bool {
         .any(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
 }
 
-fn should_open_main_menu(args: &Args) -> bool {
-    if !args.menu {
+/// Whether the command line, as given, starts in a chosen place or under the pilot. Read
+/// before the new-game, save and Oblivion starts rewrite `cell`, `world` and `pos`: after
+/// those, every `--menu` run would look like a direct start (TES4Forever #14).
+fn direct_or_pilot(args: &Args) -> bool {
+    args.cell != "Goodsprings"
+        || args.world != "WastelandNV"
+        || args.pos.is_some()
+        || !args.pilot.is_empty()
+        || args.pilot_batch.is_some()
+        || args.pilot_follow
+}
+
+/// `direct`: [`direct_or_pilot`] of the arguments as parsed.
+fn should_open_main_menu(menu: bool, direct: bool) -> bool {
+    if !menu {
         return false;
     }
     if std::env::var("NVF_PLAY_TEST_MAIN_MENU").is_ok_and(|v| !v.trim().is_empty()) {
         return true;
     }
-    let direct_or_pilot = args.cell != "Goodsprings"
-        || args.world != "WastelandNV"
-        || args.pos.is_some()
-        || !args.pilot.is_empty()
-        || args.pilot_batch.is_some()
-        || args.pilot_follow;
-    !(direct_or_pilot || automated_play_env_active())
+    !(direct || automated_play_env_active())
 }
 
 /// The command line (program name first) with `--play --menu` added when none of its
@@ -1870,6 +1877,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
     #[cfg(windows)]
     launch_console::init(parsed.as_ref().is_ok_and(|args| args.console));
     let mut args = parsed.unwrap_or_else(|error| error.exit());
+    let direct_start = direct_or_pilot(&args);
     // The first line of the log (help, version and parse errors have exited above).
     eprintln!("{}", built_from_line(BUILT_FROM.get().copied()));
     let pilot_batch = match args.pilot_batch.as_deref().map(|path| pilot::batch::Manifest::read(path, args.pilot_known.as_deref())).transpose() {
@@ -3353,7 +3361,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
     if let Some(pe) = pending_ess {
         app.insert_resource(pe);
     }
-    if should_open_main_menu(&args) {
+    if should_open_main_menu(args.menu, direct_start) {
         app.insert_resource(nvf_play::main_menu::MainMenuStart);
     } else if args.play {
         // A run that starts in the world: held behind a loading screen until its cells,
@@ -4856,6 +4864,21 @@ mod tests {
     fn parse(a: &[&str]) -> Args {
         let line: Vec<String> = std::iter::once("nvforever").chain(a.iter().copied()).map(String::from).collect();
         Args::try_parse_from(with_default_mode(line)).unwrap()
+    }
+
+    /// TES4Forever #14: the launcher's `--play --menu` and a bare start open the main menu;
+    /// a chosen place or the pilot does not. Judged on the arguments as given, before the
+    /// new-game start writes its cell and position into them.
+    #[test]
+    fn the_menu_opens_unless_the_line_chooses_a_place() {
+        for line in [&["--play", "--menu"][..], &[]] {
+            let a = parse(line);
+            assert!(a.menu && !super::direct_or_pilot(&a), "{line:?}");
+        }
+        assert!(super::direct_or_pilot(&parse(&["--play", "--menu", "--cell", "GSDocMitchellHouse"])));
+        assert!(super::direct_or_pilot(&parse(&["--play", "--menu", "--pos", "0,0,0"])));
+        assert!(!super::should_open_main_menu(false, false));
+        assert!(!super::should_open_main_menu(true, true));
     }
 
     /// #5092: the text overlay starts with the build's tag while the version row is on.
