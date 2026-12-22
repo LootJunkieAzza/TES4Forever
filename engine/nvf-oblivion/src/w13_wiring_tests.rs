@@ -25,7 +25,8 @@ use std::sync::Arc;
 fn oblivion_gmsts_resource_reads_overrides_and_drives_live_consumers() {
     let defaults = OblivionGmsts::default();
     assert!(!defaults.loaded);
-    assert!((defaults.float_or("fMaxArmorRating", 0.0) - 85.0).abs() < 1e-4);
+    // No built-in table of the game's settings (#28): an unset one reads as the fallback.
+    assert!(defaults.float_or("fMaxArmorRating", 0.0).abs() < 1e-4);
     assert_eq!(defaults.barter().extra_barter_gold_master, 500);
     assert_eq!(defaults.training_and_luck().trainings_per_level, 5);
     assert!((defaults.enchanting().recharge_gold_mult - 1.0).abs() < 1e-4);
