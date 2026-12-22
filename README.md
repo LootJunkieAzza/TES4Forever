@@ -73,9 +73,8 @@ Once there is a build, report bugs and differences from the original in the
 
 ## Contributing
 
-Pull requests are welcome. The clean-room rules are NVForever's: read its
-[CONTRIBUTING.md](https://github.com/LootJunkieAzza/NVForever/blob/main/CONTRIBUTING.md)
-first. In short: no leaked or decompiled source, no game data in the repository, and
+Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [LEGAL.md](LEGAL.md) first; the
+clean-room rules are the same as NVForever's. In short: no leaked or decompiled source, no game data in the repository, and
 every format fact written down with where it came from.
 
 ## Support

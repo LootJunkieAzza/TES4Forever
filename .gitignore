@@ -26,6 +26,14 @@ baseline.json
 *.wav
 *.mp3
 *.fos
+*.ess
+*.obse
+*.nvse
+*.kfm
+*.ctl
+*.psa
+*.vso
+*.pso
 *.esl
 *.spt
 # Videos, bitmap fonts, shader packages and DLC marker files.
@@ -38,6 +46,8 @@ baseline.json
 *.dll
 # Screenshots and frames rendered from game data (F12, --screenshot, --timelapse).
 nvforever-*.png
+tes4forever-*.png
+TES4Forever *.png
 nvf-screenshot-*.png
 # Before/after progress pictures kept locally for pull requests and issues.
 /pr-pictures/
