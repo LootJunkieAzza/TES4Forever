@@ -278,7 +278,7 @@ fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
     // Stage 20 with CNAM log
     qust.extend_from_slice(&sub(b"INDX", &20i16.to_le_bytes()));
     qust.extend_from_slice(&sub(b"QSDT", &[0u8]));
-    qust.extend_from_slice(&sub(b"CNAM", b"Jauffre asked me to find Martin in Kvatch.\0"));
+    qust.extend_from_slice(&sub(b"CNAM", b"The keeper asked me to find the heir in the next town.\0"));
     // Top-level QSTA target A (ignores_locks=true), gated on legacy CTDT GetStage(quest)==10
     qust.extend_from_slice(&qsta(target_a, true));
     qust.extend_from_slice(&ctdt_eq(58, quest_id, 0, 10.0));
@@ -320,7 +320,7 @@ fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
     assert_eq!(g.oblivion_scripts.quest_updates[0].quest, FormId(quest_id));
     assert_eq!(g.oblivion_scripts.quest_updates[0].stage, 10);
     assert_eq!(g.oblivion_scripts.quest_updates[0].title, "Carry the Parcel");
-    assert!(g.oblivion_scripts.quest_updates[0].log.contains("Jauffre"));
+    assert!(g.oblivion_scripts.quest_updates[0].log.contains("keeper"));
     assert!(
         g.oblivion_scripts.messages.iter().any(|m| m.text.starts_with("Quest Updated: Carry the Parcel")),
         "Quest Updated message emitted"
