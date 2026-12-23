@@ -1,9 +1,10 @@
 use super::*;
 
 pub(super) fn clouds(data: &GameData, world: Option<&WorldData>) -> Vec<SkyShape> {
-    let plane = world
-        .and_then(|w| w.index.worldspaces.get(&w.world)?.edid.as_deref())
-        .is_some_and(|id| id.to_ascii_lowercase().contains("oblivion"));
+    // No worldspace is told apart by a word in its EditorID (#54): every one gets the
+    // same cloud domes until the data says otherwise.
+    let _ = world;
+    let plane = false;
     let mut clouds = sky_shapes(data, r"meshes\sky\clouds.nif");
     {
         // Cloud02 (upper) precedes Cloud01 (lower). The Plane supplies only

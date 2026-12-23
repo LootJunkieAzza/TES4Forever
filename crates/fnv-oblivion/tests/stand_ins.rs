@@ -1,14 +1,12 @@
 //! The stand-ins that replace removed game-setting values (#28) must not make a formula
-//! degenerate (#52): no level that needs no experience, no clamp whose range is empty, no
+//! degenerate (#52): no level that needs no experience, no
 //! distance cut-off at zero. These tests say nothing about the game's numbers.
 
 use fnv_oblivion::living_world::{
-    add_skill_xp_uesp, athletics_running_fatigue_regen, compute_stealth_detection, equip_horse_armor,
-    pickpocket_success_chance, uesp_required_skill_xp, HorseArmorKind, HorseState, StealthEyeInputs, StealthStatus,
+    add_skill_xp_uesp, athletics_running_fatigue_regen, compute_stealth_detection, pickpocket_success_chance,
+    uesp_required_skill_xp, StealthEyeInputs, StealthStatus,
 };
 use fnv_oblivion::rpg::{required_skill_xp, OblivionCharacterState, OblivionSkill};
-use fnv_oblivion::systems::HorseDef;
-use fnv_sim::FormId;
 
 #[test]
 fn a_skill_level_needs_experience() {
@@ -31,14 +29,6 @@ fn a_small_gain_does_not_max_a_skill() {
     let gained = add_skill_xp_uesp(&mut state, skill, 0.01);
     assert_eq!(gained, 0);
     assert_eq!(state.skills[skill.index()], before);
-}
-
-#[test]
-fn horse_armour_does_not_panic_and_keeps_health_positive() {
-    let def = HorseDef { form_id: FormId(0x0100_0001), name: "made-up horse".into(), speed_mult: 1.0 };
-    let mut horse = HorseState::from_def(&def, 120.0, true, false);
-    equip_horse_armor(&mut horse, HorseArmorKind::Steel);
-    assert!(horse.max_health >= 1.0);
 }
 
 #[test]

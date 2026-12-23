@@ -3000,7 +3000,7 @@ fn spawn_lockpick_inner(
                 lvl.spawn(outlined_text(&view.tier_label, 18.0, Color::srgba(0.99, 0.97, 0.90, 0.98)));
             });
             let pick_label = if view.has_skeleton_key {
-                "Skeleton Key".to_string()
+                "Picks left: unlimited".to_string()
             } else {
                 format!("Picks Left: {}", view.lockpicks)
             };
@@ -5429,34 +5429,13 @@ fn spawn_chargen_inner(
         .birthsigns
         .get(view.selected_birthsign)
         .map(String::as_str)
-        .unwrap_or("The Warrior");
+        .unwrap_or("");
     let sel_class = view
         .classes
         .get(view.selected_class)
         .map(String::as_str)
-        .unwrap_or("Warrior");
+        .unwrap_or("");
     let blue = super::style::INK_ROYAL_BLUE;
-    if let Some(cursor) = sewer_choice_idx {
-        spawn_gen_nine_slice(p, bsa, Val::Px(590.0), Val::Px(265.0), 22.0, Color::WHITE, |card| {
-            card.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceEvenly,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            }).with_children(|list| {
-                spawn_title(list, kit, "Before exiting the sewers, you may revise", 19.0, INK_BODY);
-                spawn_title(list, kit, "your character.", 19.0, INK_BODY);
-                for (i, label) in ["Edit Race", "Edit Birthsign", "Edit Class", "Finished - Exit Sewers"].iter().enumerate() {
-                    list.spawn((Node::default(), Pickable::default(), CardAction::Choose(i))).with_children(|entry| {
-                        spawn_title(entry, kit, label, 20.0, if cursor == i { blue } else { INK_DARK });
-                    });
-                }
-            });
-        });
-        return;
-    }
     if let Some(draft) = &view.draft {
         let choices = draft.options();
         let Some(&current) = choices.get(draft.cursor) else { return };

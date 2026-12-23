@@ -8,7 +8,7 @@ use fnv_game::oblivion_living_world::{
     can_reverse_pickpocket_item, effective_sneak_or_power_attack_multiplier,
     evaluate_mastery_perks, sneak_attack_multiplier, AyleidTrapState,
     CellRespawnTracker, FloraNode, HorseState, LeveledListDef, LeveledListKind,
-    MasteryPerkEffects, NirnrootTracker, PickpocketCooldownTracker,
+    MasteryPerkEffects, PickpocketCooldownTracker,
     SleepLevelUpSession, SneakAttackKind, StealthAlertTier, StealthStatus,
 };
 use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionCharacterState};
@@ -523,8 +523,6 @@ pub fn physics_collision_sfx_path(
 // ============================================================================
 
 #[allow(dead_code)]
-pub const NIRNROOT_HUM_SFX: &str = "sound\\fx\\ambient\\amb_nirnroot_lp.wav";
-#[allow(dead_code)]
 pub const LAVA_CAUSTICS_TEXTURE: &str = "textures\\fire\\lava\\caustics_001.dds";
 #[allow(dead_code)]
 pub const LAVA_CAUSTICS_GLOW_TEXTURE: &str = "textures\\fire\\lava\\caustics_001_g.dds";
@@ -863,39 +861,6 @@ pub const HORSE_SWIM_BACKWARD_KF: &str = "meshes\\creatures\\horse\\swimbackward
 pub const HORSE_SWIM_FORWARD_KF: &str = "meshes\\creatures\\horse\\swimforward.kf";
 pub const HORSE_SWIM_IDLE_KF: &str = "meshes\\creatures\\horse\\swimidle.kf";
 
-/// Official `DLCHorseArmor.bsa` armor variants.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OblivionHorseArmorKind {
-    None,
-    Elven,
-    Steel,
-}
-
-/// Verified body + bridle NIF paths for an armored horse.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HorseArmorNifs {
-    pub body: &'static str,
-    pub bridle: &'static str,
-}
-
-/// Returns the verified `DLCHorseArmor.bsa` NIF pair for `armor_kind`, or `None` when unarmored.
-#[allow(dead_code)]
-pub const fn horse_armor_nifs(armor_kind: OblivionHorseArmorKind) -> Option<HorseArmorNifs> {
-    match armor_kind {
-        OblivionHorseArmorKind::None => None,
-        OblivionHorseArmorKind::Elven => Some(HorseArmorNifs {
-            body: "meshes\\creatures\\horse\\armorelven.nif",
-            bridle: "meshes\\creatures\\horse\\bridleelven.nif",
-        }),
-        OblivionHorseArmorKind::Steel => Some(HorseArmorNifs {
-            body: "meshes\\creatures\\horse\\armorsteel.nif",
-            bridle: "meshes\\creatures\\horse\\bridlesteel.nif",
-        }),
-    }
-}
-
 /// Selects the verified horse creature KF animation path for the current movement state.
 pub fn horse_locomotion_kf(speed_ratio: f32, airborne: bool, swimming: bool) -> &'static str {
     let s = if speed_ratio.is_finite() { speed_ratio } else { 0.0 };
@@ -946,11 +911,7 @@ pub struct OblivionHorseMountState {
     pub mounted_entity: Option<Entity>,
     pub attach_bone: &'static str,
     pub attach_bone_entity: Option<Entity>,
-    pub armor_kind: OblivionHorseArmorKind,
-    pub armor_attached_entity: Option<Entity>,
     pub horse_state: Option<HorseState>,
-    pub shadowmere_storage: BTreeMap<FormId, u32>,
-    pub shadowmere_storage_open: bool,
     pub speed_ratio: f32,
     pub airborne: bool,
     pub swimming: bool,
@@ -965,11 +926,7 @@ impl Default for OblivionHorseMountState {
             mounted_entity: None,
             attach_bone: HORSE_ATTACH_BONE,
             attach_bone_entity: None,
-            armor_kind: OblivionHorseArmorKind::None,
-            armor_attached_entity: None,
             horse_state: None,
-            shadowmere_storage: BTreeMap::new(),
-            shadowmere_storage_open: false,
             speed_ratio: 0.0,
             airborne: false,
             swimming: false,
@@ -1007,10 +964,6 @@ pub struct OblivionSecundaMoonDisc {
 pub struct OblivionPrecipVisual {
     pub mesh_path: &'static str,
 }
-
-/// Marker on a spawned `DLCHorseArmor.bsa` barding mesh attached to a mounted horse.
-#[derive(Component)]
-pub struct OblivionHorseArmorVisual;
 
 /// Resolved leveled entry spawned for a cell (`LVLC`/`LVLI`/`LVSP`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1094,12 +1047,9 @@ impl Default for OblivionProgressionRuntime {
 #[derive(Resource, Debug, Default, Clone)]
 pub struct OblivionInteractablesState {
     pub flora_nodes: BTreeMap<FormId, FloraNode>,
-    pub nirnroot: NirnrootTracker,
     pub traps: BTreeMap<FormId, AyleidTrapState>,
     pub pending_sleep_level_up: Option<SleepLevelUpSession>,
-    pub active_nirnroot_hum_sfx: Option<&'static str>,
     pub last_activated_summary: Option<String>,
-    pub well_rng_counter: u64,
     pub harvested_refs: BTreeSet<u32>,
 }
 
@@ -1109,14 +1059,11 @@ pub struct OblivionInteractablesState {
 pub struct OblivionWorldCacheSnapshot {
     pub mounted_horse_ref: Option<u32>,
     pub horse_state: Option<HorseState>,
-    pub shadowmere_storage: BTreeMap<FormId, u32>,
     pub respawn_tracker: CellRespawnTracker,
     pub active_cell_id: Option<u32>,
     pub flora_nodes: BTreeMap<FormId, FloraNode>,
     pub harvested_refs: BTreeSet<u32>,
-    pub nirnroot: NirnrootTracker,
     pub traps: BTreeMap<FormId, AyleidTrapState>,
-    pub well_rng_counter: u64,
     pub sneaking: bool,
     pub detection_level: f32,
     pub pickpocket_cooldowns: PickpocketCooldownTracker,
@@ -1179,14 +1126,11 @@ pub fn snapshot_oblivion_world_caches(
     OblivionWorldCacheSnapshot {
         mounted_horse_ref: horse.mount_form_id,
         horse_state: horse.horse_state.clone(),
-        shadowmere_storage: horse.shadowmere_storage.clone(),
         respawn_tracker: leveled.respawn_tracker.clone(),
         active_cell_id: leveled.active_cell_id,
         flora_nodes: interactables.flora_nodes.clone(),
         harvested_refs: interactables.harvested_refs.clone(),
-        nirnroot: interactables.nirnroot.clone(),
         traps: interactables.traps.clone(),
-        well_rng_counter: interactables.well_rng_counter,
         sneaking: stealth.sneaking,
         detection_level: stealth.detection_level,
         pickpocket_cooldowns: stealth.pickpocket_cooldowns.clone(),
@@ -1209,11 +1153,8 @@ pub fn hydrate_oblivion_world_caches(
     horse.mount_form_id = snap.mounted_horse_ref;
     horse.mounted = snap.mounted_horse_ref.is_some();
     horse.horse_state = snap.horse_state.clone();
-    horse.shadowmere_storage = snap.shadowmere_storage.clone();
     horse.mounted_entity = None;
     horse.attach_bone_entity = None;
-    horse.armor_attached_entity = None;
-    horse.shadowmere_storage_open = false;
 
     leveled.respawn_tracker = snap.respawn_tracker.clone();
     leveled.active_cell_id = snap.active_cell_id;
@@ -1221,9 +1162,7 @@ pub fn hydrate_oblivion_world_caches(
 
     interactables.flora_nodes = snap.flora_nodes.clone();
     interactables.harvested_refs = snap.harvested_refs.clone();
-    interactables.nirnroot = snap.nirnroot.clone();
     interactables.traps = snap.traps.clone();
-    interactables.well_rng_counter = snap.well_rng_counter;
     interactables.pending_sleep_level_up = None;
 
     stealth.sneaking = snap.sneaking;
@@ -1277,18 +1216,8 @@ pub fn build_billboard_quad_mesh(size: f32) -> Mesh {
 
 /// Maps live `SkyState::weather` fields onto `OblivionWeatherKind`.
 pub fn weather_kind_from_sky(weather: &fnv_world::sky::Weather) -> OblivionWeatherKind {
-    if let Some(ref model) = weather.precipitation_model {
-        let low = model.to_ascii_lowercase();
-        if low.contains("snow") {
-            return OblivionWeatherKind::Snow;
-        }
-        if low.contains("rainheavy") || weather.lightning_frequency > 0 {
-            return OblivionWeatherKind::Thunderstorm;
-        }
-        if low.contains("rain") {
-            return OblivionWeatherKind::Rain;
-        }
-    }
+    // Decided by the weather record's classification bits only, not by words in its
+    // EditorID or its precipitation model's path (#54).
     if (weather.classification & 0x08) != 0 {
         return OblivionWeatherKind::Snow;
     }
@@ -1298,18 +1227,6 @@ pub fn weather_kind_from_sky(weather: &fnv_world::sky::Weather) -> OblivionWeath
         } else {
             OblivionWeatherKind::Rain
         };
-    }
-    if let Some(ref edid) = weather.edid {
-        let low = edid.to_ascii_lowercase();
-        if low.contains("fog") {
-            return OblivionWeatherKind::Fog;
-        }
-        if low.contains("overcast") {
-            return OblivionWeatherKind::Overcast;
-        }
-        if low.contains("cloud") {
-            return OblivionWeatherKind::Cloudy;
-        }
     }
     if (weather.classification & 0x02) != 0 {
         OblivionWeatherKind::Cloudy
@@ -1552,18 +1469,6 @@ mod tests {
         assert_eq!(horse_locomotion_kf(0.0, true, false), "meshes\\creatures\\horse\\jumpstart.kf");
         assert_eq!(horse_locomotion_kf(0.5, true, false), "meshes\\creatures\\horse\\jumploop.kf");
         assert_eq!(horse_locomotion_kf(-0.2, false, true), "meshes\\creatures\\horse\\swimbackward.kf");
-
-        let elven = horse_armor_nifs(OblivionHorseArmorKind::Elven);
-        assert_eq!(
-            elven.map(|a| (a.body, a.bridle)),
-            Some(("meshes\\creatures\\horse\\armorelven.nif", "meshes\\creatures\\horse\\bridleelven.nif"))
-        );
-        let steel = horse_armor_nifs(OblivionHorseArmorKind::Steel);
-        assert_eq!(
-            steel.map(|a| (a.body, a.bridle)),
-            Some(("meshes\\creatures\\horse\\armorsteel.nif", "meshes\\creatures\\horse\\bridlesteel.nif"))
-        );
-        assert_eq!(horse_armor_nifs(OblivionHorseArmorKind::None), None);
     }
 
     #[test]
@@ -1609,23 +1514,19 @@ mod tests {
 
     #[test]
     fn p0_5_world_cache_snapshot_hydrate_and_reset_drops_entities() {
-        let mut horse = OblivionHorseMountState {
+        let horse = OblivionHorseMountState {
             mounted: true,
             mount_form_id: Some(0x0003_2BF5),
             mounted_entity: Some(Entity::from_bits(42)),
             attach_bone_entity: Some(Entity::from_bits(43)),
-            armor_attached_entity: Some(Entity::from_bits(44)),
-            shadowmere_storage_open: true,
             ..Default::default()
         };
-        horse.shadowmere_storage.insert(FormId(0x0000_000F), 250);
 
         let leveled = OblivionLeveledWorldState {
             active_cell_id: Some(0x1234),
             ..Default::default()
         };
         let mut interactables = OblivionInteractablesState {
-            well_rng_counter: 9,
             ..Default::default()
         };
         interactables.harvested_refs.insert(0x0005_5555);
@@ -1647,19 +1548,14 @@ mod tests {
         assert_eq!(h2.mount_form_id, Some(0x0003_2BF5));
         assert_eq!(h2.mounted_entity, None);
         assert_eq!(h2.attach_bone_entity, None);
-        assert_eq!(h2.armor_attached_entity, None);
-        assert!(!h2.shadowmere_storage_open);
-        assert_eq!(h2.shadowmere_storage.get(&FormId(0x0000_000F)), Some(&250));
         assert_eq!(l2.active_cell_id, Some(0x1234));
         assert!(i2.harvested_refs.contains(&0x0005_5555));
-        assert_eq!(i2.well_rng_counter, 9);
         assert!(s2.sneaking);
         assert!((s2.detection_level - 37.5).abs() < 1e-4);
         assert_eq!(s2.nearest_detector, None);
 
         reset_oblivion_world_caches(&mut h2, &mut l2, &mut i2, &mut s2);
         assert!(!h2.mounted);
-        assert!(h2.shadowmere_storage.is_empty());
         assert_eq!(l2.active_cell_id, None);
         assert!(i2.harvested_refs.is_empty());
         assert!(!s2.sneaking);
