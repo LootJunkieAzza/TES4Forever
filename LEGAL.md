@@ -139,6 +139,10 @@ TES4Forever follows a clean-room process, in the spirit of OpenMW.
    be read as documentation for how MO2 lays out its instance and profile files; no code
    from it is copied, and any claim taken from it cites the MO2 file or function
    (maintainer decision 2026-12-10, #7251).
+   UESP's pages on how the game plays (its formulas, and the constants in them) are a
+   source too, each use cited by page (owner decision 2026-12-23, #33). That does not
+   lift the rules below on game text and on tables of record values: what the load
+   order holds is read from the load order.
 2. *The data files of a lawfully purchased copy.* We read the game's own archives and
    plugins and record what is in them: counts, layouts that decode with nothing left
    over, files that can be rewritten byte for byte.
