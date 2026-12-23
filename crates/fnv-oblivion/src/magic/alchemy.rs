@@ -45,7 +45,7 @@ pub const fn visible_ingredient_effects(alchemy_skill: u8) -> usize {
 pub enum CraftedKind {
     /// Contains at least one beneficial effect (drunk by the player).
     Potion,
-    /// All effects are hostile/detrimental (applied to Blade/Blunt/Bow via W2.1 `weapon_poison`).
+    /// All effects are hostile/detrimental (applied to Blade/Blunt/Bow via `weapon_poison`).
     Poison,
 }
 
@@ -62,7 +62,7 @@ pub struct CraftedAlchemyItem {
     pub kind: CraftedKind,
     pub effects: Vec<CraftedAlchemyEffect>,
     pub value: i32,
-    /// Brewing with stolen ingredients produces a clean non-stolen potion/poison (`GAP-16`).
+    /// Brewing with stolen ingredients produces a clean non-stolen potion/poison.
     #[serde(default)]
     pub stolen: bool,
     pub xp_awarded: f32,
@@ -130,7 +130,7 @@ pub fn preview_craft_alchemy(
         .all(|&sig| magic_data.effect_by_sig(sig).is_some_and(OblivionMagicEffectDef::is_harmful));
     let kind = if all_harmful { CraftedKind::Poison } else { CraftedKind::Potion };
 
-    // GAP-16: Effective_Alchemy = clamp(BaseAlchemy + 0.4 * (BaseLuck - 50), 0, 100);
+    // Effective_Alchemy = clamp(BaseAlchemy + 0.4 * (BaseLuck - 50), 0, 100);
     // Calcinator + Retort synergy uses 1.4x Calcinator bonus on positive effects.
     let luck = state.attribute(OblivionAttribute::Luck);
     let eff_alchemy = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);

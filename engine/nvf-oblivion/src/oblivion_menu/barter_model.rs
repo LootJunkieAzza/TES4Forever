@@ -1,4 +1,4 @@
-//! Stable Oblivion (TES4) Barter row identity model & pricing (`T141` / `P1-B2`).
+//! Stable Oblivion (TES4) Barter row identity model & pricing.
 //!
 //! Ensures the drawn barter list and the committed trade action use the exact same
 //! stable row identity (`BarterRowKey`), sorting order, and unit gold quote, and

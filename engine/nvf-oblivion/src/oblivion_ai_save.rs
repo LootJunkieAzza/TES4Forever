@@ -10,7 +10,7 @@ use serde_json::Value;
 #[serde(default)]
 pub struct AiPayload {
     pub bounty: i32,
-    /// Calendar day (`days_passed.floor()`) on which `NpcProgress::completed` was recorded (`P2-A2`).
+    /// Calendar day (`days_passed.floor()`) on which `NpcProgress::completed` was recorded.
     /// Absent (`None`) in older saves for backward-compatible restore.
     pub completed_day: Option<i64>,
     pub npcs: Vec<NpcProgress>,

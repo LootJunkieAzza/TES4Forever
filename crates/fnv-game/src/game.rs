@@ -3617,8 +3617,6 @@ pub struct OblivionWorldState {
     pub horses: BTreeMap<FormId, crate::oblivion_living_world::HorseState>,
     #[serde(default)]
     pub chapel_altar: crate::oblivion_living_world::ChapelAltarState,
-    #[serde(default)]
-    pub wayshrines: crate::oblivion_living_world::WayshrineTracker,
 }
 
 impl OblivionWorldState {

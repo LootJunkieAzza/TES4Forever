@@ -6,8 +6,7 @@
 //! stays `None` for FNV).
 //!
 //! Record layouts follow `schemas/oblivion/gameplay.json` (`BSGN`, `CLAS`, `SKIL`)
-//! and match the empirical `Oblivion.esm` sweep from W1.2 (20-byte TES4 headers,
-//! 13 `BSGN`, 111 `CLAS` in `Oblivion.esm` + 1 in `DLCMehrunesRazor.esp`, 21 `SKIL`).
+//! (20-byte TES4 headers) `[hypothesis]`.
 
 use fnv_esm::decode::{decode_sub, DecodeCtx, SubStatus};
 use fnv_esm::raw::Record;
@@ -55,13 +54,15 @@ pub const F_FATIGUE_RUN_BASE: f32 = 0.0;
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_FATIGUE_RUN_MULT: f32 = 1.0;
 
-/// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const F_SKILL_USE_EXP: f32 = 1.0;
+/// A constant of the formula for the experience a skill level needs
+/// `[documented: UESP Oblivion:Increasing_Skills]` (owner ruling on UESP as a source,
+/// LEGAL.md).
+pub const F_SKILL_USE_EXP: f32 = 1.5;
 
-/// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const F_SKILL_USE_FACTOR: f32 = 1.0;
+/// A constant of the formula for the experience a skill level needs
+/// `[documented: UESP Oblivion:Increasing_Skills]` (owner ruling on UESP as a source,
+/// LEGAL.md).
+pub const F_SKILL_USE_FACTOR: f32 = 0.35;
 
 /// The game's value is not kept here (#28): it is read from the load order. Until that
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
@@ -334,7 +335,7 @@ impl OblivionSkill {
         }
     }
 
-    /// Canonical specialization for this skill [observed: `Oblivion.esm` `SKIL.DATA`].
+    /// Canonical specialization for this skill [hypothesis].
     pub const fn specialization(self) -> OblivionSpecialization {
         match self {
             Self::Armorer
@@ -361,7 +362,7 @@ impl OblivionSkill {
         }
     }
 
-    /// Canonical governing attribute for this skill [observed: `Oblivion.esm` `SKIL.DATA`].
+    /// Canonical governing attribute for this skill [hypothesis].
     pub const fn governing_attribute(self) -> OblivionAttribute {
         match self {
             Self::Blade | Self::Blunt | Self::HandToHand => OblivionAttribute::Strength,
@@ -832,7 +833,8 @@ pub fn starting_health(endurance: u8) -> f32 {
     f32::from(endurance) * STARTING_HEALTH_ENDURANCE_MULT
 }
 
-/// Per-level Health gain = `Endurance * fStatsHealthLevelMult` (`0.1`).
+/// Per-level Health gain = `Endurance * fStatsHealthLevelMult`; the multiplier here is the
+/// neutral stand-in `F_STATS_HEALTH_LEVEL_MULT` until the load order's setting is read (#28).
 pub fn health_gain_per_level(endurance: u8) -> f32 {
     f32::from(endurance) * F_STATS_HEALTH_LEVEL_MULT
 }
@@ -906,7 +908,7 @@ pub struct LevelUpResult {
     pub remaining_major_skill_ups: u32,
 }
 
-/// Complete serializable Oblivion character RPG state (designed for W1.6 save persistence).
+/// Complete serializable Oblivion character RPG state (designed for save persistence).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OblivionCharacterState {
     pub level: u32,

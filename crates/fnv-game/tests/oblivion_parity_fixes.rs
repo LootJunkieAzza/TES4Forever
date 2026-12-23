@@ -1,15 +1,15 @@
-//! Surgical regression & parity tests for Native Oblivion P0/P1 core fixes (`T73`):
-//! - P0-1 & P0-2: TES4 `QUST.QSTA` targets without `QOBJ`, legacy 20-byte `CTDT` on `QUST`,
+//! Surgical regression & parity tests for Native Oblivion core fixes:
+//! - TES4 `QUST.QSTA` targets without `QOBJ`, legacy 20-byte `CTDT` on `QUST`,
 //!   and `Game::check_quest_targets` exposure for compass/map markers (plus real `Oblivion.esm`
 //!   count == 1,228 check).
-//! - P0-3: Interactive `OP_MESSAGE_BOX` (`0x1000`) choice prompt (no auto-click on button 0).
-//! - P0-4: `OP_CAST` (`0x101E`) -> `on_magic_effect_hit` (including TES4 4-byte `SPEL.EFID` FourCC).
-//! - P0-5: `OP_POS_WORLD` (`0x1078`) exterior cell AND worldspace transfer + `EventKind::Moved`.
-//! - P0-7: `OP_GOTO_JAIL` (`player_in_jail = true` + teleport + Evidence Chest), `CTDA_IS_YIELDING`,
+//! - Interactive `OP_MESSAGE_BOX` (`0x1000`) choice prompt (no auto-click on button 0).
+//! - `OP_CAST` (`0x101E`) -> `on_magic_effect_hit` (including TES4 4-byte `SPEL.EFID` FourCC).
+//! - `OP_POS_WORLD` (`0x1078`) exterior cell AND worldspace transfer + `EventKind::Moved`.
+//! - `OP_GOTO_JAIL` (`player_in_jail = true` + teleport + Evidence Chest), `CTDA_IS_YIELDING`,
 //!   `Begin OnAlarm` (`0x000D`) runtime dispatch.
-//! - P1-1: `"Quest Updated"` banners on `SetStage` for Oblivion `CNAM` logs.
-//! - P1-2: TES4 `PKDT` type `11` -> `PackageType::CastMagic` (FNV unaffected) + `IsContinuingPackagePCNear`.
-//! - P1-3: `GameSnapshot` round-trip persistence for ALL `OblivionWorldState` systems with zero
+//! - `"Quest Updated"` banners on `SetStage` for Oblivion `CNAM` logs.
+//! - TES4 `PKDT` type `11` -> `PackageType::CastMagic` (FNV unaffected) + `IsContinuingPackagePCNear`.
+//! - `GameSnapshot` round-trip persistence for ALL `OblivionWorldState` systems with zero
 //!   FNV save-format footprint + `EssLoadedSave -> GameSnapshot` + `fnv_save::list()` `.ess` discovery.
 //! - Consolidation: unified Crime/Arrest, Horses, Wayshrines, and Vampirism state on `Game`.
 
@@ -243,7 +243,7 @@ fn build_event_setstage_scda(event_code: u16, param: &[u8], stage: i32) -> Vec<u
     scda
 }
 
-// ---- P0-1 & P0-2: QUST.QSTA (no QOBJ) + CTDT + check_quest_targets -----------
+// ---- QUST.QSTA (no QOBJ) + CTDT + check_quest_targets ------------------------
 
 #[test]
 fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
@@ -293,7 +293,7 @@ fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
     // Stopped quest exposes 0 targets.
     assert!(g.check_quest_targets(FormId(quest_id)).is_empty());
 
-    // Stage 10 -> target A shown, target B hidden + P1-1 Quest Updated banner emitted!
+    // Stage 10 -> target A shown, target B hidden + Quest Updated banner emitted!
     assert!(g.set_stage(FormId(quest_id), 10));
     let checks10 = g.check_quest_targets(FormId(quest_id));
     assert_eq!(checks10.len(), 2);
@@ -303,7 +303,7 @@ fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
     assert_eq!(checks10[1].target, FormId(target_b));
     assert!(!checks10[1].shown);
 
-    // P1-1: Verify "Quest Updated" banner emitted on SetStage with CNAM log!
+    // Verify "Quest Updated" banner emitted on SetStage with CNAM log!
     assert_eq!(g.oblivion_scripts.quest_updates.len(), 1);
     assert_eq!(g.oblivion_scripts.quest_updates[0].quest, FormId(quest_id));
     assert_eq!(g.oblivion_scripts.quest_updates[0].stage, 10);
@@ -330,7 +330,7 @@ fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
     assert!(g.check_quest_targets(FormId(quest_id)).is_empty());
 }
 
-// ---- P0-3: Interactive MessageBox (no auto-click button 0) -------------------
+// ---- Interactive MessageBox (no auto-click button 0) -------------------------
 
 #[test]
 fn oblivion_messagebox_interactive_vs_ok_vs_headless() {
@@ -382,7 +382,7 @@ fn oblivion_messagebox_interactive_vs_ok_vs_headless() {
     }
 }
 
-// ---- P0-4: OP_CAST (0x101E) -> on_magic_effect_hit (incl. TES4 4CC EFID) -----
+// ---- OP_CAST (0x101E) -> on_magic_effect_hit (incl. TES4 4CC EFID) -----------
 
 #[test]
 fn oblivion_op_cast_dispatches_on_magic_effect_hit_with_tes4_fourcc() {
@@ -395,16 +395,16 @@ fn oblivion_op_cast_dispatches_on_magic_effect_hit_with_tes4_fourcc() {
 
     // QUST with stage 50
     let mut qust = Vec::new();
-    qust.extend_from_slice(&sub(b"EDID", b"MG10VahtacenTest\0"));
+    qust.extend_from_slice(&sub(b"EDID", b"TestPillarQuest\0"));
     qust.extend_from_slice(&sub(b"INDX", &50i16.to_le_bytes()));
     qust.extend_from_slice(&sub(b"QSDT", &[0u8]));
 
-    // SPEL with TES4 4-byte ASCII EFID "FIDG" (Fire Damage)
+    // SPEL with TES4 4-byte ASCII EFID "FIDG"
     let mut spel = Vec::new();
-    spel.extend_from_slice(&sub(b"EDID", b"StandardFireDamageTarget1Novice\0"));
+    spel.extend_from_slice(&sub(b"EDID", b"TestFireSpell\0"));
     spel.extend_from_slice(&sub(b"EFID", b"FIDG"));
 
-    // Pillar script: `Begin OnMagicEffectHit FIDG -> SetStage MG10VahtacenTest 50`
+    // Pillar script: `Begin OnMagicEffectHit FIDG -> SetStage TestPillarQuest 50`
     // Param encoded as 1 param (`u16=1`), tagged int `b'n'` + 4CC `b"FIDG"` LE u32.
     let mut hit_param = Vec::new();
     hit_param.extend_from_slice(&1u16.to_le_bytes());
@@ -414,12 +414,12 @@ fn oblivion_op_cast_dispatches_on_magic_effect_hit_with_tes4_fourcc() {
 
     // ACTI base with SCRI = pillar_script
     let mut acti = Vec::new();
-    acti.extend_from_slice(&sub(b"EDID", b"VahtacenPillar\0"));
+    acti.extend_from_slice(&sub(b"EDID", b"TestPillar\0"));
     acti.extend_from_slice(&sub(b"SCRI", &pillar_script.to_le_bytes()));
 
     // Interior CELL + placed REFR for pillar
     let mut cell_body = Vec::new();
-    cell_body.extend_from_slice(&sub(b"EDID", b"Vahtacen02\0"));
+    cell_body.extend_from_slice(&sub(b"EDID", b"TestRuinCell\0"));
     cell_body.extend_from_slice(&sub(b"DATA", &[1u8])); // Interior
     let mut refr_body = Vec::new();
     refr_body.extend_from_slice(&sub(b"NAME", &pillar_base.to_le_bytes()));
@@ -437,7 +437,7 @@ fn oblivion_op_cast_dispatches_on_magic_effect_hit_with_tes4_fourcc() {
     let groups = [
         grup_top(b"QUST", &rec(b"QUST", quest_id, 0, &qust, true), true),
         grup_top(b"SPEL", &rec(b"SPEL", flare_spell, 0, &spel, true), true),
-        grup_top(b"SCPT", &scpt_rec(pillar_script, "VahtacenPillarScript", &scda, &[quest_id], true), true),
+        grup_top(b"SCPT", &scpt_rec(pillar_script, "TestPillarScript", &scda, &[quest_id], true), true),
         grup_top(b"ACTI", &rec(b"ACTI", pillar_base, 0, &acti, true), true),
         grup_top(b"CELL", &cell_group, true),
     ];
@@ -478,13 +478,13 @@ fn oblivion_op_cast_dispatches_on_magic_effect_hit_with_tes4_fourcc() {
     assert_eq!(
         g.quests.get(&FormId(quest_id)).map(|q| q.stage()),
         Some(50),
-        "OP_CAST fired Begin OnMagicEffectHit FIDG and advanced MG10VahtacenTest to stage 50"
+        "OP_CAST fired Begin OnMagicEffectHit FIDG and advanced TestPillarQuest to stage 50"
     );
 }
 
-// ---- P0-5: OP_POS_WORLD (0x1078) changes cell AND worldspace -----------------
+// ---- OP_POS_WORLD (0x1078) changes cell AND worldspace -----------------------
 
-// ---- P0-7: OP_GOTO_JAIL, CTDA_IS_YIELDING, Begin OnAlarm (0x000D) ------------
+// ---- OP_GOTO_JAIL, CTDA_IS_YIELDING, Begin OnAlarm (0x000D) ------------------
 
 #[test]
 fn oblivion_goto_jail_yielding_and_on_alarm_dispatch() {
@@ -510,11 +510,11 @@ fn oblivion_goto_jail_yielding_and_on_alarm_dispatch() {
     let scda = build_event_setstage_scda(obl::ON_ALARM_BLOCK, &alarm_param, 30);
 
     let mut npc = Vec::new();
-    npc.extend_from_slice(&sub(b"EDID", b"ICGuard\0"));
+    npc.extend_from_slice(&sub(b"EDID", b"TestGuard\0"));
     npc.extend_from_slice(&sub(b"SCRI", &guard_script.to_le_bytes()));
 
     let mut cell_body = Vec::new();
-    cell_body.extend_from_slice(&sub(b"EDID", b"ICMarket\0"));
+    cell_body.extend_from_slice(&sub(b"EDID", b"TestMarket\0"));
     cell_body.extend_from_slice(&sub(b"DATA", &[1u8]));
     let refr_body = sub(b"NAME", &guard_base.to_le_bytes());
     let market_group = [
@@ -530,7 +530,7 @@ fn oblivion_goto_jail_yielding_and_on_alarm_dispatch() {
 
     let groups = [
         grup_top(b"QUST", &rec(b"QUST", quest_id, 0, &qust, true), true),
-        grup_top(b"SCPT", &scpt_rec(guard_script, "ICGuardAlarmScript", &scda, &[quest_id], true), true),
+        grup_top(b"SCPT", &scpt_rec(guard_script, "TestGuardAlarmScript", &scda, &[quest_id], true), true),
         grup_top(b"NPC_", &rec(b"NPC_", guard_base, 0, &npc, true), true),
         grup_top(b"MISC", &rec(b"MISC", stolen_gem.0, 0, &sub(b"EDID", b"StolenGem\0"), true), true),
         grup_top(b"CELL", &market_group, true),
@@ -594,7 +594,7 @@ fn oblivion_goto_jail_yielding_and_on_alarm_dispatch() {
     assert!(!g.oblivion_world.stolen_inventory.is_stolen(stolen_gem));
 }
 
-// ---- P1-2: PKDT 11 CastMagic (TES4 vs FNV) & IsContinuingPackagePCNear -------
+// ---- PKDT 11 CastMagic (TES4 vs FNV) & IsContinuingPackagePCNear -------------
 
 #[test]
 fn oblivion_pkdt_11_cast_magic_and_continuing_package_pc_near() {
@@ -653,11 +653,11 @@ fn oblivion_pkdt_11_cast_magic_and_continuing_package_pc_near() {
     let _ = PackageDef::default();
 }
 
-// ---- P1-3: GameSnapshot round-trip persistence + zero FNV footprint ----------
+// ---- GameSnapshot round-trip persistence + zero FNV footprint ----------------
 
 // ---- Consolidation: Vampire Feed/Cure, Wayshrines, Chapel Bounty, Gate Close -
 
-// ---- P1-3: .ess listing in fnv_save::list() & EssLoadedSave -> GameSnapshot --
+// ---- .ess listing in fnv_save::list() & EssLoadedSave -> GameSnapshot --------
 
 fn build_synthetic_ess() -> Vec<u8> {
     let mut b = Vec::new();
@@ -670,11 +670,11 @@ fn build_synthetic_ess() -> Vec<u8> {
     // save_header payload
     let mut sh = Vec::new();
     sh.extend_from_slice(&1u32.to_le_bytes()); // save_num
-    let pc_name = b"HeroOfKvatch\0";
+    let pc_name = b"TestHero\0";
     sh.push(pc_name.len() as u8);
     sh.extend_from_slice(pc_name);
     sh.extend_from_slice(&12u16.to_le_bytes()); // pc_level
-    let loc = b"Imperial City Market District\0";
+    let loc = b"Test District\0";
     sh.push(loc.len() as u8);
     sh.extend_from_slice(loc);
     sh.extend_from_slice(&42.5f32.to_le_bytes()); // game_days
@@ -702,17 +702,17 @@ fn build_synthetic_ess() -> Vec<u8> {
 
     // Trailing form_ids table:
     // index 0: 0 (unused), 1: PLAYER_BASE (0x07), 2: PLAYER_REF (0x14),
-    // 3: MQ02 (0x0001_E724), 4: GLOB (0x0000_0037), 5: GOLD_001 (0x0000_000F),
-    // 6: FACT (0x0002_2296), 7: SPEL (0x0003_C3DA)
+    // 3: the test quest (0x0000_2B01), 4: GLOB (0x0000_0037), 5: GOLD_001 (0x0000_000F),
+    // 6: FACT (0x0000_2B02), 7: SPEL (0x0000_2B03)
     let form_ids: [u32; 8] = [
         0,
         PLAYER_BASE_FORM_ID,
         PLAYER_REF_FORM_ID,
-        0x0001_E724,
+        0x0000_2B01,
         0x0000_0037,
         GOLD_001.0,
-        0x0002_2296,
-        0x0003_C3DA,
+        0x0000_2B02,
+        0x0000_2B03,
     ];
 
     // Change records (raw FormIDs in headers, UESP type codes: GLOB=4, QUST=59, NPC_=35, ACHR=50):
@@ -726,7 +726,7 @@ fn build_synthetic_ess() -> Vec<u8> {
     rec1.extend_from_slice(&(g_data.len() as u16).to_le_bytes());
     rec1.extend_from_slice(&g_data);
 
-    // 2. QUST MQ02: active (0x02), stages 10 and 20 done (the current stage is the highest
+    // 2. QUST the test quest: active (0x02), stages 10 and 20 done (the current stage is the highest
     // done), one script variable 7.0. In the importer's v125 wire order (fnv-save's
     // ess_import.rs fixture; TES4Forever #13): QuestFlags (1B) -> QuestStages (stageNum, then
     // index, flag, entryNum per stage) -> QuestScript (u16 dataNum, u8, 12-byte variables).
@@ -741,7 +741,7 @@ fn build_synthetic_ess() -> Vec<u8> {
     q_data.extend_from_slice(&0u32.to_le_bytes());
     q_data.extend_from_slice(&7.0f64.to_le_bytes());
     let mut rec2 = Vec::new();
-    rec2.extend_from_slice(&0x0001_E724u32.to_le_bytes()); // raw FormID MQ02
+    rec2.extend_from_slice(&0x0000_2B01u32.to_le_bytes()); // raw FormID the test quest
     rec2.push(59u8); // EssFormType::Qust
     rec2.extend_from_slice(&(CHANGE_QUST_FLAGS | CHANGE_QUST_STAGES | CHANGE_QUST_SCRIPT_VARS).to_le_bytes());
     rec2.push(125u8);
@@ -843,12 +843,12 @@ fn ess_save_listed_by_fnv_save_and_converted_to_restorable_game_snapshot() {
         .expect(".ess listed");
     assert_eq!(ess_entry.1.game_kind, SaveGameKind::Oblivion);
     assert_eq!(ess_entry.1.kind, SaveKind::Quick);
-    assert_eq!(ess_entry.1.player_name, "HeroOfKvatch");
+    assert_eq!(ess_entry.1.player_name, "TestHero");
     assert_eq!(ess_entry.1.level, 12);
 
     // 2. fnv_save::read_header() on .ess returns valid PNG thumbnail!
     let read_ess = fnv_save::read_header(&ess_path).expect("read_header supports .ess");
-    assert_eq!(read_ess.header.player_name, "HeroOfKvatch");
+    assert_eq!(read_ess.header.player_name, "TestHero");
     assert!(read_ess.shot.starts_with(b"\x89PNG\r\n\x1a\n"), "PNG magic on .ess thumbnail");
 
     // 3. EssLoadedSave -> GameSnapshot -> Game::restore round-trip!
@@ -882,21 +882,21 @@ fn ess_save_listed_by_fnv_save_and_converted_to_restorable_game_snapshot() {
     )
     .expect("restore Game from converted .ess GameSnapshot");
 
-    assert_eq!(restored.player.name.as_deref(), Some("HeroOfKvatch"));
+    assert_eq!(restored.player.name.as_deref(), Some("TestHero"));
     let obl = restored.player.oblivion.as_ref().expect("OblivionCharacterState populated");
     assert_eq!(obl.level, 12);
     assert_eq!(obl.attributes[OblivionAttribute::Endurance.index()], 65);
     assert_eq!(obl.skills[OblivionSkill::Blade.index()], 42);
-    assert!(obl.known_spells.contains(&FormId(0x0003_C3DA)));
+    assert!(obl.known_spells.contains(&FormId(0x0000_2B03)));
     assert_eq!(restored.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0), 500);
     assert_eq!(
-        restored.extra.get(&FormId::PLAYER_REF).and_then(|e| e.factions.get(&FormId(0x0002_2296))),
+        restored.extra.get(&FormId::PLAYER_REF).and_then(|e| e.factions.get(&FormId(0x0000_2B02))),
         Some(&2)
     );
-    let mq02 = restored.quests.get(&FormId(0x0001_E724)).expect("MQ02 quest restored");
-    assert!(mq02.running && !mq02.completed);
-    assert_eq!(mq02.stage(), 20);
-    assert!(mq02.stages_done.contains(&10) && mq02.stages_done.contains(&20));
+    let tq = restored.quests.get(&FormId(0x0000_2B01)).expect("the test quest is restored");
+    assert!(tq.running && !tq.completed);
+    assert_eq!(tq.stage(), 20);
+    assert!(tq.stages_done.contains(&10) && tq.stages_done.contains(&20));
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -973,7 +973,6 @@ fn real_oblivion_esm_decodes_all_1228_qsta_targets_ctdt_and_pkdt_cast_magic() {
         HeaderFormat::Tes4,
     );
     let schema = Schema::load_dir(&schema_dir).expect("oblivion schema");
-    let forms = FormStore::build(&lo, &schema);
     let refs = RefTable::build(&lo, &schema);
     let table = FunctionTable::builtin().expect("builtin table");
     let functions: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
@@ -994,18 +993,4 @@ fn real_oblivion_esm_decodes_all_1228_qsta_targets_ctdt_and_pkdt_cast_magic() {
 
     let spel_with_effects = data.effect_items.len();
     assert!(spel_with_effects > 500, "expected TES4 SPEL/ENCH/ALCH/INGR 4CC EFID effects decoded, got {spel_with_effects}");
-
-    // Verify check_quest_targets evaluates real MQ02 QSTA target (Jauffre 0x0001CB98,
-    // gated by `GetStage MQ02 > 10`): hidden at stage 10, shown at stage 20!
-    let mq02 = data.by_edid("MQ02").expect("MQ02 exists");
-    let mut g = Game::new(&data, World::new(&forms, &refs, SimConfig::default()), GameConfig::default());
-    assert!(g.set_stage(mq02, 10));
-    let targets10 = g.check_quest_targets(mq02);
-    assert_eq!(targets10.len(), 1, "MQ02 exposes its QSTA target");
-    assert!(!targets10[0].shown, "MQ02 target is gated on GetStage > 10, so hidden at stage 10");
-    assert!(g.set_stage(mq02, 20));
-    let targets20 = g.check_quest_targets(mq02);
-    assert_eq!(targets20.len(), 1);
-    assert!(targets20[0].shown, "MQ02 target (Jauffre) must be shown at stage 20");
-    assert!(!g.oblivion_scripts.quest_updates.is_empty(), "MQ02 stage 20 must emit Quest Updated banner");
 }

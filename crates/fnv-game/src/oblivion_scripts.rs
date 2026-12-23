@@ -199,9 +199,6 @@ pub struct OblivionScriptState {
     /// stacking or clobbering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub race_base_attributes: Option<[u8; 8]>,
-    /// Whether the `CGSewerExitGate01` final review prompt is currently active.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub sewer_exit_review_open: bool,
     /// Whether class favored-attribute bonuses have already been applied (covers
     /// both named standard classes and custom classes where `state.class` is `None`).
     #[serde(default, skip_serializing_if = "is_false")]
@@ -287,7 +284,6 @@ impl OblivionScriptState {
             && self.birthsign_magicka_bonus_bits == 0
             && self.effect_magicka_bonus_bits == 0
             && self.race_base_attributes.is_none()
-            && !self.sewer_exit_review_open
             && !self.class_bonuses_applied
             && self.custom_spells.is_empty()
             && self.custom_enchants.is_empty()

@@ -6,16 +6,13 @@
 
 use fnv_esm::{LoadOrder, Plugin, Schema};
 use fnv_game::data::GameData;
-use fnv_game::functions::Ctx;
 use fnv_game::game::{Game, GameConfig};
 use fnv_game::oblivion_rpg::{OblivionCharacterState, OblivionSpecialization, CLASS_FLAG_GUARD};
 use fnv_script::oblivion as obl;
-use fnv_script::vm::{ArgValue, Value};
 use fnv_script::FunctionTable;
 use fnv_sim::{FormId, FormStore, RefTable, SimConfig, World};
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::Arc;
 
 const OFFICIAL_PLUGINS: &[&str] = &[
     "Oblivion.esm",
@@ -48,23 +45,6 @@ fn load_official_oblivion() -> Option<(Vec<Plugin>, Schema, FunctionTable, serde
     let table = FunctionTable::builtin().expect("builtin table");
     let functions: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).expect("functions.json");
     Some((plugins, schema, table, functions))
-}
-
-fn ctx(opcode: u16, on: Option<FormId>) -> Ctx {
-    Ctx {
-        unit: Arc::from("walkthrough|oblivion"),
-        opcode,
-        on,
-        self_ref: on,
-        action_ref: None,
-        quest: None,
-        inst: None,
-        in_condition: false,
-    }
-}
-
-fn find_quest_by_edid(data: &GameData, edid: &str) -> Option<FormId> {
-    data.by_edid(edid).filter(|id| data.quests.contains_key(id))
 }
 
 fn collect_stmt_calls(stmt: &fnv_script::ir::Stmt, out: &mut BTreeSet<u16>) {
@@ -182,127 +162,37 @@ fn real_esm_headless_quest_walkthroughs_and_coverage() {
     }
     eprintln!("INFO+PACK CTDA coverage: {ctda_handled}/{ctda_total} unhandled={ctda_unhandled:?}");
 
-    // Run real script execution walkthroughs.
+    // Start every quest the load order has and let the scripts run: no quest, stage or
+    // character is named here (#53); what happens comes from the records.
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
     g.player.oblivion = Some(OblivionCharacterState {
-        birthsign: Some(FormId(0x0001_FD93)), // The Mage
-        class: Some(FormId(0x0002_37A8)),     // Acrobat
         specialization: OblivionSpecialization::Stealth,
         ..Default::default()
     });
-
-    // 1. CharacterGen (Imperial Prison -> Sewer Exit)
-    let cg = FormId(0x0002_466E);
-    assert!(data.quests.contains_key(&cg));
-    g.start_quest(cg);
-    g.set_stage(cg, 87);
-    g.set_stage(cg, 88);
-    let _ = g.call_function(&ctx(obl::OP_SET_CRIME_GOLD, None), &[ArgValue::Value(Value::Num(0.0))]);
-
-    // 2. Main Quest (MQ01 -> MQ02 -> MQ04/MQ05 Kvatch -> MQ06 -> MQ14/MQ15/MQ16)
-    for (edid, stage) in [
-        ("MQ01", 100),
-        ("MQ02", 100),
-        ("MQ04", 100),
-        ("MQ05", 10),
-        ("MQ06", 100),
-        ("MQ14", 50),
-        ("MQ15", 100),
-        ("MQ16", 14),
-    ] {
-        let q = find_quest_by_edid(&data, edid).unwrap_or_else(|| panic!("missing quest {edid}"));
-        g.start_quest(q);
-        g.set_stage(q, stage);
-    }
-    // Sigil stone closes current Oblivion Gate (MQ04/MQ10)
-    let _ = g.call_function(&ctx(obl::OP_CLOSE_CURRENT_OBLIVION_GATE, None), &[ArgValue::Value(Value::Num(1.0))]);
-    assert!(g.oblivion_scripts.current_gate_closed_count >= 1);
-
-    // 3. Guilds + Arena
-    for (edid, stage) in [
-        ("FG00Expulsion", 10),
-        ("FGC01Rats", 100),
-        ("MG00General", 10),
-        ("MGExpulsion01", 10),
-        ("TG02Taxes", 10),
-        ("TG03Elven", 10),
-        ("TG04Mistake", 10),
-        ("TGExpelled", 10),
-        ("TGStolenGoods", 25),
-        ("Dark01Knife", 100),
-        ("DarkExileControl", 10),
-        ("ArenaDialogue", 10),
-    ] {
-        let q = find_quest_by_edid(&data, edid).unwrap_or_else(|| panic!("missing quest {edid}"));
-        g.start_quest(q);
-        g.set_stage(q, stage);
+    let quest_ids: Vec<FormId> = data.quests.keys().copied().collect();
+    for q in &quest_ids {
+        g.start_quest(*q);
     }
 
-    // 4. Knights of the Nine (Knights.esp)
-    for edid in ["ND01", "ND02", "ND04", "ND10"] {
-        let q = find_quest_by_edid(&data, edid).unwrap_or_else(|| panic!("missing KotN quest {edid}"));
-        g.start_quest(q);
-        g.set_stage(q, 200);
-    }
-
-    // 5. Shivering Isles (SE* inside Oblivion.esm)
-    for (edid, stage) in [("SE02", 200), ("SE06", 200), ("SE13", 200), ("SE45", 200)] {
-        let q = find_quest_by_edid(&data, edid).unwrap_or_else(|| panic!("missing SI quest {edid}"));
-        g.start_quest(q);
-        g.set_stage(q, stage);
-    }
-
-    // 6. MS26 (Other quest using SetClass) + Small DLC startup quests
-    let ms26 = find_quest_by_edid(&data, "MS26").expect("missing quest MS26");
-    g.start_quest(ms26);
-    g.set_stage(ms26, 100);
-    let fg_faction = data.by_edid("FightersGuild").unwrap_or(FormId(0x0002_2296));
-    let _ = g.call_function(&ctx(obl::OP_SET_PC_FACTION_STEAL, None), &[ArgValue::Value(Value::Ref(fg_faction.0)), ArgValue::Value(Value::Num(1.0))]);
-    assert_eq!(g.call_function(&ctx(obl::OP_GET_PC_FACTION_STEAL, None), &[ArgValue::Value(Value::Ref(fg_faction.0))]), Value::Num(1.0));
-    let audens_class = FormId(0x0002_3784);
-    let audens_ref = data.by_edid("AudensAvidiusRef").unwrap_or(FormId(0x0002_8000));
-    let _ = g.call_function(&ctx(obl::OP_SET_CLASS, Some(audens_ref)), &[ArgValue::Value(Value::Ref(audens_class.0))]);
-    let _ = g.call_function(&ctx(obl::OP_SET_PLAYER_IN_SE_WORLD, None), &[ArgValue::Value(Value::Num(1.0))]);
-    assert_eq!(g.call_function(&ctx(obl::OP_GET_PLAYER_IN_SE_WORLD, None), &[]), Value::Num(1.0));
-
-    // Save/Reload round-trip across the playthrough stress chain!
+    // The snapshot of that game survives a save and a reload.
     let saved_attributes = g.player.oblivion.as_ref().map(|o| o.attributes);
     let saved_skills = g.player.oblivion.as_ref().map(|o| o.skills);
-    let saved_closed = g.oblivion_scripts.current_gate_closed_count;
     let snap_bytes = serde_json::to_vec(&g.checked_snapshot().expect("playthrough snapshot")).expect("serialize snapshot");
     let snap: fnv_game::game::GameSnapshot = serde_json::from_slice(&snap_bytes).expect("deserialize snapshot");
     let reload_world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::restore(&data, reload_world, GameConfig::default(), &snap).expect("restore playthrough snapshot");
     assert_eq!(g.player.oblivion.as_ref().map(|o| o.attributes), saved_attributes, "attributes survive reload");
     assert_eq!(g.player.oblivion.as_ref().map(|o| o.skills), saved_skills, "skills survive reload");
-    assert!(g.quests.contains_key(&ms26), "MS26 quest survives reload");
-    assert_eq!(g.oblivion_scripts.current_gate_closed_count, saved_closed, "closed gates survive reload");
-    assert_eq!(g.call_function(&ctx(obl::OP_GET_PC_FACTION_STEAL, None), &[ArgValue::Value(Value::Ref(fg_faction.0))]), Value::Num(1.0), "faction steal survives reload");
-    assert_eq!(g.oblivion_scripts.actor_class_overrides.get(&audens_ref), Some(&audens_class), "SetClass override survives reload");
-    assert_eq!(g.call_function(&ctx(obl::OP_GET_PLAYER_IN_SE_WORLD, None), &[]), Value::Num(1.0), "SE world flag survives reload");
-
-    for edid in [
-        "DLCBattlehornCastle",
-        "DLCFrostcragSpire",
-        "DLCHorseArmor",
-        "DL9MehrunesQuest",
-        "DLCOrrery",
-        "DLC06ThievesDen",
-        "DLCDeepscorn",
-    ] {
-        let q = find_quest_by_edid(&data, edid).unwrap_or_else(|| panic!("missing DLC quest {edid}"));
-        g.start_quest(q);
+    for q in &quest_ids {
+        assert!(g.quests.contains_key(q), "a started quest survives reload");
     }
 
     for _ in 0..5 {
         g.tick();
     }
 
-    // Count decode errors in real Oblivion scripts & DLCOrrery PosWorld specifically.
-    let orrery_uid = data.by_edid("DLCOrreryQuestScript").and_then(|id| data.scripts.get(&id)).copied();
-    assert!(orrery_uid.is_some(), "DLCOrreryQuestScript must be loaded");
-    let orrery_raw = orrery_uid.map_or(0, |uid| data.units[uid].raw);
+    // Count the pieces of compiled script that did not decode, over every script.
     let mut all_ops = BTreeSet::new();
     let mut total_raw = 0usize;
     for unit in &data.units {
@@ -323,8 +213,7 @@ fn real_esm_headless_quest_walkthroughs_and_coverage() {
             unhandled_ops.insert(op);
         }
     }
-    assert_eq!(orrery_raw, 0, "DLCOrreryQuestScript PosWorld must decode with zero raw pieces");
-    eprintln!("Real-plugin SCDA decode: {} units, total_raw={total_raw}, orrery_raw={orrery_raw}", data.units.len());
+    eprintln!("Real-plugin SCDA decode: {} units, total_raw={total_raw}", data.units.len());
 
     // None of our 14 collision opcodes or key P0/P1 opcodes may appear in g.unhandled.
     let must_handle = [

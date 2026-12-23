@@ -344,13 +344,13 @@ pub fn route(
 
 /// Marker resource inserted only by `PilotPlugin` on Oblivion runs so `--pilot`
 /// auto-confirms chargen cards (`RaceMenu`, `ClassMenu`, `BirthsignMenu`) while
-/// real players retain the `T174` combat/AI pause during chargen.
+/// real players retain the combat/AI pause during chargen.
 #[derive(Resource, Default, Debug, Clone, Copy)]
 pub struct PilotActive;
 
 /// Auto-confirms `RaceMenu`, `ClassMenu`, and `BirthsignMenu` when `--pilot` is active
 /// so `MQ01` unfreezes immediately instead of stalling inside `ImperialDungeon01` under
-/// the `T174` chargen AI pause. Real players never insert [`PilotActive`].
+/// the chargen AI pause. Real players never insert [`PilotActive`].
 pub(crate) fn auto_confirm_chargen_for_pilot(
     mut menus: Option<ResMut<nvf_play::chargen::ChargenMenus>>,
     mut script: Option<ResMut<nvf_play::script::ScriptState>>,
@@ -419,7 +419,7 @@ impl DoorFailures {
     }
 }
 
-/// [observed: Oblivion.esm REFR 00083434 and 00056130] Both the candle
+/// [hypothesis] REFR 00083434 and 00056130: both the candle
 /// and handle use XESP to refer to the same hidden door, not XAPR.
 pub fn secret_switch(g: &Game, switch: FormId, door: u32) -> bool {
     if !g.is_oblivion() {
@@ -682,7 +682,6 @@ fn pilot_auto_confirm_leaves_real_player_chargen_open() {
         face_sliders: [0.0; 6],
         hair_options: Vec::new(),
         eye_options: Vec::new(),
-        sewer_choice_idx: 0,
         draft: None,
         custom_class: None,
         last_error: None,

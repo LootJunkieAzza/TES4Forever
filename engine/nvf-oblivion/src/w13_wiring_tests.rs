@@ -50,7 +50,7 @@ fn oblivion_ui_sfx_and_music_helpers_reuse_verified_catalog_paths() {
         Some("sound\\fx\\ui\\ui_stats_skillup.wav")
     );
 
-    // Every emitted UI sound path belongs to the verified 56-WAV BSA catalog.
+    // Every emitted UI sound path belongs to the 56-WAV BSA catalog.
     let catalog_set: HashSet<&'static str> = all_ui_sfx_bsa_paths().collect();
     for menu in [
         UiMenu::Inventory,

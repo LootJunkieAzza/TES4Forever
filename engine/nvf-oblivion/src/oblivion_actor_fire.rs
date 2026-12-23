@@ -3,7 +3,7 @@
 //! Strictly gated on [`nvf_assets::data::oblivion_game`]. Preserves FNV's early return in
 //! `combat::actor_attacks` without touching Fallout: New Vegas gunfire.
 //!
-//! Responsibilities (`T141` / `P0-C1`):
+//! Responsibilities:
 //! - Consumes `MessageReader<ActorFire>` and drains `Combat::take_script_shots()` once.
 //! - Resolves the shooter's equipped bow and carried arrow stack from the shooter's own inventory
 //!   (never attributing NPC ammo consumption, damage, or Marksman XP to `PLAYER_REF`).
