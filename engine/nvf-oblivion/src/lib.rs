@@ -159,3 +159,6 @@ pub fn world_unheld(menus: Option<Res<nvf_play::chargen::ChargenMenus>>) -> bool
     !matches!(menus.as_deref().and_then(|m| m.open.as_ref()),
         Some(nvf_play::chargen::OpenMenu::Oblivion(_)))
 }
+
+#[cfg(test)]
+mod facegen_skin_tests;

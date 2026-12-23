@@ -182,6 +182,62 @@ pub fn skin_normal_map(skin: bool, texture: &str, exists: impl Fn(&str) -> bool)
     exists(&fnv_vfs::texture_path(&normal)).then_some(normal)
 }
 
+/// Keep legacy texture-only keys stable and distinguish authored normal overrides.
+pub fn skin_texture_key(texture: &str, normal: Option<&str>) -> String {
+    let diffuse = fnv_vfs::normalize(texture);
+    match normal.map(fnv_vfs::normalize).filter(|n| !n.is_empty()) {
+        Some(path) => format!("{diffuse}|n:{path}"),
+        None => diffuse,
+    }
+}
+
+/// Resolve a paired normal through the same asset provider as the diffuse.
+pub fn paired_normal_map(vfs: &fnv_vfs::Vfs, skin: bool, texture: &str, normal: Option<&str>) -> Option<String> {
+    normal.filter(|n| !n.is_empty() && vfs.exists(&fnv_vfs::texture_path(n)))
+        .map(str::to_owned)
+        .or_else(|| skin_normal_map(skin, texture, |p| vfs.exists(p)))
+}
+
+/// Match `Scb` node prefix on the shape or its ancestors
+/// [observed: 2026-12-22, TES IV: Oblivion GOTY Deluxe 1.2.0416 (GOG),
+/// `Oblivion - Meshes.bsa` (v103, flags `0x787`): 18/60 of the first 60 lowercase path-sorted weapon NIFs
+/// contain `Scb` or `Scb:` strings].
+pub fn scabbard_node(name: &str) -> bool {
+    name.split(':').next().is_some_and(|prefix| prefix.eq_ignore_ascii_case("Scb"))
+}
+
+pub fn weapon_part_visible(never: bool, scabbard: bool, in_hand: bool, enabled: bool) -> bool {
+    enabled && !(never || scabbard && in_hand)
+}
+
+/// TES4 skeleton mounts supply missing transitions only when the clip
+/// provides no distinct attachment points.
+pub fn weapon_mount_pair(
+    oblivion: bool,
+    pair: (String, String),
+    has_bone: impl Fn(&str) -> bool,
+    resolve: impl FnOnce() -> Option<(&'static str, &'static str, &'static str)>,
+) -> (String, String) {
+    if !oblivion || pair.0 != pair.1 {
+        return pair;
+    }
+    if let Some((primary, fallback, held)) = resolve() {
+        // [observed: 2026-12-22, TES IV: Oblivion GOTY Deluxe 1.2.0416 (GOG),
+        // `Oblivion - Meshes.bsa`: `skeleton.nif`, `skeletonbeast.nif`, and
+        // `_1stperson\skeleton.nif` define `SideWeapon`, `BackWeapon`, `Torch`, and
+        // `Bip01 L Forearm`.]
+        let mount = match primary {
+            "WeaponHip" => "SideWeapon",
+            "WeaponBack" => "BackWeapon",
+            other => other,
+        };
+        if let Some(rest) = [mount, primary, fallback].into_iter().find(|n| has_bone(n)) {
+            return (rest.to_owned(), if has_bone(held) { held.to_owned() } else { pair.1 });
+        }
+    }
+    pair
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct PreparedPart {
     pub shapes: Vec<PartShape>,
@@ -962,7 +1018,19 @@ impl ActorCtx<'_, '_> {
     /// `texture` (a texture path; cached). A skin shape also takes the normal map that
     /// lies beside `texture` ([`skin_normal_map`]).
     pub fn material_with_texture(&mut self, path: &str, part: &PreparedPart, i: usize, texture: &str) -> Handle<NifMaterial> {
-        let key = (fnv_vfs::normalize(path), i, fnv_vfs::normalize(texture));
+        self.material_with_texture_and_normal(path, part, i, texture, None)
+    }
+
+    /// [design] Pair an explicit face normal with the diffuse texture when available.
+    pub fn material_with_texture_and_normal(
+        &mut self,
+        path: &str,
+        part: &PreparedPart,
+        i: usize,
+        texture: &str,
+        normal_override: Option<&str>,
+    ) -> Handle<NifMaterial> {
+        let key = (fnv_vfs::normalize(path), i, skin_texture_key(texture, normal_override));
         if let Some(m) = self.cache.materials.get(&key) {
             return m.clone();
         }
@@ -973,8 +1041,8 @@ impl ActorCtx<'_, '_> {
             props.textures.push(String::new());
         }
         props.textures[0] = texture.to_string();
-        let vfs = &self.models.data.vfs;
-        if let Some(normal) = skin_normal_map(s.is_skin(), texture, |p| vfs.exists(p)) {
+        let chosen_normal = paired_normal_map(&self.models.data.vfs, s.is_skin(), texture, normal_override);
+        if let Some(normal) = chosen_normal {
             if props.textures.len() < 2 {
                 props.textures.push(String::new());
             }

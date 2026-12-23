@@ -67,6 +67,9 @@ pub struct Part {
     /// Texture that replaces the model's own diffuse texture, archive path (`textures\...`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub texture: Option<String>,
+    /// Loaded `ARMO`/`CLOT` `BMDT` biped slot bitmask for `armor` parts (`0` otherwise).
+    #[serde(skip)]
+    pub slots: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -111,6 +114,14 @@ pub struct Appearance {
     /// (engine use, as `body_texture`).
     #[serde(skip)]
     pub hand_texture: Option<String>,
+    /// TES4 Oblivion race lower-body / leg skin texture (body index 1 ICON, falling back
+    /// to `body_texture` when absent); always `None` for Fallout: New Vegas.
+    #[serde(skip)]
+    pub leg_texture: Option<String>,
+    /// TES4 Oblivion race foot skin texture (body index 3 ICON, falling back to
+    /// `leg_texture` or `body_texture` when absent); always `None` for Fallout: New Vegas.
+    #[serde(skip)]
+    pub foot_texture: Option<String>,
     /// The weapon the actor draws (part H, §9). Not part of `fnv.actor.appearance/1`.
     #[serde(skip)]
     pub weapon: Option<FormId>,
@@ -131,9 +142,23 @@ impl Appearance {
     /// texture it names, `shape_texture` ([`worn_skin`]); `None`: the shape keeps its own
     /// (also when the race has no such texture).
     pub fn worn_skin_texture(&self, shape_texture: Option<&str>) -> Option<&str> {
-        match worn_skin(shape_texture)? {
+        self.skin_texture_for(worn_skin(shape_texture)?)
+    }
+
+    /// Resolve a worn skin shape's replacement race texture: TES4 uses the record's
+    /// `BMDT` biped slot mask ([`worn_skin_for_slot`]) so renaming texture files never
+    /// changes classification; Fallout uses [`worn_skin`].
+    pub fn worn_skin_texture_for_part(&self, slots: u32, shape_texture: Option<&str>, tes4: bool) -> Option<&str> {
+        let kind = if tes4 { worn_skin_for_slot(slots)? } else { worn_skin(shape_texture)? };
+        self.skin_texture_for(kind)
+    }
+
+    fn skin_texture_for(&self, kind: WornSkin) -> Option<&str> {
+        match kind {
             WornSkin::Body => self.body_texture.as_deref(),
             WornSkin::Hand => self.hand_texture.as_deref(),
+            WornSkin::LowerBody => self.leg_texture.as_deref(),
+            WornSkin::Foot => self.foot_texture.as_deref(),
         }
     }
 }
@@ -278,6 +303,27 @@ pub enum WornSkin {
     Body,
     /// The race's hand texture (body index 1 or 2 ICON).
     Hand,
+    /// TES4 Oblivion lower-body / leg texture (body index 1 ICON).
+    LowerBody,
+    /// TES4 Oblivion foot texture (body index 3 ICON).
+    Foot,
+}
+
+/// Classify a worn TES4 skin shape strictly from the loaded `ARMO`/`CLOT` `BMDT` biped
+/// slot bitmask (`NiMaterialProperty` named `"skin"` already identifies skin shapes)
+/// [documented: TES4 ARMO/CLOT BMDT biped slot bits]. Texture filenames are ignored.
+pub fn worn_skin_for_slot(slots: u32) -> Option<WornSkin> {
+    if slots & slot::UPPER_BODY != 0 {
+        Some(WornSkin::Body)
+    } else if slots & (1 << 3) != 0 {
+        Some(WornSkin::LowerBody)
+    } else if slots & (1 << 4) != 0 {
+        Some(WornSkin::Hand)
+    } else if slots & (1 << 5) != 0 {
+        Some(WornSkin::Foot)
+    } else {
+        None
+    }
 }
 
 /// The race skin texture that a skin shape (shader type 14) of a worn model takes in
@@ -572,14 +618,22 @@ impl<'a> Resolver<'a> {
         let mut body_egt = None;
         let mut body_texture = None;
         let mut hand_texture = None;
+        let mut leg_texture = None;
+        let mut foot_texture = None;
         let tes4 = self.actors.tes4;
         for p in &race.body[sex] {
             if p.index == 0 {
                 body_texture = p.icon.as_deref().map(texture_path);
             }
+            if tes4 && p.index == 1 && leg_texture.is_none() {
+                leg_texture = p.icon.as_deref().map(texture_path);
+            }
             let is_hand = if tes4 { p.index == 2 } else { matches!(p.index, 1 | 2) };
             if is_hand && hand_texture.is_none() {
                 hand_texture = p.icon.as_deref().map(texture_path);
+            }
+            if tes4 && p.index == 3 && foot_texture.is_none() {
+                foot_texture = p.icon.as_deref().map(texture_path);
             }
             let (role, hidden_by) = if tes4 {
                 oblivion_biped::push_body(&mut parts, race_id, p, covered);
@@ -598,6 +652,14 @@ impl<'a> Resolver<'a> {
             };
             if covered & hidden_by == 0 {
                 push_race_part(&mut parts, role.to_string(), race_id, p, None);
+            }
+        }
+        if tes4 {
+            if leg_texture.is_none() {
+                leg_texture = body_texture.clone();
+            }
+            if foot_texture.is_none() {
+                foot_texture = leg_texture.clone().or_else(|| body_texture.clone());
             }
         }
         let head_covered = covered & slot::HEAD != 0;
@@ -632,7 +694,7 @@ impl<'a> Resolver<'a> {
         if !head_covered && (hat || covered & slot::HAIR == 0) {
             if let Some((id, h)) = hair.and_then(|id| Some((id, self.actors.hairs.get(&id)?))) {
                 if let Some(m) = &h.model {
-                    parts.push(Part { role: "hair".into(), form: id, model: mesh_path(m), texture: h.texture.as_deref().map(texture_path) });
+                    parts.push(Part { role: "hair".into(), form: id, model: mesh_path(m), texture: h.texture.as_deref().map(texture_path), slots: 0 });
                 }
             }
         }
@@ -650,7 +712,8 @@ impl<'a> Resolver<'a> {
                 continue;
             }
             if let Some(m) = armor_model(&w) {
-                parts.push(Part { role: "armor".into(), form: w, model: mesh_path(m), texture: None });
+                let slots = self.actors.armors.get(&w).map_or(0, |a| a.slots);
+                parts.push(Part { role: "armor".into(), form: w, model: mesh_path(m), texture: None, slots });
             }
         }
         Ok(Appearance {
@@ -671,6 +734,8 @@ impl<'a> Resolver<'a> {
             body_egt,
             body_texture,
             hand_texture,
+            leg_texture,
+            foot_texture,
             weapon,
             weapon_mods: 0,
             random: ch.random,
@@ -685,7 +750,7 @@ impl<'a> Resolver<'a> {
         }
         let Some(h) = self.actors.head_parts.get(&id) else { return };
         if let Some(m) = &h.model {
-            parts.push(Part { role: "head_part".into(), form: id, model: mesh_path(m), texture: None });
+            parts.push(Part { role: "head_part".into(), form: id, model: mesh_path(m), texture: None, slots: 0 });
         }
         if depth < MAX_DEPTH {
             for &e in &h.extra {
@@ -778,7 +843,7 @@ impl<'a> Resolver<'a> {
         let parts = model
             .models
             .iter()
-            .map(|m| Part { role: "body".into(), form: model.id, model: creature_part_path(&skeleton, m), texture: None })
+            .map(|m| Part { role: "body".into(), form: model.id, model: creature_part_path(&skeleton, m), texture: None, slots: 0 })
             .collect();
         Ok(CreatureAppearance {
             creature: crea.id,
@@ -975,7 +1040,7 @@ fn push_race_part(parts: &mut Vec<Part>, role: String, race: FormId, p: &RacePar
     // Ears (index 1) have a texture but no model [observed: CaucasianOld].
     let Some(model) = &p.model else { return };
     let texture = texture.or_else(|| p.icon.as_deref().map(texture_path));
-    parts.push(Part { role, form: race, model: mesh_path(model), texture });
+    parts.push(Part { role, form: race, model: mesh_path(model), texture, slots: 0 });
 }
 
 /// [documented: xEdit wbHeadPartIndexEnum]
@@ -1168,6 +1233,59 @@ mod tests {
         assert_eq!(worn_skin(Some(r"textures\armor\handwraps\handwraps.dds")), None);
         assert_eq!(worn_skin(Some(r"textures\characters\hair\hairbase.dds")), None);
         assert_eq!(worn_skin(Some("upperbodymale.dds")), None);
+        // Deceptive TES4-style prefixes must NOT misclassify as LowerBody or Foot skin.
+        assert_eq!(worn_skin(Some(r"textures\characters\custom\leggings.dds")), None);
+        assert_eq!(worn_skin(Some(r"textures\characters\custom\footgear.dds")), None);
+        assert_eq!(worn_skin(Some(r"textures\characters\custom\lowerbody_cloth.dds")), None);
+    }
+
+    #[test]
+    fn tes4_worn_skin_uses_bmdt_slots_not_texture_names() {
+        let appearance = Appearance {
+            npc: FormId(1),
+            edid: None,
+            female: false,
+            race: FormId(2),
+            skeleton: String::new(),
+            race_height: 1.0,
+            height: 1.0,
+            parts: Vec::new(),
+            worn: Vec::new(),
+            hat: false,
+            hair_color: None,
+            facegen: None,
+            race_facegen: None,
+            body_egt: None,
+            body_texture: Some("textures\\custom\\upper.dds".into()),
+            hand_texture: Some("textures\\custom\\hand.dds".into()),
+            leg_texture: Some("textures\\custom\\lower.dds".into()),
+            foot_texture: Some("textures\\custom\\foot.dds".into()),
+            weapon: None,
+            weapon_mods: 0,
+            random: false,
+        };
+        // (a) Renamed texture paths produce identical classification for each BMDT slot.
+        for (slots, expected) in [
+            (slot::UPPER_BODY, appearance.body_texture.as_deref()),
+            (1u32 << 3, appearance.leg_texture.as_deref()),
+            (1u32 << 4, appearance.hand_texture.as_deref()),
+            (1u32 << 5, appearance.foot_texture.as_deref()),
+        ] {
+            assert_eq!(appearance.worn_skin_texture_for_part(slots, Some(r"textures\foo\alpha.dds"), true), expected);
+            assert_eq!(appearance.worn_skin_texture_for_part(slots, Some(r"textures\bar\renamed_99.dds"), true), expected);
+            // (b) Deceptive texture prefixes cannot override BMDT slot ownership.
+            assert_eq!(appearance.worn_skin_texture_for_part(slots, Some(r"textures\characters\x\footgear.dds"), true), expected);
+            assert_eq!(appearance.worn_skin_texture_for_part(slots, Some(r"textures\characters\x\leggings.dds"), true), expected);
+            assert_eq!(appearance.worn_skin_texture_for_part(slots, Some(r"textures\characters\x\handwraps.dds"), true), expected);
+            // (c) Absent or empty texture strings still resolve strictly from BMDT slots.
+            assert_eq!(appearance.worn_skin_texture_for_part(slots, None, true), expected);
+            assert_eq!(appearance.worn_skin_texture_for_part(slots, Some(""), true), expected);
+        }
+        // (c) Zero/unrelated slots degrade cleanly to None even with deceptive filenames.
+        assert_eq!(worn_skin_for_slot(0), None);
+        assert_eq!(appearance.worn_skin_texture_for_part(0, Some(r"textures\characters\x\leggings.dds"), true), None);
+        assert_eq!(appearance.worn_skin_texture_for_part(0, None, true), None);
+        assert_eq!(appearance.worn_skin_texture_for_part(1 << 13, Some(r"textures\characters\x\hand.dds"), true), None);
     }
 
     #[test]

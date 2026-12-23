@@ -356,6 +356,9 @@ pub fn node_path(nodes: &[ModelNode], names: &[&str]) -> Option<Vec<usize>> {
 pub struct RigNode {
     pub name: Option<String>,
     pub parent: Option<usize>,
+    /// NIF block index of this node (unique even when sibling nodes share a name,
+    /// e.g. Oblivion `prisoncellchains01.nif` / `roothavok01.nif`).
+    pub block: usize,
     /// Local transform in NIF (game) space.
     pub local: Transform,
     pub hidden: bool,
@@ -527,7 +530,17 @@ impl Rig {
             }
         }
         if let Some(idle) = clip {
-            let playing = Playing::new(source, idle, |n| by_name.get(n).copied()).at_phase(phase);
+            // [design] The placed reference owns its world transform. An embedded
+            // TES4 idle clip may animate children but must not move that root.
+            let root_entity = entities[0];
+            let preserve_root = crate::data::oblivion_game() && idle.name.eq_ignore_ascii_case("Idle");
+            let playing = Playing::new(source, idle, |n| {
+                by_name
+                    .get(n)
+                    .copied()
+                    .filter(|&e| !preserve_root || e != root_entity)
+            })
+            .at_phase(phase);
             commands.entity(entities[0]).insert(playing);
         }
         let slots: Vec<MaterialSlot> = self.shapes.iter().filter(|s| s.animated).map(|s| s.slot(entities[s.node])).collect();
@@ -2458,6 +2471,7 @@ fn prepare_unguarded(sink: &mut impl ModelSink, path: &str, asked: Asked<'_>, sh
                 RigNode {
                     name: o.name.clone(),
                     parent: o.parent.and_then(|p| index.get(&p).copied()),
+                    block: *b,
                     local: if k == 0 { Transform::IDENTITY } else { to_bevy(&o.transform) },
                     hidden: k > 0 && hidden_self(*b),
                     billboard: node_index.get(b).and_then(|&i| out.nodes[i].billboard),

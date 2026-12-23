@@ -572,8 +572,8 @@ pub(crate) mod tests {
     #[test]
     fn a_loose_moveable_static_gets_nodes_for_its_parts_to_fall() {
         use nvf_assets::model::{Rig, RigNode};
-        let node = |name: &str, parent: Option<usize>| RigNode { name: Some(name.into()), parent, local: Transform::IDENTITY, hidden: false, billboard: None };
-        let rig = Rig { nodes: vec![node("Planks", None), node("Plank02", Some(0)), node("Plank03", Some(0))], shapes: Vec::new(), idle: None, door: None, groups: Vec::new(), effect: None };
+        let node = |block, name: &str, parent: Option<usize>| RigNode { block, name: Some(name.into()), parent, local: Transform::IDENTITY, hidden: false, billboard: None };
+        let rig = Rig { nodes: vec![node(0, "Planks", None), node(1, "Plank02", Some(0)), node(2, "Plank03", Some(0))], shapes: Vec::new(), idle: None, door: None, groups: Vec::new(), effect: None };
         let planks = PreparedModel { loose: true, rig: Some(rig.clone()), ..Default::default() };
         assert!(falls_loose(b"MSTT", &planks));
         for sig in [b"STAT", b"SCOL", b"ACTI", b"MISC", b"CONT"] {

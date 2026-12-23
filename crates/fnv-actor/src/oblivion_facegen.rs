@@ -42,13 +42,147 @@ pub const OBLIVION_MAX_VISEME_WEIGHT: f32 = 1.0;
 /// Tolerance for treating a FaceGen coefficient as neutral zero `[design]`.
 const FACEGEN_NEUTRAL_EPSILON: f64 = 1e-6;
 
+/// Oblivion sex+age face texture brackets (`head<race><f|m><10..60>[_n].dds`).
+/// [observed: 2026-12-22, TES IV: Oblivion GOTY Deluxe 1.2.0416 (GOG),
+/// `Oblivion - Textures - Compressed.bsa` (v103, flags `0x707`) contains 96 matching
+/// entries: 48 diffuse + 48 `_n.dds` normal maps across `argonian`, `darkelf`,
+/// `imperial`, and `orc` (24 each; 16 per bracket)].
+pub const OBLIVION_FACE_AGE_BRACKETS: [u8; 6] = [10, 20, 30, 40, 50, 60];
+
+/// Quantizes a FaceGen age estimate (in years) to one of [`OBLIVION_FACE_AGE_BRACKETS`],
+/// defaulting non-finite values to `30`.
+/// [design] Midpoint bracket boundaries (`<15..55`) and fallback `30`.
+/// [hypothesis] Matches original 2006 runtime bracket selection pending a capture probe.
+pub fn oblivion_age_bracket(age_years: f32) -> u8 {
+    if !age_years.is_finite() {
+        return 30;
+    }
+    if age_years < 15.0 {
+        10
+    } else if age_years < 25.0 {
+        20
+    } else if age_years < 35.0 {
+        30
+    } else if age_years < 45.0 {
+        40
+    } else if age_years < 55.0 {
+        50
+    } else {
+        60
+    }
+}
+
+/// Estimates an Oblivion actor's age in years from combined FaceGen coefficients (`fg`)
+/// and the FaceGen `si.ctl` age control (`ctl_age`), falling back cleanly to `30.0`
+/// for neutral/absent data.
+///
+/// The `.ctl` age control is a linear functional of the face coefficients: value =
+/// `offset + dot(dir, coeffs)` [documented: FaceGen SDK manual, "File Formats", CTL —
+/// matching [`crate::facegen::OffsetControl`] linear projection]. The result is used
+/// directly, without normalizing by `|dir|^2`. A control whose direction is all zero (or
+/// non-finite) carries no age information and is ignored; if neither the shape nor the
+/// texture part is usable the estimate falls back to `30.0` [design].
+pub fn estimate_oblivion_face_age(
+    fg: Option<&FaceGen>,
+    ctl_age: Option<&crate::facegen::OffsetControl>,
+) -> f32 {
+    let Some(fg) = fg else {
+        return 30.0;
+    };
+    if let Some(ctl) = ctl_age {
+        let project = |dir: &[f32], coeffs: &[f64], offset: f32| -> Option<f64> {
+            let n = dir.len().min(coeffs.len());
+            if n == 0 {
+                return None;
+            }
+            let mut has_dir = false;
+            let mut dot = 0.0f64;
+            for i in 0..n {
+                let d = f64::from(dir[i]);
+                let c = sanitize_f64(coeffs[i]);
+                if d.is_finite() {
+                    if d.abs() > 1e-9 {
+                        has_dir = true;
+                    }
+                    dot += d * c;
+                }
+            }
+            has_dir.then(|| f64::from(offset) + dot)
+        };
+        let s = project(&ctl.shape, &fg.fggs, ctl.shape_offset);
+        let t = project(&ctl.texture, &fg.fgts, ctl.texture_offset);
+        let est = match (s, t) {
+            (Some(a), Some(b)) => 0.5 * (a + b),
+            (Some(a), None) | (None, Some(a)) => a,
+            (None, None) => 30.0,
+        };
+        if est.is_finite() {
+            return (est as f32).clamp(10.0, 65.0);
+        }
+    }
+    30.0
+}
+
+/// Resolves Oblivion's sex + age face diffuse & normal maps.
+///
+/// [hypothesis] Age-specific diffuse maps supply detail rather than standalone
+/// skin color. Archive names alone do not establish the compositing operation.
+/// [design] Prefer a verified base diffuse and the matching age normal, then
+/// the normal beside the selected diffuse. Preserve custom paths without a base.
+pub fn resolve_oblivion_face_texture(
+    base_diffuse: &str,
+    female: bool,
+    age_years: f32,
+    exists: impl Fn(&str) -> bool,
+) -> (String, Option<String>) {
+    let bracket = oblivion_age_bracket(age_years);
+    let sex_ch = if female { 'f' } else { 'm' };
+    let norm = base_diffuse.trim().replace('/', "\\");
+    let extension = norm.rsplit_once('.');
+    let dds = extension.filter(|(_, ext)| ext.eq_ignore_ascii_case("dds"));
+    let stem = dds.map_or(norm.as_str(), |(stem, _)| stem);
+    let candidate = match stem.as_bytes() {
+        [prefix @ .., b'f' | b'F' | b'm' | b'M', b'1'..=b'6', b'0'] if dds.is_some() => {
+            std::str::from_utf8(prefix).ok().filter(|s| !s.is_empty())
+        }
+        _ => None,
+    };
+    let mut diffuse = base_diffuse.to_owned();
+    let mut base_stem = stem;
+    if let Some(base) = candidate {
+        let path = format!("{base}.dds");
+        if exists(&crate::resolve::texture_path(&path)) {
+            diffuse = path;
+            base_stem = base;
+        }
+    }
+    let age_normal = format!("{base_stem}{sex_ch}{bracket}_n.dds");
+    if exists(&crate::resolve::texture_path(&age_normal)) {
+        return (diffuse, Some(age_normal));
+    }
+    let fallback_normal = extension
+        .map(|(name, ext)| {
+            if dds.is_some() { format!("{base_stem}_n.dds") } else { format!("{name}_n.{ext}") }
+        })
+        .filter(|n| exists(&crate::resolve::texture_path(n)));
+    (diffuse, fallback_normal)
+}
+
+/// Derives the FaceGen `.egt` path sitting beside an Oblivion ear mesh NIF,
+/// e.g. `meshes\characters\darkelf\earsdarkelf.nif` -> `meshes\characters\darkelf\earsdarkelf.egt`.
+pub fn oblivion_ear_egt_path(ear_model_path: &str) -> Option<String> {
+    let norm = ear_model_path.trim().replace('/', "\\").to_ascii_lowercase();
+    let stem = norm.strip_suffix(".nif")?;
+    Some(format!("{stem}.egt"))
+}
+
 /// How an actor's `HCLR` RGB value is mapped to a hair tint multiplier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HairTintMode {
     /// Existing FNV path: unclamped `2.0 * channel / 255.0` in sRGB space before
     /// converting to linear (`engine/nvforever/src/actors.rs`).
     FnvUnclampedLegacy,
-    /// Oblivion path: normalized `channel / 255.0` strictly clamped to `[0.0, 1.0]`
+    /// Oblivion path: `2.0 * channel / 255.0` (2x modulate) capped to `[0.0, 1.85]`
     /// before converting to linear with the IEC 61966-2-1 transfer function.
     OblivionClampedSrgb,
 }
@@ -87,10 +221,17 @@ pub fn srgb_to_linear(c: f32) -> f32 {
 }
 
 /// Convert an `HCLR` RGB triplet into sRGB tint multipliers using `mode`.
+///
+/// Oblivion mode applies the hair colour as a 2x modulate (`2.0 * channel / 255.0`), the
+/// same factor the FNV path already uses, so a mid-gray `HCLR` leaves the hair texture's
+/// own brightness unchanged instead of halving it [hypothesis: 2x hair-colour modulate for
+/// TES4 hair textures; re-verify against 2006 GOG GOTY Deluxe v1.2.0416 rendering]. The
+/// Oblivion tint is capped at `1.85` sRGB so near-white `HCLR` cannot blow out highlights
+/// [design].
 pub fn hair_tint_rgb_srgb_for_mode(hclr: [u8; 3], mode: HairTintMode) -> [f32; 3] {
     match mode {
         HairTintMode::OblivionClampedSrgb => {
-            hclr.map(|c| (f32::from(c) / 255.0).clamp(0.0, 1.0))
+            hclr.map(|c| (2.0 * f32::from(c) / 255.0).clamp(0.0, 1.85))
         }
         HairTintMode::FnvUnclampedLegacy => hclr.map(|c| 2.0 * f32::from(c) / 255.0),
     }
@@ -98,7 +239,7 @@ pub fn hair_tint_rgb_srgb_for_mode(hclr: [u8; 3], mode: HairTintMode) -> [f32; 3
 
 /// Convert an `HCLR` RGB triplet into sRGB tint multipliers.
 ///
-/// - `oblivion == true`: normalized to `[0.0, 1.0]` with no `2×` blow-out.
+/// - `oblivion == true`: 2x modulate capped to `[0.0, 1.85]`.
 /// - `oblivion == false`: preserves FNV's unclamped `2.0 * c / 255.0` formula.
 pub fn hair_tint_rgb_srgb(hclr: [u8; 3], oblivion: bool) -> [f32; 3] {
     hair_tint_rgb_srgb_for_mode(hclr, hair_tint_mode(oblivion))
@@ -270,6 +411,74 @@ pub fn has_neutral_facegen(fg: &FaceGen) -> bool {
     neutral(&fg.fggs) && neutral(&fg.fgga) && neutral(&fg.fgts)
 }
 
+/// Compute a canonical Oblivion per-(race, sex) **own-delta** [`FaceGen`] (relative to
+/// `RACE.facegen`, NEVER duplicating `RACE.facegen` into the actor's own coefficients!).
+///
+/// Oblivion `RACE` records share one head mesh (`HeadHuman.nif` / `HeadKhajiit.nif`) and
+/// one shared `RACE.facegen` across both sexes, with zero `Is CharGen Face Preset` NPCs.
+/// Taking the per-coefficient median across authored `(race, female)` NPCs in
+/// `catalogue.faces` (excluding `Player 0x7`) yields:
+/// 1. Distinct, authentic Male vs. Female facial geometry & complexion on shared head meshes;
+/// 2. Zero double-application of beast-race `RACE.FGGS` (Khajiit/Argonian proportions match
+///    authored Cyrodiil NPCs rather than 2× stretched snouts);
+/// 3. Clean fallback differentiation when no authored faces are loaded.
+pub fn default_oblivion_face_delta(
+    catalogue: &crate::creator::Catalogue,
+    race: fnv_sim::FormId,
+    female: bool,
+) -> FaceGen {
+    let mut pool: Vec<&FaceGen> = catalogue
+        .faces
+        .iter()
+        .filter(|f| f.npc != fnv_sim::FormId::PLAYER_BASE && f.race == race && f.female == female)
+        .map(|f| &f.facegen)
+        .collect();
+    if pool.is_empty() {
+        pool = catalogue
+            .faces
+            .iter()
+            .filter(|f| f.npc != fnv_sim::FormId::PLAYER_BASE && f.female == female)
+            .map(|f| &f.facegen)
+            .collect();
+    }
+    let median_vec = |len: usize, pick: fn(&FaceGen) -> &[f64]| -> Vec<f64> {
+        if pool.is_empty() {
+            return vec![0.0; len];
+        }
+        let mut vals = Vec::with_capacity(pool.len());
+        (0..len)
+            .map(|i| {
+                vals.clear();
+                for fg in &pool {
+                    let v = pick(fg).get(i).copied().unwrap_or(0.0);
+                    vals.push(sanitize_f64(v));
+                }
+                vals.sort_by(f64::total_cmp);
+                let mid = vals.len() / 2;
+                if vals.len() % 2 == 1 {
+                    vals[mid]
+                } else {
+                    0.5 * (vals[mid - 1] + vals[mid])
+                }
+            })
+            .collect()
+    };
+    let mut out = FaceGen {
+        fggs: median_vec(OBLIVION_FGGS_COUNT, |f| &f.fggs),
+        fgga: vec![0.0; OBLIVION_FGGA_COUNT],
+        fgts: median_vec(OBLIVION_FGTS_COUNT, |f| &f.fgts),
+    };
+    if pool.is_empty() && female {
+        // Deterministic feminine fallback delta when no ESM NPCs are loaded (e.g. unit tests).
+        out.fggs[0] = -0.35;
+        out.fggs[1] = 0.65;
+        out.fggs[3] = -0.40;
+        out.fgts[0] = -0.45;
+        out.fgts[1] = 0.35;
+    }
+    out
+}
+
 /// One sampled `.lip` channel weight supplied by a caller outside `fnv-actor`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LipVisemeWeight {
@@ -413,18 +622,48 @@ mod tests {
     use super::*;
     use crate::tri::tests::tri_bytes;
 
+    #[test]
+    fn face_texture_utf8_stems_and_adjacent_normal() {
+        for path in ["caf\u{e9}12.dds", "caf\u{e9}_n.dds"] {
+            let resolved = resolve_oblivion_face_texture(path, false, 30.0, |_| false);
+            assert_eq!(resolved, (path.into(), None));
+        }
+        let resolved = resolve_oblivion_face_texture("caf\u{e9}.dds", true, 20.0, |p| {
+            p == "textures\\caf\u{e9}_n.dds"
+        });
+        assert_eq!(resolved, ("caf\u{e9}.dds".into(), Some("caf\u{e9}_n.dds".into())));
+    }
+
+    #[test]
+    fn face_texture_mixed_case_extension_and_verified_base() {
+        let resolved = resolve_oblivion_face_texture("HeadImperialM.DdS", false, 30.0, |p| {
+            p == r"textures\headimperialm.dds"
+        });
+        assert_eq!(resolved, ("HeadImperialM.DdS".into(), None));
+        let resolved = resolve_oblivion_face_texture("HeadImperialM30.DDS", false, 30.0, |p| {
+            matches!(p, r"textures\headimperial.dds" | r"textures\headimperialm30_n.dds")
+        });
+        assert_eq!(resolved, ("HeadImperial.dds".into(), Some("HeadImperialm30_n.dds".into())));
+    }
+
+    #[test]
+    fn face_texture_custom_diffuse_survives_missing_base_and_normal() {
+        for path in [
+            r"textures\characters\custom\hero30.dds",
+            r"textures\characters\custom\herom30.dds",
+            r"textures\characters\custom\herof60.dds",
+        ] {
+            let resolved = resolve_oblivion_face_texture(path, true, 40.0, |p| p == path);
+            assert_eq!(resolved, (path.into(), None));
+        }
+    }
+
     fn bytes_from_f32s(values: &[f32]) -> Vec<u8> {
         let mut out = Vec::with_capacity(values.len() * 4);
         for v in values {
             out.extend_from_slice(&v.to_le_bytes());
         }
         out
-    }
-
-    fn channel_spread(rgb: [f32; 3]) -> f32 {
-        let max = rgb[0].max(rgb[1]).max(rgb[2]);
-        let min = rgb[0].min(rgb[1]).min(rgb[2]);
-        max - min
     }
 
     #[test]
@@ -450,30 +689,68 @@ mod tests {
     }
 
     #[test]
-    fn uriel_septim_oblivion_hair_tint_is_clamped_and_neutral() {
-        let uriel = decode_tes4_hclr([0x9f, 0x9a, 0x97, 0x00]).unwrap();
-        let srgb = hair_tint_rgb_srgb(uriel, true);
-        let linear = hair_tint_rgb_linear(uriel, true);
-
-        for c in srgb.into_iter().chain(linear) {
-            assert!((0.0..=1.0).contains(&c), "channel out of [0,1]: {c}");
+    fn oblivion_hair_tint_is_2x_modulate_capped_and_neutral() {
+        // Synthetic warm neutral gray HCLR (original test value).
+        let hclr = [160u8, 155, 150];
+        let srgb = hair_tint_rgb_srgb(hclr, true);
+        for (c, raw) in srgb.iter().zip(hclr) {
+            assert!((*c - 2.0 * f32::from(raw) / 255.0).abs() < 1e-6, "2x modulate: {c}");
         }
-        assert!(
-            channel_spread(linear) < 0.05,
-            "Uriel Septim linear hair tint spread too large: {linear:?}"
-        );
-        // Warm neutral gray: R >= G >= B (no teal shift).
-        assert!(linear[0] >= linear[1] && linear[1] >= linear[2]);
+        let linear = hair_tint_rgb_linear(hclr, true);
+        assert!(linear[0] >= linear[1] && linear[1] >= linear[2], "no hue shift: {linear:?}");
 
-        let tinted = apply_hair_texture_tint([0.8, 0.8, 0.8], uriel, true);
-        for c in tinted {
-            assert!((0.0..=1.0).contains(&c));
-        }
-        assert!(channel_spread(tinted) < 0.05);
+        // Cap: near-white HCLR never exceeds 1.85 sRGB; black stays 0; mid-gray is identity.
+        assert_eq!(hair_tint_rgb_srgb([255, 255, 255], true), [1.85; 3]);
+        assert_eq!(hair_tint_rgb_srgb([0, 0, 0], true), [0.0; 3]);
+        let mid = hair_tint_rgb_srgb([127, 128, 128], true);
+        assert!(mid.iter().all(|c| (c - 1.0).abs() < 0.01), "mid-gray ~ identity: {mid:?}");
+        // FNV mode stays uncapped for the same input.
+        assert!(hair_tint_rgb_srgb([255, 255, 255], false)[0] > 1.85);
 
-        let exact_gray = apply_hair_texture_tint([0.5, 0.5, 0.5], [128, 128, 128], true);
+        // Oblivion multiply keeps neutral textures neutral and clamps output to [0, 1].
+        let exact_gray = apply_hair_texture_tint([0.25, 0.25, 0.25], [128, 128, 128], true);
         assert_eq!(exact_gray[0], exact_gray[1]);
         assert_eq!(exact_gray[1], exact_gray[2]);
+        let bright = apply_hair_texture_tint([0.9, 0.9, 0.9], [255, 255, 255], true);
+        assert!(bright.iter().all(|c| (0.0..=1.0).contains(c)), "clamped: {bright:?}");
+    }
+
+    fn age_ctl(shape: Vec<f32>, shape_offset: f32, texture: Vec<f32>, texture_offset: f32) -> crate::facegen::OffsetControl {
+        crate::facegen::OffsetControl { shape, shape_offset, texture, texture_offset }
+    }
+
+    #[test]
+    fn face_age_is_offset_plus_dot_without_norm_scaling() {
+        // Arbitrary synthetic control and coefficients: shape 20 + (2*3 + 0.5*-4) = 24,
+        // texture 40 + 10*1 = 50; the estimate averages both parts -> 37.
+        let fg = FaceGen { fggs: vec![3.0, -4.0], fgga: vec![], fgts: vec![1.0] };
+        let ctl = age_ctl(vec![2.0, 0.5], 20.0, vec![10.0], 40.0);
+        assert!((estimate_oblivion_face_age(Some(&fg), Some(&ctl)) - 37.0).abs() < 1e-4);
+        // Scaling the direction scales the contribution linearly (no |dir|^2 division).
+        let ctl2 = age_ctl(vec![4.0, 1.0], 20.0, vec![20.0], 40.0);
+        assert!((estimate_oblivion_face_age(Some(&fg), Some(&ctl2)) - 44.0).abs() < 1e-4);
+        // Shape-only control (texture direction all zero) uses the shape part alone.
+        let shape_only = age_ctl(vec![2.0, 0.5], 20.0, vec![0.0], 40.0);
+        assert!((estimate_oblivion_face_age(Some(&fg), Some(&shape_only)) - 24.0).abs() < 1e-4);
+        // Result is clamped to the supported bracket range.
+        let old = age_ctl(vec![100.0], 0.0, vec![], 0.0);
+        assert_eq!(estimate_oblivion_face_age(Some(&FaceGen { fggs: vec![5.0], ..FaceGen::default() }), Some(&old)), 65.0);
+    }
+
+    #[test]
+    fn face_age_zero_norm_and_missing_inputs_fall_back_safely() {
+        let fg = FaceGen { fggs: vec![3.0, -4.0], fgga: vec![], fgts: vec![1.0] };
+        // All-zero / non-finite directions carry no age information.
+        let zero = age_ctl(vec![0.0, 0.0], 55.0, vec![f32::NAN], 55.0);
+        assert_eq!(estimate_oblivion_face_age(Some(&fg), Some(&zero)), 30.0);
+        // Empty coefficient lists, absent control, absent FaceGen.
+        assert_eq!(estimate_oblivion_face_age(Some(&FaceGen::default()), Some(&age_ctl(vec![1.0], 50.0, vec![1.0], 50.0))), 30.0);
+        assert_eq!(estimate_oblivion_face_age(Some(&fg), None), 30.0);
+        assert_eq!(estimate_oblivion_face_age(None, Some(&zero)), 30.0);
+        // Non-finite coefficients are sanitized instead of poisoning the estimate.
+        let nan_fg = FaceGen { fggs: vec![f64::NAN, 1.0], fgga: vec![], fgts: vec![] };
+        let est = estimate_oblivion_face_age(Some(&nan_fg), Some(&age_ctl(vec![1.0, 2.0], 30.0, vec![], 0.0)));
+        assert!(est.is_finite() && (10.0..=65.0).contains(&est));
     }
 
     #[test]
