@@ -50,6 +50,10 @@ impl OblivionShopHours {
         if !hour.is_finite() || !self.open_hour.is_finite() || !self.close_hour.is_finite() {
             return false;
         }
+        // A window a whole day long is open at every hour (it would wrap to nothing below).
+        if self.close_hour - self.open_hour >= 24.0 {
+            return true;
+        }
         let h = hour.rem_euclid(24.0);
         let open = self.open_hour.rem_euclid(24.0);
         let close = self.close_hour.rem_euclid(24.0);
@@ -1386,7 +1390,7 @@ mod tests {
             OblivionCombatDisposition::Flee
         );
 
-        // Guard bounty threshold triggers hostility only at >= 500.
+        // A guard turns hostile at the bounty threshold and not below it.
         let guard = OblivionNpcAiState {
             form_id: FormId(0x0011),
             is_guard: true,
@@ -1395,18 +1399,20 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            evaluate_npc_combat_disposition(&guard, &[], &reactions, 499),
+            evaluate_npc_combat_disposition(&guard, &[], &reactions, GUARD_BOUNTY_HOSTILE_THRESHOLD - 1),
             OblivionCombatDisposition::Neutral
         );
         assert_eq!(
-            evaluate_npc_combat_disposition(&guard, &[], &reactions, 500),
+            evaluate_npc_combat_disposition(&guard, &[], &reactions, GUARD_BOUNTY_HOSTILE_THRESHOLD),
             OblivionCombatDisposition::Hostile
         );
     }
 
     #[test]
     fn shop_hours_and_radiant_schedule() {
-        let hours = OblivionShopHours::default();
+        // Made-up hours: the default is a stand-in that is open all day.
+        let hours = OblivionShopHours { open_hour: 8.0, close_hour: 20.0 };
+        assert!(is_shop_open_at(Some(&OblivionShopHours::default()), 3.0));
         assert!(!is_shop_open_at(Some(&hours), 7.99));
         assert!(is_shop_open_at(Some(&hours), 8.0));
         assert!(is_shop_open_at(Some(&hours), 14.5));
