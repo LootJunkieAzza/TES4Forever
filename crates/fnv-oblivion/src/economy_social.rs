@@ -10,6 +10,10 @@ use crate::rpg::{MasteryTier, OblivionAttribute, OblivionSkill};
 use serde::{Deserialize, Serialize};
 
 
+/// What a key item adds to lockpicking is its own record's effect; the game's number is not
+/// kept here (#28, #29). Neutral until it is read from the data `[hypothesis]`.
+pub const SKELETON_KEY_SECURITY_BONUS: u8 = 0;
+
 /// Maximum simultaneous active duration potions in Oblivion (`iMagicMaxPotions*`)
 /// [documented: UESP Oblivion:Alchemy].
 pub const MAX_ACTIVE_POTIONS: usize = 4;
@@ -284,8 +288,8 @@ impl OblivionMerchantSession {
         cap.max(0)
     }
 
-    /// Expert Mercantile (`75+`, allows Fortify Mercantile) `"Invest 500 gold"` action:
-    /// permanently adds `+500g` to this merchant's cap and `+10` disposition.
+    /// The Expert Mercantile investment: permanently raises this merchant's gold cap and
+    /// disposition.
     ///
     /// Returns `Ok(500)` (gold spent) or `Err` if already invested, skill `< 75`, or gold `< 500`.
     pub fn invest_500_gold(
@@ -805,9 +809,8 @@ pub struct TrainingTracker {
 impl TrainingTracker {
     /// Resets the per-level counter when the player sleeps to level up.
     ///
-    /// **Vanilla `"Perfection"` rule:** If all 8 attributes are already `100` (so the
-    /// `"Perfection cannot be improved upon"` message triggers), training sessions do
-    /// **NOT** reset [documented: UESP Oblivion:Trainers].
+    /// If all 8 attributes are already `100`, so that the level-up cannot raise any,
+    /// training sessions do **not** reset [documented: UESP Oblivion:Trainers].
     pub fn reset_on_level_up(&mut self, all_attributes_at_100: bool) {
         if !all_attributes_at_100 {
             self.sessions_this_level = 0;
@@ -1451,13 +1454,13 @@ pub const fn visible_ingredient_effects(base_alchemy: u8) -> usize {
 pub fn effective_alchemy_skill(
     base_alchemy: u8,
     base_luck: u8,
-    active_bonus: f32,
+    skill_bonus: f32,
     gmst: &OblivionGmstTable,
 ) -> f32 {
     // [design] Missing luck adjustments leave the input skill alone.
     let luck_base = gmst.int_or("iActorLuckSkillBase", 0) as f32;
     let luck_mult = gmst.float_or("fActorLuckSkillMult", 0.0);
-    let bonus = if active_bonus.is_finite() { active_bonus } else { 0.0 };
+    let bonus = if skill_bonus.is_finite() { skill_bonus } else { 0.0 };
     (f32::from(base_alchemy) + luck_base + luck_mult * f32::from(base_luck) + bonus)
         .clamp(0.0, 100.0)
 }
@@ -1476,7 +1479,7 @@ fn round_half_up_min_1(v: f32) -> u32 {
 pub fn brew_oblivion_mixture(
     base_alchemy: u8,
     base_luck: u8,
-    active_bonus: f32,
+    skill_bonus: f32,
     kit: &AlchemyApparatusKit,
     shared_effects: &[AlchemyEffectInput],
     ingredient_weights: &[f32],
@@ -1489,7 +1492,7 @@ pub fn brew_oblivion_mixture(
         return None;
     }
 
-    let eff_alc = effective_alchemy_skill(base_alchemy, base_luck, active_bonus, gmst);
+    let eff_alc = effective_alchemy_skill(base_alchemy, base_luck, skill_bonus, gmst);
     // [design] Missing apparatus data adds no skill. A missing power or
     // price scale leaves the input unchanged rather than disabling brewing.
     let mort_mult = gmst.float_or("fPotionMortPestleMult", 0.0) * 100.0;

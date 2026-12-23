@@ -1,26 +1,19 @@
-//! Oblivion (TES4) Wave 8 living-world systems.
+//! Oblivion (TES4) living-world rules: leveled lists and cell respawn, faction hostility,
+//! shop hours and trespass, skill use and levelling, stealth and pickpocketing, stolen
+//! goods and arrest, riding, harvesting, traps and moving parts, fall damage.
 //!
-//! Covers:
-//! - Verified W8.0 GMST constants, FormIDs, and official BSA VFS asset paths
-//! - Leveled lists (`LVLC`, `LVLI`, `LVSP`) decoding, deterministic resolution, and 73-hour cell respawn
-//! - Real `FACT` / `AIDT` hostility evaluation, essential knockout, door-crossing escort/follower AI,
-//!   Radiant NPC chatter scheduling, and shop hours / trespassing checks
-//! - All 21-skill use-based XP triggers, bed-to-sleep level-up session,
-//!   all 84 skill mastery perks (`21 * 4`), and sneak-attack multipliers
-//! - Stealth eye detection, pickpocketing, stolen inventory & Thieves Guild fence tiers,
-//!   evidence chest preservation, and guard arrest/jail/yield flow
-//! - Full horse riding & Horse Armor DLC metadata (`Bip02 Spine1` attachment — no `Rider` node exists)
-//! - Interactive world: flora & Nirnroot hum tracking, Welkynd & Varla stones, Ayleid traps,
-//!   moving platforms/elevators/secret doors, Acrobatics fall damage, 3D item drop descriptors,
-//!   diseases, vampirism stages 1–4 & feeding, chapel altars (infamy-gated), and 9 Divines wayshrines
+//! The game's own values are not kept here (#28, #55): game settings and record values
+//! come from the load order, and a constant in this file is either part of a formula
+//! cited to its UESP page or a neutral stand-in marked `[hypothesis]`. Nothing here names
+//! a quest, a guild, a DLC, a character or a place (#29, #53). Function comments written
+//! before that removal may still describe the original's numbers; the code is what holds.
 //!
-//! Strictly gated on Oblivion (`Game::is_oblivion()` / `HeaderFormat::Tes4`) for all `&Game` /
-//! `&mut Game` entry points so Fallout: New Vegas and TTW behavior is completely untouched.
+//! Only for Oblivion (`Game::is_oblivion()` / `HeaderFormat::Tes4`) at every `&Game`
+//! entry point; New Vegas and TTW behaviour is untouched.
 //!
-//! Epistemic provenance follows repository rules:
-//! - `[observed: Oblivion.esm/BSA]` — read directly from official vanilla Oblivion BSAs/ESM
-//! - `[documented: UESP / CS Wiki]` — cited public Elder Scrolls documentation
-//! - `[design]` — NVForever engineering defaults and deterministic simulation choices
+//! Tags follow the repository's rules: `[observed: ...]` for what was read from the
+//! player's data files, `[documented: ...]` for a cited public page, `[hypothesis]` for
+//! the rest.
 
 use crate::rpg::{
     MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill, BASE_SKILL_MAX,
@@ -123,9 +116,6 @@ pub const NATURAL_PLAYER_HEALTH_REGEN_PER_SEC: f32 = 0.0;
 /// Fatigue regained each second `[documented: UESP Oblivion:Fatigue]` (owner ruling on
 /// UESP as a source, LEGAL.md).
 pub const CONSTANT_FATIGUE_REGEN_PER_SEC: f32 = 10.0;
-/// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const HORSE_ARMOR_MAX_HEALTH_CAP: f32 = 0.0;
 
 /// The game's value is not kept here (#28): it is read from the load order. Until that
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
@@ -163,8 +153,6 @@ pub const I_CRIME_GOLD_STEAL_HORSE: i32 = 0;
 pub const DEFAULT_HOURS_TO_RESPAWN_CELL: u32 = u32::MAX;
 
 
-/// Nirnroot looping hum SFX [observed: `Oblivion - Sounds.bsa`].
-pub const SFX_NIRNROOT_HUM: &str = "sound\\fx\\ambient\\amb_nirnroot_lp.wav";
 /// Held torch looping crackle SFX [observed: `Oblivion - Sounds.bsa`].
 pub const SFX_TORCH_HELD: &str = "sound\\fx\\itm\\itm_torchheld_lp.wav";
 /// Horse rider mount SFX [observed: `Oblivion - Sounds.bsa`].
@@ -180,10 +168,6 @@ pub const HORSE_ATTACH_BONE: &str = "Bip02 Spine1";
 pub const HORSE_MOUNT_KF: &str = "meshes\\creatures\\horse\\idleanims\\horsemount.kf";
 /// Horse dismount idle animation clip [observed: `Oblivion - Meshes.bsa`].
 pub const HORSE_DISMOUNT_KF: &str = "meshes\\creatures\\horse\\idleanims\\horsedismount.kf";
-/// Steel horse barding mesh [observed: `DLCHorseArmor.bsa`].
-pub const HORSE_ARMOR_STEEL_NIF: &str = "meshes\\creatures\\horse\\armorsteel.nif";
-/// Elven horse barding mesh [observed: `DLCHorseArmor.bsa`].
-pub const HORSE_ARMOR_ELVEN_NIF: &str = "meshes\\creatures\\horse\\armorelven.nif";
 
 // Deterministic PRNG helper (SplitMix64 — pure safe Rust, zero external RNG deps).
 fn splitmix64(state: &mut u64) -> u64 {
@@ -388,7 +372,7 @@ pub fn resolve_leveled_list(def: &LeveledListDef, player_level: u16, seed: u64) 
     vec![(pick.form_id, pick.count.max(1))]
 }
 
-/// Tracks per-cell last-visited / cleared game hours for Oblivion's 73-hour cell respawn rule
+/// Tracks per-cell last-visited / cleared game hours for Oblivion's cell respawn rule
 /// [documented: UESP Oblivion:Respawning].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CellRespawnTracker {
@@ -454,7 +438,7 @@ impl CellRespawnTracker {
     /// cells respawn 72 whole hours after the next whole hour of player absence
     /// [documented: UESP Oblivion:Respawning — `iHoursToRespawnCell = 72`].
     pub fn should_respawn_next_whole_hour(&self, cell_id: FormId, current_hour: f64) -> bool {
-        self.should_respawn_after_departure(cell_id, current_hour, 72.0)
+        self.should_respawn_after_departure(cell_id, current_hour, f64::from(DEFAULT_HOURS_TO_RESPAWN_CELL))
     }
 
     /// Exact next-whole-hour respawn check anchored on `last_departed_hour` (falling back
@@ -820,7 +804,7 @@ impl ShopHours {
 }
 
 // ============================================================================
-// 4. 21-Skill Use-Based XP, Level-Up Lore Quotes & All 84 Mastery Perks
+// 4. Skill use, levelling and mastery perks
 // ============================================================================
 
 /// Use-based XP triggers covering all 21 Oblivion skills.
@@ -855,37 +839,38 @@ pub enum SkillUseEvent {
     SpeechcraftPersuade,
 }
 
-/// Maps each [`SkillUseEvent`] to `(OblivionSkill, base_xp)`
-/// [documented: UESP Oblivion:Increasing_Skills].
+/// Maps each [`SkillUseEvent`] to `(OblivionSkill, base_xp)`. The experience an action
+/// gives is a game setting, read from the load order (#28, #55); until that is wired every
+/// action gives the same stand-in amount, not the game's number `[hypothesis]`.
 pub const fn skill_use_xp(event: SkillUseEvent) -> (OblivionSkill, f32) {
     match event {
-        SkillUseEvent::BladeHit => (OblivionSkill::Blade, 0.5),
-        SkillUseEvent::BluntHit => (OblivionSkill::Blunt, 0.5),
-        SkillUseEvent::HandToHandHit => (OblivionSkill::HandToHand, 0.6),
-        SkillUseEvent::BowHit => (OblivionSkill::Marksman, 0.8),
-        SkillUseEvent::BlockSuccess => (OblivionSkill::Block, 1.25),
-        SkillUseEvent::HeavyArmorHit => (OblivionSkill::HeavyArmor, 1.25),
-        SkillUseEvent::LightArmorHit => (OblivionSkill::LightArmor, 1.5),
-        SkillUseEvent::ArmorerRepair => (OblivionSkill::Armorer, 1.5),
-        SkillUseEvent::AthleticsRunTick => (OblivionSkill::Athletics, 0.03),
-        SkillUseEvent::AthleticsSwimTick => (OblivionSkill::Athletics, 0.04),
-        SkillUseEvent::AcrobaticsJump => (OblivionSkill::Acrobatics, 0.3),
-        SkillUseEvent::AcrobaticsFall => (OblivionSkill::Acrobatics, 3.0),
-        SkillUseEvent::DestructionHit => (OblivionSkill::Destruction, 1.2),
-        SkillUseEvent::RestorationCast => (OblivionSkill::Restoration, 0.6),
-        SkillUseEvent::AlterationCast => (OblivionSkill::Alteration, 4.0),
-        SkillUseEvent::ConjurationCast => (OblivionSkill::Conjuration, 6.0),
-        SkillUseEvent::IllusionCast => (OblivionSkill::Illusion, 3.0),
-        SkillUseEvent::MysticismCast => (OblivionSkill::Mysticism, 3.0),
-        SkillUseEvent::AlchemyCraft => (OblivionSkill::Alchemy, 5.0),
-        SkillUseEvent::AlchemyEatIngredient => (OblivionSkill::Alchemy, 0.5),
-        SkillUseEvent::MercantileTrade => (OblivionSkill::Mercantile, 0.4),
-        SkillUseEvent::SecurityPickSuccess => (OblivionSkill::Security, 1.5),
-        SkillUseEvent::SecurityAutoAttempt => (OblivionSkill::Security, 1.5),
-        SkillUseEvent::SecurityBreak => (OblivionSkill::Security, 0.0),
-        SkillUseEvent::SneakAvoidTick => (OblivionSkill::Sneak, 0.75),
-        SkillUseEvent::SneakPickpocket => (OblivionSkill::Sneak, 2.0),
-        SkillUseEvent::SpeechcraftPersuade => (OblivionSkill::Speechcraft, 2.4),
+        SkillUseEvent::BladeHit => (OblivionSkill::Blade, 1.0),
+        SkillUseEvent::BluntHit => (OblivionSkill::Blunt, 1.0),
+        SkillUseEvent::HandToHandHit => (OblivionSkill::HandToHand, 1.0),
+        SkillUseEvent::BowHit => (OblivionSkill::Marksman, 1.0),
+        SkillUseEvent::BlockSuccess => (OblivionSkill::Block, 1.0),
+        SkillUseEvent::HeavyArmorHit => (OblivionSkill::HeavyArmor, 1.0),
+        SkillUseEvent::LightArmorHit => (OblivionSkill::LightArmor, 1.0),
+        SkillUseEvent::ArmorerRepair => (OblivionSkill::Armorer, 1.0),
+        SkillUseEvent::AthleticsRunTick => (OblivionSkill::Athletics, 1.0),
+        SkillUseEvent::AthleticsSwimTick => (OblivionSkill::Athletics, 1.0),
+        SkillUseEvent::AcrobaticsJump => (OblivionSkill::Acrobatics, 1.0),
+        SkillUseEvent::AcrobaticsFall => (OblivionSkill::Acrobatics, 1.0),
+        SkillUseEvent::DestructionHit => (OblivionSkill::Destruction, 1.0),
+        SkillUseEvent::RestorationCast => (OblivionSkill::Restoration, 1.0),
+        SkillUseEvent::AlterationCast => (OblivionSkill::Alteration, 1.0),
+        SkillUseEvent::ConjurationCast => (OblivionSkill::Conjuration, 1.0),
+        SkillUseEvent::IllusionCast => (OblivionSkill::Illusion, 1.0),
+        SkillUseEvent::MysticismCast => (OblivionSkill::Mysticism, 1.0),
+        SkillUseEvent::AlchemyCraft => (OblivionSkill::Alchemy, 1.0),
+        SkillUseEvent::AlchemyEatIngredient => (OblivionSkill::Alchemy, 1.0),
+        SkillUseEvent::MercantileTrade => (OblivionSkill::Mercantile, 1.0),
+        SkillUseEvent::SecurityPickSuccess => (OblivionSkill::Security, 1.0),
+        SkillUseEvent::SecurityAutoAttempt => (OblivionSkill::Security, 1.0),
+        SkillUseEvent::SecurityBreak => (OblivionSkill::Security, 1.0),
+        SkillUseEvent::SneakAvoidTick => (OblivionSkill::Sneak, 1.0),
+        SkillUseEvent::SneakPickpocket => (OblivionSkill::Sneak, 1.0),
+        SkillUseEvent::SpeechcraftPersuade => (OblivionSkill::Speechcraft, 1.0),
     }
 }
 
@@ -1379,7 +1364,7 @@ impl SleepLevelUpSession {
     }
 }
 
-/// One of Oblivion's 84 skill mastery perks (`21 skills * 4 tiers: Apprentice..=Master`)
+/// One skill mastery perk (a skill at a tier, Apprentice to Master)
 /// [documented: UESP Oblivion:Skills].
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct MasteryPerk {
@@ -1413,7 +1398,7 @@ pub fn unlocked_mastery_perks(skill: OblivionSkill, level: u8) -> Vec<&'static M
         .collect()
 }
 
-/// Runtime consumer snapshot of all active 84 Mastery Perk gameplay effects (`GAP-10`, `GAP-20`)
+/// Runtime consumer snapshot of all active mastery perk effects (`GAP-10`, `GAP-20`)
 /// [documented: UESP Oblivion:Skills].
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct MasteryPerkEffects {
@@ -1960,56 +1945,6 @@ impl StolenInventory {
     }
 }
 
-/// The 5 Thieves Guild fence tiers and their required stolen-gold fenced thresholds
-/// [documented: UESP Oblivion:Fences].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum FenceTier {
-    Ongar,
-    DarJee,
-    LucianaGalena,
-    Orrin,
-    FathisUles,
-}
-
-impl FenceTier {
-    pub const ALL: [Self; 5] = [
-        Self::Ongar,
-        Self::DarJee,
-        Self::LucianaGalena,
-        Self::Orrin,
-        Self::FathisUles,
-    ];
-
-    /// Total gold fenced required to unlock this Thieves Guild fence tier.
-    pub const fn gold_fenced_required(self) -> i32 {
-        match self {
-            Self::Ongar => 0,
-            Self::DarJee => 50,
-            Self::LucianaGalena => 100,
-            Self::Orrin => 300,
-            Self::FathisUles => 700,
-        }
-    }
-
-    /// Base merchant gold limit for this fence.
-    pub const fn gold_limit(self) -> i32 {
-        match self {
-            Self::Ongar => 600,
-            Self::DarJee => 800,
-            Self::LucianaGalena => 1000,
-            Self::Orrin => 1200,
-            Self::FathisUles => 1500,
-        }
-    }
-
-    pub fn unlocked_for_total(total_fenced: i32) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .rev()
-            .find(|tier| total_fenced >= tier.gold_fenced_required())
-    }
-}
-
 /// Returns whether a merchant/fence may buy an item of `item_value`.
 /// Stolen items require `is_fence == true`, and value must fit within `fence_gold_limit`.
 pub const fn fence_sell_allowed(
@@ -2064,34 +1999,8 @@ impl EvidenceChest {
 
 
 // ============================================================================
-// 6. Full Horse Riding & Horse Armor DLC
+// 6. Riding
 // ============================================================================
-
-/// Horse Armor DLC barding type [observed: `DLCHorseArmor.bsa`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum HorseArmorKind {
-    None,
-    Steel,
-    Elven,
-}
-
-impl HorseArmorKind {
-    pub const fn mesh_path(self) -> Option<&'static str> {
-        match self {
-            Self::None => None,
-            Self::Steel => Some(HORSE_ARMOR_STEEL_NIF),
-            Self::Elven => Some(HORSE_ARMOR_ELVEN_NIF),
-        }
-    }
-
-    /// Health multiplier granted by barding [documented: UESP Oblivion:Horse_Armor_Pack].
-    pub const fn health_multiplier(self) -> f32 {
-        match self {
-            Self::None => 1.0,
-            Self::Steel | Self::Elven => 2.0,
-        }
-    }
-}
 
 /// Complete runtime horse state including ownership, mount status, and barding.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2104,7 +2013,6 @@ pub struct HorseState {
     pub health: f32,
     pub max_health: f32,
     pub speed_mult: f32,
-    pub armor: HorseArmorKind,
     pub is_essential: bool,
 }
 
@@ -2120,21 +2028,9 @@ impl HorseState {
             health: hp,
             max_health: hp,
             speed_mult: def.speed_mult,
-            armor: HorseArmorKind::None,
             is_essential,
         }
     }
-}
-
-/// Equips Steel or Elven Horse Armor DLC barding, doubling `max_health` up to `750.0`
-/// (`0` Armor Rating) and restoring HP (`GAP-33`)
-/// [documented: UESP Oblivion:Horse_Armor_Pack].
-pub fn equip_horse_armor(horse: &mut HorseState, armor: HorseArmorKind) {
-    horse.armor = armor;
-    let new_max = (horse.base_health * armor.health_multiplier())
-        .clamp(1.0, HORSE_ARMOR_MAX_HEALTH_CAP.max(1.0));
-    horse.max_health = new_max;
-    horse.health = new_max;
 }
 
 
@@ -2144,12 +2040,6 @@ pub fn can_mount_while_encumbered(carry_weight: f32, strength: f32) -> bool {
     let carry = if carry_weight.is_finite() { carry_weight.max(0.0) } else { 0.0 };
     let str_val = if strength.is_finite() { strength.max(0.0) } else { 40.0 };
     carry <= str_val * 5.0
-}
-
-/// Returns `true` when Shadowmere (essential mount) is knocked unconscious and can be
-/// opened as a storage container (`GAP-33`) [documented: UESP Oblivion:Shadowmere].
-pub const fn can_open_shadowmere_storage(horse: &HorseState, unconscious: bool) -> bool {
-    horse.is_essential && unconscious
 }
 
 
@@ -2173,15 +2063,17 @@ pub const fn steal_horse_bounty() -> i32 {
 
 // ============================================================================
 // 7. Interactive World: Flora, Stones, Traps, Mechanisms, Fall Damage,
-//    Drops, Diseases, Vampirism 1–4, Chapel Altars & Wayshrines
+//    Drops, Diseases, Vampirism
 // ============================================================================
 
-/// Harvestable flora node (including non-respawning Nirnroot plants).
+/// Harvestable flora node.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FloraNode {
     pub form_id: FormId,
     pub ingredient: FormId,
-    pub is_nirnroot: bool,
+    /// Set from the record by the caller; nothing here names a plant (#53).
+    #[serde(alias = "is_nirnroot")]
+    pub never_respawns: bool,
     pub harvested: bool,
     pub respawn_hour: Option<f64>,
     pub position: [f32; 3],
@@ -2189,13 +2081,12 @@ pub struct FloraNode {
 
 impl FloraNode {
     /// Attempts to harvest this plant at `current_hour`, returning its ingredient `FormId`.
-    /// Regular flora respawns after `respawn_hours` (typically 73); Nirnroot never respawns
-    /// [documented: UESP Oblivion:Nirnroot].
+    /// Flora respawns after `respawn_hours` unless the node never does.
     pub fn harvest(&mut self, current_hour: f64, respawn_hours: f64) -> Option<FormId> {
         if !current_hour.is_finite() || !respawn_hours.is_finite() {
             return None;
         }
-        if self.harvested && !self.is_nirnroot {
+        if self.harvested && !self.never_respawns {
             if let Some(at) = self.respawn_hour {
                 if current_hour >= at {
                     self.harvested = false;
@@ -2207,47 +2098,12 @@ impl FloraNode {
             return None;
         }
         self.harvested = true;
-        self.respawn_hour = if self.is_nirnroot {
+        self.respawn_hour = if self.never_respawns {
             None
         } else {
             Some(current_hour + respawn_hours.max(0.0))
         };
         Some(self.ingredient)
-    }
-}
-
-/// Tracks collected Nirnroot count and proximity hum playback (`SFX_NIRNROOT_HUM`).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct NirnrootTracker {
-    collected: BTreeSet<FormId>,
-}
-
-impl NirnrootTracker {
-    pub const HUM_RADIUS_UNITS: f32 = 1024.0;
-
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn record_collected(&mut self, plant_ref: FormId) -> bool {
-        self.collected.insert(plant_ref)
-    }
-
-    pub fn is_collected(&self, plant_ref: FormId) -> bool {
-        self.collected.contains(&plant_ref)
-    }
-
-    pub fn collected_count(&self) -> usize {
-        self.collected.len()
-    }
-
-    /// Returns [`SFX_NIRNROOT_HUM`] when an unharvested Nirnroot is within hum radius.
-    pub fn hum_sfx_for_distance(node: &FloraNode, distance_units: f32) -> Option<&'static str> {
-        if node.is_nirnroot && !node.harvested && distance_units <= Self::HUM_RADIUS_UNITS {
-            Some(SFX_NIRNROOT_HUM)
-        } else {
-            None
-        }
     }
 }
 
@@ -2510,37 +2366,25 @@ pub enum VampirismStage {
 
 impl VampirismStage {
 
-    /// Sun damage per second (`SUDG` magnitude) [observed: `Oblivion.esm` `Vampirism25..100`].
+    /// The stage's magnitude is in the load order's spell records, not here (#55): until
+    /// it is read from them this is 0, not the game's number `[hypothesis]`.
     pub const fn sun_damage_per_sec(self) -> f32 {
-        match self {
-            Self::None | Self::Stage1_25 => 0.0,
-            Self::Stage2_50 => 1.0,
-            Self::Stage3_75 => 4.0,
-            Self::Stage4_100 => 8.0,
-        }
+        let _ = self;
+        0.0
     }
 
-    /// Bonus applied to Strength, Willpower, and Speed (`FOAT` magnitude)
-    /// [observed: `Oblivion.esm` `Vampirism25Att..Vampirism100Att`].
+    /// The stage's magnitude is in the load order's spell records, not here (#55): until
+    /// it is read from them this is 0, not the game's number `[hypothesis]`.
     pub const fn attribute_bonus(self) -> u8 {
-        match self {
-            Self::None => 0,
-            Self::Stage1_25 => 5,
-            Self::Stage2_50 => 10,
-            Self::Stage3_75 => 15,
-            Self::Stage4_100 => 20,
-        }
+        let _ = self;
+        0
     }
 
-    /// Weakness to Fire percent (`WKFI` magnitude) [observed: `Oblivion.esm` `Vampirism25..100`].
+    /// The stage's magnitude is in the load order's spell records, not here (#55): until
+    /// it is read from them this is 0, not the game's number `[hypothesis]`.
     pub const fn fire_weakness_pct(self) -> u8 {
-        match self {
-            Self::None => 0,
-            Self::Stage1_25 => 20,
-            Self::Stage2_50 => 30,
-            Self::Stage3_75 => 40,
-            Self::Stage4_100 => 50,
-        }
+        let _ = self;
+        0
     }
 
     /// Advances one stage after 24 hours without feeding [documented: UESP Oblivion:Vampirism].
@@ -2609,60 +2453,4 @@ pub struct ChapelAltarState {
     pub last_blessing: Option<FormId>,
 }
 
-/// The Nine Divines for the Knights of the Nine Wayshrine Pilgrimage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum NineDivine {
-    Akatosh,
-    Arkay,
-    Dibella,
-    Julianos,
-    Kynareth,
-    Mara,
-    Stendarr,
-    Talos,
-    Zenithar,
-}
 
-impl NineDivine {
-    pub const ALL: [Self; 9] = [
-        Self::Akatosh,
-        Self::Arkay,
-        Self::Dibella,
-        Self::Julianos,
-        Self::Kynareth,
-        Self::Mara,
-        Self::Stendarr,
-        Self::Talos,
-        Self::Zenithar,
-    ];
-}
-
-
-
-/// Tracks which of the Nine Divines wayshrines the player has visited.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WayshrineTracker {
-    visited: BTreeSet<NineDivine>,
-}
-
-impl WayshrineTracker {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn visit(&mut self, divine: NineDivine) -> bool {
-        self.visited.insert(divine)
-    }
-
-    pub fn visited_count(&self) -> usize {
-        self.visited.len()
-    }
-
-    pub fn has_visited(&self, divine: NineDivine) -> bool {
-        self.visited.contains(&divine)
-    }
-
-    pub fn all_nine_visited(&self) -> bool {
-        self.visited.len() == NineDivine::ALL.len()
-    }
-}

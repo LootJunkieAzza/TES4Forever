@@ -1,7 +1,7 @@
 //! Native Oblivion Living World (`Game`-gated wrappers and integration tests).
 //!
-//! Pure-Rust formulas, constants, perks, stealth, horses, vampirism, flora, chapel,
-//! and wayshrine state live in `fnv_oblivion::living_world`.
+//! Pure-Rust formulas, constants, perks, stealth, horses, vampirism and flora
+//! state live in `fnv_oblivion::living_world`.
 
 use crate::game::Game;
 use crate::oblivion_rpg::{OblivionCharacterState, OblivionSkill};
