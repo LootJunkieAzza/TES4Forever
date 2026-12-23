@@ -1667,8 +1667,8 @@ fn scripted_objects_apply_once_and_reject_nonfinite_mass() {
     assert_eq!(world.peek(id).and_then(|s| s.actor_values.get("mass")), Some(&25.));
 }
 
-/// Hanging / swinging fixtures are recognised only from generic record and physics
-/// traits: a base record type that may carry a constrained Havok rig
+/// [hypothesis] Hanging / swinging fixtures are recognised only from generic record
+/// and physics traits: a base record type that may carry a constrained Havok rig
 /// (`havok_objects::is_oblivion_constrained_base`) whose model mixes at least one
 /// fixed/keyframed anchor body with at least one dynamic body joined by at least one
 /// Havok constraint. No FormID, EditorID, or model-path matching.
@@ -1693,22 +1693,23 @@ pub fn is_hanging_fixture_rig(record_sig: &[u8; 4], rig: &fnv_collide::ragdoll::
     is_hanging_fixture(record_sig, dynamic, rig.bodies.len() - dynamic, rig.joints.len())
 }
 
-/// Release decision for an Oblivion constrained Havok rig (`swing_traps.rs`).
+/// [hypothesis] Release decision for an Oblivion constrained Havok rig (`swing_traps.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OblivionRigReleaseKind {
     /// Keep held in place (cocked scripted trap waiting for trigger, or non-fixture rig).
     Hold,
-    /// Release as a triggered mechanical trap (`release_oblivion_trap_ragdoll`).
+    /// [hypothesis] Release as a triggered mechanical trap (`release_oblivion_trap_ragdoll`).
     TrapRelease,
-    /// Auto-release on stream-in as an ambient hanging fixture (`prepare_oblivion_hanging_ragdoll`).
+    /// [hypothesis] Auto-release on stream-in as an ambient hanging fixture
+    /// (`prepare_oblivion_hanging_ragdoll`).
     AmbientHangingFixture,
 }
 
-/// Decides whether an Oblivion Havok rig should release as a triggered trap, auto-release
-/// as an ambient hanging fixture, or stay held — strictly from verified engine script
-/// trigger operations (`PlayGroup Unequip`, `SetDestroyed`), base record signature, and
-/// Havok rig physics traits (zero model-path substrings and zero script-variable-name
-/// heuristics).
+/// [hypothesis] Decides whether an Oblivion Havok rig should release as a triggered trap
+/// (on `PlayGroup Unequip` or `SetDestroyed`), auto-release on stream-in as an ambient
+/// hanging fixture (constrained anchored dynamic rig with no cocked keyframed mass on an
+/// allowed base record signature), or stay held. Uses record signatures, Havok rig traits,
+/// and script state only (zero model-path or script-variable-name matching).
 pub fn decide_oblivion_rig_release(
     base_sig: Option<&[u8; 4]>,
     rag: &fnv_collide::ragdoll::Ragdoll,
@@ -1732,9 +1733,9 @@ pub fn decide_oblivion_rig_release(
     OblivionRigReleaseKind::Hold
 }
 
-/// Evaluates the live release decision for a placed Oblivion Havok rig directly from
-/// authoritative [`fnv_game::Game`] state (`PlayGroup Unequip` animation requests,
-/// `SetDestroyed` flag, base record signature) and the decoded Havok [`fnv_collide::ragdoll::Ragdoll`].
+/// [hypothesis] Evaluates the live release decision for a placed Oblivion Havok rig
+/// from [`fnv_game::Game`] state (`PlayGroup Unequip` animation requests, `SetDestroyed`
+/// flag, base record signature) and the decoded Havok [`fnv_collide::ragdoll::Ragdoll`].
 pub fn evaluate_oblivion_rig_release(
     game: &fnv_game::Game<'_>,
     fid: FormId,

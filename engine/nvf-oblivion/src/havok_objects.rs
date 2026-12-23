@@ -32,8 +32,9 @@ pub fn has_releasable_trap_bodies(rag: &Ragdoll) -> bool {
         .any(|b| b.object.mass > 0.0 && matches!(b.object.motion, Motion::Dynamic | Motion::Keyframed))
 }
 
-/// Returns `true` when an Oblivion jointed world rig mixes fixed anchor bodies, dynamic
-/// bodies, and at least one Havok constraint so it can auto-release on stream-in.
+/// [hypothesis] Returns `true` when an Oblivion jointed world rig mixes fixed anchor
+/// bodies, dynamic bodies, and at least one Havok constraint so it auto-releases as an
+/// ambient hanging fixture on stream-in.
 #[inline]
 pub const fn should_auto_release_oblivion_rig(
     dynamic_count: usize,
@@ -55,6 +56,32 @@ pub const TRAP_MIN_LINEAR_DAMPING: f32 = 0.05;
 pub const TRAP_MIN_ANGULAR_DAMPING: f32 = 0.1;
 /// Maximum player-bump velocity impulse magnitude (game units/s) `[design]`.
 pub const FIXTURE_MAX_BUMP_SPEED: f32 = 95.0;
+/// Minimum effective body sphere radius used for player-bump overlap (game units) `[design]`.
+pub const FIXTURE_MIN_BODY_RADIUS: f32 = 4.0;
+/// Extra capsule-to-fixture brush reach margin (game units) `[design]`.
+pub const FIXTURE_BUMP_REACH_MARGIN: f32 = 6.0;
+/// Minimum player movement speed required to impart a fixture bump (game units/s) `[design]`.
+pub const FIXTURE_MIN_PLAYER_SPEED: f32 = 12.0;
+/// Minimum horizontal separation before falling back to player travel direction (game units) `[design]`.
+pub const FIXTURE_HORIZ_DIR_EPS: f32 = 1e-3;
+/// Share of horizontal player velocity transferred into a fixture bump `[design]`.
+pub const FIXTURE_BUMP_VEL_SHARE: f32 = 0.50;
+/// Outward radial bump share proportional to player speed `[design]`.
+pub const FIXTURE_BUMP_RADIAL_SHARE: f32 = 0.40;
+/// Share of vertical player velocity transferred into a fixture bump `[design]`.
+pub const FIXTURE_BUMP_VERT_VEL_SHARE: f32 = 0.15;
+/// Small upward lift share proportional to player speed `[design]`.
+pub const FIXTURE_BUMP_UPWARD_LIFT_SHARE: f32 = 0.04;
+/// Clamp on vertical component of a fixture bump velocity (game units/s) `[design]`.
+pub const FIXTURE_BUMP_MAX_VERT_SPEED: f32 = 30.0;
+/// Minimum resulting bump velocity below which no impulse is emitted (game units/s) `[design]`.
+pub const FIXTURE_BUMP_MIN_SPEED: f32 = 1.0;
+/// Maximum linear speed cap applied to ambient Oblivion hanging fixtures (game units/s) `[design]`.
+pub const AMBIENT_FIXTURE_MAX_LINEAR_SPEED: f32 = 180.0;
+/// Maximum angular speed cap applied to ambient Oblivion hanging fixtures (rad/s) `[design]`.
+pub const AMBIENT_FIXTURE_MAX_ANGULAR_SPEED: f32 = 6.0;
+/// Cooldown between player bump impulses on the same ambient fixture (seconds) `[design]`.
+pub const AMBIENT_FIXTURE_BUMP_COOLDOWN_SECS: f32 = 0.15;
 
 /// Prepares an ambient Oblivion hanging fixture ragdoll for stable pendulum simulation:
 /// anchors (`mass <= 0` or non-dynamic) stay strictly fixed, dynamic links get minimum
@@ -147,25 +174,26 @@ pub fn player_fixture_bump_dv(
     let dy = body_center[1] - player_feet[1];
     let dz = body_center[2] - cz;
     let dist = (dx * dx + dy * dy + dz * dz).sqrt();
-    let contact_reach = player_radius + body_radius.max(4.0) + 6.0;
+    let contact_reach = player_radius + body_radius.max(FIXTURE_MIN_BODY_RADIUS) + FIXTURE_BUMP_REACH_MARGIN;
     if dist > contact_reach {
         return None;
     }
     let speed = (player_vel[0].powi(2) + player_vel[1].powi(2) + player_vel[2].powi(2)).sqrt();
-    if speed < 12.0 {
+    if speed < FIXTURE_MIN_PLAYER_SPEED {
         return None;
     }
     let horiz = dx.hypot(dy);
-    let (rx, ry) = if horiz > 1e-3 {
+    let (rx, ry) = if horiz > FIXTURE_HORIZ_DIR_EPS {
         (dx / horiz, dy / horiz)
     } else {
         (player_vel[0] / speed, player_vel[1] / speed)
     };
-    let vx = player_vel[0] * 0.50 + rx * (speed * 0.40);
-    let vy = player_vel[1] * 0.50 + ry * (speed * 0.40);
-    let vz = (player_vel[2] * 0.15 + speed * 0.04).clamp(-30.0, 30.0);
+    let vx = player_vel[0] * FIXTURE_BUMP_VEL_SHARE + rx * (speed * FIXTURE_BUMP_RADIAL_SHARE);
+    let vy = player_vel[1] * FIXTURE_BUMP_VEL_SHARE + ry * (speed * FIXTURE_BUMP_RADIAL_SHARE);
+    let vz = (player_vel[2] * FIXTURE_BUMP_VERT_VEL_SHARE + speed * FIXTURE_BUMP_UPWARD_LIFT_SHARE)
+        .clamp(-FIXTURE_BUMP_MAX_VERT_SPEED, FIXTURE_BUMP_MAX_VERT_SPEED);
     let mag = (vx * vx + vy * vy + vz * vz).sqrt();
-    if mag < 1.0 {
+    if mag < FIXTURE_BUMP_MIN_SPEED {
         return None;
     }
     let cap = mag.min(FIXTURE_MAX_BUMP_SPEED);
@@ -231,6 +259,33 @@ impl TrapRig {
     }
 }
 
+/// [design] Per-reference failure memory for rig release so an undrawn body node
+/// or failed physics build logs once and does not warn or rebuild every frame,
+/// without poisoning other placements of the same model path. Entries clear
+/// automatically when the failed rig entity despawns or is replaced on reload.
+#[derive(Default, Debug)]
+pub struct FailedRigReleases {
+    failed: HashMap<u32, Entity>,
+}
+
+impl FailedRigReleases {
+    pub fn is_failed(&self, reference: u32, root: Entity) -> bool {
+        self.failed.get(&reference).copied() == Some(root)
+    }
+
+    pub fn mark_failed(&mut self, reference: u32, root: Entity) {
+        self.failed.insert(reference, root);
+    }
+
+    pub fn clear(&mut self, reference: u32) {
+        self.failed.remove(&reference);
+    }
+
+    pub fn prune(&mut self, mut is_alive: impl FnMut(Entity) -> bool) {
+        self.failed.retain(|_, root| is_alive(*root));
+    }
+}
+
 pub struct ObjectRelease {
     reference: u32,
     held: fnv_phys::world::SuspendedKeyframes,
@@ -242,17 +297,24 @@ impl ObjectRelease {
     }
 }
 
-/// [design] Transfer animation and collision ownership only after the
-/// entire object has been built. The guard also catches partial builds.
+/// [design] Transfer animation and collision ownership only after the object
+/// builds without panicking. When `strict_complete` is `true` (Oblivion), partial
+/// builds and conversion errors also reject the handoff and roll back the ragdoll;
+/// when `false` (New Vegas), existing partial-build acceptance is preserved.
 pub fn release_object(
     world: &mut PhysWorld,
     start: &RagdollStart<'_>,
+    strict_complete: bool,
     stop_animation: impl FnOnce(),
 ) -> Result<(RagdollReport, ObjectRelease), String> {
     let reference = start.form_id;
     let built = nvf_assets::guard::guarded(|| {
         let report = world.add_object_ragdoll(start);
-        if report.bodies == 0 || report.bodies != start.ragdoll.bodies.len() || !report.errors.is_empty() {
+        if strict_complete
+            && (report.bodies == 0
+                || report.bodies != start.ragdoll.bodies.len()
+                || !report.errors.is_empty())
+        {
             return Err(format!(
                 "incomplete object: {} of {} bodies, {} conversion errors",
                 report.bodies,

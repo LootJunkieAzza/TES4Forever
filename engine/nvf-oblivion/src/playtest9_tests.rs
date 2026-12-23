@@ -95,7 +95,7 @@ fn build_block_indexed_poses(
 }
 
 fn checked_release(world: &mut PhysWorld, start: &RagdollStart<'_>) -> fnv_phys::RagdollReport {
-    crate::havok_objects::release_object(world, start, || {}).expect("release fixture").0
+    crate::havok_objects::release_object(world, start, true, || {}).expect("release fixture").0
 }
 
 fn synth_body(node_block: usize, motion: Motion, mass: f32) -> RagdollBody {
@@ -621,7 +621,7 @@ fn exercise_release(fail: bool, disabled: bool) {
         parts: &[],
         asleep: false,
     };
-    let result = crate::havok_objects::release_object(&mut phys, &start, || {
+    let result = crate::havok_objects::release_object(&mut phys, &start, true, || {
         ecs.commands().entity(root).remove::<Playing>();
     });
     ecs.flush();
@@ -647,6 +647,64 @@ fn failed_release_keeps_animation_and_collision() {
 fn visual_despawn_restores_only_previously_enabled_collision() {
     exercise_release(false, true);
     exercise_release(false, false);
+}
+#[test]
+fn partial_build_rejection_is_oblivion_only_while_fnv_retains_partial_release() {
+    let mut phys = PhysWorld::new(PhysParams::default());
+    let id = 782;
+    let mut bad = synth_body(4, Motion::Dynamic, 1.);
+    bad.object.shape = Shape::Sphere { radius: -1. }.into();
+    let rag = Arc::new(Ragdoll {
+        bodies: vec![synth_body(3, Motion::Dynamic, 1.), bad],
+        ..Default::default()
+    });
+    let start = RagdollStart {
+        form_id: id,
+        ragdoll: &rag,
+        scale: 1.,
+        nodes: &[Iso::IDENTITY; 2],
+        velocity: [0.; 3],
+        parts: &[],
+        asleep: false,
+    };
+
+    // Oblivion (`strict_complete = true`) rejects partial builds and rolls back.
+    assert!(crate::havok_objects::release_object(&mut phys, &start, true, || {}).is_err());
+    assert!(!phys.has_ragdoll(id));
+
+    // New Vegas (`strict_complete = false`) retains partial-build acceptance from main.
+    let (report, release) = crate::havok_objects::release_object(&mut phys, &start, false, || {})
+        .expect("FNV partial build must remain accepted");
+    assert_eq!(report.bodies, 1);
+    assert!(!report.errors.is_empty());
+    assert!(phys.has_ragdoll(id));
+    release.despawn(&mut phys);
+    assert!(!phys.has_ragdoll(id));
+}
+#[test]
+fn failed_rig_memory_prevents_per_frame_retries_and_resets_on_despawn() {
+    let mut ecs = bevy::prelude::World::new();
+    let root_a = ecs.spawn_empty().id();
+    let root_b = ecs.spawn_empty().id();
+    let mut mem = crate::havok_objects::FailedRigReleases::default();
+    let mut attempts = 0u32;
+
+    // Simulate 5 frames for the same broken placement: fails once, skipped on frames 2..5.
+    for _ in 0..5 {
+        if !mem.is_failed(900, root_a) {
+            attempts += 1;
+            mem.mark_failed(900, root_a);
+        }
+    }
+    assert_eq!(attempts, 1, "failed placement must not retry or spam warnings every frame");
+    // Unrelated placement of the same model path is never poisoned.
+    assert!(!mem.is_failed(901, root_b));
+
+    // Despawning the failed entity prunes its entry so a streamed-in replacement gets a fresh try.
+    ecs.despawn(root_a);
+    mem.prune(|e| ecs.get_entity(e).is_ok());
+    assert!(!mem.is_failed(900, root_a));
+    assert!(!mem.is_failed(900, root_b));
 }
 #[test]
 fn streamed_replacement_does_not_inherit_old_collision_handoff() {

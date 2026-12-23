@@ -55,7 +55,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | Crime, bounties, jail | none | To do | `crates/fnv-oblivion/src/systems.rs` |
 | AI packages, schedules | [packages.md](packages.md) is New Vegas's | To do: what differs | `crates/fnv-oblivion/src/living_world.rs`, `engine/nvf-oblivion/src/ai.rs` |
 | Faces, hair, body parts, animation sounds | none | To do | `crates/fnv-actor/src/oblivion_facegen.rs`, `oblivion_biped.rs`, `oblivion_anim_sounds.rs` |
-| Collision layers | none | To do | `crates/fnv-collide/src/oblivion_layers.rs` |
+| Collision layers, Havok hinges and swinging rigs | [oblivion-havok-swinging.md](oblivion-havok-swinging.md) | TES4 hinge layout `[documented]` from `nif.xml`; trap release, ambient hanging fixtures, and tuning constants `[hypothesis]` / `[design]`; collision layer table to do | `crates/fnv-collide/src/{oblivion_layers,ragdoll}.rs`, `engine/nvf-oblivion/src/{havok_objects,world}.rs`, `engine/nvforever/src/swing_traps.rs` |
 | Menus (the interface XML), HUD | none | To do; what may come from Oblivion Remastered waits on #32 | `crates/fnv-ui/src/oblivion_xml.rs`, `engine/nvf-oblivion/src/oblivion_menu/` |
 | Distant land and objects (LOD) | none | To do | `engine/nvforever/src/oblivion_world.rs` |
 
