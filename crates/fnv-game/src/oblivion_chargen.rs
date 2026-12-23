@@ -30,26 +30,26 @@ use crate::oblivion_systems::{
 };
 
 // ============================================================================
-// Verified Constants [observed: Oblivion.esm] & [documented: UESP]
+// Constants [hypothesis] & [documented: UESP]
 // ============================================================================
 
 
 
-/// `SLGM BlackSoulGem` (empty) [observed: Oblivion.esm].
+/// `SLGM BlackSoulGem` (empty) [hypothesis].
 pub const SLGM_BLACK_EMPTY: FormId = FormId(0x0000_0192);
-/// `SLGM AzurasStar` (reusable) [observed: Oblivion.esm].
+/// `SLGM AzurasStar` (reusable) [hypothesis].
 pub const SLGM_AZURAS_STAR: FormId = FormId(0x0000_0193);
 
 
-/// `MISC RepairHammer` [observed: Oblivion.esm].
+/// `MISC RepairHammer` [hypothesis].
 pub const MISC_REPAIR_HAMMER: FormId = FormId(0x0000_000C);
-/// `MISC Lockpick` [observed: Oblivion.esm].
+/// `MISC Lockpick` [hypothesis].
 pub const MISC_LOCKPICK: FormId = FormId(0x0000_000A);
-/// `MISC SkeletonKey` [observed: Oblivion.esm].
+/// `MISC SkeletonKey` [hypothesis].
 pub const MISC_SKELETON_KEY: FormId = FormId(0x0000_000B);
-/// `MISC WelkyndStone` [observed: Oblivion.esm].
+/// `MISC WelkyndStone` [hypothesis].
 pub const MISC_WELKYND_STONE: FormId = FormId(0x0000_0191);
-/// `MISC VarlaStone` [observed: Oblivion.esm].
+/// `MISC VarlaStone` [hypothesis].
 pub const MISC_VARLA_STONE: FormId = FormId(0x0000_0194);
 
 
@@ -58,7 +58,7 @@ pub const MISC_VARLA_STONE: FormId = FormId(0x0000_0194);
 
 
 /// Oblivion `SPEL.SPIT.type` codes excluded by `psb` (PlayerSpellBook)
-/// [observed: Oblivion.esm].
+/// [hypothesis].
 const SPEL_TYPE_DISEASE: i64 = 1;
 const SPEL_TYPE_ABILITY: i64 = 4;
 const SPEL_TYPE_POISON: i64 = 5;
@@ -687,7 +687,8 @@ pub enum RepairOutcome {
 ///
 /// `current_condition` uses Oblivion's percentage scale `0.0..=100.0` (up to
 /// `125.0` at Expert Armorer `75+`). Enchanted items require Journeyman (`50+`).
-/// At Master Armorer (`100`), hammers never break.
+/// At Master Armorer (`100`), hammers never break. The amount restored and the
+/// break chance are `[hypothesis]`.
 pub fn perform_repair_hammer(
     game: &mut Game<'_>,
     current_condition: &mut f32,
@@ -739,7 +740,8 @@ pub fn perform_repair_hammer(
     }
 }
 
-/// Repairs an item via a blacksmith NPC service up to `100.0` durability for gold.
+/// Repairs an item via a blacksmith NPC service up to `100.0` durability for gold. The
+/// cost formula is `[hypothesis]`.
 pub fn perform_service_repair(
     game: &mut Game<'_>,
     current_condition: &mut f32,

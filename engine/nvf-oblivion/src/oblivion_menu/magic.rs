@@ -3,7 +3,7 @@
 //!   `MAGIC_TAB_SELF`, `MAGIC_TAB_AFFECT`).
 //! - Real per-spell effect DDS icons via `assets::magic_effect_icon_path(...)`.
 //! - Real right-side floating hover tooltip card (`MAGIC_POPUP_BG`) detailing every
-//!   effect (magnitude, duration, range, magicka cost, `"You don't have enough Magicka"`).
+//!   effect (magnitude, duration, range, magicka cost, `"Too little magicka"`).
 //! - Clean `"Spell effectiveness: 100%"` footer directly above the 5 tabs.
 
 use super::assets::{magic_effect_icon_path, paths, spawn_bsa_bg_layer, spawn_bsa_image, OblivionBsaAssets};
@@ -400,7 +400,7 @@ pub fn draw_bsa(
         }
     });
 
-    // 2. Scrollable spell / active-effect rows + authentic scrollbar.
+    // 2. Scrollable spell / active-effect rows + scrollbar.
     let filtered = snap.filtered_spells(filter);
     let total = if filter == MagicFilter::ActiveEffects {
         snap.active_effects.len()
@@ -657,7 +657,7 @@ pub fn draw_bsa(
 }
 
 /// Floating right-side spell tooltip popup (`MAGIC_POPUP_BG`) anchored close to the
-/// selected spell row (`ref_16.jpg` / `D125`).
+/// selected spell row (`ref_16.jpg`).
 pub fn draw_spell_popup(
     root: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
@@ -714,7 +714,7 @@ pub fn draw_spell_popup(
                 ..default()
             })
             .with_children(|warn| {
-                warn.spawn(body_text("You don't have enough Magicka", 13.0, CRIMSON));
+                warn.spawn(body_text("Too little magicka", 13.0, CRIMSON));
             });
         }
 

@@ -498,7 +498,6 @@ pub(super) fn draw_oblivion_chargen(
                 fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu => "Birthsign",
                 _ => "Character Chronicle",
             };
-            let sewer_cursor: Option<usize> = None;
             let race = menu_label == "Race";
             commands
                 .spawn((
@@ -522,7 +521,6 @@ pub(super) fn draw_oblivion_chargen(
                         bsa_ref,
                         &view,
                         Some(menu_label),
-                        sewer_cursor,
                     );
                 });
         }
@@ -1168,7 +1166,7 @@ pub(super) fn draw_oblivion_container_barter(
                     selected: sel,
                     items,
                 };
-                // Route Barter clicks in shared Menu mode directly into `MenuInput` once (`P1-B2`).
+                // Route Barter clicks in shared Menu mode directly into `MenuInput` once.
                 let active_side = if showing_container { Side::Container } else { Side::Player };
                 let mut on_row = |ec: &mut EntityCommands, idx: usize| {
                     ec.insert((OblivionMenuCmdBtn(Command::Select(active_side, idx)), Pickable::default()))

@@ -136,12 +136,10 @@ pub fn oblivion_leaf_brightness(raw_dim: f32, height_frac: f32) -> f32 {
     (base * (0.90 + 0.10 * h)).clamp(0.0, 1.0)
 }
 
-/// Scales and clamps Oblivion SpeedTree leaf/flower card sizes so flowering shrubs
-/// (`shrubazaleapinksu.spt`, `shrubrhododendronsu.spt`, `shrubhydrangeabluesu.spt`, etc.)
-/// render with realistic delicate flower clusters and tall conifers (`treewhitepine*`,
-/// `treeredwood*`, `treeeasthemlock*`, `treeswampcypress*`) never render giant paddle fronds.
+/// Scales and clamps SpeedTree leaf and flower card sizes so that a small plant's cards
+/// stay small. A small plant is one whose tree record gives a small size: the model's
+/// file name decides nothing (#54) `[design]`.
 pub fn oblivion_leaf_card_size(
-    model_path: &str,
     tree_size: f32,
     raw_size: [f32; 2],
     tree_scale: f32,
@@ -149,36 +147,14 @@ pub fn oblivion_leaf_card_size(
     if !tree_scale.is_finite() || tree_scale <= 1e-6 {
         return raw_size;
     }
-    let lower = model_path.to_ascii_lowercase();
-    let is_shrub = lower.contains("shrub") || lower.contains("bush") || tree_size <= 350.0;
-    if is_shrub {
-        // Oblivion shrub `.spt` leaf maps author oversized billboard ratios (up to 0.24 of
-        // normalized extent -> ~75 game units wide). Scale them down and clamp world card size
-        // to ~24 game units so flowering bushes stay properly proportioned.
+    if tree_size <= 350.0 {
+        // [design] Small plants' leaf maps give card ratios far wider than the plant:
+        // scale them down and clamp the card's size in the world.
         let max_local = 24.0 / tree_scale;
         return [
             (raw_size[0] * 0.48).min(max_local),
             (raw_size[1] * 0.48).min(max_local),
         ];
-    }
-    let is_conifer = lower.contains("pine")
-        || lower.contains("hemlock")
-        || lower.contains("redwood")
-        || lower.contains("cypress")
-        || lower.contains("juniper")
-        || lower.contains("yew")
-        || lower.contains("spruce")
-        || lower.contains("cedar")
-        || lower.contains("deodar");
-    if is_conifer {
-        let max_local = 38.0 / tree_scale;
-        let scaled = [raw_size[0] * 0.78, raw_size[1] * 0.78];
-        let peak = scaled[0].max(scaled[1]);
-        if peak > max_local && peak > 1e-6 {
-            let k = max_local / peak;
-            return [scaled[0] * k, scaled[1] * k];
-        }
-        return scaled;
     }
     // [design] Broadleaf species have large multi-spray maps, too. Preserve
     // aspect ratio and cap their footprint independently of TREE height.
@@ -341,7 +317,7 @@ fn installed_tamriel_leaf_cards() {
         let scale = size / geometry.width().max(geometry.top()).max(1e-6);
         let mut max = 0.0f32;
         for leaf in &geometry.leaves {
-            let card = oblivion_leaf_card_size(name, size, leaf.size, scale);
+            let card = oblivion_leaf_card_size(size, leaf.size, scale);
             max = max.max(leaf.size[0].max(leaf.size[1])*scale);
             assert!(card[0].max(card[1])*scale <= 64.01, "{name}");
         }

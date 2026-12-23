@@ -27,7 +27,7 @@ pub const MAX_PENDING_ANIMS: usize = 64;
 
 /// Marker component for the player's equipped left-hand shield hold so
 /// [`OblivionCombatState::blocking`] only raises/lowers the player's shield and
-/// never touches NPC shields (`C5`).
+/// never touches NPC shields.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct PlayerShield;
 
@@ -68,7 +68,7 @@ pub struct ShieldSparkLight {
 }
 
 /// Queue of pending Oblivion combat & spellcast `.kf` animation requests consumed
-/// live by `player_body.rs` onto 1P/3P player rigs (`C5` + `M6`).
+/// live by `player_body.rs` onto 1P/3P player rigs.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct PendingOblivionCombatAnims {
     pub queue: VecDeque<OblivionAnimRequest>,

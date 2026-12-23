@@ -872,7 +872,7 @@
           "type": {
             "struct": [
               {
-                "name": "unknown",
+                "name": "type",
                 "type": "u8"
               },
               {

@@ -53,3 +53,14 @@ fn a_watcher_at_a_distance_is_not_blind() {
 fn running_fatigue_regen_does_not_drop_at_master() {
     assert!(athletics_running_fatigue_regen(100) >= athletics_running_fatigue_regen(75));
 }
+
+#[test]
+fn a_missing_setting_takes_the_stand_in_and_is_remembered() {
+    use fnv_oblivion::gmst::{missing_settings, OblivionGmstTable};
+    let store = OblivionGmstTable::default();
+    assert_eq!(store.float_or("fMadeUpSettingForThisTest", 2.5), 2.5);
+    assert_eq!(store.int_or("iMadeUpSettingForThisTest", 7), 7);
+    let missing = missing_settings();
+    assert!(missing.iter().any(|n| n == "fMadeUpSettingForThisTest"));
+    assert!(missing.iter().any(|n| n == "iMadeUpSettingForThisTest"));
+}
