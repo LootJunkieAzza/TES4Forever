@@ -66,7 +66,7 @@ pub fn capture_soul(
         return SoulTrapResult::NoSuitableGem;
     }
 
-    // GAP-17: Pick smallest empty gem that fits; at equal Grand capacity, Black Soul Gems
+    // Pick smallest empty gem that fits; at equal Grand capacity, Black Soul Gems
     // fill BEFORE Azura's Star (reusable) even for creature souls!
     // `[documented: UESP Oblivion:Soul Trap]`
     let mut best: Option<(usize, SoulLevel, bool)> = None;
@@ -177,18 +177,45 @@ pub struct CreatedSpell {
     pub name: String,
     pub effects: Vec<EffectItemDef>,
     pub base_cost: f32,
+    /// Caster skill-adjusted Magicka cost at creation time (`[hypothesis: floor(base * (1.4 - 0.012 * mod_skill))]`).
+    #[serde(default)]
+    pub casting_cost: u32,
     pub gold_cost: u32,
     pub dominant_school: MagicSchool,
     pub required_mastery: MasteryTier,
 }
 
-/// Builds a custom spell at a Spellmaking Altar from known base effects.
+/// [design] Keep the original spellmaking wrapper price using the
+/// crate's configured `SPELLMAKING_GOLD_MULT`. Prefer
+/// [`create_custom_spell_for_caster_with_gmst`] when loaded `GMST` values are available.
 pub fn create_custom_spell(
     at_altar: bool,
     known_effect_sigs: &BTreeSet<[u8; 4]>,
     name: String,
     effects: Vec<EffectItemDef>,
     magic_data: &OblivionMagicData,
+) -> Result<CreatedSpell, SpellmakingError> {
+    create_custom_spell_for_caster_with_gmst(
+        at_altar,
+        known_effect_sigs,
+        name,
+        effects,
+        magic_data,
+        None,
+        SPELLMAKING_GOLD_MULT,
+    )
+}
+
+/// Builds a custom spell at a Spellmaking Altar with optional caster skill/Luck and an
+/// explicit caller-supplied `spellmaking_gold_mult` (read from winning `fSpellmakingGoldMult`).
+pub fn create_custom_spell_for_caster_with_gmst(
+    at_altar: bool,
+    known_effect_sigs: &BTreeSet<[u8; 4]>,
+    name: String,
+    effects: Vec<EffectItemDef>,
+    magic_data: &OblivionMagicData,
+    caster: Option<&OblivionCharacterState>,
+    spellmaking_gold_mult: f32,
 ) -> Result<CreatedSpell, SpellmakingError> {
     if !at_altar {
         return Err(SpellmakingError::AltarRequired);
@@ -216,6 +243,7 @@ pub fn create_custom_spell(
         }
     }
 
+    // [hypothesis] Preserve the existing base-cost thresholds for mastery.
     let required_mastery = match total_base_cost {
         c if c < 26.0 => MasteryTier::Novice,
         c if c < 63.0 => MasteryTier::Apprentice,
@@ -223,12 +251,28 @@ pub fn create_custom_spell(
         c if c < 400.0 => MasteryTier::Expert,
         _ => MasteryTier::Master,
     };
-    let gold_cost = (total_base_cost * SPELLMAKING_GOLD_MULT).ceil().max(1.0) as u32;
+    // [design] Without a caster retain the original unscaled base-price
+    // calculation. Never fabricate skill or Luck for a live menu preview.
+    // [design] Invalid multipliers use the minimum transaction price.
+    let mult = if spellmaking_gold_mult.is_finite() { spellmaking_gold_mult.max(0.0) } else { 0.0 };
+    let (casting_cost, price) = if let Some(caster) = caster {
+        let raw = super::scaled_spell_cost_with_luck(
+            total_base_cost, caster.skill(best_school.as_skill()),
+            caster.attribute(crate::rpg::OblivionAttribute::Luck),
+        );
+        // [hypothesis] Truncate positive costs, allowing for floating-point noise.
+        let cost = if raw > 0.0 { (raw + 1e-4).floor().max(1.0) as u32 } else { 0 };
+        (cost, (cost as f32 * mult).round())
+    } else {
+        (total_base_cost.ceil() as u32, (total_base_cost * mult).ceil())
+    };
+    let gold_cost = price.max(1.0) as u32;
 
     Ok(CreatedSpell {
         name,
         effects,
         base_cost: total_base_cost,
+        casting_cost,
         gold_cost,
         dominant_school: best_school,
         required_mastery,
@@ -250,7 +294,7 @@ pub enum EnchantTarget {
 
 /// Returns `true` when `game_day` (1-indexed) falls on the **Shade of the Revenant**
 /// (every 8 days starting Day 1: Days 1, 9, 17, 25, ...) for Black Soul Gem creation
-/// at the 4 Necromancer Altars (`GAP-17`).
+/// at the 4 Necromancer Altars.
 /// `[documented: UESP Oblivion:Black Soul Gem]`
 pub const fn is_shade_of_the_revenant_day(game_day: u32) -> bool {
     game_day >= 1 && (game_day - 1).is_multiple_of(8)
@@ -284,16 +328,17 @@ pub struct CreatedEnchantment {
     pub uses: u32,
     pub gold_cost: u32,
     pub constant_effect: bool,
-    /// Enchanting launders stolen items (`GAP-17`).
+    /// Enchanting launders stolen items.
     #[serde(default)]
     pub clears_stolen_flag: bool,
-    /// Enchanting resets item condition to `100%` (even from `125%` Expert over-repair, `GAP-17`).
+    /// Enchanting resets item condition to `100%` (even from `125%` Expert over-repair).
     #[serde(default)]
     pub resets_condition_to_full: bool,
 }
 
 /// Enchants a Weapon or Apparel item using a filled Soul Gem (requires altar)
-/// or a Sigil Stone (Oblivion Gate reward, usable anywhere).
+/// or a Sigil Stone (usable anywhere). [design] Uses the crate's configured `ENCHANTING_GOLD_MULT`;
+/// prefer [`enchant_item_with_gmst`] when loaded `GMST` values are available.
 pub fn enchant_item(
     at_altar: bool,
     target: EnchantTarget,
@@ -301,6 +346,32 @@ pub fn enchant_item(
     name: String,
     effects: Vec<EffectItemDef>,
     magic_data: &OblivionMagicData,
+) -> Result<CreatedEnchantment, EnchantingError> {
+    enchant_recipe(at_altar, target, source, name, effects, magic_data, None)
+}
+
+/// Enchants a Weapon or Apparel item with an explicit caller-supplied
+/// `enchanting_gold_mult` (read from winning `fEnchantingGoldMult`).
+pub fn enchant_item_with_gmst(
+    at_altar: bool,
+    target: EnchantTarget,
+    source: &EnchantSource,
+    name: String,
+    effects: Vec<EffectItemDef>,
+    magic_data: &OblivionMagicData,
+    enchanting_gold_mult: f32,
+) -> Result<CreatedEnchantment, EnchantingError> {
+    enchant_recipe(at_altar, target, source, name, effects, magic_data, Some(enchanting_gold_mult))
+}
+
+fn enchant_recipe(
+    at_altar: bool,
+    target: EnchantTarget,
+    source: &EnchantSource,
+    name: String,
+    mut effects: Vec<EffectItemDef>,
+    magic_data: &OblivionMagicData,
+    enchanting_gold_mult: Option<f32>,
 ) -> Result<CreatedEnchantment, EnchantingError> {
     let enchantment_type = match target {
         EnchantTarget::Weapon => EnchantmentType::Weapon,
@@ -348,17 +419,33 @@ pub fn enchant_item(
             if effects.is_empty() {
                 return Err(EnchantingError::NoEffects);
             }
+            // [hypothesis] Weapon altar enchantments normalize to Cast-on-Strike (`OnTouch`)
+            // and apparel enchantments normalize to Constant Effect (`OnSelf`).
+            // [design] Keep the existing menu's delivery and fractional charge
+            // calculation until it opts into the parameterized recipe.
+            if enchanting_gold_mult.is_some() {
+                for effect in &mut effects {
+                    effect.delivery = if constant_effect {
+                        super::CastDelivery::OnSelf
+                    } else {
+                        super::CastDelivery::OnTouch
+                    };
+                }
+            }
             let mut total_cost = 0.0f32;
             for eff in &effects {
-                let mgef = magic_data.effect_by_sig(eff.effect_sig);
-                if mgef.is_some_and(|m| !m.has_flag(MGEF_FLAG_ENCHANTING)) {
+                let mgef = magic_data.effect_by_sig(eff.effect_sig).ok_or(EnchantingError::DisallowedEffect)?;
+                if !mgef.has_flag(MGEF_FLAG_ENCHANTING) {
                     return Err(EnchantingError::DisallowedEffect);
                 }
-                total_cost += effect_base_magicka_cost(eff, mgef);
+                total_cost += effect_base_magicka_cost(eff, Some(mgef));
             }
             let max_charge = soul.charge_value() as f32;
-            let cost_per_use = if constant_effect { 0.0 } else { total_cost.max(1.0) };
-            // GAP-17: Custom weapons at Altar of Enchanting cap at 85 Magicka per strike.
+            // [hypothesis] Loaded pricing uses whole charge units. [design]
+            // A nonconstant effect consumes at least one unit.
+            let charge = if enchanting_gold_mult.is_some() { total_cost.floor() } else { total_cost };
+            let cost_per_use = if constant_effect { 0.0 } else { charge.max(1.0) };
+            // [documented: UESP Oblivion:Enchanting] Altar weapons cap at 85 Magicka per strike.
             if !constant_effect && cost_per_use > MAX_WEAPON_ENCHANT_STRIKE_COST + 1e-4 {
                 return Err(EnchantingError::ExceedsMaxStrikeCost);
             }
@@ -370,7 +457,13 @@ pub fn enchant_item(
             } else {
                 (max_charge / cost_per_use).floor().max(1.0) as u32
             };
-            let gold_cost = (total_cost * ENCHANTING_GOLD_MULT).ceil().max(1.0) as u32;
+            // [design] Retain legacy ceiling and configured multiplier for the
+            // existing menu. Explicit prices round to the nearest positive coin.
+            let gold_cost = match enchanting_gold_mult {
+                None => (total_cost * ENCHANTING_GOLD_MULT).ceil(),
+                Some(mult) if mult.is_finite() => (charge.max(1.0) * mult.max(0.0)).round(),
+                Some(_) => 0.0,
+            }.max(1.0) as u32;
             Ok(CreatedEnchantment {
                 name,
                 enchantment_type,

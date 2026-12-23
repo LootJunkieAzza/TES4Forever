@@ -7,14 +7,15 @@ use fnv_sim::FormId;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    execute_effect, BoundSlot, CastDelivery, EffectActorSnapshot,
-    EffectExecOutcome, EffectItemDef, EnchantmentDef, EnchantmentType, MagicSchool,
-    OblivionMagicData, OblivionMagicEffectDef, PotionDef, ResistKind, SpellDef,
-    SpellType, SummonTargetKind, ARMOR_SPELL_EFFECTIVENESS_MAX, ARMOR_SPELL_EFFECTIVENESS_MIN,
-    DEFAULT_PROJECTILE_SPEED, DEFAULT_TOUCH_REACH, GREATER_POWER_COOLDOWN_SECS,
-    MAX_ACTIVE_POTIONS, MGEF_FLAG_NO_AREA, MGEF_FLAG_NO_DURATION, MGEF_FLAG_NO_MAGNITUDE,
-    MIN_SPELL_COST_MULT, POISON_APPLY_SOUND_VFS, POTION_DRINK_SOUND_VFS, SPELL_CAST_FATIGUE_COST,
-    SPELL_COST_MULT_BASE, SPELL_COST_MULT_PER_SKILL, UNITS_PER_FOOT,
+    execute_effect, resolve_origin_profile_from_load_order, BoundSlot, CastDelivery,
+    EffectActorSnapshot, EffectExecOutcome, EffectItemDef, EnchantmentDef, EnchantmentType,
+    LoadedOriginProfile, MagicSchool, OblivionMagicData, OblivionMagicEffectDef, PotionDef,
+    ResistKind, SpellDef, SpellType, SummonTargetKind, ARMOR_SPELL_EFFECTIVENESS_MAX,
+    ARMOR_SPELL_EFFECTIVENESS_MIN, DEFAULT_PROJECTILE_SPEED, DEFAULT_TOUCH_REACH,
+    GREATER_POWER_COOLDOWN_SECS, MAX_ACTIVE_POTIONS, MGEF_FLAG_NO_AREA, MGEF_FLAG_NO_DURATION,
+    MGEF_FLAG_NO_MAGNITUDE, MIN_SPELL_COST_MULT, POISON_APPLY_SOUND_VFS, POTION_DRINK_SOUND_VFS,
+    SPEL_FLAG_NO_AUTO_CALC, SPELL_CAST_FATIGUE_COST, SPELL_COST_MULT_BASE,
+    SPELL_COST_MULT_PER_SKILL, UNITS_PER_FOOT,
 };
 use crate::rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill};
 
@@ -51,7 +52,8 @@ pub fn scaled_spell_cost_with_luck(base_cost: f32, skill: u8, luck: u8) -> f32 {
 /// (`magnitude^1.28 * duration * area * 0.1 * range_mult`, `[documented: UESP/CS Wiki]`;
 /// `0.15` area factor floor `[design]`).
 pub fn effect_base_magicka_cost(effect: &EffectItemDef, mgef: Option<&OblivionMagicEffectDef>) -> f32 {
-    let base = mgef.map_or(1.0, |m| m.base_cost).max(0.0);
+    // [design] A missing base effect contributes no computed cost.
+    let base = mgef.map_or(0.0, |m| m.base_cost).max(0.0);
     if base == 0.0 {
         return 0.0;
     }
@@ -99,8 +101,37 @@ pub fn spell_dominant_school_and_base_cost(
             }
         }
     }
-    let base_cost = if spell.cost > 0 { spell.cost as f32 } else { total_base_cost };
+    let no_auto_calc = (spell.flags & SPEL_FLAG_NO_AUTO_CALC) != 0;
+    let base_cost = if no_auto_calc || total_base_cost <= 0.0 {
+        spell.cost as f32
+    } else {
+        total_base_cost
+    };
     (best_school, base_cost)
+}
+
+/// Computes integer-truncated casting Magicka cost for `spell` given caster `state`
+/// `[hypothesis: floor truncation with 1e-4 epsilon; minimum 1.0 when positive]`.
+pub fn actual_spell_casting_cost(
+    spell: &SpellDef,
+    magic_data: &OblivionMagicData,
+    state: &OblivionCharacterState,
+) -> f32 {
+    if spell.spell_type == SpellType::Power {
+        return 0.0;
+    }
+    let (school, base_cost) = spell_dominant_school_and_base_cost(spell, magic_data);
+    if spell.spell_type == SpellType::LesserPower {
+        return base_cost.floor().max(0.0);
+    }
+    let skill_level = state.skill(school.as_skill());
+    let luck = state.attribute(OblivionAttribute::Luck);
+    let raw = scaled_spell_cost_with_luck(base_cost, skill_level, luck);
+    if raw <= 0.0 {
+        0.0
+    } else {
+        (raw + 1e-4).floor().max(1.0)
+    }
 }
 
 /// Returns `true` when `skill_level` meets or exceeds `spell_mastery`.
@@ -222,23 +253,17 @@ pub fn cast_spell(
         return Err(CastError::EmptySpell);
     }
     let is_power = matches!(spell.spell_type, SpellType::Power | SpellType::LesserPower);
-    let (school, base_cost) = spell_dominant_school_and_base_cost(spell, magic_data);
+    let (school, _base_cost) = spell_dominant_school_and_base_cost(spell, magic_data);
     let skill_level = state.skill(school.as_skill());
     // Greater & Lesser Powers ignore school mastery requirements, armor Spell Effectiveness,
-    // Magicka cost (for Greater Powers), and grant 0 magic XP (`GAP-14`).
+    // Magicka cost (for Greater Powers), and grant 0 magic XP.
     if !is_power && !can_cast_mastery(spell.mastery, skill_level) {
         return Err(CastError::MasteryTooLow {
             required: spell.mastery,
             have: MasteryTier::from_skill_level(skill_level),
         });
     }
-    let cost = if spell.spell_type == SpellType::Power {
-        0.0
-    } else if spell.spell_type == SpellType::LesserPower {
-        base_cost.max(0.0)
-    } else {
-        scaled_spell_cost_with_luck(base_cost, skill_level, state.attribute(OblivionAttribute::Luck))
-    };
+    let cost = actual_spell_casting_cost(spell, magic_data, state);
     if state.magicka + 1e-4 < cost {
         return Err(CastError::InsufficientMagicka {
             needed: cost.ceil() as u32,
@@ -246,7 +271,7 @@ pub fn cast_spell(
         });
     }
     state.magicka = (state.magicka - cost).max(0.0);
-    // Flat 1 point Fatigue cost per cast (`fFatigueCastBase = 1.0`).
+    // [design] Keep the existing fatigue policy independent of Magicka pricing.
     state.fatigue = (state.fatigue - SPELL_CAST_FATIGUE_COST).max(0.0);
 
     let delivery_specs: Vec<DeliverySpec> = spell
@@ -301,16 +326,25 @@ pub fn resolve_delivery(
     mgef: Option<&OblivionMagicEffectDef>,
     ignores_los: bool,
 ) -> DeliverySpec {
-    let raw_speed = mgef.map_or(0.0, |m| m.projectile_speed);
-    let projectile_speed = match effect.delivery {
-        CastDelivery::OnTarget => {
-            if raw_speed > 0.0 {
-                raw_speed
-            } else {
-                DEFAULT_PROJECTILE_SPEED
-            }
-        }
-        CastDelivery::OnSelf | CastDelivery::OnTouch => 0.0,
+    resolve_delivery_with_gmst(effect, mgef, ignores_los, None)
+}
+
+/// [hypothesis] MGEF speed scales the loaded projectile speed. [design]
+/// Without a positive finite setting use the existing delivery constant.
+/// A missing or invalid effect scale is neutral.
+pub fn resolve_delivery_with_gmst(
+    effect: &EffectItemDef,
+    mgef: Option<&OblivionMagicEffectDef>,
+    ignores_los: bool,
+    settings: Option<&crate::gmst::OblivionGmstTable>,
+) -> DeliverySpec {
+    let projectile_speed = if effect.delivery == CastDelivery::OnTarget {
+        let base = settings.and_then(|g| g.get_float("fMagicProjectileBaseSpeed"))
+            .filter(|v| v.is_finite() && *v > 0.0).unwrap_or(DEFAULT_PROJECTILE_SPEED);
+        let speed = mgef.map_or(1.0, |m| m.projectile_speed) * base;
+        if speed.is_finite() && speed > 0.0 { speed } else { base }
+    } else {
+        0.0
     };
     let touch_reach = match effect.delivery {
         CastDelivery::OnTouch => DEFAULT_TOUCH_REACH,
@@ -576,7 +610,7 @@ pub struct MagicTickReport {
 }
 
 /// Previously applied racial and birthsign passive bonuses, tracked so
-/// [`OblivionMagicState::apply_race_and_birthsign`] is idempotent `[design]`.
+/// [`OblivionMagicState::apply_origin_profiles`] is idempotent `[design]`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OriginBonusSummary {
     pub magicka_bonus: f32,
@@ -1337,6 +1371,115 @@ impl OblivionMagicState {
             remaining_charge: *current_charge,
             outcomes,
         })
+    }
+
+    /// Applies record-decoded passive racial and birthsign profiles (from winning loaded
+    /// `RACE`/`BSGN`/`SPEL` records) idempotently, reverting any previously applied origin
+    /// bonuses before applying the new selection `[design]`.
+    pub fn apply_origin_profiles(
+        &mut self,
+        character: &mut OblivionCharacterState,
+        race_id: Option<FormId>,
+        race_profile: Option<&LoadedOriginProfile>,
+        birthsign_id: Option<FormId>,
+        birthsign_profile: Option<&LoadedOriginProfile>,
+    ) {
+        // Attribute updates can clamp against intermediate caps. Preserve the
+        // current pools until all old contributions have been replaced.
+        let pools = (character.health, character.magicka, character.fatigue);
+        let prev = std::mem::take(&mut self.applied_origin_bonus);
+        character.magicka_bonus -= prev.magicka_bonus;
+        self.resists.magic -= prev.resists.magic;
+        self.resists.fire -= prev.resists.fire;
+        self.resists.frost -= prev.resists.frost;
+        self.resists.shock -= prev.resists.shock;
+        self.resists.disease -= prev.resists.disease;
+        self.resists.poison -= prev.resists.poison;
+        self.resists.spell_absorb -= prev.resists.spell_absorb;
+        self.weaknesses.magic -= prev.weaknesses.magic;
+        self.weaknesses.fire -= prev.weaknesses.fire;
+        self.weaknesses.frost -= prev.weaknesses.frost;
+        self.weaknesses.shock -= prev.weaknesses.shock;
+        for (idx, delta) in prev.attribute_deltas.into_iter().enumerate() {
+            if delta > 0 {
+                character.attributes[idx] = character.attributes[idx].saturating_sub(delta);
+            }
+        }
+        self.race_id = race_id;
+        self.birthsign_id = birthsign_id;
+
+        let mut next = OriginBonusSummary::default();
+        for p in [race_profile, birthsign_profile].into_iter().flatten() {
+            next.magicka_bonus += p.magicka_bonus;
+            next.resists.magic += p.resist_magic;
+            next.resists.fire += p.resist_fire;
+            next.resists.frost += p.resist_frost;
+            next.resists.shock += p.resist_shock;
+            next.resists.disease += p.resist_disease;
+            next.resists.poison += p.resist_poison;
+            next.resists.spell_absorb += p.spell_absorb;
+            next.weaknesses.magic += p.weakness_magic;
+            next.weaknesses.fire += p.weakness_fire;
+            next.weaknesses.frost += p.weakness_frost;
+            next.weaknesses.shock += p.weakness_shock;
+            next.water_breathing |= p.water_breathing;
+            next.stunted_magicka |= p.stunted_magicka;
+            for &(attr, bonus) in &p.attribute_bonuses {
+                let idx = attr.index();
+                let before = character.attribute(attr);
+                let after = before.saturating_add(bonus);
+                character.set_attribute(attr, after);
+                next.attribute_deltas[idx] =
+                    next.attribute_deltas[idx].saturating_add(character.attribute(attr).saturating_sub(before));
+            }
+        }
+
+        character.magicka_bonus += next.magicka_bonus;
+        self.resists.magic += next.resists.magic;
+        self.resists.fire += next.resists.fire;
+        self.resists.frost += next.resists.frost;
+        self.resists.shock += next.resists.shock;
+        self.resists.disease += next.resists.disease;
+        self.resists.poison += next.resists.poison;
+        self.resists.spell_absorb += next.resists.spell_absorb;
+        self.weaknesses.magic += next.weaknesses.magic;
+        self.weaknesses.fire += next.weaknesses.fire;
+        self.weaknesses.frost += next.weaknesses.frost;
+        self.weaknesses.shock += next.weaknesses.shock;
+
+        let has_active_wb = self.active_effects.iter().any(|e| e.effect_sig == *b"WABR");
+        self.innate_water_breathing = next.water_breathing;
+        self.water_breathing =
+            self.innate_water_breathing || self.apparel_summary.water_breathing || has_active_wb;
+
+        let has_active_stma = self.active_effects.iter().any(|e| e.effect_sig == *b"STMA");
+        let non_origin_stunted = has_active_stma || (self.stunted_magicka && !prev.stunted_magicka);
+        self.stunted_magicka = non_origin_stunted || next.stunted_magicka;
+
+        self.applied_origin_bonus = next;
+        (character.health, character.magicka, character.fatigue) = pools;
+        character.clamp_pools();
+    }
+
+    /// Resolves winning `RACE` and `BSGN` passive Ability profiles directly from `lo`
+    /// and applies them idempotently via [`Self::apply_origin_profiles`].
+    pub fn apply_origin_from_load_order(
+        &mut self,
+        character: &mut OblivionCharacterState,
+        lo: &fnv_esm::LoadOrder<'_>,
+        race_id: Option<FormId>,
+        birthsign_id: Option<FormId>,
+    ) {
+        let race_prof = race_id.and_then(|id| resolve_origin_profile_from_load_order(lo, id));
+        let active = race_prof.as_ref().map_or(&[][..], |p| p.spell_ids.as_slice());
+        let bsgn_prof = birthsign_id.and_then(|id| super::effects::resolve_origin_excluding(lo, id, active));
+        self.apply_origin_profiles(
+            character,
+            race_id,
+            race_prof.as_ref(),
+            birthsign_id,
+            bsgn_prof.as_ref(),
+        );
     }
 
     /// Advances character Magicka and Fatigue regen, blocking passive Magicka

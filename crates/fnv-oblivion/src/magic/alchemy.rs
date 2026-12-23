@@ -57,12 +57,20 @@ pub struct CraftedAlchemyEffect {
     pub is_harmful: bool,
 }
 
+/// Legacy serde fallback weight for crafted items saved without a `weight` field `[design]`.
+fn default_crafted_weight() -> f32 {
+    0.5
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CraftedAlchemyItem {
     pub kind: CraftedKind,
     pub effects: Vec<CraftedAlchemyEffect>,
+    /// Mean weight of the brewed ingredients (`[design]` fallback when missing in legacy saves).
+    #[serde(default = "default_crafted_weight")]
+    pub weight: f32,
     pub value: i32,
-    /// Brewing with stolen ingredients produces a clean non-stolen potion/poison (`GAP-16`).
+    /// Brewing with stolen ingredients produces a non-stolen potion or poison.
     #[serde(default)]
     pub stolen: bool,
     pub xp_awarded: f32,
@@ -77,17 +85,40 @@ pub enum AlchemyError {
     InvalidIngredientCount(usize),
     #[error("ingredients share no visible alchemy effects")]
     NoSharedEffects,
+    #[error("missing ingredient effect definition")]
+    MissingEffect,
 }
 
 /// Validates and computes a Potion or Poison without mutating character state or
-/// awarding Alchemy XP. Callers that must verify output persistence/inventory
-/// capacity before debiting ingredients should call this first, then award
-/// `item.xp_awarded` only after the output item is persisted.
+/// awarding Alchemy XP. [design] Retain the original preview and inventory
+/// calculation for callers that do not supply a loaded multiplier.
 pub fn preview_craft_alchemy(
     state: &OblivionCharacterState,
     ingredients: &[&IngredientDef],
     loadout: &ApparatusLoadout,
     magic_data: &OblivionMagicData,
+) -> Result<CraftedAlchemyItem, AlchemyError> {
+    preview_recipe(state, ingredients, loadout, magic_data, None)
+}
+
+/// Validates and computes a Potion or Poison using an explicit caller-supplied
+/// `potion_gold_value_mult` (read from winning `fPotionGoldValueMult` `GMST`).
+pub fn preview_craft_alchemy_with_gmst(
+    state: &OblivionCharacterState,
+    ingredients: &[&IngredientDef],
+    loadout: &ApparatusLoadout,
+    magic_data: &OblivionMagicData,
+    potion_gold_value_mult: f32,
+) -> Result<CraftedAlchemyItem, AlchemyError> {
+    preview_recipe(state, ingredients, loadout, magic_data, Some(potion_gold_value_mult))
+}
+
+fn preview_recipe(
+    state: &OblivionCharacterState,
+    ingredients: &[&IngredientDef],
+    loadout: &ApparatusLoadout,
+    magic_data: &OblivionMagicData,
+    potion_gold_value_mult: Option<f32>,
 ) -> Result<CraftedAlchemyItem, AlchemyError> {
     let Some(mortar_raw) = loadout.mortar_and_pestle else {
         return Err(AlchemyError::MissingMortarAndPestle);
@@ -130,21 +161,27 @@ pub fn preview_craft_alchemy(
         .all(|&sig| magic_data.effect_by_sig(sig).is_some_and(OblivionMagicEffectDef::is_harmful));
     let kind = if all_harmful { CraftedKind::Poison } else { CraftedKind::Potion };
 
-    // GAP-16: Effective_Alchemy = clamp(BaseAlchemy + 0.4 * (BaseLuck - 50), 0, 100);
-    // Calcinator + Retort synergy uses 1.4x Calcinator bonus on positive effects.
+    // [hypothesis] Luck contributes 0.4 per point above or below 50, and
+    // normalized mortar quality contributes up to 25 per unit. The loaded
+    // recipe uses exponents 1/2.28 and 1/1.28 and a fourfold duration.
+    // [design] Keep power positive even at zero skill and quality.
     let luck = state.attribute(OblivionAttribute::Luck);
     let eff_alchemy = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);
-    let base_power = (eff_alchemy + 25.0 * mortar_q).max(1.0);
+    let m_eff = (eff_alchemy + 25.0 * mortar_q).max(1.0);
     let mut crafted_effects = Vec::with_capacity(matched_sigs.len());
-    let mut total_value = 0.0f32;
 
+    let mut legacy_value = 0.0;
     for sig in matched_sigs {
-        let mgef = magic_data.effect_by_sig(sig);
-        let is_harmful = mgef.is_some_and(OblivionMagicEffectDef::is_harmful);
-        let base_cost = mgef.map_or(1.0, |m| m.base_cost).max(0.1);
-        let no_mag = mgef.is_some_and(|m| m.has_flag(MGEF_FLAG_NO_MAGNITUDE));
-        let no_dur = mgef.is_some_and(|m| m.has_flag(MGEF_FLAG_NO_DURATION));
+        let mgef = magic_data.effect_by_sig(sig).ok_or(AlchemyError::MissingEffect)?;
+        let is_harmful = mgef.is_harmful();
+        // [design] Bound the denominator for authored zero-cost effects.
+        let base_cost = mgef.base_cost.max(0.1);
+        let b = base_cost / 10.0;
+        let no_mag = mgef.has_flag(MGEF_FLAG_NO_MAGNITUDE);
+        let no_dur = mgef.has_flag(MGEF_FLAG_NO_DURATION);
 
+        // [hypothesis] Apparatus quality modifies beneficial and harmful
+        // entries separately, including the combined calcinator and retort.
         let (mag_mult, dur_mult) = if !is_harmful {
             if calc_q > 0.0 && retort_q > 0.0 {
                 (1.0 + 1.40 * calc_q + 0.50 * retort_q, 1.0 + 1.40 * calc_q + 1.0 * retort_q)
@@ -159,16 +196,60 @@ pub fn preview_craft_alchemy(
             (m, m)
         };
 
-        let magnitude = if no_mag { 0.0 } else { (base_power * mag_mult / 10.0).max(1.0) };
-        let duration = if no_dur { 0.0 } else { (base_power * dur_mult / 3.0).max(1.0) };
-        total_value += base_cost * magnitude.max(1.0) * duration.max(1.0) * 0.05;
+        if potion_gold_value_mult.is_none() {
+            // [design] Preserve the existing linear recipe and effect-weighted
+            // valuation until the host supplies its winning economic settings.
+            let magnitude = if no_mag { 0.0 } else { (m_eff * mag_mult / 10.0).max(1.0) };
+            let duration = if no_dur { 0.0 } else { (m_eff * dur_mult / 3.0).max(1.0) };
+            legacy_value += base_cost * magnitude.max(1.0) * duration.max(1.0) * 0.05;
+            crafted_effects.push(CraftedAlchemyEffect { effect_sig: sig, magnitude, duration, is_harmful });
+            continue;
+        }
+
+        // [design] Round positive outputs half up, with a one-unit minimum
+        // and a ten-minute safety cap on duration-only effects.
+        let round_half_up_min_1 = |v: f32| -> f32 {
+            if !v.is_finite() || v <= 0.5 {
+                1.0
+            } else {
+                (v + 0.5).floor().max(1.0)
+            }
+        };
+        let (magnitude, duration) = match (no_mag, no_dur) {
+            (true, true) => (0.0, 0.0),
+            (true, false) => (0.0, round_half_up_min_1((m_eff / b) * dur_mult).min(600.0)),
+            (false, true) => (round_half_up_min_1((m_eff / b).powf(1.0 / 1.28) * mag_mult), 0.0),
+            (false, false) => {
+                let base_mag = (m_eff / (b * 4.0)).powf(1.0 / 2.28);
+                let base_dur = 4.0 * base_mag;
+                (
+                    round_half_up_min_1(base_mag * mag_mult),
+                    round_half_up_min_1(base_dur * dur_mult),
+                )
+            }
+        };
         crafted_effects.push(CraftedAlchemyEffect { effect_sig: sig, magnitude, duration, is_harmful });
     }
+
+    let raw_avg_weight = ingredients
+        .iter()
+        .map(|i| if i.weight.is_finite() && i.weight >= 0.0 { i.weight } else { 0.0 })
+        .sum::<f32>()
+        / (ingredients.len().max(1) as f32);
+    let weight = raw_avg_weight;
+    // [hypothesis] Quality contributes a quarter of each secondary apparatus
+    // rating. [design] Invalid multipliers and fractional values floor at one gold.
+    let value = match potion_gold_value_mult {
+        None => legacy_value.round(),
+        Some(mult) if mult.is_finite() => (m_eff * mult.max(0.0) * (1.0 + 0.25 * calc_q + 0.25 * retort_q)).floor(),
+        Some(_) => 0.0,
+    }.max(1.0) as i32;
 
     Ok(CraftedAlchemyItem {
         kind,
         effects: crafted_effects,
-        value: total_value.round().max(1.0) as i32,
+        weight,
+        value,
         stolen: false,
         xp_awarded: XP_ALCHEMY_BREW,
         skill_levels_gained: 0,

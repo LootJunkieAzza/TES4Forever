@@ -706,7 +706,7 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     assert_eq!(d_ms.dispel(10.0, None), 1);
     assert_eq!(d_ms.active_effects.len(), 2);
 
-    // GAP-17: Black Soul Gem fills before Azura's Star; Shade of the Revenant every 8 days; 85 strike cap.
+    // Black Soul Gem fills before Azura's Star; Shade of the Revenant every 8 days; 85 strike cap.
     let mut gems = vec![
         InventorySoulGem { form_id: FormId(1), capacity: SoulLevel::Grand, soul: SoulLevel::None, is_black: false, is_reusable: true },
         InventorySoulGem { form_id: FormId(2), capacity: SoulLevel::Grand, soul: SoulLevel::None, is_black: true, is_reusable: false },
@@ -786,4 +786,776 @@ fn w15_b17_1_gmst_potion_cap_above_four_and_preview_alchemy_zero_xp() {
     let preview = preview_craft_alchemy(&ch, &[&ing_a, &ing_b], &loadout, &data);
     assert!(preview.is_ok());
     assert_eq!(ch.skill_xp[OblivionSkill::Alchemy.index()], before_xp);
+}
+
+fn synth_sub(sig: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(6 + data.len());
+    out.extend_from_slice(sig);
+    out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+    out.extend_from_slice(data);
+    out
+}
+
+fn synth_rec(sig: &[u8; 4], fid: u32, flags: u32, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(sig);
+    out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    out.extend_from_slice(&flags.to_le_bytes());
+    out.extend_from_slice(&fid.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(payload);
+    out
+}
+
+fn synth_grup(label: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"GRUP");
+    out.extend_from_slice(&(20 + body.len() as u32).to_le_bytes());
+    out.extend_from_slice(label);
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(body);
+    out
+}
+
+fn synth_tes4_plugin(name: &str, masters: &[&str], groups: &[Vec<u8>]) -> fnv_esm::Plugin {
+    let mut hedr = Vec::new();
+    hedr.extend_from_slice(&1.0f32.to_le_bytes());
+    hedr.extend_from_slice(&0i32.to_le_bytes());
+    hedr.extend_from_slice(&0x800u32.to_le_bytes());
+    let mut payload = synth_sub(b"HEDR", &hedr);
+    for m in masters {
+        let mut s = m.as_bytes().to_vec();
+        s.push(0);
+        payload.extend_from_slice(&synth_sub(b"MAST", &s));
+        payload.extend_from_slice(&synth_sub(b"DATA", &0u64.to_le_bytes()));
+    }
+    let mut bytes = synth_rec(b"TES4", 0, 1, &payload);
+    for g in groups {
+        bytes.extend_from_slice(g);
+    }
+    fnv_esm::Plugin::parse(&bytes, name.into()).expect("parse synthetic tes4 plugin")
+}
+
+fn synth_spit(spell_type: u32) -> Vec<u8> {
+    let mut b = vec![0u8; 16];
+    b[0..4].copy_from_slice(&spell_type.to_le_bytes());
+    synth_sub(b"SPIT", &b)
+}
+
+fn synth_efit(sig: &[u8; 4], mag: u32, av: i32) -> Vec<u8> {
+    let mut b = vec![0u8; 24];
+    b[0..4].copy_from_slice(sig);
+    b[4..8].copy_from_slice(&mag.to_le_bytes());
+    b[20..24].copy_from_slice(&av.to_le_bytes());
+    synth_sub(b"EFIT", &b)
+}
+
+#[test]
+fn origin_profiles_resolve_from_winning_records_across_all_controls() {
+    let ability_a = 0x0000_2001u32;
+    let active_spell = 0x0000_2002u32;
+    let ability_b = 0x0000_2003u32;
+    let race_id = 0x0000_3001u32;
+    let race_translated_id = 0x0000_3002u32;
+    let sign_id = 0x0000_4001u32;
+    let mod_ability = 0x0100_2004u32;
+    let mod_race = 0x0100_3004u32;
+
+    let base_spel = synth_grup(
+        b"SPEL",
+        &[
+            synth_rec(
+                b"SPEL",
+                ability_a,
+                0,
+                &[
+                    synth_sub(b"EDID", b"SynthPassiveOne\0"),
+                    synth_spit(4),
+                    synth_efit(b"FOSP", 60, -1),
+                    synth_efit(b"FOMM", 11, -1),
+                    synth_efit(b"ABSP", 17, -1),
+                    synth_efit(b"RSFI", 30, -1),
+                    synth_efit(b"WABR", 1, -1),
+                    synth_efit(b"FOAT", 5, 0), // Strength
+                ]
+                .concat(),
+            ),
+            // Non-ability spell (type 0): appears in spell_ids, contributes ZERO passive bonus.
+            synth_rec(
+                b"SPEL",
+                active_spell,
+                0,
+                &[
+                    synth_sub(b"EDID", b"SynthActiveSpell\0"),
+                    synth_spit(0),
+                    synth_efit(b"FOSP", 999, -1),
+                ]
+                .concat(),
+            ),
+            synth_rec(
+                b"SPEL",
+                ability_b,
+                0,
+                &[
+                    synth_sub(b"EDID", b"SynthSignPassive\0"),
+                    synth_spit(4),
+                    synth_efit(b"SABS", 25, -1),
+                    synth_efit(b"STMA", 1, -1),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let base_race = synth_grup(
+        b"RACE",
+        &[
+            synth_rec(
+                b"RACE",
+                race_id,
+                0,
+                &[
+                    synth_sub(b"EDID", b"SynthLineageA\0"),
+                    synth_sub(b"FULL", b"Lineage Alpha\0"),
+                    synth_sub(b"SPLO", &ability_a.to_le_bytes()),
+                    synth_sub(b"SPLO", &active_spell.to_le_bytes()),
+                ]
+                .concat(),
+            ),
+            synth_rec(
+                b"RACE",
+                race_translated_id,
+                0,
+                &[
+                    synth_sub(b"EDID", b"OrigineTraduite\0"),
+                    synth_sub(b"FULL", b"Peuple du Nord\0"),
+                    synth_sub(b"SPLO", &ability_a.to_le_bytes()),
+                    synth_sub(b"SPLO", &active_spell.to_le_bytes()),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let base_bsgn = synth_grup(
+        b"BSGN",
+        &synth_rec(
+            b"BSGN",
+            sign_id,
+            0,
+            &[
+                synth_sub(b"EDID", b"SynthStarSign\0"),
+                synth_sub(b"SPLO", &ability_b.to_le_bytes()),
+            ]
+            .concat(),
+        ),
+    );
+    // Winning override plugin alters `ability_a` FOSP 60 -> 20 and drops `WABR`,
+    // and adds remapped mod-slot `0x01xxxxxx` race + ability.
+    let ov_spel = synth_grup(
+        b"SPEL",
+        &[
+            synth_rec(
+                b"SPEL",
+                ability_a,
+                0,
+                &[
+                    synth_sub(b"EDID", b"SynthPassiveOne\0"),
+                    synth_spit(4),
+                    synth_efit(b"FOSP", 20, -1),
+                    synth_efit(b"RSFI", 30, -1),
+                ]
+                .concat(),
+            ),
+            synth_rec(
+                b"SPEL",
+                mod_ability,
+                0,
+                &[
+                    synth_sub(b"EDID", b"ModPassive\0"),
+                    synth_spit(4),
+                    synth_efit(b"RSFR", 40, -1),
+                ]
+                .concat(),
+            ),
+        ]
+        .concat(),
+    );
+    let ov_race = synth_grup(
+        b"RACE",
+        &synth_rec(
+            b"RACE",
+            mod_race,
+            0,
+            &[
+                synth_sub(b"EDID", b"ModLineage\0"),
+                synth_sub(b"SPLO", &mod_ability.to_le_bytes()),
+            ]
+            .concat(),
+        ),
+    );
+
+    let p_base = [synth_tes4_plugin("Base.esm", &[], &[base_spel.clone(), base_race.clone(), base_bsgn.clone()])];
+    let lo_base = fnv_esm::LoadOrder::new(&p_base).expect("base lo");
+
+    // Control 1 & 2: Base resolution + translated/renamed identity match identically.
+    let prof_a = resolve_origin_profile_from_load_order(&lo_base, FormId(race_id)).expect("race profile");
+    let prof_t = resolve_origin_profile_from_load_order(&lo_base, FormId(race_translated_id)).expect("translated race");
+    assert_eq!(prof_a, prof_t);
+    assert!((prof_a.magicka_bonus - 60.0).abs() < 1e-4, "non-ability FOSP 999 must not leak");
+    assert!((prof_a.resist_fire - 30.0).abs() < 1e-4);
+    assert!(prof_a.water_breathing);
+    assert_eq!(prof_a.attribute_bonuses, vec![(OblivionAttribute::Strength, 5)]);
+    assert_eq!(prof_a.spell_ids, vec![FormId(ability_a), FormId(active_spell)]);
+
+    // Control 1 idempotence & reversion via apply_origin_from_load_order.
+    let mut ch = OblivionCharacterState::default();
+    let base_str = ch.attribute(OblivionAttribute::Strength);
+    let mut ms = OblivionMagicState::default();
+    ms.apply_origin_from_load_order(&mut ch, &lo_base, Some(FormId(race_id)), Some(FormId(sign_id)));
+    ch.magicka = 13.;
+    let ch_once = ch.clone();
+    let ms_once = ms.clone();
+    ms.apply_origin_from_load_order(&mut ch, &lo_base, Some(FormId(race_id)), Some(FormId(sign_id)));
+    assert_eq!(ch, ch_once);
+    assert_eq!(ms, ms_once);
+    assert_eq!(ch.attribute(OblivionAttribute::Strength), base_str + 5);
+    assert!(ms.water_breathing && ms.stunted_magicka);
+    assert!((ms.resists.spell_absorb - 25.0).abs() < 1e-4);
+
+    // Control 3 & 4: Winning override + remapped mod-slot FormIDs.
+    let p_ov = [
+        synth_tes4_plugin("Base.esm", &[], &[base_spel, base_race, base_bsgn]),
+        synth_tes4_plugin("Patch.esp", &["Base.esm"], &[ov_spel, ov_race]),
+    ];
+    let lo_ov = fnv_esm::LoadOrder::new(&p_ov).expect("override lo");
+    ms.apply_origin_from_load_order(&mut ch, &lo_ov, Some(FormId(race_id)), None);
+    assert!((ch.magicka_bonus - 20.0).abs() < 1e-4, "winning override must lower FOSP 60 -> 20");
+    assert!(!ms.water_breathing && !ms.stunted_magicka, "removed WABR and cleared sign must revert");
+    assert_eq!(ch.attribute(OblivionAttribute::Strength), base_str, "removed FOAT must revert");
+    let prof_mod = resolve_origin_profile_from_load_order(&lo_ov, FormId(mod_race)).expect("mod race");
+    assert!((prof_mod.resist_frost - 40.0).abs() < 1e-4);
+    assert_eq!(prof_mod.spell_ids, vec![FormId(mod_ability)]);
+
+    // Control 5: Absent RACE/BSGN returns None and applies zero invented bonuses.
+    assert!(resolve_origin_profile_from_load_order(&lo_ov, FormId(0x00FE_DEAD)).is_none());
+    ms.apply_origin_from_load_order(&mut ch, &lo_ov, Some(FormId(0x00FE_DEAD)), None);
+    assert!((ch.magicka_bonus - 0.0).abs() < 1e-4);
+    assert!((ms.resists.fire - 0.0).abs() < 1e-4);
+
+    // Serializing the resolved profile preserves the winning contributions.
+    let json = serde_json::to_string(&prof_a).expect("serialize origin");
+    let roundtrip: LoadedOriginProfile = serde_json::from_str(&json).expect("deserialize origin");
+    assert_eq!(roundtrip, prof_a);
+}
+
+#[test]
+fn alchemy_spellmaking_and_enchanting_use_explicit_gmst_multipliers_and_serde_defaults() {
+    let data = mk_data();
+    let mut ch = OblivionCharacterState::default();
+    ch.skills[OblivionSkill::Alchemy.index()] = 40;
+    ch.skills[OblivionSkill::Destruction.index()] = 30;
+    ch.attributes[OblivionAttribute::Luck.index()] = 50;
+
+    // Control 6: Custom synthetic alchemy with explicit fPotionGoldValueMult.
+    let herb_a = IngredientDef {
+        form_id: FormId(0x7001),
+        edid: "SynthMoss".into(),
+        name: "Blue Moss".into(),
+        weight: 0.2,
+        value: 2,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"REHE",
+            magnitude: 1,
+            area: 0,
+            duration: 1,
+            delivery: CastDelivery::OnSelf,
+            actor_value: 0,
+        }],
+    };
+    let herb_b = IngredientDef {
+        form_id: FormId(0x7002),
+        edid: "SynthRoot".into(),
+        name: "Dry Root".into(),
+        weight: 0.6,
+        value: 3,
+        flags: 0,
+        ..herb_a.clone()
+    };
+    let loadout = ApparatusLoadout {
+        mortar_and_pestle: Some(0.5),
+        ..Default::default()
+    };
+    let brewed_low = preview_craft_alchemy_with_gmst(&ch, &[&herb_a, &herb_b], &loadout, &data, 0.25)
+        .expect("brew with 0.25 mult");
+    let brewed_high = preview_craft_alchemy_with_gmst(&ch, &[&herb_a, &herb_b], &loadout, &data, 1.0)
+        .expect("brew with 1.0 mult");
+    assert!((brewed_low.weight - 0.4).abs() < 1e-4, "weight must average ingredient weights");
+    assert!(brewed_high.value > brewed_low.value, "explicit fPotionGoldValueMult must scale value");
+
+    // Legacy serde without `weight` defaults to 0.5 [design].
+    let legacy_brew = serde_json::json!({
+        "kind": "Potion",
+        "effects": [],
+        "value": 5,
+        "xp_awarded": 0.0,
+        "skill_levels_gained": 0
+    });
+    let parsed_brew: CraftedAlchemyItem = serde_json::from_value(legacy_brew).expect("legacy brew serde");
+    assert!((parsed_brew.weight - 0.5).abs() < 1e-4);
+
+    // Custom spellmaking with explicit fSpellmakingGoldMult and absent MGEF rejection.
+    let mut known = BTreeSet::new();
+    known.insert(*b"FIDG");
+    let eff_target = EffectItemDef {
+        effect_sig: *b"FIDG",
+        magnitude: 10,
+        area: 0,
+        duration: 1,
+        delivery: CastDelivery::OnTarget,
+        actor_value: -1,
+    };
+    let custom_spell = create_custom_spell_for_caster_with_gmst(
+        true,
+        &known,
+        "SynthBolt".into(),
+        vec![eff_target],
+        &data,
+        Some(&ch),
+        4.0,
+    )
+    .expect("custom spell");
+    let as_def = SpellDef {
+        form_id: FormId(0x7010),
+        edid: "SynthBolt".into(),
+        name: "SynthBolt".into(),
+        spell_type: SpellType::Spell,
+        cost: custom_spell.base_cost.round() as u32,
+        mastery: custom_spell.required_mastery,
+        flags: 0,
+        effects: custom_spell.effects.clone(),
+    };
+    // Independent reference for the synthetic target effect and specified caster.
+    let expected_cast = (7.5 * 10_f32.powf(1.28) * 0.1 * 1.5 * (1.4 - 0.012 * 30.)).floor() as u32;
+    assert_eq!(actual_spell_casting_cost(&as_def, &data, &ch), expected_cast as f32);
+    assert_eq!(custom_spell.casting_cost, expected_cast);
+    assert_eq!(custom_spell.gold_cost, expected_cast.saturating_mul(4).max(1));
+
+    assert_eq!(
+        create_custom_spell_for_caster_with_gmst(
+            true,
+            &known,
+            "Missing".into(),
+            vec![EffectItemDef { effect_sig: *b"NOPE", ..eff_target }],
+            &data,
+            Some(&ch),
+            3.0,
+        ),
+        Err(SpellmakingError::UnknownEffect)
+    );
+
+    // Legacy CreatedSpell serde without `casting_cost` defaults to 0.
+    let legacy_spell = serde_json::json!({
+        "name": "Legacy",
+        "effects": [],
+        "base_cost": 10.0,
+        "gold_cost": 30,
+        "dominant_school": "Destruction",
+        "required_mastery": "Novice"
+    });
+    let parsed_spell: CreatedSpell = serde_json::from_value(legacy_spell).expect("legacy spell serde");
+    assert_eq!(parsed_spell.casting_cost, 0);
+
+    // Enchanting normalizes Weapon -> OnTouch and Apparel -> OnSelf and honors explicit mult.
+    let wep = enchant_item_with_gmst(
+        true,
+        EnchantTarget::Weapon,
+        &EnchantSource::SoulGem(SoulLevel::Grand),
+        "SynthEdge".into(),
+        vec![eff_target],
+        &data,
+        5.0,
+    )
+    .expect("weapon enchant");
+    assert_eq!(wep.effects[0].delivery, CastDelivery::OnTouch);
+    let app = enchant_item_with_gmst(
+        true,
+        EnchantTarget::Apparel,
+        &EnchantSource::SoulGem(SoulLevel::Grand),
+        "SynthBand".into(),
+        vec![eff_target],
+        &data,
+        5.0,
+    )
+    .expect("apparel enchant");
+    assert_eq!(app.effects[0].delivery, CastDelivery::OnSelf);
+    assert_eq!(wep.gold_cost, (wep.cost_per_use * 5.0).round().max(1.0) as u32);
+}
+#[test]
+fn origin_links_are_unique_reversible_and_do_not_refill() {
+    let spell = 7011u32;
+    let race = FormId(7012);
+    let link = synth_sub(b"SPLO", &spell.to_le_bytes());
+    let base = || {
+        synth_tes4_plugin(
+            "Start.esm",
+            &[],
+            &[
+                synth_grup(
+                    b"RACE",
+                    &synth_rec(b"RACE", race.0, 0, &[link.clone(), link.clone()].concat()),
+                ),
+                synth_grup(
+                    b"SPEL",
+                    &synth_rec(
+                        b"SPEL",
+                        spell,
+                        0,
+                        &[
+                            synth_spit(4),
+                            synth_efit(b"RSFI", 13, -1),
+                            synth_efit(b"FOSP", 21, -1),
+                            synth_efit(b"FOAT", 3, 1),
+                        ]
+                        .concat(),
+                    ),
+                ),
+            ],
+        )
+    };
+    let plugins = [base()];
+    let lo = fnv_esm::LoadOrder::new(&plugins).unwrap();
+    let p = resolve_origin_profile_from_load_order(&lo, race).unwrap();
+    assert_eq!(p.spell_ids, [FormId(spell)]);
+    assert_eq!(p.resist_fire, 13.);
+    let mut ch = OblivionCharacterState::default();
+    let mut state = OblivionMagicState::default();
+    ch.magicka = 9.;
+    state.apply_origin_profiles(&mut ch, None, None, None, None);
+    assert_eq!(ch.magicka, 9.);
+    let initial = ch.clone();
+    state.apply_origin_from_load_order(&mut ch, &lo, Some(race), None);
+    assert_eq!(ch.magicka_bonus, initial.magicka_bonus + 21.);
+    assert_eq!(ch.magicka, 9.);
+    ch.magicka = ch.max_magicka() - 2.;
+    let spent = ch.magicka;
+    state.apply_origin_from_load_order(&mut ch, &lo, Some(race), None);
+    assert_eq!(ch.magicka, spent);
+    ch.magicka = 7.;
+    let save = serde_json::to_vec(&(ch, state)).unwrap();
+    for (kind, id, flags) in [(b"RACE", race.0, 0), (b"RACE", race.0, 32), (b"SPEL", spell, 32)] {
+        let patch = synth_tes4_plugin(
+            "Change.esp",
+            &["Start.esm"],
+            &[synth_grup(
+                kind,
+                &synth_rec(kind, id, flags, &synth_sub(b"EDID", b"Changed\0")),
+            )],
+        );
+        let order = [base(), patch];
+        let changed = fnv_esm::LoadOrder::new(&order).unwrap();
+        let (mut c, mut m): (OblivionCharacterState, OblivionMagicState) = serde_json::from_slice(&save).unwrap();
+        m.apply_origin_from_load_order(&mut c, &changed, Some(race), None);
+        assert_eq!(c.magicka, 7.);
+        assert_eq!(c.magicka_bonus, initial.magicka_bonus);
+        assert_eq!(c.attributes, initial.attributes);
+        assert_eq!(m.resists.fire, 0.);
+        m.apply_origin_from_load_order(&mut c, &changed, None, None);
+        assert_eq!(c.magicka, 7.);
+    }
+}
+#[test]
+fn spent_magicka_survives_reapplication_and_absence() {
+    let mut state = OblivionMagicState::default();
+    let mut c = OblivionCharacterState::default();
+    let p = LoadedOriginProfile {
+        magicka_bonus: 33.,
+        ..Default::default()
+    };
+    state.apply_origin_profiles(&mut c, None, Some(&p), None, None);
+    c.magicka = 11.;
+    state.apply_origin_profiles(&mut c, None, Some(&p), None, None);
+    assert_eq!(c.magicka, 11.);
+    state.apply_origin_profiles(&mut c, None, None, None, None);
+    assert_eq!(c.magicka, 11.);
+    c.magicka = 9999.;
+    state.apply_origin_profiles(&mut c, None, None, None, None);
+    assert_eq!(c.magicka, c.max_magicka());
+}
+fn test_bolt() -> EffectItemDef {
+    EffectItemDef {
+        effect_sig: *b"FIDG",
+        magnitude: 1,
+        area: 0,
+        duration: 4,
+        delivery: CastDelivery::OnTarget,
+        actor_value: -1,
+    }
+}
+#[test]
+fn fixed_zero_fixed_positive_and_auto_cost() {
+    let data = mk_data();
+    let mut spell = SpellDef {
+        form_id: FormId(7020),
+        edid: String::new(),
+        name: String::new(),
+        spell_type: SpellType::Spell,
+        cost: 0,
+        mastery: crate::rpg::MasteryTier::Novice,
+        flags: SPEL_FLAG_NO_AUTO_CALC,
+        effects: vec![test_bolt()],
+    };
+    let mut ch = OblivionCharacterState::default();
+    assert_eq!(spell_dominant_school_and_base_cost(&spell, &data).1, 0.);
+    ch.magicka = 0.;
+    cast_spell(&mut ch, &spell, &data, 1., true).unwrap();
+    assert_eq!(ch.magicka, 0.);
+    spell.cost = 19;
+    assert_eq!(spell_dominant_school_and_base_cost(&spell, &data).1, 19.);
+    spell.flags = 0;
+    assert_eq!(spell_dominant_school_and_base_cost(&spell, &data).1, 4.5);
+}
+#[test]
+fn wrapper_prices_keep_base_cost_and_delivery() {
+    let data = mk_data();
+    let effect = test_bolt();
+    let spell = create_custom_spell(
+        true,
+        &BTreeSet::from([effect.effect_sig]),
+        "Pulse".into(),
+        vec![effect],
+        &data,
+    )
+    .unwrap();
+    assert_eq!(spell.gold_cost, 14);
+    let weapon = enchant_item(
+        true,
+        EnchantTarget::Weapon,
+        &EnchantSource::SoulGem(SoulLevel::Grand),
+        "Arc".into(),
+        vec![effect],
+        &data,
+    )
+    .unwrap();
+    assert_eq!(weapon.effects, [effect]);
+    assert_eq!(weapon.cost_per_use, 4.5);
+    assert_eq!(weapon.gold_cost, 45);
+}
+fn herbs() -> [IngredientDef; 2] {
+    [7111, 7112].map(|id| IngredientDef {
+        form_id: FormId(id),
+        edid: String::new(),
+        name: String::new(),
+        weight: 0.7,
+        value: 2,
+        flags: 0,
+        effects: vec![EffectItemDef {
+            effect_sig: *b"REHE",
+            ..test_bolt()
+        }],
+    })
+}
+#[test]
+fn preview_matches_committed_recipe_and_tracks_skill() {
+    let [a, b] = herbs();
+    let data = mk_data();
+    let kit = ApparatusLoadout {
+        mortar_and_pestle: Some(0.5),
+        ..Default::default()
+    };
+    let mut ch = OblivionCharacterState::default();
+    ch.skills[OblivionSkill::Alchemy.index()] = 40;
+    ch.attributes[OblivionAttribute::Luck.index()] = 50;
+    let preview = preview_craft_alchemy(&ch, &[&a, &b], &kit, &data).unwrap();
+    assert_eq!(preview.value, 46);
+    let item = craft_alchemy(&mut ch, &[&a, &b], &kit, &data).unwrap();
+    assert_eq!(item.value, preview.value);
+    assert_eq!(item.effects, preview.effects);
+    ch.skills[OblivionSkill::Alchemy.index()] = 70;
+    assert!(preview_craft_alchemy(&ch, &[&a, &b], &kit, &data).unwrap().value > item.value);
+}
+#[test]
+fn unknown_effect_cannot_be_brewed() {
+    let [a, b] = herbs();
+    let mut c = OblivionCharacterState::default();
+    let before = c.clone();
+    let kit = ApparatusLoadout {
+        mortar_and_pestle: Some(0.5),
+        ..Default::default()
+    };
+    let missing = OblivionMagicData::default();
+    assert!(preview_craft_alchemy_with_gmst(&c, &[&a, &b], &kit, &missing, 3.).is_err());
+    assert!(craft_alchemy(&mut c, &[&a, &b], &kit, &missing).is_err());
+    assert_eq!(c, before);
+}
+/// [observed: original 2006 GOG GOTY Deluxe v1.2.0416 Oblivion.esm]
+/// Set NVF_OBLIVION_DATA to the installation and run
+/// cargo nextest run --locked -p fnv-oblivion installed_origin_totals
+/// to independently join RACE/BSGN SPLO with SPEL SPIT and EFIT via fnv_esm.
+#[test]
+fn installed_origin_totals() {
+    let Some(root) = std::env::var_os("NVF_OBLIVION_DATA") else {
+        return;
+    };
+    let root = std::path::PathBuf::from(root);
+    let file = if root.join("Data").is_dir() {
+        root.join("Data")
+    } else {
+        root
+    }
+    .join("Oblivion.esm");
+    if !file.is_file() {
+        return;
+    }
+    let plugins = [fnv_esm::Plugin::parse(&std::fs::read(file).unwrap(), "Oblivion.esm".into()).unwrap()];
+    let lo = fnv_esm::LoadOrder::new(&plugins).unwrap();
+    let mut totals = [0u32; 2];
+    for (&id, defs) in &lo.index {
+        let winner = defs.last().unwrap();
+        let record = lo.records[winner.plugin as usize][winner.ordinal as usize];
+        if !matches!(&record.header.sig, b"RACE" | b"BSGN")
+            || record.header.flags & fnv_esm::raw::record_flags::DELETED != 0
+        {
+            continue;
+        }
+        let mut sums = [0.; 2];
+        let mut seen = BTreeSet::new();
+        for link in record.subrecords().unwrap().iter().filter(|s| &s.sig == b"SPLO") {
+            let raw = u32::from_le_bytes(link.data.as_slice().try_into().unwrap());
+            let Some(spell) = lo.to_global(winner.plugin as usize, raw) else {
+                continue;
+            };
+            if !seen.insert(spell) {
+                continue;
+            }
+            let Some((_, r)) = lo.winner(spell) else { continue };
+            if r.header.flags & fnv_esm::raw::record_flags::DELETED != 0 {
+                continue;
+            }
+            let Ok(def) = SpellDef::from_record(FormId(spell), r) else {
+                continue;
+            };
+            if def.spell_type != SpellType::Ability {
+                continue;
+            }
+            for e in def.effects {
+                let k = match &e.effect_sig {
+                    b"FOSP" => 0,
+                    b"SABS" => 1,
+                    _ => continue,
+                };
+                sums[k] += e.magnitude as f32;
+                totals[k] += 1;
+            }
+        }
+        let p = resolve_origin_profile_from_load_order(&lo, FormId(id)).unwrap();
+        assert_eq!([p.magicka_bonus, p.spell_absorb], sums);
+    }
+    assert!(totals.iter().all(|&n| n > 0));
+    eprintln!(
+        "Ability links: {} flat magicka, {} spell absorption",
+        totals[0], totals[1]
+    );
+}
+#[test]
+fn winning_settings_drive_recipes_and_projectile_speed() {
+    use crate::gmst::{GmstValue, OblivionGmstTable};
+    let plugin = |name: &str, masters: &[&str], values: [f32; 4]| {
+        let mut records = Vec::new();
+        for (i, (key, value)) in [
+            "fPotionGoldValueMult",
+            "fSpellmakingGoldMult",
+            "fEnchantingGoldMult",
+            "fMagicProjectileBaseSpeed",
+        ]
+        .into_iter()
+        .zip(values)
+        .enumerate()
+        {
+            let mut name = key.as_bytes().to_vec();
+            name.push(0);
+            let body = [synth_sub(b"EDID", &name), synth_sub(b"DATA", &value.to_le_bytes())].concat();
+            records.extend(synth_rec(b"GMST", 8100 + i as u32, 0, &body));
+        }
+        synth_tes4_plugin(name, masters, &[synth_grup(b"GMST", &records)])
+    };
+    let plugins = [
+        plugin("Terms.esm", &[], [1., 2., 3., 300.]),
+        plugin("Revised.esp", &["Terms.esm"], [2., 7., 9., 470.]),
+    ];
+    let data = mk_data();
+    let mut caster = OblivionCharacterState::default();
+    caster.attributes[OblivionAttribute::Luck.index()] = 50;
+    caster.skills[OblivionSkill::Alchemy.index()] = 40;
+    caster.skills[OblivionSkill::Destruction.index()] = 50;
+    let [a, b] = herbs();
+    let kit = ApparatusLoadout {
+        mortar_and_pestle: Some(0.5),
+        ..Default::default()
+    };
+    let bolt = test_bolt();
+    let mut def = data.effect_by_sig(bolt.effect_sig).unwrap().clone();
+    def.projectile_speed = 1.5;
+    for (count, expected) in [(1, (52, 6, 9, 450.)), (2, (105, 21, 27, 705.))] {
+        let order = fnv_esm::LoadOrder::new(&plugins[..count]).unwrap();
+        let settings = OblivionGmstTable::load_from_load_order(&order).unwrap();
+        let brew = preview_craft_alchemy_with_gmst(
+            &caster,
+            &[&a, &b],
+            &kit,
+            &data,
+            settings.get_float("fPotionGoldValueMult").unwrap(),
+        )
+        .unwrap();
+        let spell = create_custom_spell_for_caster_with_gmst(
+            true,
+            &BTreeSet::from([bolt.effect_sig]),
+            "Pulse".into(),
+            vec![bolt],
+            &data,
+            Some(&caster),
+            settings.get_float("fSpellmakingGoldMult").unwrap(),
+        )
+        .unwrap();
+        let enchant = enchant_item_with_gmst(
+            true,
+            EnchantTarget::Weapon,
+            &EnchantSource::SoulGem(SoulLevel::Grand),
+            "Spark".into(),
+            vec![bolt],
+            &data,
+            settings.get_float("fEnchantingGoldMult").unwrap(),
+        )
+        .unwrap();
+        let delivery = resolve_delivery_with_gmst(&bolt, Some(&def), false, Some(&settings));
+        assert_eq!(
+            (
+                brew.value,
+                spell.gold_cost,
+                enchant.gold_cost,
+                delivery.projectile_speed
+            ),
+            expected
+        );
+    }
+    let mut bad = OblivionGmstTable::default();
+    bad.set_override("fMagicProjectileBaseSpeed", GmstValue::Float(f32::NAN));
+    assert_eq!(
+        resolve_delivery_with_gmst(&bolt, Some(&def), false, Some(&bad)).projectile_speed,
+        DEFAULT_PROJECTILE_SPEED * 1.5
+    );
+    assert_eq!(
+        resolve_delivery(&bolt, None, false).projectile_speed,
+        DEFAULT_PROJECTILE_SPEED
+    );
+    let touch = EffectItemDef {
+        delivery: CastDelivery::OnTouch,
+        ..bolt
+    };
+    assert_eq!(
+        resolve_delivery_with_gmst(&touch, Some(&def), false, Some(&bad)).projectile_speed,
+        0.
+    );
 }

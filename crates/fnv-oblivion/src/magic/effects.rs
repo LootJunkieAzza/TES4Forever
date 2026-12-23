@@ -1608,3 +1608,113 @@ pub fn execute_effect(
 
     out
 }
+
+// ---- Record-Driven RACE / BSGN Origin Profile Decoder -----------------------
+
+/// Passive bonuses and spell references decoded strictly from a winning loaded
+/// `RACE` or `BSGN` record's `SPLO` -> `SPEL` Ability (`SPIT.type == 4`) `EFIT` entries.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LoadedOriginProfile {
+    pub magicka_bonus: f32,
+    pub resist_magic: f32,
+    pub resist_fire: f32,
+    pub resist_frost: f32,
+    pub resist_shock: f32,
+    pub resist_disease: f32,
+    pub resist_poison: f32,
+    pub spell_absorb: f32,
+    pub weakness_magic: f32,
+    pub weakness_fire: f32,
+    pub weakness_frost: f32,
+    pub weakness_shock: f32,
+    pub water_breathing: bool,
+    pub stunted_magicka: bool,
+    pub attribute_bonuses: Vec<(crate::rpg::OblivionAttribute, u8)>,
+    /// All winning `SPEL` FormIDs referenced by this `RACE`/`BSGN`'s `SPLO` list.
+    pub spell_ids: Vec<fnv_sim::FormId>,
+}
+
+/// Resolves a winning non-deleted `RACE` or `BSGN` record's passive Ability bonuses
+/// and linked `SPLO` spells directly from `lo` (respecting load-order overrides and
+/// `to_global` plugin remapping).
+pub fn resolve_origin_profile_from_load_order(
+    lo: &fnv_esm::LoadOrder<'_>,
+    origin_id: fnv_sim::FormId,
+) -> Option<LoadedOriginProfile> {
+    resolve_origin_excluding(lo, origin_id, &[])
+}
+
+pub(super) fn resolve_origin_excluding(
+    lo: &fnv_esm::LoadOrder<'_>,
+    origin_id: FormId,
+    already_applied: &[FormId],
+) -> Option<LoadedOriginProfile> {
+    use fnv_esm::raw::record_flags::DELETED;
+    let (plugin, rec) = lo.winner(origin_id.0)?;
+    if plugin.format != fnv_esm::HeaderFormat::Tes4
+        || (&rec.header.sig != b"RACE" && &rec.header.sig != b"BSGN")
+        || (rec.header.flags & DELETED) != 0
+    {
+        return None;
+    }
+    let pi = lo.plugins.iter().position(|p| std::ptr::eq(p, plugin))?;
+    let subs = rec.subrecords().ok()?;
+    let mut profile = LoadedOriginProfile::default();
+    for s in &subs {
+        if &s.sig != b"SPLO" || s.data.len() != 4 {
+            continue;
+        }
+        let raw = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+        if raw == 0 {
+            continue;
+        }
+        let Some(global) = lo.to_global(pi, raw) else {
+            continue;
+        };
+        let Some((owner, srec)) = lo.winner(global) else {
+            continue;
+        };
+        if owner.format != fnv_esm::HeaderFormat::Tes4 || &srec.header.sig != b"SPEL" || (srec.header.flags & DELETED) != 0 {
+            continue;
+        }
+        let spell_fid = fnv_sim::FormId(global);
+        if profile.spell_ids.contains(&spell_fid) || already_applied.contains(&spell_fid) {
+            continue;
+        }
+        profile.spell_ids.push(spell_fid);
+        let Ok(spell) = super::SpellDef::from_record(spell_fid, srec) else { continue };
+        if spell.spell_type != super::SpellType::Ability {
+            continue;
+        }
+        for effect in spell.effects {
+            let mag = effect.magnitude as f32;
+            let av = effect.actor_value;
+            match MgefKind::from_sig(effect.effect_sig) {
+                Some(MgefKind::FortifyMagicka) => profile.magicka_bonus += mag,
+                Some(MgefKind::ResistMagic) => profile.resist_magic += mag,
+                Some(MgefKind::ResistFire) => profile.resist_fire += mag,
+                Some(MgefKind::ResistFrost) => profile.resist_frost += mag,
+                Some(MgefKind::ResistShock) => profile.resist_shock += mag,
+                Some(MgefKind::ResistDisease) => profile.resist_disease += mag,
+                Some(MgefKind::ResistPoison) => profile.resist_poison += mag,
+                Some(MgefKind::SpellAbsorption) => profile.spell_absorb += mag,
+                Some(MgefKind::WeaknessMagic) => profile.weakness_magic += mag,
+                Some(MgefKind::WeaknessFire) => profile.weakness_fire += mag,
+                Some(MgefKind::WeaknessFrost) => profile.weakness_frost += mag,
+                Some(MgefKind::WeaknessShock) => profile.weakness_shock += mag,
+                Some(MgefKind::WaterBreathing) => profile.water_breathing = true,
+                Some(MgefKind::StuntedMagicka) => profile.stunted_magicka = true,
+                Some(MgefKind::FortifyAttribute) => {
+                    if let Some(attr) = crate::rpg::OblivionAttribute::from_av(av) {
+                        let delta = (mag as u32).min(u8::MAX as u32) as u8;
+                        if delta > 0 {
+                            profile.attribute_bonuses.push((attr, delta));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Some(profile)
+}
