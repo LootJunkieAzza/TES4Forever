@@ -918,7 +918,6 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
         return None;
     }
     let subs = rec.subrecords().ok()?;
-    let mut edid = String::new();
     let mut kind = OblivionWeaponKind::Blade1H;
     let mut speed = 1.0f32;
     let mut reach = 1.0f32;
@@ -928,10 +927,6 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
     let mut enchanted = false;
     for s in &subs {
         match &s.sig {
-            b"EDID" => {
-                let end = s.data.iter().position(|&b| b == 0).unwrap_or(s.data.len());
-                edid = String::from_utf8_lossy(&s.data[..end]).to_ascii_lowercase();
-            }
             b"ENAM" if s.data.len() >= 4 => {
                 let fid = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
                 if fid != 0 {
@@ -957,13 +952,9 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
             _ => {}
         }
     }
-    let material = if edid.contains("bound") {
-        OblivionWeaponMaterial::Bound
-    } else if edid.contains("daedric") || edid.contains("dremora") {
-        OblivionWeaponMaterial::Daedric
-    } else if edid.contains("silver") {
-        OblivionWeaponMaterial::Silver
-    } else if enchanted {
+    // Material is no longer guessed from words in the Editor ID (#29): only the record's own
+    // enchantment and its "ignores normal weapon resistance" flag decide.
+    let material = if enchanted {
         OblivionWeaponMaterial::Enchanted
     } else if ignores_normal {
         OblivionWeaponMaterial::Magic
@@ -1330,14 +1321,8 @@ pub(crate) fn is_target_ethereal(sim: Option<&SimState>, script: Option<&ScriptS
             return true;
         }
     }
-    if let Some(sim_st) = sim {
-        if let Some(name) = sim_st.ref_name(script.and_then(|s| s.rt.as_ref()).map(|r| &r.game), target.0) {
-            let lower = name.to_ascii_lowercase();
-            if lower.contains("ghost") || lower.contains("wraith") || lower.contains("will-o-the-wisp") {
-                return true;
-            }
-        }
-    }
+    // Not by words in the shown name (#29): the ghost flag above is the data's answer.
+    let _ = sim;
     false
 }
 

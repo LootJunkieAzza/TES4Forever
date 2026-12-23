@@ -260,21 +260,11 @@ pub(crate) fn format_septims(amount: i32) -> String {
     }
 }
 
-/// Choose verified world map DDS path (`MAP_SHIVERING_ISLES` vs `MAP_CYRODIIL`).
+/// The world map picture. It was switched by English place names (#29); the worldspace record
+/// names its own map, and until that is read this is the one map.
 pub(crate) fn world_map_dds_path(location_name: &str) -> &'static str {
-    let lower = location_name.to_ascii_lowercase();
-    if lower.contains("shivering")
-        || lower.contains("mania")
-        || lower.contains("dementia")
-        || lower.contains("new sheoth")
-        || lower.contains("bliss")
-        || lower.contains("crucible")
-        || lower.contains("the fringe")
-    {
-        paths::MAP_SHIVERING_ISLES
-    } else {
-        paths::MAP_CYRODIIL
-    }
+    let _ = location_name;
+    paths::MAP_CYRODIIL
 }
 
 /// Verified fallback icon DDS for an inventory item when `ICON` subrecord is absent.

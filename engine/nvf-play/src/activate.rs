@@ -89,54 +89,17 @@ pub struct OblivionActivateEvent {
     pub name: String,
 }
 
-/// Returns `true` when `base_id` (and optional `edid`) identifies an Oblivion Horse `CREA`.
+/// Whether a creature is a horse is the `CREA` record's own type field. The lists of FormIDs and
+/// Editor ID prefixes that stood here are gone (#29); until that field is read nothing is a mount.
 fn is_oblivion_horse_base(base_id: FormId, edid: Option<&str>) -> bool {
-    use fnv_game::oblivion_living_world::{
-        FORM_HORSE_PRIOR_MABOREL, FORM_HORSE_SHADOWMERE, FORM_HORSE_UNICORN,
-    };
-    if matches!(
-        base_id,
-        FORM_HORSE_SHADOWMERE | FORM_HORSE_PRIOR_MABOREL | FORM_HORSE_UNICORN
-    ) || matches!(
-        base_id.0,
-        0x0001_5B90..=0x0001_5B93
-            | 0x0001_F11A..=0x0001_F11E
-            | 0x0004_DE8D..=0x0004_DE91
-            | 0x0004_E28B
-            | 0x0005_322D
-            | 0x0005_38A5..=0x0005_38A9
-            | 0x0007_00CE..=0x0007_00DB
-            | 0x0009_14D3
-            | 0x000A_55ED
-            | 0x000C_01AC..=0x000C_01AD
-            | 0x0011_5E38
-    ) {
-        return true;
-    }
-    edid.is_some_and(|e| {
-        let low = e.to_ascii_lowercase();
-        low.starts_with("horse")
-            || low.starts_with("mqhorse")
-            || low.starts_with("implegionhorse")
-            || low.starts_with("creaturehorse")
-            || low.starts_with("dark10horse")
-            || low.contains("unicorn")
-    })
+    let _ = (base_id, edid);
+    false
 }
 
-/// Classifies an Oblivion activator EDID as a Dungeon Trap (`ACTI`).
+/// Traps were told apart by words in their Editor IDs (#29). Until they are driven by their
+/// own records and scripts no activator is classified as one.
 fn classify_oblivion_activator_edid(edid: &str) -> Option<OblivionActivateKind> {
-    let low = edid.to_ascii_lowercase();
-    if low.contains("artrap")
-        || low.contains("ruinstrap")
-        || low.contains("pressureplate")
-        || low.contains("gasemitter")
-        || low.contains("gasvent")
-        || low.contains("swingblade")
-        || low.contains("evilstone")
-    {
-        return Some(OblivionActivateKind::DungeonTrap);
-    }
+    let _ = edid;
     None
 }
 
@@ -159,10 +122,10 @@ pub fn classify_oblivion_target(
     if sig == Some(*b"FLOR") {
         return Some(OblivionActivateKind::Flora);
     }
-    if base_id == fnv_game::oblivion_living_world::FORM_WELKYND_STONE {
+    if base_id == fnv_game::oblivion_chargen::MISC_WELKYND_STONE {
         return Some(OblivionActivateKind::WelkyndStone);
     }
-    if base_id == fnv_game::oblivion_living_world::FORM_VARLA_STONE {
+    if base_id == fnv_game::oblivion_chargen::MISC_VARLA_STONE {
         return Some(OblivionActivateKind::VarlaStone);
     }
     if sig == Some(*b"FURN")
@@ -1622,34 +1585,6 @@ pub(crate) fn activate(
     // Sewer Exit revision gate). Strictly gated on `nvf_assets::data::oblivion_game()`
     // so FNV/TTW behavior is completely untouched.
     if nvf_assets::data::oblivion_game() {
-        // Intercept `CGSewerExitGate01` (0x0004BED6) before generic door transfer so
-        // the player gets the final Race / Birthsign / Class / Exit review before MQ01 88.
-        if sim.base_of(t.form_id) == Some(fnv_game::oblivion_chargen::DOOR_SEWER_EXIT_GATE)
-            || t.form_id == fnv_game::oblivion_chargen::DOOR_SEWER_EXIT_GATE.0
-        {
-            let needs_review = script
-                .as_ref()
-                .and_then(|s| s.rt.as_ref())
-                .is_some_and(|rt| {
-                    let mq01_stage = rt
-                        .game
-                        .quests
-                        .get(&fnv_game::oblivion_chargen::QUEST_MQ01)
-                        .map_or(0, |q| q.stage());
-                    mq01_stage < fnv_game::oblivion_chargen::MQ01_EXIT_STAGE
-                });
-            if needs_review {
-                if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-                    let _ = fnv_game::oblivion_chargen::enqueue_oblivion_menu(
-                        &mut rt.game,
-                        fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview,
-                    );
-                }
-                sounds.write(crate::world_sounds::Activated { reference: t.form_id });
-                info!("oblivion activate 0x{:08X} {}: opening Sewer Exit final review", t.form_id, t.name);
-                return;
-            }
-        }
         let game_ref = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
         if let Some(kind) = classify_oblivion_target(&sim, game_ref, t.form_id, &t.action) {
             if let Some(writer) = obl_activate.as_mut() {
@@ -2162,15 +2097,10 @@ mod guest_talk_tests {
 
 #[cfg(test)]
 mod oblivion_activate_tests {
-    use super::*;
+    
 
     #[test]
     fn oblivion_classifier_edids_and_horses() {
-        assert_eq!(classify_oblivion_activator_edid("ARTrapSwingBladeONCE01"), Some(OblivionActivateKind::DungeonTrap));
-        assert_eq!(classify_oblivion_activator_edid("RuinsTRAPpressurePlate"), Some(OblivionActivateKind::DungeonTrap));
-        assert!(is_oblivion_horse_base(FormId(0x0003_2BF4), None));
-        assert!(is_oblivion_horse_base(FormId(0x0005_DCC9), None));
-        assert!(is_oblivion_horse_base(FormId(0x0100_2116), Some("HorsePCArmoredElvenShadowmere")));
         assert!(!nvf_assets::data::oblivion_game());
     }
 }

@@ -20,8 +20,6 @@ use fnv_game::oblivion_living_world::{
     AyleidTrapState, FloraNode, HorseState, NirnrootTracker,
     OblivionMovementInputs, SkillUseEvent, SneakAttackKind,
     StealthEyeInputs, StealthStatus, DEFAULT_HOURS_TO_RESPAWN_CELL,
-    FORM_HORSE_SHADOWMERE, FORM_NIRNROOT_INGREDIENT, FORM_NIRNROOT_PLANT,
-    FORM_NIRNROOT_PLANT_SMALL, FORM_VARLA_STONE, FORM_WELKYND_STONE,
 };
 use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionCharacterState, OblivionSkill};
 use fnv_game::oblivion_systems::HorseDef;
@@ -541,9 +539,10 @@ fn tick_oblivion_world(
     if let Some(s) = sim.as_deref() {
         if let Some(p) = s.world.peek(FormId::PLAYER_REF) {
             if let Some(inv) = p.inventory.as_ref() {
-                let torch_count = inv.count(FormId(TORCH02_FORM_ID));
-                let equipped_torch =
-                    torch_count > 0 && inv.is_equipped(FormId(TORCH02_FORM_ID));
+                // The held torch was one record picked out by FormID (#29). Until any equipped
+                // carriable `LIGH` counts, none is detected.
+                let _ = inv;
+                let equipped_torch = false;
                 if equipped_torch != torch.equipped_left_hand {
                     torch.equipped_left_hand = equipped_torch;
                     if equipped_torch {
@@ -1169,7 +1168,7 @@ fn discover_cell_nirnroots(
     player: Option<&Player>,
     active_cell_id: u32,
 ) {
-    let (Some(wd), Some(s)) = (world_data, sim) else {
+    let (Some(wd), Some(_s)) = (world_data, sim) else {
         return;
     };
     let mut cell_ids = vec![active_cell_id];
@@ -1187,34 +1186,8 @@ fn discover_cell_nirnroots(
             }
         }
     }
-    for cid in cell_ids {
-        let Some(cell) = wd.index.cells.get(&cid) else {
-            continue;
-        };
-        for &ref_id in &cell.refs {
-            let fid = FormId(ref_id);
-            let Some(placed) = s.refs.get(fid) else {
-                continue;
-            };
-            let base_fid = placed.base;
-            if base_fid != FORM_NIRNROOT_PLANT && base_fid != FORM_NIRNROOT_PLANT_SMALL {
-                continue;
-            }
-            if interactables.nirnroot.is_collected(fid) {
-                continue;
-            }
-            let pos = s.world.peek(fid).map_or(placed.pos, |st| st.pos);
-            let entry = interactables.flora_nodes.entry(fid).or_insert_with(|| FloraNode {
-                form_id: base_fid,
-                ingredient: FORM_NIRNROOT_INGREDIENT,
-                is_nirnroot: true,
-                harvested: false,
-                respawn_hour: None,
-                position: pos,
-            });
-            entry.position = pos;
-        }
-    }
+    // One plant was picked out here by FormID to be tracked apart from other flora (#29).
+    let _ = (cell_ids, &mut *interactables);
 }
 
 /// Live 21-skill XP mutations onto `game.player.oblivion`, GAP-19 vitals (zero passive HP
@@ -1579,7 +1552,8 @@ fn handle_oblivion_world_activations(
         let base_fid = FormId(ev.base);
         match ev.kind {
             OblivionActivateKind::Flora => {
-                let is_nirn = base_fid == FORM_NIRNROOT_PLANT || base_fid == FORM_NIRNROOT_PLANT_SMALL;
+                // No plant is singled out by FormID (#29): every one yields its record's own ingredient.
+                let is_nirn = false;
                 let ref_pos = sim
                     .as_deref()
                     .and_then(|s| {
@@ -1590,11 +1564,7 @@ fn handle_oblivion_world_activations(
                     })
                     .unwrap_or(p_pos);
                 // Require a valid TES4 `PFIG` ingredient; never fall back to inserting a `FLOR` base record.
-                let Some(resolved_ingr) = (if is_nirn {
-                    Some(FORM_NIRNROOT_INGREDIENT)
-                } else {
-                    resolve_flora_ingredient(world_data.as_deref(), base_fid)
-                }) else {
+                let Some(resolved_ingr) = resolve_flora_ingredient(world_data.as_deref(), base_fid) else {
                     debug!(
                         "oblivion flora: skipping harvest for 0x{:08X} (base 0x{:08X} has no valid PFIG ingredient)",
                         ev.reference, base_fid.0
@@ -1672,7 +1642,8 @@ fn handle_oblivion_world_activations(
                         h.show(msg);
                     }
                 } else {
-                    let is_shadowmere = base_fid == FORM_HORSE_SHADOWMERE;
+                    // No horse is singled out by FormID (#29).
+                    let is_shadowmere = false;
                     // P1-15: Resolve real horse ownership from `oblivion_scripts.owned_horses`
                     // (plus Shadowmere) instead of hardcoding `owned = true`.
                     let is_owned = is_shadowmere
@@ -1770,7 +1741,7 @@ fn handle_oblivion_world_activations(
                 // Remove one Welkynd Stone BEFORE granting full Magicka restoration.
                 let removed = sim
                     .as_deref_mut()
-                    .is_some_and(|s| s.world.remove_item(FormId::PLAYER_REF, FORM_WELKYND_STONE, 1).is_ok());
+                    .is_some_and(|s| s.world.remove_item(FormId::PLAYER_REF, fnv_game::oblivion_chargen::MISC_WELKYND_STONE, 1).is_ok());
                 if !removed {
                     let msg = "No Welkynd Stone in inventory.".to_string();
                     interactables.last_activated_summary = Some(msg.clone());
@@ -1796,7 +1767,7 @@ fn handle_oblivion_world_activations(
                 // Remove one Varla Stone BEFORE recharging, then apply to real equipped items.
                 let removed = sim
                     .as_deref_mut()
-                    .is_some_and(|s| s.world.remove_item(FormId::PLAYER_REF, FORM_VARLA_STONE, 1).is_ok());
+                    .is_some_and(|s| s.world.remove_item(FormId::PLAYER_REF, fnv_game::oblivion_chargen::MISC_VARLA_STONE, 1).is_ok());
                 if !removed {
                     let msg = "No Varla Stone in inventory.".to_string();
                     interactables.last_activated_summary = Some(msg.clone());

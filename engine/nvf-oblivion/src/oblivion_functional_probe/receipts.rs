@@ -386,14 +386,6 @@ pub(super) fn observe(world: &mut World, id: &str, out: &mut Map<String, Value>)
         .get_resource::<ScriptState>()
         .and_then(|s| s.rt.as_ref())
     {
-        if id.starts_with("mq01_")
-            && rt
-                .game
-                .quests
-                .contains_key(&fnv_game::oblivion_chargen::QUEST_MQ01)
-        {
-            put!("quest", "MQ01");
-        }
         if let Some(d) = &rt.game.dialogue {
             put!("topics", d.choices.len());
             put!("speaker", format!("{:08X}", d.actor.0));

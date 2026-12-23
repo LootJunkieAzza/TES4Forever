@@ -453,8 +453,7 @@ impl OblivionChargenMenu {
     /// Returns `Ok(true)` when the menu should close, or `Err(msg)` on validation failure.
     pub fn commit(&mut self, game: &mut Game<'_>) -> Result<bool, String> {
         use fnv_game::oblivion_chargen::{
-            apply_birthsign_menu, apply_class_menu, apply_race_menu, handle_sewer_exit_choice,
-            ClassSelection, RaceSelection, SewerExitChoice, SewerExitOutcome,
+            apply_birthsign_menu, apply_class_menu, apply_race_menu, ClassSelection, RaceSelection,
         };
         let res = match self.kind {
             fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => {
@@ -510,22 +509,6 @@ impl OblivionChargenMenu {
                 apply_birthsign_menu(game, sign.form_id, sign.magicka_bonus)
                     .map_err(|e| e.to_string())?;
                 Ok(true)
-            }
-            fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview => {
-                let choice = match self.sewer_choice_idx {
-                    0 => SewerExitChoice::EditRace,
-                    1 => SewerExitChoice::EditBirthsign,
-                    2 => SewerExitChoice::EditClass,
-                    _ => SewerExitChoice::ExitSewers,
-                };
-                match handle_sewer_exit_choice(game, choice) {
-                    SewerExitOutcome::ExitedSewers { .. } | SewerExitOutcome::OpenedMenu(_) => Ok(true),
-                    SewerExitOutcome::StageFailed { quest, stage } => Err(format!(
-                        "could not advance quest 0x{:08X} to stage {stage}",
-                        quest.0
-                    )),
-                    SewerExitOutcome::NotOblivion => Err("not an Oblivion game".into()),
-                }
             }
             _ => Ok(true),
         };
