@@ -1463,7 +1463,7 @@ fn winning_settings_drive_recipes_and_projectile_speed() {
         for (i, (key, value)) in [
             "fPotionGoldValueMult",
             "fSpellmakingGoldMult",
-            "fEnchantingGoldMult",
+            "fEnchantmentGoldMult",
             "fMagicProjectileBaseSpeed",
         ]
         .into_iter()
@@ -1494,6 +1494,11 @@ fn winning_settings_drive_recipes_and_projectile_speed() {
     let bolt = test_bolt();
     let mut def = data.effect_by_sig(bolt.effect_sig).unwrap().clone();
     def.projectile_speed = 1.5;
+    // Live `resolve_delivery` uses positive MGEF projectile_speed directly (not * 1000).
+    let mut raw_fast = def.clone();
+    raw_fast.projectile_speed = 800.0;
+    assert_eq!(resolve_delivery(&bolt, Some(&raw_fast), false).projectile_speed, 800.0);
+
     for (count, expected) in [(1, (52, 6, 9, 450.)), (2, (105, 21, 27, 705.))] {
         let order = fnv_esm::LoadOrder::new(&plugins[..count]).unwrap();
         let settings = OblivionGmstTable::load_from_load_order(&order).unwrap();
@@ -1522,7 +1527,7 @@ fn winning_settings_drive_recipes_and_projectile_speed() {
             "Spark".into(),
             vec![bolt],
             &data,
-            settings.get_float("fEnchantingGoldMult").unwrap(),
+            settings.get_float("fEnchantmentGoldMult").unwrap(),
         )
         .unwrap();
         let delivery = resolve_delivery_with_gmst(&bolt, Some(&def), false, Some(&settings));
@@ -1554,4 +1559,24 @@ fn winning_settings_drive_recipes_and_projectile_speed() {
         resolve_delivery_with_gmst(&touch, Some(&def), false, Some(&bad)).projectile_speed,
         0.
     );
+}
+
+#[test]
+fn unresolved_effect_falls_back_to_record_spell_cost() {
+    let data = mk_data();
+    let known = test_bolt();
+    let mut unknown = test_bolt();
+    unknown.effect_sig = *b"XXXX";
+    let spell = SpellDef {
+        form_id: FormId(0x0000_9911),
+        edid: "Mixed".into(),
+        name: "Mixed".into(),
+        spell_type: SpellType::Spell,
+        cost: 42,
+        mastery: crate::rpg::MasteryTier::Novice,
+        flags: 0, // Auto-Calc enabled
+        effects: vec![known, unknown],
+    };
+    let (_, base_cost) = spell_dominant_school_and_base_cost(&spell, &data);
+    assert_eq!(base_cost, 42.0, "missing effect must fall back to stored spell.cost");
 }

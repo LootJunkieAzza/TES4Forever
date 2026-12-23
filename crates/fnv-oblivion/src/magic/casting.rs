@@ -90,8 +90,12 @@ pub fn spell_dominant_school_and_base_cost(
     let mut best_school = MagicSchool::Alteration;
     let mut best_effect_cost = -1.0f32;
     let mut total_base_cost = 0.0f32;
+    let mut missing_effect = false;
     for eff in &spell.effects {
         let mgef = magic_data.effect_by_sig(eff.effect_sig);
+        if mgef.is_none() {
+            missing_effect = true;
+        }
         let cost = effect_base_magicka_cost(eff, mgef);
         total_base_cost += cost;
         if cost > best_effect_cost {
@@ -101,8 +105,11 @@ pub fn spell_dominant_school_and_base_cost(
             }
         }
     }
+    // [hypothesis] Auto-calc spells sum resolved effect costs; [design] fall back
+    // to the stored record cost whenever No Auto-Calc is set, no positive total is
+    // computed, or any effect record cannot be resolved.
     let no_auto_calc = (spell.flags & SPEL_FLAG_NO_AUTO_CALC) != 0;
-    let base_cost = if no_auto_calc || total_base_cost <= 0.0 {
+    let base_cost = if no_auto_calc || missing_effect || total_base_cost <= 0.0 {
         spell.cost as f32
     } else {
         total_base_cost
@@ -322,12 +329,36 @@ pub struct DeliverySpec {
 }
 
 /// Resolves projectile speed, touch reach, and AoE radius for an `EFIT` effect.
+///
+/// Positive `mgef.projectile_speed` is used directly (matching `main`); use
+/// [`resolve_delivery_with_gmst`] when scaling against `fMagicProjectileBaseSpeed`.
 pub fn resolve_delivery(
     effect: &EffectItemDef,
     mgef: Option<&OblivionMagicEffectDef>,
     ignores_los: bool,
 ) -> DeliverySpec {
-    resolve_delivery_with_gmst(effect, mgef, ignores_los, None)
+    let raw_speed = mgef.map_or(0.0, |m| m.projectile_speed);
+    let projectile_speed = match effect.delivery {
+        CastDelivery::OnTarget => {
+            if raw_speed.is_finite() && raw_speed > 0.0 {
+                raw_speed
+            } else {
+                DEFAULT_PROJECTILE_SPEED
+            }
+        }
+        CastDelivery::OnSelf | CastDelivery::OnTouch => 0.0,
+    };
+    let touch_reach = match effect.delivery {
+        CastDelivery::OnTouch => DEFAULT_TOUCH_REACH,
+        CastDelivery::OnSelf | CastDelivery::OnTarget => 0.0,
+    };
+    let no_area = mgef.is_some_and(|m| m.has_flag(MGEF_FLAG_NO_AREA));
+    let area_radius = if no_area || effect.area == 0 {
+        0.0
+    } else {
+        (effect.area as f32) * UNITS_PER_FOOT
+    };
+    DeliverySpec { delivery: effect.delivery, projectile_speed, touch_reach, area_radius, ignores_los }
 }
 
 /// [hypothesis] MGEF speed scales the loaded projectile speed. [design]

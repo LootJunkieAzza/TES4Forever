@@ -343,7 +343,7 @@ pub fn enchant_item(
 }
 
 /// Enchants a Weapon or Apparel item with an explicit caller-supplied
-/// `enchanting_gold_mult` (read from winning `fEnchantingGoldMult`).
+/// `enchanting_gold_mult` (read from winning `fEnchantmentGoldMult`).
 pub fn enchant_item_with_gmst(
     at_altar: bool,
     target: EnchantTarget,

@@ -163,7 +163,10 @@ fn preview_recipe(
 
     // [hypothesis] Luck contributes 0.4 per point above or below 50, and
     // normalized mortar quality contributes up to 25 per unit. The loaded
-    // recipe uses exponents 1/2.28 and 1/1.28 and a fourfold duration.
+    // recipe uses exponents 1/2.28 (both mag and dur, corresponding to
+    // fMagicCostScale + 1) and 1/1.28 (mag-only) with a 4.0 duration multiplier
+    // [documented in general terms: UESP Oblivion:Alchemy; exact coefficients
+    // remain hypothesis until fMagicCostScale is threaded from the load order].
     // [design] Keep power positive even at zero skill and quality.
     let luck = state.attribute(OblivionAttribute::Luck);
     let eff_alchemy = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);
@@ -237,11 +240,12 @@ fn preview_recipe(
         .sum::<f32>()
         / (ingredients.len().max(1) as f32);
     let weight = raw_avg_weight;
-    // [hypothesis] Quality contributes a quarter of each secondary apparatus
-    // rating. [design] Invalid multipliers and fractional values floor at one gold.
+    // Matches `crate::economy_social::brew_oblivion_mixture`'s gold-value formula
+    // `(m_eff * fPotionGoldValueMult).floor()` so there is only one potion price rule
+    // [design: clamp invalid multipliers to 0 and minimum 1 gold for crafted previews].
     let value = match potion_gold_value_mult {
         None => legacy_value.round(),
-        Some(mult) if mult.is_finite() => (m_eff * mult.max(0.0) * (1.0 + 0.25 * calc_q + 0.25 * retort_q)).floor(),
+        Some(mult) if mult.is_finite() => (m_eff * mult.max(0.0)).floor(),
         Some(_) => 0.0,
     }.max(1.0) as i32;
 
