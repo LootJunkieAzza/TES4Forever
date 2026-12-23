@@ -1,5 +1,13 @@
 # Tests that need game data
 
+> The tests and the helper described here read *Fallout: New Vegas* data (TES4Forever
+> carries New Vegas support from NVForever). The tests that read Oblivion's files do not
+> use the helper yet: each looks for the install in `NVF_OBLIVION_DATA` (the game's folder
+> or its `Data`) and returns without checking anything when it is not set
+> (`crates/fnv-esm/tests/oblivion.rs` and the other `oblivion*` tests). They do not print
+> the helper's `game-data test skipped:` line, so the count below leaves them out, and a
+> green run without that variable has not run them.
+
 Some tests read the game's own files: the masters, the archives, the voice and head files.
 Game data is never in the repository and CI has none (CLAUDE.md, the charter), so these
 tests have to run without it too. They find the `Data` folder through one helper,

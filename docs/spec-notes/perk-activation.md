@@ -51,7 +51,7 @@ Robot Compliance "Deactivate" (0x0100C88F, the same entry as Robotics Expert's).
   SandManBedLeft / BedRight / FlrLeft / FlrRight conditioned on GetFurnitureMarkerID
   1 / 2 / 3 / 4. Sounds: `NPCHumanPerkCannibal`, `NPCHumanPerkMrSandman`.
 
-## 2. The choice list (NVForever's rule)
+## 2. The choice list (TES4Forever's rule)
 
 - When the player activates something by hand (E, or a test aid's activation), the
   entries of the perks the player owns (the rank rule of `crate::perks`) whose tab 0
@@ -107,13 +107,13 @@ Robot Compliance "Deactivate" (0x0100C88F, the same entry as Robotics Expert's).
   GetSandman 1 at once and after 60 and 180 frames, 0 after 420; Ringo alive (GetDead 0)
   at once and after 60 and 180 frames, dead after 420 [observed: capture ac5c,
   2026-10-18, nvftest]. So the victim dies, silently [documented: "the silent
-  sleeping-NPC kill"], when the act ends, which NVForever puts at the SandMan clips'
+  sleeping-NPC kill"], when the act ends, which TES4Forever puts at the SandMan clips'
   5.967 s [observed: the four `SandMan*.kf`; hypothesis: the end is the clip's, the
   capture bounds it between 3 and 7 s]; the kill is the killer's, so karma and murder are
   judged as for any kill by the player (who the original records as the killer is not
   captured: the GetKiller step did not compile). Called by a script on an awake actor,
   and on one a script made unconscious, it crashed the original [observed: captures ac5
-  and ac5b, once each, on Joe Cobb]: NVForever refuses it on any victim not asleep in a
+  and ac5b, once each, on Joe Cobb]: TES4Forever refuses it on any victim not asleep in a
   bed, and nothing happens (the call fails in the trace) [design: the crash is not
   copied]. The killer plays the SandMan child idle whose GetFurnitureMarkerID condition holds on the
   victim, else the first [hypothesis], and the sound.

@@ -1,6 +1,6 @@
 # RT lamp shadows (#3009, the RT look)
 
-Ray-traced shadows of placed lamps in interiors, an opt-in look of NVForever's own [design]: the
+Ray-traced shadows of placed lamps in interiors, an opt-in look of TES4Forever's own [design]: the
 original casts no shadow from placed lights (light_shadows.rs, "ALC"). The faithful look stays
 the default. Until 2026-11-28 every slice was behind the developer aid `NVF_PLAY_DEBUG_RT_SHADOWS`
 alone, not to be offered before doors, moved objects and actors are in the traced scene [design:
@@ -135,7 +135,7 @@ their shaders`, whole, never a partial line. Replay makes a recipe's bind
 group layouts before its validation scope, so without the filter a saved layout with a structure
 would be an error of the frame on a device without the feature.
 
-**Vendored bevy_pbr** (engine/vendor/README.md "NVForever RT effects"): the view component
+**Vendored bevy_pbr** (engine/vendor/README.md "TES4Forever RT effects"): the view component
 `NvfRtEffectsBindings`, the layout key bit 24, the mesh key bit 34, bindings 58-61 (by the slot table of #6214: after the ALCS far maps at 50, skin colour at 51-52, Physical lighting's aerial table at 53-55 and the bent normal at 56; 57, key bit 33 and layout bit 23 are held for #5963); one component
 drives the key, the layout and the bind group in the same frame, inserted or removed at extraction
 alone. The run's last lines say `rt effects: view bind groups with RT entries <n>`.

@@ -1,7 +1,7 @@
 # NIF/KF engine gap audit (2026-10-23)
 
 Every block type, every behaviour-changing field value and every controller in the base game's
-`.nif` and `.kf` files, checked against what NVForever's engine does with it. The owner kept
+`.nif` and `.kf` files, checked against what TES4Forever's engine does with it. The owner kept
 finding these one effect at a time (white dust, missing fades, motion not played, lights not
 blinking); this audit lists them in one pass and ends with a ranked work queue (§10) split into
 workstreams that do not touch the same files. Tags as in CLAUDE.md. No engine code was changed.
@@ -335,7 +335,7 @@ group is dropped (`anim.rs:22-30`) [observed code].
 | Constraint motors (`motor_type` 1 position, `motor_enabled`) | 2 / 24 (limited hinge), 1 / 11 (ragdoll, disabled) | sentryturret skeleton (22), nvcazadores (11) | not read | Powered joints on the sentry turret's head [hypothesis] | R:read_info |
 | `bhkOrientHingedBodyAction` (hinge axis, forward, strength 2–3, damping) | 2 / 24 | sentryturret (22), minisentryturret (2) | not read (listed among constraints, skipped, ragdoll.md §1) | Keeps a hinged body turned to its forward axis [hypothesis: name] — turret ragdolls only | P/ragdoll.rs |
 | `bhkLiquidAction` (stick force 25, strength 100, neighbour 128/500) | 2 / 0 | dlc03flamerexplosion, nukagrenadeexplosion01 | not read | Sticky blob debris [hypothesis]; explosion models only, no placed refs | — (low) |
-| `bhkBlendCollisionObject` (heir_gain 1, vel_gain 1) + `bhkBlendController` (keys 0, flags 76) | 43 / 2,927 | _male\skeleton (1823) | bodies read as ordinary collision objects for ragdolls (C:426, R:200); blend gains and controller not read | Blend between animation and physics for live actors (hit reactions, get-up) [hypothesis]; NVForever's reactions are animation-only by design (hit-reactions rule) | — |
+| `bhkBlendCollisionObject` (heir_gain 1, vel_gain 1) + `bhkBlendController` (keys 0, flags 76) | 43 / 2,927 | _male\skeleton (1823) | bodies read as ordinary collision objects for ragdolls (C:426, R:200); blend gains and controller not read | Blend between animation and physics for live actors (hit reactions, get-up) [hypothesis]; TES4Forever's reactions are animation-only by design (hit-reactions rule) | — |
 | bhkNiTriStripsShape filters layer 1, `grow_by` | 1 / 3 | traps\terminaldesktrap01 | read (C:353-368) | — | — |
 
 

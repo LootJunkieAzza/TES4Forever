@@ -1,12 +1,12 @@
 # Independent HUD and menu scale (#2519)
 
 [documented: NVForever issue #2519](https://github.com/LootJunkieAzza/NVForever/issues/2519)
-requests separate in-game HUD and menu sizes. This is NVForever UI policy, not a
+requests separate in-game HUD and menu sizes. This is TES4Forever UI policy, not a
 claim about a setting in the original game. The labels and translations are authored.
 
 ## Values and migration
 
-[documented: existing NVForever interface design, `hud.md` §14 and issues #1631,
+[documented: existing TES4Forever interface design, `hud.md` §14 and issues #1631,
 #1766, #1777] The former shared `ui-scale` slider has 21 choices from 50% to 150%.
 HUD pieces keep their screen edges. Menus use the shared value capped at 100%:
 their fixed layout reaches the view edges (the pause Back row is at 882 of 960

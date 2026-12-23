@@ -1,7 +1,7 @@
 # kNVSE's AnimGroupOverride folders (#1461)
 
 kNVSE replaces actors' and weapons' animations with files a mod puts in a folder, with no
-plugin and no script. NVForever reads the folders in `crates/fnv-game/src/nvse_anim_folders.rs`
+plugin and no script. TES4Forever reads the folders in `crates/fnv-game/src/nvse_anim_folders.rs`
 and plays what they give through the override layer of the kNVSE functions
 (docs/design/knvse-anim.md §2).
 
@@ -83,10 +83,10 @@ A file is a list of entries, or one entry; 59 files are empty. An entry's keys:
   (`1Another_Millenia_base.json`, `zzz_heavy_fatman.json`).
 - 20 entries name a folder that is not there.
 
-## 3. What NVForever does
+## 3. What TES4Forever does
 
 - **Reading:** once, when the game's Data folder is known: the JSON files directly under
-  `meshes\AnimGroupOverride` in every read root (NVForever's layer first; Mod Organizer's
+  `meshes\AnimGroupOverride` in every read root (TES4Forever's layer first; Mod Organizer's
   virtual Data is one root), read in name order without regard to case. An entry is kept
   when its plugin is loaded and its folder has animation files; its `form` IDs become the
   plugin's load-order IDs. A file that is empty is skipped; one that is not JSON, an entry
@@ -129,7 +129,7 @@ A file is a list of entries, or one entry; 59 files are empty. An entry's keys:
   combinations override single-mod and base animations [design]. Unmodded weapons
   (`equipped_mods == 0`) fall back to the base files only.
 - **`chances.txt` weighted random selection:** when a directory containing `.kf` files
-  also contains a `chances.txt`, NVForever parses `<file> = <weight>`,
+  also contains a `chances.txt`, TES4Forever parses `<file> = <weight>`,
   `<file>: <weight>%`, or `<file> <weight>` lines (ignoring blank lines, `;`/`#`/`//`
   comments, malformed lines, negative weights, and non-finite weights fail-closed)
   [hypothesis; design]. Matched `.kf` files (matched by lowercase filename or bare stem)

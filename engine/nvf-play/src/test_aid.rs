@@ -937,10 +937,9 @@ pub(crate) fn setup(app: &mut App) {
             let Some(rt) = script.as_ref().and_then(|s| s.rt.as_ref()) else { return };
             next = now + 1.0;
             let game = &rt.game;
-            let gates = &game.oblivion_world.gates;
-            info!("play watch t={now:.2} feet={:?} cell={:?} menu={:?} talk={:?} gate={:?} anchor={:?} closed={:?}",
+            info!("play watch t={now:.2} feet={:?} cell={:?} menu={:?} talk={:?} closed={:?}",
                 player.map(|p| p.feet), sim.world.peek(FormId::PLAYER_REF).and_then(|r| r.cell), game.menu,
-                game.dialogue.as_ref().map(|c| c.actor), gates.active_gate_ref, gates.return_anchor, gates.closed_gates);
+                game.dialogue.as_ref().map(|c| c.actor), game.oblivion_scripts.closed_gates);
             for &id in &watch {
                 let live = sim.world.peek(id);
                 let placed = sim.refs.get(id);

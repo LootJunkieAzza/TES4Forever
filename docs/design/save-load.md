@@ -1,16 +1,16 @@
 # Save and load (design)
 
-What NVForever must write to its own save file so that a session continues where it left
+What TES4Forever must write to its own save file so that a session continues where it left
 off, mapped against what the original game keeps in its `.fos` saves
 ([spec-notes/save-files.md](../spec-notes/save-files.md)), and the format. Built
 2026-10-15 with the owner's go-ahead on the recommendations of §5; what is built and what
 is not is §6.
 
-Charter points that shape it: NVForever never writes into the game folder or
+Charter points that shape it: TES4Forever never writes into the game folder or
 `Documents\My Games\FalloutNV` (install-layout.md), so saves go to
-`Documents\My Games\NVForever\saves\` (the `saves\` folder that layout already reserves). We
+`Documents\My Games\TES4Forever\saves\` (the `saves\` folder that layout already reserves). We
 read original saves only through the explicit import actions in §6.2. The regular loader
-uses NVForever’s own format.
+uses TES4Forever’s own format.
 
 ## 1. The principle: save the difference from the plugins
 
@@ -19,7 +19,7 @@ changed, each with flags saying which kinds of change it carries, plus a few glo
 (globals, weather, player location, statistics) [observed, save-files.md §5–§6]. A 61-hour
 game holds about 42,800 such records in 8 MB [observed, save M].
 
-NVForever already works the same way. The sim copies a reference into `World.refs` the
+TES4Forever already works the same way. The sim copies a reference into `World.refs` the
 first time it changes and leaves untouched references to the plugins; the game layer keeps
 quest, script, actor and player state in maps keyed by form ID. So a save is:
 
@@ -52,7 +52,7 @@ apply the snapshot.
 
 ## 3. State inventory
 
-Columns: **Ours** is where NVForever holds it; **Original** is where the `.fos` keeps the
+Columns: **Ours** is where TES4Forever holds it; **Original** is where the `.fos` keeps the
 same thing (spec section; "not found" means it was not located in the bytes, not that the
 original lacks it); **Save?**: *yes* (must be saved), *have* (already in the snapshot),
 *rebuild* (comes back from the plugins or other saved state), *drop* (transient).
@@ -153,7 +153,7 @@ body    u32 length + zstd(JSON or postcard) of SaveBody
 section sizes before reading their contents. The header can list up to 256 code
 mods, with up to 1,024 UTF-8 bytes apiece for IDs and versions.
 
-- `SaveHeader` (serde): save format version, NVForever version and git hash, real time
+- `SaveHeader` (serde): save format version, TES4Forever version and git hash, real time
   saved, play time, game date and hour, player name, level, karma title, location name,
   current cell/worldspace, the plugin list (file names and sizes or hashes) and a slot kind
   (manual, quick, auto). The load menu reads only this and the thumbnail, as the original's
@@ -213,7 +213,7 @@ their form IDs index it [observed: save-files.md §4, §6.3]. What the original 
 plugins are missing is not documented in the GECK wiki export (no setting in
 `FalloutNV.esm` names it; its strings would be in the encrypted executable).
 
-What NVForever does (`fnv_save::PluginRemap`, `fnv_save::remap_json`,
+What TES4Forever does (`fnv_save::PluginRemap`, `fnv_save::remap_json`,
 `fnv_game::game::GameSnapshot::drop_gone`, `nvf_play::save::read_for_load`):
 
 1. The save's plugins are matched to the current ones by file name, case ignored. Each
@@ -333,7 +333,7 @@ and Lonesome Road dropped, 36 more by the game layer; the base game's changes ba
   sky saves its weather, whether a script holds it and the weather rolls' random state).
   The body is
   `nvf.save.body/1` = game snapshot + engine snapshot.
-- **Loading**: `nvforever --load <name|path>` reads the header first (its worldspace,
+- **Loading**: `tes4forever --load <name|path>` reads the header first (its worldspace,
   cell, position, heading, pitch, hour, day and weather start the world there; the weather is
   kept while the weather system lists it there, not pinned as `--weather` pins it,
   spec-notes/world.md §6), then the body
@@ -369,7 +369,7 @@ and Lonesome Road dropped, 36 more by the game layer; the base game's changes ba
   sky does not follow the game under two flags: with
   `--still-sky` its day stays the one it started on, with `--time-scale` its own clock
   counts on from there. Loading while playing (console `load`, F9, the pause and
-  main menus) starts NVForever again with the same arguments and `--load` (those the save decides left out),
+  main menus) starts TES4Forever again with the same arguments and `--load` (those the save decides left out),
   so a save always lands in a world built fresh from the plugins and nothing of the run
   before carries over.
 - **The change of run is hidden** (`engine/nvforever/src/handoff.rs`) [design, owner
@@ -480,7 +480,7 @@ N)" under it. Yes (Y, Enter, a click) removes the chosen save's `.nvfsave` and t
 its slot kept, then lists the saves again; No (N, Esc, Backspace, a click) keeps it. Only
 files with the saves' extension in the saves folder are removed [design: the original's
 load and save menus carry a Delete hint (`load_and_save_menus.xml`, `save_delete_text`,
-shown with a controller); the key, the question and its place are NVForever's]. Smoke
+shown with a controller); the key, the question and its place are TES4Forever's]. Smoke
 `save-delete-console`.
 
 Not built: renaming saves from the menu, in-place loading
@@ -489,7 +489,7 @@ lying pose (the player and every NPC stand up, #1573, #2797), playback positions
 
 ### 6.1.1 Repairs on load (2026-12-05)
 
-A save an earlier NVForever left in a state the original's rules cannot reach, where the
+A save an earlier TES4Forever left in a state the original's rules cannot reach, where the
 game's own scripts would then keep the player stuck, is put right once as it loads
 (`crates/fnv-game/src/save_repairs.rs`, run by `restore_save` after the game state is
 back; each repair writes a `save repair:` line in the run log and its changed references
@@ -526,7 +526,7 @@ restores the thumbnail.
 
 [design, #4974] Choosing a source file runs the existing converter with the currently
 loaded plugins. The original file and its directory are read-only. The converted manual
-save is published in the configured NVForever saves directory, with a numbered suffix on
+save is published in the configured TES4Forever saves directory, with a numbered suffix on
 collision. Destinations inside the source directory or original game folders are refused.
 Successful conversion selects the new save in the refreshed Load Game list without
 loading it. A localized status reports failures and summarizes conversion limitations

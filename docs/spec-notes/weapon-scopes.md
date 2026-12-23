@@ -47,7 +47,7 @@ Holorifle.
   zoom to the weapon's Sight FOV (`AimZoom::blend` 0 to 1) runs behind the picture. It
   goes as soon as the player lets go of Block, or puts the weapon away [hypothesis, #6972:
   the original's timing is not measured (observer check
-  `docs/handoff/observer-checks/6972-scope-overlay-timing.md`). Up to 2026-12 NVForever
+  `docs/handoff/observer-checks/6972-scope-overlay-timing.md`). Up to 2026-12 TES4Forever
   showed it only at full zoom, which reads as the plain world zooming and the picture
   popping in after it; Stewie's Tweaks offers a Scope Delay and a scope zoom rate
   (`bScopeVisibilityDelay`, `bUseCustomSniperZoomRate`, docs/design/tweaks.md), settings
@@ -180,7 +180,7 @@ without introducing more scope models [hypothesis].
   documented circle's radius × the two multipliers, read in a loop from when the scope
   comes up. "Attacking" is a shot in the last 0.5 s [hypothesis].
 - The shots follow the view as it sways, as with crippled arms (crippled-limbs.md §3);
-  NVForever's spread cone around the crosshair stays as it is [design: combat-rules.md,
+  TES4Forever's spread cone around the crosshair stays as it is [design: combat-rules.md,
   the cone stands for the hand's sway elsewhere; through a scope both count].
 
 ## 6. Logs (smoke)

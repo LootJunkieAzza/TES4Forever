@@ -28,7 +28,7 @@ privately). Nothing here comes from the executable. Blackjack: blackjack.md.
 - The menu opens only when the player carries the casino's chips and is not banned there
   (`fnv_game::casino::opening`) [documented: GECK wiki ShowBlackJackMenuParams, the same
   requirement]. Otherwise a corner message says why [hypothesis: the words are
-  NVForever's].
+  TES4Forever's].
 - It is a menu: the world and the game clock stand still (`PlayState::Menu`), menu code
   1082 to scripts (`RouletteMenu` in `fnv_ui::value::MENU_CLASSES`) [documented: GECK wiki
   MenuMode].
@@ -103,19 +103,19 @@ As blackjack.md §2, and [observed: all five casinos]:
 - The information box: 400 × 150, 10 in from the main rectangle's left and bottom, the
   bracket of lines, four rows in font 7 35 apart: the bet, the bets on the table, the
   chips and the casino's winnings [documented: `ROM_InfoRect`, its four displays].
-  NVForever's titles are its own words, "Your bet:", "On the table:", "Your chips:" and
+  TES4Forever's titles are its own words, "Your bet:", "On the table:", "Your chips:" and
   "Won at <casino>:" [design, #4495: in place of the titles read from the original's
   screen].
 - Six buttons right-aligned 50 in from the right: Place Bet (W), Remove Bet (F), Finish
   Bet (S), Decrease Bet (Q), Increase Bet (E), Exit (R) [documented: the order and
   `_PCButton_*`; observed: the words]. The file puts them 144 above the box; the
-  screenshots show the first about 606 down the screen, 52 apart [observed]. NVForever
+  screenshots show the first about 606 down the screen, 52 apart [observed]. TES4Forever
   follows the screenshots.
 - Dimmed: Remove Bet and Finish Bet with nothing on the table; all six while the wheel
   turns [observed: the screenshots]. Place Bet where the bet cannot go, Decrease and
   Increase at the limits [design].
 - The status text (`ROM_StatusText`, font 7, at the top left): "Bet: …" and "Payout: …"
-  [observed: on the betting screenshot, with nothing after them]. NVForever fills them
+  [observed: on the betting screenshot, with nothing after them]. TES4Forever fills them
   for the point under the marker ("Bet: Split 17-20", "Payout: 17 to 1"), and puts a
   refusal or the spin's result there [hypothesis].
 - The help message `HelpRoulette` (0x00172095, Message Box, Auto Display) comes up the
@@ -140,7 +140,7 @@ As blackjack.md §2, and [observed: all five casinos]:
   and drops into a pocket, the camera flies from over the felt to the wheel (the second
   screenshot) [observed: the sequences]. The camera's path is an `NiLookAtInterpolator`
   (a position path, aimed at the target node), read for its position (`fnv_nif::anim`).
-  NVForever plays one of the three at random [hypothesis].
+  TES4Forever plays one of the three at random [hypothesis].
 - In a given sequence the ball comes to rest at one place on the wheel, so the wheel is
   turned about its axis by the angle that brings the spun pocket under the ball
   [hypothesis]. The pocket angles: the strip's U runs once round the wheel's shape,

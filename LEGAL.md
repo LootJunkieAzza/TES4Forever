@@ -1,34 +1,47 @@
 # Legal notice
 
-NVForever is a free, open-source project: a clean-room reimplementation of the engine
-behaviour of *Fallout: New Vegas*, written from scratch in Rust. It is an engine only. To
-do anything with it you need the data files of your own lawfully purchased copy of the
-game.
+TES4Forever is a free, open-source project: a clean-room reimplementation of the engine
+behaviour of *The Elder Scrolls IV: Oblivion* (the 2006 game), written from scratch in
+Rust. It is built on the engine of its sister project
+[NVForever](https://github.com/LootJunkieAzza/NVForever), which does the same for
+*Fallout: New Vegas*, and it still carries that engine's New Vegas support. It is an
+engine only. To do anything with it you need the data files of your own lawfully
+purchased copy of the game.
+
+Every rule on this page holds for both games. Where a rule names a New Vegas file or
+tool (`FalloutNV.exe`, the G.E.C.K., xNVSE), the same rule holds for Oblivion's
+(`Oblivion.exe`, the Construction Set, OBSE). Issue and decision numbers from before
+2026-12-20 (#919 to #7965) are NVForever's.
 
 This page describes how the project is run. It is not legal advice.
 
 ## Independence
 
-NVForever is an independent, non-commercial project made by volunteers. It is not
+TES4Forever is an independent, non-commercial project made by volunteers. It is not
 affiliated with, endorsed by, sponsored by or otherwise connected to Bethesda Softworks,
-ZeniMax Media, Microsoft, Obsidian Entertainment, Valve, or any other company involved in
-making or publishing *Fallout: New Vegas* or the middleware it uses.
+ZeniMax Media, Microsoft, 2K Games, Obsidian Entertainment, Valve, or any other company
+involved in making or publishing *The Elder Scrolls IV: Oblivion* or *Fallout: New Vegas*
+or the middleware they use.
 
-- NVForever contains no code from the original game, from its editor (the G.E.C.K.) or
-  from the Gamebryo engine.
-- NVForever is not a replacement for buying the game. It does not run without the
+- TES4Forever contains no code from the original games, from their editors (the
+  Construction Set, the G.E.C.K.) or from the Gamebryo engine.
+- TES4Forever is not a replacement for buying the game. It does not run without the
   original data files and does not help anyone obtain them.
-- NVForever does not circumvent copy protection. The Steam executable's code section is
-  encrypted and the project does not unpack it.
-- NVForever does not modify the original game. It never writes into the game folder or
-  into `Documents\My Games\FalloutNV`; the game's `Data` folder is read-only input
+- TES4Forever does not circumvent copy protection. No game or editor executable is
+  unpacked, whichever game and store it is from. (The Steam `FalloutNV.exe` has an
+  encrypted code section; the project does not unpack it.)
+- TES4Forever does not modify the original game. It never writes into the game folder or
+  into the original's `Documents\My Games\Oblivion` or `Documents\My Games\FalloutNV`; the
+  game's `Data` folder is read-only input
   ([docs/design/install-layout.md](docs/design/install-layout.md)).
 
 ## Trademark acknowledgements
 
-*Fallout*, *Fallout: New Vegas* and related names and logos are trademarks or registered
-trademarks of Bethesda Softworks LLC, a ZeniMax Media company, in the United States
-and/or other countries. *Fallout: New Vegas* was developed by Obsidian Entertainment.
+*The Elder Scrolls*, *Oblivion*, *Shivering Isles*, *Knights of the Nine*, *Fallout*,
+*Fallout: New Vegas* and related names and logos are trademarks or registered trademarks
+of ZeniMax Media Inc. or its affiliates, among them Bethesda Softworks LLC, in the United
+States and/or other countries. *The Elder Scrolls IV: Oblivion* was developed by Bethesda
+Game Studios; *Fallout: New Vegas* was developed by Obsidian Entertainment.
 
 Gamebryo, Havok, SpeedTree, FaceGen, Bink, Steam, Windows and all other product and
 company names mentioned in this repository are trademarks of their respective owners.
@@ -37,9 +50,9 @@ TES4Forever's logo (the orange-on-navy "TES4 FOREVER" tile: `engine/nvforever/as
 `tes4forever.ico`, `crates/nvf-launcher/assets/` and the Android launcher icons) was supplied by
 the owner (2026-12-20). It uses no Bethesda logo, art or game asset.
 
-These names are used only to say what NVForever is compatible with and which file formats
+These names are used only to say what TES4Forever is compatible with and which file formats
 and behaviours it describes. Their use does not imply any affiliation or endorsement, and
-the project claims no rights in them. The name "NVForever" refers to this project only.
+the project claims no rights in them. The name "TES4Forever" refers to this project only.
 
 ## No game files distributed
 
@@ -48,14 +61,24 @@ This repository and its releases contain no content from the game:
 - no plugins or archives (`.esm`, `.esp`, `.bsa`);
 - no meshes, textures or animations (`.nif`, `.dds`, `.kf`, FaceGen `.egm`/`.egt`/`.tri`);
 - no audio, voice or lip-sync files (`.ogg`, `.wav`, `.mp3`, `.lip`);
-- no saves, no executables, no screenshots or frames rendered from game data.
+- no saves (`.ess`, `.fos`, script-extender co-saves), no executables, no screenshots or
+  frames rendered from game data.
 - no copied game text or values: no script source, dialogue, message, book or
   quest-objective text and no record field values. Code, tests and notes name a record by
   its FormID or EditorID and describe what it does in our own words (#6538).
 
-The engine also adds no game content of its own. What NVForever adds that the game does
+The engine also adds no game content of its own. What TES4Forever adds that the game does
 not have (a perk, an item, a minigame) is shipped as a code mod that registers it, not
 hard-coded in the engine (#6538).
+
+The engine is data-driven. What a quest, a guild or a DLC does is in the player's own
+plugins (records, scripts, packages, dialogue conditions), and the engine runs them: it
+holds no quest or DLC logic of its own and does not single out a quest, character, item
+or place by FormID, EditorID or name (maintainer's decision, 2026-12-22, #29). Code that
+still does so is being removed (#29). The exception is the handful of records in the
+reserved range below FormID `0x800` that the original engine itself relies on (the player,
+the currency, the lockpick and the like): those may be named, in both games (maintainer's
+decision, 2026-12-23, #29).
 
 `.gitignore` blocks these file types so they cannot be committed by accident.
 
@@ -78,30 +101,33 @@ the load order defines the text as a game setting, that setting wins. Otherwise 
 may be:
 
 - a name or term that the data files' own shown text already uses, such as
-  "S.P.E.C.I.A.L.", which FalloutNV.esm writes in perk descriptions and messages; it is
+  "S.P.E.C.I.A.L.", which FalloutNV.esm writes in perk descriptions and messages (for
+  Oblivion, a term Oblivion.esm's own shown text uses); it is
   spelled as the data spells it and the record is cited where the label is defined;
 - a word or short phrase seen on the original's screen in the running game, tagged
   `[observed: …]` with where it was seen (a screenshot or capture of the running original,
   kept privately) and checked in game (maintainer's decision, 2026-12-03, #5560);
 - otherwise the project's own wording.
 
-Where the original's wording names a brand from the game's fiction, NVForever uses its own
+Where the original's wording names a brand from the game's fiction, TES4Forever uses its own
 wording instead.
 
 What is never used is text read out of the program itself: string tables or text pulled
-from `FalloutNV.exe` or any other game binary with a strings tool, hex editor,
+from `Oblivion.exe`, `FalloutNV.exe` or any other game or editor binary with a strings tool, hex editor,
 disassembler, debugger or memory dump, and bulk dumps of the built-in game-setting
-values. The game's own dialogue, quest text, messages, names, notes and menu layouts are read at run
+values. Text copied from a wiki or guide that quotes the game is still the game's text
+and is not used either (#27). The game's own dialogue, quest text, messages, names, notes and menu layouts are read at run
 time from your game's files and are not in this repository.
 
 ## How we learnt the game's behaviour and recreated it
 
-NVForever follows a clean-room process, in the spirit of OpenMW.
+TES4Forever follows a clean-room process, in the spirit of OpenMW.
 
 **Sources we use**
 
 1. *Public documentation.* Community and vendor documentation of the file formats and
-   the scripting language: the UESP format pages, the G.E.C.K. wiki, Microsoft's DDS
+   the scripting language: the UESP format pages, the Construction Set wiki, the
+   G.E.C.K. wiki, the script extenders' public command documentation, Microsoft's DDS
    documentation, the xEdit project's record definitions (Mozilla Public License 2.0) and
    the niftools `nif.xml` description of NIF blocks. xEdit's definitions and `nif.xml`
    are read as documentation and re-expressed in this project's own data format
@@ -112,27 +138,38 @@ NVForever follows a clean-room process, in the spirit of OpenMW.
    `schemas/script/functions.json` (names, numbers and types only, cited as `xedit_index`
    or `xedit_param_types`), which the compiler's parameter table reads. That is the
    definitions used as documentation, in data, not their code (owner decision 2026-11-18,
-   #3006). Mod Organizer 2's source code (GPL-3.0, the same licence as NVForever) may also
+   #3006). Mod Organizer 2's source code (GPL-3.0, the same licence as TES4Forever) may also
    be read as documentation for how MO2 lays out its instance and profile files; no code
    from it is copied, and any claim taken from it cites the MO2 file or function
    (maintainer decision 2026-12-10, #7251).
+   UESP's pages on how the game plays (its formulas, and the constants in them) are a
+   source too, each use cited by page (owner decision 2026-12-23, #33). That does not
+   lift the rules below on game text and on tables of record values: what the load
+   order holds is read from the load order.
+   The ruling on xEdit's definitions above holds for its Oblivion (TES4) definitions as it
+   does for New Vegas's (owner decision 2026-12-23, #33).
 2. *The data files of a lawfully purchased copy.* We read the game's own archives and
    plugins and record what is in them: counts, layouts that decode with nothing left
    over, files that can be rewritten byte for byte.
-3. *The running original game.* We observe what the unmodified game does from the
-   outside: `nvf_capture`, a plugin for the xNVSE script extender, runs unattended jobs
+3. *The running original game.* For New Vegas, we observe what the unmodified game does
+   from the outside: `nvf_capture`, a plugin for the xNVSE script extender, runs unattended jobs
    and records results such as item counts, quest stages, positions over time and
    screenshots. It works only through xNVSE's public plugin interface and the game's own
    script language; it uses no game memory addresses and no game data structures
-   ([docs/spec-notes/xnvse-capture.md](docs/spec-notes/xnvse-capture.md)).
+   ([docs/spec-notes/xnvse-capture.md](docs/spec-notes/xnvse-capture.md)). There is no
+   such plugin for Oblivion yet (#33): until there is, an Oblivion fact tagged
+   `[observed]` is one read from the data files, and says how it was read.
 
 **Sources we do not use**
 
 - No leaked source code or debug symbols, from any platform.
-- No decompiled or disassembled game or editor code. Of the game's executable, only
+- No decompiled or disassembled game or editor code, for either game. Nothing of
+  `Oblivion.exe` or the Construction Set is read. Of the New Vegas executable, only
   unencrypted data was read (version resource, import table, plain strings and the type
   names they include), to identify the game build and the third-party components it uses
   ([docs/spec-notes/layer0-install.md](docs/spec-notes/layer0-install.md)).
+- No source code of a script extender (OBSE, xOBSE, xNVSE, JIP LN and the others): only
+  their public documentation is read.
 - No code or notes from other projects whose provenance does not meet these rules; such
   projects are not opened. Before this rule was tightened (2026-10-30), one such project,
   nv-rs, whose own policy admits leaked debug symbols and translated decompiled code, was
@@ -160,7 +197,7 @@ off under the [Developer Certificate of Origin](https://developercertificate.org
 
 ## Mods we reimplement, with permission
 
-NVForever plays three minigames from other authors' mods, all by
+For New Vegas data, TES4Forever (as NVForever does) plays three minigames from other authors' mods, all by
 [Luke2172](https://www.nexusmods.com/newvegas/users/523258) ([Ko-fi](https://ko-fi.com/luke2172)):
 
 | Mod | Version | Nexus Mods page |
@@ -181,18 +218,19 @@ with their records, models and sounds. The credit is in those notes.
 
 ## Licence
 
-NVForever is free software, licensed under the **GNU General Public License, version 3 or
+TES4Forever is free software, licensed under the **GNU General Public License, version 3 or
 (at your option) any later version** (`GPL-3.0-or-later`). The full text is in
-[LICENSE](LICENSE). Copyright belongs to the NVForever contributors.
+[LICENSE](LICENSE). Copyright belongs to the TES4Forever contributors.
 
 The program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
 without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-This licence covers NVForever's own code, schemas and documentation. It does not cover,
-and grants no rights in, *Fallout: New Vegas* or its data files, which remain the property
+This licence covers TES4Forever's own code, schemas and documentation. It does not cover,
+and grants no rights in, *The Elder Scrolls IV: Oblivion*, *Fallout: New Vegas* or their
+data files, which remain the property
 of their owners and subject to the terms under which you bought the game.
 
-Third-party Rust crates that NVForever depends on keep their own licences (MIT,
+Third-party Rust crates that TES4Forever depends on keep their own licences (MIT,
 Apache-2.0 and similar permissive licences, and a few MPL-2.0 crates). The allowed set is
 enforced by `cargo deny` ([deny.toml](deny.toml),
 [docs/design/dependencies.md](docs/design/dependencies.md)). Every release archive
@@ -202,15 +240,15 @@ licence and where its source is, and the licence texts the packages ship.
 The launcher (`tes4forever-launcher`) carries egui's fallback fonts (`epaint_default_fonts`:
 Hack, Ubuntu-Light, Noto Emoji and two icon fonts), unmodified, under their own licences,
 among them the SIL Open Font Licence 1.1 and the Ubuntu Font Licence 1.0. They are font data shipped beside the program,
-not part of NVForever's code, and keep their own licences; the owner allowed them on
+not part of TES4Forever's code, and keep their own licences; the owner allowed them on
 2026-11-15 (the exception in [deny.toml](deny.toml)). Their texts are in
 `THIRD-PARTY-LICENSES.txt`.
 
 `crates/nvf-dlss-files/src/nvngx_dlss.license.txt` is NVIDIA's licence text for
 its DLSS files, copied unchanged from NVIDIA's Streamline 2.14.16 release archive. It is
-NVIDIA's text, not under NVForever's licence, and is included only so that a player can read
+NVIDIA's text, not under TES4Forever's licence, and is included only so that a player can read
 and accept it in the game or the launcher before choosing to download NVIDIA's files from NVIDIA's own
-release (Download DLSS…, [docs/dlss.md](docs/dlss.md)). NVForever ships no NVIDIA binary:
+release (Download DLSS…, [docs/dlss.md](docs/dlss.md)). TES4Forever ships no NVIDIA binary:
 the files come from NVIDIA's release on the player's request, and nothing of them is hosted,
 mirrored or bundled by the project.
 
@@ -219,9 +257,9 @@ player's explicit acceptance ([owner decision 2026-12-01, #5046](https://github.
 exception in its [v2.4.0 licence](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v2.4.0/docs/license.md).
 The launcher shows AMD's applicable text verbatim from
 `crates/nvf-dlss-files/src/ffx/amd-fidelityfx.license.txt`. The files come from AMD's
-own release repository on the player's request. NVForever ships no AMD DLLs.
+own release repository on the player's request. TES4Forever ships no AMD DLLs.
 
 The capture plugin `nvf_capture` is a separate program that runs inside the original
-game. It is under the same licence with an additional permission under GPLv3 section 7
+*Fallout: New Vegas*. It is under the same licence with an additional permission under GPLv3 section 7
 to be combined with the game and the xNVSE script extender
 ([tools/capture/nvf_capture/LICENSE-EXCEPTION.txt](tools/capture/nvf_capture/LICENSE-EXCEPTION.txt)).

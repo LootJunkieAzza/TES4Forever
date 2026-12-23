@@ -16,7 +16,7 @@ trips (§6.2), physics for travelling NPCs in the game (§6.3).
 
 ## 1. Summary and assumptions
 
-- Navmeshes ship in the plugins (NAVM, 6,129 in the masters). NVForever reads them; it
+- Navmeshes ship in the plugins (NAVM, 6,129 in the masters). TES4Forever reads them; it
   does not generate navmesh. "Building" is assembling them into one graph per load order,
   which takes 0.33 s for all masters, so it is done at start, not cached.
 - Headless first (spec section 7): `fnv-nav` has no Bevy dependency; `fnvtool nav`
@@ -399,7 +399,7 @@ Those plan new paths and, if none helps, end as before.
   (spec-notes §4a): 99.7% of recorded NPC positions are within 32 units of our navmesh,
   every recorded walk can be planned, and recorded walks stay a median 17.6 units from
   our planned paths.
-- In the game: `nvforever --npc-travel ACTOR=TARGET` (repeatable; target a reference or
+- In the game: `tes4forever --npc-travel ACTOR=TARGET` (repeatable; target a reference or
   "x,y,z"), `--npc-speed` (86.8 by default), `--follow-npc` (the free camera chases the
   first traveller and the renderer follows it through doors), `--show-navmesh` (outline
   red, cell seams cyan, ledges orange, preferred green, water blue, door triangles yellow,
@@ -411,11 +411,11 @@ Those plan new paths and, if none helps, end as before.
   `nvf_play::doors::Doors` (the drawn door and its collision follow) and stands until it
   is fully open; a door not drawn (its cell not loaded) is passed at once. A traveller in
   the interior being drawn starts once that cell is in. Door check:
-  `nvforever --data <Data> --cell GSProspectorSaloonInterior --npc-travel
+  `tes4forever --data <Data> --cell GSProspectorSaloonInterior --npc-travel
   "TrudyRef=-193,600,3456" --follow-npc --run-seconds 25` (expect "TrudyRef opens door
   00107C77 and waits", "walks through door 00107C77 after waiting 1.02s" and "1 of 1
   travellers arrived"). Smoke test:
-  `nvforever --data <Data> --cell Goodsprings --npc-travel DocMitchellREF=GSChetRef
+  `tes4forever --data <Data> --cell Goodsprings --npc-travel DocMitchellREF=GSChetRef
   --npc-travel SunnyRef=EasyPeteRef --follow-npc --run-seconds 105` (expect "nav summary:
   2 of 2 travellers arrived"; Doc arrives after 83–90 s depending on frame rate).
 

@@ -1,5 +1,8 @@
 # Observer checks, one file each
 
+> The checks here so far are for *Fallout: New Vegas*, where the observer runs. A check
+> for Oblivion says so in its heading; nothing can run it yet (docs/status.md, section 0).
+
 New questions the original game can settle go here, one file per check (#3674). A new file
 does not conflict with another pull request's new file, and no number has to be reserved.
 The numbered checks from before are in [observer-checks.md](../observer-checks.md); its

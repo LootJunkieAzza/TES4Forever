@@ -1,6 +1,6 @@
 # Spec note: the launcher's mod manager
 
-NVForever's own rules for the Mods page and for what a start without `--mo2`
+TES4Forever's own rules for the Mods page and for what a start without `--mo2`
 reads. This is not a claim about the original game, and it is not another
 program's deploy step. No code was copied. The game `Data` folder is not
 written.
@@ -14,8 +14,8 @@ profile). `--mo2` is a different, read-only path
 ## Where a mod lives
 
 [design] Each mod is one folder under the launcher home's `mods` directory.
-The home is `~/.local/share/nvforever` on Linux (or `$XDG_DATA_HOME/nvforever`)
-and `Documents\My Games\NVForever` on Windows, unless `TES4FOREVER_HOME` is set
+The home is `~/.local/share/tes4forever` on Linux (or `$XDG_DATA_HOME/nvforever`)
+and `Documents\My Games\TES4Forever` on Windows, unless `TES4FOREVER_HOME` is set
 (code: `EngineHome::default_root` in `crates/fnv-install/src/lib.rs`).
 
 A mod's meshes, textures, and archives sit in that folder, or in a `Data`
@@ -32,7 +32,7 @@ hand (code: `plugin_path_layered`, `Vfs::open_launcher_mods`).
 keeps three text files in the home:
 
 - `plugins.txt`: which plugins are on, and their load order. A `*` turns a
-  line on. The format is NVForever's own
+  line on. The format is TES4Forever's own
   (code: `crates/fnv-install/src/plugins.rs`).
 - `mod-order.txt`: which mod folders are on, and their order, in Mod Organizer
   2's `modlist.txt` form, so MO2 can read it [design: every list

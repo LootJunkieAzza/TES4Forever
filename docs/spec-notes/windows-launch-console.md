@@ -22,4 +22,4 @@
 - [design] A run with both outputs redirected and no console request leaves its handles
   alone. If attaching or allocating is needed, the engine preserves redirected input and
   output handles individually, including pipes, files and NUL. The engine's run log is
-  still written to the NVForever home's `logs/` directory.
+  still written to the TES4Forever home's `logs/` directory.

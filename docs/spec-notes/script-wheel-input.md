@@ -7,7 +7,7 @@ mean mouse wheel up and down; physical mouse buttons occupy 256 through 263.
 IsKeyPressed reads a pressed scancode. These pages do not settle the Bevy
 message-to-frame or per-notch callback policy proposed here.
 
-[documented: NVForever public source
+[documented: TES4Forever public source
 576d39630287845c598914d17ddffd71eebbef28,
 engine/nvf-play/src/script_input.rs] The bridge rebuilds script-held keyboard
 and mouse-button state after physical device input, but never reads MouseWheel.

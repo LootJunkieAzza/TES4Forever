@@ -81,7 +81,7 @@ angles are degrees unless a name says otherwise.
   in FalloutNV.esm have FULL, including 0x00157B54 AmmoEffectHPDamageBonus
   ("Damage Bonus") and 0x0017BA42 AmmoEffectOCDTBypass ("DT Bypass")
   [documented: fnvtool esm inventory, FalloutNV.esm, main session 2026-11-14,
-  #2502 writer brief]. Empty FULL in mods uses NVForever's short kind label;
+  #2502 writer brief]. Empty FULL in mods uses TES4Forever's short kind label;
   presentation details are in [pipboy.md](pipboy.md#ammo-effect-card-lines-2502)
   [design, #2502].
 

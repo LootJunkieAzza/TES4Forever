@@ -66,8 +66,8 @@ description. This page is the summary.
   figure for Bethesda's games of this engine family].
 - **The photo**: the panel and every piece of the interface are hidden for one frame, and
   the window is captured at full size. The PNG goes to the photo folder (below; by
-  default `<NVForever home>\Photos`),
-  for example `NVForever 2026-11-10 01-23-45 Goodsprings.png`: the local date and time,
+  default `<TES4Forever home>\Photos`),
+  for example `TES4Forever 2026-11-10 01-23-45 Goodsprings.png`: the local date and time,
   then the place as the Pip-Boy names it (an interior's name, or outdoors the region's
   map name). Two photos in one second get " (2)". The file is written on its own thread.
   "Photo saved" (or "Photo not saved") is photo mode's own notice, low in the middle of
@@ -86,18 +86,18 @@ changes it. Its rows:
   (cut from the front with "..." when it is too long, so the folder's own name stays).
 - **Choose Folder**: on Windows and macOS the system's folder picker (rfd, the crate the
   save import's Browse uses), over the game's window, starting in the folder in use. On
-  Linux NVForever builds no picker (rfd's Linux backends bring D-Bus crates the project
+  Linux TES4Forever builds no picker (rfd's Linux backends bring D-Bus crates the project
   does not build: docs/design/dependencies.md), so the path is typed in the panel instead:
   it starts as the folder in use, Enter uses it, Esc (B) cancels. While the picker is open
   or a path is typed, the camera holds and photo mode's other keys wait.
-- **Default Folder**: back to `<NVForever home>\Photos`.
+- **Default Folder**: back to `<TES4Forever home>\Photos`.
 - **Open Folder**: opens the folder in the system's file manager (Explorer, Finder,
   `xdg-open`); the default folder is made first when it is not there yet.
 
-The choice is kept in NVForever's own settings, `TES4Forever.ini` `[Photo] Folder` (empty or
+The choice is kept in TES4Forever's own settings, `TES4Forever.ini` `[Photo] Folder` (empty or
 missing: the default), read again each time photo mode opens. Picking the default folder
 stores no choice, so a moved home takes its photos with it. Camera paths stay in
-`<NVForever home>\Photos\Paths` whatever the photo folder.
+`<TES4Forever home>\Photos\Paths` whatever the photo folder.
 
 **Never the game's folders.** A folder inside the game install or the original game's user
 folders (`Documents\My Games\FalloutNV`, its load-order folder `%LOCALAPPDATA%\FalloutNV`;
@@ -232,7 +232,7 @@ a path from the tab, loading one and the list of saved paths come in a later sta
   (`engine/nvf-play/src/camera_path.rs`; docs/design/benchmark-mode.md "Camera path schema
   1"). A path made here moves on one smooth curve through its keys, eased only at the two
   ends, unless its file asks for the benchmark's ease at every key.
-- **The file**: `<NVForever home>\Photos\Paths\<name>.toml` (inside the photos' folder:
+- **The file**: `<TES4Forever home>\Photos\Paths\<name>.toml` (inside the photos' folder:
   the maintainer's decision, 2026-12-07), read and written only
   there. A name is 1 to 48 ASCII letters, digits, spaces, `-` and `_`, neither starting
   nor ending with a space, and not a name Windows keeps for a device (`NUL`, `COM1` and the

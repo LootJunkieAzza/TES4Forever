@@ -1,4 +1,4 @@
-//! Authentic TES IV: Oblivion aged-parchment journal UI (Classic 2006 left-book + optional Remastered).
+//! TES IV: Oblivion aged-parchment journal UI (Classic 2006 left-book + optional Remastered).
 //!
 //! Strictly gated on `nvf_assets::data::oblivion_game()` from `pipboy.rs`,
 //! `dialogue_menu.rs`, and `lockpick.rs` so Fallout: New Vegas and TTW's amber
@@ -1268,7 +1268,7 @@ pub(crate) fn on_quest_row_click(
     }
 }
 
-/// Preload the extra Gate-2 verified BSA textures used by the Classic left-book
+/// Preload the extra BSA textures used by the Classic left-book
 /// HUD dock, tab frames, tooltip borders, equipped highlight, section flourishes,
 /// and fallback item icons (all beyond `assets::OblivionBsaAssets::preload_core`).
 fn preload_book_assets(

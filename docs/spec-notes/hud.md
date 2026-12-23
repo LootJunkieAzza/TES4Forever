@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/hud.rs` (the HUD),
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/hud.rs` (the HUD),
 `interface.rs` (what it shares with the message box and the corner messages: units,
 colour, fonts, textures),
 `combat.rs` `Combat::hud_weapon` (condition and ammo), `hud_target.rs` (whose health the
@@ -26,9 +26,9 @@ enemy bar shows), `crates/fnv-font` (`fonts.md`).
 - **The GECK wiki's "DisablePlayerControls" page**, from the owner's export.
 - **The owner's screenshots for playtest list 5** (2026-10-14/15, private, in
   `C:\fnv-private`): the original's HUD at 1920 x 1080 in a fight with radscorpions
-  (`Target healthbar`), a side-by-side of NVForever's and the original's bars at the
+  (`Target healthbar`), a side-by-side of TES4Forever's and the original's bars at the
   same size (`HPAPMisaligned`), the four sneak words at 1280 x 720 (`Sneak detection`),
-  and NVForever in a conversation with Trudy while Joe Cobb talks to her (`DialogueUI`).
+  and TES4Forever in a conversation with Trudy while Joe Cobb talks to her (`DialogueUI`).
   The measurements of §4, §8 and §9 are taken on them.
 - [observed: private jobs hud_hardcore2, hc0-hc11; hud_radiation2,
   r_in_000-r_in_990; hud_enemy2, e5_back; hud_enemy3, n2_away, g2_gecko_half;
@@ -127,9 +127,9 @@ partially disabled: Action Points, Health, Crosshair".
   brackets' pieces in `interfaceshared.tai` have stepped end caps by the bars, cut
   corners, a doubled long line and the health underline's hard end; the strip's piece a
   doubled line with thick bars between the letters [observed: decoded, T12c]. The
-  original draws the pieces [observed: §14.10]; both NVForever drawings do since T12e.
+  original draws the pieces [observed: §14.10]; both TES4Forever drawings do since T12e.
 
-## 4. How NVForever sets it out
+## 4. How TES4Forever sets it out
 
 What the files leave to the game's code is set here. The places of the pieces in the
 corners are `[hypothesis]`; the bars, labels and the condition bar were measured on the
@@ -258,7 +258,7 @@ original at 1920 x 1080 (`Target healthbar`, 1.125 pixels to the unit) `[observe
 - **Health**: the player's current Health over its full value (`fnv_game`:
   `actor_health`, `max_health`).
 - **Action points**: the Action Points actor value, what is left of base and permanent
-  modifier after damage. Nothing in NVForever spends action points yet (no V.A.T.S.,
+  modifier after damage. Nothing in TES4Forever spends action points yet (no V.A.T.S.,
   no sprinting), so the bar stays full unless a script changes the value.
 - **Compass**: the player's heading (`Player::heading`).
 - **Condition**: the equipped weapon's condition, 0 to 1 (`combat-rules.md` §17). With
@@ -288,7 +288,7 @@ the compass the eight directions' letters in Bevy's font.
   `NVF_PLAY_TEST_EQUIP=000E3778`, `NVF_PLAY_TEST_GIVE=0008ED03:50`,
   `NVF_PLAY_TEST_LOOK=20:247:-5`, `NVF_PLAY_TEST_CONTROL=3:view,21:condition=60` and
   `NVF_PLAY_TEST_SHOTS=24:<path.png>` set):
-  `nvforever --data <Data> --cell Goodsprings --play --size 1280x720 --no-overlay --no-voice --run-seconds 26`
+  `tes4forever --data <Data> --cell Goodsprings --play --size 1280x720 --no-overlay --no-voice --run-seconds 26`
   (expect "HP" and a full bar, "SW" and "W" on the compass, "AP" and a full bar,
   "CND" with the bar at six tenths, "13/37").
 
@@ -411,7 +411,7 @@ GetCrosshairRef]]:
    s2, s2h, s2a, s3), which fits the linger applying only to a bar that was shown
    [hypothesis].
 
-[design] NVForever (`hud_target::why_shown`, a pure function of the case, tested point
+[design] TES4Forever (`hud_target::why_shown`, a pure function of the case, tested point
 by point): hurt is Health below its full value (the meter not full); "in combat" is the
 actor's combat target being the player; the activation target is
 `crate::activate::Target`, and a prompt is up whenever there is one (unless a script has
@@ -443,7 +443,7 @@ whether the bar shows.
 Still open (docs/handoff/observer-checks.md): the player's own hit (no capture had the
 weapon out, so no shot hit); aiming down the sights; why the bar comes about 1 s after a
 hurt in combat (hud_enemy4 g4, hud_enemy3 g2) but within 0.25 s out of it (not built:
-NVForever shows it at once); how long a neutral's bar lingers, and what ends it; what
+TES4Forever shows it at once); how long a neutral's bar lingers, and what ends it; what
 `EnemyHealth`'s own visible value 8 means (it read 1, then 8 after a held Ready or right
 mouse button, and stayed 8 with nothing pressed).
 
@@ -455,10 +455,10 @@ bracket like the enemy's. [observed: the owner's four screenshots] The original 
 neither: only a word in brackets, centred at the top of the view, its line at y 51 from
 the top, in font 7: one of four words, the two calm ones in the HUD's colour, the two
 warnings in its alternative red. The words are not in `FalloutNV.esm`'s settings
-(they would be the program's defaults). NVForever shows the words the original shows
+(they would be the program's defaults). TES4Forever shows the words the original shows
 [observed: docs/spec-notes/screen-strings-observed.md, capture o39 of 2026-12-03, under the rule of #5560; #5566]:
 `[HIDDEN]` and `[DETECTED]` in the HUD's colour, `[CAUTION]` and `[DANGER]` in red.
-(From #2984 until #5566 NVForever wrote its own: `[UNSEEN]`, `[SPOTTED]`, `[ALERT]`,
+(From #2984 until #5566 TES4Forever wrote its own: `[UNSEEN]`, `[SPOTTED]`, `[ALERT]`,
 `[COMBAT]`.)
 
 Shown while the player sneaks (`PlayerControl::sneak`), with the rest of the HUD. Which
@@ -532,7 +532,7 @@ menu's (`dialogue_menu.rs`).
   draws the file's box).
   - The template's actor group stands at y 5 [documented: `hudtemplates.xml`,
     `template_compass_npc_icon_group`], but the copy the original's code makes reads y 10
-    at run time [observed: §14.4, read from the original], which NVForever writes
+    at run time [observed: §14.4, read from the original], which TES4Forever writes
     (`ui_hud::copies`). Each tick is at y -10 in the group, 32 x 32 [documented:
     `hudtemplates.xml`, `compass_npc_icon`], so the box's top is the window's top.
   - The picture's bar is whole in texel columns 6-11 and rows 4-26, its alpha and colour
@@ -571,7 +571,7 @@ menu's (`dialogue_menu.rs`).
   (measured across the ground), found and unfound alike and whatever the Perception,
   while outdoors. The setting is not in the masters; its default in the executable is
   10000, and `iMapMarkerRevealDistance`'s 1000 [documented: GECK wiki "Complete List of
-  GameSettings"; the wiki does not describe either]. NVForever reads the load order's
+  GameSettings"; the wiki does not describe either]. TES4Forever reads the load order's
   setting and falls back on 10000 (`engine/nvf-play/src/compass.rs`, `marker_range`).
   That this setting is the compass's cut-off for markers is [hypothesis]: its name, and
   Oblivion's setting of the same name; nothing on the wiki ties the marker range to
@@ -579,7 +579,7 @@ menu's (`dialogue_menu.rs`).
   Observer check 227 asks the original (#2348). Until #2348 the range was Perception ×
   2048, built for the owner's playtest list 5 item 12 ("range by Perception"); the
   change back to the original's fixed range is in docs/owner-review.md for the owner.
-- [observed: the owner, 2026-10-23] An actor that sneaks gets no tick. NVForever's
+- [observed: the owner, 2026-10-23] An actor that sneaks gets no tick. TES4Forever's
   "sneaks" is IsSneaking's (`fnv_game::Game::is_sneaking`: the engine's measure, else
   SetForceSneak, an Always Sneak package, a crouch to fire or reload, a teammate
   sneaking with the player); whether the original also hides the crouch-to-fire case
@@ -614,7 +614,7 @@ menu's (`dialogue_menu.rs`).
   [hypothesis] A target to the right is held at the right end. Built T12e
   (`compass::pinned`, both drawings through `CompassView`); the log line counts them:
   `… <m> on the compass, <k> held at an end`. Until T12e an off-band target had no mark
-  [hypothesis: the actor ticks' band, §14.5]. None of NVForever's comparison scenes had a
+  [hypothesis: the actor ticks' band, §14.5]. None of TES4Forever's comparison scenes had a
   quest target (`compass: 0 quest target(s) placed`): no quest is started in them; the
   original's save has one.
 - [design, T12d] Who and what is near is looked at ten times a second; where each mark
@@ -625,7 +625,7 @@ menu's (`dialogue_menu.rs`).
 - [documented: the HUD file's `compass_icon` kinds (§2) and `template_compass_icon_player`
   in `hudtemplates.xml`] The player's marker is the custom map marker (the Pip-Boy's
   Place Marker, SetCustomMapMarker; pipboy.md §5.3), drawn as
-  `glow_hud_compass_pc_marker.dds`. [hypothesis] NVForever marks it only while it is in
+  `glow_hud_compass_pc_marker.dds`. [hypothesis] TES4Forever marks it only while it is in
   the player's interior or worldspace (no door is followed to it), lays it out and holds
   it at the band's ends as a quest target, and draws it over the quest marks, as the
   Pip-Boy's maps do (`compass::Mark::Player`). Which the original does is open: a
@@ -742,7 +742,7 @@ menu's (`dialogue_menu.rs`).
   [design: radiation sickness is not a Hardcore rule]. LMB in every mode
   [observed: private job hud_hardcore2, hc9-hc10]. RAD and LMB keep their x 162 and
   218 outside Hardcore [observed: private job hud_hardcore2, hc0-hc11]. History:
-  compacting them into H20/FOD's places was NVForever's choice [design, no owner request].
+  compacting them into H20/FOD's places was TES4Forever's choice [design, no owner request].
 - Log: `hud needs: <word> <hidden|faded|normal|red|flashing> (<why>)` when a word's look
   changes, the why being `stage <n> of <count>, <stage effect>`, `no stage`, `Hardcore
   off` or `<n> limbs crippled`.
@@ -842,7 +842,7 @@ in interface units: the view is 960 high at every size, so 1280 wide at 4:3, 153
   `hud::gather`/`draw`/`texts`, `reticle::draw`, the needs, limb, breath, radiation and
   XP drawing, and the message queues, for those children and the ones still to capture;
   subtitles share the drawing's selection. Discovery notices map to `Region_Location`,
-  other quest notices to `QuestReminder` [hypothesis: NVForever draws both in one queue].
+  other quest notices to `QuestReminder` [hypothesis: TES4Forever draws both in one queue].
   Since §14.11 the tile HUD writes a discovery's copies under both `Region_Location` and
   `QuestReminder` and draws `QuestReminder`'s, where the owner's screenshot shows them;
   `Shown::location` still only tells which kind of line shows.
@@ -855,7 +855,7 @@ in interface units: the view is 960 high at every size, so 1280 wide at 4:3, 153
   aiming, sneaking, radiation and with an NPC under the crosshair are §14.1).
   Whether the original overwrites script-set places/visibility each frame is not
   observed; nor what the pieces' `visible` read while the original's console is open
-  (NVForever's console is a `PlayState::Menu`, so its HUD and these values are hidden). T4a writes them every frame, so SetUIFloat holds until the next frame's
+  (TES4Forever's console is a `PlayState::Menu`, so its HUD and these values are hidden). T4a writes them every frame, so SetUIFloat holds until the next frame's
   write [hypothesis: menu-xml.md §6 / ui-tile-tree.md §4.2]; traits left to XML keep
   their existing expression-change behaviour.
 - A script's string on a need word stays [observed: the jip-probes set gaps1 (golden gaps1.json):
@@ -1001,7 +1001,7 @@ SetAngle Z.]
   never under the crosshair (the observe step's drive script, turning the player with
   GetHeadingAngle, did not turn it); aiming gave only §14.1's ReticleCenter 0 and
   EnemyHealth 8. A console SetPos inside the shack did not move the player either.
-- [design] NVForever lights `floor(share x 37)` ticks (`hud.rs` `lit`) and fills the
+- [design] TES4Forever lights `floor(share x 37)` ticks (`hud.rs` `lit`) and fills the
   condition bar to `round(59 x condition)` from the 60-wide ground's x, matching the
   above [observed]. The enemy bar still shares `lit` [design: maintainer's choice,
   owner playtest list 5 item 32; §8 records the captured contradiction and draft issue].
@@ -1046,7 +1046,7 @@ with the pistol drawn and three quick shots. Names from `hudtemplates.xml` and
   `glow_crosshair.dds`; `user0`/`user1` read 0 as numbers, the file's two pictures as
   strings). Nothing read changed while walking or after three quick shots, and on the
   screenshots the two arrows stood as far apart standing, walking and firing: **the
-  original's crosshair does not spread** with the 9mm pistol [observed]. NVForever's
+  original's crosshair does not spread** with the 9mm pistol [observed]. TES4Forever's
   spreading crosshair is the owner's design, on by default, with the original's look
   when "Dynamic crosshair" is off (reticle.md §6).
 - **The crosshair copy's `alpha`** is not in the template (vanilla's
@@ -1067,7 +1067,7 @@ with the pistol drawn and three quick shots. Names from `hudtemplates.xml` and
   So the original must give a usable number there, or JAM's crosshair would never show and
   the other two would put an unusable number back [hypothesis: 255 while the
   crosshair shows; whether the original fades it, with the HUD opacity or otherwise, is
-  not captured]. NVForever gives the copy an `alpha` of 255 when it is built and the
+  not captured]. TES4Forever gives the copy an `alpha` of 255 when it is built and the
   template has none [design]; before that the read gave -999 and, with such a mod, no
   crosshair was drawn at all.
 
@@ -1095,7 +1095,7 @@ every mark's `x` and `visible` under `compass_window/*:k/*:m`.]
   (its tip about x 167 of `HitPoints`, N's middle about 172), which settles §4's open
   question: the heading is at the triangle, not the window's middle (172.5 of the window,
   192.5 of `HitPoints`).
-- [design] NVForever uses `hud.rs`'s `COMPASS_HEADING`, x 148 of the window, for the
+- [design] TES4Forever uses `hud.rs`'s `COMPASS_HEADING`, x 148 of the window, for the
   marks (`compass.rs`), keeping 1024 units per turn; a mark shows while its offset from
   the heading point is within 139 units either way [observed: actor ticks and one place
   mark in the sweep]; a quest mark off the band is held at its end (§11, T12e). The
@@ -1135,7 +1135,7 @@ every mark's `x` and `visible` under `compass_window/*:k/*:m`.]
   uses the drawing's existing offset plus 139 (§14.5 [observed]); actor `_Distance`
   stays 1 (§14.4 [observed]). Other distances default to 1 [hypothesis: the drawing's
   `CompassView` stores kind/offset only; the quest template defaults to 1
-  (documented: `hudtemplates.xml`)]. The NVForever-owned `_NVFHudTemplate` trait distinguishes
+  (documented: `hudtemplates.xml`)]. The TES4Forever-owned `_NVFHudTemplate` trait distinguishes
   pools even when a mod omits a template [design].
 - [observed: private job hud_radiation2 r_in_000-r_in_990; hypothesis: the rule between
   75 paired samples over 2.25..998.4 rads] The pointer uses `15 + 0.3 × rads`, replacing
@@ -1188,7 +1188,7 @@ hidden only where the tree's tiles are filled enough to draw it. Off, nothing ch
 | `corner_messages.rs` | `Messages` | tiles (§14.11): the bracket, text and icon copies; the queue stays hand-built |
 | `quest_messages.rs` | `QuestReminder`, discoveries also `Region_Location` | tiles (§14.11): banner and objective copies (a discovery's banner also under `Region_Location`, not drawn there); the queue and sounds stay hand-built |
 | `script_hud.rs` subtitles | `Subtitles` | tiles (§14.11): its text copy; the selection stays hand-built |
-| `sneak_gauges.rs` (NVForever's own, off by default) | none | hand-built |
+| `sneak_gauges.rs` (TES4Forever's own, off by default) | none | hand-built |
 
 - [design] The kept pieces' file and code tiles are not drawn (`KEPT_PIECES`), a mod's
   tiles under them still are.
@@ -1358,7 +1358,7 @@ and `t12b-fixes.md`, part A] Game 1.4.0.525, xNVSE 6.4.9, JIP 57.3, save `hudtes
   full rows they read (189, 132, 47) and (184, 129, 47) where the bracket's line reads
   (255, 188, 68): about 0.7 of the line's colour in every channel, the colour of
   brightness 175 (175, 129, 47) rather than of an alpha of 0.7 over the ground under
-  them (about (199, 147, 55)). NVForever's ticks read 255 there and their fading rows
+  them (about (199, 147, 55)). TES4Forever's ticks read 255 there and their fading rows
   stay bright (the T12c shots at 1280 x 800): "flat".
 - [hypothesis] The corner bars' ticks are drawn at brightness 175: `brightness.xml`'s
   "meter and compass in HUD" [documented: `menus\prefabs\brightness.xml`,
@@ -1368,9 +1368,9 @@ and `t12b-fixes.md`, part A] Game 1.4.0.525, xNVSE 6.4.9, JIP 57.3, save `hudtes
   (`hud::METER_BRIGHTNESS`); the tile HUD's `vanilla::write_corners` writes `brightness`
   175 to `HitPoints/meter` and `ActionPoints/meter:1`. The hand-built enemy bar keeps the
   full brightness `hud::enemy_colours` gives it.
-- [hypothesis] The original blends in the screen's sRGB values and NVForever (Bevy) in
+- [hypothesis] The original blends in the screen's sRGB values and TES4Forever (Bevy) in
   linear light, which shows a part-transparent amber brighter over a dark ground; at
-  brightness 175 the shot's fading rows and NVForever's differ by about 5 levels of 255.
+  brightness 175 the shot's fading rows and TES4Forever's differ by about 5 levels of 255.
   Not changed.
 - [observed: the owner, T12d] The ticks stood unevenly: at 1280 x 800 a unit is 0.833
   pixels and a tick period 6.67, and each tick set on whole pixels (the hand-built
@@ -1402,7 +1402,7 @@ and `t12b-fixes.md`, part A] Game 1.4.0.525, xNVSE 6.4.9, JIP 57.3, save `hudtes
 
 [observed: the three-way comparison at 1280 x 720 of 2026-10-29, the original's frames
 `C:\fnv-private\capture\shots\hud_compare_*` (1920 x 1080 scaled to 1280 x 720, 0.75
-pixels a unit) against NVForever's hand-built and tile-drawn rows, measured on the raw
+pixels a unit) against TES4Forever's hand-built and tile-drawn rows, measured on the raw
 frames; one run each. Private, not shipped.] What changed, with the maintainer's choices
 the hand-built HUD (the default) keeps:
 
@@ -1425,7 +1425,7 @@ the hand-built HUD (the default) keeps:
   1111-1113, the upright from 1231-1232, the step cap from 998, the original's at
   1114-1116, 1234 and 1001-1002: 3 pixels, 4 units, the same in every shot.
 - **The strip's N** [observed: compass-north, heading 0]: the original's centred at x
-  159.5 pixels, the pointer's tip at about 153.5, both NVForever rows' N at 155 with the
+  159.5 pixels, the pointer's tip at about 153.5, both TES4Forever rows' N at 155 with the
   strip at 148: 4.5 pixels, 6 units.
 - **The fade** [observed: needs_off, xp_meter; the strip's line over the ground]: about
   0.68 of the colour at x 266 pixels, 0.38 at 280, 0.21 at 290, 0.05 at 298: from full at
@@ -1445,7 +1445,7 @@ the hand-built HUD (the default) keeps:
   So "+9" and "RAD/SEC" do not stand on one line: the 29.3 this note gave
   `radiation_text` before, like its value's, was a mis-measurement (menu-xml.md §3.1.2's
   23.7 agrees with the other font-7 readings), and a line per font fits every reading.
-  [observed: the font textures, fonts.md §3] NVForever sets a glyph's picture with its
+  [observed: the font textures, fonts.md §3] TES4Forever sets a glyph's picture with its
   top `ascent` over the line (fonts.md §2); the glows are as deep under the letters as
   over them, so the middle of a text's ink stands where it does whatever edge the eye
   takes: 12 units over the line for font 7's capitals, 18 for "LEVEL UP", 17.5 for "9",
@@ -1627,7 +1627,7 @@ width, height, alpha, visible, depth); hud_jip for the strings, §14.2]
   `BreathMeter`'s `alpha` 255 while the hand-built meter would show (`hud_breath::shown`:
   the head under water, or the breath not yet whole, and the corners shown), 0 otherwise
   [hypothesis: as the sneak word's and the radiation meter's children, §14.1]; and
-  `_NVFSequenceFraction`, NVForever's own trait, the share of the breath used (0 to 1),
+  `_NVFSequenceFraction`, TES4Forever's own trait, the share of the breath used (0 to 1),
   which `model::animate` turns into `Forward`'s time each frame and shows the pieces by,
   without spawning them again. The hand-built meter's root is hidden
   (`vanilla::BreathRoot`), its model still read. `KEPT_PIECES` is empty; the start line
@@ -1702,12 +1702,12 @@ width, height, alpha, visible, depth); hud_jip for the strings, §14.2]
   `menus/prefabs/hudtemplates.xml` extracted with `fnvtool`]: the stock
   `template_meter` root is an `<image>`; both compass group rect templates
   (`compass_icon_group`, `compass_npc_icon_group`) explicitly set
-  `<locus>1</locus>` with authored `y` 5. NVForever's runtime copies set
+  `<locus>1</locus>` with authored `y` 5. TES4Forever's runtime copies set
   `y` 30 for the icon groups and 10 for the NPC group [observed: §14.4].
   The installed Vanilla UI Plus meter template instead wraps
   `<image name="meter">` in a `<rect name="meter">` that omits `<locus>`,
   whose child copies the wrapper's parent `x`/`y` (zero DLL/source consulted).
-- **[design, #7014] Narrow NVForever policy:** only a `template_meter`
+- **[design, #7014] Narrow TES4Forever policy:** only a `template_meter`
   subtree whose rect wrapper omits `<locus>` and whose child copies the
   wrapper's parent `x` and `y` receives `NO_ORIGIN`, so HUD additive layout
   does not double-apply the wrapper. Explicit-locus rects keep their
@@ -1726,7 +1726,7 @@ width, height, alpha, visible, depth); hud_jip for the strings, §14.2]
   under it would have said `sExplosive`.
 - **The picture** [observed: the texture, 128 x 128]: the top half of a ring with a small
   point at its top, white on clear.
-- **NVForever** (`engine/nvf-play/src/grenade_indicator.rs`): the picture at zoom 120 from
+- **TES4Forever** (`engine/nvf-play/src/grenade_indicator.rs`): the picture at zoom 120 from
   the box's top left, cut to the box, as the tile renderer reads `zoom`; one mark per live
   grenade whose explosion radius + 64 reaches the player's feet (the rule actors use to
   get away, combat-ai.md §17.7), the nearest 8; on the grenade upright while it is in

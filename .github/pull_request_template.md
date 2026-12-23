@@ -14,14 +14,17 @@ See [CONTRIBUTING.md](https://github.com/LootJunkieAzza/TES4Forever/blob/main/CO
 - [ ] Format and behaviour facts are written in `docs/spec-notes/` and tagged
       `[documented]` (with a source), `[observed]` or `[hypothesis]`.
 - [ ] Nothing was taken from leaked, decompiled or disassembled Bethesda/Gamebryo code
-      (no Ghidra, IDA or similar on the game or the G.E.C.K.), and nv-rs was not opened.
+      (no Ghidra, IDA or similar on the game, the Construction Set or the G.E.C.K.), no
+      script extender source was read, and nv-rs was not opened.
 - [ ] Every new constant or behaviour is backed by a cited source or an observation
       in the original game, or is tagged `[hypothesis]` or `[design]` and listed in
       "What changed". Text the game shows that is not in its data files is tagged
       `[observed]` from the running game or is my own wording; none was read out of the
-      game's executable. `[observed: FalloutNV.esm …]` facts say how they were read.
+      game's executable. `[observed: Oblivion.esm …]` facts say how they were read.
       Nothing here adds game content (perks, items, minigames, quests) to the engine;
-      that goes in a code mod.
+      that goes in a code mod. No quest or DLC logic is written in engine code, and the
+      engine singles out no quest, NPC, item or place by FormID, EditorID or name: the
+      plugins' own records and scripts drive it.
 - [ ] No parity-lab goldens, scenarios, tolerances or comparators were changed to make
       a test pass.
 - [ ] This is my own work (or I have the right to submit it), I license it under

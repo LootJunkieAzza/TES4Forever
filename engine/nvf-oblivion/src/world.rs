@@ -6,9 +6,9 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use fnv_game::oblivion_living_world::{
     can_reverse_pickpocket_item, effective_sneak_or_power_attack_multiplier,
-    evaluate_mastery_perks, sneak_attack_multiplier, AyleidTrapState, AyleidWellTracker,
-    CellRespawnTracker, DoomstoneTracker, FloraNode, HorseState, LeveledListDef, LeveledListKind,
-    MasteryPerkEffects, NirnrootTracker, PickpocketCooldownTracker, RunestoneTracker,
+    evaluate_mastery_perks, sneak_attack_multiplier,
+    CellRespawnTracker, FloraNode, HorseState, LeveledListDef, LeveledListKind,
+    MasteryPerkEffects, PickpocketCooldownTracker,
     SleepLevelUpSession, SneakAttackKind, StealthAlertTier, StealthStatus,
 };
 use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionCharacterState};
@@ -27,10 +27,9 @@ pub fn set_cell_actor_pose(
     local.rotation = Quat::from_rotation_z(-heading);
 }
 
-pub const TORCH02_FORM_ID: u32 = 0x0002_CF9F;
 pub const TORCH02_MESH_LIT: &str = "meshes\\lights\\torch02.nif";
 pub const TORCH02_MESH_UNLIT: &str = "meshes\\lights\\torch02noflame.nif";
-/// Verified flame texture inside `Oblivion - Textures - Compressed.bsa` (also referenced by `torch02.nif`).
+/// `[hypothesis]` Flame texture inside `Oblivion - Textures - Compressed.bsa` (also referenced by `torch02.nif`).
 pub const TORCH02_FLAME_TEXTURE: &str = "textures\\fire\\fireflameparticle.dds";
 /// Default burn duration for a fresh `Torch02` in seconds.
 pub const DEFAULT_TORCH_BURN_SECS: f32 = 1000.0;
@@ -39,10 +38,11 @@ pub const TORCH02_SFX_EQUIP: &str = "sound\\fx\\itm\\itm_torchheld_equip.wav";
 pub const TORCH02_SFX_EXTINGUISH: &str = "sound\\fx\\itm\\itm_torchheld_ext.wav";
 #[allow(dead_code)]
 pub const TORCH02_SFX_UNEQUIP: &str = "sound\\fx\\itm\\itm_torchheld_unequip.wav";
-/// Verified `Torch02` (`0x0002CF9F`) radius, color, and flags [observed: `Oblivion.esm` LIGH].
-pub const TORCH02_RADIUS: f32 = 768.0;
-pub const TORCH02_COLOR_RGB: [u8; 3] = [184, 123, 69]; // #B87B45
-pub const TORCH02_FLAGS: u32 = 0x0000_003B; // dynamic | can_carry | flicker | off_by_default
+/// A held light's radius, colour and flags are its `LIGH` record's own fields. One record's values
+/// stood here (#28); these are neutral until the equipped light's record is read.
+pub const TORCH02_RADIUS: f32 = 0.0;
+pub const TORCH02_COLOR_RGB: [u8; 3] = [255, 255, 255];
+pub const TORCH02_FLAGS: u32 = 0;
 /// Handheld torch flicker intensity envelope [design].
 pub const TORCH_FLICKER_MIN_RATIO: f32 = 0.72;
 pub const TORCH_FLICKER_MAX_RATIO: f32 = 1.18;
@@ -65,7 +65,7 @@ pub struct TorchPointLightSpec {
 pub fn torch_point_light_spec(lit: bool, intensity: f32) -> TorchPointLightSpec {
     let clamped = if lit && intensity.is_finite() { intensity.max(0.0) } else { 0.0 };
     TorchPointLightSpec {
-        form_id: TORCH02_FORM_ID,
+        form_id: 0,
         mesh_path: if lit { TORCH02_MESH_LIT } else { TORCH02_MESH_UNLIT },
         radius: TORCH02_RADIUS,
         color_rgb: TORCH02_COLOR_RGB,
@@ -150,10 +150,10 @@ pub fn reset_fresh_torch(torch: &mut OblivionTorchState, eye_submerged: bool) {
 }
 
 // ============================================================================
-// 2. Footstep Material SFX & Generic Physics Collision SFX (verified BSA paths)
+// 2. Footstep Material SFX & Generic Physics Collision SFX (BSA paths)
 // ============================================================================
 
-/// Surface and action footstep material categories verified in `Oblivion - Sounds.bsa`.
+/// Surface and action footstep material categories in `Oblivion - Sounds.bsa`.
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OblivionSurfaceMaterial {
@@ -306,7 +306,7 @@ const FST_DODGE: [&str; 2] = [
     "sound\\fx\\fst\\dodge\\fst_dodgebackward.wav",
 ];
 
-/// Returns a verified lowercase BSA footstep or landing SFX path for `mat`.
+/// Returns a lowercase BSA footstep or landing SFX path for `mat`.
 #[allow(dead_code)]
 pub fn footstep_sfx_path(mat: OblivionSurfaceMaterial, landing: bool, variant_idx: usize) -> &'static str {
     let table: &[&str] = match (mat, landing) {
@@ -480,7 +480,7 @@ const PHY_WOOD_H: [&str; 4] = [
     "sound\\fx\\phy\\genericcollisions\\wood\\heavy\\phy_wood_h_04.wav",
 ];
 
-/// Returns a verified lowercase BSA physics item collision SFX path.
+/// Returns a lowercase BSA physics item collision SFX path.
 #[allow(dead_code)]
 pub fn physics_collision_sfx_path(
     mat: OblivionPhysicsMaterial,
@@ -519,11 +519,9 @@ pub fn physics_collision_sfx_path(
 }
 
 // ============================================================================
-// 3. Underwater / Swimming / Breath / Audio Muffle / Lava / Nirnroot
+// 3. Underwater / Swimming / Breath / Audio Muffle / Lava
 // ============================================================================
 
-#[allow(dead_code)]
-pub const NIRNROOT_HUM_SFX: &str = "sound\\fx\\ambient\\amb_nirnroot_lp.wav";
 #[allow(dead_code)]
 pub const LAVA_CAUSTICS_TEXTURE: &str = "textures\\fire\\lava\\caustics_001.dds";
 #[allow(dead_code)]
@@ -710,7 +708,7 @@ const AMB_THUNDER_DISTANT: [&str; 4] = [
     "sound\\fx\\ambient\\thunderdistant\\amb_thunderdistant_04.wav",
 ];
 
-/// Oblivion weather archetypes mapped to verified precipitation meshes and ambient audio.
+/// Oblivion weather archetypes mapped to precipitation meshes and ambient audio.
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OblivionWeatherKind {
@@ -723,7 +721,7 @@ pub enum OblivionWeatherKind {
     Snow,
 }
 
-/// The 8 lunar phases of Secunda (Oblivion's smaller moon), verified in `Oblivion - Textures`.
+/// The 8 lunar phases of Secunda (Oblivion's smaller moon), in `Oblivion - Textures`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SecundaPhase {
     New,
@@ -737,7 +735,7 @@ pub enum SecundaPhase {
 }
 
 impl SecundaPhase {
-    /// Returns the verified lowercase BSA texture path for this Secunda lunar phase.
+    /// Returns the lowercase BSA texture path for this Secunda lunar phase.
     #[allow(dead_code)]
     pub const fn texture_path(self) -> &'static str {
         match self {
@@ -767,7 +765,7 @@ impl SecundaPhase {
     }
 }
 
-/// Returns the verified sky precipitation NIF for `kind`, or `None` when dry.
+/// Returns the sky precipitation NIF for `kind`, or `None` when dry.
 pub const fn weather_precip_mesh(kind: OblivionWeatherKind) -> Option<&'static str> {
     match kind {
         OblivionWeatherKind::Rain => Some(SKY_RAIN_LIGHT_NIF),
@@ -780,7 +778,7 @@ pub const fn weather_precip_mesh(kind: OblivionWeatherKind) -> Option<&'static s
     }
 }
 
-/// Returns the verified looping ambient audio stems for `kind`.
+/// Returns the looping ambient audio stems for `kind`.
 pub fn weather_ambient_sfx(kind: OblivionWeatherKind) -> &'static [&'static str] {
     match kind {
         OblivionWeatherKind::Clear | OblivionWeatherKind::Cloudy | OblivionWeatherKind::Snow => {
@@ -792,7 +790,7 @@ pub fn weather_ambient_sfx(kind: OblivionWeatherKind) -> &'static [&'static str]
     }
 }
 
-/// Returns a verified close or distant thunder SFX path.
+/// Returns a close or distant thunder SFX path.
 pub fn thunder_sfx_path(distant: bool, variant_idx: usize) -> &'static str {
     let table = if distant { &AMB_THUNDER_DISTANT } else { &AMB_THUNDER_CLOSE };
     table[variant_idx % table.len()]
@@ -863,40 +861,7 @@ pub const HORSE_SWIM_BACKWARD_KF: &str = "meshes\\creatures\\horse\\swimbackward
 pub const HORSE_SWIM_FORWARD_KF: &str = "meshes\\creatures\\horse\\swimforward.kf";
 pub const HORSE_SWIM_IDLE_KF: &str = "meshes\\creatures\\horse\\swimidle.kf";
 
-/// Official `DLCHorseArmor.bsa` armor variants.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OblivionHorseArmorKind {
-    None,
-    Elven,
-    Steel,
-}
-
-/// Verified body + bridle NIF paths for an armored horse.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HorseArmorNifs {
-    pub body: &'static str,
-    pub bridle: &'static str,
-}
-
-/// Returns the verified `DLCHorseArmor.bsa` NIF pair for `armor_kind`, or `None` when unarmored.
-#[allow(dead_code)]
-pub const fn horse_armor_nifs(armor_kind: OblivionHorseArmorKind) -> Option<HorseArmorNifs> {
-    match armor_kind {
-        OblivionHorseArmorKind::None => None,
-        OblivionHorseArmorKind::Elven => Some(HorseArmorNifs {
-            body: "meshes\\creatures\\horse\\armorelven.nif",
-            bridle: "meshes\\creatures\\horse\\bridleelven.nif",
-        }),
-        OblivionHorseArmorKind::Steel => Some(HorseArmorNifs {
-            body: "meshes\\creatures\\horse\\armorsteel.nif",
-            bridle: "meshes\\creatures\\horse\\bridlesteel.nif",
-        }),
-    }
-}
-
-/// Selects the verified horse creature KF animation path for the current movement state.
+/// Selects the horse creature KF animation path for the current movement state.
 pub fn horse_locomotion_kf(speed_ratio: f32, airborne: bool, swimming: bool) -> &'static str {
     let s = if speed_ratio.is_finite() { speed_ratio } else { 0.0 };
     if swimming {
@@ -937,7 +902,7 @@ pub fn resolve_horse_attach_bone(available_bones: &[&str]) -> &'static str {
 }
 
 /// Runtime player mount state tracking active horse animation, live entity binding,
-/// verified `Bip02 Spine1` attachment, armor NIFs, and Shadowmere unconscious storage.
+/// and the saddle bone the rider sits on.
 #[derive(Resource, Debug, Clone, PartialEq)]
 #[allow(dead_code)]
 pub struct OblivionHorseMountState {
@@ -946,11 +911,7 @@ pub struct OblivionHorseMountState {
     pub mounted_entity: Option<Entity>,
     pub attach_bone: &'static str,
     pub attach_bone_entity: Option<Entity>,
-    pub armor_kind: OblivionHorseArmorKind,
-    pub armor_attached_entity: Option<Entity>,
     pub horse_state: Option<HorseState>,
-    pub shadowmere_storage: BTreeMap<FormId, u32>,
-    pub shadowmere_storage_open: bool,
     pub speed_ratio: f32,
     pub airborne: bool,
     pub swimming: bool,
@@ -965,11 +926,7 @@ impl Default for OblivionHorseMountState {
             mounted_entity: None,
             attach_bone: HORSE_ATTACH_BONE,
             attach_bone_entity: None,
-            armor_kind: OblivionHorseArmorKind::None,
-            armor_attached_entity: None,
             horse_state: None,
-            shadowmere_storage: BTreeMap::new(),
-            shadowmere_storage_open: false,
             speed_ratio: 0.0,
             airborne: false,
             swimming: false,
@@ -996,7 +953,7 @@ pub struct OblivionTorchFlameVisual;
 #[derive(Component)]
 pub struct OblivionTorchLight;
 
-/// Marker on the Secunda lunar billboard quad displaying verified `textures\sky\secunda_*.dds`.
+/// Marker on the Secunda lunar billboard quad displaying `textures\sky\secunda_*.dds`.
 #[derive(Component)]
 pub struct OblivionSecundaMoonDisc {
     pub shown_phase: Option<SecundaPhase>,
@@ -1007,10 +964,6 @@ pub struct OblivionSecundaMoonDisc {
 pub struct OblivionPrecipVisual {
     pub mesh_path: &'static str,
 }
-
-/// Marker on a spawned `DLCHorseArmor.bsa` barding mesh attached to a mounted horse.
-#[derive(Component)]
-pub struct OblivionHorseArmorVisual;
 
 /// Resolved leveled entry spawned for a cell (`LVLC`/`LVLI`/`LVSP`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1058,7 +1011,7 @@ impl Default for OblivionStealthState {
     }
 }
 
-/// Live GAP-09 movement speed & active 84 Mastery Perk runtime snapshot.
+/// Live movement speed & active 84 Mastery Perk runtime snapshot.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct OblivionProgressionRuntime {
     pub effective_speed: f32,
@@ -1089,20 +1042,12 @@ impl Default for OblivionProgressionRuntime {
     }
 }
 
-/// Live world interactable states: Flora/Nirnroot, Beds -> Sleep-to-Level-Up, 35 Ayleid Wells,
-/// 20 Doomstones, 3 Runestones, and timed Dungeon Traps.
+/// Live world interactable states: harvested plants and the sleep that levels up.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct OblivionInteractablesState {
     pub flora_nodes: BTreeMap<FormId, FloraNode>,
-    pub nirnroot: NirnrootTracker,
-    pub ayleid_wells: AyleidWellTracker,
-    pub doomstones: DoomstoneTracker,
-    pub runestones: RunestoneTracker,
-    pub traps: BTreeMap<FormId, AyleidTrapState>,
     pub pending_sleep_level_up: Option<SleepLevelUpSession>,
-    pub active_nirnroot_hum_sfx: Option<&'static str>,
     pub last_activated_summary: Option<String>,
-    pub well_rng_counter: u64,
     pub harvested_refs: BTreeSet<u32>,
 }
 
@@ -1112,17 +1057,10 @@ pub struct OblivionInteractablesState {
 pub struct OblivionWorldCacheSnapshot {
     pub mounted_horse_ref: Option<u32>,
     pub horse_state: Option<HorseState>,
-    pub shadowmere_storage: BTreeMap<FormId, u32>,
     pub respawn_tracker: CellRespawnTracker,
     pub active_cell_id: Option<u32>,
     pub flora_nodes: BTreeMap<FormId, FloraNode>,
     pub harvested_refs: BTreeSet<u32>,
-    pub nirnroot: NirnrootTracker,
-    pub ayleid_wells: AyleidWellTracker,
-    pub doomstones: DoomstoneTracker,
-    pub runestones: RunestoneTracker,
-    pub traps: BTreeMap<FormId, AyleidTrapState>,
-    pub well_rng_counter: u64,
     pub sneaking: bool,
     pub detection_level: f32,
     pub pickpocket_cooldowns: PickpocketCooldownTracker,
@@ -1165,38 +1103,6 @@ pub fn hydrate_torch_from(snap: &OblivionWorldCacheSnapshot, torch: &mut Oblivio
     torch.submerged_extinguished = snap.torch_submerged_extinguished;
 }
 
-/// Classifies an Oblivion dungeon trap kind from record EDID and model NIF path
-/// rather than hardcoding `SwingingBlade`.
-pub fn classify_ayleid_trap_kind(
-    edid: Option<&str>,
-    model_path: Option<&str>,
-) -> fnv_game::oblivion_living_world::AyleidTrapKind {
-    use fnv_game::oblivion_living_world::AyleidTrapKind;
-    let combined = format!(
-        "{} {}",
-        edid.unwrap_or(""),
-        model_path.unwrap_or("")
-    )
-    .to_ascii_lowercase();
-    if combined.contains("spike") || combined.contains("ironmaiden") || combined.contains("spear") {
-        AyleidTrapKind::Spike
-    } else if combined.contains("dart") || combined.contains("arrow") {
-        AyleidTrapKind::Dart
-    } else if combined.contains("gas") || combined.contains("poison") || combined.contains("vent") {
-        AyleidTrapKind::Gas
-    } else if combined.contains("collapse")
-        || combined.contains("boulder")
-        || combined.contains("rock")
-        || combined.contains("log")
-        || combined.contains("floor")
-        || combined.contains("fall")
-    {
-        AyleidTrapKind::CollapseFloor
-    } else {
-        AyleidTrapKind::SwingingBlade
-    }
-}
-
 /// Captures a pure, entity-free snapshot of Oblivion world caches.
 pub fn snapshot_oblivion_world_caches(
     horse: &OblivionHorseMountState,
@@ -1207,17 +1113,10 @@ pub fn snapshot_oblivion_world_caches(
     OblivionWorldCacheSnapshot {
         mounted_horse_ref: horse.mount_form_id,
         horse_state: horse.horse_state.clone(),
-        shadowmere_storage: horse.shadowmere_storage.clone(),
         respawn_tracker: leveled.respawn_tracker.clone(),
         active_cell_id: leveled.active_cell_id,
         flora_nodes: interactables.flora_nodes.clone(),
         harvested_refs: interactables.harvested_refs.clone(),
-        nirnroot: interactables.nirnroot.clone(),
-        ayleid_wells: interactables.ayleid_wells.clone(),
-        doomstones: interactables.doomstones.clone(),
-        runestones: interactables.runestones.clone(),
-        traps: interactables.traps.clone(),
-        well_rng_counter: interactables.well_rng_counter,
         sneaking: stealth.sneaking,
         detection_level: stealth.detection_level,
         pickpocket_cooldowns: stealth.pickpocket_cooldowns.clone(),
@@ -1240,11 +1139,8 @@ pub fn hydrate_oblivion_world_caches(
     horse.mount_form_id = snap.mounted_horse_ref;
     horse.mounted = snap.mounted_horse_ref.is_some();
     horse.horse_state = snap.horse_state.clone();
-    horse.shadowmere_storage = snap.shadowmere_storage.clone();
     horse.mounted_entity = None;
     horse.attach_bone_entity = None;
-    horse.armor_attached_entity = None;
-    horse.shadowmere_storage_open = false;
 
     leveled.respawn_tracker = snap.respawn_tracker.clone();
     leveled.active_cell_id = snap.active_cell_id;
@@ -1252,12 +1148,6 @@ pub fn hydrate_oblivion_world_caches(
 
     interactables.flora_nodes = snap.flora_nodes.clone();
     interactables.harvested_refs = snap.harvested_refs.clone();
-    interactables.nirnroot = snap.nirnroot.clone();
-    interactables.ayleid_wells = snap.ayleid_wells.clone();
-    interactables.doomstones = snap.doomstones.clone();
-    interactables.runestones = snap.runestones.clone();
-    interactables.traps = snap.traps.clone();
-    interactables.well_rng_counter = snap.well_rng_counter;
     interactables.pending_sleep_level_up = None;
 
     stealth.sneaking = snap.sneaking;
@@ -1311,18 +1201,8 @@ pub fn build_billboard_quad_mesh(size: f32) -> Mesh {
 
 /// Maps live `SkyState::weather` fields onto `OblivionWeatherKind`.
 pub fn weather_kind_from_sky(weather: &fnv_world::sky::Weather) -> OblivionWeatherKind {
-    if let Some(ref model) = weather.precipitation_model {
-        let low = model.to_ascii_lowercase();
-        if low.contains("snow") {
-            return OblivionWeatherKind::Snow;
-        }
-        if low.contains("rainheavy") || weather.lightning_frequency > 0 {
-            return OblivionWeatherKind::Thunderstorm;
-        }
-        if low.contains("rain") {
-            return OblivionWeatherKind::Rain;
-        }
-    }
+    // Decided by the weather record's classification bits only, not by words in its
+    // EditorID or its precipitation model's path (#54).
     if (weather.classification & 0x08) != 0 {
         return OblivionWeatherKind::Snow;
     }
@@ -1333,18 +1213,6 @@ pub fn weather_kind_from_sky(weather: &fnv_world::sky::Weather) -> OblivionWeath
             OblivionWeatherKind::Rain
         };
     }
-    if let Some(ref edid) = weather.edid {
-        let low = edid.to_ascii_lowercase();
-        if low.contains("fog") {
-            return OblivionWeatherKind::Fog;
-        }
-        if low.contains("overcast") {
-            return OblivionWeatherKind::Overcast;
-        }
-        if low.contains("cloud") {
-            return OblivionWeatherKind::Cloudy;
-        }
-    }
     if (weather.classification & 0x02) != 0 {
         OblivionWeatherKind::Cloudy
     } else {
@@ -1352,7 +1220,7 @@ pub fn weather_kind_from_sky(weather: &fnv_world::sky::Weather) -> OblivionWeath
     }
 }
 
-/// Evaluates Oblivion's effective sneak or power-attack multiplier (`GAP-02`: 6x 1H/H2H,
+/// Evaluates Oblivion's effective sneak or power-attack multiplier (`[hypothesis]` 6x 1H/H2H,
 /// 3x bow, 1x 2H/spells, `max(sneak, power_attack)` never stacks).
 pub fn evaluate_oblivion_attack_multiplier(
     kind: SneakAttackKind,
@@ -1368,7 +1236,7 @@ pub fn evaluate_oblivion_attack_multiplier(
     effective_sneak_or_power_attack_multiplier(sneak_mult, power_attack_mult)
 }
 
-/// Validates a reverse-pickpocket item placement (`GAP-24`: strictly 0-weight items only).
+/// Validates a reverse-pickpocket item placement (strictly 0-weight items only).
 pub fn validate_oblivion_reverse_pickpocket(item_weight: f32) -> bool {
     can_reverse_pickpocket_item(item_weight)
 }
@@ -1474,24 +1342,6 @@ mod tests {
     }
 
     #[test]
-    fn imperial_dungeon_actor_placements_survive_ai_registration() {
-        // [observed: Oblivion.esm CELL 0001FBB9 ACHR DATA, rounded to game units]
-        // Valen Dreth, Uriel Septim, Baurus, Glenroy and Renote respectively.
-        // Single-owner actor spawning: residents::drive owns TES4 actors when
-        // resident AI is active (`all == true`) so the cell streamer never spawns twins.
-        assert!(nvf_play::oblivion_session::resident_owns_actors(true, true));
-        for pos in [
-            [-250., -69., -100.],
-            [-535., 1157., 489.],
-            [-513., 1195., 514.],
-            [-504., 1093., 458.],
-            [-477., 1144., 487.],
-        ] {
-            check_actor_pose(Vec3::ZERO, pos);
-        }
-    }
-
-    #[test]
     fn interior_actor_pose_round_trip() {
         check_actor_pose(Vec3::ZERO, [119.1, -438.4, -189.5]);
     }
@@ -1499,31 +1349,6 @@ mod tests {
     #[test]
     fn exterior_actor_pose_round_trip() {
         check_actor_pose(Vec3::new(-4096.0, 8192.0, 0.0), [-3500.0, 8448.0, 123.5]);
-    }
-
-    #[test]
-    fn torch02_spec_and_flicker_bounds() {
-        let lit = torch_point_light_spec(true, 1.5);
-        assert_eq!(lit.form_id, 0x0002_CF9F);
-        assert_eq!(lit.mesh_path, "meshes\\lights\\torch02.nif");
-        assert_eq!(lit.radius, 768.0);
-        assert_eq!(lit.color_rgb, [184, 123, 69]);
-        assert_eq!(lit.flags, 0x3B);
-        assert_eq!(lit.loop_sfx, "sound\\fx\\itm\\itm_torchheld_lp.wav");
-        assert_eq!(lit.equip_sfx, "sound\\fx\\itm\\itm_torchheld_equip.wav");
-        assert_eq!(lit.extinguish_sfx, "sound\\fx\\itm\\itm_torchheld_ext.wav");
-
-        let unlit = torch_point_light_spec(false, 1.5);
-        assert_eq!(unlit.mesh_path, "meshes\\lights\\torch02noflame.nif");
-        assert_eq!(unlit.intensity, 0.0);
-
-        for i in 0..200 {
-            let t = i as f32 * 0.13;
-            let f = torch_flicker_intensity(t, 2.0);
-            assert!(f >= 2.0 * TORCH_FLICKER_MIN_RATIO - 1e-4);
-            assert!(f <= 2.0 * TORCH_FLICKER_MAX_RATIO + 1e-4);
-        }
-        assert_eq!(torch_flicker_intensity(1.0, 0.0), 0.0);
     }
 
     #[test]
@@ -1611,18 +1436,6 @@ mod tests {
         assert_eq!(horse_locomotion_kf(0.0, true, false), "meshes\\creatures\\horse\\jumpstart.kf");
         assert_eq!(horse_locomotion_kf(0.5, true, false), "meshes\\creatures\\horse\\jumploop.kf");
         assert_eq!(horse_locomotion_kf(-0.2, false, true), "meshes\\creatures\\horse\\swimbackward.kf");
-
-        let elven = horse_armor_nifs(OblivionHorseArmorKind::Elven);
-        assert_eq!(
-            elven.map(|a| (a.body, a.bridle)),
-            Some(("meshes\\creatures\\horse\\armorelven.nif", "meshes\\creatures\\horse\\bridleelven.nif"))
-        );
-        let steel = horse_armor_nifs(OblivionHorseArmorKind::Steel);
-        assert_eq!(
-            steel.map(|a| (a.body, a.bridle)),
-            Some(("meshes\\creatures\\horse\\armorsteel.nif", "meshes\\creatures\\horse\\bridlesteel.nif"))
-        );
-        assert_eq!(horse_armor_nifs(OblivionHorseArmorKind::None), None);
     }
 
     #[test]
@@ -1632,7 +1445,7 @@ mod tests {
 
     #[test]
     fn world_helpers_attack_mult_weather_and_quad_mesh() {
-        // GAP-02: 6x 1H, 3x bow, 1x 2H/spells, max(sneak, power) never stacks.
+        // 6x 1H, 3x bow, 1x 2H/spells, max(sneak, power) never stacks.
         assert_eq!(evaluate_oblivion_attack_multiplier(SneakAttackKind::OneHandedMelee, 25, true, 3.0), 6.0);
         assert_eq!(evaluate_oblivion_attack_multiplier(SneakAttackKind::Bow, 25, true, 1.0), 3.0);
         assert_eq!(evaluate_oblivion_attack_multiplier(SneakAttackKind::TwoHandedMelee, 100, true, 2.5), 2.5);
@@ -1668,23 +1481,19 @@ mod tests {
 
     #[test]
     fn p0_5_world_cache_snapshot_hydrate_and_reset_drops_entities() {
-        let mut horse = OblivionHorseMountState {
+        let horse = OblivionHorseMountState {
             mounted: true,
             mount_form_id: Some(0x0003_2BF5),
             mounted_entity: Some(Entity::from_bits(42)),
             attach_bone_entity: Some(Entity::from_bits(43)),
-            armor_attached_entity: Some(Entity::from_bits(44)),
-            shadowmere_storage_open: true,
             ..Default::default()
         };
-        horse.shadowmere_storage.insert(FormId(0x0000_000F), 250);
 
         let leveled = OblivionLeveledWorldState {
             active_cell_id: Some(0x1234),
             ..Default::default()
         };
         let mut interactables = OblivionInteractablesState {
-            well_rng_counter: 9,
             ..Default::default()
         };
         interactables.harvested_refs.insert(0x0005_5555);
@@ -1706,19 +1515,14 @@ mod tests {
         assert_eq!(h2.mount_form_id, Some(0x0003_2BF5));
         assert_eq!(h2.mounted_entity, None);
         assert_eq!(h2.attach_bone_entity, None);
-        assert_eq!(h2.armor_attached_entity, None);
-        assert!(!h2.shadowmere_storage_open);
-        assert_eq!(h2.shadowmere_storage.get(&FormId(0x0000_000F)), Some(&250));
         assert_eq!(l2.active_cell_id, Some(0x1234));
         assert!(i2.harvested_refs.contains(&0x0005_5555));
-        assert_eq!(i2.well_rng_counter, 9);
         assert!(s2.sneaking);
         assert!((s2.detection_level - 37.5).abs() < 1e-4);
         assert_eq!(s2.nearest_detector, None);
 
         reset_oblivion_world_caches(&mut h2, &mut l2, &mut i2, &mut s2);
         assert!(!h2.mounted);
-        assert!(h2.shadowmere_storage.is_empty());
         assert_eq!(l2.active_cell_id, None);
         assert!(i2.harvested_refs.is_empty());
         assert!(!s2.sneaking);
@@ -1769,63 +1573,6 @@ mod tests {
     }
 }
 
-/// Swept feet against a local trigger box, ignoring continued occupancy.
-pub fn enters_trap(
-    previous: Option<[f32; 3]>,
-    feet: [f32; 3],
-    center: [f32; 3],
-    radius: f32,
-) -> bool {
-    let start = previous.unwrap_or(feet);
-    let extent = [radius, radius, 72.0];
-    let (mut near, mut far) = (0.0_f32, 1.0_f32);
-    let mut inside = true;
-    for axis in 0..3 {
-        let offset = center[axis] - start[axis];
-        let delta = feet[axis] - start[axis];
-        let half = extent[axis];
-        if !offset.is_finite() || !delta.is_finite() {
-            return false;
-        }
-        inside &= offset.abs() <= half;
-        if delta.abs() < f32::EPSILON {
-            if offset.abs() > half {
-                return false;
-            }
-        } else {
-            let a = (offset - half) / delta;
-            let b = (offset + half) / delta;
-            near = near.max(a.min(b));
-            far = far.min(a.max(b));
-        }
-    }
-    near <= far && (!inside || previous.is_none())
-}
-
-#[cfg(test)]
-#[test]
-fn trap_contact_crossing_and_reset() {
-    let origin = [0.0; 3];
-    assert!(enters_trap(None, origin, origin, 48.0));
-    assert!(enters_trap(
-        Some([-100., 0., 0.]),
-        [100., 0., 0.],
-        origin,
-        48.0
-    ));
-    assert!(!enters_trap(Some(origin), origin, origin, 48.0));
-    assert!(!enters_trap(None, [0., 0., 100.], origin, 48.0));
-    let mut trap = AyleidTrapState::new(
-        classify_ayleid_trap_kind(Some("ARTrapSpikePit01"), None),
-        35.,
-        5.,
-    );
-    assert_eq!(trap.trigger(), Some(35.));
-    assert_eq!(trap.trigger(), None);
-    trap.tick_reset(5.);
-    assert_eq!(trap.trigger(), Some(35.));
-}
-
 /// Interior floor fall-through guard for corpses when `terrain_z` is `None`.
 /// Returns `true` when a ragdoll's lowest bone has dropped far below its actor root
 /// (or turned non-finite), preventing corpses from falling into the void and stretching.
@@ -1867,166 +1614,6 @@ fn ragdoll_interior_fall_and_stretch_guards_clamp_explosions() {
     assert_eq!(clamp_ragdoll_bone_translation(Vec3::NAN, bind), bind);
 }
 
-/// Verified Oblivion Natural Caverns tripwire & log/mace trap base FormIDs (`Oblivion.esm`).
-pub const FORM_CG_TRIG_TRIPWIRE_01: FormId = FormId(0x000C_D4CC);
-pub const FORM_CTRAP_SWING_MACE_LONG_01: FormId = FormId(0x0005_1ABF);
-pub const FORM_CTRAP_LOGS_01: FormId = FormId(0x0005_1AC1);
-/// Verified Imperial Prison hanging cell chains `STAT` base (`PrisonCellChains01`, `Oblivion.esm`).
-pub const FORM_PRISON_CELL_CHAINS_01: FormId = FormId(0x0008_5A44);
-
-/// Classification of live Oblivion dungeon tripwires and linked mechanical traps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OblivionCaveTrapKind {
-    Tripwire,
-    SwingingMace,
-    RollingLogs,
-}
-
-/// Classifies an Oblivion cave tripwire or mechanical log/mace trap by verified base FormID
-/// or EditorID, returning `(kind, trap_category_name, sfx_form_id, trigger_radius_units)`.
-pub fn classify_oblivion_tripwire_or_trap(
-    base: FormId,
-    edid: Option<&str>,
-) -> Option<(OblivionCaveTrapKind, &'static str, u32, f32)> {
-    match base {
-        FORM_CG_TRIG_TRIPWIRE_01 => {
-            return Some((OblivionCaveTrapKind::Tripwire, "Tripwire", 0x0008_4A96, 56.0));
-        }
-        FORM_CTRAP_SWING_MACE_LONG_01 => {
-            return Some((OblivionCaveTrapKind::SwingingMace, "SwingBlade", 0x0008_4A96, 112.0));
-        }
-        FORM_CTRAP_LOGS_01 => {
-            return Some((OblivionCaveTrapKind::RollingLogs, "SpikePit", 0x0008_4A96, 128.0));
-        }
-        _ => {}
-    }
-    let low = edid?.to_ascii_lowercase();
-    if low.contains("tripwire") {
-        Some((OblivionCaveTrapKind::Tripwire, "Tripwire", 0x0008_4A96, 56.0))
-    } else if low.contains("trapswingmace") || low.contains("swingmace") {
-        Some((OblivionCaveTrapKind::SwingingMace, "SwingBlade", 0x0008_4A96, 112.0))
-    } else if low.contains("traplogs") || low.contains("logtrap") {
-        Some((OblivionCaveTrapKind::RollingLogs, "SpikePit", 0x0008_4A96, 128.0))
-    } else {
-        None
-    }
-}
-
-/// Returns `true` when `base` / `edid` represents hanging prison/dungeon chains that should
-/// gently sway when bumped by the player without destabilizing Havok/Rapier physics.
-pub fn is_hanging_chain_base(base: FormId, edid: Option<&str>) -> bool {
-    if base == FORM_PRISON_CELL_CHAINS_01 {
-        return true;
-    }
-    edid.is_some_and(|e| {
-        let low = e.to_ascii_lowercase();
-        low.contains("cellchains") || low.contains("hangingchain")
-    })
-}
-
-/// Returns `true` when `edid` / `model` represents a hanging Oblivion inn or shop sign
-/// (e.g. `SignAleswellInn`, `Clutter\Signs\Sign*.nif`, `SignInnOakCrosier`) that should
-/// collide solidly with the player and swing smoothly when brushed.
-pub fn is_hanging_sign_base(edid: Option<&str>, model: Option<&str>) -> bool {
-    if let Some(m) = model {
-        let low = m.replace('/', "\\").to_ascii_lowercase();
-        if low.contains("clutter\\signs\\sign") || low.contains("signinnoak") {
-            return true;
-        }
-    }
-    edid.is_some_and(|e| {
-        let low = e.to_ascii_lowercase();
-        low.starts_with("sign")
-            && (low.contains("inn")
-                || low.contains("tavern")
-                || low.contains("shop")
-                || low.contains("aleswell")
-                || low.contains("guild")
-                || low.contains("blacksmith")
-                || low.contains("arms")
-                || low.contains("books")
-                || low.contains("alchem"))
-    })
-}
-
-/// Smooth underdamped pendulum integrator for hanging prison chains and hanging inn/shop signs.
-/// Bounded to `±max_angle` with non-finite guards so chains/signs swing smoothly on bump and
-/// damp gradually back to rest without snapping.
-pub fn step_pendulum_sway(
-    angle_rad: f32,
-    ang_vel: f32,
-    impulse: f32,
-    dt: f32,
-    max_angle: f32,
-) -> (f32, f32) {
-    if !angle_rad.is_finite() || !ang_vel.is_finite() || !dt.is_finite() || dt <= 0.0 {
-        return (0.0, 0.0);
-    }
-    let step = dt.min(0.05);
-    let limit = if max_angle.is_finite() && max_angle > 0.0 {
-        max_angle.min(0.65)
-    } else {
-        0.42
-    };
-    let imp = if impulse.is_finite() { impulse.clamp(-3.0, 3.0) } else { 0.0 };
-    // Natural pendulum frequency omega^2 = 8.5 (~0.46 Hz) with smooth underdamped drag (1.25,
-    // zeta ≈ 0.21) so chains and hanging signs oscillate naturally 3–4 times before settling cleanly.
-    let accel = -8.5 * angle_rad - 1.25 * ang_vel;
-    let mut next_vel = (ang_vel + imp + accel * step).clamp(-3.6, 3.6);
-    let mut next_angle = angle_rad + next_vel * step;
-    if next_angle.abs() > limit {
-        next_angle = next_angle.clamp(-limit, limit);
-        next_vel *= -0.35;
-    }
-    if next_angle.abs() < 5e-4 && next_vel.abs() < 5e-4 {
-        (0.0, 0.0)
-    } else {
-        (next_angle, next_vel)
-    }
-}
-
-/// Damped pendulum integrator for hanging prison chains. Bounded to `±0.42 rad` (~24°)
-/// with non-finite guards so chains sway smoothly on bump and settle cleanly to rest.
-pub fn step_chain_sway(angle_rad: f32, ang_vel: f32, impulse: f32, dt: f32) -> (f32, f32) {
-    step_pendulum_sway(angle_rad, ang_vel, impulse, dt, 0.42)
-}
-
-#[cfg(test)]
-#[test]
-fn oblivion_tripwire_trap_and_hanging_chain_sway_work_cleanly() {
-    assert_eq!(
-        classify_oblivion_tripwire_or_trap(FORM_CG_TRIG_TRIPWIRE_01, None).map(|t| t.0),
-        Some(OblivionCaveTrapKind::Tripwire)
-    );
-    assert_eq!(
-        classify_oblivion_tripwire_or_trap(FORM_CTRAP_SWING_MACE_LONG_01, None).map(|t| t.0),
-        Some(OblivionCaveTrapKind::SwingingMace)
-    );
-    assert_eq!(
-        classify_oblivion_tripwire_or_trap(FORM_CTRAP_LOGS_01, None).map(|t| t.0),
-        Some(OblivionCaveTrapKind::RollingLogs)
-    );
-    assert_eq!(
-        classify_oblivion_tripwire_or_trap(FormId(0x9999), Some("CTrigTripwire02")).map(|t| t.0),
-        Some(OblivionCaveTrapKind::Tripwire)
-    );
-    assert!(is_hanging_chain_base(FORM_PRISON_CELL_CHAINS_01, None));
-    assert!(is_hanging_chain_base(FormId(0x1), Some("PrisonCellChains02")));
-    assert!(!is_hanging_chain_base(FormId(0x1), Some("ImperialWall01")));
-
-    // Bump imparts sway, stays bounded, and decays cleanly over time.
-    let (mut ang, mut vel) = step_chain_sway(0.0, 0.0, 2.2, 0.016);
-    assert!(ang.abs() > 0.01 && ang.abs() <= 0.42);
-    let peak = ang.abs();
-    for _ in 0..400 {
-        let (a, v) = step_chain_sway(ang, vel, 0.0, 0.016);
-        assert!(a.abs() <= 0.42);
-        ang = a;
-        vel = v;
-    }
-    assert!(ang.abs() < peak * 0.25);
-    assert_eq!(step_chain_sway(f32::NAN, 0.0, 1.0, 0.016), (0.0, 0.0));
-}
 
 /// Defaults are edge-triggered so manual door toggles survive subsequent frames.
 /// Mass is stored on the same simulation reference for actors and movable objects.

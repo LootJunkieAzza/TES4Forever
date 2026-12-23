@@ -60,7 +60,7 @@ fn fnv_builtin_table_has_zero_oblivion_collisions() {
     assert_eq!(ov.get(obl::OP_GET_PC_INFAMY).unwrap().name, "GetPCInfamy");
     assert_eq!(ov.get(obl::OP_SET_PC_INFAMY).unwrap().name, "SetPCInfamy");
 
-    // W3.3 hidden collisions & P2 opcodes keep FNV table untouched.
+    // Hidden collisions & later opcodes keep FNV table untouched.
     assert_eq!(fnv.get(0x1068).unwrap().name, "CreateDetectionEvent");
     assert_eq!(fnv.get(0x10AB).unwrap().name, "IgnoreCrime");
     assert_eq!(fnv.get(0x10C5).unwrap().name, "GetPCEnemyOfFaction");

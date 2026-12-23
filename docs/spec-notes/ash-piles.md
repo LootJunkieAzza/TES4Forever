@@ -18,7 +18,7 @@ was. Code: `crates/fnv-game/src/ash_piles.rs`, `engine/nvf-play/src/combat.rs`
   "Gooification"), the flamer `FlamerCritEffect02` (000A73D7). The alien weapons'
   `AlienDisintegrationFXSpell` (0005C6C3) and the Fat Man's `NukeCritEffect` (0005B141)
   are the others of the kind.
-- NVForever: after a critical hit's damage (`Game::hit`), the weapon's critical effect is
+- TES4Forever: after a critical hit's damage (`Game::hit`), the weapon's critical effect is
   applied to the one hit (`Game::apply_crit_effect`, through `apply_magic_item`): an On
   Death effect only when that hit killed, any other on every critical hit of a living
   target. The hit's object effect (hit-effects.md) still goes on before the damage.
@@ -58,7 +58,7 @@ FalloutNV.esm, read with `fnvtool esm decode`]:
   sound 00068ABF [observed: FalloutNV.esm]; "only two available in the game" [documented:
   GECK wiki AttachAshPileEx (JIP)]. A pile knows the actor it came from [documented: GECK
   wiki GetAshPileSource (JIP)].
-- NVForever (`Game::attach_ash_pile`): a new reference of the pile (found by Editor ID,
+- TES4Forever (`Game::attach_ash_pile`): a new reference of the pile (found by Editor ID,
   else by those FormIDs) at the actor's position in its cell, upright with the actor's
   heading [hypothesis: place and angles], drawn as created references are (`dropped.rs`).
   Any type other than 2 gives the ash pile [hypothesis]. The actor and the pile are linked

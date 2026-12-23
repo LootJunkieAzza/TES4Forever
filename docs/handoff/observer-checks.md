@@ -1,5 +1,9 @@
 # Observer checks: gameplay guesses the original game can settle
 
+> **New Vegas.** The checks below, the observer and its saves are for *Fallout: New Vegas*.
+> No observer exists for Oblivion yet; a question the original Oblivion could settle is
+> still written as a file in [observer-checks/](observer-checks/README.md), naming the game. (TES4Forever carries New Vegas support from NVForever, the code it started from; `#n` above 100 is an NVForever issue or pull request.)
+
 **This file takes no new checks** (#3674). A new check is a file of its own in
 [observer-checks/](observer-checks/README.md), so that pull requests adding checks do not
 conflict here. The numbered checks below stay until they are settled, keep their numbers,

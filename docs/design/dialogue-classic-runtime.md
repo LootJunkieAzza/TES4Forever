@@ -1,13 +1,13 @@
 # Classic dialogue casing
 
 Classic reads an optional local override at
-`Textures/Interface/NVForever/Dialogue/classic.png` through `GameData`. When no
+`Textures/Interface/TES4Forever/Dialogue/classic.png` through `GameData`. When no
 override is present, it uses the same bundled PNG on desktop and Android. The
 desktop executable embeds it; Android reads `assets/dialogue/classic.png` from
 the APK via the native asset manager. No file is written into the player's data.
 
 Original AI-generated artwork created by the PR author using ChatGPT image generation
-for NVForever's Classic dialogue frame; not extracted or derived from *Fallout: New Vegas*,
+for TES4Forever's Classic dialogue frame; not extracted or derived from *Fallout: New Vegas*,
 Bethesda assets, or any third-party mod. Contributed by the author under the repository's
 own licence (`GPL-3.0-or-later`; carries no upstream third-party copyright/licence
 restrictions).

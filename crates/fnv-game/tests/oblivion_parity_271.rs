@@ -1,16 +1,15 @@
-//! Integration tests closing all 8 blockers discovered in the 271-Quest & 47-Catalog
-//! UESP Parity Audit (`NEW-P0-1`..`NEW-P0-4`, `NEW-P0-7`, `NEW-P1-1`).
+//! Integration tests closing the blockers found in a parity audit against UESP.
 //!
 //! Covers:
-//! - `NEW-P0-1` part 1: TES4 4-char ASCII `EFID` -> canonical `MGEF` `FormId` resolution
+//! - TES4 4-char ASCII `EFID` -> canonical `MGEF` `FormId` resolution
 //!   and `Begin OnMagicEffectHit <MGEF>` dispatch (real `Oblivion.esm` `Arg::Ref` SCRO style).
-//! - `NEW-P0-1` part 2: TES4 `SCIT` scripted magic effects (`SPEL`/`ENCH`/`ALCH`/`INGR`) ->
+//! - TES4 `SCIT` scripted magic effects (`SPEL`/`ENCH`/`ALCH`/`INGR`) ->
 //!   `Begin ScriptEffectStart` execution via both `OP_CAST` and `Game::consume`.
-//! - `NEW-P0-2`, `NEW-P0-3`, `NEW-P0-4`, `NEW-P1-1`: `GetCrimeGold` (`0x1074`/`CI 116`),
+//! - Opcode and condition collisions: `GetCrimeGold` (`0x1074`/`CI 116`),
 //!   `CanPayCrimeGold` (`0x107F`/`CI 127`), `IsTurnArrest` (`0x1149`/`CI 329`),
 //!   `GetVampire` (`0x1028`/`CI 40`), `HasVampireFed` (`0x10E3`), and
 //!   `GetWeaponAnimType` (`0x106D`/`CI 109`), PLUS strict FNV zero-regression guard.
-//! - `NEW-P0-7`: All 9 non-SI official DLC plugins resolve dynamically by runtime load-order
+//! - All 9 non-SI official DLC plugins resolve dynamically by runtime load-order
 //!   mod index with zero `0x01xxxxxx` collisions when loaded simultaneously.
 
 use fnv_esm::{LoadOrder, Plugin, Schema};
@@ -18,21 +17,6 @@ use fnv_game::cond::{Cmp, Condition, Operand, RunOn};
 use fnv_game::data::GameData;
 use fnv_game::functions::Ctx;
 use fnv_game::game::{Game, GameConfig};
-use fnv_game::oblivion_dlc::{
-    activate_orrery_console, apply_horse_armor, buy_battlehorn_upgrade, can_equip_crusader_relic,
-    deliver_orrery_part, dlc_mod_index, pray_shrine_of_sithis, pray_wayshrine,
-    record_thieves_den_skeleton_kill, ArmoredHorseSlot, BattlehornState, HorseArmorKind,
-    HorseArmorState, KnightsOfTheNineState, OrreryState, ThievesDenState, VileLairState,
-    WayshrineDeity, BATTLEHORN_RECEIPT_BEDROOM, BATTLEHORN_RECEIPT_DINING,
-    BATTLEHORN_RECEIPT_FORGE, BATTLEHORN_RECEIPT_KITCHEN, BATTLEHORN_RECEIPT_LIBRARY,
-    BATTLEHORN_RECEIPT_MEN_AT_ARMS, BATTLEHORN_RECEIPT_TRAINING_ROOM,
-    BATTLEHORN_RECEIPT_TROPHY_HALL, BATTLEHORN_RECEIPT_WINE_CELLAR, CRUSADER_RELIC_LOCAL_IDS,
-    ORRERY_MOON_POWERS, ORRERY_PARTS, PLUGIN_BATTLEHORN, PLUGIN_FROSTCRAG, PLUGIN_HORSE_ARMOR,
-    PLUGIN_KNIGHTS, PLUGIN_MEHRUNES_RAZOR, PLUGIN_ORRERY, PLUGIN_THIEVES_DEN, PLUGIN_VILE_LAIR,
-    QUST_BATTLEHORN, QUST_FROSTCRAG, QUST_HORSE_ARMOR, QUST_MEHRUNES_RAZOR, QUST_ND_PILGRIM,
-    QUST_ORRERY, QUST_THIEVES_DEN, QUST_VILE_LAIR, SPEL_SITHIS_BLESSING_2,
-};
-use fnv_game::oblivion_gates::GrayCowlState;
 use fnv_game::oblivion_living_world::{cure_vampirism_on_game, VampirismStage};
 use fnv_game::oblivion_rpg::OblivionCharacterState;
 use fnv_game::oblivion_scripts::GOLD_001;
@@ -269,11 +253,11 @@ fn make_tes4_weap(edid: &[u8], wtype: u32) -> Vec<u8> {
     w
 }
 
-// ---- NEW-P0-1 (Part 1): 4CC EFID -> MGEF FormId & OnMagicEffectHit SCRO -----
+// ---- 4CC EFID -> MGEF FormId & OnMagicEffectHit SCRO ------------------------
 
 #[test]
 fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
-    let mgef_fidg = 0x0000_1872u32;
+    let mgef_fidg = 0x0000_2B1Cu32;
     let quest_id = 0x0000_2100u32;
     let pillar_script = 0x0000_2101u32;
     let pillar_base = 0x0000_2102u32;
@@ -281,21 +265,21 @@ fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
     let fire_spell = 0x0000_2104u32;
     let cell_id = 0x0000_2105u32;
 
-    // MGEF record with EDID "FIDG" (real Oblivion.esm MGEF FormID 0x00001872)
+    // MGEF record with EDID "FIDG"
     let mgef = sub(b"EDID", b"FIDG\0");
 
     // QUST with stage 50
     let mut qust = Vec::new();
-    qust.extend_from_slice(&sub(b"EDID", b"MG10Vahtacen\0"));
+    qust.extend_from_slice(&sub(b"EDID", b"TestPillarQuest\0"));
     qust.extend_from_slice(&sub(b"INDX", &50i16.to_le_bytes()));
     qust.extend_from_slice(&sub(b"QSDT", &[0u8]));
 
     // SPEL with 4-byte ASCII EFID = "FIDG"
     let mut spel = Vec::new();
-    spel.extend_from_slice(&sub(b"EDID", b"MG10FireSpell\0"));
+    spel.extend_from_slice(&sub(b"EDID", b"TestFireSpell\0"));
     spel.extend_from_slice(&sub(b"EFID", b"FIDG"));
 
-    // Pillar script matching real Oblivion.esm MG10ColumnScript encoding:
+    // Pillar script matching the encoding of a column script:
     // `Begin OnMagicEffectHit <SCRO[1] = MGEF FIDG 0x00001872>` -> `SetStage <SCRO[2]> 50`
     let mut hit_param = Vec::new();
     hit_param.extend_from_slice(&1u16.to_le_bytes());
@@ -304,11 +288,11 @@ fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
     let scda = build_event_setstage_scda(fnv_game::game::event::ON_MAGIC_EFFECT_HIT, &hit_param, 2, 50);
 
     let mut acti = Vec::new();
-    acti.extend_from_slice(&sub(b"EDID", b"MG10GiantColumn\0"));
+    acti.extend_from_slice(&sub(b"EDID", b"TestColumn\0"));
     acti.extend_from_slice(&sub(b"SCRI", &pillar_script.to_le_bytes()));
 
     let mut cell_body = Vec::new();
-    cell_body.extend_from_slice(&sub(b"EDID", b"Vahtacen02\0"));
+    cell_body.extend_from_slice(&sub(b"EDID", b"TestRuinCell\0"));
     cell_body.extend_from_slice(&sub(b"DATA", &[1u8]));
     let refr_body = sub(b"NAME", &pillar_base.to_le_bytes());
     let cell_group = [
@@ -328,7 +312,7 @@ fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
         grup_top(b"SPEL", &rec(b"SPEL", fire_spell, 0, &spel, true), true),
         grup_top(
             b"SCPT",
-            &scpt_rec(pillar_script, "MG10ColumnScript", &scda, &[mgef_fidg, quest_id], 0, true),
+            &scpt_rec(pillar_script, "a column script", &scda, &[mgef_fidg, quest_id], 0, true),
             true,
         ),
         grup_top(b"ACTI", &rec(b"ACTI", pillar_base, 0, &acti, true), true),
@@ -359,20 +343,20 @@ fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
     assert_eq!(
         g.quests.get(&FormId(quest_id)).map(|q| q.stage()),
         Some(50),
-        "OP_CAST must fire real Oblivion SCRO-ref Begin OnMagicEffectHit FIDG"
+        "OP_CAST must fire SCRO-ref Begin OnMagicEffectHit FIDG"
     );
 }
 
-// ---- NEW-P0-1 (Part 2): SCIT scripted magic effects (SPEL & ALCH) -----------
+// ---- SCIT scripted magic effects (SPEL & ALCH) ------------------------------
 
 #[test]
 fn tes4_scit_script_effect_runs_script_effect_start() {
-    let mgef_seff = 0x0000_189Au32;
-    let nd10_quest = 0x0000_2200u32;
-    let ms40_quest = 0x0000_2201u32;
-    let talos_script = 0x0000_2202u32;
+    let mgef_seff = 0x0000_2B1Du32;
+    let quest_a = 0x0000_2200u32;
+    let quest_b = 0x0000_2201u32;
+    let bless_script = 0x0000_2202u32;
     let cure_script = 0x0000_2203u32;
-    let talos_spell = 0x0000_2204u32;
+    let bless_spell = 0x0000_2204u32;
     let cure_potion = 0x0000_2205u32;
 
     let mgef = sub(b"EDID", b"SEFF\0");
@@ -386,23 +370,23 @@ fn tes4_scit_script_effect_runs_script_effect_start() {
     };
 
     // Effect scripts (`type = 256` Effect): `Begin ScriptEffectStart -> SetStage quest stage`
-    let talos_scda = build_event_setstage_scda(fnv_game::game::event::SCRIPT_EFFECT_START, &[], 1, 70);
+    let bless_scda = build_event_setstage_scda(fnv_game::game::event::SCRIPT_EFFECT_START, &[], 1, 70);
     let cure_scda = build_event_setstage_scda(fnv_game::game::event::SCRIPT_EFFECT_START, &[], 1, 100);
 
     // SPEL with EFID "SEFF" + SCIT (16 bytes: script, school=5 Restoration, vis="STRP", flags=1 Hostile)
     let mut spel = Vec::new();
-    spel.extend_from_slice(&sub(b"EDID", b"ND10BlessingOfTalos\0"));
+    spel.extend_from_slice(&sub(b"EDID", b"TestBlessing\0"));
     spel.extend_from_slice(&sub(b"EFID", b"SEFF"));
     let mut scit_spel = Vec::new();
-    scit_spel.extend_from_slice(&talos_script.to_le_bytes());
+    scit_spel.extend_from_slice(&bless_script.to_le_bytes());
     scit_spel.extend_from_slice(&5u32.to_le_bytes()); // school
     scit_spel.extend_from_slice(b"STRP"); // visual_effect
     scit_spel.extend_from_slice(&[1u8, 0, 0, 0]); // flags = Hostile
     spel.extend_from_slice(&sub(b"SCIT", &scit_spel));
 
-    // ALCH (Vampire Cure potion) with EFID "SEFF" + SCIT pointing to cure_script
+    // ALCH (the cure potion) with EFID "SEFF" + SCIT pointing to cure_script
     let mut alch = Vec::new();
-    alch.extend_from_slice(&sub(b"EDID", b"MS40VampireCurePotion\0"));
+    alch.extend_from_slice(&sub(b"EDID", b"TestCurePotion\0"));
     alch.extend_from_slice(&sub(b"DATA", &0.5f32.to_le_bytes()));
     let mut enit = Vec::new();
     enit.extend_from_slice(&100i32.to_le_bytes());
@@ -421,8 +405,8 @@ fn tes4_scit_script_effect_runs_script_effect_start() {
         grup_top(
             b"QUST",
             &[
-                rec(b"QUST", nd10_quest, 0, &make_quest(b"ND10\0", 70), true),
-                rec(b"QUST", ms40_quest, 0, &make_quest(b"MS40\0", 100), true),
+                rec(b"QUST", quest_a, 0, &make_quest(b"TestQuestA\0", 70), true),
+                rec(b"QUST", quest_b, 0, &make_quest(b"TestQuestB\0", 100), true),
             ]
             .concat(),
             true,
@@ -430,21 +414,21 @@ fn tes4_scit_script_effect_runs_script_effect_start() {
         grup_top(
             b"SCPT",
             &[
-                scpt_rec(talos_script, "ND10BlessingScript", &talos_scda, &[nd10_quest], 256, true),
-                scpt_rec(cure_script, "MS40CureScript", &cure_scda, &[ms40_quest], 256, true),
+                scpt_rec(bless_script, "TestBlessingScript", &bless_scda, &[quest_a], 256, true),
+                scpt_rec(cure_script, "TestCureScript", &cure_scda, &[quest_b], 256, true),
             ]
             .concat(),
             true,
         ),
-        grup_top(b"SPEL", &rec(b"SPEL", talos_spell, 0, &spel, true), true),
+        grup_top(b"SPEL", &rec(b"SPEL", bless_spell, 0, &spel, true), true),
         grup_top(b"ALCH", &rec(b"ALCH", cure_potion, 0, &alch, true), true),
     ];
 
     let (data, forms, refs) = build_single(true, &groups);
 
     // Verify SCIT metadata parsed accurately.
-    let sc = data.script_effects.get(&(FormId(talos_spell), 0)).expect("SPEL SCIT parsed");
-    assert_eq!(sc.script, FormId(talos_script));
+    let sc = data.script_effects.get(&(FormId(bless_spell), 0)).expect("SPEL SCIT parsed");
+    assert_eq!(sc.script, FormId(bless_script));
     assert_eq!(sc.school, 5);
     assert_eq!(sc.visual_effect, *b"STRP");
     assert_eq!(sc.flags, 1);
@@ -455,31 +439,31 @@ fn tes4_scit_script_effect_runs_script_effect_start() {
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
 
-    // 1. Cast Blessing of Talos (SPEL SCIT) -> ScriptEffectStart advances ND10 to stage 70.
+    // 1. Cast the blessing (SPEL SCIT) -> ScriptEffectStart advances quest A to stage 70.
     let _ = g.call_function(
         &make_ctx(obl::OP_CAST, Some(FormId::PLAYER_REF)),
         &[
-            ArgValue::Value(Value::Ref(talos_spell)),
+            ArgValue::Value(Value::Ref(bless_spell)),
             ArgValue::Value(Value::Ref(FormId::PLAYER_REF.0)),
         ],
     );
     assert_eq!(
-        g.quests.get(&FormId(nd10_quest)).map(|q| q.stage()),
+        g.quests.get(&FormId(quest_a)).map(|q| q.stage()),
         Some(70),
         "SPEL SCIT ScriptEffectStart must execute on OP_CAST"
     );
 
-    // 2. Drink Vampire Cure potion (ALCH SCIT) -> ScriptEffectStart advances MS40 to stage 100.
+    // 2. Drink the cure potion (ALCH SCIT) -> ScriptEffectStart advances quest B to stage 100.
     g.world.add_item(FormId::PLAYER_REF, FormId(cure_potion), 1).unwrap();
     g.consume(FormId::PLAYER_REF, FormId(cure_potion)).unwrap();
     assert_eq!(
-        g.quests.get(&FormId(ms40_quest)).map(|q| q.stage()),
+        g.quests.get(&FormId(quest_b)).map(|q| q.stage()),
         Some(100),
         "ALCH SCIT ScriptEffectStart must execute on Game::consume"
     );
 }
 
-// ---- NEW-P0-2, NEW-P0-3, NEW-P0-4, NEW-P1-1: Opcode/CTDA Collision Fixes ----
+// ---- Opcode/CTDA Collision Fixes --------------------------------------------
 
 #[test]
 fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
@@ -531,12 +515,12 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     let mut g = Game::new(&data, world, GameConfig::default());
     g.player.oblivion = Some(OblivionCharacterState::default());
 
-    // NEW-P0-2: 0x1074 / CI 116 GetCrimeGold
+    // 0x1074 / CI 116 GetCrimeGold
     g.oblivion_scripts.crime_gold = 500;
     assert_eq!(g.call_function(&make_ctx(obl::OP_GET_CRIME_GOLD, None), &[]), Value::Num(500.0));
     assert!(eval_cond(&mut g, obl::CTDA_GET_CRIME_GOLD, Some(FormId::PLAYER_REF), 500.0));
 
-    // NEW-P0-3: 0x107F / CI 127 CanPayCrimeGold vs 0x1149 / CI 329 IsTurnArrest
+    // 0x107F / CI 127 CanPayCrimeGold vs 0x1149 / CI 329 IsTurnArrest
     // 0 gold vs 500 bounty -> cannot pay
     assert_eq!(g.call_function(&make_ctx(obl::OP_CAN_PAY_CRIME_GOLD, None), &[]), Value::Num(0.0));
     assert!(eval_cond(&mut g, obl::CTDA_CAN_PAY_CRIME_GOLD, Some(FormId::PLAYER_REF), 0.0));
@@ -544,7 +528,7 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     g.world.add_item(FormId::PLAYER_REF, GOLD_001, 600).unwrap();
     assert_eq!(g.call_function(&make_ctx(obl::OP_CAN_PAY_CRIME_GOLD, None), &[]), Value::Num(1.0));
     assert!(eval_cond(&mut g, obl::CTDA_CAN_PAY_CRIME_GOLD, Some(FormId::PLAYER_REF), 1.0));
-    // Bounty >= 5000g lockout (UESP Oblivion:Crime GAP-25): cannot pay even with 10000 gold!
+    // Bounty >= 5000g lockout (UESP Oblivion:Crime): cannot pay even with 10000 gold!
     g.world.add_item(FormId::PLAYER_REF, GOLD_001, 10_000).unwrap();
     g.oblivion_scripts.crime_gold = 5000;
     assert_eq!(g.call_function(&make_ctx(obl::OP_CAN_PAY_CRIME_GOLD, None), &[]), Value::Num(0.0));
@@ -561,7 +545,7 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     g.set_actor_yielding(FormId::PLAYER_REF, true);
     assert!(eval_cond(&mut g, obl::CTDA_IS_TURN_ARREST, Some(FormId::PLAYER_REF), 1.0));
 
-    // NEW-P0-4: CTDA 40 GetVampire & 0x10E3 HasVampireFed
+    // CTDA 40 GetVampire & 0x10E3 HasVampireFed
     assert!(eval_cond(&mut g, obl::CTDA_GET_VAMPIRE, Some(FormId::PLAYER_REF), 0.0));
     assert_eq!(g.call_function(&make_ctx(obl::OP_HAS_VAMPIRE_FED, Some(FormId::PLAYER_REF)), &[]), Value::Num(0.0));
     g.oblivion_world.vampirism.stage = VampirismStage::Stage4_100;
@@ -576,7 +560,7 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     assert!(cure_vampirism_on_game(&mut g));
     assert!(eval_cond(&mut g, obl::CTDA_GET_VAMPIRE, Some(FormId::PLAYER_REF), 0.0));
 
-    // NEW-P1-1: 0x106D / CI 109 GetWeaponAnimType (0=H2H/Staff, 1=1H, 2=2H, 3=Bow)
+    // 0x106D / CI 109 GetWeaponAnimType (0=H2H/Staff, 1=1H, 2=2H, 3=Bow)
     assert!(eval_cond(&mut g, obl::CTDA_GET_WEAPON_ANIM_TYPE, Some(FormId::PLAYER_REF), 0.0));
     for (weap, expected_anim) in [
         (sword_1h, 1.0),
@@ -607,193 +591,6 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     assert_eq!(fnv_g.call_function(&make_ctx(0x1074, Some(FormId::PLAYER_REF)), &[]), Value::Num(0.0));
 }
 
-// ---- NEW-P0-7: Multi-DLC Dynamic Mod-Index Resolution -----------------------
-
-#[test]
-fn tes4_multi_dlc_formids_resolve_by_plugin_load_order() {
-    // Load Oblivion.esm (0x00) + SI (0x01) + all 8 content DLCs at indices 0x02..0x09 simultaneously!
-    let make_plugin = |name: &str, masters: &[&str]| {
-        let mut raw = tes4_header_with_masters(true, 0, masters);
-        if masters.is_empty() {
-            for g in player_groups(true) {
-                raw.extend_from_slice(&g);
-            }
-        }
-        Plugin::parse(&raw, name.into()).expect("synthetic DLC parses")
-    };
-    let plugins = vec![
-        make_plugin("Oblivion.esm", &[]),
-        make_plugin("DLCShiveringIsles.esp", &["Oblivion.esm"]),
-        make_plugin(PLUGIN_KNIGHTS, &["Oblivion.esm"]),       // 0x02
-        make_plugin(PLUGIN_FROSTCRAG, &["Oblivion.esm"]),     // 0x03
-        make_plugin(PLUGIN_BATTLEHORN, &["Oblivion.esm"]),    // 0x04
-        make_plugin(PLUGIN_VILE_LAIR, &["Oblivion.esm"]),     // 0x05
-        make_plugin(PLUGIN_THIEVES_DEN, &["Oblivion.esm"]),   // 0x06
-        make_plugin(PLUGIN_ORRERY, &["Oblivion.esm"]),        // 0x07
-        make_plugin(PLUGIN_MEHRUNES_RAZOR, &["Oblivion.esm"]),// 0x08
-        make_plugin(PLUGIN_HORSE_ARMOR, &["Oblivion.esm"]),   // 0x09
-    ];
-
-    let (data, forms, refs) = build_from_plugins(true, plugins);
-
-    // Every DLC must resolve to its exact runtime load-order index with 0 collisions!
-    assert_eq!(dlc_mod_index(&data, PLUGIN_KNIGHTS), Some(2));
-    assert_eq!(dlc_mod_index(&data, PLUGIN_FROSTCRAG), Some(3));
-    assert_eq!(dlc_mod_index(&data, PLUGIN_BATTLEHORN), Some(4));
-    assert_eq!(dlc_mod_index(&data, PLUGIN_VILE_LAIR), Some(5));
-    assert_eq!(dlc_mod_index(&data, PLUGIN_THIEVES_DEN), Some(6));
-    assert_eq!(dlc_mod_index(&data, PLUGIN_ORRERY), Some(7));
-    assert_eq!(dlc_mod_index(&data, PLUGIN_MEHRUNES_RAZOR), Some(8));
-    assert_eq!(dlc_mod_index(&data, PLUGIN_HORSE_ARMOR), Some(9));
-
-    let resolved_quests = [
-        QUST_ND_PILGRIM.resolve_in(&data).unwrap(),
-        QUST_FROSTCRAG.resolve_in(&data).unwrap(),
-        QUST_BATTLEHORN.resolve_in(&data).unwrap(),
-        QUST_VILE_LAIR.resolve_in(&data).unwrap(),
-        QUST_THIEVES_DEN.resolve_in(&data).unwrap(),
-        QUST_ORRERY.resolve_in(&data).unwrap(),
-        QUST_MEHRUNES_RAZOR.resolve_in(&data).unwrap(),
-        QUST_HORSE_ARMOR.resolve_in(&data).unwrap(),
-    ];
-    assert_eq!(resolved_quests[0], FormId(0x0200_2D41));
-    assert_eq!(resolved_quests[1], FormId(0x0300_0D53));
-    assert_eq!(resolved_quests[2], FormId(0x0400_B089));
-    assert_eq!(resolved_quests[3], FormId(0x0500_41C4));
-    assert_eq!(resolved_quests[4], FormId(0x0600_3E84));
-    assert_eq!(resolved_quests[5], FormId(0x0711_B9FB));
-    assert_eq!(resolved_quests[6], FormId(0x0800_0ED9));
-    assert_eq!(resolved_quests[7], FormId(0x0900_0CEC));
-    let unique: std::collections::BTreeSet<FormId> = resolved_quests.into_iter().collect();
-    assert_eq!(unique.len(), 8, "all 8 DLC quest FormIDs must be distinct");
-
-    // Verify runtime DLC functions advance/return the dynamically resolved FormIDs (NOT 0x01xxxxxx!).
-    let world = World::new(&forms, &refs, SimConfig::default());
-    let mut g = Game::new(&data, world, GameConfig::default());
-    g.player.oblivion = Some(OblivionCharacterState::default());
-
-    // Knights of the Nine at index 0x02
-    let mut knights = KnightsOfTheNineState::default();
-    let cowl = GrayCowlState::default();
-    for deity in WayshrineDeity::ALL {
-        let _ = pray_wayshrine(&mut g, &mut knights, &cowl, deity);
-    }
-    assert!(g.quests.get(&FormId(0x0200_2D41)).unwrap().stages_done.contains(&200));
-    g.oblivion_scripts.infamy = 5;
-    let boots_idx2 = FormId((2u32 << 24) | CRUSADER_RELIC_LOCAL_IDS[0]);
-    let boots_idx1 = FormId((1u32 << 24) | CRUSADER_RELIC_LOCAL_IDS[0]);
-    assert!(!can_equip_crusader_relic(&g, boots_idx2, 99), "Knights index resolved from load_order (2)");
-    assert!(can_equip_crusader_relic(&g, boots_idx1, 99), "wrong mod index 1 must NOT collide with Knights (2)");
-
-    // Battlehorn Castle at index 0x04
-    let mut bh = BattlehornState::default();
-    for r in [
-        BATTLEHORN_RECEIPT_BEDROOM,
-        BATTLEHORN_RECEIPT_LIBRARY,
-        BATTLEHORN_RECEIPT_DINING,
-        BATTLEHORN_RECEIPT_KITCHEN,
-        BATTLEHORN_RECEIPT_WINE_CELLAR,
-        BATTLEHORN_RECEIPT_TRAINING_ROOM,
-        BATTLEHORN_RECEIPT_TROPHY_HALL,
-        BATTLEHORN_RECEIPT_FORGE,
-        BATTLEHORN_RECEIPT_MEN_AT_ARMS,
-    ] {
-        assert!(buy_battlehorn_upgrade(&mut g, &mut bh, r.resolve_in(&data).unwrap()));
-    }
-    let bh_q = g.quests.get(&FormId(0x0400_B089)).expect("Battlehorn quest at 0x04");
-    assert!(bh_q.stages_done.contains(&45));
-    assert!(bh_q.stages_done.contains(&81));
-    assert!(bh_q.stages_done.contains(&100));
-
-    // Vile Lair at index 0x05
-    let mut vl = VileLairState { ichor_activated: true, ..Default::default() };
-    g.oblivion_scripts.fame = 1;
-    g.oblivion_scripts.infamy = 60;
-    assert_eq!(
-        pray_shrine_of_sithis(&mut g, &mut vl, FormId(0), 5.0),
-        Some(SPEL_SITHIS_BLESSING_2.with_mod_index(5))
-    );
-
-    // Thieves Den at index 0x06
-    let mut td = ThievesDenState::default();
-    for _ in 0..7 {
-        record_thieves_den_skeleton_kill(&mut g, &mut td);
-    }
-    assert!(g.quests.get(&FormId(0x0600_3E84)).unwrap().stages_done.contains(&18));
-
-    // Orrery at index 0x07
-    let mut orrery = OrreryState::default();
-    for p in ORRERY_PARTS {
-        assert!(deliver_orrery_part(&mut g, &mut orrery, p.with_mod_index(7)));
-    }
-    assert!(g.quests.get(&FormId(0x0711_B9FB)).unwrap().stages_done.contains(&100));
-    assert_eq!(
-        activate_orrery_console(&mut g, &mut orrery, 9.0),
-        Some((ORRERY_MOON_POWERS[3].0.with_mod_index(7), ORRERY_MOON_POWERS[3].1))
-    );
-
-    // Horse Armor at index 0x09 (auto-resolved from load_order, ignoring fallback arg 1)
-    let mut ha = HorseArmorState::default();
-    let (crea, _) = apply_horse_armor(&mut g, &mut ha, ArmoredHorseSlot::Shadowmere, HorseArmorKind::Steel, 1).unwrap();
-    assert_eq!(crea, FormId(0x0900_0CE6));
-}
+// ---- Multi-DLC Dynamic Mod-Index Resolution ---------------------------------
 
 // ---- Optional Live 11 Official Plugins Verification -------------------------
-
-#[test]
-#[ignore = "requires local Oblivion + 10 official DLCs via NVF_OBLIVION_DATA"]
-fn real_official_11_plugins_271_quest_zero_decode_errors() {
-    let root = std::env::var("NVF_OBLIVION_DATA").expect("set NVF_OBLIVION_DATA to Oblivion root or Data dir");
-    let root_path = Path::new(&root);
-    let data_dir = if root_path.join("Oblivion.esm").is_file() {
-        root_path.to_path_buf()
-    } else {
-        root_path.join("Data")
-    };
-    let official_plugins = [
-        "Oblivion.esm",
-        "DLCShiveringIsles.esp",
-        PLUGIN_KNIGHTS,
-        PLUGIN_FROSTCRAG,
-        PLUGIN_BATTLEHORN,
-        PLUGIN_VILE_LAIR,
-        PLUGIN_THIEVES_DEN,
-        PLUGIN_ORRERY,
-        PLUGIN_MEHRUNES_RAZOR,
-        "DLCSpellTomes.esp",
-        PLUGIN_HORSE_ARMOR,
-    ];
-    let mut plugins = Vec::with_capacity(official_plugins.len());
-    for name in official_plugins {
-        let p = Path::new(&data_dir).join(name);
-        let bytes = std::fs::read(&p).unwrap_or_else(|e| panic!("failed reading {}: {e}", p.display()));
-        plugins.push(Plugin::parse(&bytes, name.into()).unwrap_or_else(|e| panic!("parse {name}: {e}")));
-    }
-
-    let (data, _forms, _refs) = build_from_plugins(true, plugins);
-
-    assert!(data.quests.len() >= 414, "expected >=414 QUST, got {}", data.quests.len());
-    let total_qsta: usize = data.quests.values().map(|q| q.targets.len()).sum();
-    assert!(total_qsta >= 1228, "expected >=1228 QSTA, got {total_qsta}");
-    assert!(data.scripts.len() >= 3000, "expected >=3000 SCPTs, got {}", data.scripts.len());
-    // All 158 executable SCIT entries across the 11 official plugins (161 raw SCIT
-    // subrecords minus 3 null-script 0x00000000 placeholders: DarkNightBless,
-    // RitualofDeactivation, DASheogorathRatPoison).
-    assert_eq!(data.script_effects.len(), 158, "expected 158 executable official SCIT entries, got {}", data.script_effects.len());
-    assert!(data.mgef_by_fourcc.len() >= 140, "expected >=140 MGEF 4CCs, got {}", data.mgef_by_fourcc.len());
-
-    // Confirm every DLC quest resolves directly to a real loaded QUST record!
-    for q in [
-        QUST_ND_PILGRIM,
-        QUST_FROSTCRAG,
-        QUST_BATTLEHORN,
-        QUST_VILE_LAIR,
-        QUST_THIEVES_DEN,
-        QUST_ORRERY,
-        QUST_MEHRUNES_RAZOR,
-        QUST_HORSE_ARMOR,
-    ] {
-        let resolved = q.resolve_in(&data).unwrap_or_else(|| panic!("missing plugin {}", q.plugin));
-        assert!(data.quests.contains_key(&resolved), "resolved DLC quest {resolved} ({}) not found in GameData.quests", q.plugin);
-    }
-}

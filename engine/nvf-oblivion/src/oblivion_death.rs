@@ -1,4 +1,4 @@
-//! Authentic TES IV: Oblivion Death Menu (never silently auto-loads a save).
+//! TES IV: Oblivion Death Menu (never silently auto-loads a save).
 //!
 //! Strictly gated on [`nvf_assets::data::oblivion_game`]. When the player dies, waits a
 //! brief death-camera beat (`OBLIVION_DEATH_DELAY_SECS`), pauses the world, and presents a

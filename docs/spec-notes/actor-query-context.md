@@ -2,7 +2,7 @@
 
 [documented] `GetPlayerGrabbedRef` returns the reference held by the player's
 grab, or no reference. [Source](https://geckwiki.com/index.php/GetPlayerGrabbedRef).
-NVForever reads the existing grab state reported by the engine; no grab is created
+TES4Forever reads the existing grab state reported by the engine; no grab is created
 or changed by the query.
 
 [documented] `actor.GetPackageTarget` returns the actor's current package target;
@@ -53,7 +53,7 @@ Reuse the accepted command and its existing argument encoding.
 
 [hypothesis] The first three names are admitted through source names only;
 native encoding, original-game edge cases and installed-mod execution remain
-separate work. Synthetic tests establish NVForever behavior, not native parity.
+separate work. Synthetic tests establish TES4Forever behavior, not native parity.
 
 [hypothesis] `IsActorDetected` retains its accepted measured-cache behavior and
 also admits references carried by LVLN/LVLC after selecting their actual actor

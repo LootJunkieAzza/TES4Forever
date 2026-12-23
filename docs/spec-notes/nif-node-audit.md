@@ -1,7 +1,7 @@
 # NIF node and extra-data audit (2026-10-20)
 
 Every node name, extra-data name and value, animation text key and block type in the base
-game's meshes, checked against what NVForever's engine reads. A name nothing reads is a
+game's meshes, checked against what TES4Forever's engine reads. A name nothing reads is a
 hint of an engine gap: the iron-sights work found `##SightingNode` in every gun and no
 code that used it, and this audit looks for more like it. Tags as in CLAUDE.md.
 

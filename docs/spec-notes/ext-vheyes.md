@@ -6,7 +6,7 @@ probe game, so nothing here is `[observed]`.
 
 ## 1. The moon
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | SetMoonFull, SetMoonDoom, SetMoonDoomSet `enabled` | flags kept [documented]; texture precedence when full: doom > doom set > vanilla [documented] |
 | GetMoonDoomState | 2 doom, else 1 doom set, else 0 [documented] |
@@ -21,10 +21,10 @@ alpha) — follow-up: not wired yet.
 
 ## 2. Reference 3D refresh
 
-NVForever loads a reference's 3D without the original's background clone queue
+TES4Forever loads a reference's 3D without the original's background clone queue
 [decision]: GetRefCloneQueueCount reads 0 and IsRefMidClone 0 (the "settled" answers).
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | DetachRef3D | 1 for a placed reference other than the player: its scene mirror forgotten; else 0 [documented] |
 | QueueRef3D | 1: the reference waits for the engine's rebuild (`Game::take_rebuild_3d`); 0 for the player or no reference [documented] |
@@ -33,12 +33,12 @@ NVForever loads a reference's 3D without the original's background clone queue
 | QueueRefCloneHard | as QueueRefClone, but an unstamped reference gives 1 and is not stamped [documented] |
 | DeferRefUpdate3D `[stampFlag]` | 1 registered (0 for the player, no reference, or a full list of 4096 [hypothesis: the size]); the next frame each still valid reference is rebuilt and, with the flag, stamped [documented] |
 | ClearRefStamps | every stamp and the waiting list wiped; 1 [documented] |
-| ArmQueuedConsoleCommand `[delayTicks]` | 1; `delayTicks` (2) frames later the lines (up to 8) of `Data\Config\vheyes-nvse\QueuedCommand.txt` run as console lines, once [documented]; the file is read when they run, NVForever's layer first (`crate::mod_files`) |
+| ArmQueuedConsoleCommand `[delayTicks]` | 1; `delayTicks` (2) frames later the lines (up to 8) of `Data\Config\vheyes-nvse\QueuedCommand.txt` run as console lines, once [documented]; the file is read when they run, TES4Forever's layer first (`crate::mod_files`) |
 
 ## 3. Stored ammunition
 
 GetStoredAmmoRounds (GetStoredClip) −1 and GetStoredAmmoType (GetStoredAmmoForm) 0, the
-pages' "no stored data" [decision: NVForever keeps no Stewie's Tweaks "Remember Weapon
+pages' "no stored data" [decision: TES4Forever keeps no Stewie's Tweaks "Remember Weapon
 Ammos" data].
 
 Follow-ups: the engine's sky does not read `moon_look` or tell the angle, and its model

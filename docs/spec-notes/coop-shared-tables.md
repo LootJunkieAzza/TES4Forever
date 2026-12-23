@@ -1,6 +1,6 @@
 # Shared casino tables (co-op)
 
-NVForever's own addition: the players of a co-op session can be at the same casino table.
+TES4Forever's own addition: the players of a co-op session can be at the same casino table.
 The original game has no such mode, so everything below is design unless it says otherwise.
 The first game on this layer is blackjack (rules: `blackjack.md`); the others are left
 (§8). Code: `crates/fnv-game/src/blackjack/shared.rs` (the table), nvf-play

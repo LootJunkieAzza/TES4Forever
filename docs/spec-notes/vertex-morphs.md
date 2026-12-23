@@ -2,7 +2,7 @@
 
 Waving flags, the Big MT's holograms and a few wires and tarps change the shape of their
 mesh over time by blending stored vertex sets. This note describes the blocks, what the
-base game uses them for and how NVForever plays them (no-owner queue item 17, 2026-10-20).
+base game uses them for and how TES4Forever plays them (no-owner queue item 17, 2026-10-20).
 
 **Sources.** niftools nif.xml (read as documentation only; the layouts are in
 `schemas/nif/anim.json`); `crates/fnv-nif/examples/morph_survey.rs` over the base
@@ -66,7 +66,7 @@ as far as the data shows [hypothesis]. Placed morphing models in WastelandNV
 `nvgreatkhanflag.nif`, 1 `nv_nevadaflag.nif` (Goodsprings, ref 0x0010A18D), 13
 `greenhousenv.nif` (not the `…int` file with the tarp).
 
-## 3. What NVForever plays (`nvf-assets` `model::shape_morphs`, `morph.rs`)
+## 3. What TES4Forever plays (`nvf-assets` `model::shape_morphs`, `morph.rs`)
 
 [design, #2685; engine/nvf-assets/src/model.rs::shape_morphs,
 morph.rs::SequenceMorph::bind] Relative targets with at least two morphs and matching

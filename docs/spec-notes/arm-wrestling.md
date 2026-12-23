@@ -1,6 +1,6 @@
-# Arm wrestling (NVForever's own bar game)
+# Arm wrestling (TES4Forever's own bar game)
 
-The original game has no arm wrestling. It is NVForever's own game [design], one of the
+The original game has no arm wrestling. It is TES4Forever's own game [design], one of the
 Extra co-op games (`engine/nvf-play/src/extra_games.rs`: off by default, the host's choice for
 the whole party), so almost everything here is a design choice, tagged so. Tags: `[design]`
 a choice made here, `[observed: <source>]` something read from the game's records or seen in

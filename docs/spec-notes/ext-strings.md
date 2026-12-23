@@ -346,7 +346,7 @@ One row per function the plan lists for this task (docs/handoff/extender-core-ta
 | len.destructed | Sv_Length after Sv_Destruct | -1 | a destructed string counts as invalid |
 | find.range | Sv_Find "e" in "Hello there", start 5, 6 chars | 8 | positions count from the start of the string, not of the range |
 | count.overlap | Sv_Count "aa" in "aaaa" | 2 | matches do not overlap |
-| replace.empty_old | Sv_Replace "\|x" (empty old text) | **crashes the game** | unguarded in xNVSE; NVForever chooses a safe answer |
+| replace.empty_old | Sv_Replace "\|x" (empty old text) | **crashes the game** | unguarded in xNVSE; TES4Forever chooses a safe answer |
 | insert.end | Sv_Insert at the string's length | [Hello] | inserting at the end appends |
 | insert.past_end | Sv_Insert "x" at 99 into "abc" | [abc] | past the end: nothing happens |
 | erase.past_end | Sv_Erase 4, 99 on "abcdef" | [abcd] | a count past the end erases to the end |

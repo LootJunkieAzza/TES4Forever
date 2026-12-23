@@ -41,7 +41,7 @@ LNAM is 12 bytes [documented: same page; observed: every LNAM is 12 bytes]:
 subrecord of 88 bytes: type (0 none, 1 XP progress, 2 objective, 3 tip, 4 stats), the
 text box (x, y, width, height, orientation), font 1 with its colour and alignment (1 left,
 2 centre, 4 right), 20 unknown bytes, font 2 with its colour, 4 unknown bytes and a stats
-field. NVForever reads the box, font 1, its colour and its alignment of an LSCT of the tip
+field. TES4Forever reads the box, font 1, its colour and its alignment of an LSCT of the tip
 type (§4). The colours are floats of 0 to 255 [observed: below].
 
 ## 2. What FalloutNV.esm holds
@@ -101,9 +101,9 @@ plugins`).
   SetLocationSpecificLoadScreensOnly]. So without it, screens for anywhere are shown at
   such places too.
 - How often a place's own screen is taken against one for anywhere is not known.
-  **[hypothesis]** NVForever takes the place's own every other time.
+  **[hypothesis]** TES4Forever takes the place's own every other time.
 - How far from its grid square an indirect location counts is not known.
-  **[hypothesis]** NVForever counts the squares within 2 of it, the squares loaded
+  **[hypothesis]** TES4Forever counts the squares within 2 of it, the squares loaded
   around a player standing there (uGridsToLoad 5). An exact match would seldom
   apply: the Goodsprings square is not the one the town's doors open onto.
 - A direct location naming a worldspace would cover all of it [hypothesis; none exists
@@ -130,7 +130,7 @@ shipped; a hudtest save at Doc Mitchell's house. Numbers are read off the frames
 - [design] Loading screen tips reflow when the runtime font fallback revises glyph
   advances. The text box and its dark band use the new layout together.
 - **Font 6 or 7.** LSCT says font 6; the tip tiles of `loading_menu.xml` say font 7
-  [documented: the file]. NVForever takes LSCT's. Three lines of the frames set in each
+  [documented: the file]. TES4Forever takes LSCT's. Three lines of the frames set in each
   font's advances: font 6 within 0.3 % of the frames' widths, font 7 11 % narrower (computed).
   The glyphs themselves have not been compared side by side: check by eye.
 - **The band** is `Interface\Loading\loading_text_bar.dds` (`tip_matte_01`) [documented],
@@ -143,7 +143,7 @@ shipped; a hudtest save at Doc Mitchell's house. Numbers are read off the frames
   sizes, so not quite in the middle. A screen with no text has none [design].
 - **How dark the band is.** It lets through 0.26 of a picture's value on bright and dark
   alike (225, 211, 194 becomes 57, 53, 49): the texture's alpha of 192 of 255 blended on
-  gamma values. NVForever's interface blends in linear light, where one draw lets through
+  gamma values. TES4Forever's interface blends in linear light, where one draw lets through
   0.54 of the value [observed: its frame at 1280x800 against the picture]. So it draws the
   texture three times, at alphas 1, 1 and 0.2 [fitted], which keeps the soft edges too.
   The same difference must lighten other half-clear pictures (the wheel's ring, alpha 128;
@@ -151,7 +151,7 @@ shipped; a hudtest save at Doc Mitchell's house. Numbers are read off the frames
 - **The emblem**, bottom centre: a roulette wheel with bars either side, a ball going round
   it. The wheel's centre at (0.5 W, 0.794 H); its outer ring 124 px across at 720 and 176 at
   1024, so 0.172 H; with the bars 300 and 427, 0.42 H. The ring is 0.96 of the wheel's square
-  in the model, by the same measure on NVForever's frame. Ring to bars is 0.41 in the
+  in the model, by the same measure on TES4Forever's frame. Ring to bars is 0.41 in the
   original and in the model (132 and 321 px at 800 high when the square was 0.172 H), so no
   piece is out of place; the hidden plate plays no part.
 - **The emblem's model** is `meshes\interface\circular loading\loading01.nif`, sequence
@@ -160,11 +160,11 @@ shipped; a hudtest save at Doc Mitchell's house. Numbers are read off the frames
   right and y down, seen from below z: the normals point down z, and the wheel's numbers
   read the right way round so in the frames. `Plane01`'s `loading_brighten01` plate is many
   times the wheel's size, in another plane, with bit 0 of its object flags set; the frames
-  show no such plate. NVForever treats the bit as hidden, as for actors' shapes.
+  show no such plate. TES4Forever treats the bit as hidden, as for actors' shapes.
 - **It turns.** Rotation keys about z: `main_timer` (the wheel) one turn over the sequence,
   `Pointer` (the ball) two, the other way. On the screen the wheel goes clockwise and the
   ball anticlockwise, at those rates (frames 0.12 s apart) [observed]. The textures are white
-  and alpha, so the amber comes from the tile; NVForever draws them in the interface's colour.
+  and alpha, so the amber comes from the tile; TES4Forever draws them in the interface's colour.
 - **No word** like "Loading" and no objective, stats or level bar in any screen of this
   save.
 
@@ -174,7 +174,7 @@ Not built, though the original has them:
   strips, Glare, brighten; sequences Forward, Backward, Left; the sounds
   `UILoadScreenInitial` and `UILoadScreenMicroFiche01` in its text keys). Its motion is not
   measured. So no picture comes in over about 0.6 s and there is no black screen with only
-  the emblem for a short load or the start of one: NVForever shows picture and emblem from
+  the emblem for a short load or the start of one: TES4Forever shows picture and emblem from
   the screen's first frame.
 - Several tips for one load (`tile_slide`, `tip_text_01/02` in the file); not timed.
 - The objective, stats and level bar, and with them LSCT's other types, its font 2 and
@@ -195,5 +195,5 @@ The main menu fades through the pictures of the screens flagged Displays In Main
 `nvf_play::main_menu`). Before 2026-10-24 it took the 196 screens with no location
 instead (ESM full audit gap 25). A load order where no screen carries the flag keeps
 that rule [design]. Whether the flagged screens are also shown while loading is not
-documented; NVForever keeps them in the loading pool by their locations as before
+documented; TES4Forever keeps them in the loading pool by their locations as before
 [hypothesis]. The `main menu:` log line counts the flagged screens.

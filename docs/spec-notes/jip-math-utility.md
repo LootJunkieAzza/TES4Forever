@@ -52,7 +52,7 @@ Vanilla/NVSE `Log x [base]` returns natural log `ln(x)` with 1 argument (`Log 10
 | Function | Origin | Returns | Behaviour | Observed |
 |---|---|---|---|---|
 | GetNVSEVersionFull | JIP | float | the extender's full version; registered on an unused base-game opcode, so 0 without the extender [documented: GetNVSEVersionFull] | **6.49** on xNVSE 6.4.9 [observed: nvseversionfull] |
-| GetLNVersion (GetJIPLNVersion) | LU | int | documented as always 0, deprecated for GetPluginVersion [documented: GetLNVersion] | **57.3**, not 0 [observed: lnversion]; NVForever follows the game |
+| GetLNVersion (GetJIPLNVersion) | LU | int | documented as always 0, deprecated for GetPluginVersion [documented: GetLNVersion] | **57.3**, not 0 [observed: lnversion]; TES4Forever follows the game |
 | GetGameDifficulty | JIP | int | 0 Very Easy … 4 Very Hard [documented: GetGameDifficulty] | 2 on the owner's save [observed: difficulty] |
 | GetDebugModeState | JIP | int | debug mode toggle state: 0 god mode (1 while on), 1 AI (1 while enabled, 0 after `tai`), 2 combat AI (1 while enabled, matching mode 1), 3 collision (0 by default), 4 TB (0 by default), other codes 0 [documented: GetDebugModeState; hypothesis: toggling `tcai`/`tcl`/`tb` is not yet tracked in `Toggles`] | 0 (god mode off) [observed: debugmode.tgm]; modes 0..5 default `(0, 1, 1, 0, 0, 0)` and mode 0 becomes `1` under `ToggleGodMode` [observed: 2026-11-24, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters, isolated clean-room staging copy (read-only `PrintToConsole` probe; zero writes to game install or Saves), committed probe `w6t2_24_jip_fall_time_and_is_in_air_edges` (`tools/capture/nvse/catalogs/wave6_t2_debug_mode_state.json`): `PROBE\|w6t2_24_jip_fall_time_and_is_in_air_edges\|dbg(0,1,1,0,0,0,tgm=1)\|fall=0.952,air=0`; zero DLL, PDB, or third-party source consulted] |
 | GetLocalGravity | JIP | float | gravity on an axis for the current cell, in game units per second squared; X and Y are 0 unless SetLocalGravityVector was used [documented: GetLocalGravity] | X = 0, **Z = -98.1** [observed: gravity.*] |
@@ -72,10 +72,10 @@ Vanilla/NVSE `Log x [base]` returns natural log `ln(x)` with 1 argument (`Log 10
 | ReadArrayFromFile | JIP | path; transpose (optional) | tab-separated values into a list, or a matrix (columns first unless transposed); `$` marks strings, `@plugin:formid` marks forms [documented: ReadArrayFromFile] |
 | WriteStringToFile, WriteArrayToFile | JIP | path relative to the game folder; append (0/1); a format string with up to 20 values / an array (transpose optional) | create or append to / overwrite a file; returns 1 on success [documented: both pages] |
 
-**Where NVForever reads and writes.** The originals read from and write into the game's
-own folders (`Data`, `Data\Config`, the game folder). NVForever never writes into the
+**Where TES4Forever reads and writes.** The originals read from and write into the game's
+own folders (`Data`, `Data\Config`, the game folder). TES4Forever never writes into the
 game folder (install-layout.md). Proposed for J9 [decision for the owner's review]:
-readers look in the game folder (read-only, as the originals) and in NVForever's own
+readers look in the game folder (read-only, as the originals) and in TES4Forever's own
 mod-data folder under the engine home; writers write only to that engine-home folder,
 mirroring the relative path, and readers prefer the engine-home copy so a mod reads back
 what it wrote.

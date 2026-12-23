@@ -1,6 +1,6 @@
 # Co-op: what a guest's own save keeps of the host's quest hand-outs
 
-NVForever's own design: the original has one player [design]. Companion to
+TES4Forever's own design: the original has one player [design]. Companion to
 `docs/design/coop-shared-progress.md` §2 and §4.1.
 
 1. **Rule** [design]. Only quests acquired and progressed together

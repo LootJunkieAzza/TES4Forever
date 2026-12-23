@@ -1,13 +1,32 @@
-# CLAUDE.md — standing instructions for AI sessions on NVForever
+# CLAUDE.md — standing instructions for AI sessions on TES4Forever
 
-NVForever is an open-source, clean-room reimplementation of the Fallout: New Vegas engine
-(OpenMW-style). The owner wants sessions to work autonomously, including pushing.
+TES4Forever is an open-source, clean-room reimplementation of the engine of The Elder
+Scrolls IV: Oblivion (OpenMW-style), built on the code of NVForever (the same for Fallout:
+New Vegas), whose New Vegas support it still carries. Much below was written for NVForever:
+its rules hold for both games, and issue numbers above #100 are NVForever's. The owner wants sessions to work autonomously, including pushing.
 
-The state of every system is in `docs/status.md`; the open gameplay decisions for the owner
+The state of every system is in `docs/status.md`: section 0 is Oblivion, sections 1 to 9
+are the New Vegas map inherited from NVForever. The open gameplay decisions for the owner
 are in `docs/owner-review.md` (ranked, most important first: add a bullet, never a running log), the
 questions the original game can answer in `docs/handoff/observer-checks.md` (the old numbered
 ones; a new one is a file of its own in `docs/handoff/observer-checks/`, named by its issue
-number, see the README there). **Read first**:
+number, see the README there).
+
+**Read first, for Oblivion**: `docs/status.md` section 0 and the clean-room sweep of
+2026-12-22, issues #27 to #33 (game text and record values copied into the source, quests
+and DLC written as engine code, no spec notes, the inherited schemas, the sources the
+owner has yet to rule on). Oblivion work is redone from the data before anything is added
+on top: no session has a copy of the game, no capture plugin, parity-lab scenario or smoke
+scenario exists for it, and a fact about it is `[hypothesis]` until a source or a run in
+the original says otherwise. Sources ruled on by the owner on 2026-12-23 (LEGAL.md,
+"Sources we use", #33): UESP's pages on how the game plays (formulas and the constants in
+them) are a source, each use cited by page, which does not lift the rules on game text and
+tables of record values; xEdit's TES4 definitions are documentation on the same terms as
+its New Vegas ones. Still open, for the owner (a session does not settle them): Oblivion
+Remastered as a source (#32), and commit 942ce2a's missing sign-off (#33).
+
+**Read first, for New Vegas** (everything else under `docs/handoff/` is New Vegas's, written
+for NVForever):
 the code-checked project audit `docs/handoff/project-audit-2026-10-23.md` (completion,
 playthrough blockers; its 2026-10-25 note and §7 say what is still open: the Hoover Dam
 load test, a recorded parity-lab run; the main-quest walkthroughs past Novac and their
@@ -17,17 +36,24 @@ stalls: `docs/handoff/mq-walkthrough-2026-10-27.md`) and the owner's
 history only, in `docs/handoff/archive/`: playtest lists 1-5 (`playtest-2026-10-12.md` holds 1-3,
 then `playtest-list-4.md` and `playtest-list-5.md`), the queue of 2026-10-20, the
 handovers of 2026-10-21/22, the outstanding audit of 2026-10-23 and the site update.
-Script extender compatibility (xNVSE, JIP LN, JohnnyGuitar as engine code, no DLLs, no
-extender source read): `docs/design/extender-compat.md`, core tasks in
-`docs/handoff/extender-core-tasks.md`.
+Script extender compatibility for New Vegas (xNVSE, JIP LN, JohnnyGuitar as engine code, no
+DLLs, no extender source read): `docs/design/extender-compat.md`, core tasks in
+`docs/handoff/extender-core-tasks.md`. For Oblivion's extender (OBSE, xOBSE) the same holds
+and nothing is built: engine code written from its public documentation, never its source.
 
 ## Charter (non-negotiable)
 
 - Clean room: describe formats/behaviour in plain language in `docs/spec-notes/`, implement
   from those notes. No leaked Bethesda/Gamebryo source. No DRM circumvention (the Steam
-  `FalloutNV.exe` code section is encrypted; do not unpack it).
+  `FalloutNV.exe` code section is encrypted; do not unpack it). Nothing of `Oblivion.exe` or
+  the Construction Set is read, and no script extender's source (OBSE, xOBSE, xNVSE, JIP).
 - Tag every factual claim `[documented]` (cite page/file), `[observed]` or `[hypothesis]`.
   Never invent offsets, opcodes or field meanings.
+- No copied game text or record values, from the data or from a wiki that quotes it (#27,
+  #28); no quest or DLC logic in engine code: the load order's records and scripts drive the
+  game (owner decision 2026-12-22, #29). The one exception: the handful of records below
+  FormID `0x800` that the original engine itself relies on (the player, the currency, the
+  lockpick and the like) may be named, in both games (owner decision 2026-12-23, #29; LEGAL.md).
 - Ship no game data. Goldens and game-derived dumps stay private and are never committed
   (`.gitignore` blocks game files).
 - Work in layer order (docs/design/layer1.md … layer5.md; Layers 1–5 are done, Layers 6–7 are
@@ -41,10 +67,11 @@ extender source read): `docs/design/extender-compat.md`, core tasks in
   data spells it, citing the record (owner decision 2026-11-06, #1740: "S.P.E.C.I.A.L."),
   or a word seen on the original's screen in the running game, tagged `[observed: …]`
   with where it was seen and checked in game (owner decision 2026-12-03, #5560);
-  otherwise our own words (LEGAL.md). Never text read out of `FalloutNV.exe` or another
+  otherwise our own words (LEGAL.md). Never text read out of `Oblivion.exe`, `FalloutNV.exe` or another
   game binary (strings tools, hex editors, disassemblers, memory dumps) or a bulk dump of
   the built-in game-setting values.
-- NVForever never writes into the game folder or `Documents\My Games\FalloutNV`
+- TES4Forever never writes into the game folder or the original's `Documents\My Games`
+  folder (`Oblivion`, `FalloutNV`)
   (`crates/fnv-install`, docs/design/install-layout.md).
 - Use the Rust ecosystem fully (owner decision); plan in docs/design/dependencies.md.
 
@@ -52,7 +79,8 @@ extender source read): `docs/design/extender-compat.md`, core tasks in
 
 Never edit goldens, scenarios, tolerances or comparators to make tests pass; never
 special-case inputs; never read holdouts or pass `--reveal`; never run `fnvlab baseline`.
-Fix or explain every regression.
+Fix or explain every regression. The lab's scenarios and goldens are New Vegas's; the rules
+hold as they are for any Oblivion scenario added to it.
 
 ## Contested rules (#7902)
 
@@ -100,14 +128,18 @@ iterating, narrower: `--lib <module>`) and `cargo clippy --release --locked -p <
 Python suite only when its folder changed. Never run a whole workspace's tests to confirm a
 change in one crate; leave that to CI.
 
-With game data available (owner's install, read-only): build `fnvtool`, set
-`parity-lab/lab.local.json`, run `python -m fnvlab run` and report the summary.
+With New Vegas data available (owner's install, read-only): build `fnvtool`, set
+`parity-lab/lab.local.json`, run `python -m fnvlab run` and report the summary. The lab has
+no Oblivion scenario yet.
 
 ## Smoke tests: `tools/smoke` (game runs and fnvtool checks as data)
 
 Every smoke test is a scenario, a file of its own in `tools/smoke/scenarios/`: the files
-that call for it, the test aids, the arguments and the log lines expected. Run, after
-building nvforever (and fnvtool, for the tool checks):
+that call for it, the test aids, the arguments and the log lines expected. Today's
+scenarios all run on New Vegas data (`--data` is a New Vegas `Data` folder); an Oblivion
+scenario is added the same way and says in its file that it needs Oblivion's. Run, after
+building the game (the `nvforever` package; its program is `tes4forever`) and fnvtool, for
+the tool checks:
 
 ```
 python tools/smoke run --exe <engine target>/release/tes4forever.exe --data <Data> --fnvtool <root target>/release/fnvtool.exe
@@ -169,9 +201,9 @@ python tools/smoke run --exe <engine target>/release/tes4forever.exe --data <Dat
 
 Reports (`engine/nvforever/src/reports/`, docs/design/player-reports.md) measure players'
 games; a session's runs would skew them. Every run passes `--data` (the smoke runner does),
-which keeps reports off; never answer the "Help fix NVForever?" popup with Send reports
+which keeps reports off; never answer the "Help fix TES4Forever?" popup with Send reports
 and never set `NVF_REPORTS=1` without `NVF_REPORTS_ENDPOINT` pointing at a local server
-(LootJunkieAzza/NVForever-Data `npm run dev:ingest`, `http://127.0.0.1:8787`). A run
+(LootJunkieAzza/TES4Forever-Data `npm run dev:ingest`, `http://127.0.0.1:8787`). A run
 without `--data` that must start like a player's sets `NVF_REPORTS=0`.
 
 ## Claiming work (outside contributors work here too)

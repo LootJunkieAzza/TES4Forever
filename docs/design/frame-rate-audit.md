@@ -578,7 +578,7 @@ so the wall time is about the longest one.
 | opaque pass | 0.69 | 0.68 |
 | GPU culling and indirect parameters (4 compute encoders) | 1.59 | 1.46 or more (one below the list) |
 | Bevy's bloom | 0.37 | below 0.25 |
-| NVForever's passes (eye mask, bright pass, ambient occlusion, sun shafts, bloom and sharpen, grade) | below 0.25 each | below 0.25 each |
+| TES4Forever's passes (eye mask, bright pass, ambient occlusion, sun shafts, bloom and sharpen, grade) | below 0.25 each | below 0.25 each |
 
 What this says:
 
@@ -588,7 +588,7 @@ What this says:
   slowed by something else on the machine (frames near 17 ms), so only its split is used.
   The opaque phases are already only 17-22 multi-drawn sets. The shadow encoder covers 4
   views.
-- **None of NVForever's passes records when it has nothing to do.** Each returns before
+- **None of TES4Forever's passes records when it has nothing to do.** Each returns before
   asking for an encoder (sun off screen, Bright Scale 0, no modifier), or Bevy skips it
   for a view without its component. Merging passes into fewer encoders would mean
   changing Bevy's encoder-per-system design: a patched `bevy_render`, not engine code.
@@ -1164,7 +1164,7 @@ owner's (SMAA, Sun shadows on Performance) unless said otherwise.
 
 The encoder-span aid now also reports `zz:wall` (the frame's first encoder to its last),
 `zz:gaps` (the time inside that no encoder covers) and `zz:between_frames` (the last
-encoder of one frame to the first of the next) [vendored bevy_render, `NVForever encoder
+encoder of one frame to the first of the next) [vendored bevy_render, `TES4Forever encoder
 gaps`]. Inside a frame the encoders leave 0.04-0.06 ms uncovered; the missing time was
 between frames: 0.60-0.65 ms when the GPU holds the frame (Primm, 8x multisampling,
 `profile` build), whether windowed or borderless and at 2560 × 1400 as at full screen.
@@ -1183,7 +1183,7 @@ between frames: 0.60-0.65 ms when the GPU holds the frame (Primm, 8x multisampli
   again every frame whether they changed or not. Each is a copy with its own barrier in
   the frame's submission, before its first pass.
 
-Change: `RawBufferVec::write_buffer_if_changed` (vendored bevy_render, `NVForever
+Change: `RawBufferVec::write_buffer_if_changed` (vendored bevy_render, `TES4Forever
 unchanged uploads`) skips a write whose bytes match the last write into the same buffer,
 used for those three, which the compute shaders only read. Writes 395 → 73 a frame, GPU
 time between frames 0.60 → 0.12 ms, Primm at 8x 11.52 → 10.83 ms (`profile` build). With
@@ -1413,7 +1413,7 @@ change: `sun shadows: cascades far bounds [700, 2000, 5000, 8000] texels [..] un
 ## 13. Graphics pass at 4K with DLSS: every setting's cost, Bevy backports (2026-11-24)
 
 Asked for: go over each graphics setting and feature, find what costs frame time or GPU time
-for what it shows, and what Bevy users do that NVForever does not yet.
+for what it shows, and what Bevy users do that TES4Forever does not yet.
 
 [observed 2026-11-23/24 throughout unless said otherwise: Ryzen 9 9950X3D (the game placed
 on the V-cache CCD, cpu_placement.rs), RTX 5090 (Vulkan), 3840 × 2160 borderless, DLSS
@@ -1475,7 +1475,7 @@ said. The bench made an INI from the owner's with those values and kept the game
    gpu_occlusion.rs; bevy#26239 backported, bevy_core_pipeline vendored for it). Without
    bevy#26239 it culled visible rocks, posts and plants under DLSS: Bevy built the depth
    pyramid from the whole display-size depth texture while the main pass draws only the
-   render rectangle, and NVForever's upscaler glue copies the expanded depth back over that
+   render rectangle, and TES4Forever's upscaler glue copies the expanded depth back over that
    texture (upscaler/prep.rs). With it, screenshots against a run without differ only where
    actors moved. Novac: GPU 5.30 → 4.58 ms (prepass 0.59 → 0.30, opaque 1.07 → 0.75), but the
    late culling phase costs the CPU: frames 7.24 → 7.49 ms. Not on by default: it pays on a
