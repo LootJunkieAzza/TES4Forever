@@ -186,25 +186,3 @@ pub(crate) fn direct_intro(
         films.write(crate::intro::PlayIntro { asked_frame: 0 });
     }
 }
-
-// [observed: installed Oblivion.esm QUST EDID records] Charactergen and
-// MQ01 are separate quests. Keep alternate-start mods in charge of their UI.
-fn tutorial_quest(q: fnv_sim::FormId) -> bool {
-    q.0 == 0x0002_466e || q == fnv_game::oblivion_chargen::QUEST_MQ01
-}
-
-pub(crate) fn start_tutorial(game: &mut fnv_game::Game<'_>, q: fnv_sim::FormId) {
-    use fnv_game::oblivion_chargen::{enqueue_oblivion_menu, OblivionMenuKind, QUEST_MQ01};
-    if tutorial_quest(q) {
-        game.start_quest(QUEST_MQ01);
-        enqueue_oblivion_menu(game, OblivionMenuKind::RaceMenu);
-    }
-}
-
-#[test]
-fn imperial_dungeon_recognizes_both_opening_quests() {
-    use fnv_sim::FormId;
-    assert!(tutorial_quest(FormId(0x2466e)));
-    assert!(tutorial_quest(FormId(0x1e723)));
-    assert!(!tutorial_quest(FormId(0x1000123)));
-}

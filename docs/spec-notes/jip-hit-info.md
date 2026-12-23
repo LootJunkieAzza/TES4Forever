@@ -90,7 +90,7 @@ GetWeaponOnHitSetting weapon → 0 normal formula, 1 dismember only, 2 explode o
 dismember or explode [documented: GetWeaponOnHitSetting]. It is a field of the WEAP
 record, which fnv-esm decodes; SetWeaponOnHitSetting changes it for the session.
 
-## 5. For NVForever (J7)
+## 5. For TES4Forever (J7)
 
 - fnv-combat's hit record is the source. Every firing of SetOnHitEventHandler and OnHit
   needs its own hit record: attacker, weapon, projectile or explosion reference, health,
@@ -105,7 +105,7 @@ record, which fnv-esm decodes; SetWeaponOnHitSetting changes it for the session.
   to attack the player) or StartCombat. They give values for attacker, weapon, location
   and 3D data that a placed explosion leaves empty.
 
-## 6. NVForever implementation notes
+## 6. TES4Forever implementation notes
 
 - `GetHitProjectile`: returns the hit's live projectile reference (`PROJ`, `GetType == 51`,
   created by `Game::projectile_fired`) on projectile impacts, the hit's live explosion
@@ -114,7 +114,7 @@ record, which fnv-esm decodes; SetWeaponOnHitSetting changes it for the session.
   GSDocMitchellHouse (0x00103DF9), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN
   57.30, 10 official base masters, #3678 / PR #3679 probe
   w1_3606_hit_3d_dir_and_base_damage; jip-hits; no DLL or source consulted]`. `[design]`
-  NVForever currently dispatches one `SetOnHitEventHandler` firing per blast (with the
+  TES4Forever currently dispatches one `SetOnHitEventHandler` firing per blast (with the
   explosion reference and flag 8 set) rather than emitting the original's preceding
   zero-damage firing.
 - `GetHitBaseWeaponDamage`: returns `fnv_combat::damage::Damage::base + crit_bonus` on
@@ -142,7 +142,7 @@ record, which fnv-esm decodes; SetWeaponOnHitSetting changes it for the session.
   57.30, 10 official base masters, #3678 / PR #3679 probe
   w1_3606_hit_3d_dir_and_base_damage: pre-hit Ar_Size -1, South->North +Y and East->West -X
   10mm shots, GrenadeFragExplosion all zeros; jip-hits; no DLL or source consulted]`.
-  `[design]` For player melee hits (`engine/nvf-play/src/combat.rs::melee`), NVForever
+  `[design]` For player melee hits (`engine/nvf-play/src/combat.rs::melee`), TES4Forever
   records the player's normalized look direction (`player.look_dir()`) as `hit_dir` for
   `GetHit3DData 1` (unprobed for melee swings in the original game).
 - `GetHitExtendedFlag`: takes a 0-based bit index (passing bitmask `256` returns `0`)

@@ -31,7 +31,7 @@ continuing the script). Verbatim probe output:
 - `PROBE|w4g_01_getisformtype_case|weapBase(WEAP=0,weap=0,Weap=0,DOOR=0)`
 - `PROBE|w4g_01_getisformtype_case|weapRef(WEAP=1,weap=0,Weap=0,DOOR=0)`
 
-[design] NVForever resolves the calling subject through `functions::base_of` requiring
+[design] TES4Forever resolves the calling subject through `functions::base_of` requiring
 `base != subject` so placed references, spawned references (`PlaceAtMe`), `Player`
 (`0x14`), and temporary inventory references resolve to their base form while direct
 base forms (including `WEAP`, whose `base_of` returns itself for perk conditions) return

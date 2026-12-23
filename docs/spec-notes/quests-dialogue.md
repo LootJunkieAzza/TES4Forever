@@ -75,7 +75,7 @@ recorded in §5.
   while the objective is shown, every target whose conditions pass appears on the compass
   and map [documented: Quest Objectives Tab]. "Compass Markers Ignore Locks" makes the
   route to the target ignore locked doors [documented].
-- **Target conditions (NVForever, ESM gap audit row 17).** Record layout: each `QSTA`
+- **Target conditions (TES4Forever, ESM gap audit row 17).** Record layout: each `QSTA`
   (target reference, flags byte, bit 0 "Compass Marker Ignores Locks") is followed by
   its own `CTDA` items [documented: xEdit wbDefinitionsFNV.pas QUST; schemas/fnv
   gameplay.json].
@@ -91,7 +91,7 @@ recorded in §5.
     reference, so it reads 0 [hypothesis: what the original does with an invalid run-on is
     not documented].
   - Evaluated with the shared condition evaluator and its AND/OR grouping (§3).
-  - **When**: the markers follow the conditions as they change. NVForever evaluates the
+  - **When**: the markers follow the conditions as they change. TES4Forever evaluates the
     active quest's targets four times a second [hypothesis: the original's rate is not
     documented; a quarter second does not show on a map], and the console's
     ShowQuestTargets / MoveToQuestTarget evaluate when called. A target that fails is not
@@ -100,7 +100,7 @@ recorded in §5.
     on the Trail" objective 10 marks the Broc Flower only while the player carries none
     (and the quest's variable 2 is 0), and the Xander Root likewise.
   - **Compass Marker Ignores Locks**: a target indoors is marked outdoors at a door into
-    its interior; NVForever picks a door that is not locked when there is one, and the
+    its interior; TES4Forever picks a door that is not locked when there is one, and the
     first door when the target ignores locks or every door is locked [hypothesis: the
     Objectives Tab describes a path that avoids locked doors "if possible"]. Only doors in
     the world count, on the compass's way through doors and on the world map alike: a
@@ -113,7 +113,7 @@ recorded in §5.
     doors/activators will no longer give rollover text and cannot be activated"], so
     nobody can pass it [hypothesis: the original's marker path skips doors that cannot be
     used, as the Objectives Tab's path avoids locked ones; observed: a co-op play session
-    on 2026-12-06, FNV 1.4.0.525 with NVForever: after the Hoover Dam battle's script
+    on 2026-12-06, FNV 1.4.0.525 with TES4Forever: after the Hoover Dam battle's script
     destroyed the power plant's tower door VHDPowerPlantTowerElev02REF (0x00133881), the
     compass and the Pip-Boy's maps still led to it for the quest target 0x040039EB, while
     the way in was the next door along, VHDPowerPlantTowerElev03REF (0x00133899)]. The

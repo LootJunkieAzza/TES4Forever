@@ -26,7 +26,7 @@ over FalloutNV.esm (2026-10-20). The player's own jump is physics.md §6.3 and �
   join the same two triangles both ways [observed: navmesh.md §3, 2,471 up and 2,472 down
   links].
 - **Allow Falls** [documented: GECK wiki Packages, Flags tab]: "Actors will not jump off
-  of an elevation that will cause damage unless this flag is set." NVForever's packages
+  of an elevation that will cause damage unless this flag is set." TES4Forever's packages
   let an actor's path use all downward ledge links with this flag (`fnv_ai::Ai::path_params`).
   [design, #2532] Without it, authored downward links up to `fJumpFallHeightMin` are
   available only after ordinary routing returns unreachable. Ordinary A* and path
@@ -65,7 +65,7 @@ over FalloutNV.esm (2026-10-20). The player's own jump is physics.md §6.3 and �
   radroach's attacks `h2hattack{left,right}_jump.kf`; people also have the scripted idles
   `dlc04runandjumpdown.kf` and `dlcanchjumpdown.kf`.
 
-## 3. Ledges in NVForever [design on §1 and §2]
+## 3. Ledges in TES4Forever [design on §1 and §2]
 
 - **Where**: a path planned with ledges allowed (`PathParams::ledges`: a package with Allow
   Falls, or `--npc-ledges` for `--npc-travel`) that crosses a ledge link is split there
@@ -109,7 +109,7 @@ over it.
 ## 4. Obstacles [design]
 
 How the original decides that an NPC jumps what it walks into is not documented. In
-NVForever an actor walked by the character controller, standing on the ground, that made
+TES4Forever an actor walked by the character controller, standing on the ground, that made
 less than 30% of the way it asked for in its last physics step probes straight ahead
 along its way, from its radius plus 24 units: at 28 units above its feet (above the step
 the controller climbs, 24) and at 69.6 (8 above a jump's apex). Something low and nothing

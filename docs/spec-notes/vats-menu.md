@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/tiles/vats_menu.rs` (what
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/tiles/vats_menu.rs` (what
 is written into the file's tiles), `engine/nvf-play/src/vats_mode.rs` (the rules); the
 design: `docs/design/vats-classic.md` §11.
 
@@ -76,7 +76,7 @@ second. Everything drawn sits in one branch in the HUD's main colour.
   their `string` and `listindex`; the special attack buttons' words; the menu's `alpha`
   [hypothesis: the traits the file reads and never sets].
 
-## 4. What NVForever writes
+## 4. What TES4Forever writes
 
 In `tiles/vats_menu.rs`, `write`; each choice is tagged there.
 
@@ -89,13 +89,13 @@ In `tiles/vats_menu.rs`, `write`; each choice is tagged there.
 | `_LimbName`, `_LimbNameVisible` | the part's name from the body part data; shown for the selected part | observed: screenshots ("Head", "Torso" over the selected part only) |
 | `_MeterPercent` | the part's condition, 0 to 1 | hypothesis (the meter's range is documented, what fills it is not) |
 | part box `alpha` | 215 selected, 255 the others | observed: screenshots (the selected part's box and name are fainter; it is lit on the body); the number is by eye |
-| Select `visible`, `_PCButtonText` | shown with the left button's hint while the pointer is on a part | observed: screenshots (Select and its hint only with the pointer on a part); the hint's words are NVForever's |
+| Select `visible`, `_PCButtonText` | shown with the left button's hint while the pointer is on a part | observed: screenshots (Select and its hint only with the pointer on a part); the hint's words are TES4Forever's |
 | arrows' `mouseover` | 1 while the pointer is on one | documented (the file switches the picture by it) |
 | row `string`, `listindex` | `<target>: <part>` from the data names (target alone without parts), the attack's place in the queue | [design, #2659] colon joiner; [documented: issue #2659 item 1] capture description; documented (`listindex`) |
 | row `height`, list `height`, `_scroll_delta` | the text's height; six rows | documented (the prefabs' comments) |
 | list `childcount` | its live children | hypothesis (the tree does not keep it) |
 | Accept `target` | on with an attack queued | design |
-| special attack 1 `string`, `visible` | NVForever's words for the weapon's special attack | design (the moves' names are not in the data) |
+| special attack 1 `string`, `visible` | TES4Forever's words for the weapon's special attack | design (the moves' names are not in the data) |
 | special attack 2 `visible` | off | design (no weapon record has a second) |
 | `screen()` `cropx`, `cropy` | 15 while the screen is up | hypothesis (dialogue-menu.md §6.2) |
 
@@ -107,12 +107,12 @@ their own words.
 ## 5. What the screenshots show beyond the table [observed: screenshots]
 
 - The target's name and health bar are the HUD's enemy bar at the bottom middle, shown
-  at full health. NVForever shows the same bar and moves it to the top [design: the
+  at full health. TES4Forever shows the same bar and moves it to the top [design: the
   fork owner].
 - The selected part is covered on the body in the interface's amber with fine
   horizontal lines (vats-classic.md §12).
 - No crosshair, no arms or weapon of the player's in the picture.
-- The hints are a key or a mouse-button abbreviation and a bracket. NVForever writes
+- The hints are a key or a mouse-button abbreviation and a bracket. TES4Forever writes
   its own words: "[E]", and on this screen "[RClick]" after Return and "[LClick]"
   after Select (`vats_menu::RETURN_HINT`, `SELECT_HINT`). The built-in
   `sPCMenuHintRMB` stays "[Right Click]" for the other menus; it is longer than the
@@ -120,7 +120,7 @@ their own words.
   engine's screenshot at 1280 x 720]. The abbreviations on the original's screen are
   not carried over.
 - With Select shown the column reads Select, Return, Accept; the file's own places
-  give Select, Accept, Return, which is what NVForever draws [hypothesis: the
+  give Select, Accept, Return, which is what TES4Forever draws [hypothesis: the
   original's code moves them].
 - Limb boxes far from the body: an arm's box stands well off to the side (Sunny
   Smiles's right arm at 0%), not on the limb.
@@ -134,7 +134,7 @@ their own words.
 
 ### Wave 6D-6 outside-VATS queries and `ExcludedCombatActions` [observed]
 
-- [observed: Fallout: New Vegas `1.4.0.525` (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)` + `ShowOffNVSE Plugin 184` + `JohnnyGuitarNVSE 528`, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (strictly read-only `PrintToConsole` probes; zero DLL, PDB, or third-party source consulted; `tools/capture/nvse/catalogs/wave6d6_promote_observed.json`), `w6d6p2_45_vats_queries_and_excluded`]: Outside VATS, `GetVATSMode` is `0` and `GetVATSTargetHeight` is `0.00`; `GetVATSLeftAreaFree`/`GetVATSRightAreaFree` return scene clearance distances on actors (`1429`/`72` player, `1447`/`54` NPC) and `0`/`0` on non-actor XMarker (NVForever keeps its `[design]` boolean clearance stub until physics clearance raycasting is wired); `Get/SetExcludedCombatActions` preserves bit 26 (`6.71089e+07`):
+- [observed: Fallout: New Vegas `1.4.0.525` (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)` + `ShowOffNVSE Plugin 184` + `JohnnyGuitarNVSE 528`, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (strictly read-only `PrintToConsole` probes; zero DLL, PDB, or third-party source consulted; `tools/capture/nvse/catalogs/wave6d6_promote_observed.json`), `w6d6p2_45_vats_queries_and_excluded`]: Outside VATS, `GetVATSMode` is `0` and `GetVATSTargetHeight` is `0.00`; `GetVATSLeftAreaFree`/`GetVATSRightAreaFree` return scene clearance distances on actors (`1429`/`72` player, `1447`/`54` NPC) and `0`/`0` on non-actor XMarker (TES4Forever keeps its `[design]` boolean clearance stub until physics clearance raycasting is wired); `Get/SetExcludedCombatActions` preserves bit 26 (`6.71089e+07`):
 
 ```text
 PROBE|w6d6p2_45_vats_queries_and_excluded|vm=0|vh=0.00|pl(L=1429,R=72)|npc(L=1447,R=54)|xmk(L=0,R=0)|excl(0=0,5=5,b26=6.71089e+07)

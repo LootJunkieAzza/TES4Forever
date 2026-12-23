@@ -18,7 +18,7 @@ A script resurrection cancels the attempt even while a menu is open. These clock
 and cancellation details require original-game timing confirmation.
 
 [hypothesis] Engineering policy: attempt recovery once per uninterrupted death.
-Read only the current NVForever profile's own save directory, ordered by the
+Read only the current TES4Forever profile's own save directory, ordered by the
 existing save-header timestamp, without preferring manual over quick, auto or
 system slots. Use the existing full format/plugin/remap/body preflight, skip
 unreadable or incompatible files, and skip bodies whose player is already dead.
@@ -35,7 +35,7 @@ the existing refusal to save a dead player and queued-autosave handling remain.
 
 Process qualification (historical authored CPU controls): Ten authored CPU controls passed in an isolated normal engine context
 based on main26e plus six UI ports. They use portable authored records, real
-`Game::kill`/`resurrect`, actual NVForever save files, ECS time/menu resources and
+`Game::kill`/`resurrect`, actual TES4Forever save files, ECS time/menu resources and
 `LoadRequest` messages. They cover setting changes/defaults, pause/resurrection,
 manual/quick/auto ordering, one dispatch, invalid/dead save fallback, absent or
 unreadable profiles, pending loads and preservation of an existing autosave.
@@ -73,7 +73,7 @@ An early Draft may disclose these pending checks without waiting for them.
 Implementation context (public source `7bec60cebfe115ab863cf7d11358e26b61fdca5d`):
 `tools/smoke/smoke/runner.py::game_env` supplies `NVF_PLAY_AIDS_FROM_SCRIPTS` to canonical
 `--play` launches; `engine/nvf-play/src/test_aid.rs::drives_run` distinguishes driving
-and measuring aids. `SaveConfig::default` selects the explicit NVForever home
+and measuring aids. `SaveConfig::default` selects the explicit TES4Forever home
 or the ordinary player profile. The original handoff removed driving aids but
 kept that clock marker and the same profile. A smoke death could therefore
 select a real player save and leave its observation run. This is a source-backed
@@ -105,7 +105,7 @@ and NPC resurrection keep their existing behavior. The existing handoff still
 preserves the profile and explicit handoff-exit/measuring exceptions, but drops
 the driving aids and assisted script-clock marker in the successor.
 
-Authored coverage includes actual recovery-update controls over typed NVForever
+Authored coverage includes actual recovery-update controls over typed TES4Forever
 saves in fresh, owned child processes, ordinary/measuring preservation,
 assisted defaults, owned opt-in and refused opt-ins. A separate real-process
 handoff control records the OS-delivered argv/environment, then executes a fresh

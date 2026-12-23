@@ -1,11 +1,11 @@
-//! Oblivion (TES4) per-instance Repair (`P1-B5`) and per-item Recharge (`P1-B6`) rules & helpers.
+//! Oblivion (TES4) per-instance Repair and per-item Recharge rules & helpers.
 //!
-//! - **Repair (`P1-B5`)**: Converts condition fractions (`0.0..=1.25`) to Oblivion percentages
+//! - **Repair**: Converts condition fractions (`0.0..=1.25`) to Oblivion percentages
 //!   (`0.0..=125.0`) at the boundary, enforces Journeyman (`50+`) enchanted eligibility,
 //!   includes `100%` pristine gear when Expert (`75+`) over-repair is allowed (`100 -> 125%`),
 //!   rolls hammer breakage per instance (stopping when hammers run out; Master `100` never
 //!   breaks), and keeps NPC merchant repair pricing strictly separated (`100%` ceiling).
-//! - **Recharge (`P1-B6`)**: Builds an enchanted-only charge-bearing instance list with
+//! - **Recharge**: Builds an enchanted-only charge-bearing instance list with
 //!   individual `(current_charge, max_charge)` per item (never mundane weapons, never sharing
 //!   one meter across all weapons), preserves selected identity across redraws, and commits
 //!   charge + soul gem/gold consumption strictly against the selected instance.
@@ -62,7 +62,7 @@ pub fn is_item_enchanted(
     false
 }
 
-/// Collects all player weapons/armor eligible for display in Repair (`P1-B5`).
+/// Collects all player weapons/armor eligible for display in Repair.
 ///
 /// - Hammer repair with Expert Armorer (`>= 75`): ceiling is `1.25` (`125%`), so `100%`
 ///   gear IS included for over-repair!
@@ -173,7 +173,7 @@ fn set_oblivion_condition_one(
 
 /// Executes per-instance Oblivion hammer repair through `perform_repair_hammer`,
 /// enforcing Journeyman enchanted eligibility, hammer break rolls, `100->125%` Expert
-/// over-repair, and atomic condition readback onto `game.world` (`P1-B5`).
+/// over-repair, and atomic condition readback onto `game.world`.
 pub fn execute_hammer_repair_batch(
     game: &mut fnv_game::game::Game<'_>,
     items: &[RepairableItem],
@@ -232,7 +232,7 @@ pub fn execute_hammer_repair_batch(
 }
 
 /// Executes NPC merchant service repair per-instance (`100%` ceiling, gold priced via
-/// `perform_service_repair`), strictly separated from player Repair Hammer rules (`P1-B5`).
+/// `perform_service_repair`), strictly separated from player Repair Hammer rules.
 pub fn execute_merchant_repair_batch(
     game: &mut fnv_game::game::Game<'_>,
     items: &[RepairableItem],
@@ -275,7 +275,7 @@ pub fn execute_merchant_repair_batch(
     Ok((repaired, total_paid))
 }
 
-/// Stable identity key for one charge-bearing enchanted item instance (`P1-B6`).
+/// Stable identity key for one charge-bearing enchanted item instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RechargeItemKey {
     pub form_id: FormId,
@@ -295,7 +295,7 @@ impl RechargeItemKey {
     }
 }
 
-/// One genuinely enchanted, charge-bearing weapon in the player's inventory (`P1-B6`).
+/// One genuinely enchanted, charge-bearing weapon in the player's inventory.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RechargeableItem {
     pub key: RechargeItemKey,
@@ -381,7 +381,7 @@ fn resolve_weapon_max_charge(
     None
 }
 
-/// Builds the charge-bearing enchanted item list for the Recharge panel (`P1-B6`).
+/// Builds the charge-bearing enchanted item list for the Recharge panel.
 ///
 /// Mundane weapons are strictly excluded. Each item reports its own individual
 /// `(current_charge, max_charge)`.

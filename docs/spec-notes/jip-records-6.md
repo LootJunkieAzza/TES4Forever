@@ -16,7 +16,7 @@ and by the game.
 "only usable with object types that have Destruction Data"]. A form without destruction
 data reads 0, none or "".
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetDestructionDataHealth `object [health]` | DEST's `health` (`i32`); `SetDestructionDataHealth` returns 0 [observed: gaps8, 75 reads back], ignores forms without destruction data [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters, clean-room script probe jip_13_dest_health_no_dest_form (GetDestructionDataHealth/SetDestructionDataHealth): 0,0,0; no DLL or source consulted], ignores NaN/infinity [hypothesis], and updates `Game::destruction` (`Jip6State::destruction`) |
 | GetDestructionDataNumStages `object` | count of DSTD stages on `Game::destruction` (reference resolves to its base) [documented: GetDestructionDataNumStages; observed: gaps3] |
@@ -54,7 +54,7 @@ models and explosions, VATS targeting, GetDestructionStage). Session destruction
 `put_session` and are not saved in `GameSnapshot` [documented: AddDestructionStage, "the
 changes will not be saved with the game"; hypothesis: carried across same-run loads]. The
 page says the changes reach only references made after the call [documented: AddDestructionStage, "no effect on
-existing references"]; NVForever reads a base's data each time a reference is damaged, so
+existing references"]; TES4Forever reads a base's data each time a reference is damaged, so
 existing references take them too [decision: one store per base, nothing kept per
 reference].
 
@@ -63,7 +63,7 @@ reference].
 `[baseForm]`, else the calling reference's base [documented: the pages' examples,
 `RexRef.GetCreatureDamage` and `GetCreatureDamage Rex`]. Not a creature: 0 / none.
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetCreatureDamage `[damage] [baseForm]` | DATA's damage (the unarmed attack's), which combat's creature attack reads too (`Game::creature_attack`); held to 0-65535 (70000 reads 65535, -1 reads 0) [observed: jip6 cr.setdamage.*, jip6b cr.dmg.*]; NaN is not set |
 | GetCreatureReach `[baseForm]` | RNAM |
@@ -78,7 +78,7 @@ from its whole list (follow-up: drawing only the models toggled on).
 
 ## 3. Messages
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetMessageFlags `message [flags]` | DNAM: 1 Is Message Box, 2 Auto-display [documented]; `7` (`> 3`) is rejected without mutating flags (`mf=1->1`) [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only probe; zero writes to game install or Saves), `w6d2p3_47_jip6_messages_creatures_and_bptd` (`tools/capture/nvse/catalogs/wave6d2_set_message_flags_bounds.json`): `PROBE\|w6d2p3_47_jip6_messages_creatures_and_bptd\|mf=1->1\|md=0->1\|cr(h=1->0,t=1/1,n=5)\|bp=[W6D2Head]`; zero DLL, PDB, or third-party source consulted]; rejecting `< 0` (e.g., `-1`) and truncating fractional values (`.trunc()`) are [hypothesis], and ignoring omitted/non-finite arguments is [design]; ShowMessage shows a message as a box by the changed flag |
 | SetMessageDisplayTime `message seconds` | TNAM, the seconds a corner message stays; a negative value, one past the u32 field, NaN or infinity is not set [hypothesis] |
@@ -100,4 +100,4 @@ Equal after the fixes: jip6 90 of 92, jip6b 32 of 37. Left:
   and built (`nvse_jip6.rs`): jip6 91 of 91, jip6b 37 of 37 since;
 - `SetNthDestructionStageTrait rObj 1 1 3.5` did not compile in the game ("script did not
   compile"): a fractional literal for this argument is refused by the game's compiler
-  [observed], and by NVForever's runtime compile since #2037 (ext-syntax.md §11).
+  [observed], and by TES4Forever's runtime compile since #2037 (ext-syntax.md §11).

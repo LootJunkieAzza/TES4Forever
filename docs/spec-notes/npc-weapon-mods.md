@@ -2,11 +2,11 @@
 
 Tags as in `nif.md`: `[documented]` cites a public page or file, `[observed]` records a
 measurement in the original game, `[hypothesis]` marks an unconfirmed reading, and
-`[design]` marks NVForever's own engineering choices.
+`[design]` marks TES4Forever's own engineering choices.
 
 Per the 2026-11-24 owner ruling (`docs/design/extender-compat.md` §8.4, `#3607` / `#3794`),
 JIP LN NVSE Plugin `[GamePatches]` entries are never read from `jip_nvse.ini`. Each wanted
-patch becomes a named, **off-by-default** NVForever setting in its own issue and PR.
+patch becomes a named, **off-by-default** TES4Forever setting in its own issue and PR.
 
 ## 1. Source
 
@@ -26,7 +26,7 @@ patch becomes a named, **off-by-default** NVForever setting in its own issue and
 - **Original unmodded game:** does not randomly attach weapon mods to NPC weapons based on
   NPC level.
 
-## 2. NVForever option and behaviour
+## 2. TES4Forever option and behaviour
 
 - **Setting (`[design]`):** `npc-weapon-mods` under **Gameplay › Game** (label `"NPC weapon
   mods"`, stored in `TES4Forever.ini` `[Settings]`, **off by default**). Uses JIP LN `57.30`'s
@@ -52,13 +52,13 @@ patch becomes a named, **off-by-default** NVForever setting in its own issue and
   weapon. Respawns (`respawn::recreate`), inventory resets (`ResetInventory`,
   `ResurrectActorEx` with inventory reset), and leveled resurrections (`resurrect::roll_again`)
   clear the marker and re-evaluate the freshly outfitted weapon.
-- **Deterministic per-NPC RNG stream (`[design]`):** NVForever mixes `(world_seed,
+- **Deterministic per-NPC RNG stream (`[design]`):** TES4Forever mixes `(world_seed,
   actor_form_id, weapon_form_id, rolls)` with a SplitMix64 stream rather than mutating the
   shared simulation leveled-list RNG, so enabling the option does not perturb unrelated
   leveled-list rolls.
 - **Multi-mod probability curve (`[design]`):** JIP LN's INI comment states qualitatively that
   *"Weapons have a chance to include multiple mods, though 2 mods is rare, and a fully-modded
-  weapon is uncommon"* without publishing exact sub-probabilities. NVForever's own curve when
+  weapon is uncommon"* without publishing exact sub-probabilities. TES4Forever's own curve when
   the initial `chance_pct(level)` roll succeeds is:
   - 1 available slot: 1 mod (100%).
   - 2 available slots: 1 mod (80%), 2 mods (20%).

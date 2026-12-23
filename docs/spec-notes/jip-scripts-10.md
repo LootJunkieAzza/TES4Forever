@@ -12,7 +12,7 @@ original what the [hypothesis] values below leave open.
 
 ## 1. Quests and objectives
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | AddObjectiveTarget, RemoveObjectiveTarget `quest index ref` | the objective's target list, an objective already displayed only [documented: "these Objectives must be already Displayed"]; added at the end, once |
 | SetObjectiveNthTarget `quest index n ref` | the n-th target (from 0) becomes the reference; past the end nothing [hypothesis] |
@@ -29,27 +29,27 @@ script added has no conditions, and one from the record keeps its record's [hypo
 
 ## 2. Perks and factions
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
-| GetAllPerks `[forTeammates] [includeHidden]` | the player's own perks, or those for teammates; another actor's own perks (NVForever gives NPCs their perks, as JIP's uNPCPerks), with the teammate perks for a teammate when asked; hidden perks (PERK DATA hidden) only when asked [documented] |
+| GetAllPerks `[forTeammates] [includeHidden]` | the player's own perks, or those for teammates; another actor's own perks (TES4Forever gives NPCs their perks, as JIP's uNPCPerks), with the teammate perks for a teammate when asked; hidden perks (PERK DATA hidden) only when asked [documented] |
 | RemoveAllPerks `[forTeammates]` | the player's perks (each leaves as RemovePerk's does), or those for teammates; another actor's own [documented] |
 | GetFactions `[baseActor]` | the reference's factions now (`functions::actor::factions_of`) in the base record's order, then any added [observed: Doc Mitchell], or the base's own (its template's when it takes its factions from one) [documented] |
 
 ## 3. Script variables, scripts and their blocks
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | AddScriptVariable `"name" [quest]` | a new variable of the reference's or the quest's script, read and set by name with GetVariable, GetRefVariable, SetVariable, SetRefVariable [documented]; 1 when added and 1 again for a dynamic name added before, and 0 for a name already declared in the script [observed: `jip_30_addscriptvariable_existing` (`1,1`); Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-24, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, `w4d_23_add_script_var_dup` (`tools/capture/nvse/catalogs/wave4d_extenders.json`, #3679): `new(1,1,v=42.0)|decl(has1=0,ret1=1,has2=0,ret2=1) \| hasDecl=1,addDecl=0|new1=1,new2=1`; no DLL or source consulted]; saved with the game [documented] |
 | RemoveScriptVariable, HasVariableAdded `"name" [quest]` | the added variable goes (its value too), whether it was added [documented] |
 | RemoveAllAddedVariables `[quest]` | every variable added to that script [documented] |
-| ClearJIPSavedData `scriptVars linkedRefs auxVars refMaps` | the added variables, SetLinkedReference's links, the calling mod's (1) or the public (2) permanent auxiliary variables and RefMaps [documented]. NVForever does not keep which mod added a variable or a link, so 1 clears them all [hypothesis] |
+| ClearJIPSavedData `scriptVars linkedRefs auxVars refMaps` | the added variables, SetLinkedReference's links, the calling mod's (1) or the public (2) permanent auxiliary variables and RefMaps [documented]. TES4Forever does not keep which mod added a variable or a link, so 1 clears them all [hypothesis] |
 | SetScriptDisabled, GetScriptDisabled `scriptOrList [disable]` | no block of the script runs; its variables still read and set [documented; observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only probe; zero writes to game install or Saves), `w6d2_40_script_disabled_events_and_children` (`tools/capture/nvse/catalogs/wave6d2_jip_lutana_observed.json`): `PROBE\|w6d2_40_script_disabled_events_and_children\|sd=0->1\|ev=0->1,1\|ch=-1/-1\|mm=0,1,0\|wd=0->1,dr=0`; zero DLL, PDB, or third-party source consulted] |
 | SetScriptEventDisabled, GetScriptEventDisabled `formOrList "events" [disable]` | the event blocks named (space-separated) do not run, for a reference or every reference of a base form, or a list's forms [documented] |
 | FakeScriptEvent `"event" [filter]` | the reference's (or inventory reference's) block of that event runs with the filter as its object, a block switched off too; not OnActivate, not a quest's [documented]; 1 when a block ran |
 
 ## 4. References
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetLinkedChildren | the references whose linked reference is this one (SetLinkedReference counted), in FormID order [documented] |
 | GetEnableChildren | the placed references whose enable parent (XESP) is this one, by FormID [documented] |
@@ -59,15 +59,15 @@ script added has no conditions, and one from the record keeps its record's [hypo
 
 ## 5. Text files
 
-Under the game's folder for the original; NVForever's layer for NVForever
+Under the game's folder for the original; TES4Forever's layer for TES4Forever
 (`crate::mod_files`; never the game folder: CLAUDE.md, install-layout.md).
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | ReadStringFromFile `path [startLine] [count]` | the lines from startLine (1 the first), count of them, of at most the file's first 16384 characters [documented], joined by line breaks with none after the last [observed]; a missing file "" [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters, clean-room script probe jip_32_readstringfromfile_missing (ReadStringFromFile): 0; no DLL or source consulted] |
 | WriteStringToFile `path append "text" vars…` | the formatted text, appended or in place of the file; 1 when written [documented]; an append to a file with text starts on a new line, line breaks LF [observed] |
 | ModLogPrint `indent "text" vars…` | a line in `Mod Logs\<plugin>.log` [documented: the folder and the name]; a tab per indent level [hypothesis]; nothing from a script of no plugin [hypothesis] |
-| RunBatchScript `path` | the file's source runs at once on the calling reference, or the player; 1 when it was read and ran without an error [documented]. Form IDs in quotes as the page shows them compile only where NVForever's compiler takes them [hypothesis, probe] |
+| RunBatchScript `path` | the file's source runs at once on the calling reference, or the player; 1 when it was read and ran without an error [documented]. Form IDs in quotes as the page shows them compile only where TES4Forever's compiler takes them [hypothesis, probe] |
 
 ## 6. Follow-ups
 
@@ -89,7 +89,7 @@ The observer session ran set `jip10` on the probe save (nvfairport); lab `L5.ext
 
 Rows that read the save's own state (GetQuests, GetActiveObjectives, GetQuestObjectives on
 VMS01, the player's perks) cannot match a candidate that starts from the records alone; they
-show the elements are quest forms and objective indices as numbers, which NVForever gives.
+show the elements are quest forms and objective indices as numbers, which TES4Forever gives.
 
 ## Wave 6D-9 Live Observation (2026-11-25)
 

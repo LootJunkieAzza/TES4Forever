@@ -686,7 +686,7 @@ in the 5C captures (layer5-captures.md §5) unless tagged:
 
   Applying the observed result to other Start Game Enabled quests, including the
   installed MCM quest in #3916, remains [hypothesis]. A stopped Start Game Enabled quest
-  runs again after an external reset, in NVForever (`functions::quest::reset_quest`) as in
+  runs again after an external reset, in TES4Forever (`functions::quest::reset_quest`) as in
   the original
   [observed: capture o36e_reset_stopped_3916, 2026-12-06, from `coc
   GSProspectorSaloonInterior`]: `StopQuest` on `VDeadSea` and `VFreeformGoodsprings`
@@ -808,7 +808,7 @@ the original (test `snapshots_round_trip`).
 | OnAdd / OnEquip / OnUnequip | AddItem (each item of a form list), pick-up, EquipItem / UnequipItem, on the item's script, inside the call; the item's GameMode follows by the next frame | [documented: AddItem's OnAdd; per call, not per item, hypothesis; observed: OnAdd then GameMode by the next frame, `L5.quest.onadd_gamemode`] |
 | OnDeath | KillActor | [hypothesis: at once] |
 | SayToDone | when a line said by SayTo or Say ends, after its end result script (§7.7); also the runner input `say_to_done` | after Say too [documented: GECK tutorials, level-design.md §11.2 D1]; the order [hypothesis] |
-| OnTriggerEnter / OnTrigger / OnTriggerLeave | runner inputs (`trigger_enter`); in `nvforever --play` any actor's capsule against the volume (docs/design/layer5-play.md §3) | who and how [documented: level-design.md §11.2 T1–T3]; Enter before OnTrigger on the entering frame [hypothesis] |
+| OnTriggerEnter / OnTrigger / OnTriggerLeave | runner inputs (`trigger_enter`); in `tes4forever --play` any actor's capsule against the volume (docs/design/layer5-play.md §3) | who and how [documented: level-design.md §11.2 T1–T3]; Enter before OnTrigger on the entering frame [hypothesis] |
 | OnPackageStart/Done/Change | runner inputs until Layer 6 | — |
 
 A dead actor's default activation opens its inventory (the loot menu) [observed:
@@ -842,7 +842,7 @@ state and one call per frame:
   is 1001, the name, race, tag-skill, trait and S.P.E.C.I.A.L. menus have their codes),
   and boxes wait in `Game::boxes`. The engine should show `game.menu` and call
   `game.close_menu()` when the player closes it (OK / Done) and `game.press_button(b)` for
-  a button, instead of overwriting `game.menu` every frame. `nvforever --play` does so
+  a button, instead of overwriting `game.menu` every frame. `tes4forever --play` does so
   since 5D round 2 (docs/design/layer5-play.md §2): it sets `game.message_box.pressed`
   before the frame's tick and calls `close_menu` after it, so a `MenuMode 1001` block
   still reads the button once (with `press_button` the box would close before MenuMode
@@ -1203,7 +1203,7 @@ The capture job is
 See the [fixture build and replay instructions](../../tools/capture/jobs/v11/quest_self_cast_observer.md)
 and the [recorded results](https://github.com/jojokengly/NVForever/tree/432bda03eaf0c6fd5b683e8e87eda45eff7b0b88).
 
-[design, #5470] NVForever applies direct quest `GameMode` player self-casts
+[design, #5470] TES4Forever applies direct quest `GameMode` player self-casts
 after the quest finishes its `GameMode` pass. For direct quest `MenuMode` player self-casts made under a
 message box, queue the casts in call order and apply them on the first gameplay
 frame that can accept them. The queue belongs to the running game. Other
@@ -1310,7 +1310,7 @@ quests run in FormID order, 5 s (their quest delay 0) after the game starts: Cla
 Mercenary, Caravan, Tribal. In the game the next box came 0.45–1.4 s after a close
 [observed, §10.2]; here 1 frame (they were all due) — a difference.
 
-[design, #5265] NVForever's Pip-Boy is an exception to the queueing rule above.
+[design, #5265] TES4Forever's Pip-Boy is an exception to the queueing rule above.
 A scripted message can open over the current page and own its input while the page
 stays open. See [message-menu.md §4](message-menu.md#4-what-nvforever-does).
 
@@ -1344,7 +1344,7 @@ at random, Say Once a Day), and a response is timed in one place
   spans of Doc Mitchell's lines (29 characters: 2.9 s; three lines of 193: 15.4 s; two of
   129: 10 s), §10.2–10.3]. Since step D3 a response lasts as long as its voice file
   when the runtime is given the files (`Game::voice`; `fnvtool script run` and
-  `nvforever --play` do so), and keeps this fitted length otherwise or when it has no
+  `tes4forever --play` do so), and keeps this fitted length otherwise or when it has no
   file; the sounds leave the captured spans 0.3 to 0.4 s per line short
   [observed: docs/spec-notes/voice.md §8]. Only game time counts (menus stop a line) [hypothesis, consistent with Doc's
   stage 60 line ending after the message boxes, §10.3].

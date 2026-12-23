@@ -16,7 +16,7 @@ engine's residents (`engine/nvforever/src/residents.rs`, the log) and container 
 
 ## 1. Hiring is the game's own scripts
 
-There is no hire system of NVForever's. A companion's recruit line runs a result script that
+There is no hire system of TES4Forever's. A companion's recruit line runs a result script that
 does everything [observed: FalloutNV.esm, Boone's INFO 0x0015F30D and 0x0015D162, decompiled
 with `fnvtool script decompile`]:
 

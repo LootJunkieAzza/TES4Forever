@@ -1,5 +1,10 @@
 # Smoke scenarios, one file each
 
+> **New Vegas only, for now.** Every scenario here names *Fallout: New Vegas* cells,
+> records and saves and runs with a New Vegas `Data` folder. None exists for Oblivion yet
+> (docs/status.md, section 0): one is added as a file here like any other, and says in its
+> `source` or `note` that it needs Oblivion's `Data`.
+
 Every smoke test of `python tools/smoke` (runner: [cli.py](../smoke/cli.py)) is a
 `[[scenario]]` in a file of its own here (#7965). A new file does not conflict with another
 pull request's new file. The runner's settings shared by every scenario (the masters, the

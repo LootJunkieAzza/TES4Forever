@@ -8,7 +8,7 @@ points ([levelup](levelup.md) §9); this note adds the argument tabs, the other 
 and the combat entry points. Code: `fnv_game::perks` (evaluation),
 `fnv_combat::damage::PerkHooks` / `EntryOps` (the hit), `nvf-play` `combat.rs`
 (`hit_perks`, `blast_perks`, `player_weapon_perk`) and `vats_mode.rs` (AP cost).
-Every perk of the masters and whether NVForever acts on it: [perk-audit-2026-10-23](../handoff/perk-audit-2026-10-23.md).
+Every perk of the masters and whether TES4Forever acts on it: [perk-audit-2026-10-23](../handoff/perk-audit-2026-10-23.md).
 
 ## 1. Entries, functions and ranks
 
@@ -46,7 +46,7 @@ additional arguments; observed: the masters' entries put their conditions on the
 tabs, below]. Tab 0 is always the perk owner. "Perks" are FalloutNV.esm's entries
 [observed].
 
-| Code | Entry point | Tabs 1, 2 | FalloutNV.esm perks | NVForever |
+| Code | Entry point | Tabs 1, 2 | FalloutNV.esm perks | TES4Forever |
 |---|---|---|---|---|
 | 0 | Calculate Weapon Damage | Weapon, Target | 40 entries: Bloody Mess × 1.05, Cowboy × 1.25 (IsInList on tab 1), Demolition Expert × 1.2/1.4/1.6 (IsWeaponSkillType Explosives on tab 1), Lady Killer / Confirmed Bachelor / Black Widow / Cherchez La Femme × 1.1 (GetIsSex on tab 2), Animal Control and the other challenge perks (GetIsCreatureType on tab 2), Center of Mass × 1.15 (GetVATSValue Targeted Part torso on tab 0), Purifier, Pyromaniac, Laser Commander, Heavy Handed, Unstoppable Force, Spray and Pray × 0.25 (GetInFaction on tab 2) … | the damage before critical damage, every hit by the player (`damage::hit`, `weapon_damage`); a blast's damage (below) |
 | 1 | Calculate My Critical Hit Chance | Weapon, Target | Laser Commander + 10, Set Lasers for Fun + 2/+ 4, Ninja × 1.15 | the chance after the formula, before VATS's bonus |
@@ -138,16 +138,16 @@ wiki snapshot:
 
 - **16, read as Is Stranger** [hypothesis; observed: FalloutNV.esm's only condition on
   16 is on the top-level camera path MysteriousStrangerCameras (00065741), with no
-  parameter, `== 1`; no other record of the masters uses it]. NVForever answers 1 while
+  parameter, `== 1`; no other record of the masters uses it]. TES4Forever answers 1 while
   the shot belongs to a Mysterious Stranger visit, so that path is chosen for the visit
   (vats-mode.md §19).
 - **17, not read** [observed: one condition, on the IDLE VATSPralizingPalm (000C3A12),
-  with no parameter, `== 1`]. NVForever answers 0.
+  with no parameter, `== 1`]. TES4Forever answers 0.
 
 **Crit Effect Is / In List (9, 10).** No record of the masters uses them [observed]. Per
 the page, they are 1 when the action is a critical and its critical effect, a
 self-targeted spell, is the parameter or is in the parameter's list [documented: GECK
-wiki GetVATSValue]. NVForever takes the critical effect to be the weapon's WEAP CRDT
+wiki GetVATSValue]. TES4Forever takes the critical effect to be the weapon's WEAP CRDT
 Effect [documented: xEdit wbDefinitionsFNV.pas WEAP CRDT, "Effect", a SPEL;
 hypothesis: that this is the spell the page means].
 
@@ -161,7 +161,7 @@ Reload, Throw Grenade" [documented: GECK wiki GetVATSValue], with no numbers.
   (DefaultHits, RightIsOpenClose, LeftIsOpenClose, CloseSlowMoCamsRifle,
   DocuCamKillRightRifle), as does ThrownCams]. A kill camera for a kill outside VATS
   asks with action 18, so the KC paths are chosen there and their twins in VATS.
-- **15** [observed: CPTH PlayerDeath `== 1`, IDLE VATSMeleeAttacks `!= 1`]. NVForever
+- **15** [observed: CPTH PlayerDeath `== 1`, IDLE VATSMeleeAttacks `!= 1`]. TES4Forever
   never asks with 15; vats-mode.md §19 reads it as the player's death [hypothesis].
 - A VATS mode attack asks with action 0 [design: #6909; no record tests 0, so any value
   other than 15 and 18 picks the same paths].
@@ -225,7 +225,7 @@ Rat, Heavyweight, Hoarder's carry weight and Long Haul" (perk-audit-2026-10-23 �
 entries [observed: FalloutNV.esm, DeadMoney.esm, OldWorldBlues.esm PERK]. None of them has
 conditions, and all are the player's (`perks::player_has_entry`, `Game::sync_perk_weights`).
 
-| Code | Entry point | Perk | NVForever |
+| Code | Entry point | Perk | TES4Forever |
 |---|---|---|---|
 | 32 | Ignore Broken Lock: "run when the player attempts to open a broken lock; if non-zero, another chance will be granted" | Infiltrator, Set 1 ("can make one more attempt to pick a broken lock") | a broken lock opens the lockpicking menu once more (`lockpick::opening`); breaking it again spends the try (`Locks::retried`, saved), and it stays broken for good |
 | 20 | Ignore Locked Terminal: "run when the player attempts to activate a locked terminal; if non-zero, another chance will be granted" | Computer Whiz, Set 1 ("one extra attempt to hack a locked-down terminal") | a locked-out terminal can be hacked once more (`terminal::opening`); locked out again, the try is spent (`Terminals::retried`, saved as `terminal_retries`) |
@@ -257,7 +257,7 @@ run-speed perks (Travel Light, Tunnel Runner, Implant M-5)" (perk-audit-2026-10-
 §3.5). What each entry point does [documented: GECK wiki Entry Point]; the entries
 [observed: the PERK records].
 
-| Code | Entry point | Perks | NVForever |
+| Code | Entry point | Perks | TES4Forever |
 |---|---|---|---|
 | 4 | Calculate Mine Explode Chance: "run when the actor comes within proximity of an armed mine; modifies the chance of an armed mine detonating" | Light Step Set 0; In My Footsteps (Dead Money) Set 0; ED-E's Light Step (Lonesome Road, NVDLC04EDENoMines) Set 0 under GetIsID ED-E | an actor whose chance is 0 does not start a mine's fuse (`nvf-play` `mines::tick`), logged once a mine `mines: <actor> does not set off mine <ref> … (… Light Step)`; the player's own, and a teammate's with the teammate perks. Chances between 0 and 1 are not rolled [design: the masters set only 0] |
 | 72 | Adjust Explosion Radius | Splash Damage × 1.25 | the radius of every explosion the player (or a teammate with the perk) causes, before its hits, the pushed bodies and the destructibles are found (`combat::owner_weapon_perk` with the cause's weapon on tab 1); the explosion's look is not scaled [design] |
@@ -274,7 +274,7 @@ and Implant Y-3 next" (perk-audit-2026-10-23 §3.7). What each entry point does
 [documented: GECK wiki Entry Point]; the entries, one each with no conditions [observed:
 the PERK records].
 
-| Code | Entry point | Perk | NVForever |
+| Code | Entry point | Perk | TES4Forever |
 |---|---|---|---|
 | 46 | Has Meltdown: "Enemies killed with Energy Weapons explode" | Meltdown, Set 1 ("foes killed by your Energy Weapons … give off a corona of harmful energy. Note: this can cause a chain reaction") | a foe the player (or a teammate with the perk) kills with a weapon of the Energy Weapons skill sets off the DOBJ's Meltdown Explosion (place 24 [documented: xEdit wbDefinitionsFNV.pas DOBJ, "Meltdown Explosion"]; FalloutNV.esm names `MinePlasmaExplosion` 0007078C [observed]) at its body, as the killer's blast with that weapon, so its own kills chain (`nvf-play` `combat::meltdown`, from the hit's `ActorHit`, which now carries the weapon); a body gives one off once |
 | 47 | See Enemy Health: "Enemy Health and DT values are displayed with their health bar" | Living Anatomy, Set 1 (its damage entry was already built) | a line under the enemy bar's name, centred in its red and font, "HP:<health> DT:<dt>", the health whole and the DT to two places (`hud_target::TargetHealth::anatomy_line`; DT as combat counts it, armour and the actor's own) [observed: the owner's screenshot of the original 2026-10-24, a Deathclaw: "HP:250 DT:15.00" under "Deathclaw", about 36 interface units lower] |
@@ -300,7 +300,7 @@ attack-speed perks (Fast Shot, Slayer, Loose Cannon …)" (perk-audit-2026-10-23
 left these until the player body's clips could play faster; they now can: an animation
 layer has a rate, and the reload already used it.
 
-| Code | Entry point | Perks [observed: the entries] | NVForever |
+| Code | Entry point | Perks [observed: the entries] | TES4Forever |
 |---|---|---|---|
 | 37 | Reload Speed | Rapid Reload × 1.25 | already built with Companion Nerve (feb023fa): the reload rate is 0.5 + 0.1 × Agility × the Reload Speed entries, for the cycle and the reload clips (`fnv_combat::attack::reload_rate`, `WeaponAnim::reload_rate`) |
 | 43 | Modify Attack Speed | Fast Shot × 1.2 and Trigger Discipline × 0.8 (IsWeaponSkillType Guns or Energy Weapons on tab 1), Loose Cannon × 1.3 (its list on tab 1), Slayer × 1.3 (Melee or Unarmed), Melee Hacker × 1.05 / 1.1 (Melee), Elijah's Last Words, Atomic!, Ain't Like That Now; Old Vaquero and Causeless Rebel (teammate perks) | the player's attack: a gun's shot cycle (`Timing::with_attack_rate`: the time between shots, the wind-up to the shot and the `Attach` key ÷ the rate; an automatic weapon's fire rate × it [design]) and a melee swing's timing (`SwingTiming`), and the body's attack clip plays at the weapon's Animation × Animation Attack multipliers × the perks (`WeaponAnim::attack_rate`), logged `combat: attacks at x<r> (<weapon>; perks x<p>: <perks>)` and `combat: swings at x<r> …` |
@@ -329,7 +329,7 @@ WeaponsAutomaticMeleeLIST, which the Fists are not in [observed: the FLSTs], so 
 get no roll whatever the fandom page says), And Stay Back Set 0.1 (IsWeaponInList on tab 0, the shotguns; the
 fandom wiki: "per pellet"), Elijah's Last Words Set 0.25 (Melee on tab 1).
 
-NVForever [design where the wiki is silent]: from 0, the attacker's entries with its
+TES4Forever [design where the wiki is silent]: from 0, the attacker's entries with its
 weapon on tab 1 (`combat::perk_knockdown`), rolled once a hit that does not kill: each
 melee blow, each projectile (so each pellet); the player's and a teammate's with the
 perk. A success knocks the target down away from the attacker as a blast's knockdown
@@ -348,7 +348,7 @@ unless it has Stonewall), `HeadCrippleEffect` (Perception −4) for left, right 
 crouched. The perks' DESC [observed]: "perform a Power Attack while running forward /
 moving backwards / moving left or right".
 
-NVForever:
+TES4Forever:
 - An unarmed power attack (the Fists or an Unarmed-skill weapon) in a direction whose move
   the player has is that move (`combat::special_move`, logged `combat: <move> (<dir> power
   attack, unarmed)`): Ranger Takedown and Khan Trick put the DOBJ's effect on the target
@@ -533,7 +533,7 @@ As built: `Game::ingest_on` (and the Pip-Boy's EFFECTS figure, `Game::aid_previe
 point 12 for the user from 1, and `aid::Mods::health` multiplies a beneficial change of
 Health by it (`Mods::on_change`); logged among the use's perks (`aid: the player used …;
 perks: BetterHealing (entry point 12)`). Not built: the whole-number cut, which applies to
-all healing, not to the perk (NVForever's healing keeps the fraction); Cardiac Arrest's
+all healing, not to the perk (TES4Forever's healing keeps the fraction); Cardiac Arrest's
 condition, if any, is the record's (not looked at beyond its entry).
 
 Checks: `fnv-game` `aid::tests::better_healing_multiplies_restored_health_only` (the

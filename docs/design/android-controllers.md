@@ -24,7 +24,7 @@ Status: source follow-up to the experimental Android app; device qualification p
 
 [design] A small Android-only winit hook runs before its ordinary input translation.
 It allows one application handler to consume recognized controller events while returning
-None for ordinary keyboard, touch, mouse, volume and unknown events. NVForever owns the
+None for ordinary keyboard, touch, mouse, volume and unknown events. TES4Forever owns the
 single handler. The vendored source is the exact Cargo.lock checksum-verified crate,
 retains upstream licences, and has a separately captured source manifest and tiny patch.
 The registry and every other platform backend stay unchanged.

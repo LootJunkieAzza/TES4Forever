@@ -22,7 +22,7 @@ tree, Bevy UI nodes drawn from it (T5), menus moved over one at a time behind
 install, and it looks and behaves like the original's at any view size.
 
 - The files decide what is drawn: replacing `hud_main_menu.xml`, an include, a UIO list,
-  `InjectUIXML` or a `SetUIFloat` changes what the player sees, with no NVForever change.
+  `InjectUIXML` or a `SetUIFloat` changes what the player sees, with no TES4Forever change.
 - The engine does what the original's code does and no more: it writes the values the
   files leave to code (health, heading, ammo, `_SneakLevel`, …), makes rows from
   templates, and sets the places the files say are "set in code".
@@ -196,7 +196,7 @@ from a test mod (§4.3) or left open.
 | When the code writes | change health once and sample every frame; how many frames until the trait and the pixels change |
 
 Test mods are our own small XML files, loaded through a separate mod-manager profile,
-never into the game folder; the baseline is run again after. NVForever's own rule (it
+never into the game folder; the baseline is run again after. TES4Forever's own rule (it
 never writes into the game folder) is unaffected.
 
 ### 4.4 Where the findings go
@@ -291,7 +291,7 @@ Steps 2 and the test-only part of 4 do not need captures and can go ahead while 
 - It matches the original at 4:3, 16:9, 16:10 and a resized window, in the states of
   §4.3, compared on screenshots and on the places read in §4.1.
 - Replacing `hud_main_menu.xml` (Clean Vanilla HUD), a UIO include, `InjectUIXML` and
-  `SetUIFloat` each change the HUD as in the original, with no NVForever change.
+  `SetUIFloat` each change the HUD as in the original, with no TES4Forever change.
 - Every rule the HUD uses that the files do not give is `[observed]` in `hud.md` or
   `menu-xml.md`, or tagged `[hypothesis]` and listed as open.
 - Where the original and the current HUD differ, the original wins; the owner's

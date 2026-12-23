@@ -10,7 +10,7 @@ read by the getters.
 
 [observed] The two legacy JIP getter names below are a separate compatibility addition; their eleven-row control is not part of the original 68-row `jg1` batch.
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetBookFlags, SetBookFlags `book [flags]` | DATA flags: 1 scroll, 2 can't be taken [documented]; one byte, `257 -> 1` and `-1 -> 255` [documented: xEdit BOOK DATA; observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JohnnyGuitarNVSE 528, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, `tools/capture/nvse/catalogs/wave6d3_book_faction_flags_bitwidth.json`, `w6d3p2_31a_books_factions_races_containers`: `bf=0,1,255\|bs=44,44,44\|ff=256,65792,4.29497e+09\|dog=40/1.00,st=0.0\|sg=-1,0,1\|rc=29/30\|csCl=1`, no DLL or source consulted]; general `.trunc() as i64 as u32` modulo-256 wrapping for fractional or other overflow inputs [hypothesis] |
 | GetBookSkill, SetBookSkill `book [code]` | the skill's actor value code: the record keeps its index from Barter, the code is 32 more; -1 for none; the setter takes 32-46 or -1 (whole numbers) and ignores anything else [documented; observed: BookSkillSurvival 44; the guidebook -1, set to 33, 5 refused, -1 back] |

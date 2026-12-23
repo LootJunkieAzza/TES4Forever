@@ -169,7 +169,7 @@ Meanings [hypothesis, from the names and the geometry below]:
   cuts the cap: of cap 205's area 0–5 % is drawn 3–6 units inside the stump, 23–68 % near the
   cut and 51–96 % past it (210: 4 %, 44–85 %, 51–100 %) [observed: DXT3 alpha sampled over the
   cap's UVs]. Through the cuts, one-sided, the hollow limb and the cap's far side are not
-  drawn, so the stump showed the ground (owner, 2026-11-15). NVForever draws caps from both
+  drawn, so the stump showed the ground (owner, 2026-11-15). TES4Forever draws caps from both
   sides [design; whether the original hides the cuts some other way is not observed].
 
 ### 2.6 Creatures [observed: the 49 BPTD records of FalloutNV.esm; creature meshes in `Fallout - Meshes.bsa`]
@@ -339,10 +339,10 @@ What the counts say:
 
 The owner's two nvforever kills with Lucky from sneak both blew apart (2026-10-25). In the
 original, base Lucky head kills from sneak take the head 76 % of the time (22 of 29; 18
-exploded, 4 severed) and torso kills never (0 of 28). The old NVForever rule gave such a head
+exploded, 4 severed) and torso kills never (0 of 28). The old TES4Forever rule gave such a head
 kill 100 % and a torso kill 100 %: the torso part was the error.
 
-### 4.2 The rule (NVForever)
+### 4.2 The rule (TES4Forever)
 
 `fnv_combat::dismember`. Two hits can dismember:
 
@@ -351,7 +351,7 @@ kill 100 % and a torso kill 100 %: the torso part was the error.
   [documented: GECK wiki KillActor]; shooting corpses dismembers them, an everyday sight in the
   original). A corpse hit uses the killing hit's odds, its part counted as crippled
   [hypothesis: not measured].
-  [design] For a targeted corpse hit, NVForever uses the existing limb damage
+  [design] For a targeted corpse hit, TES4Forever uses the existing limb damage
   calculation and reports the remaining condition. Only the transition to zero
   sets `HitResult::crippled`. This skips live hit events, credit, disarm, HUD
   notices and flinch. God mode still prevents player damage.
@@ -433,7 +433,7 @@ one roll decides, with these odds [observed, §4.1, unless tagged]:
    records, for every other actor value, the severable or explodable part with the
    lowest location, exploded (the brain and the later segments share an actor value with
    Head 1 and the first segment) [observed for people, as above; hypothesis: creatures
-   alike, the samples are of people]. NVForever draws none of the body (§6) [design], so
+   alike, the samples are of people]. TES4Forever draws none of the body (§6) [design], so
    IsLimbGone agrees with the picture. The others throw no gore of their own: the torso's
    explosion is the one seen. Whether the original draws the head and limbs, as pieces or
    not at all, is not measured [hypothesis: observer check
@@ -613,7 +613,7 @@ The engine (`engine/nvforever/src/dismember.rs`) [design]:
 
 ## 7. Not built
 
-- A blast takes several parts at once in the original (§4.1); NVForever judges one part per blast.
+- A blast takes several parts at once in the original (§4.1); TES4Forever judges one part per blast.
 - Blasts on corpses (§4.2, #2346): whether a mine or grenade beside a settled corpse takes its
   parts in the original, how often and how many, is not known (observer check 136); the mine
   source-weapon gate and the weapon's On Hit for blasts stay as they are until then.

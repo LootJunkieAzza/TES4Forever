@@ -1,7 +1,7 @@
 # Destruction stages and a model's damage-stage nodes
 
 What a destructible object's data says about how its model looks as it is damaged, and
-what NVForever draws from it. Combat's side (health, stage thresholds, explosions,
+what TES4Forever draws from it. Combat's side (health, stage thresholds, explosions,
 self-damage) is in `combat-rules.md` (step C7); this note is about the model.
 
 ## 1. The records
@@ -11,7 +11,7 @@ self-damage) is in `combat-rules.md` (step C7); this note is about the model.
   self-damage per second, explosion, debris, debris count), optionally a **DMDL**
   replacement model, ended by **DSTF** [documented: xEdit wbDEST; read in
   `crates/fnv-game/src/data.rs` `DestructionStage`].
-- A **STAT** carries no DEST [observed: `Motorcycle01Static` below; NVForever's STAT
+- A **STAT** carries no DEST [observed: `Motorcycle01Static` below; TES4Forever's STAT
   decode has none]. Its references cannot be damaged, so they stay at damage stage 0
   [hypothesis].
 - `Motorcycle01` (MSTT `00077B40`): health 200; stages (percent → index / damage stage):
@@ -54,7 +54,7 @@ self-damage) is in `combat-rules.md` (step C7); this note is about the model.
   `AddOnNode2` under `DamageStage1-3` [observed: on main, where no placed model emits,
   a frame of the three bikes at noon shows no smoke].
 
-## 4. What NVForever does
+## 4. What TES4Forever does
 
 - `nvf_assets::model::ModelNode::damage_stages` holds a `BSDamageStage`'s `min`/`max`;
   `damage_stages_of` gives a node the overlap of the ranges above it (an unread range:

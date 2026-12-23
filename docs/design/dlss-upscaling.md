@@ -3,7 +3,7 @@
 An optional temporal upscaler beside [FSR 3.1](fsr-upscaling.md): NVIDIA DLSS Super Resolution,
 reached through NVIDIA Streamline 2.14.16 (issue #2198). The 3D view is drawn at a lower
 resolution with a sub-pixel jitter, and DLSS rebuilds it at the window's resolution from this
-frame and its history, as FSR does. NVForever ships no NVIDIA file: the player puts Streamline's
+frame and its history, as FSR does. TES4Forever ships no NVIDIA file: the player puts Streamline's
 and DLSS's DLLs in a folder beside the program, and without them nothing of this note runs.
 Off is the default. The player's page (install, choosing it, the greyed-out reasons):
 [dlss.md](../dlss.md). What Streamline expects and does, as the code relies on it:
@@ -20,14 +20,14 @@ setting. Code: `engine/nvforever/src/upscaler.rs` and `upscaler/prep.rs` (shared
   6.0.0, whose `build.rs` links NVIDIA's NGX SDK libraries statically into the program; NVIDIA's
   RTX SDKs licence forbids using the SDK in a way that would put it under an open-source licence
   (§4e; NVIDIA/DLSS `LICENSE.txt`). [design] So it cannot sit inside the GPL program. Streamline
-  is MIT-licensed headers over DLLs loaded at run time: NVForever translates the few declarations
+  is MIT-licensed headers over DLLs loaded at run time: TES4Forever translates the few declarations
   it calls (`engine/nvforever/src/dlss/ffi.rs`, `security.rs`; the MIT notice beside them in
   `dlss/LICENSE-MIT`, carried into the releases' `THIRD-PARTY-LICENSES.txt` by
   `tools/release/third_party_licenses.py`) and loads NVIDIA's DLLs from the player's folder.
 - [design] Windows only. Streamline is published for Windows (its DLLs are Windows DLLs); other
   systems keep FSR 3.1.
 - [design] Vulkan only. Streamline's Vulkan route replaces the Vulkan loader with its interposer
-  ([spec notes](../spec-notes/streamline.md), "Loading"), which NVForever does when it makes the
+  ([spec notes](../spec-notes/streamline.md), "Loading"), which TES4Forever does when it makes the
   Vulkan instance (vendored `bevy_render`, `renderer/raw_vulkan_init.rs`,
   `RawVulkanInitSettings::set_vulkan_library`). DX12 keeps its native rendering, as for FSR.
 
@@ -92,7 +92,7 @@ detail in the module notes of the file named.
   `LoadLibraryExW` and `CryptQueryObject` still open the file by path (neither takes a handle
   for this), while the handle is held; the module comment says what that rests on. (The review
   of #2206.)
-- **Who checks the other files.** Besides NVForever's hashes (above), Streamline checks the
+- **Who checks the other files.** Besides TES4Forever's hashes (above), Streamline checks the
   plugins it loads with its own signature helper and refuses unsigned ones [observed, the DLSS runs: "File 'sl.common.dll' is signed by
   NVIDIA and the signature was verified", the same for `sl.dlss.dll`, and "... is NOT
   correctly signed - Streamline will not load unsecured modules" for a missing optional module].
@@ -141,7 +141,7 @@ detail in the module notes of the file named.
 - **A device check before the interposer** (`dlss/preflight.rs`). Streamline's device proxy
   refuses a device that lacks an extension it asks for, and wgpu then panics at device
   creation; features it asks for are masked to what the device supports rather than refused
-  (spec notes, "Loading and initialisation"). Before taking the interposer route, NVForever
+  (spec notes, "Loading and initialisation"). Before taking the interposer route, TES4Forever
   reads every GPU through the system's Vulkan loader on a probe instance (before any Streamline
   code is loaded), then, after `slInit`, checks every GPU Vulkan exposes, of any kind, against
   `slGetFeatureRequirements(DLSS)` plus what Streamline's own device creation always adds. No
@@ -228,7 +228,7 @@ detail in the module notes of the file named.
   `Preset M` (any case) still load. Only these four presets are offered:
   the header marks A to D removed, E and F deprecated, and G, H, I, N and O as reverting to the
   default (spec notes, "DLSS presets"). Default sends `eDefault`, NVIDIA's pick per mode, and is
-  the default and the recommendation. The row's note gives each choice in NVForever's words
+  the default and the recommendation. The row's note gives each choice in TES4Forever's words
   (the settings page has no note per choice). It is dimmed with "DLSS only" while DLSS is not
   the effective upscaler and keeps its model meanwhile; the INI's `dlss-model=` loads into it
   all the same, and a stored value that is not one of the five loads as Default (with a
@@ -240,9 +240,9 @@ detail in the module notes of the file named.
   (`model Default`, `model L`), after the key's text, so the earlier scenarios' patterns
   still match. `--dlss-model default|k|l|m|j`, with the settings' precedence (the INI wins in
   normal play, the command line in test runs). Which model NGX then runs is NGX's to report in
-  Streamline's log; NVForever does not check it.
+  Streamline's log; TES4Forever does not check it.
 - **Proof that DLSS drew.** `eOk` from the evaluate is not proof that NGX wrote anything (spec
-  notes, "Evaluate"), so once per DLSS setup NVForever checks that DLSS wrote the picture
+  notes, "Evaluate"), so once per DLSS setup TES4Forever checks that DLSS wrote the picture
   (step 6, `dlss/evaluate.rs` `OutputProof`) [design]. A setup (a generation) begins with each
   `slDLSSSetOptions` that sets new options: the start, a mode change, a resize. Right after the
   evaluate, before the alpha pass or any effect touches the output, a small compute pass reads a
@@ -300,10 +300,10 @@ detail in the module notes of the file named.
   wins in test runs, as for every setting. (Step 8.)
 - **NVIDIA's updater.** With NVIDIA's release DLLs, `slInit` starts the driver's NGX updater
   even with Streamline's over-the-air flags cleared, and nothing an application sets stops it
-  (spec notes, "NVIDIA's updater"). NVForever clears both flags (no optional updates, no
+  (spec notes, "NVIDIA's updater"). TES4Forever clears both flags (no optional updates, no
   downloaded plugins) and the player's page says that whenever the files are in the dlss
   folder NVIDIA's driver may update DLSS in the background, as in other DLSS games, whichever
-  upscaler is chosen (Streamline is loaded whenever the files are there), and that NVForever
+  upscaler is chosen (Streamline is loaded whenever the files are there), and that TES4Forever
   cannot switch that off. (Steps 3, 10; the play-test follow-up.)
 
 ### Combinations not supported
@@ -328,7 +328,7 @@ copying them by hand; the manual way stays ([dlss.md](../dlss.md)).
 - **The player's acceptance first.** The download starts only from the dialog's accept
   button, after NVIDIA's licence was shown: `download::start` takes a `LicenceAccepted`,
   which only that button makes, so no code path reaches the network without it (the
-  maintainer's condition on #2250). NVForever still hosts, mirrors and ships none of NVIDIA's
+  maintainer's condition on #2250). TES4Forever still hosts, mirrors and ships none of NVIDIA's
   files: they come from NVIDIA's own release, on the player's click. Why the files cannot be
   shipped: NVIDIA's RTX SDKs licence (its §1c, §4b, §4e [documented: the licence as published
   with the files, `bin/x64/nvngx_dlss.license.txt` of the archive below, including the DLSS SDK
@@ -352,21 +352,21 @@ copying them by hand; the manual way stays ([dlss.md](../dlss.md)).
   answer's body a bound scaled by its size (a minute plus a second per 8 KiB), so a trickling
   server cannot hold the download for ever. Test aid: `NVF_DLSS_DOWNLOAD_URL`, taken only in
   developer runs (`--data` / `TES4FOREVER_DATA`) and only for `http` on this machine
-  (`127.0.0.1`, `localhost`, `[::1]`), with every pin still checked. NVForever's own message for a refused
+  (`127.0.0.1`, `localhost`, `[::1]`), with every pin still checked. TES4Forever's own message for a refused
   redirect names only its scheme and host, never its signed path or query; HTTP trace logging
   of the HTTP library itself (`RUST_LOG=ureq=trace`, off by default) prints whole addresses
   [documented: ureq 3.5.1 `src/util.rs`, its debug header and URI formatting].
 - **Every file pinned.** Each entry's size and the SHA-256 of its unpacked bytes are pinned
   in the source (`download/files.rs`: the `sl.*` hashes are the loader's `RELEASE_DLLS`;
   `nvngx_dlss.dll` 310.9.16 and `nvngx_dlssg.dll`, which the loader leaves unpinned so players
-  may bring another DLSS, have their own `NGX_PINS` there), changed only with an NVForever
+  may bring another DLSS, have their own `NGX_PINS` there), changed only with an TES4Forever
   release. While unpacking (stored or deflated) the size may not pass the declared one and the CRC-32 must be the
   directory's. On the staged files, before any move, the hashes are read again and the
   loader's own checks run: the interposer's signature and tested hash
   (`security::check_interposer`) and both NGX runtimes' NVIDIA signatures (`check_ngx`).
 - **Nothing written unless all pass.** The files are unpacked into `.dlss-download-<process
   id>` beside the DLSS folder (same volume), removed on a failure or a cancel and after the
-  install; staging folders an earlier run left (`.dlss-download-<digits>`, of an NVForever that is no
+  install; staging folders an earlier run left (`.dlss-download-<digits>`, of an TES4Forever that is no
   longer running) are removed at the next start. An absent DLSS
   folder is made by renaming the staging folder; a present one gets only the listed files it
   lacks, moved one by one and taken back if a later move fails. Only the files it lacked
@@ -407,7 +407,7 @@ copying them by hand; the manual way stays ([dlss.md](../dlss.md)).
   check: nothing is fetched except on the player's click. Windows only, as DLSS is.
 - **Log lines**: `DLSS download: licence accepted`; `DLSS download: <n> entries, <bytes>
   bytes to fetch from <url>`; `DLSS download: <name> <size> bytes, SHA-256 ok`; `DLSS
-  download: installed in <folder>; restart NVForever to use DLSS`; `DLSS download: failed:
+  download: installed in <folder>; restart TES4Forever to use DLSS`; `DLSS download: failed:
   <why>; nothing written`; `DLSS download: cancelled; nothing written`.
 
 ## Internal interfaces

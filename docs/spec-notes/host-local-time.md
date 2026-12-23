@@ -9,7 +9,7 @@ same local time [hypothesis: their pages show no time zone, see
 [design] All four read the host zone through Jiff's system timezone
 ([`TimeZone`](https://docs.rs/jiff/1.0.0/jiff/tz/struct.TimeZone.html),
 [`Timestamp`](https://docs.rs/jiff/1.0.0/jiff/struct.Timestamp.html)). If discovery
-fails, they use UTC and emit one warning per process, in NVForever's own words.
+fails, they use UTC and emit one warning per process, in TES4Forever's own words.
 
 [design] An actual file timestamp outside Jiff's representable range is treated as
 unavailable metadata: GetFileTime returns an empty list and GetFileTimeSTR returns

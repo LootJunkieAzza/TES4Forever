@@ -1,4 +1,4 @@
-//! Wave 13.1 (`T103`) regression tests covering all 4 Oblivion Quest Pilot findings:
+//! Regression tests covering all 4 Oblivion Quest Pilot findings:
 //! - HIGH-1: `GetVampire` (`0x1028` / `CTDA 40`) & `HasVampireFed` (`0x10E3`) parity with
 //!   global `PCVampire` (`0` = none, `1..=4` = active stage, `-1` = permanently cured)
 //!   and bidirectional sync in `feed_vampire_on_game` / `cure_vampirism_on_game` /

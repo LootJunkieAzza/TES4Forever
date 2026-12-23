@@ -66,7 +66,7 @@ pub fn capture_soul(
         return SoulTrapResult::NoSuitableGem;
     }
 
-    // GAP-17: Pick smallest empty gem that fits; at equal Grand capacity, Black Soul Gems
+    // Pick smallest empty gem that fits; at equal Grand capacity, Black Soul Gems
     // fill BEFORE Azura's Star (reusable) even for creature souls!
     // `[documented: UESP Oblivion:Soul Trap]`
     let mut best: Option<(usize, SoulLevel, bool)> = None;
@@ -248,14 +248,6 @@ pub enum EnchantTarget {
     Apparel,
 }
 
-/// Returns `true` when `game_day` (1-indexed) falls on the **Shade of the Revenant**
-/// (every 8 days starting Day 1: Days 1, 9, 17, 25, ...) for Black Soul Gem creation
-/// at the 4 Necromancer Altars (`GAP-17`).
-/// `[documented: UESP Oblivion:Black Soul Gem]`
-pub const fn is_shade_of_the_revenant_day(game_day: u32) -> bool {
-    game_day >= 1 && (game_day - 1).is_multiple_of(8)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum EnchantingError {
     #[error("an Enchanting Altar is required when enchanting with a Soul Gem")]
@@ -284,10 +276,10 @@ pub struct CreatedEnchantment {
     pub uses: u32,
     pub gold_cost: u32,
     pub constant_effect: bool,
-    /// Enchanting launders stolen items (`GAP-17`).
+    /// Enchanting launders stolen items.
     #[serde(default)]
     pub clears_stolen_flag: bool,
-    /// Enchanting resets item condition to `100%` (even from `125%` Expert over-repair, `GAP-17`).
+    /// Enchanting resets item condition to `100%` (even from `125%` Expert over-repair).
     #[serde(default)]
     pub resets_condition_to_full: bool,
 }
@@ -358,7 +350,7 @@ pub fn enchant_item(
             }
             let max_charge = soul.charge_value() as f32;
             let cost_per_use = if constant_effect { 0.0 } else { total_cost.max(1.0) };
-            // GAP-17: Custom weapons at Altar of Enchanting cap at 85 Magicka per strike.
+            // Custom weapons at Altar of Enchanting cap at 85 Magicka per strike.
             if !constant_effect && cost_per_use > MAX_WEAPON_ENCHANT_STRIKE_COST + 1e-4 {
                 return Err(EnchantingError::ExceedsMaxStrikeCost);
             }

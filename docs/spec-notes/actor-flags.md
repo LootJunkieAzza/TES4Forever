@@ -160,7 +160,7 @@ and recalculated stats, with Auto-calc stats on the documentation's "target acto
 It has no implementation; the target's identity and recalculation inputs need a probe.
 Copying a class alone would not satisfy that contract.
 
-NVForever's existing SetClass policy is retained: the calling reference's base receives
+TES4Forever's existing SetClass policy is retained: the calling reference's base receives
 the class override, ahead of its Traits template; references sharing that base see the
 override, and the override is saved in `.fos` [observed: Fallout: New Vegas 1.4.0.525 +
 xNVSE 6.4.9, 2026-11-24, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`),

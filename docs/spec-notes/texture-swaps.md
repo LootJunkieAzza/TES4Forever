@@ -48,7 +48,7 @@ textures come from a Texture Set (TXST) the record names per shape. ESM gap audi
   89 name a shape the model does not have (`MS18RangerBattlearmor` `Arms1`) [observed;
   hypothesis: records made against an older mesh].
 - The index decides, not the name [observed 2026-10-26, the owner: the blue dress
-  NVForever drew on Jeannie May Crawford is wrong. Her `OutfitPrewarCasualwear2Dirty`
+  TES4Forever drew on Jeannie May Crawford is wrong. Her `OutfitPrewarCasualwear2Dirty`
   (female model `1950stylecasual01\f\outfit.nif`) lists `arms` 2, `pipboyoff` 7,
   `pipboyon` 8 and `pipboyoff` 9; the model's shape 9 is `UpperBody`, the dress, so only
   the index puts the list's brown `outfit02fold.dds` on it as on her arms. The name-first

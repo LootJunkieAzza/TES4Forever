@@ -44,9 +44,9 @@ ability did not read the value].
 
 Not measured: whether Endurance alone decides the breath (the level, Health and Agility
 were not varied), why the steps fall at 6 and 9, whether a lower Endurance cuts a breath
-already held (NVForever cuts it), NPCs and creatures drowning.
+already held (TES4Forever cuts it), NPCs and creatures drowning.
 
-## 3. In NVForever
+## 3. In TES4Forever
 
 - **Who**: the player only [hypothesis: NPCs' paths keep out of deep water; a capture of an
   NPC held under would say].

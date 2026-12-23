@@ -5,12 +5,12 @@ text, not in the data files. "Quest added" and, for a map marker found, "You hav
 discovered" are the original's, seen on its screen [observed: docs/spec-notes/screen-strings-observed.md, #5566].
 "Quest completed" over the quest's name is the original's too, seen on its screen in
 capture o40 [observed: docs/spec-notes/screen-strings-observed.md, `o40b_quest.018.a_done_02`,
-#7613]. "Quest failed" stays NVForever's own [design, #2984] until the original's is seen
+#7613]. "Quest failed" stays TES4Forever's own [design, #2984] until the original's is seen
 in the running game.
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/quest_messages.rs` (the
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/quest_messages.rs` (the
 queue, the layout, the drawing), `script_events.rs` (`QuestNotice`: what the script
 events become), `script.rs` (`PlayCtx::quest_listed`), `interface.rs` (fonts, pictures).
 
@@ -22,7 +22,7 @@ at the left of the view, a little above the middle. When a script shows or compl
 objective, the objective is listed in the same place behind a small square, filled for
 a completed one, with "COMPLETED: " before its text [observed: the owner's screenshots].
 
-Before this, NVForever put these lines in the corner messages at the top left
+Before this, TES4Forever put these lines in the corner messages at the top left
 (`corner-messages.md`), which is not where the original has them. They now come here
 only; the corner messages keep messages, items and default activations' lines.
 
@@ -88,7 +88,7 @@ holds the words "Quest added" or "Quest completed" (the record list has none nam
 - **The name comes in from the left.** In the "Quest added" screenshot "COME FLY" is at
   full strength, "WITH" fainter and "ME" fainter still; in the "Quest completed" one
   the whole name is at full strength. So the name is drawn letter by letter from left to
-  right, or fades from right to left [hypothesis: NVForever does the first].
+  right, or fades from right to left [hypothesis: TES4Forever does the first].
 - **Objectives** are font 7 too. The first line stands at about 263 (pixel 197 at
   720); the next lines are 38 lower, the font's 36 and 2, and a second objective
   follows straight on. The text starts at about 51; a wrapped line starts there too.
@@ -96,22 +96,22 @@ holds the words "Quest added" or "Quest completed" (the record list has none nam
   the same size for the filled and the empty one.
 - **Where a line breaks.** The first six words of VCG02's objective 5 (39 characters,
   about 557 units) stay on one line, and the first eight words of the Dead Money
-  objective (41 characters, about 590) do not. So the break comes between 557 and 590; NVForever uses 570 [hypothesis].
+  objective (41 characters, about 590) do not. So the break comes between 557 and 590; TES4Forever uses 570 [hypothesis].
 - **During a conversation** the lines are shown (the "Quest added" screenshot is in the
   dialogue view).
 
-NVForever's frames at 1280 x 720 agree: "Quest added" on pixel row 184 starting at
+TES4Forever's frames at 1280 x 720 agree: "Quest added" on pixel row 184 starting at
 column 39, the name on 233 at 39 (the owner's: 184 and 233, 39 and 39); the objectives
 of the second objective screenshot break at the same words.
 
-## 5. NVForever's rules
+## 5. TES4Forever's rules
 
 - **When.** An objective shown (SetObjectiveDisplayed ... 1) is listed. When it is
   the first of its quest to be shown (no other objective of the quest was shown or
   completed before), "Quest added" with the quest's name comes first
   [documented: SetObjectiveDisplayed]. An objective completed is listed with
   "COMPLETED: ". CompleteQuest and a stage's Complete Quest flag give "Quest
-  completed"; a failed quest gives "Quest failed" [the words are NVForever's by
+  completed"; a failed quest gives "Quest failed" [the words are TES4Forever's by
   analogy].
 - **Not shown** [hypothesis]: objectives without text, and the banner of a quest without
   a name. SetStage's own "Quest Added" (for a stage added to the Pip-Boy) is not built:
@@ -150,7 +150,7 @@ of the second objective screenshot break at the same words.
 - Unit tests: `cargo test -p nvf-play quest_messages script_events` (in `engine`).
 - By eye and by measure, at the screenshots' size:
   `NVF_PLAY_TEST_SCRIPT_MENUS=0.3 NVF_PLAY_TEST_SCRIPT=3:objective:VCG02:3,9:objective_done:VCG02:3,9.1:objective:VCG02:5`
-  `nvforever --data <Data> --cell GSHouseInterior03 --play --no-voice --no-overlay --size 1280x720 --run-seconds 45`
+  `tes4forever --data <Data> --cell GSHouseInterior03 --play --no-voice --no-overlay --size 1280x720 --run-seconds 45`
   with `NVF_PLAY_TEST_SHOTS=4.2:<a.png>,8:<b.png>,15:<c.png>`. The log has, in this order,
   `quest message on screen: Quest added: ` with VCG02's name, then a
   `quest message on screen: ` line whose one objective ends

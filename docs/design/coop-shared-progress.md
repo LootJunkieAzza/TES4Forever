@@ -1,7 +1,7 @@
 # Co-op shared progress (design)
 
 How a co-op session's story progress, experience and rewards reach the players, and what
-each player's own save keeps from it. NVForever's own design: the original has one player
+each player's own save keeps from it. TES4Forever's own design: the original has one player
 [design]. It builds on the save groundwork in `coop-save.md` and on the world sync. Single
 player is unchanged: nothing here runs without a co-op lobby (`Game::coop_game`,
 `coop_session`, the `Role::Solo` checks).
@@ -201,7 +201,7 @@ Single player is unchanged.
   move the host to the penthouse behind locked doors). A guest in the host's cell far from
   the host is still pulled. A guest summoned within the last 15 s counts as at the summon's
   place while it loads. Single player has no guests and is unchanged.
-- **Story guards.** NVForever's fallbacks for scenes seen to stall with several players
+- **Story guards.** TES4Forever's fallbacks for scenes seen to stall with several players
   (`crate::story_guards`); they run only in a co-op game.
 
 ## The world's pause (`[design]`)

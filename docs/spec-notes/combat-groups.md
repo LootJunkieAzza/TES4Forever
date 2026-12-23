@@ -18,7 +18,7 @@ town's side.
 - **The original** [observed: §3.5]: in the Goodsprings gunfight an actor's combat allies
   stood a median 1,044 units from it, 4,864 at the 95th percentile and up to 9,026
   (19,752 pairs).
-- **NVForever** [design]: an actor that starts fighting or notices a hostile alarms
+- **TES4Forever** [design]: an actor that starts fighting or notices a hostile alarms
   comrades within `ALARM_RADIUS`, **9,216 units** (the farthest observed pair rounded up
   to a quarter cell; 2,048 until playtest list 5 item 31, 4,096 until #972).
 - Hearers are the actors measured in that detection round (drawn, in the high process)
@@ -45,7 +45,7 @@ town's side.
   recruit assistance from a combat state (both for their own allies and when
   counted as attackers of the player). Teammates and escorts ignore absent or
   disabled attackers even while their combat targets are still recorded prior to
-  awareness settlement. The reported NVForever reproduction is
+  awareness settlement. The reported TES4Forever reproduction is
   [issue #5181](https://github.com/LootJunkieAzza/NVForever/issues/5181).
 
 ## 2. Joiners fight the first of the foes to start
@@ -53,7 +53,7 @@ town's side.
 - **The original** [observed: §3.5]: the first OnStartCombat events were Gangers 3, 6, 2
   and 5 against Sunny; every townsperson's own OnStartCombat then named **GSPG03Ref**, the
   first Ganger to start, whichever Ganger the sender was fighting.
-- **NVForever**:
+- **TES4Forever**:
   - Each fighter's first move to Combat in a fight is remembered (`Tactics::started`,
     forgotten when it calms) [design].
   - The first starter of a foe's side is the member of the foe's combat group (its
@@ -84,7 +84,7 @@ town's side.
   says the "some member detects" reading is unconfirmed; observer-checks.md has the
   question]: a fighter neither loses nor forgets a target while a member of its combat
   group still detects it.
-- **NVForever**:
+- **TES4Forever**:
   - Before each round's settling, every fighter in Combat learns, for each target it does
     not detect now, the latest time a comrade in Combat with the same target detected it
     and where (`Awareness::shared`; the target's last known place moves there, so the
@@ -121,7 +121,7 @@ killed Gibson's dogs.
   - Run 1: no dog joined in 12 samples; the player's own combat ended after the fifth, so
     the mole rats lost the player early (the run did not count them). Whether a dog joins
     follows from whether it notices the fight.
-- **NVForever**: the same, by two paths: a dog that detects a mole rat fighting the player
+- **TES4Forever**: the same, by two paths: a dog that detects a mole rat fighting the player
   takes an Assist grudge against the player (`Game::call_allies`), and a mole rat that
   starts fighting alarms the dogs in reach (§1). The grudge outlasts the mole rats, as the
   original's combat does. A companion then fights the dogs because they attack the player

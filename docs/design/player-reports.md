@@ -17,7 +17,7 @@ What exists already and is reused, not rewritten:
   writes the player's home folder as `%USERPROFILE%` (#1710). Off Windows it also
   hides the removable-drive mounts under the player's name (`/run/media/<user>`,
   `/media/<user>`); one list (`crash::name_folders`) feeds it, the reports and the Linux
-  signal handler. A report also writes the Data, game and NVForever folders and, on a
+  signal handler. A report also writes the Data, game and TES4Forever folders and, on a
   Mod Organizer 2 run, the instance and its mods and overwrite folders as names
   (`<Data>`, `<MO2 mods>`, ...) (#3152).
 - [documented: `docs/design/frame-telemetry.md`] Bounded frame telemetry (JSONL schema 1),
@@ -75,8 +75,8 @@ What exists already and is reused, not rewritten:
 menu, on a player's start only (not with `--data`, `TES4FOREVER_DATA`, a test aid or MO2's
 `--no-dialogs`-style scripted start). Our own words, not the original's:
 
-> **Help fix NVForever?**
-> NVForever can send a report after each session: the build, your PC's hardware and
+> **Help fix TES4Forever?**
+> TES4Forever can send a report after each session: the build, your PC's hardware and
 > settings, your mod list, how it ran, the game's log and any problems it noticed.
 > No personal details, no saves.
 > You can change this at any time in Settings → Gameplay → Bug Reports.
@@ -195,11 +195,11 @@ collection is still attempted when writing the text fails.
   Code other programs put into the game (#6058): the handler unwinds the crashing
   thread from the exception's context, and when none of its frames are in
   `tes4forever.exe` a further line says so and names the modules its frames were in, file
-  names only (`native crash on a thread that ran no NVForever code: its frames were in
+  names only (`native crash on a thread that ran no TES4Forever code: its frames were in
   bcrypt.dll, MochizukiNrRuntime.dll, …`). And from the start, every 10 s, the run log
-  names any DLL loaded from the program folder (or a folder under it) that NVForever does
+  names any DLL loaded from the program folder (or a folder under it) that TES4Forever does
   not ship, once each, marking a file named as a Windows DLL as standing in for it
-  (`foreign modules: 3 loaded from the program folder that NVForever does not ship:
+  (`foreign modules: 3 loaded from the program folder that TES4Forever does not ship:
   dxgi.dll (stands in for Windows' own), OptiScaler\libxess.dll, …`;
   `engine/nvforever/src/foreign_modules.rs`). A report from a game with an upscaler or
   overlay mod in its folder is told apart at once.
@@ -317,7 +317,7 @@ tells them apart is the process's exit code, which only another process can read
   the log's line.
 
 The crash is grouped server-side by a **signature**: for panics, the message with numbers
-stripped plus the top 3 frames inside NVForever's own crates; for dumps, the faulting
+stripped plus the top 3 frames inside TES4Forever's own crates; for dumps, the faulting
 module + offset bucket plus the top 3 symbolised frames; for a Linux `native` end, the run
 log's signal line (module + offset) and its top frames.
 
@@ -400,7 +400,7 @@ yet, #5086).
   the name; §3.1 `load_order` names plugins so). A custom route's scene ids are the
   player's own text, limited to 1-48 characters of `a-z`, `0-9` and `-`. The whole text then
   goes through the redaction a session summary gets: the home folder, and the Data, game,
-  NVForever and `--mo2` folders, which the benchmark's driver sets before it writes the
+  TES4Forever and `--mo2` folders, which the benchmark's driver sets before it writes the
   result (it never builds the reports' plugin, which sets them in a game).
 - **The cap** [#5219]: 256 KiB compressed. A result over it leaves out the per-pass GPU
   medians first (listed in a `cut` field); still over, it is not sent and the line says

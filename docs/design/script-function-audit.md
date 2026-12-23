@@ -1,6 +1,6 @@
 # Script function audit (2026-10-16)
 
-The owner asked for every script function NVForever registers, or the shipped scripts use,
+The owner asked for every script function TES4Forever registers, or the shipped scripts use,
 to behave as close to the original as the documentation allows. The trigger: `IsWeaponOut`
 read state the engine set only for the player, so every NPC read 0. This audit hunts that
 kind of gap ("the engine knows something the rules never hear") and functions that return a

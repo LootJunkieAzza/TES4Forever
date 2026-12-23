@@ -10,7 +10,7 @@ inspected and changed in place, tested at once by unfreezing, and saved into an 
 ESM that the original game, the GECK and xEdit can open. Alongside it, a quest and
 dialogue debugger that explains why a quest is stuck or why an NPC will not say a line.
 
-This is NVForever's own design, not a behaviour of the original [design]. Facts about the
+This is TES4Forever's own design, not a behaviour of the original [design]. Facts about the
 file formats are tagged as in the rest of the repo and cite the spec notes they come from;
 anything not yet checked is a [hypothesis] and is listed in §21.
 
@@ -92,7 +92,7 @@ The record picker's smoke `editor-find-place`, left unrun here, passed in the th
   different get-up timing check). It is not caused here; left alone.
 
 **Where everything is**
-- Worktree `C:\Users\Loot\source\repos\NVForever-editor`, branch `local/editor-encoder`, on
+- Worktree `C:\Users\Loot\source\repos\TES4Forever-editor`, branch `local/editor-encoder`, on
   `origin/main` at b87893d4. Its `pushRemote` is `no_push`, so a push fails. (Kept off the
   repo until 2026-11-13; it is on `main` now, see the newest handover.)
 - Build caches: `F:/nvf-target/editor-root` (root crates, fnvtool) and
@@ -152,7 +152,7 @@ The record picker's smoke `editor-find-place`, left unrun here, passed in the th
 ### 2026-11-01: phase 0 checks
 
 Work is on the local-only branch `local/editor-encoder` in the worktree
-`C:\Users\Loot\source\repos\NVForever-editor` (its `pushRemote` is `no_push`, so a push
+`C:\Users\Loot\source\repos\TES4Forever-editor` (its `pushRemote` is `no_push`, so a push
 fails). Commit `96569a33`. Build cache: `F:/nvf-target/editor-root`.
 
 **Plugins from `<home>\mods\` (§21.1 item 10): they do not load** [observed: code].
@@ -392,7 +392,7 @@ which needs no writer and could start any time).
   with the changes in effect. No restart, no separate tool.
 - **Real plugins.** Changes are saved as an ESP (or ESM) in the format the masters use,
   so that the GECK and xEdit open it and the original game plays it. The editor is a way
-  to make mods, not an NVForever-only format.
+  to make mods, not an TES4Forever-only format.
 - **Test as you build.** Dialogue, quests, scripts, placement and navmeshes are tried in
   the running game the moment they change. This is the main thing the GECK cannot do
   (its loop is: save, launch the game, load, walk back, test, quit, edit).
@@ -400,14 +400,14 @@ which needs no writer and could start any time).
   won and why the others lost, which script set a stage.
 - **Never lose work, never damage files.** Every edit can be undone, the session survives
   a crash, a save never overwrites a plugin without a backup, and the masters and the game
-  folder are never written (charter: NVForever never writes into the game folder).
+  folder are never written (charter: TES4Forever never writes into the game folder).
 
 ### 1.2 Non-goals
 
 - Editing models (NIF), textures (DDS), sounds or animations. The editor places and
   configures them; it does not author them.
 - Generating the original game's distant LOD (object LOD meshes, terrain LOD textures)
-  for the plugins it writes. NVForever generates its own LOD at run time (generated-lod
+  for the plugins it writes. TES4Forever generates its own LOD at run time (generated-lod
   design); for the original game the editor warns and points at the community tools.
 - Replacing xEdit's conflict resolution or the GECK's every window. The editor covers what
   is best done in the world; anything else stays in the existing tools.
@@ -1014,7 +1014,7 @@ From navmesh.md (NAVM read by hand in `fnv-nav/src/record.rs`, NAVI §1.2):
 - NAVI, one record for the load order's navmeshes: NVMI per navmesh (flags: Initially
   Disabled bit 4, Is Island bit 5; location), NVCI per navmesh (FormID and three
   FormID arrays of connected navmeshes) [documented: xEdit NAVI, navmesh.md §1.2].
-- NVForever builds its graph from NAVM alone; NAVI is read and checked only (navmesh.md).
+- TES4Forever builds its graph from NAVM alone; NAVI is read and checked only (navmesh.md).
   Whether the original uses NAVI's islands and connections at run time is not known
   (navmesh.md §open questions). So a written plugin must keep NAVI exactly consistent,
   or the original may path wrongly even when ours does not.
@@ -1115,8 +1115,8 @@ variables (SLSD/SCVR) and references (SCRO/SCRV) [documented: esm.md, script spe
   diagnostics.
 - The extender grammar (let, eval, loops, UDFs, string and array variables …) is accepted
   only when the user turns on "uses extenders" for the plugin; the plugin then needs the
-  extenders in the original game, and the UI says so. NVForever's own byte forms for
-  extender syntax are never written to a plugin (status.md: "NVForever's own byte
+  extenders in the original game, and the UI says so. TES4Forever's own byte forms for
+  extender syntax are never written to a plugin (status.md: "TES4Forever's own byte
   forms, never written to a plugin"); a plugin script using extender syntax is saved with
   its source and the bytes the original extenders' compiler would produce only if our
   compiler can produce those bytes exactly — otherwise saving is refused with the
@@ -1586,10 +1586,10 @@ tool at once.
    `editor=1` under `[Settings]` in the home's `TES4Forever.ini` (built: `editor.rs`
    `allowed`; not a row of the settings page; smoke `editor-locked`).
 2. **Compatibility is a hard line**: every ESP the editor writes works everywhere from
-   the base game to NVForever. §4.8's checks (read-back, xEdit, GECK, the original game)
+   the base game to TES4Forever. §4.8's checks (read-back, xEdit, GECK, the original game)
    are requirements, not goals.
 3. **Extender syntax stays separate** until all of the NVSE logic has been migrated
-   into NVForever: saved scripts hold vanilla syntax only (§12.2); extender syntax is
+   into TES4Forever: saved scripts hold vanilla syntax only (§12.2); extender syntax is
    refused when saving.
 4. **MO2**: under Mod Organizer 2 a save goes into the plugin being edited, or else into
    MO2's overwrite folder, as part of its virtual file system (§4.1, §4.6; built

@@ -10,7 +10,7 @@ reuses their way of saying a line (`Game::detection_bark`).
 
 The game says these topics by itself; other Combat-tab topics are said only when a script
 or a link names them [documented: GECK wiki Combat Tab, owner export
-`C:\fnv-private\geckwiki\Combat.xml`]. The ones NVForever says, and what the page says
+`C:\fnv-private\geckwiki\Combat.xml`]. The ones TES4Forever says, and what the page says
 about each:
 
 | Topic | Said when [documented: Combat Tab] | Timing [documented unless marked] |
@@ -105,10 +105,10 @@ the dead player as an undetected target and went to Lost after `Timers::lost`, s
 CombatToLost, then LostToNormal. Since 2026-10-17 a dead player is forgotten there too.
 Tests: `crates/fnv-game/tests/combat_transitions.rs`; smoke `combat-target-killed`.
 
-Every Combat and Detection topic of FalloutNV.esm and what says it in NVForever
+Every Combat and Detection topic of FalloutNV.esm and what says it in TES4Forever
 (meaning: [documented: GECK wiki Combat Tab, Category:Detection], unless marked):
 
-| Topic | Meaning | Said by NVForever |
+| Topic | Meaning | Said by TES4Forever |
 |---|---|---|
 | NormalToAlert, NormalToCombat, AlertToCombat, AlertToNormal, CombatToNormal, CombatToLost, LostToNormal, LostToCombat | the change of detection state the name gives | `awareness::State::topic_to` on every change ([`Game::settle_awareness`]); matches the documented transitions; a dead target ends Combat in Normal (above) |
 | AlertIdle, LostIdle | now and then while searching | `State::idle_topic` |
@@ -129,7 +129,7 @@ Every Combat and Detection topic of FalloutNV.esm and what says it in NVForever
 | KnockedBack | knocked down, not unconscious | since 2026-10-25 (PushActorAway, explosion knockdowns) |
 | WeaponIneffective, ArmorIneffective | a weapon fails to damage an enemy sufficiently; armour fails to protect sufficiently | since 2026-10-25 [design: the measures]: the attacker when DT cut its hit to DT's floor; the one hit when one hit took a quarter of its health or more while its DT stopped a tenth of it or less; each at most once a minute per actor (`combat_lines::armour_lines`) |
 | Regenerating | given a stimpak at the companion wheel | `companion_wheel.rs` |
-| UsedDoctorBag, Frenzy | a doctor's bag used on the actor; "Unknown" | not said: NVForever has no way to use a doctor's bag on another actor |
+| UsedDoctorBag, Frenzy | a doctor's bag used on the actor; "Unknown" | not said: TES4Forever has no way to use a doctor's bag on another actor |
 | CombatIdleChatter, GroupStrategy, DeathResponseUnderworld, Stea | "Unknown" / "Unused" | not said |
 
-Every line of OnFire, Poisoned, KnockedBack, WeaponIneffective, ArmorIneffective and UsedDoctorBag in FalloutNV.esm is a companion's (quest VNPCFollowers) [observed: `fnvtool dialogue lines`]. The GECK wiki says DeathResponse does not work in the original without JIP LN 55.45 [documented: Combat Tab]; NVForever says it as the other answers, at most once per 20 s whoever says it (`combat_lines::DEATH_RESPONSE_SECONDS`): a death within 20 s of the last DeathResponse is answered by nobody [design: owner's playtest 2026-11-11, #2156, "they say a death response after each death"].
+Every line of OnFire, Poisoned, KnockedBack, WeaponIneffective, ArmorIneffective and UsedDoctorBag in FalloutNV.esm is a companion's (quest VNPCFollowers) [observed: `fnvtool dialogue lines`]. The GECK wiki says DeathResponse does not work in the original without JIP LN 55.45 [documented: Combat Tab]; TES4Forever says it as the other answers, at most once per 20 s whoever says it (`combat_lines::DEATH_RESPONSE_SECONDS`): a death within 20 s of the last DeathResponse is answered by nobody [design: owner's playtest 2026-11-11, #2156, "they say a death response after each death"].

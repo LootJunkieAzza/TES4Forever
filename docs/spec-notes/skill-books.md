@@ -69,7 +69,7 @@ looked at, `[hypothesis]` is a reading nothing has confirmed yet. Implementation
 
 ## 4. "Can't be Taken"
 
-The GECK wiki's Book page calls the flag "Unused" [documented]. NVForever honours it by
+The GECK wiki's Book page calls the flag "Unused" [documented]. TES4Forever honours it by
 its name [hypothesis]: a placed reference of such a book is not picked up by hand (the
 activation does nothing, `Outcome::NoDefault`, as for a non-playable weapon) and the
 crosshair shows no prompt; a script's Activate still gives it, as for non-playable items.
@@ -81,7 +81,7 @@ No skill book carries the flag (§1).
   corner-message icon (`glow_message_vaultboy_neutral.dds`, `icon: None`) rather than the
   skill's 256 × 256 Pip-Boy `AVIF` `ICON` illustration [hypothesis: the original's line
   and icon are not in the plugins — no MESG or GMST of the masters names a book read — so
-  wording and icon are NVForever's until observed in the running original game; issue
+  wording and icon are TES4Forever's until observed in the running original game; issue
   #3433].
 - **Books Read** (misc statistic 15) counts one per book the player reads [documented:
   GECK wiki GetPCMiscStat lists "Books Read" for New Vegas; hypothesis: one per skill book,

@@ -1,9 +1,9 @@
-//! Integration tests for TES4 (Oblivion) base form loading in `fnv-sim` (`NEW-P0-5` & `NEW-P0-6`).
+//! Integration tests for TES4 (Oblivion) base form loading in `fnv-sim`.
 //!
 //! Verifies:
-//! - `NEW-P0-5`: `INGR`, `SGST`, `SLGM`, `APPA` load as `BaseData::Item` with exact `ItemKind`,
+//! - `INGR`, `SGST`, `SLGM`, `APPA` load as `BaseData::Item` with exact `ItemKind`,
 //!   value, and weight; `FLOR` loads as `BaseData::Activator` (never `Loaded::Skip`).
-//! - `NEW-P0-6`: All 6 TES4 field mismatches strictly under `HeaderFormat::Tes4`:
+//! - All 6 TES4 field mismatches strictly under `HeaderFormat::Tes4`:
 //!   1. `WEAP`: `drawable == true` without FNV `DNAM`
 //!   2. `ARMO`: `DATA.armor_rating / 100.0 -> armor_dr`, `BMDT` `slots & 0xFFFF`, Heavy Armor
 //!      (bit 23) & Non-Playable (bit 22)

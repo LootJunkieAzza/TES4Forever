@@ -3,7 +3,7 @@
 Some LIGH records' models hold an `NiPointLight` whose colour a sequence of the model
 animates: a lantern that flickers, an electric arc that flashes, a vending machine light
 that blinks, the REPCONN klaxon whose light turns. This note says what the controllers
-hold and how NVForever plays them. Tags as in CLAUDE.md. Found by the effects animation
+hold and how TES4Forever plays them. Tags as in CLAUDE.md. Found by the effects animation
 audit ([effects-animation-audit](effects-animation-audit.md) §1, row
 `NiLightColorController`) and the node audit ([nif-node-audit](nif-node-audit.md) row 8,
 `AttachLight`).
@@ -60,7 +60,7 @@ SCRI]: a `state` (0 off, 1 flashing) set to 1 in game mode when the REPCONN HQ f
 alarm (`RepconHQFreeform.1stFloorAlarm` …) is raised; while 1 it plays `playgroup left`
 whenever `IsAnimPlaying` is 0, and on load. Nothing plays `Forward` or `Backward` there.
 
-## 2. What NVForever does
+## 2. What TES4Forever does
 
 - **Tracks** (`nvf_assets::anim_play::LightTrack`): a sequence's light colour track with
   controller ID `Diffuse` and its dimmer track are kept in the clip (`Clip::lights`) and in
@@ -109,7 +109,7 @@ whenever `IsAnimPlaying` is 0, and on load. Nothing plays `Forward` or `Backward
   (`monumentlight01.nif` holds the sole sequence-driven controller, with
   constant `1.0` keys; counts are seq 1 / free 0 / off 0). This path serves
   mod models and leaves unmodded base-game playback unchanged.
-- [design] NVForever selects the first readable active controller outside a
+- [design] TES4Forever selects the first readable active controller outside a
   manager, targeting a point or spot light. The shared cycle reader defaults an
   absent start, stop, or phase to zero and uses frequency 1 if there is no
   positive frequency. Reject non-finite resolved timing or span and reversed

@@ -1,6 +1,6 @@
 # Save files (`.fos`): layout as observed
 
-Clean-room notes on the original game's save file, written to plan NVForever's own save
+Clean-room notes on the original game's save file, written to plan TES4Forever's own save
 and load system ([design/save-load.md](../design/save-load.md)). The game runtime itself
 does not read or write `.fos` files; this note says what the original keeps, so our save
 keeps the same state. `fnv_save::fos` reads the observed/documented sections below for the
@@ -35,7 +35,7 @@ their difference shows what moves with a little game time (§7). A and C share t
 form ID array and changed-form list (§6), so A is from the same line of play [observed].
 B is a new game, before the player ever entered an exterior worldspace (§5.3).
 
-The xNVSE co-save (`autosave.nvse`) is ignored: NVForever has no use for it.
+The xNVSE co-save (`autosave.nvse`) is ignored: TES4Forever has no use for it.
 
 Controlled A/B save-pair observations (`[observed: vanilla 1.4.0.525 A/B save pairs]` and
 `[observed: vanilla 1.4.0.525 + clean-room test-plugin A/B save pairs]`) come from a
@@ -428,7 +428,7 @@ Created `0xFF` `ACHR`/`ACRE` records begin with the same 32-byte creation header
 0xFF00131A`, Plunger `REFR 0xFF00131B`, Cheyenne `ACRE 0xFF00131C` — allocates
 `REFR`/`ACHR`/`ACRE` from a single monotonic `0xFF` counter [observed: vanilla 1.4.0.525 A/B
 save pair `t09a_02`]; remapping `created_refs` before `created_actors` through `created_map` in
-`fos_convert.rs` is an internal NVForever `[design]` choice). Non-created
+`fos_convert.rs` is an internal TES4Forever `[design]` choice). Non-created
 `PGRE` (placed grenades/mines, kind 4) share the unified bits 1–3 placement/Havok prefix
 (`SetPos Z + 25` on loaded mine `0x000EA807` writes `flags = 0x6`, cell `0x000E6A6E`, 6 `f32`,
 `|`, Havok block) and write `u8, |, u32 form_flags, |` when bit 0 is set (`Disable` on loaded
@@ -854,7 +854,7 @@ records (script variables), the player and every actor.
   bit 1 are set), created `0xFF` projectile (`PGRE`/`PMIS`) and `MISC` forms, and global
   type 9, which grows with play.
 
-None of these is needed for NVForever's own format. The offline `fnvtool save convert`
+None of these is needed for TES4Forever's own format. The offline `fnvtool save convert`
 importer (§6.6, `crates/fnv-game/src/fos_convert.rs`) converts only the decoded sections
 documented above, explicitly tags and counts every `[hypothesis]` field written into
 `.nvfsave` in `ConversionReport::hypothesis_fields`, and truthfully counts every unmapped

@@ -1,6 +1,6 @@
 # Co-op: a guest keeps its experience when it leaves
 
-NVForever's own design: the original has one player [design]. Companion to
+TES4Forever's own design: the original has one player [design]. Companion to
 `docs/design/coop-shared-progress.md` §5 and `docs/design/coop-save.md` §5.
 
 1. **Rule** [design]. What the character earned beside the host (kill, quest and script XP,

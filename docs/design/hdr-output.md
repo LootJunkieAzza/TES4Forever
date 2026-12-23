@@ -105,8 +105,8 @@ highlight colour 100 %, highlight expansion 50 %, light source brightness x6.
 Two full-screen pictures over the settings page (`hdr_calibrate.rs`), as most games calibrate
 HDR. Left and Right move the value, Enter goes on, Backspace back, Esc puts both values back.
 
-1. **Peak brightness**: a white field at the peak being set, the NVForever logo (the word
-   "NVForever") on it at
+1. **Peak brightness**: a white field at the peak being set, the TES4Forever logo (the word
+   "TES4Forever") on it at
    10,000 nits. Raised until the logo just disappears, the field is as bright as the screen
    goes.
 2. **Brightness**: a black field, the logo in dark grey (3 % of paper white). Raised until

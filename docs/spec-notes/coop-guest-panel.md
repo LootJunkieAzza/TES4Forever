@@ -1,6 +1,6 @@
 # A co-op guest and a control panel that opens a door
 
-Why a guest could not enter Vault 3, and what NVForever does about it.
+Why a guest could not enter Vault 3, and what TES4Forever does about it.
 
 ## Facts
 
@@ -25,7 +25,7 @@ A replication guest's game runs no world reference's script (a design of co-op: 
 runs the world). The guest's press ran the OnActivate block, but the GameMode block that
 opens the door never ran. [design]
 
-## What NVForever does
+## What TES4Forever does
 
 When a guest's own hand activation of a reference runs its OnActivate block, and the
 reference's script has a GameMode block that calls `Activate` with the player on a local

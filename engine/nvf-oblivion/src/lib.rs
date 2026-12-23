@@ -64,7 +64,6 @@ impl Plugin for OblivionPlayPlugin {
         app.add_systems(
             Update,
             (
-                ai::sync_prison_wall,
                 pilot::auto_confirm_chargen_for_pilot
                     .after(nvf_play::chargen::ChargenSet)
                     .run_if(resource_exists::<pilot::PilotActive>),

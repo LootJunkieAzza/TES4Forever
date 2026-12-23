@@ -29,13 +29,13 @@ Observed:
   gives "This blip! has a blip! as a blip!" [observed: regex.search, regex.search0,
   regex.replace]. A `\b` inside a script string reaches the regex as written: the script
   compiler does not treat it as an escape.
-- `ValidateRegex "["` gives 5 [observed: regex.validate], as documented; extended error-code sweep: valid `^[a-z]+$` returns `0` (out-var empty), `[abc` returns `5`, `(abc` returns `6`, `a{3,1}` and `a{x}` return `8` (`bad brace`), `[z-a]` returns `9`, `*abc` returns `11`, and `\x` returns `3`, with the out-var error text populated on every non-zero error [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9, 10 official base masters, read-only `PrintToConsole` probe `w6d11_31_validateregex_error_codes_and_outvar` (`tools/capture/nvse/catalogs/wave6d11_lists_arrays_strings_aux_math.json`): `ok=0:0|brk=5:70|par=6:70|brc=8:90|rng=9:111|rep=11:89|esc=3:103|bx=8:90`; no DLL or source consulted]. NVForever unwraps `fancy-regex`'s error chain so `a{3,1}` maps to `8` and `[z-a]` maps to `9`; `a{x}` still returns `0` under `fancy-regex`'s literal-`{` fallback (deferred follow-up if strict ECMAScript brace rejection is wanted).
+- `ValidateRegex "["` gives 5 [observed: regex.validate], as documented; extended error-code sweep: valid `^[a-z]+$` returns `0` (out-var empty), `[abc` returns `5`, `(abc` returns `6`, `a{3,1}` and `a{x}` return `8` (`bad brace`), `[z-a]` returns `9`, `*abc` returns `11`, and `\x` returns `3`, with the out-var error text populated on every non-zero error [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9, 10 official base masters, read-only `PrintToConsole` probe `w6d11_31_validateregex_error_codes_and_outvar` (`tools/capture/nvse/catalogs/wave6d11_lists_arrays_strings_aux_math.json`): `ok=0:0|brk=5:70|par=6:70|brc=8:90|rng=9:111|rep=11:89|esc=3:103|bx=8:90`; no DLL or source consulted]. TES4Forever unwraps `fancy-regex`'s error chain so `a{3,1}` maps to `8` and `[z-a]` maps to `9`; `a{x}` still returns `0` under `fancy-regex`'s literal-`{` fallback (deferred follow-up if strict ECMAScript brace rejection is wanted).
 - The target must be a string_var. A literal string there does not compile; use
   `(sv_Construct "…")` or a string_var variable [observed: jip_rx_trial, see
   xnvse-capture.md §5].
 
 The pages warn that an invalid pattern **crashes the game** [documented: all three].
-NVForever does not copy a crash: an invalid pattern is an extender run-time error (the
+TES4Forever does not copy a crash: an invalid pattern is an extender run-time error (the
 statement fails, the script goes on), the same decision as for Sv_Replace with an empty
 old text.
 
@@ -79,7 +79,7 @@ The upper-case hex and the dropped leading zeros come from the observed keys.
 | GetUIString | JIP | "Menu/element/…/trait" | string_var | a UI trait's string (J8, UI) [documented] | not probed |
 
 A missing entry, part or objective gives an empty string, not an error [observed]. Text
-comes from the loaded records (with later plugins overriding), so NVForever reads the
+comes from the loaded records (with later plugins overriding), so TES4Forever reads the
 same fields fnv-esm already decodes: FULL, DESC, objective NNAM, BPTD part names, LSCR
 ICON, PROJ muzzle-flash model.
 

@@ -10,8 +10,8 @@
 //!   Argonian / Khajiit, Imperial / Breton Female).
 //! - `[documented: UESP Oblivion Mod:Mod File Format/RACE]` (`VNAM` male/female voice
 //!   race FormID pair).
-//! - `[observed: Oblivion.esm RACE.VNAM & Oblivion - Voices1.bsa / Voices2.bsa]`
-//!   (111,204 `.mp3` and 69,912 `.lip` files; depth-6 `sound\voice\<plugin>\<race>\<m|f>\`
+//! - `[hypothesis]`
+//!   (depth-6 `sound\voice\<plugin>\<race>\<m|f>\`
 //!   and depth-7 `<altvoice|beggar>` layouts; 30 FPS 33-channel FaceFX/RLE `.lip` format).
 
 use crate::lip::{Lip, LipError, CHANNELS, FRAMES_PER_SECOND, PHONEMES};

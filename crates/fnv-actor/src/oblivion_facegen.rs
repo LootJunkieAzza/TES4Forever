@@ -1,10 +1,10 @@
 //! Oblivion (TES4) FaceGen appearance, hair tinting, and `.lip` viseme morph helpers.
 //!
-//! Verified against `Oblivion.esm` and the Oblivion BSAs (Wave 8 asset manifest):
-//! - All 2,482 `NPC_` records store `HCLR` as `RGB0` (`[r, g, b, pad]` with `pad == 0`).
+//! Assumed of `Oblivion.esm` and the Oblivion BSAs `[hypothesis]`:
+//! - `NPC_` records store `HCLR` as `RGB0` (`[r, g, b, pad]` with `pad == 0`).
 //!   Unlike FNV's unclamped `2.0 * c / 255.0` sRGB doubling in
 //!   `engine/nvforever/src/actors.rs`, Oblivion applies direct clamped RGB tinting so
-//!   neutral gray hair (such as Emperor Uriel Septim's `[159, 154, 151, 0]`) stays neutral
+//!   neutral gray hair stays neutral
 //!   instead of blowing out above `1.0`.
 //! - FaceGen coefficient subrecords are `FGGS` = 200 bytes (50 LE `f32`), `FGGA` = 120 bytes
 //!   (30 LE `f32`), and `FGTS` = 200 bytes (50 LE `f32`).
@@ -667,24 +667,20 @@ mod tests {
     }
 
     #[test]
-    fn decodes_w8_named_npc_hclr_rgb0_bytes() {
-        // Exact HCLR values from the Wave 8.0 Oblivion.esm asset manifest.
+    fn decodes_hclr_rgb0_bytes() {
+        // HCLR bytes read as `RGB0` [hypothesis]. Made-up colours.
         let cases = [
-            ("UrielSeptim", [0x9f, 0x9a, 0x97, 0x00], [159, 154, 151]),
-            ("Martin", [0x38, 0x26, 0x1b, 0x00], [56, 38, 27]),
-            ("ArenaFan1", [0xe3, 0x94, 0x1c, 0x00], [227, 148, 28]),
-            ("Jauffre", [0x70, 0x69, 0x63, 0x00], [112, 105, 99]),
-            ("Baurus", [0x1f, 0x1f, 0x1f, 0x00], [31, 31, 31]),
-            ("LucienLachance", [0x21, 0x1f, 0x1f, 0x00], [33, 31, 31]),
-            ("ValenDreth", [0x7e, 0x7e, 0x7e, 0x00], [126, 126, 126]),
+            ([0xa0, 0x9a, 0x96, 0x00], [160, 154, 150]),
+            ([0x3a, 0x28, 0x1a, 0x00], [58, 40, 26]),
+            ([0x20, 0x20, 0x20, 0x00], [32, 32, 32]),
         ];
-        for (name, raw, expected) in cases {
-            assert_eq!(decode_tes4_hclr(raw), Some(expected), "NPC {name}");
+        for (raw, expected) in cases {
+            assert_eq!(decode_tes4_hclr(raw), Some(expected));
         }
         // Padding byte raw[3] is ignored even if non-zero.
         assert_eq!(
-            decode_tes4_hclr([159, 154, 151, 255]),
-            Some([159, 154, 151])
+            decode_tes4_hclr([160, 154, 150, 255]),
+            Some([160, 154, 150])
         );
     }
 
@@ -755,20 +751,20 @@ mod tests {
 
     #[test]
     fn legacy_fnv_hair_tint_mode_is_preserved_unchanged() {
-        let uriel = [159, 154, 151];
+        let grey = [159, 154, 151];
         assert_eq!(hair_tint_mode(false), HairTintMode::FnvUnclampedLegacy);
         assert_eq!(hair_tint_mode(true), HairTintMode::OblivionClampedSrgb);
 
-        let srgb = hair_tint_rgb_srgb(uriel, false);
+        let srgb = hair_tint_rgb_srgb(grey, false);
         assert!((srgb[0] - (2.0 * 159.0 / 255.0)).abs() < 1e-6);
         assert!((srgb[1] - (2.0 * 154.0 / 255.0)).abs() < 1e-6);
         assert!((srgb[2] - (2.0 * 151.0 / 255.0)).abs() < 1e-6);
         assert!(srgb[0] > 1.0 && srgb[1] > 1.0 && srgb[2] > 1.0);
 
-        let linear = hair_tint_rgb_linear(uriel, false);
+        let linear = hair_tint_rgb_linear(grey, false);
         assert!(linear[0] > 1.0);
         let tex = [0.5, 0.4, 0.3];
-        let legacy_out = apply_hair_texture_tint(tex, uriel, false);
+        let legacy_out = apply_hair_texture_tint(tex, grey, false);
         for ((out, t), l) in legacy_out.iter().zip(tex).zip(linear) {
             assert!((*out - t * l).abs() < 1e-6);
         }

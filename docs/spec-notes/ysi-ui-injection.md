@@ -1,6 +1,6 @@
 # ySI Menu XML Injection (`menus/ySI/ySI.xml`)
 
-Clean-room specification for loading `menus/ySI/ySI.xml` into NVForever's tile tree
+Clean-room specification for loading `menus/ySI/ySI.xml` into TES4Forever's tile tree
 (`crates/fnv-game/src/ui_ysi.rs`, wired into `crates/fnv-game/src/ui_loading.rs`).
 No native plugin DLL or C++ source was read.
 
@@ -21,7 +21,7 @@ No native plugin DLL or C++ source was read.
   menus; without an injector, `HUDMainMenu/ySI` and the `ySIDefault`/`ySINoTag` templates
   are absent from the tile tree even when `menus/ySI/ySI.xml` is installed.
 
-## 2. NVForever design (`fnv_game::ui_ysi`)
+## 2. TES4Forever design (`fnv_game::ui_ysi`)
 
 - **Off when absent** [design]: `ui_ysi::is_present` checks whether `menus\ySI\ySI.xml`
   exists in the UI `Source` / VFS. When absent, `ui_loading::load` and `ui_loading::sync`

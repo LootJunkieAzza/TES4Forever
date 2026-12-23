@@ -1,6 +1,6 @@
 # Wind on loose bodies: the tumbleweeds
 
-How the weather's wind moves bodies in NVForever, and what the original was seen to do.
+How the weather's wind moves bodies in TES4Forever, and what the original was seen to do.
 Issue #1401. Code: `engine/nvforever/src/tumble.rs` (the wind), `crates/fnv-phys`
 `PhysWorld::wind_refs` / `PhysWorld::blow` (the bodies), `crates/fnv-collide`
 `CollisionObject::wind` (the flag).
@@ -8,7 +8,7 @@ Issue #1401. Code: `engine/nvforever/src/tumble.rs` (the wind), `crates/fnv-phys
 ## 1. Which bodies
 
 - **The flag.** A rigid body's Body Flags: "1 = respond to wind" [documented: niftools
-  nif.xml, bhkRigidBody, field Body Flags]. NVForever reads bit 0 of the field
+  nif.xml, bhkRigidBody, field Body Flags]. TES4Forever reads bit 0 of the field
   (`schemas/nif/havok.json` `body_flags`).
 - **Who sets it.** Three of the base archive's 12,941 collision objects:
   `clutter\tumbleweednv.nif`, `effects\tumbleweedpile.nif` and
@@ -73,7 +73,7 @@ TimeScale 30), with `ForceWeather HVDustStorm 1` (DATA wind speed 127) before
   [hypothesis]. Not modelled: one event is too few to say how often or why.
 - Not checked: that the forced weather was still HVDustStorm when the cells loaded.
 
-## 3. What NVForever does
+## 3. What TES4Forever does
 
 - A body whose collision object has the wind flag and is dynamic is put in the world
   awake, even with the clutter that starts asleep (physics.md §4.3.1).

@@ -77,7 +77,7 @@ come from MO2; its code does not. Only this page changes.
     folder's `Data` as it is: the mod list's layers are not visible to them yet. Nothing is
     downloaded, bundled or looked for online. Such a program (xEdit, for one) may write into
     `Data`: that is the player's choice of program, as the maintainer decided on #5315
-    (2026-12-07); NVForever itself still writes nothing into the game folder. So the first
+    (2026-12-07); TES4Forever itself still writes nothing into the game folder. So the first
     **Run** of each program shows a notice saying it may change files in `Data`, with **Run
     it** and **Cancel**; once a program has started it is not asked about again, unless its
     path changes (`tools-ack.txt`).

@@ -21,7 +21,7 @@ dead actor searches it (`nvf_play::activate`).
   level. This value is then added to that result") [documented: Stats Tab - NPC]. Each
   template checkbox stands for a tab whose data then come from the template [documented:
   Category:NPC, Template Data], so with the template flag "Stats" the Base Health read is
-  the template's. NVForever reads it from the actor that supplies the stats (the same chain
+  the template's. TES4Forever reads it from the actor that supplies the stats (the same chain
   `Game::max_health` follows).
 - The field is NPC_ `DATA` Base Health [documented: xEdit field name; schema
   `gameplay.json`]. A record without a `DATA` is not taken for a corpse [design].
@@ -53,7 +53,7 @@ dead actor searches it (`nvf_play::activate`).
   and three angles per entry) [observed: 0x001578F7 decoded]: the pose the designer left
   them in (§5).
 
-## 3. In NVForever
+## 3. In TES4Forever
 
 - `Game::new_game` marks every placed actor that starts dead as dead (`RefExtra::dead`)
   before the start-game quests run. Saves keep it like any death.
@@ -75,7 +75,7 @@ dead actor searches it (`nvf_play::activate`).
   show the load].
 - [hypothesis] The original spawns a Base-Health-0 actor as a corpse whenever it is first
   built (§1), so an add-on's corpses lie dead in a game it was added to later.
-- In NVForever [design]: a load lays out, as `Game::new_game` does, every placed corpse
+- In TES4Forever [design]: a load lays out, as `Game::new_game` does, every placed corpse
   the save does not know: not in the save's record of laid-out corpses
   (`GameSnapshot::corpses_laid_out`) and without run-time state of its own (`RefExtra`;
   a save from before the record keeps its new game's corpses only there). Dead, no
@@ -108,7 +108,7 @@ Code: `crates/fnv-game/src/respawn.rs` (from `Game::set_loaded`),
   "The cell has to be loaded in order to get cleaned up" [documented: ResetInteriorAlt].
   The time-based reset resurrects actors, the scripted ResetInterior does not
   [documented: ResetInterior, Notes].
-- In NVForever: the game's loaded cells (`Game::loaded_cells`: the player's cell, and the
+- In TES4Forever: the game's loaded cells (`Game::loaded_cells`: the player's cell, and the
   5 × 5 around it outdoors) are the visit. A cell leaving that set starts its clock
   (GameDaysPassed, `fnv_sim::World::detach_cell`, kept in saves); coming back into it
   after at least `iHoursToRespawnCell` hours, the cell is reset before its OnLoad blocks
@@ -171,7 +171,7 @@ What the records hold [observed: `fnvtool esm decode`, FalloutNV.esm]:
   kills it as the cell loads; it is a corpse of no shapes, Health 0 also laying it out dead
   at a new game (§1), and its Respawn flag brings it back alive at a cell reset (§4) only
   for the same OnLoad to kill it again.
-- **In NVForever** (`GameData::script_through_template`, scripts.md §7.1): a placed
+- **In TES4Forever** (`GameData::script_through_template`, scripts.md §7.1): a placed
   actor whose base has no script of its own but may run one through its template chain
   (a list's pick, a list placed directly, or an actor on the way kept when its list
   yields no entry) gets the lifecycle blocks OnLoad and OnReset, so the placeholder's
@@ -262,7 +262,7 @@ resting pose it feeds. Surveyed with a private script over FalloutNV.esm (not co
   under `Bip01`'s rotation (`XRGB`) they nearly all point to one side [observed].
 - `XRGB` is (0, 0, −π/2) on all 291 references that have it: in the same convention, the
   bind rotation of `Bip01` (90° about z) [observed]. Not used.
-- **In NVForever** [design]: a corpse laid out by a new game (`Game::starts_dead`, no
+- **In TES4Forever** [design]: a corpse laid out by a new game (`Game::starts_dead`, no
   killer) whose reference has an `XRGD` with one entry per body of its skeleton's ragdoll
   gets its bones' world poses from it (the reference's position, rotation and drawn
   scale; nodes without a body keep their bind pose) as its resting pose: the ragdoll goes
@@ -281,7 +281,7 @@ resting pose it feeds. Surveyed with a private script over FalloutNV.esm (not co
   (under `Bip01 Tail`, also body-less). So read, the Arefu dead brahmin (TTW) hung in the
   air upside down and the Mojave's started up to 51 units under the ground. What the
   entries of a bone under a body-less node mean is not worked out [hypothesis: another
-  frame than the parent node's]. **In NVForever** [design, #3408]: a stored pose is held
+  frame than the parent node's]. **In TES4Forever** [design, #3408]: a stored pose is held
   at rest only on a skeleton whose root body is `Bip01 NonAccum` (the human one, where
   the reading was checked: `authored_pose::CHECKED_ROOT`); on any other the corpse starts
   awake in that pose and settles under physics, as one lifted out of the ground already
@@ -310,7 +310,7 @@ owner's screenshot of the original shows one lying on the floor.
   position; read under the first body instead, the thighs came 30 units below the arm].
   The same rule as the corpses' (§5): there the first body's parent is a node under the
   root, here the root itself.
-- **In NVForever** [design]: an MSTT, STAT or MISC reference whose model's collision
+- **In TES4Forever** [design]: an MSTT, STAT or MISC reference whose model's collision
   objects match its `XRGD` one for one is drawn with those nodes so posed (nodes without
   a body keep their place under their parent).
 - **Its collision follows the same pose** [design, 2026-10-20, playtest list 5 item 71:
@@ -340,7 +340,7 @@ has two or more dynamic collision objects or any constraint, or whose model path
 (the per-reference rows are game data and stay out of the repo). Run over FalloutNV.esm
 and the nine DLC masters [observed]:
 
-| Branch | References | What NVForever does |
+| Branch | References | What TES4Forever does |
 |---|---|---|
 | actor (ACHR/ACRE) | 7,681 (441 with `XRGD`) | the corpse path, not clutter (§3, §5) |
 | posed | 1,719 | `posable` type, `XRGD` fits (one entry per body, or a part's first entries) |
@@ -435,7 +435,7 @@ references 0x000ED563)].
   enabled). That second path drew every shape at the file's own transform and never read
   `XRGD`, so such a skeleton stood in the file's pose while its collision, built by the
   same physics loader as at a cell load, lay in the stored pose [design: before #2339].
-- **In NVForever** [design, #2339]: both drawing paths pose through one function,
+- **In TES4Forever** [design, #2339]: both drawing paths pose through one function,
   `nvf_play::clutter_pose::drawn` (the §5.2 condition: a `posable` type, a fitting `XRGD`,
   every body on a named node below the root) and `shape_transform` (`p[n] * own` for a
   shape under a node). `clutter_pose` moved from the nvforever crate down to nvf-play,
@@ -493,7 +493,7 @@ of the models [observed, private scripts, not committed]:
   Not checked against the original: whether it draws a root body at the reference
   (`DATA`) or at its entry when the two differ, and whether the five turned globes show
   their ball turned (observer check `docs/handoff/observer-checks/6068-root-body-pose.md`).
-- **In NVForever** [design, #6068]: a body on the mesh root keeps the reference's place
+- **In TES4Forever** [design, #6068]: a body on the mesh root keeps the reference's place
   and its entry is not used, in the drawing (`clutter_pose::pose`, `BodyNode::Root`) and
   the collision (`NodeTree::pose_objects`); the bodies below it take their entries as in
   §5.1. A model whose one body hangs on the root takes the first entry for it and ignores

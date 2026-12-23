@@ -211,7 +211,7 @@ no D1, no R2 [design].
 - Only the Durable Object's memory: the code, the keys, the open sockets and the candidates
   in flight.
 - No D1 rows, no R2 objects. Invocation logs are off, as with reports [documented,
-  NVForever-Data README §Privacy].
+  TES4Forever-Data README §Privacy].
 - The client's IP (`CF-Connecting-IP`) is used only to rate-limit and to add a public-address
   candidate (`srflx-tcp`, a weak hint). It is never written anywhere.
 
@@ -230,7 +230,7 @@ no D1, no R2 [design].
 
 **Self-hosting:**
 - The Worker's source lives in a repository of its own, as every Cloudflare application of the
-  project does (NVForever-Data, NVForever-Site) (owner, 2026-11-24). Phase 3 tells the owner
+  project does (TES4Forever-Data, TES4Forever-Site) (owner, 2026-11-24). Phase 3 tells the owner
   what to set up there.
 - The game takes `NVF_COOP_SIGNAL=https://…` (a `[Coop] SignalUrl` ini key).
 - The wire format is written down in `docs/design/coop-signal-wire.md`.
@@ -403,7 +403,7 @@ The CO-OP launcher page's Steam mentions go too.
 |---|---|
 | Unit | `stun.rs` encode and decode against RFC 8489's test vectors. `noise.rs` round trips, replay window, reordering. `ice.rs` pair sorting and its state machine on a fake clock. `code.rs` forms. |
 | Simulated NAT | A test-only `natsim` in `nvf-coop`: a userspace "router" between sockets on loopback with each NAT kind (full cone, restricted, port-restricted, symmetric, UDP blocked). The tests assert which pairs connect, directly or through a peer. This runs in `cargo test`. |
-| Service | The Rust stand-in service in-process, plus a conformance test that sends the same message script to the Worker under `wrangler dev` (NVForever-Data's tests, as `npm run dev:ingest` does for reports). |
+| Service | The Rust stand-in service in-process, plus a conformance test that sends the same message script to the Worker under `wrangler dev` (TES4Forever-Data's tests, as `npm run dev:ingest` does for reports). |
 | Smoke | A `[[scenario]]`: a host and a guest on one PC through the stand-in service on loopback, expecting the guest in as player 2 and a `lan` or `direct` path. This is the duo run of 2026-11-24 made into data. Built 2026-11-25 as `coop-online-local-duo-browse` (tools/smoke/scenarios/): the service runs in the game (`NVF_COOP_SIGNAL=local`, `nvf-signal-server` in-process) and the guest is a session with no window in the same process (`NVF_COOP_TEST_GUEST`), since the smoke runner starts one game per scenario; the guest goes through the service, join approval, the checks and the Noise session as a second game would. |
 | Field | Phase 2 build: a `co-op connect:` log line per join with the pair kind chosen, NAT kinds, and time to connect. Gathered **only** through the player reports pipeline when a player opted in (charter: player reports), never from the service. |
 | Bandwidth | Repeat the section 1 measurement on the Strip, in a big fight, and in a 6-player lobby. |
@@ -433,7 +433,7 @@ Each phase is its own pull request with an issue first (CLAUDE.md), once this le
 | **WebRTC data channels** (`str0m`, sans-IO) | Standard ICE, DTLS and SCTP, and the same signalling Worker would do. Heavier: SCTP and DTLS overhead, and much more code to trust. Its ICE is the thing this spec rebuilds in a smaller form. A fair alternative to `ice.rs` plus `noise.rs` if writing our own proves troublesome. |
 | **Valve GameNetworkingSockets (open source)** | C++ with protobuf and OpenSSL to build. Its relay network (SDR) is Valve's only. |
 | **Epic Online Services P2P** | A closed SDK and DLL again, tied to Epic. The same problem as Steam. |
-| **A real Steam app id** | NVForever cannot have one without being on Steam, and the closed DLL problem stays. |
+| **A real Steam app id** | TES4Forever cannot have one without being on Steam, and the closed DLL problem stays. |
 | **Hosted game servers** | Ruled out by the owner. |
 
 ---
@@ -456,7 +456,7 @@ Each phase is its own pull request with an issue first (CLAUDE.md), once this le
 - iroh relays and hole punching: https://docs.iroh.computer/concepts/holepunching ,
   https://docs.iroh.computer/about/faq
 - STUN: RFC 8489. ICE: RFC 8445. Noise: https://noiseprotocol.org/noise.html
-- NVForever-Data README (reports service privacy and plan).
+- TES4Forever-Data README (reports service privacy and plan).
 
 ---
 

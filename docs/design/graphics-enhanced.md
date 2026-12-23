@@ -337,7 +337,7 @@ An engineering choice for the enhanced look, like the rest of this page, and the
 default placement since stage b. Code: `ssao.rs` (the producer, the extraction, the debug
 switch), `ssao_lighting.rs` / `ssao_lighting.wesl` (the uniform, the upsample, the lamps'
 factor), the `NVF_AMBIENT_OCCLUSION` hooks written in the vendored `pbr_functions.wesl` (#6219), the vendored mesh view
-bindings (engine/vendor/README.md, "NVForever ambient occlusion").
+bindings (engine/vendor/README.md, "TES4Forever ambient occlusion").
 
 **Why.** On the picture the factor darkens everything a crease receives, the sun included:
 sunlit creases darkened, and the lake bed's occlusion showed through the water. Inside the
@@ -539,7 +539,7 @@ not linear light: lights.rs shows the sum by the sRGB curve (`nvf_display_to_lin
 §8 "Dark values of the sum"). So the display-value hook's ambient line and lamps take
 `nvf_ao_multibounce_display`: the factor is taken as a display value, decoded to linear light
 by that same sRGB curve, given the fit there and encoded back by the curve's inverse
-[design: treating the factor as display-encoded is NVForever's assumption, not the paper's].
+[design: treating the factor as display-encoded is TES4Forever's assumption, not the paper's].
 It is still exactly the factor while `MULTIBOUNCE` is off, never below the factor, 1 on open
 surfaces and 0 where the factor is 0. ssao_lighting.wesl cannot import the display sum's
 helpers, because they live in the patched `pbr_functions`, which imports it. It therefore
@@ -947,7 +947,7 @@ The pattern fades with water depth, the sun's elevation and the weather's sunlig
 The submerged pass attenuates the added light by the camera's remaining visibility.
 Local shadowing is approximate. Projection through a water surface and attenuation with depth
 are described in [GPU Gems, chapter 2, section 2.2](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-2-rendering-water-caustics).
-The wave set, the focusing model's tuning and the band limit are NVForever's.
+The wave set, the focusing model's tuning and the band limit are TES4Forever's.
 
 [design] From shore, the water scatters more light as the bed drops through its WATR
 above-fog range. The shallow end, deep colour and placed-water opacity cap remain
@@ -1153,7 +1153,7 @@ differences in the parity frames.
 
 ### 3.12 Terrain height blending (`terrain-height-blend`; off in both presets)
 
-[design, #2550] An addition of NVForever's own, not a fact about the original game. The
+[design, #2550] An addition of TES4Forever's own, not a fact about the original game. The
 landscape's layer opacities live on the 33 × 33 vertex grid, 128 units apart, so where a
 layer is painted at full strength on one vertex and not at all on the next the change is
 a straight 128-unit ramp that follows the triangle grid. With this switch the folded
@@ -1253,12 +1253,12 @@ prior art, nothing of either was used.
 
 ### 3.13 Terrain anti-tiling (`terrain-anti-tiling`; off in both presets)
 
-[design, #2551] An addition of NVForever's own, not a fact about the original game, which
+[design, #2551] An addition of TES4Forever's own, not a fact about the original game, which
 repeats every landscape texture plainly every 256 world units, 16 times across a cell
 (docs/spec-notes/world.md §3 "Texture repeat" [observed]). From a hill or over the
 Mojave flats the same marks recur on that grid. With this switch the terrain shaders read
 each landscape texture at a few offset places and blend them, so the repeat no longer
-lines up into a grid. NVForever keeps Hex3 [design, #2551], its own small version of
+lines up into a grid. TES4Forever keeps Hex3 [design, #2551], its own small version of
 Morten S. Mikkelsen's published technique, ["Practical Real-Time Hex-Tiling"](https://jcgt.org/published/0011/03/05/)
 (JCGT 11(3), 2022) [documented: cited publication]. It uses no histogram transform.
 Heitz & Neyret's histogram-preserving by-example noise (HPG 2018), Quilez's "Texture
@@ -1283,7 +1283,7 @@ LOD noise are prior art only; no code was taken from any of them.
 - **Picture decision.** At noon on the flats of cell (-24,-9), 1280x720, anti-tiling off
   shows the 256-unit repeat as regular stripes receding into the distance. Hex3 removes
   them; Triangle2 leaves faint stripes [observed: main-session picture comparison,
-  2026-11-15]. This is why NVForever keeps Hex3 [design, #2551].
+  2026-11-15]. This is why TES4Forever keeps Hex3 [design, #2551].
 - **Mip selection.** Every read takes explicit gradients: the plain coordinate's change
   across a pixel (taken before any branch or discard), turned with the read's rotation and
   scaled by 2^mip bias, since a gradient read takes no bias of its own (the upscalers set
@@ -1372,7 +1372,7 @@ LOD noise are prior art only; no code was taken from any of them.
   materials take the setting, and the first switch compiles
   the new pipeline (the pause menu waits for it). A texture repeat that is not above 0
   keeps the ordinary reads (a warning when it is switched on).
-- **Chosen values** (NVForever's own [design, #2551]): lattice side 4
+- **Chosen values** (TES4Forever's own [design, #2551]): lattice side 4
   repeats, faint-read cut 1/256, Hex3's fourth-power curve, salts `0x25510001..3`.
 - Whether `enhanced` turns it on is the owner's call; until then it is off in both presets
   and is not an effect of the Enhanced effects row. Smoke: `terrain-anti-tiling` (switched
@@ -1400,7 +1400,7 @@ a test says so) until the maintainer decides; the settings row is under Graphics
 and Distance after the terrain rows, kept in the INI like them, `--graphics-only
 mesh-terrain-blend` on the command line. Skyrim Community Shaders has a Terrain Blending
 feature; the design is our own. Every band, angle, resolution and selection rule below is
-NVForever's choice [design], not a fact about the original game or another renderer.
+TES4Forever's choice [design], not a fact about the original game or another renderer.
 
 **The look the row draws** [design: `mesh_terrain_blend.rs::setting_config`]: the `height`
 shape with an 8-unit band, 512 colour texels per cell (round 10b; 1024 before), full shading
@@ -1666,7 +1666,7 @@ removed the effect or striped the road's lip. Rocks stay subtle with it; that wa
   where the layers' share is 1 (`d = 1` with both valid, or detail alone) the cache is not
   read, and where valid detail is nearer than 2048 units (so `d` is exactly 1) the colour
   footprint is not checked either: status, weight and share are the same either way. The contact
-  weight and the residency fade are unchanged. *Overflow layers and the cap* (NVForever's
+  weight and the residency fade are unchanged. *Overflow layers and the cap* (TES4Forever's
   choice, round 10a): [observed: the main session's publication lines at the user's test
   road] cell (-17, 0) publishes quadrants `folded+1-layers, folded+2-layers, folded,
   folded+1-layers` and cell (-17, -1) `folded, folded+1-layers, folded, folded+2-layers`:
@@ -1724,7 +1724,7 @@ edges, a non-finite depth bias or an environment map, window shapes (#2462) and,
 (`excluded-environment-map`: the blend type has no environment bindings, its index
 table's 54-453 hold the landscape palette). Where both could apply, the reflection wins
 and the shape is drawn without the blend [design: the reflection is the original's
-own effect, the blend NVForever's opt-in addition, off by default in both looks;
+own effect, the blend TES4Forever's opt-in addition, off by default in both looks;
 carrying the cube, sampler and mask into the blend type would move its palette indices];
 ordinary Blend, a finite depth bias, the lit decal flag,
 Mask and an alpha cut are admitted and keep their descriptors exactly. A material owned for
@@ -2151,7 +2151,7 @@ it on nor logs it.
 
 ### 3.15 Heat haze at distance (`heat-haze`; a prototype, off in both presets)
 
-[design] **A prototype**, an addition of NVForever's own for the enhanced look: not a fact
+[design] **A prototype**, an addition of TES4Forever's own for the enhanced look: not a fact
 about the original game and never used to explain a difference from it. Off by default and
 in no preset, `--graphics enhanced` (`Graphics::preset(Preset::Enhanced)`) included (a test
 checks it); only the settings page's `enhanced` row went with the menu overhaul. The row
@@ -2286,7 +2286,7 @@ turns it on. Code: `heat_haze.rs`, `heat_haze.wesl`.
 
 ### 3.16 Desert haze (`desert-haze`; off in every preset)
 
-[design, #2675] An addition of NVForever's own, an engineering choice for the enhanced look:
+[design, #2675] An addition of TES4Forever's own, an engineering choice for the enhanced look:
 not a fact about the original game, never a parity item, and never to be used to explain a
 difference from the original's frames. Issue #2675 asked for "exponential height fog in low
 ground" pooling in basins at dawn, as part of `enhanced`; the Mojave has dust and haze, not
@@ -2384,7 +2384,7 @@ longer exists (the settings menu overhaul); the haze is a row of its own, "Deser
 - **Not done**: no pooling in low ground by the hour (the issue's dawn fog), no noise or
   drifting dust, nothing indoors, no shadowing of the haze by terrain (Bevy's fog
   in-scattering fetches a shadow map per fragment; §4). No land from a parent worldspace:
-  NVForever draws each worldspace's own LAND only (worldspace.rs), so a city worldspace's
+  TES4Forever draws each worldspace's own LAND only (worldspace.rs), so a city worldspace's
   cells without LAND (the Strip, Freeside) take the slow stand-in above, which follows the
   camera's height over 20 s instead of the ground.
 - **The water reflection** (left as it is): the reflection camera clones the main camera's
@@ -2691,7 +2691,7 @@ past the lamps' room (a menu scene's), which costs the lamps their maps until th
 `light-shadows-*` names keep the old name, so saved settings and the scenarios still match.
 "Lamp shadows" below, in older notes, is the same feature.
 
-[design] An addition of NVForever's own. The original's placed lights cast no shadows, and
+[design] An addition of TES4Forever's own. The original's placed lights cast no shadows, and
 no LIGH of the masters sets the Spot Shadow flag [observed:
 docs/handoff/esm-data-audit-2026-10-25.md, item 6], so lamps light the rooms behind their
 walls. The row ALC shadows (Graphics › Shadows; `--light-shadows[=performance|quality|off]`)
@@ -3217,7 +3217,7 @@ intersection with four additional steps. Each height sample reads the top mip. [
 
 ### 3.18 Aerial perspective (`aerial-perspective`; off in every preset)
 
-[design, #2993] An addition of NVForever's own, an engineering choice for the enhanced look:
+[design, #2993] An addition of TES4Forever's own, an engineering choice for the enhanced look:
 not a fact about the original game, never a parity item, and never to be used to explain a
 difference from the original's frames. With the weather's distance fog alone every far ridge
 fades to the same flat fog colour, so the Mojave's ranges stack into one band. With this row
@@ -3287,7 +3287,7 @@ fog.rs `GAME_FOG`, a patch of the vendored bevy_pbr fog uniform.
     full under a clear weather, none as the weather's own fog gets short or dense, so
     NVWastelandHazy and HVDustStorm (weight 0: `haze::weight` of their fog distances, which
     are [observed: FalloutNV.esm, fnvtool esm decode, 2026-11-17]; the picture runs logged
-    "weight 0.00, none" for both [observed: NVForever run, 2026-11-18]) are exactly as with
+    "weight 0.00, none" for both [observed: TES4Forever run, 2026-11-18]) are exactly as with
     the row off: the uniform's vectors are zero there.
 - **Where it sits.** Per fragment in the world shaders' fog path, no pass: everything the
   weather's fog covers, under every anti-aliasing and upscaler. `nvf_aerial` (aerial.rs,
@@ -3353,7 +3353,7 @@ fog.rs `GAME_FOG`, a patch of the vendored bevy_pbr fog uniform.
 - **Cost**: none that the runs can show: 3.23-3.28 ms a frame with the row off, 3.23-3.29 ms
   on, main 3.25-3.28 ms (three rounds each, the median of five 4-second periods, 2560x1440,
   Goodsprings at 13:00 under NVWastelandClear, Sun shadows on, on the contributor's machine)
-  [observed: NVForever run, 2026-11-19]. Not measured on a slower GPU or at other resolutions.
+  [observed: TES4Forever run, 2026-11-19]. Not measured on a slower GPU or at other resolutions.
 - **Not done**: between the two reference elevations the sky colour is a smoothstep between
   the dome's two colours, not the dome's own curve; no height dependence (the weather's fog
   has none; the haze has its own); no shadowing of the in-scattered light; the sun's
@@ -3365,7 +3365,7 @@ fog.rs `GAME_FOG`, a patch of the vendored bevy_pbr fog uniform.
 
 ### 3.19 Night sky detail (`night-sky-detail`; off in every preset)
 
-[design, #2995] An addition of NVForever's own, an engineering choice for the enhanced look:
+[design, #2995] An addition of TES4Forever's own, an engineering choice for the enhanced look:
 not a fact about the original game, never a parity item, and never to be used to explain a
 difference from the original's frames (`vanilla` stays the parity picture). The row "Night
 sky detail (experimental)" (Graphics > Lighting and Effects, after Aerial perspective) is off by
@@ -3523,11 +3523,11 @@ too. Code: `night_sky.rs` and the night part of `sky.wesl`.
   `BLEND_PREMULTIPLIED_ALPHA`), and checks the uniform's layout. Smoke: `night-sky-detail`
   (switched on in the pause menu at Goodsprings at 23:00 on day 0, a full moon, left on after
   the game resumes; it expects the `applied` line).
-- **Seen** [observed: NVForever run, 2026-11-19, pictures at Goodsprings]: the glow follows
+- **Seen** [observed: TES4Forever run, 2026-11-19, pictures at Goodsprings]: the glow follows
   the phase (centre 0.075 at the full moon, 0.037 at the half moon, none at the new moon, as
   logged), is wider under NVWastelandHazy, and nothing shows at noon.
 - **Cost.** Measured 2026-11-19, indicative: 3.13 ms off, 3.13 ms on at 2560x1440,
-  Goodsprings 23:00, on the contributor's machine [observed: NVForever run, 2026-11-19]. Not
+  Goodsprings 23:00, on the contributor's machine [observed: TES4Forever run, 2026-11-19]. Not
   measured on a slower GPU, at handheld resolution, or with FSR. What the code does: every
   sky fragment pays a few uniform tests; a dome or cloud fragment with the moon up also a
   matrix fetch, a normalisation, a `pow` and a few multiplies; a star fragment that adds
@@ -3553,7 +3553,7 @@ Past the loaded cells (5 x 5 around the player's cell, `uGridsToLoad` 5 [observe
 owner's `FalloutPrefs.ini`, world.md §7]) only references flagged "visible when distant"
 have a distant form, the object LOD blocks, and everything else appears only when its cell
 loads (world.md §7). The row draws the full models of static scenery a few cells farther,
-draw-only. Every rule below is NVForever's own choice [design], not the original's
+draw-only. Every rule below is TES4Forever's own choice [design], not the original's
 behaviour; the code is `engine/nvforever/src/full_detail.rs`.
 
 - **Presets**: `enhanced` turns on the 7 x 7 ring, `vanilla` keeps it off (the original
@@ -3728,7 +3728,7 @@ flagged "Visible When Distant" and a `<model>_lod.nif` lies beside the full mode
 [documented: GECK wiki "Static", "World LOD"; world.md §7 "What goes into the object
 blocks"], for one load order: `_lod` models a LOD pack or a later plugin adds do nothing
 until the blocks are made again. This row draws the rest of the static scenery directly,
-following the load order as it is. Every rule below is NVForever's own choice [design],
+following the load order as it is. Every rule below is TES4Forever's own choice [design],
 not the original's behaviour; the code is `engine/nvforever/src/distant_objects.rs`.
 
 - **Reach**: Off, 8 cells and 12 cells (`REACH_NEAR`, `REACH_FAR`): the cells from one
@@ -3894,7 +3894,7 @@ not the original's behaviour; the code is `engine/nvforever/src/distant_objects.
 
 ### 3.22 Distant lights at night (`distant-lights`; off in both presets)
 
-[design, #3013] An addition of NVForever's own, an engineering choice for the enhanced look:
+[design, #3013] An addition of TES4Forever's own, an engineering choice for the enhanced look:
 not a fact about the original game, never a parity item, and never to be used to explain a
 difference from the original's frames. Placed lights exist only with their cell (world.rs,
 lights.rs), so past the loaded 5 x 5 cells no lamp is drawn and a town at night is a dark
@@ -4222,7 +4222,7 @@ what the feature mostly shows.
 
 ### 3.23 Volumetric clouds (`volumetric-clouds`; experimental, off in every preset)
 
-[design, #2991, #3032] An addition of NVForever's own, an engineering choice for the enhanced look:
+[design, #2991, #3032] An addition of TES4Forever's own, an engineering choice for the enhanced look:
 not a fact about the original game (which draws its weather's cloud layers as flat textures on
 the sky dome, sky.rs), never a parity item, and never to be used to explain a difference from
 the original's frames. The row "Volumetric clouds (experimental)" (Graphics > Lighting and Effects:
@@ -4553,7 +4553,7 @@ and names its functions `vc_m2_*`); a run draws with it and nothing else.
     sun's strength as on the landscape; it grows from nothing at the horizon to full at 4 degrees.
   - *By moonlight* [design]: in many weathers the night Sunlight is far brighter than the cloud layers, which
     the flat sky draws nearly black, so clouds lit at its luminance glowed against the sky
-    [observed: NVForever runs, 2026-11-25, Goodsprings at -71680,2048, 1920x1080, NVWastelandClear at 22:00, heading 80, pitch 22:
+    [observed: TES4Forever runs, 2026-11-25, Goodsprings at -71680,2048, 1920x1080, NVWastelandClear at 22:00, heading 80, pitch 22:
     the sky's 99th percentile 122 of 255 with the volumetric clouds, 22 with the flat layers]. Below the horizon the direct
     light and the light from below are each dimmed toward the visible layers' PNAM luminance by
     `min(1, L(cloud) / L(light))^q`, q `NIGHTPULL` (0.45; 0.5 would be the geometric mean of the two) times the night's
@@ -4993,8 +4993,8 @@ and names its functions `vc_m2_*`); a run draws with it and nothing else.
   refined march (...)`, or `... drawn by no march (...)` (the older line `volumetric clouds: march: the
   refined march (...)` names the lean model's settings and appears with either march). Without
   Physical lighting nothing below is built, bound or read (`CloudArchetypesPlugin` returns early). An
-  addition of NVForever's own like the rest of this section: the values below are looks tuned in
-  NVForever, not facts about the original. The form follows Bauer ("Creating the Atmospheric World of
+  addition of TES4Forever's own like the rest of this section: the values below are looks tuned in
+  TES4Forever, not facts about the original. The form follows Bauer ("Creating the Atmospheric World of
   Red Dead Redemption 2", SIGGRAPH 2019) as the code cites it: weather maps, a height gradient per cloud
   type and a curl map [documented: Bauer 2019, slides 14-18 and 64, as cited in cloud_archetypes.rs];
   the shape and detail volumes and the curl warp of the detail lookup follow Schneider [documented:
@@ -5700,7 +5700,7 @@ physical sun light's, since the air was fitted to them (sky.rs `DisplayLights`, 
 [design]. Without #6079 (below) Volumetric light's air composite reads the picture as
 display values (medium_air_compose.wesl).
 
-**Volumetric light in linear light** (#6079) [design, #6079: an addition of NVForever's own,
+**Volumetric light in linear light** (#6079) [design, #6079: an addition of TES4Forever's own,
 never a parity item]. With Physical lighting on (and the view not clipped to display values,
 `lights::display_clip`) and the Volumetric light row on, the air goes in as linear HDR light
 and gains a second froxel volume for lamps and ground haze. With Physical lighting off
@@ -5777,7 +5777,7 @@ Code: `medium_air_compose.rs` and `.wesl` (shader def `AIR_PHYSICAL_HDR`),
   night) with a dual-lobe phase (0.55 of HG(g = 0.62) held to 5.5, 0.45 of HG(g = −0.15));
   never taking the transmittance below 0.45 (`HAZE_MIN_TRANS`).
 
-Every value in these bullets is [design, #6079], tuned by eye in NVForever, none a fact
+Every value in these bullets is [design, #6079], tuned by eye in TES4Forever, none a fact
 about the original. Frame time: `--log-frame-times` times the local pass as
 `nvf_medium_air_local` beside `nvf_medium_air` (grid), `nvf_medium_air_filter` and
 `nvf_medium_air_compose`; not measured yet. Tests: `medium_air_local.rs` (the shader's
@@ -5860,7 +5860,7 @@ from the code, LootJunkieAzza/NVForever#5133; not yet seen running]. By day the 
 is close, not exact: the physical sun's colour is the weather's sunlight blended toward the
 atmosphere's transmittance (sky.rs `physical_sun_color`).
 
-[design, #3827] An addition of NVForever's own for the enhanced look: not a fact about the
+[design, #3827] An addition of TES4Forever's own for the enhanced look: not a fact about the
 original game, never a parity item, and never to be used to explain a difference from the
 original's frames. Off in both presets; with every row below off, the picture is the
 display-value lighting of world.md §8 unchanged. Every value in the table below is an
@@ -6393,7 +6393,7 @@ limit, occlusion culling, and the World and Animation rows.
 | `volumetric-clouds` | clouds lit by the weather's colours in display values, composed for the view's curve (§3.23) | different: once the archetype bake (begun the first time this row or Cloud shadows is on), the cover and the aerial table are ready, the archetype march draws them (the weathers' archetype cloud maps, the aerial table applied at the hit distance), otherwise the refined march; under both, lit in linear light by the physical sky and a physical sun colour (the refined march the surfaces' physical sun colour, the archetype march its own blend of the weather's Sunlight toward a cloud-altitude transmittance, built the same way but not the same value; the air's haze from the physical dome too, but only while the aerial table is not bound (the trace binds it only together with the archetype maps): with it bound the haze is switched off and the table is applied at the hit distance under either march), composed with no Tony inverse and with bicubic far upsampling, cast in smaller tiles and, at High, into a finer buffer; under the archetype march the ground's cloud shadows come from the archetype map. The water's mirrored clouds are composed the same way and, once the aerial and archetype bind groups are ready, traced by the archetype march too, the far ones blended toward the horizon colour in place of the aerial table | volumetric_clouds.rs:2038-2042, :2630, :2646-2649, :2744, :2851-2857, :2873-2896; volumetric_clouds.wesl:38-42; volumetric_clouds_air.rs:86-89; cloud_archetypes.rs:1154-1160, :1259-1261, :1416-1422, :1932-1964; medium.rs:300-306, :374-382, :2564-2568; medium_trace.wesl:155-174, :198-211, :242-255; volumetric_clouds_lightvol.rs:1431-1434; cloud_shadows.rs:822-834; medium/reflection.rs:148-171; reflection/clouds.rs:105, :125 |
 | `light-shafts` | sun shafts after the tonemapper (§3.7); they yield on a view where Volumetric light composed the sun's light in the air | same | shafts.rs:96-106, :147-189; medium_air_compose.rs:512-516 |
 | `heat-haze` | distortion after the tonemapper (§3.15) | same | heat_haze.rs:343-355; no `physical_pbr()` in heat_haze.rs |
-| `desert-haze` | dust in the fog, coloured from the weather's fog and sunlight colours (§3.16) | different: while the physical aerial table is bound (`physical_pbr() && !display_clip()`, outdoors, NVForever's own patch of the fog call in place (`shader_in_place()`), the atmosphere table ready, the camera's fog atmospheric, so not underwater; no row is read; the world camera only), a view with `NVF_AERIAL_LUT` has its atmospheric fog call return the table's transmittance and in-scatter in place of `nvf_aerial(nvf_haze(…))`, so the haze is not reached; the def comes from the view's key, so every material the world camera draws through Bevy's mesh pipeline takes it (standard, NIF, terrain, grass, tree, water and glow materials alike). Without the table the haze's path is unchanged (no branch in haze.rs), in a fog coloured from the physical horizon | haze.rs:535; physical_aerial.rs:68-70, :121-123, :220-244, :409-443; physical_aerial_hook.rs:10-21; vendor bevy_pbr mesh.rs:511-513, :3840-3842; material.rs:657-727; sky.rs:3036-3040 |
+| `desert-haze` | dust in the fog, coloured from the weather's fog and sunlight colours (§3.16) | different: while the physical aerial table is bound (`physical_pbr() && !display_clip()`, outdoors, TES4Forever's own patch of the fog call in place (`shader_in_place()`), the atmosphere table ready, the camera's fog atmospheric, so not underwater; no row is read; the world camera only), a view with `NVF_AERIAL_LUT` has its atmospheric fog call return the table's transmittance and in-scatter in place of `nvf_aerial(nvf_haze(…))`, so the haze is not reached; the def comes from the view's key, so every material the world camera draws through Bevy's mesh pipeline takes it (standard, NIF, terrain, grass, tree, water and glow materials alike). Without the table the haze's path is unchanged (no branch in haze.rs), in a fog coloured from the physical horizon | haze.rs:535; physical_aerial.rs:68-70, :121-123, :220-244, :409-443; physical_aerial_hook.rs:10-21; vendor bevy_pbr mesh.rs:511-513, :3840-3842; material.rs:657-727; sky.rs:3036-3040 |
 | `volumetric-light` | the sun's light in the air; sunlit share from the display terms | different: the composite takes its `AIR_PHYSICAL_HDR` variant (`physical_pbr() && !display_clip()`): linear Mie shafts and shadowed-air dimming replace the display-gamma re-shading and clamp. Nearby point and spot lights (a capped number, within a set distance, their halo radius capped, smaller indoors) and, outdoors only, ground dust and valley mist come from a second froxel volume, which can open the composite while the sun and moon gate is shut (night, interiors). With Cloud shadows off the air still reads the volumetric clouds' light volume for its cloud shadow where a level of it is ready. The sunlit share is still taken from the display terms | medium_air_grid.rs:1362-1369, :1513-1521, :1545-1560; medium_air_compose.rs:152-182, :423-430; medium_air_compose.wesl:401-475; medium_air_local.rs:237-244, :306-314, :362-363, :402-405; medium_air_light.rs:156-165 |
 | `volumetric-light-strength` | the air light's strength | different: it also scales the nearby lamps' scattering and, outdoors, the dust and mist densities; at 0 the second volume is off | medium_air_local.rs:123-152, :306-314, :359 |
 | `aerial-perspective` | far land toward the weather's sky colours (§3.18) | different: while the physical aerial table is bound (the conditions under `desert-haze`; no row is read, so it is made and bound whether this row is on or off), the fog call returns the table's result in place of `nvf_aerial(…)`, so the row's term is not reached; every mesh-pipeline material on the world camera takes the def (see `desert-haze`); the table is shared with the volumetric clouds' trace (not its mirrored clouds). Without the table the row's term runs as under Display (no branch in aerial.rs), in a fog call whose fog colour is the physical horizon's | aerial.rs:676-697; physical_aerial.rs:121-123, :220-244, :409-443; physical_aerial_hook.rs:10-21; physical_aerial.wesl:21-41; medium_trace.wesl:155-174, :198-211, :242-255; sky.rs:3036-3040 |
@@ -6435,7 +6435,7 @@ limit, occlusion culling, and the World and Animation rows.
 
 Carried over from #3828's branch and the work after it on mfangless's experimental branch (the split of #3828, part 6, on part 5). Tuning variables it names (`NVF_*`) are read only in a build with the developer aids (dev_aids.rs).
 
-[design, #1503] An addition of NVForever's own, as §3.25: not a fact about the original,
+[design, #1503] An addition of TES4Forever's own, as §3.25: not a fact about the original,
 never a parity item. All of it is behind **Subsurface scattering**
 (`subsurface-scattering`, Graphics > Lighting and Effects, after Physical lighting; read
 once at the start; greyed without Physical lighting and off in a run without it; in a build
@@ -6633,7 +6633,7 @@ Community Shaders code was read or used (the clean-room rule of #1503).
 
 **Carried over** from #3828's branch (its split, part 4, #4264, after §3.25's part 5).
 
-[design, #3827] An addition of NVForever's own, as §3.25: not a fact about the original,
+[design, #3827] An addition of TES4Forever's own, as §3.25: not a fact about the original,
 never a parity item. **Screen-space bounce light** (`ssgi`, Graphics > Lighting and
 Effects, after Subsurface scattering; a live switch; in a build with the developer aids
 `NVF_SSGI=1` / `0` / `debug` overrides the row) adds one bounce of diffuse light from the
@@ -6722,7 +6722,7 @@ that turn RTGI on; no player's game reaches it until RTGI gets its row.
 
 ### 3.28 Thin surface buffer and screen-space reflections (#6151; `screen-space-reflections`, experimental, off in every preset)
 
-[design, #6151] An addition of NVForever's own, not a fact about the original. Extra colour
+[design, #6151] An addition of TES4Forever's own, not a fact about the original. Extra colour
 targets that the world camera's main opaque pass writes beside the picture, for screen-space
 passes that need what the depth alone cannot give. The first reader is the screen-space
 reflection pass on authored materials (slice S3, "The reader" below), behind the row Screen-space
@@ -7757,7 +7757,7 @@ comparison, is #7061.
 
 1. A top-level choice, or the first start, may set Display rows (render scale,
    anti-aliasing, the upscaler), for rows the player has not changed by hand.
-2. The tiers' values are NVForever's own, from its own measurements, not read from the
+2. The tiers' values are TES4Forever's own, from its own measurements, not read from the
    install's four preset files. This changes what the Quality row does today.
 3. The tiers are Low, Medium, High and Ultra; a machine that is not recognised starts on
    Medium; the budgets wait for the settings sweep's data (#5229).

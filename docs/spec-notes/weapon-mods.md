@@ -18,7 +18,7 @@ input behavior is preserved. Source/App/device validation are reported separatel
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own.
+what is TES4Forever's own.
 
 A weapon can take up to three mod items (IMOD records); the player attaches one from the
 Pip-Boy's ITEMS page ("Mod X)"), which uses the item up and changes the weapon's figures
@@ -121,9 +121,9 @@ Mods].
 
 **The effects** (`WeaponModEffect`, 1–16) [documented: schema enum; GECK wiki
 WeaponHasModType's list], with what the values do [documented: GECK wiki Weapon Mods,
-"Weapon Mod Effects"] and what NVForever does with them:
+"Weapon Mod Effects"] and what TES4Forever does with them:
 
-| Effect | GECK wiki | NVForever (`WeaponStats::modded`) |
+| Effect | GECK wiki | TES4Forever (`WeaponStats::modded`) |
 |---|---|---|
 | Increase Weapon Damage | A: flat bonus to damage | `base_damage + A` |
 | Increase Clip Capacity | A: flat bonus to clip size | `clip_size + A` |
@@ -140,7 +140,7 @@ WeaponHasModType's list], with what the values do [documented: GECK wiki Weapon 
 | Decrease Equip Time, VATS Bonus | (VATS Bonus "unused in game") | kept, not applied (no master mod uses either) |
 
 - The "(Mod)" reload animation is used once a mod with Increase Clip Capacity is on
-  [hypothesis: the magazine is the part the reload handles]; NVForever swaps
+  [hypothesis: the magazine is the part the reload handles]; TES4Forever swaps
   `reload_anim` for it then.
 
 ## 3. What a weapon carries: the mod flags
@@ -149,17 +149,17 @@ WeaponHasModType's list], with what the values do [documented: GECK wiki Weapon 
   wiki GetEquippedWeaponModFlags, SetEquippedWeaponModFlags]. The flags belong to the
   weapon in the inventory, not the base form [documented: GetWeaponRefModFlags /
   SetItemModFlags work on "this inventory reference's item"].
-- NVForever keeps them in the unit's extra data (`Extra::mods`, beside condition, owner
+- TES4Forever keeps them in the unit's extra data (`Extra::mods`, beside condition, owner
   and equipped), so units with different mods are separate groups, saved with the
   inventory (the save's inventory is the simulation's serde form, `mods` written only
   when not 0) [design].
 - "Attached Weapon Mods are effectively destroyed and merged into the weapon itself - they
   do not run their scripts, and cannot be detected using the GetEquipped function"; a
   mod's OnDrop and OnEquip blocks do not run when it is attached [documented: GECK wiki
-  Weapon Mods]. NVForever removes one unit of the mod item without running anything
+  Weapon Mods]. TES4Forever removes one unit of the mod item without running anything
   [design, as documented]. In the original a mod cannot be taken off again [hypothesis:
   the menu offers no way; the wiki names no function but NVSE's
-  SetEquippedWeaponModFlags]; NVForever's mod menu takes one off and gives one unit of
+  SetEquippedWeaponModFlags]; TES4Forever's mod menu takes one off and gives one unit of
   the mod item back, nothing run either [design: the owner's rule, 2026-10-27].
 - `SetEquippedWeaponModFlags` rejects values outside `0..=7` (`15`, `-1`), preserving the
   previous mask `5` instead of masking with `& 7`, while `7` still applies even on a
@@ -206,7 +206,7 @@ WeaponHasModType's list], with what the values do [documented: GECK wiki Weapon 
   `Bip01 Spine2`; animation.md §9.7); the ground objects have neither, the Flamer's tank
   fused to the gun under one `##FlamerGun` root [observed: `fnvtool nif decode`]. Held,
   the ground object hung the tank from the hand, floating beside the player (#6040).
-  NVForever holds the file without `GO` in third person (player and NPCs, held and
+  TES4Forever holds the file without `GO` in third person (player and NPCs, held and
   holstered) when it is shipped, chosen at the start (`fnv_actor::records::
   held_mod_model`, one log line per path), as `MOD4` ground objects are never held
   (`held_world_model`); a dropped weapon keeps the ground object [hypothesis: the
@@ -214,7 +214,7 @@ WeaponHasModType's list], with what the values do [documented: GECK wiki Weapon 
 - **A combination model that is not there.** A record may name `MWD`/`WNM` models that no
   archive or folder holds: the Classic Pack's Weathered 10mm Pistol (`WeapPreord10mmPistol`)
   names all seven `10mmPistolPO*.nif`, and neither `ClassicPack - Main.bsa` nor the base
-  archives have any [observed: `fnvtool esm decode`, `fnvtool bsa list`, #6087]. NVForever
+  archives have any [observed: `fnvtool esm decode`, `fnvtool bsa list`, #6087]. TES4Forever
   forgets such a model at the start, with one warning per path, so that combination draws
   the plain model held, holstered, in first person and dropped [design; hypothesis: the
   original shows the plain model too, not yet observed].
@@ -226,18 +226,18 @@ WeaponHasModType's list], with what the values do [documented: GECK wiki Weapon 
   The help: "Repair / Mod: These options take you to the Repair and Mod submenus, where
   you may repair damaged equipment or attach weapon modifications, respectively"
   [documented: MESG `HelpPipBoyItems`].
-- NVForever shows it for a weapon with mod slots [hypothesis], always bright, since the
+- TES4Forever shows it for a weapon with mod slots [hypothesis], always bright, since the
   menu takes mods off as well as putting them on [design: the owner's rule, 2026-10-27].
   X on a weapon with mod slots opens the mod menu; on anything else, and with Shift, X
   does nothing; a right click drops [design: owner 2026-11-02, #1393; pipboy.md §6].
   The original's controller button for Mod is LB (`&xbuttonlb;`) and for Drop X
-  (`IM_DropButton`, `&xbuttonx;`) [documented: inventory_menu.xml]; NVForever's
+  (`IM_DropButton`, `&xbuttonx;`) [documented: inventory_menu.xml]; TES4Forever's
   controller follows both (`pad::menu_buttons`, controller.md §3).
 
 ## 5. The mod menu
 
 The menu is MenuMode **1061** [documented: GECK wiki GetMenuTargetRef, "1061 The weapon
-being modded (Inventory Reference)"]. NVForever counts it among the Pip-Boy's codes, so
+being modded (Inventory Reference)"]. TES4Forever counts it among the Pip-Boy's codes, so
 `MenuMode 1` holds under it [hypothesis, as for the repair list's 1035].
 
 **What the file says** [documented: item_mod_menu.xml], in the Pip-Boy's menu rectangle
@@ -263,10 +263,10 @@ being modded (Inventory Reference)"]. NVForever counts it among the Pip-Boy's co
   a quarter and three quarters, 30 under the arrow's top, the two cards after the change
   at the bottom; a `IMM_ChooseItemText` (font 2, centred, wrapped at 400) "set in code".
 - Buttons from (855, 75), right-aligned: the Mod button (Xbox only) and `IMM_CancelButton`
-  `sExit` with the PC key E (`_PCButton_E`). NVForever writes "Exit E)" [hypothesis: the
+  `sExit` with the PC key E (`_PCButton_E`). TES4Forever writes "Exit E)" [hypothesis: the
   word, as the companion wheel's].
 
-**NVForever's menu** [design unless tagged]:
+**TES4Forever's menu** [design unless tagged]:
 
 - The first row is the weapon (boxed always), then one row per mod on it (marked with
   the equipped square) and per carried mod that fits a slot whose mod is not on yet, by
@@ -403,7 +403,7 @@ for each effect, and how it fits a long description.
   Silencer 100) read 75, 150, 200, 175, 275, 375 with mods 0, 1, 2, 4, 3, 7 at full
   condition; 26, 9, 49 without mods at 50, 25, 75 %; 326, 309, 349 with all three]. The
   page of GetCalculatedItemValue says it returns what the screen shows; the barter
-  screen itself was not read [hypothesis that they agree]. NVForever: `Row::mods_value`
+  screen itself was not read [hypothesis that they agree]. TES4Forever: `Row::mods_value`
   (`FormStore::mods_value`, WEAP WMI1-3) added in `Row::worth`, which the barter prices,
   the item card and the totals read.
 - **JIP `SetWeaponRefModFlags` range validation**: only bitmasks `0..=7` succeed (returning
@@ -550,7 +550,7 @@ for each effect, and how it fits a long description.
   overrides onto the clone while later edits on the original or the clone stay isolated
   [observed: `w6d2_03_weapon_sound_slots_and_clone` `clOk=1,origOk=1`], and `TempCloneForm`
   `SOUN` aliases are accepted as valid replacement sounds [hypothesis: `TempCloneForm`
-  `SOUN` alias replacement not yet directly probed]. NVForever implements this
+  `SOUN` alias replacement not yet directly probed]. TES4Forever implements this
   snapshot internally via `Game::snapshot_weapon_sounds` [design].
 - **Consumer view**: `fnv_game::Game::weapon_sound`, `Game::weapon_sound_override`,
   `Game::set_weapon_sound`, `Game::weapon_sound_changes`, and `Game::weapon_sound_stamp`
@@ -562,7 +562,7 @@ for each effect, and how it fits a long description.
 ### Wave 6D-6 multi-stack inv-refs, mod weight/value/DPS, and silencer observations [observed]
 
 - [observed: Fallout: New Vegas `1.4.0.525` (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)` + `ShowOffNVSE Plugin 184` + `JohnnyGuitarNVSE 528`, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (strictly read-only `PrintToConsole` probes; zero DLL, PDB, or third-party source consulted; `tools/capture/nvse/catalogs/wave6d6_promote_observed.json`), `w6d6_07_calc_weapon_damage_multi_stack_invref`, `w6d6p3_24_mod_rof_dps_invref`, `w6d6p3_25_mod_weight_max_cond_value`, `w6d6p2_26_suppressor_vs_silencer_sound`]:
-  - `GetInvRefsForItem` produces per-stack references tracking independent condition and mod flags (`u0: hp=0.25, dmg=14.63, m=0` vs `u1: hp=1.00, dmg=22.00, m=7`); per-stack `Extra` in NVForever `Game::temp_refs` remains a tracked follow-up.
+  - `GetInvRefsForItem` produces per-stack references tracking independent condition and mod flags (`u0: hp=0.25, dmg=14.63, m=0` vs `u1: hp=1.00, dmg=22.00, m=7`); per-stack `Extra` in TES4Forever `Game::temp_refs` remains a tracked follow-up.
   - `Decrease Weight` reduces Sniper Rifle weight (`8.00 -> 3.00`), `GetCalculatedItemValue` adds attached mod values (`748 -> 2898`, 50% `2415`), and `IsEquippedWeaponSilenced` distinguishes innate (`1`) vs mod (`2`) silencers:
 
 ```text

@@ -29,7 +29,7 @@ const MAP_CROP_RECT: Rect = Rect {
 const MAP_VALID_WIDTH: f32 = 2048.0;
 const MAP_VALID_HEIGHT: f32 = 1675.0;
 
-/// Authentic 2006 Oblivion looping parchment-map video path (present in original 2006 Data,
+/// `[hypothesis]` 2006 Oblivion looping parchment-map video path (present in original 2006 Data,
 /// absent in Remastered `ObvData`, in which case [`animate_title_backdrop`] gently pans and
 /// zooms across [`paths::MAP_CYRODIIL`]).
 const MAP_LOOP_BIK: &str = "video\\map loop.bik";
@@ -85,7 +85,7 @@ struct CreditsBtn;
 #[derive(Component)]
 struct CreditsModal;
 
-/// Authentic 2006 Oblivion title label for each `MainMenu` entry.
+/// `[hypothesis]` 2006 Oblivion title label for each `MainMenu` entry.
 pub(crate) fn title_entry_label(e: Entry) -> &'static str {
     match e {
         Entry::Continue => "Continue",
@@ -158,7 +158,7 @@ fn sync_title(
     spawn(&mut commands, logo, menu, data.as_deref(), &mut images, bc);
 }
 
-/// Supports authentic horizontal `Left` / `Right` navigation across the bottom menu bar
+/// Supports horizontal `Left` / `Right` navigation across the bottom menu bar
 /// alongside `main_menu`'s `Up` / `Down` and pointer clicks, plus `Esc` closing Credits.
 fn horizontal_nav(
     mut commands: Commands,
@@ -461,7 +461,7 @@ pub(crate) fn spawn(
                     center.spawn((Logo, body_text("The Elder Scrolls IV: OBLIVION", 34.0, INK)));
                 }
 
-                // Authentic 2006 horizontal bottom row: Continue  New  Load  Options  Credits  Exit
+                // [hypothesis] 2006 horizontal bottom row: Continue  New  Load  Options  Credits  Exit
                 center
                     .spawn(Node {
                         width: percent(86.0),
@@ -475,7 +475,7 @@ pub(crate) fn spawn(
                     .with_children(|bar| {
                         for (i, e) in Entry::ALL.iter().enumerate() {
                             if *e == Entry::Quit {
-                                // Insert authentic 2006 "Credits" right before "Exit".
+                                // Insert "Credits" right before "Exit".
                                 bar.spawn((
                                     CreditsBtn,
                                     Button,

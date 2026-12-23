@@ -12,7 +12,7 @@ Paths compare without regard to case [decision: as the first slice, knvse-anim.m
 
 ## 1. The clock and a sequence's time
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetGlobalAnimTime `[first]` | what SetGlobalAnimTime gave plus the game seconds since; else the game seconds since the game first asked about the actor, that first frame counted [hypothesis: the clock starts with the actor's 3D; observed: knvse-anim and knvse2, `Ceil` of it reads 1 a few frames after placing an actor] |
 | SetGlobalAnimTime `time [first]` | sets it, per view [documented]; the page's freeze example (`Set… (Get… − GetSecondsPassed)` each frame) holds the value |
@@ -28,7 +28,7 @@ Paths compare without regard to case [decision: as the first slice, knvse-anim.m
 clock additionally counts script frame time while a Pip-Boy menu holds game time.
 The rendered sequence, clock getters/setters, deferred seeks and release/resume
 share that per-view clock. Other actors and the player's third-person view keep
-their existing game clock. This is NVForever's mapped menu animation behavior;
+their existing game clock. This is TES4Forever's mapped menu animation behavior;
 the default clock origins are admitted when animation time is first used even
 if an explicitly set value for the other view supplies that call's result.
 Admission inserts missing origins only; it preserves explicit per-view values,
@@ -39,7 +39,7 @@ the exact native pause policy is not established by the documented clock syntax
 or the earlier non-menu captures. Authored regression selectors and remaining
 validation are in [Pip-Boy animation validation](../handoff/pipboy-menu-animation-validation.md).
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | SetAnimWeight `path weight` | kept by actor and path, read back as `seqWeight` [documented] |
 | SetAnimAdditive `path [first] [refPose] [refTime]` | 0 for a missing `.kf` file [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + kNVSE 37, 2026-11-23/24, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, read-only `PrintToConsole` probes `knv_03_add_anim_text_key_missing_ret` (`tools/capture/nvse/catalogs/wave4a_extenders.json`, #3679): `PROBE\|knv_03_add_anim_text_key_missing_ret\|0.00,0` and `w4c_b4_05_knvse_remaining` (`tools/capture/nvse/catalogs/wave4c_extenders.json`, #3679): `PROBE\|w4c_b4_05_knvse_remaining\|addMiss=0,blMiss=0\|seqSz(0=22,1=-1,7=-1)`; no DLL or source consulted]; 1 when the files exist, kept for the engine [documented: "Returns 1 if the additive animation is successfully applied"; hypothesis: success is the files existing] |
@@ -58,7 +58,7 @@ through `Game::set_sequence_info` (follow-up: not wired yet). On a playing seque
 
 ## 3. Blends and the rest
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | CrossFadeAnims `source dest …` | 1 when the source plays and the destination does not (and exists): the source stops and the destination plays at `fWeight` (default 1); else 0 [documented: "a convenience function that calls DeactivateAnim on the source … and ActivateAnim on the destination"] |
 | BlendToAnim `source dest [first] [duration] [destFrame] [sourceWeight] [destWeight] …` | 1 when the destination exists, also with a source that does not play [observed: knvse2; the page says the source "must be an actively playing animation" and that 0 means the blend could not start]; the destination plays at `destWeight` (default 1) from `destFrame`; a playing source keeps `sourceWeight`, stopping at 0 [hypothesis: the default source weight 0] |
@@ -123,8 +123,8 @@ or source code was inspected or consulted.
 
 - **File read** [documented: kNVSE Animation Plugin v37 (`https://www.nexusmods.com/newvegas/mods/71336`), shipped `Data\NVSE\Plugins\kNVSE.ini`]:
   `Data\NVSE\Plugins\kNVSE.ini`, read through `fnv_game::mod_files::read_data_file`
-  (case-insensitive loose read roots — NVForever's mods layer first, then game `Data` —
-  followed by the VFS/archive reader) [design: NVForever's own VFS lookup order, not
+  (case-insensitive loose read roots — TES4Forever's mods layer first, then game `Data` —
+  followed by the VFS/archive reader) [design: TES4Forever's own VFS lookup order, not
   kNVSE's].
 - **Parsed key** (`crates/fnv-game/src/knvse_ini.rs`, `Game::knvse_ini`):
   - `[Anim Fixes] sLegacyAnimTimePaths` [documented: kNVSE Animation Plugin v37
@@ -132,9 +132,9 @@ or source code was inspected or consulted.
     verbatim comment & default:
     `"; use legacy anim time algorithm for these paths (these mods rely on bugged behavior from previous versions of kNVSE)"` /
     `sLegacyAnimTimePaths = B42Inject,B42Interact,B42Loot`].
-  - **Absent-INI default:** empty (`[]`) [design: NVForever's own fallback when
+  - **Absent-INI default:** empty (`[]`) [design: TES4Forever's own fallback when
     `kNVSE.ini` is absent, leaving vanilla behavior unchanged].
-- **Parser, matching, and startup reload** [design: NVForever's own behavior beyond
+- **Parser, matching, and startup reload** [design: TES4Forever's own behavior beyond
   what `kNVSE.ini` documents]:
   - Parsed directly on raw `&[u8]` with no `&str` byte-index slicing (UTF-8 BOM safe,
     `;` and `#` full-line/inline comment safe, ASCII case-insensitive section/key
@@ -171,7 +171,7 @@ or source code was inspected or consulted.
   - `[hypothesis]` Any additional runtime conditions (beyond `SetAnimSequenceFrequency`
     tested in `w4e_08_knvse_legacy_anim_time`) under which kNVSE v37's
     `sLegacyAnimTimePaths` diverges from normal paths remain unestablished.
-  - `[design]` NVForever parses, syncs, and exposes `Game::knvse_ini` /
+  - `[design]` TES4Forever parses, syncs, and exposes `Game::knvse_ini` /
     `KnvseIni::uses_legacy_anim_time(path)` cleanly, initializes `PlayAnimationPath`
     sequence clocks to `-f32::MAX` until the first tick, and integrates frequency-scaled
     deltas in `Game::script_sequence_time_for` while keeping `ScriptSequence::clock_offset`
@@ -188,18 +188,18 @@ or source code was inspected or consulted.
     `bFixMissingPrnKey=1`, `bFixReloadStartAllowReloadTweak=1`): original-engine
     blending and malformed-KF export workarounds [documented: kNVSE v37 `kNVSE.ini`].
   - `[Engine Fixes] bFixLoopingReloads` (shipped `1`): original-exe looping-reload bug;
-    already unconditionally satisfied by NVForever's round-by-round reload flow.
+    already unconditionally satisfied by TES4Forever's round-by-round reload flow.
   - `[Engine Fixes] bFixIdleStrafing` (shipped `1`, `"; allow player to strafe/turn sideways mid idle animation"`):
     engine patch altering vanilla player idle locomotion and camera-hold behavior; out of
     scope here under `docs/design/extender-compat.md` §2 / §8.4 unless approved as a
-    separate named NVForever option.
+    separate named TES4Forever option.
 
 ## 6. KF `ScriptLine:` text keys
 
 - [hypothesis] kNVSE interprets a KF text key of the form `ScriptLine: <command>`
   as a statement to run on the actor at the key time. The original extension's
   case, whitespace, callable syntax, and execution context remain unverified.
-- [design] NVForever splits at the first `:`, compares the trimmed prefix
+- [design] TES4Forever splits at the first `:`, compares the trimmed prefix
   ASCII-case-insensitively, and ignores empty commands. It compiles nonempty
   statements as mod-runtime syntax with the animated actor as `self` and an
   empty plugin identity for public AuxVars.
@@ -268,7 +268,7 @@ source code was consulted.
     Nexus changelog writes `soundPath`, while the v40+ reference writes `SoundPath:`).
     Spaces before `:` are rejected per the documented colon-prefix rule; optional
     whitespace after `:` is trimmed, while internal spaces in the path are preserved.
-  - [design] NVForever (`fnv_actor::anim_sounds::normalize_sound_path`) normalizes `/` to
+  - [design] TES4Forever (`fnv_actor::anim_sounds::normalize_sound_path`) normalizes `/` to
     `\`, collapses consecutive separators, trims leading/trailing separators, folds ASCII
     case to lowercase, and strips a single optional leading `data\sound\` or `sound\`
     prefix if a clip author prefixed the path with it. Empty results, paths containing `:`,

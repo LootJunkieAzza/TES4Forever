@@ -137,7 +137,7 @@ text of messages, terminals, dialogue and notes show a trait of the player chara
 
 They cannot be used in scripts: the compiler takes the `;` as the start of a comment;
 scripts use string formatting instead (§1–3) [documented]. A code that names nothing is
-left as written [hypothesis]. NVForever expands them where the text is shown
+left as written [hypothesis]. TES4Forever expands them where the text is shown
 (`fnv_game::text_codes`): the dialogue menu's choices and lines, world subtitles,
 corner messages, message boxes and their buttons, terminals (welcome, items, results,
 notes on screen), the Pip-Boy's notes and quest objectives, the HUD's objective and

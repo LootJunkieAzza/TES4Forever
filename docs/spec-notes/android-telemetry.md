@@ -40,7 +40,7 @@ The GPU row reports device-wide use bounded to 0–100%. Invalid or unreadable
 counters allow fallback, and a missing reading stays unavailable.
 
 [design] Android reports the sum of device-local Vulkan heaps, including integrated
-GPUs. NVForever uses heap capacity when the extension is unavailable and leaves process
+GPUs. TES4Forever uses heap capacity when the extension is unavailable and leaves process
 usage unknown. The overlay shows capacity alongside a dash for missing usage. The
 benchmark fills `vram_used_mib` and `vram_budget_mib` only from the live driver pair.
 A capacity-only reading leaves both fields empty and the benchmark schema is unchanged.

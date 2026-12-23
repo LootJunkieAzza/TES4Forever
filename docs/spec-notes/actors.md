@@ -29,7 +29,7 @@ format page (§4).
   Template use by group: none 1,313; a `TPLT` but no group flag 482; Inventory only
   1,295; Traits+Model+Inventory 712; Traits+Model 190; Model only 91; Model+Inventory 48;
   Traits+Inventory 77; Traits only 12 [observed]. Every flag, for NPC_ and CREA, and
-  where NVForever resolves each: §1.3.
+  where TES4Forever resolves each: §1.3.
 - Skeletons named by NPC_ `MODL`: `characters\_male\skeleton.nif` 3,534,
   `marker_creature.nif` 678 (an editor placeholder), none 8 [observed]. Of the 89 NPC_
   with Traits but not Model/Animation from a template, 22 name the placeholder; 21 of
@@ -148,7 +148,7 @@ actor meshes`]:
   textured `effects\fxwhite.dds`, 11.5 × 9.8 units over the 5.9 × 4.5 screen, emissive
   white, alpha-blended, with vertex colours (0.10, 1.0, 0.35) whose alpha runs 0…0.125
   [observed]. It is the glow of the Pip-Boy light and shows only while that light is on
-  [owner statement 2026-10-10]. NVForever has no Pip-Boy light yet, so the shape is not
+  [owner statement 2026-10-10]. TES4Forever has no Pip-Boy light yet, so the shape is not
   drawn (`fnv_actor::mesh::is_light_effect_shape`); drawn, it was a flat bright green
   square over the screen. The three orange button lights (`StatsGlow`, `ItemsGlow`,
   `DataGlow`) are always lit [owner statement 2026-10-10] and are drawn. Drawn as they
@@ -328,7 +328,7 @@ Model/Animation — CREA `NAM4` impact material 52 / 244 (e.g. `LvlTurret1024`),
 CREA 36 / 214 (`LvlFeralGhoul`). The own field of a list-templated record is mostly a
 placeholder, so reading it instead of the pick's shows in play.
 
-**How NVForever resolves each group.** One rule,
+**How TES4Forever resolves each group.** One rule,
 `fnv_game::templates::GameData::template_source_at`: follow `TPLT` while the current
 record's flag for the group is set; a list stands for its pick, seeded by the reference
 and read at the reference's level. In a game it is reached through `Game::template_source`
@@ -338,7 +338,7 @@ ResurrectActor re-roll changes). The drawn body uses `fnv_actor::resolve`
 every group's chain is a prefix of one path through the same lists, so both name the same
 actor.
 
-| Flag | What NVForever takes from the source | Where | Verdict |
+| Flag | What TES4Forever takes from the source | Where | Verdict |
 |---|---|---|---|
 | Traits | race, sex, class, karma, disposition base, death item (`INAM`), combat style (`ZNAM`), voice type, creature type (CREA DATA `type`: on the Traits tab [documented: GECK wiki Traits Tab - Creatures]; read from the Stats, Base Data and Model/Animation sources and the placed base until #7380) | `Game::traits_def` (appearance, GetIsSex, GetIsClass, GetIsVoiceType, GetDisposition and the speech challenge's disposition (read through Base Data until #7059), death items, combat style, dialogue), crime alignment, `fnv_actor::resolve` | right in `fnv-game`. Voice files: `fnv_voice::VoiceIndex::voice_of` follows `TPLT` only to an actor and the engine passes the placed base, so a list-templated actor speaks with the record's own `VTCK` (#1051, fixed separately) |
 | Stats | level, attributes, skills, health, speed mult, combat skill, base scale | `Game::stats_def`, `creature_pace`, `fnv_actor::resolve` | right |
@@ -432,7 +432,7 @@ paths**: trimmed, `/` → `\`, lower case, leading `\` removed, prefixed with `m
     0x000F6403 (own 5) its template's 3. GetRace on PrimmNCRTrooper3 0x00099D05 (Use
     Traits from PrimmNCRTrooper1; own `RNAM` 0x424A) reads the template's 0x00000019.
     No NPC_ in FalloutNV.esm takes Traits from an NPC with a class other than its own,
-    so GetClass through an NPC template is not observed. NVForever's base getters follow
+    so GetClass through an NPC template is not observed. TES4Forever's base getters follow
     such chains through NPC_ records only and keep the record's own data when the chain
     reaches a leveled list (the original's list answers above match no record)
     [hypothesis for the list case].
@@ -454,14 +454,14 @@ paths**: trimmed, `/` → `\`, lower case, leading `\` removed, prefixed with `m
       0x0004BF72 and GetClass 0x0001945C: the actor the list gave it. GetBaseObject on it
       reads a form made at run time (0xFF001319), whose race is also 0x0004BF72. GetRace on
       the record itself reads the Lonesome Road leftover again (0x040083D7).
-    - NVForever: the faction and actor-effect getters take the list of
+    - TES4Forever: the faction and actor-effect getters take the list of
       `GameData::base_template_source`; GetRace, GetClass and GetNameOfClass on a
       reference read its Traits source, the leveled pick included (`Game::traits_def`,
       `Game::traits_class`), and on a base form its Traits template through NPC records
       (class through an NPC template [hypothesis, as race]). Not copied: the run-time base
       form (GetBaseObject answers the placed record), and the list case on a base form.
       The class row differs in the lab only by the pick: the game's roll gave a melee
-      raider, NVForever's seeded pick a gun raider of the same list.
+      raider, TES4Forever's seeded pick a gun raider of the same list.
 - From the **Model/Animation** source: skeleton, hair, eyes, head parts, hair colour
   (`HCLR`, first three bytes), FaceGen arrays.
 - From the **Inventory** source: carried items (`CNTO` in record order).
@@ -894,7 +894,7 @@ GECK wiki's "baseline"; the NPCs' own values hold none of the race's colour (abo
 with shared textures nothing else could give AfricanAmerican NPCs a darker skin than
 Caucasian ones. Not yet compared with an in-game picture [open: the owner's picture of
 Joe Cobb and of Easy Pete would settle the rule and its strength]. An actor without
-FaceGen data of its own still gets no tint. `nvforever --no-race-facegen` draws the
+FaceGen data of its own still gets no tint. `tes4forever --no-race-facegen` draws the
 skin from the NPC's values alone, for comparison.
 
 Pictures (our renderer, 2026-10-10, with and without `--no-race-facegen`; kept privately
@@ -930,7 +930,7 @@ and after) are kept privately in `C:\fnv-private\references\face_shape\`.
 height and her shoulders 0.39 of its width, which at the default field of view puts the
 camera about 46 units from her, looking down (the frame's centre is on her throat). A
 long lens from further away flattens a face and widens its jaw, so shape comparisons use
-that camera: `nvforever --cell 0x00106185 --pos 277,-492.7,3574 --heading 270 --pitch -17
+that camera: `tes4forever --cell 0x00106185 --pos 277,-492.7,3574 --heading 270 --pitch -17
 --fov 75 --size 1280x720 --actor-pose bind` (the Prospector Saloon; she stands at
 (230.9, −492.7, 3456) facing east, scale 0.95).
 
@@ -938,7 +938,7 @@ that camera: `nvforever --cell 0x00106185 --pos 277,-492.7,3574 --heading 270 --
 part fitted to it (eyes, mouth, brows, beards, hair, hats) are the NPC's FGGS plus its
 race's FGGS for its sex, value by value (`Appearance::shape_facegen`; FGGA likewise,
 though every race's is zero, §4.2). The lip rig starts from the same shape
-(`lips.rs`). `nvforever --no-race-facegen` draws faces from the NPC's values alone.
+(`lips.rs`). `tes4forever --no-race-facegen` draws faces from the NPC's values alone.
 
 - Sunny Smiles [observed: NPC_ GSSunnySmiles, race Hispanic, female, head
   `headfemale.nif`]: her own FGGS has length 17.1, the race's 22.5, the sum 19.4 — the
@@ -999,7 +999,7 @@ VNovacDoctorMerc2 (`hairraiderspike.nif`, no old version), DeadSlaveFemale
 (`hairbun.nif`) and Boomer05F (`hairfemaleb.nif`, under a hat).
 
 [design: `crates/fnv-actor/src/resolve.rs`, hair selection;
-`engine/nvforever/src/facegen.rs::FaceGenCache::morph`] NVForever keeps the
+`engine/nvforever/src/facegen.rs::FaceGenCache::morph`] TES4Forever keeps the
 NPC's selected HAIR model (race default only when no hair is selected), then
 uses that model's own applicable EGM, including per-shape files such as
 `hairbasenohat.egm`. It does not substitute an old-head model because the hair
@@ -1062,7 +1062,7 @@ and VNovacDoctorMerc2 to distinguish those alternatives [design, #2714].
 
 ## 7. Animation playback (part E)
 
-`nvforever --actor-pose idle` (the default since 2026-10-09, owner decision) plays a
+`tes4forever --actor-pose idle` (the default since 2026-10-09, owner decision) plays a
 looping KF clip on each actor's skeleton; `--actor-pose bind` (the default before) keeps
 the frozen bind pose.
 `--actor-pose-time <s>` holds every actor at one clip time (screenshots). Choosing a clip
@@ -1629,7 +1629,7 @@ Added 2026-10-16 (owner's playtest: cazadors moved far too slowly and their move
 stopped and started, as Victor's walk had before #258). Code:
 `engine/nvforever/src/creature_pace.rs`, `fnv_ai::Ai::speeds`.
 
-- **Cause in NVForever** [observed in the code]: every actor walked at 86.8 and ran at
+- **Cause in TES4Forever** [observed in the code]: every actor walked at 86.8 and ran at
   344 units/s (`fnv_ai::AiConfig`, the player's speeds); in combat a creature could only
   be slowed below 344 (`npc_combat::pace`, list 5 item 25). The cazador's `mtforward.kf`
   moves 216.73 units/s and `mtfastforward.kf` 545.54 [observed: `fnvtool actor
@@ -1772,14 +1772,14 @@ stopped and started, as Victor's walk had before #258). Code:
   Follow the player within 512): from 2,700 off, every one ran at 1.5 times its own run
   (gecko 694.5 against 463, nightkin 916.8 against 608.7, tunneler 1,037.5 against 691,
   securitron Mk II 474.2 against 314.7), then walked once near: a follower far behind
-  catches up at half as fast again as its run (NVForever's `fnv_ai::CATCH_UP_BOOST`).
+  catches up at half as fast again as its run (TES4Forever's `fnv_ai::CATCH_UP_BOOST`).
 
   Not measured: the raven (`nvraven`, no movement clips; it did not stay in the scan);
   turrets (`sentryturret`, `minisentryturret`), spore plants, Mr. House and his
   computers, the Think Tank doctors (`brainbot`), the brain tanks and Festus do not move.
   Ordinary super mutants and lobotomites are NPC records (people's speeds, below), not
   creatures. The cazador's run (its dashes last under a second). The cyberdog with the
-  sonic bark charged on its `mt` run (333), not its folder's `h2h` one, which NVForever's
+  sonic bark charged on its `mt` run (333), not its folder's `h2h` one, which TES4Forever's
   alert stance would pick for it (dog folder) [observed; not changed here]. The Mk I
   securitron ran 0.90 against the Mk II's 1.00 [observed, one run each; not explained].
 - **Rule** (`creature_pace::skeleton_share`, `CREATURE_SPEED_FIT`, `clip_speeds`)
@@ -1787,7 +1787,7 @@ stopped and started, as Victor's walk had before #258). Code:
   Speed Mult / 100, the whole of it: every creature measured on open ground above,
   walking and running, is within 6 % of it, flyers (eyebots, Mister Gutsy, bloatflies)
   as much as walkers, robots told to run as much as animals. A creature with no run clip
-  runs at its walk's pace (ghost people, both kinds of hologram); before, NVForever gave
+  runs at its walk's pace (ghost people, both kinds of hologram); before, TES4Forever gave
   such creatures the people's 344. The lakelurk does have a run clip, which the table
   above misses: `mirelurkking\locomotion\mtfastforward.kf`, sequence `Fastforward`, 355.95
   units/s [observed: `fnvtool actor locomotion`, 2026-10-25; observed in NVForever: its
@@ -1825,7 +1825,7 @@ stopped and started, as Victor's walk had before #258). Code:
   2-second windows (p10 60, p90 83) and ran once, for about 4.6 s, at a median of about
   330 (up to 463) to close a gap of about 1,000. Its own pace is 55 and 222 (above), so
   it walked at its merchant's pace (76.8, weapon drawn: below, "People") and ran faster
-  than its run clip to catch up [hypothesis]; NVForever's followers do both
+  than its run clip to catch up [hypothesis]; TES4Forever's followers do both
   (`fnv_ai::keep_step_speed`, `catch_up`: up to 1.5 × the run, 333).
   The brahmin kept 440–530 units behind it while both walked, closed to
   about 300 when the merchant stopped, and ran when about 800–1,060 behind
@@ -1922,7 +1922,7 @@ stopped and started, as Victor's walk had before #258). Code:
     and damage, as GetActorValue reads it; 0 at the least) and by its body armour's
     share (1, 0.925, 0.85 as above), on top of the crippled legs, the two-handed run, the
     Modify Run Speed perks and the reload; in the original that product is the one last
-    taken, not the one now (below), which NVForever does not copy.
+    taken, not the one now (below), which TES4Forever does not copy.
     Measured 2026-11-06 (capture o25_speed, `nvfairport`, the player running about 1,200
     units along the runway by the observer's walk, holstered, one game load for all six
     in this order) [observed]: at `setav speedmult` 100 the run was 339.7 units/s (median
@@ -2051,7 +2051,7 @@ stopped and started, as Victor's walk had before #258). Code:
   tracking; the walker makes no such turn).
 - **Walk/run changes** [design]: the gait changes only when a speed smoothed over 0.2 s
   (`Locomotion::gait_speed`) is 15% past the switch point (`GAIT_HYSTERESIS`). In
-  NVForever a creature's drawn speed jumped to two or three times its walk for a single
+  TES4Forever a creature's drawn speed jumped to two or three times its walk for a single
   frame (455 → 1,363 → 455 units/s, logged at the Tribal Village), and each jump began a
   0.2 s cross-fade to the run clip and back: a hitch in the walk, the stop-and-start the
   owner saw. Where the jumps come from is not found.
@@ -2091,7 +2091,7 @@ stopped and started, as Victor's walk had before #258). Code:
     the equip's length; cazador equip 33
     throughout [observed; whether the original holds a creature still meanwhile is
     open].
-  - Seen in NVForever [observed: smoke `creature-alert-stance` and
+  - Seen in TES4Forever [observed: smoke `creature-alert-stance` and
     `creature-alert-stance-ghoul`, screenshots not committed, 2026-10-16]: calm, the
     deathclaw's arms hang and the ghoul stands upright; alerted, the deathclaw raises
     its claws over its shoulders and the ghoul hunches with its hands raised; both go
@@ -2455,7 +2455,7 @@ Per prefix (length of equip / unequip in seconds; where the weapon hangs, §9.2)
   the same way [observed: FalloutNV.esm; `fnvtool actor appearance --all` draws such a
   hand on 25 placed NPCs]. In the original, Veronica with the power fist drawn shows the
   metal hand at the gauntlet's front and no bare hand, and the rigid gauntlet sits where
-  NVForever puts it [observed: capture `pf_h2h_rest3`, 2026-11-06, nvfairport save, her
+  TES4Forever puts it [observed: capture `pf_h2h_rest3`, 2026-11-06, nvfairport save, her
   placed spot at the 188, first-person camera 110 units in front and to her side, frames
   private]. Rule (`fnv_actor::Resolver`): a held weapon's addons are worn like an outfit's.
   They cover their slots (the race's right hand is not drawn), and a worn addon that
@@ -3163,10 +3163,10 @@ Observed (`--cell Goodsprings --auto-fly 4000`, 40 s, 2026-10-09): 31 actors and
 creatures spawned hidden. Not yet checked in a `--play` run that enables one (the
 showing goes through the existing `RefVisual` sync).
 
-## 12. Head tracking (NVForever design)
+## 12. Head tracking (TES4Forever design)
 
 An actor's head turns to look at the player character or at another NPC near it (owner
-request 2026-10-10). This is an **NVForever design feature, not a parity target**: how
+request 2026-10-10). This is an **TES4Forever design feature, not a parity target**: how
 far, how fast and at whom the original's actors look is not captured, so every number
 and rule in §12.2 is a design choice, tagged **[design]**. The facts the feature leans
 on are in §12.1 with the usual tags. Pure rules and their tests:
@@ -3385,13 +3385,13 @@ turn is made against (§12.3): yaw to either side of straight ahead, pitch up an
   limit.
 - The original's values (§12.1, "Not captured").
 
-## 13. Feet on the ground (NVForever design)
+## 13. Feet on the ground (TES4Forever design)
 
 On a slope or a step an actor's feet stand on the ground under each of them: the body is
 lowered for the lower foot and the higher foot's knee bends further (owner request
 2026-10-17, with three screenshots of the original taken on the slopes around
 Goodsprings, kept privately in `C:\fnv-private\legincline`). Like §12 this is an
-**NVForever design feature, not a parity target**: the original's method, limits and
+**TES4Forever design feature, not a parity target**: the original's method, limits and
 timings are not captured. Engine: `engine/nvforever/src/foot_ik.rs` (the solve and its
 tests are in the same file).
 

@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet, `[design]` is
-NVForever's own rule. Implementation: `crates/fnv-game/src/coop.rs`
+TES4Forever's own rule. Implementation: `crates/fnv-game/src/coop.rs`
 (`Game::guest_lines`), `crates/fnv-game/src/coop_services.rs` (the doctors), tests
 `crates/fnv-game/tests/coop_guest_services.rs` and `coop_guest_doctor_data.rs`.
 

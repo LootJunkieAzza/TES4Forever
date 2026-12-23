@@ -22,7 +22,7 @@ nothing of saves].
 
 ## 1. The cursor, the mouse, the camera
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | ToggleHUDCursor `[toggle]` | the state before the call, so without an argument the state [observed: hudcursor `0 0 1 0`]; on, the pointer shows over the world, mouse look stops and the HUD takes the pointer as a menu does (clicks, mouseover) [documented]. Any menu opening turns it off [documented: "switched off upon opening any game menu"]; it cannot be turned on while a menu is open [hypothesis] |
 | GetCursorPos `axis [useXML]` | `X` (case-insensitive) reads X and any other string axis (e.g. `"Z"`) reads Y [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_11_hud_cursor_setcursorpos_xml_and_mouse_camera_toggles` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `off(640.0,360.0->640.0,z=360.0)`; no DLL or source consulted]: the window's pixels from the top left [documented: "(0, 0) is at the top-left corner"], or (useXML) the interface's units, 960 to the window's height, the tile tree's pointer. Outside MenuMode and the HUD cursor, the system cursor's position over the window [observed: one run gave 640 / 360 (X1 853.333, Y1 480), a rerun 1278.5 / 431.94, on a 1280 by 720 window: where the mouse was]; with no cursor known (headless), the window's centre [decision]. A headless run, with no window, takes the INI's `iSize W`/`iSize H` ([Display], FalloutPrefs.ini) when the host gives INI text, else 1280 by 720 [observed: the probe install's FalloutPrefs.ini says 1280 and 720; decision: that size without an INI] |
@@ -34,7 +34,7 @@ nothing of saves].
 
 ## 2. Hotkeys, radio, volumes, fonts, colours, the health bar
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetHotkeyItemRef `key` | an inventory reference of the key's item in the player's inventory (the same eight keys GetHotkeyItem reads); 0 for an empty key or an item no longer carried [documented: "an Inventory Reference"; hypothesis: not carried] |
 | SetHotkeyItemRef `key` on an inventory reference | keys 1 and 3-8 [documented: the page's values; 2 is Ammo Swap]; the player's items only [hypothesis]; 1 when set |
@@ -47,7 +47,7 @@ nothing of saves].
 
 ## 3. Immortal mode, interaction, GetPosEx, the NIF block values
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | ToggleImmortalMode `[mode]` | 0 off, 1 the player's Health never below 1 HP, 2 no Health or limb damage [documented]; the mode before the call [observed: immortal.1 `0 0 1 0`]; stored as a `u8` byte (`-1` wraps to `255`, `3`/`5`/`99` read back verbatim) and other values hold nothing [observed: immortal.5 `0 0 5 0`; Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-24, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, `w4d_18_immortal_mode_oob` (`tools/capture/nvse/catalogs/wave4d_extenders.json`, #3679): `m0=0|neg(prev=0,cur=255)|m3(prev=255,cur=3,hp=200.0->190.0)|m99(prev=3,cur=99)|rest(prev=99,cur=0)`; no DLL or source consulted]. Mode 1 holds the player at 1 HP for hits and effects, with no death and no knockout; mode 2 deals hits no Health or limb damage, effects no Health damage, and also blocks scripted `DamageActorValue Health` on the player [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters, clean-room script probe jip_45_immortal_mode_damageav_bypass (ToggleImmortalMode): 200.0,200.0 across Player.DamageAV Health 10; no DLL or source consulted]. `SetActorValue` is not held [hypothesis] |
 | Set/GetInteractionDisabledType `disable type` / `type` | the player cannot activate objects of the type by hand and sees no rollover text; scripted Activate still works [documented]. The type codes: GetIsUsedItemType's and RemoveAllTypedItems' (`functions::furniture`), with NPC_ 42 and CREA 43 [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters, clean-room script probe jip_46_interaction_disabled_type_npc (SetInteractionDisabledType/GetInteractionDisabledType): 0,1,0 for type 42; no DLL or source consulted]. SetInteractionDisabled's references (built before) now count too |
@@ -89,13 +89,13 @@ SetGameVolume's range follow the original now (§1-§3). [observed] unless marke
   GetNifBlockTranslationAlt or GetNifBlockRotationAlt script variables declared at the
   top for its outputs. The sup3 set's `…Ex` TFC getters and GetAngleEx did the same
   (ext-sup3.md §1): the runtime compiler refuses declared script variables as output
-  parameters [observed]. NVForever's compiler still takes them, as the editor does for
+  parameters [observed]. TES4Forever's compiler still takes them, as the editor does for
   mods' scripts [hypothesis: the editor's compiler takes them; mods ship them compiled].
   Whether the inline declaration (`(float fP)`) mods' script-runner files use compiles
   at run time is asked by posex.inline and nifrot.head.inline.
 - niftrans.head.plain (`GetNifBlockTranslation "Bip01 Head" X`) did not compile either:
   the axis form is the Fallout 3 plugin's page; JIP's function takes getWorld and gives an
-  array [documented: GetNifBlockTranslation]. NVForever's compiler took `X` in the getWorld
+  array [documented: GetNifBlockTranslation]. TES4Forever's compiler took `X` in the getWorld
   parameter as an operand and compiled the row; why the original refused it (the word
   in an int parameter, or the array result in sv_Construct) is not known. The row is
   replaced by niftrans.head.array (the array's size).
@@ -130,7 +130,7 @@ the next UI batch.
 
 - SetFontFile: the engine loads its fonts at start; a font a script swaps is read by
   GetFontFile only until the engine reloads fonts from `Game::font_file`.
-- SetSystemColor: NVForever draws the HUD's alt colour, the terminal and the main menu in
+- SetSystemColor: TES4Forever draws the HUD's alt colour, the terminal and the main menu in
   fixed colours (`reticle.rs`, `terminal/screen.rs`, `main_menu.rs`); interfaces 2, 3 and 5
   are kept by the game (`Jip9State::colours`) for when those read it.
 - The hotkeys: the engine's hotkey slots (`nvf_play::hotkeys`) and the scripts' table

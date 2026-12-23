@@ -6,7 +6,7 @@
 > copied). Each claim taken from MO2's source cites the MO2 file or function, alongside
 > MO2's public documentation and `[observed]` checks.
 
-Clean-room description in plain language of the files NVForever reads when it merges a Mod
+Clean-room description in plain language of the files TES4Forever reads when it merges a Mod
 Organizer 2 profile itself (#1526). Confidence tags: **[documented]** cites a public source,
 **[observed]** was checked on this host, **[hypothesis]** needs verification.
 
@@ -26,7 +26,7 @@ Sources, all public MO2 sources read as documentation (never copied):
 A portable instance is the folder holding `ModOrganizer.exe` and `ModOrganizer.ini`; a
 global one lives under `%LOCALAPPDATA%\ModOrganizer\<name>` and MO2's current one is named
 by `CurrentInstance` under `HKCU\Software\Mod Organizer Team\Mod Organizer`
-[documented: `InstanceManager::currentInstance`]. NVForever is given the folder directly
+[documented: `InstanceManager::currentInstance`]. TES4Forever is given the folder directly
 (`--mo2`), so only the INI's keys matter.
 
 Keys [documented: `PathSettings`]:
@@ -41,7 +41,7 @@ Values are QSettings strings: `%BASE_DIR%` is substituted, and `\\`, `\"`, `\xHH
 other Qt escapes are read (the engine already had `mo2::ini_value` for this). MO2's
 substitution is all `PathSettings::resolve` does — it replaces `%BASE_DIR%` and leaves any
 other value as written [documented: `PathSettings::resolve`, `getConfigurablePath`], so a
-relative value would be relative to MO2's own working directory. NVForever instead joins a
+relative value would be relative to MO2's own working directory. TES4Forever instead joins a
 relative value onto the instance folder, the reading that makes a hand-written INI work
 [hypothesis: no instance on this host sets one].
 
@@ -96,7 +96,7 @@ why.
 - An empty `archives.txt` (a profile made by hand, or one MO2 has not opened) means the
   game's list comes from the INI; with neither, MO2 falls back to the six vanilla archives.
 - A `.bsa` in a mod folder is only loaded when its name is in this list; usvfs makes the
-  file visible in `Data`, but the game loads archives by name. NVForever mounts exactly the
+  file visible in `Data`, but the game loads archives by name. TES4Forever mounts exactly the
   listed names, taking each from the highest layer that has the file.
 
 ## The profile's `settings.ini`
@@ -106,7 +106,7 @@ observed: MO2 2.5 profiles]
 
 - The profile's own QSettings INI. A key outside any group is stored under `[General]`.
 - `LocalSaves` (bool) — the profile's saves live in `<profile>/saves`, which MO2 maps over
-  the game's save folder; off means the player's own folder. NVForever reads this folder for
+  the game's save folder; off means the player's own folder. TES4Forever reads this folder for
   `--load` only and never writes into it (maintainer decision 2026-11-18). When MO2 creates the profile it
   sets the key from its global `profile_local_saves`; an older profile without the key is
   decided by `findProfileSettings`: a `saves` folder means on, a `_saves` folder means off
@@ -119,7 +119,7 @@ observed: MO2 2.5 profiles]
   copies them (`initializeProfile(..., CONFIGURATION)`); an absent key is decided by
   `findProfileSettings`: a `<first ini>_` backup file means on, else the global
   `profile_local_inis`.
-- `AutomaticArchiveInvalidation` is read by MO2 only (its BSA invalidation), not by NVForever.
+- `AutomaticArchiveInvalidation` is read by MO2 only (its BSA invalidation), not by TES4Forever.
 
 ## The profile's INI files and `initweaks.ini`
 
@@ -140,18 +140,18 @@ observed: MO2 2.5 profiles]
   bBackgroundLoadLipFiles=1` over Fallout.ini's 0, and TTW's start-up check reads that key;
   hypothesis: the game reads it after the other two] (#4491).
 - Reading order for the effective value of a key: `Fallout.ini` < `FalloutPrefs.ini` <
-  `FalloutCustom.ini` < `initweaks.ini`, later winning. NVForever reads the three files, matched without case, as
+  `FalloutCustom.ini` < `initweaks.ini`, later winning. TES4Forever reads the three files, matched without case, as
   text (lossy UTF-8: the originals are in the system code page) and lets the extender's INI
   functions layer them, which is how `GameData::ini_texts` already treats several files.
-- NVForever does not write any of these files, and MO2 does not know it started the game, so
-  a hand edit of a profile INI while NVForever runs is not seen (the text is read at start).
+- TES4Forever does not write any of these files, and MO2 does not know it started the game, so
+  a hand edit of a profile INI while TES4Forever runs is not seen (the text is read at start).
 
 ## What usvfs merges, in order
 
 [documented: `OrganizerCore::fileMapping`, usvfs' mapping priorities]
 
 The program sees `Data` as: the game folder's own files, then each enabled mod's folder by
-priority (higher priority replacing lower), then the overwrite folder. NVForever implements
+priority (higher priority replacing lower), then the overwrite folder. TES4Forever implements
 the same precedence for loose files, for looking a plugin up, and for finding the file an
 archive name stands for (a mod's copy of a base archive replaces the game's). Which archives
 are mounted at all is the profile's archive list, above.

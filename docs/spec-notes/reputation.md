@@ -29,13 +29,13 @@ are in scripts.md §7.6 and layer5-captures.md §9.3 a. This note is what play a
 - [observed: `fnvtool esm inventory`] The load order holds one of the descriptions as a
   setting, `sRepTitlePosTwoNegThreeDesc` (fame level 2 with infamy level 3), in
   FalloutNV.esm; no title and no other description is a setting, in FalloutNV.esm or the
-  DLC masters. The original's other words are built in, not in the data, and NVForever
+  DLC masters. The original's other words are built in, not in the data, and TES4Forever
   does not copy them (LEGAL.md, #2982).
 - [documented: the wiki page, "Negative reputation for all towns and factions"] Being
   caught stealing costs 2 and killing a faction's or town's people openly 30; killing
   from a hidden state with a silent weapon in one blow costs nothing.
 
-## 3. What NVForever does
+## 3. What TES4Forever does
 
 - **Crimes** [hypothesis on the reading]: a theft someone saw adds 2 infamy, and any kill
   of an actor while someone (the victim too) sees the player adds 30, to every
@@ -53,10 +53,10 @@ are in scripts.md §7.6 and layer5-captures.md §9.3 a. This note is what play a
 - **The box** [observed: the screenshots]: when a reputation's title changes the game's
   message box opens (it stops the game as message boxes do, queued with the others),
   titled with the reputation's name; the text is the new title, then its description
-  (the setting `sRepTitlePos<n>Neg<m>Desc` where the load order has it, else NVForever's
+  (the setting `sRepTitlePos<n>Neg<m>Desc` where the load order has it, else TES4Forever's
   own); a Vault Boy face 100 × 100 at the left (the message menu file's icon place); one
   button, the setting `sOk`. The title is the setting `sRepTitlePos<n>Neg<m>` where the
-  load order has it (a localized master holds them), else NVForever's own word in the
+  load order has it (a localized master holds them), else TES4Forever's own word in the
   chosen language (`nvf-play` reputation.rs `TITLES`, `DESCRIPTIONS`) [design, #2982].
   The levels' words in those names are `None`, `One`, `Two`, `Three` [observed: the
   translation's `FalloutNV.esm.GMST.json` (Sources below) names all sixteen titles and
@@ -96,5 +96,5 @@ are in scripts.md §7.6 and layer5-captures.md §9.3 a. This note is what play a
   <https://www.nexusmods.com/newvegas/mods/96075>, page dated 2026-01-29), as ported to
   NVSD in mod 100423 (<https://www.nexusmods.com/newvegas/mods/100423>), file version 5,
   downloaded 2026-12-10. Read on 2026-12-12 with Python 3's standard `json` module,
-  keeping only each entry's `EDID` and `FORMID`. None of its text is used by NVForever or
+  keeping only each entry's `EDID` and `FORMID`. None of its text is used by TES4Forever or
   copied here (LEGAL.md).
