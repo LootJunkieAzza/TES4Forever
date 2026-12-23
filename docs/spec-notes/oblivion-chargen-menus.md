@@ -24,5 +24,10 @@ script_hud and chargen, and fnv-game game and oblivion_scripts. The
   MenuMode assignments. The race menu uses the existing engine route.
 - [design] A script choice waits for an explicit button. Escape supplies no
   answer and leaves the box open. GetButtonPressed consumes a valid reply
-  once. Journal updates remain nonblocking even with modal messages enabled.
-  Ending a quest releases only its own control holds.
+  once. Ending a quest releases only its own control holds.
+- [design] When quest messages are enabled, a TES4 journal update uses a
+  blocking, single-button box if `modal_message_boxes` is on and
+  `answer_ok_boxes` is off. Otherwise it uses a five-second corner notice.
+  The winning quest supplies the title and log. The engine supplies the
+  "Quest Updated" prefix and "Continue" label as UI wording. This
+  acknowledgement is separate from script choices with multiple replies.

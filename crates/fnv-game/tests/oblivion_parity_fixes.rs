@@ -1003,9 +1003,11 @@ fn real_oblivion_esm_decodes_all_1228_qsta_targets_ctdt_and_pkdt_cast_magic() {
 }
 
 #[test]
-fn translated_chargen_journal_update_is_always_nonblocking() {
+fn translated_chargen_quest_uses_configured_modal_policy() {
     let id = FormId(0x7312);
-    for modal in [false, true] {
+    for (modal, auto_ok, blocking) in [
+        (false, false, false), (false, true, false), (true, true, false), (true, false, true),
+    ] {
         let mut quest = sub(b"EDID", b"PrismRoute\0");
         quest.extend(sub(b"FULL", b"Le prisme vert\0"));
         quest.extend(sub(b"DATA", &[0, 23]));
@@ -1017,7 +1019,7 @@ fn translated_chargen_journal_update_is_always_nonblocking() {
         let world = World::new(&forms, &refs, SimConfig::default());
         let cfg = GameConfig {
             modal_message_boxes: modal,
-            answer_ok_boxes: false,
+            answer_ok_boxes: auto_ok,
             ..Default::default()
         };
         let mut g = Game::new(&data, world, cfg);
@@ -1027,7 +1029,17 @@ fn translated_chargen_journal_update_is_always_nonblocking() {
         assert!(g.set_stage(id, 17));
         let update = g.oblivion_scripts.messages.last().expect("quest update");
         assert!(update.text.contains("Le prisme vert"));
-        assert!(!update.is_box && update.buttons.is_empty());
+        assert_eq!(update.is_box, blocking);
+        assert_eq!(g.in_menu(), blocking);
+        if blocking {
+            assert_eq!(update.buttons, ["Continue"]);
+            assert!(g.front_box_state().is_some_and(|b| b.waiting() && b.buttons == 1));
+            g.set_front_box_button(0).unwrap();
+            assert!(g.close_menu().is_some());
+            assert!(g.close_menu().is_none());
+        } else {
+            assert!(update.buttons.is_empty());
+        }
         assert!(!g.in_menu() && g.front_box().is_none());
     }
 }

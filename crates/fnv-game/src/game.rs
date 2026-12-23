@@ -4927,20 +4927,47 @@ impl<'a> Game<'a> {
                         } else {
                             format!("Quest Updated: {log}")
                         };
+                        // [design] Keep the journal acknowledgement separate from script
+                        // choices. Auto-OK and nonmodal sessions use the corner notice.
+                        // "Continue" is engine UI wording (oblivion-chargen-menus.md).
+                        let show_modal = self.cfg.modal_message_boxes && !self.cfg.answer_ok_boxes;
                         self.oblivion_scripts.messages.push(
                             crate::oblivion_scripts::OblivionMessage {
                                 text: banner.clone(),
-                                buttons: Vec::new(),
-                                is_box: false,
+                                buttons: if show_modal { vec!["Continue".into()] } else { Vec::new() },
+                                is_box: show_modal,
                                 owner: format!("quest:{q}"),
                             },
                         );
-                        self.queue_corner_message(&banner, "", 5.0);
-                        self.emit(EventKind::NoteShown {
-                            text: banner,
-                            icon: None,
-                            seconds: 5.0,
-                        });
+                        if show_modal {
+                            let labels = vec!["Continue".to_string()];
+                            let state = MessageBox {
+                                message: FormId(0),
+                                buttons: 1,
+                                pressed: None,
+                                owner: Some(format!("quest:{q}")),
+                                hidden: Vec::new(),
+                            };
+                            self.emit(EventKind::MessageShown {
+                                message: FormId(0),
+                                text: Some(banner.clone()),
+                                buttons: labels.clone(),
+                                hidden: Vec::new(),
+                            });
+                            self.enqueue_box(
+                                FormId(0),
+                                1,
+                                Some(FormlessBox { state, labels }),
+                                None,
+                            );
+                        } else {
+                            self.queue_corner_message(&banner, "", 5.0);
+                            self.emit(EventKind::NoteShown {
+                                text: banner,
+                                icon: None,
+                                seconds: 5.0,
+                            });
+                        }
                     }
                 }
             }
