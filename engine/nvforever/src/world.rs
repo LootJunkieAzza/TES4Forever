@@ -4692,8 +4692,8 @@ pub(crate) mod tests {
             app.world_mut().spawn((Camera3d::default(), Transform::from_translation(eye), crate::fly::FlyCam { yaw: 0.0, pitch: 0.0, speed: 0.0 }));
             let cell = app.world_mut().spawn(Transform::IDENTITY).id();
             let card = if animated {
-                let rig_node = |name: &str, parent, local: Vec3, billboard| RigNode { name: Some(name.into()), parent, local: Transform::from_translation(local), hidden: false, billboard };
-                let rig = Rig { nodes: vec![rig_node("Torch", None, Vec3::ZERO, None), rig_node("GlowMesh", Some(0), glow_at, Some(4))], shapes: Vec::new(), idle: None, door: None, groups: Vec::new(), effect: None };
+                let rig_node = |block, name: &str, parent, local: Vec3, billboard| RigNode { name: Some(name.into()), parent, block, local: Transform::from_translation(local), hidden: false, billboard };
+                let rig = Rig { nodes: vec![rig_node(0, "Torch", None, Vec3::ZERO, None), rig_node(1, "GlowMesh", Some(0), glow_at, Some(4))], shapes: Vec::new(), idle: None, door: None, groups: Vec::new(), effect: None };
                 let (_, _, by_name) = rig.spawn_nodes(&mut app.world_mut().commands(), cell, Transform::from_matrix(Mat4::from(rt)), "test", 0.0);
                 app.world_mut().flush();
                 by_name["GlowMesh"]

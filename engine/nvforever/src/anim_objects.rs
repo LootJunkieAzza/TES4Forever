@@ -405,8 +405,8 @@ mod tests {
         let clip = Arc::new(Clip::from_sequence(&seq));
         let prepared = PreparedModel { particles: true, root: Affine3A::IDENTITY, rig: Some(Rig {
             nodes: vec![
-                RigNode { name: Some("Effects".into()), parent: None, local: Transform::IDENTITY, hidden: false, billboard: None },
-                RigNode { name: Some("OwnedGlow".into()), parent: Some(0), local: Transform::IDENTITY, hidden: false, billboard: None },
+                RigNode { name: Some("Effects".into()), parent: None, block: 0, local: Transform::IDENTITY, hidden: false, billboard: None },
+                RigNode { name: Some("OwnedGlow".into()), parent: Some(0), block: 1, local: Transform::IDENTITY, hidden: false, billboard: None },
             ],
             shapes: vec![RigShape { node: 1, mesh: default(), material: default(), skin: None, morph: None,
                 look: ("OwnedGlow".into(), [0.0; 3], 1.0, 1.0), refraction: 0.0, animated: true, block: 0 }],
@@ -476,8 +476,8 @@ mod tests {
             let clip = Arc::new(Clip::from_sequence(&seq));
             let prepared = PreparedModel { particles: true, root: Affine3A::IDENTITY, rig: Some(Rig {
                 nodes: vec![
-                    RigNode { name: Some("Effects".into()), parent: None, local: Transform::IDENTITY, hidden: false, billboard: None },
-                    RigNode { name: Some("OwnedGlow".into()), parent: Some(0), local: Transform::IDENTITY, hidden: false, billboard: None },
+                    RigNode { name: Some("Effects".into()), parent: None, block: 0, local: Transform::IDENTITY, hidden: false, billboard: None },
+                    RigNode { name: Some("OwnedGlow".into()), parent: Some(0), block: 1, local: Transform::IDENTITY, hidden: false, billboard: None },
                 ],
                 shapes: vec![RigShape { node: 1, mesh: default(), material: default(), skin: None, morph: None,
                     look: ("OwnedGlow".into(), [0.0; 3], 1.0, 1.0), refraction: 0.0, animated: true, block: 0 }],
@@ -535,8 +535,8 @@ mod tests {
         let clip = Arc::new(Clip::from_sequence(&seq));
         let prepared = PreparedModel { particles: false, root: Affine3A::IDENTITY, rig: Some(Rig {
             nodes: vec![
-                RigNode { name: Some("AnimObjectRoot".into()), parent: None, local: Transform::IDENTITY, hidden: false, billboard: None },
-                RigNode { name: Some("ItemShape".into()), parent: Some(0), local: Transform::IDENTITY, hidden: false, billboard: None },
+                RigNode { name: Some("AnimObjectRoot".into()), parent: None, block: 0, local: Transform::IDENTITY, hidden: false, billboard: None },
+                RigNode { name: Some("ItemShape".into()), parent: Some(0), block: 1, local: Transform::IDENTITY, hidden: false, billboard: None },
             ],
             shapes: vec![RigShape { node: 1, mesh: default(), material: mat_handle.clone(), skin: None, morph: None,
                 look: ("ItemShape".into(), [0.0; 3], 1.0, 1.0), refraction: 0.0, animated: false, block: 0 }],

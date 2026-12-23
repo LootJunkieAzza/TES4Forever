@@ -43,7 +43,7 @@ fn fallback_shape_and_tint_vary_by_sex() {
 #[test]
 fn installed_facegen_sex_deltas() {
     let Some(data) = oblivion_data_dir() else { return };
-    let esm_schema = fnv_esm::Schema::load_dir(&repo_root().join("schemas/oblivion")).expect("esm schema");
+    let esm_schema = fnv_esm::Schema::load_dir(repo_root().join("schemas/oblivion")).expect("esm schema");
     let esm_bytes = std::fs::read(data.join("Oblivion.esm")).expect("read Oblivion.esm");
     let plugin = fnv_esm::Plugin::parse(&esm_bytes, "Oblivion.esm".to_string()).expect("parse Oblivion.esm");
     let plugins = [plugin];
@@ -84,7 +84,7 @@ fn facegen_sex_toggle_and_khajiit_head_proportions() {
     let Some(data) = oblivion_data_dir() else { return };
     let vfs = open_oblivion_vfs(&data);
     let nif_schema = fnv_nif::Schema::load_dir(&repo_root().join("schemas/nif")).expect("nif schema");
-    let esm_schema = fnv_esm::Schema::load_dir(&repo_root().join("schemas/oblivion")).expect("esm schema");
+    let esm_schema = fnv_esm::Schema::load_dir(repo_root().join("schemas/oblivion")).expect("esm schema");
     let esm_bytes = std::fs::read(data.join("Oblivion.esm")).expect("read Oblivion.esm");
     let plugin = fnv_esm::Plugin::parse(&esm_bytes, "Oblivion.esm".to_string()).expect("parse Oblivion.esm");
     let plugins = [plugin];
