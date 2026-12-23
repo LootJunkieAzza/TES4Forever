@@ -1944,9 +1944,9 @@ pub fn oblivion_repair_hammer_health_gain(
     gain.is_finite().then_some(gain.max(0.))
 }
 
-/// [hypothesis] Same loaded-GMST bribe formula as [`calculate_bribe`], bounded
-/// by an explicit disposition ceiling `max_disposition`.
-/// [design] Prices and gains have a one-unit minimum for an allowed offer.
+/// [hypothesis] Reuses [`calculate_bribe`] directly and caps disposition gain
+/// at the remaining headroom below `max_disposition`.
+/// [design] Disallows offers once `current_disposition >= max_disposition`.
 pub fn calculate_bribe_for_ceiling(
     current_disposition: i32,
     max_disposition: i32,
@@ -1964,27 +1964,9 @@ pub fn calculate_bribe_for_ceiling(
             allowed: false,
         };
     }
-    let b = gmst.persuasion_bribe_gmsts();
-    let level_factor = 1.0 + f32::from(npc_level.max(1)) * b.bribe_npc_level_mult;
-    let speech_diff = (f32::from(npc_speechcraft) - f32::from(player_speechcraft)).max(-80.0);
-    let speech_factor = (1.0 + speech_diff * b.bribe_speechcraft_mult).clamp(0.25, 4.0);
-    let disp_pressure = (1.0 + (disp as f32) / 50.0).powf(b.bribe_cost_curve);
-    let mut cost = (5.0 * b.bribe_scale * level_factor * speech_factor * disp_pressure).round() as i32;
-    if player_speechcraft >= 100 {
-        cost = (cost / 2).max(1);
-    } else {
-        cost = cost.max(1);
-    }
-
-    let headroom = ((cap - disp) as f32 / (cap as f32)).clamp(0.0, 1.0);
-    let gain_raw = (8.0 + f32::from(player_speechcraft) * 0.08) * headroom.powf(b.bribe_curve);
-    let gain = (gain_raw.round() as i32).clamp(1, cap - disp);
-
-    BribeOffer {
-        gold_cost: cost,
-        disposition_gain: gain,
-        allowed: true,
-    }
+    let mut offer = calculate_bribe(disp, npc_level, npc_speechcraft, player_speechcraft, gmst);
+    offer.disposition_gain = offer.disposition_gain.min(cap - disp);
+    offer
 }
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LockpickEquipmentBonus {

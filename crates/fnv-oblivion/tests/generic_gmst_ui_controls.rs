@@ -451,7 +451,7 @@ fn missing_settings_and_explicit_formula_inputs() {
         ("fActorStrengthEncumbranceMult", 4.),
         ("fMoveCharWalkMin", 12.),
         ("fMoveCharWalkMax", 18.),
-        ("fMoveWeightMin", 0.),
+        ("fMoveWeightMin", 13.),
         ("fMoveWeightMax", 77.),
         ("fMoveEncumEffect", 0.3),
         ("fMoveRunMult", 2.),
@@ -585,8 +585,8 @@ fn settings_are_tes4_only_and_ignore_invalid_values() {
 fn pricing_and_solar_scaling_use_supplied_inputs() {
     let mut table = OblivionGmstTable::empty();
     for (key, v) in [
-        ("fBarterBuyBase", 300.),
-        ("fBarterSellBase", -20.),
+        ("fBarterBuyBase", 213.),
+        ("fBarterSellBase", -17.),
         ("fBarterBuyMult", 3.),
         ("fBarterSellMult", 2.),
         ("fBribeScale", 1.5),
@@ -609,6 +609,11 @@ fn pricing_and_solar_scaling_use_supplied_inputs() {
     let offer = calculate_bribe_for_ceiling(64, 65, 17, 40, 71, &table);
     assert_eq!(offer.disposition_gain, 1);
     assert!(offer.allowed);
+    assert_eq!(
+        calculate_bribe_for_ceiling(40, 100, 17, 40, 71, &table),
+        calculate_bribe(40, 17, 40, 71, &table),
+        "ceiling 100 must match calculate_bribe exactly"
+    );
     let high_npc_speech = calculate_bribe_for_ceiling(40, 80, 17, 90, 20, &table);
     let low_npc_speech = calculate_bribe_for_ceiling(40, 80, 17, 10, 20, &table);
     assert!(high_npc_speech.gold_cost > low_npc_speech.gold_cost, "loaded fBribeSpeechcraftMult must affect bribe cost");

@@ -2,7 +2,8 @@
 
 Game: *The Elder Scrolls IV: Oblivion*. Code: `crates/fnv-oblivion/src/gmst.rs`,
 `crates/fnv-oblivion/src/economy_social.rs`, `crates/fnv-oblivion/src/living_world.rs`,
-`crates/fnv-oblivion/src/rpg.rs`.
+`crates/fnv-oblivion/src/rpg.rs`, `crates/fnv-game/src/oblivion_gmst.rs`,
+`crates/fnv-game/tests/oblivion_rpg.rs`.
 
 ## 1. Load-order `GMST` resolution
 
@@ -29,9 +30,9 @@ Game: *The Elder Scrolls IV: Oblivion*. Code: `crates/fnv-oblivion/src/gmst.rs`,
 - [documented: UESP CS Bribery; UESP Oblivion:Speechcraft] Bribe cost and
   disposition gain depend on `fBribeScale`, `fBribeCostCurve`, `fBribeCurve`,
   `fBribeNPCLevelMult`, and `fBribeSpeechcraftMult`.
-- [hypothesis] `calculate_bribe` and `calculate_bribe_for_ceiling` share the same
-  loaded-setting formula, with `calculate_bribe_for_ceiling` additionally bounding
-  gain by remaining headroom below `max_disposition`.
+- [hypothesis] `calculate_bribe_for_ceiling` reuses `calculate_bribe` directly
+  and clamps `disposition_gain` to remaining headroom below `max_disposition`
+  (returning `allowed: false` once `current_disposition >= max_disposition`).
 - [design] Disposition and training apply `fDispInfamyMax` and `iTrainingSkills`
   when loaded; when absent, only the final disposition range or counter bound
   applies, and `note_missing` records the gap.
@@ -44,6 +45,12 @@ Game: *The Elder Scrolls IV: Oblivion*. Code: `crates/fnv-oblivion/src/gmst.rs`,
 - [hypothesis] Daylight sun damage scaling uses `fMagicSunDamageSunHiddenScale`
   and `fMagicSunDamageWaterScale` when loaded; omitted scales leave the authored
   magnitude unchanged.
-- **Test coverage note:** tests in `tests/generic_gmst_ui_controls.rs` use
-  independently chosen synthetic values rather than vanilla record or GMST
-  values.
+- **Test coverage and scope note:** `tests/generic_gmst_ui_controls.rs` avoids
+  exact same-setting matches against the removed `19177fb^` numeric defaults
+  table. Several helpers currently have test-only callers (`calculate_bribe_for_ceiling`,
+  `resolve_lockpick_equipment_bonus`, `load_disease_spells`, `decode_disease_spell`,
+  `decode_vampirism_spell`, `oblivion_repair_hammer_health_gain`,
+  `compute_oblivion_walk_run_speeds`, `level_up_lore_quote`,
+  `resolve_level_up_message`, `load_loaded_only_from_load_order`, and
+  `vampirism_sun_damage_per_sec`); this PR also updates
+  `crates/fnv-game/src/oblivion_gmst.rs` and `crates/fnv-game/tests/oblivion_rpg.rs`.
