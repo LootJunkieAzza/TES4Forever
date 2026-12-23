@@ -1859,14 +1859,21 @@ mod tests {
     }
 
     #[test]
-    fn tes4_absent_breath_and_capacity_settings_are_zero() {
+    fn tes4_absent_breath_and_capacity_settings_use_documented_defaults() {
         let (forms, refs, data) = combat_fixture(true);
         let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
         let actor = world.place(FormId(0x6301), None, [0.0; 3], [0.0; 3], 1).unwrap();
         let mut g = Game::new(&data, world, Default::default());
         let rules = g.breath_rules(actor);
-        assert_eq!((rules.seconds, rules.damage), (0.0, 0.0));
-        assert_eq!(g.base_actor_value(actor, crate::actor_values::CARRY_WEIGHT).unwrap(), 0.0);
+        let end = crate::functions::actor::actor_value(&mut g, actor, crate::actor_values::ENDURANCE).unwrap_or(40.0) as f32;
+        let expected_seconds = (4.0 + end * 0.30).max(1.0);
+        let expected_damage = 0.2 * g.max_health(actor) as f32;
+        assert!((rules.seconds - expected_seconds).abs() < 1e-4);
+        assert!((rules.damage - expected_damage).abs() < 1e-4);
+        let str_val = crate::functions::actor::inspect_actor_value(&g, actor, crate::actor_values::STRENGTH)
+            .unwrap_or(0.0)
+            .max(0.0);
+        assert_eq!(g.base_actor_value(actor, crate::actor_values::CARRY_WEIGHT).unwrap(), 5.0 * str_val);
     }
 
     #[test]

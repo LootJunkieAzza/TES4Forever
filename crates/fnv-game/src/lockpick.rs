@@ -73,35 +73,59 @@ impl Level {
         }
     }
 
-    /// [design] Live inclusive GMST thresholds. A missing setting contributes zero.
-    /// Reject invalid or descending supplied bounds before skip-easy checks.
+    /// Individually documented TES4 lock-tier inclusive upper bounds (`iLockLevelMax*`)
+    /// [documented: CS Wiki ILockLevelMaxVeryEasy
+    /// (https://cs.uesp.net/wiki/ILockLevelMaxVeryEasy): 7, 20, 40, 80, 99; 100 = RequiresKey].
+    /// Loaded plugin or runtime `SetGameSetting` values always override these defaults.
+    const TES4_LEVEL_MAX_SETTINGS: [(&'static str, Level, u8); 5] = [
+        ("iLockLevelMaxVeryEasy", Level::VeryEasy, 7),
+        ("iLockLevelMaxEasy", Level::Easy, 20),
+        ("iLockLevelMaxAverage", Level::Average, 40),
+        ("iLockLevelMaxHard", Level::Hard, 80),
+        ("iLockLevelMaxVeryHard", Level::VeryHard, 99),
+    ];
+
+    /// Resolve a TES4 lock level from the active world's `iLockLevelMax*` GMSTs (live on
+    /// every call; first inclusive bound wins; above the highest requires a key).
+    ///
+    /// Fallout retains [`Level::of`] unchanged (`100 = VeryHard`, `255 = RequiresKey`).
+    /// For TES4, absent keys use the documented CS Wiki defaults above while valid
+    /// winning plugin or runtime `SetGameSetting` overrides always win; malformed or
+    /// descending supplied configurations fall back to the documented defaults.
     pub fn of_world(level: u8, world: &fnv_sim::World, is_oblivion: bool) -> Level {
-        use fnv_sim::settings::Setting;
         if !is_oblivion {
             return Self::of(level);
         }
-        let mut previous = 0;
-        let mut result = None;
-        for (name, tier) in [
-            ("iLockLevelMaxVeryEasy", Level::VeryEasy),
-            ("iLockLevelMaxEasy", Level::Easy),
-            ("iLockLevelMaxAverage", Level::Average),
-            ("iLockLevelMaxHard", Level::Hard),
-            ("iLockLevelMaxVeryHard", Level::VeryHard),
-        ] {
-            let bound = match world.setting_value(name) {
-                None => 0,
-                Some(Setting::Int(v)) if (previous..=254).contains(v) => {
-                    previous = *v;
-                    *v as u8
-                }
-                _ => return Level::RequiresKey,
-            };
-            if level <= bound {
-                result.get_or_insert(tier);
+        let bounds = Self::tes4_bounds(world);
+        for (&(_, tier, _), &max) in Self::TES4_LEVEL_MAX_SETTINGS.iter().zip(&bounds) {
+            if level <= max {
+                return tier;
             }
         }
-        result.unwrap_or(Level::RequiresKey)
+        Level::RequiresKey
+    }
+
+    fn tes4_bounds(world: &fnv_sim::World) -> [u8; 5] {
+        use fnv_sim::settings::Setting;
+        let defaults = [
+            Self::TES4_LEVEL_MAX_SETTINGS[0].2,
+            Self::TES4_LEVEL_MAX_SETTINGS[1].2,
+            Self::TES4_LEVEL_MAX_SETTINGS[2].2,
+            Self::TES4_LEVEL_MAX_SETTINGS[3].2,
+            Self::TES4_LEVEL_MAX_SETTINGS[4].2,
+        ];
+        let mut resolved = defaults;
+        for (slot, &(name, _, default)) in resolved.iter_mut().zip(&Self::TES4_LEVEL_MAX_SETTINGS) {
+            match world.setting_value(name) {
+                None => *slot = default,
+                Some(Setting::Int(v)) if (0..=254).contains(v) => *slot = *v as u8,
+                Some(_) => return defaults,
+            }
+        }
+        if resolved.windows(2).any(|w| w[0] > w[1]) {
+            return defaults;
+        }
+        resolved
     }
 
     /// 0 Very Easy … 4 Very Hard, 5 Requires Key (the terminal numbering, GECK wiki
@@ -941,14 +965,17 @@ mod tests {
         use fnv_sim::settings::Setting;
         const CHEST: FormId = FormId(0x0000_4010);
 
-        // Missing limits are zero. No positive tier is invented.
+        // Absent TES4 GMSTs use documented CS Wiki defaults (7/20/40/80/99; 100 = RequiresKey).
         let (forms, refs, data) = test_world_and_game(true, &[], 100);
         let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
         world.add_item(FormId::PLAYER_REF, BOBBY_PIN, 3).unwrap();
         let mut game = crate::Game::new(&data, world, Default::default());
         game.tweaks.skip_easy_locks = true;
-        assert_eq!(Level::of_world(0, &game.world, true), Level::VeryEasy);
-        assert_eq!(Level::of_world(1, &game.world, true), Level::RequiresKey);
+        assert_eq!(Level::of_world(7, &game.world, true), Level::VeryEasy);
+        assert_eq!(Level::of_world(20, &game.world, true), Level::Easy);
+        assert_eq!(Level::of_world(40, &game.world, true), Level::Average);
+        assert_eq!(Level::of_world(80, &game.world, true), Level::Hard);
+        assert_eq!(Level::of_world(99, &game.world, true), Level::VeryHard);
         assert_eq!(Level::of_world(100, &game.world, true), Level::RequiresKey);
         assert_eq!(opening(&mut game, CHEST, 100.0), Opening::Refused(Refusal::RequiresKey));
 

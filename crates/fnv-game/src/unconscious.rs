@@ -635,7 +635,9 @@ impl Game<'_> {
     ///   use that tweak duration.
     /// - In TES4, honors the active winning `fEssentialDeathTime` GMST via
     ///   [`fnv_sim::World::setting_value`] (`Setting::Float`, finite and non-negative),
-    ///   using zero when absent or invalid [design].
+    ///   falling back to [`ESSENTIAL_DOWN`] (`10.0s`) when absent or invalid
+    ///   [documented: CS Wiki FEssentialDeathTime
+    ///   (https://cs.uesp.net/wiki/FEssentialDeathTime)].
     /// - In Fallout, preserves [`ESSENTIAL_DOWN`] unchanged.
     fn essential_down(&self, r: FormId) -> f64 {
         let t = f64::from(self.tweaks.revive_down_seconds);
@@ -648,7 +650,8 @@ impl Game<'_> {
                     return f64::from(*v);
                 }
             }
-            return 0.0;
+            // [documented: CS Wiki FEssentialDeathTime default 10.0s when omitted.]
+            return ESSENTIAL_DOWN;
         }
         ESSENTIAL_DOWN
     }
@@ -764,7 +767,7 @@ mod tests {
         let (forms, refs, data) = build_essential_world(true, None);
         let world = fnv_sim::World::new(&forms, &refs, Default::default());
         let game = crate::Game::new(&data, world, Default::default());
-        assert_eq!(game.essential_down(FormId::PLAYER_REF), 0.0);
+        assert_eq!(game.essential_down(FormId::PLAYER_REF), ESSENTIAL_DOWN);
 
         // 1. TES4 with winning fEssentialDeathTime = 25.0s during active nearby combat:
         //    stays down past 10.0s (default) and 24.0s, recovers at 25.0s while combat continues.

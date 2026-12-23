@@ -2438,8 +2438,10 @@ impl<'a> World<'a> {
     pub fn formula_capacity(&mut self, actor: FormId) -> Result<f32, SimError> {
         let strength = self.actor_value(actor, "strength")?;
         if self.forms.is_tes4() {
-            // [documented] Construction Set Wiki, FActorStrengthEncumbranceMult.
-            let mult = self.setting_f32("fActorStrengthEncumbranceMult").unwrap_or_default();
+            // [documented: UESP Oblivion:Encumbrance
+            // (https://en.uesp.net/wiki/Oblivion:Encumbrance) and CS Wiki
+            // FActorStrengthEncumbranceMult: default 5.0, overridden when loaded.]
+            let mult = self.setting_f32("fActorStrengthEncumbranceMult").unwrap_or(5.0);
             Ok(mult * strength)
         } else {
             Ok(self.setting("fAVDCarryWeightsBase")? + self.setting("fAVDCarryWeightMult")? * strength)

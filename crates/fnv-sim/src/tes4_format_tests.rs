@@ -163,12 +163,12 @@ fn encumbrance_selects_formula_and_fractional_rule_by_format_never_gmst_absence(
     let e_frac = w.encumbrance(actor).unwrap();
     assert!(e_frac.over, "fractional load above TES4 capacity is over-encumbered");
 
-    // The TES4 multiplier is absent, including in the live world.
+    // 2. When TES4 omits fActorStrengthEncumbranceMult, use the documented UESP default (5.0).
     let mut tes4_missing = build_store(true, &[]);
     add_actor(&mut tes4_missing, ACTOR_BASE, 10);
     let mut w = World::new(&tes4_missing, &placed, SimConfig::default());
     let actor = w.place(ACTOR_BASE, None, [0.0; 3], [0.0; 3], 1).unwrap();
-    assert_eq!(w.formula_capacity(actor).unwrap(), 0.0);
+    assert_eq!(w.formula_capacity(actor).unwrap(), 50.0);
 
     // 3. Fallout with BOTH Fallout and TES4 carry GMSTs present: uses Fallout formula
     //    (150 + 10 * 5 = 200.0) and floor comparison (200.5 -> floor 200 <= 200 -> NOT over,

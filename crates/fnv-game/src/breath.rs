@@ -100,13 +100,18 @@ impl Game<'_> {
         let rate = self.tweaks.breath_regain;
         let recover = if r == FormId::PLAYER_REF && rate > 0.0 { rate } else { f32::INFINITY };
         if self.is_oblivion() {
-            // [hypothesis] See oblivion-crime-actors.md and Construction Set Wiki FActorSwimBreathMult.
-            let end = actor::actor_value(self, r, crate::actor_values::ENDURANCE).unwrap_or(0.0) as f32;
-            let base = self.world.setting_f32("fActorSwimBreathBase").unwrap_or_default();
-            let mult = self.world.setting_f32("fActorSwimBreathMult").unwrap_or_default();
-            let dmg_share = self.world.setting_f32("fActorSwimBreathDamage").unwrap_or_default();
+            // [documented: CS Wiki FActorSwimBreathBase
+            // (https://cs.uesp.net/wiki/FActorSwimBreathBase), FActorSwimBreathMult
+            // (https://cs.uesp.net/wiki/FActorSwimBreathMult), and FActorSwimBreathDamage
+            // (https://cs.uesp.net/wiki/FActorSwimBreathDamage); Oblivion swimming breath
+            // formula: 4.0 + 0.30 * Endurance seconds, and DROWN_SHARE (0.2) per second
+            // when the damage GMST is omitted]. Loaded plugin settings always win.
+            let end = actor::actor_value(self, r, crate::actor_values::ENDURANCE).unwrap_or(40.0) as f32;
+            let base = self.world.setting_f32("fActorSwimBreathBase").unwrap_or(4.0);
+            let mult = self.world.setting_f32("fActorSwimBreathMult").unwrap_or(0.30);
+            let dmg_share = self.world.setting_f32("fActorSwimBreathDamage").unwrap_or(DROWN_SHARE);
             return BreathRules {
-                seconds: (base + end * mult).max(0.0),
+                seconds: (base + end * mult).max(1.0),
                 damage: dmg_share * self.max_health(r) as f32,
                 recover,
             };

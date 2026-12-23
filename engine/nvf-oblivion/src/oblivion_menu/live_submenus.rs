@@ -1317,16 +1317,20 @@ fn open_submenus(
             })
         }
         OpenOblivionSubmenu::Training { actor, name } => {
-            let offers_training = g.is_some_and(|g| (g.services(actor) & fnv_game::services::TRAINING) != 0);
+            let spec = g.and_then(|g| g.trainer_spec(actor));
+            let offers_training = spec.is_some();
             let npc_level = g.map_or(1, |g| actor_level_for_service(g, actor));
-            let trainer_max = match npc_level {
-                0..=4 => 40,
-                5..=12 => 70,
-                _ => 100,
-            };
-            // [design] Derive training skill from actor class/record when available,
-            // falling back to deterministic actor index until AIDT.teaches is decoded in GameData.
-            let skill = OblivionSkill::ALL[(actor.0 as usize) % OblivionSkill::ALL.len()];
+            let trainer_max = spec
+                .and_then(|(_, lvl)| lvl)
+                .unwrap_or(match npc_level {
+                    0..=4 => 40,
+                    5..=12 => 70,
+                    _ => 100,
+                });
+            let skill = spec
+                .and_then(|(s, _)| s)
+                .and_then(|idx| OblivionSkill::ALL.get(usize::from(idx)).copied())
+                .unwrap_or(OblivionSkill::ALL[(actor.0 as usize) % OblivionSkill::ALL.len()]);
             ActiveOblivionSubmenu::Training(TrainingLive {
                 actor,
                 trainer_name: name,

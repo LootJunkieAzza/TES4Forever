@@ -551,8 +551,10 @@ impl<'a> Game<'a> {
                     } else {
                         actor::inspect_actor_value(self, r, STRENGTH).unwrap_or(0.0).max(0.0)
                     };
-                    // [documented] Construction Set Wiki, FActorStrengthEncumbranceMult.
-                    setting(self, "fActorStrengthEncumbranceMult", 0.0) * str_val
+                    // [documented: UESP Oblivion:Encumbrance
+                    // (https://en.uesp.net/wiki/Oblivion:Encumbrance) and CS Wiki
+                    // FActorStrengthEncumbranceMult: default 5.0, overridden when loaded.]
+                    setting(self, "fActorStrengthEncumbranceMult", 5.0) * str_val
                 } else {
                     setting(self, "fAVDCarryWeightsBase", 150.0) + setting(self, "fAVDCarryWeightMult", 10.0) * self.formula_input(r, STRENGTH)
                 }
@@ -672,6 +674,7 @@ mod tests {
         raw.extend_from_slice(&0u32.to_le_bytes());
         raw.extend_from_slice(&0u32.to_le_bytes());
         raw.extend_from_slice(&hbody);
+        let header = raw.clone();
 
         let mut settings = Vec::new();
         for (i, (name, value)) in [
@@ -717,5 +720,25 @@ mod tests {
         assert_eq!(rules.damage, game.max_health(npc_ref) as f32 * 0.125);
         game.world.change_setting("fActorSwimBreathBase", fnv_sim::settings::Setting::Float(8.0)).unwrap();
         assert_eq!(game.breath_rules(npc_ref).seconds, 23.0);
+
+        // With all GMSTs omitted (as in vanilla Oblivion.esm), documented UESP/CS Wiki
+        // formula defaults keep encumbrance and drowning functional.
+        let mut raw_empty = header.clone();
+        raw_empty.extend_from_slice(&grup(b"NPC_", &rec(b"NPC_", NPC_ID, &npc)));
+        let plugins_empty = [Plugin::parse(&raw_empty, "EmptyGmst.esm".into()).unwrap()];
+        let lo_empty = LoadOrder::new(&plugins_empty).unwrap();
+        let forms_empty = fnv_sim::FormStore::build(&lo_empty, &schema);
+        let refs_empty = fnv_sim::RefTable::build(&lo_empty, &schema);
+        let table_empty = FunctionTable::builtin().unwrap();
+        let data_empty = crate::GameData::build(&lo_empty, &schema, table_empty, &fns, &refs_empty);
+        let mut world_empty = fnv_sim::World::new(&forms_empty, &refs_empty, Default::default());
+        let npc_empty = world_empty.place(FormId(NPC_ID), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let mut game_empty = crate::Game::new(&data_empty, world_empty, Default::default());
+        crate::functions::actor::sync_carry(&mut game_empty, npc_empty, STRENGTH);
+        assert_eq!(game_empty.base_actor_value(npc_empty, CARRY_WEIGHT).unwrap(), 200.0);
+        assert_eq!(game_empty.world.formula_capacity(npc_empty).unwrap(), 200.0);
+        let rules_empty = game_empty.breath_rules(npc_empty);
+        assert!((rules_empty.seconds - 13.0).abs() < 1e-4, "4.0 + 30 * 0.30 = 13.0s");
+        assert!(rules_empty.damage > 0.0, "drowning must deal damage when GMST is omitted");
     }
 }
