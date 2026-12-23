@@ -36,6 +36,40 @@ pub fn repeat_valid(repeat: f32) -> bool {
     repeat.is_finite() && repeat > 0.0
 }
 
+/// CPU mirror of WGSL `terrain_slope_uv(world, world_normal, repeat)`.
+///
+/// - On flat/moderate terrain (`abs(world_normal.y) >= 0.78`), returns exact planar
+///   `[world[0] / denom, -world[2] / denom]`.
+/// - On steep slopes (`abs(world_normal.y) < 0.78`, i.e. game `normal.z < 0.78`), projects
+///   vertical height `world[1]` continuously along the unit horizontal normal `[n.x, -n.z]`
+///   (falling back to `[1.0, 0.0]` when the horizontal length is `<= 1e-4`), using `256.0`
+///   when `repeat <= 1e-3`.
+pub fn terrain_slope_uv(world: [f32; 3], world_normal: [f32; 3], repeat: f32) -> [f32; 2] {
+    let len = (world_normal[0] * world_normal[0]
+        + world_normal[1] * world_normal[1]
+        + world_normal[2] * world_normal[2])
+        .sqrt();
+    let n = if len > 1e-5 {
+        [world_normal[0] / len, world_normal[1] / len, world_normal[2] / len]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let t = ((0.78 - n[1].abs()) / (0.78 - 0.28)).clamp(0.0, 1.0);
+    let steep = t * t * (3.0 - 2.0 * t);
+    let horiz = [n[0], -n[2]];
+    let hlen = (horiz[0] * horiz[0] + horiz[1] * horiz[1]).sqrt();
+    let hdir = if hlen > 1e-4 {
+        [horiz[0] / hlen, horiz[1] / hlen]
+    } else {
+        [1.0, 0.0]
+    };
+    let denom = if repeat > 1e-3 { repeat } else { 256.0 };
+    [
+        world[0] / denom + hdir[0] * (world[1] * steep) / denom,
+        -world[2] / denom + hdir[1] * (world[1] * steep) / denom,
+    ]
+}
+
 /// The main-pass fragment definitions of an anti-tiled landscape pipeline:
 /// `TERRAIN_ANTI_TILING` and
 /// `TERRAIN_SEPARATE` for the terrain's own NifMaterial draws (`separate`), which the
@@ -514,5 +548,87 @@ mod tests {
         }
         // The bindless tables are indexed where they are read (non-uniform marking).
         assert!(!PBR_SOURCE.contains("terrain_sample_diffuse(bindless") && !PBR_SOURCE.contains("terrain_sample_normal(bindless"));
+    }
+
+    #[test]
+    fn terrain_slope_uv_rounds_planar_and_offset_separately() {
+        for (height, repeat) in [(256.0_f32, 0.002_f32), (128.0, 48.0)] {
+            let expected = 8192.0_f32 / repeat + height / repeat;
+            let [u, _] = terrain_slope_uv([8192.0, height, 0.0], [1.0, 0.0, 0.0], repeat);
+            if repeat == 0.002 {
+                assert_eq!(u, 4_223_999.5_f32);
+            }
+            assert_eq!(u.to_bits(), expected.to_bits());
+            let [_, v] = terrain_slope_uv([0.0, height, -8192.0], [0.0, 0.0, -1.0], repeat);
+            assert_eq!(v.to_bits(), expected.to_bits());
+        }
+    }
+
+    #[test]
+    fn terrain_slope_uv_matches_wgsl_steep_slope_projection() {
+        let source = SAMPLING_SOURCE;
+        for line in [
+            "let steep = smoothstep(0.78, 0.28, abs(n.y));",
+            "let horiz = vec2<f32>(n.x, -n.z);",
+            "let hdir = select(vec2<f32>(1.0, 0.0), horiz / hlen, hlen > 1e-4);",
+            "let denom = select(256.0, repeat, repeat > 1e-3);",
+        ] {
+            assert!(source.contains(line), "terrain_sampling.wesl must declare `{line}`");
+        }
+
+        let assert_close = |got: [f32; 2], want: [f32; 2], label: &str| {
+            assert!(
+                got.iter().all(|v| v.is_finite())
+                    && (got[0] - want[0]).abs() < 1e-5
+                    && (got[1] - want[1]).abs() < 1e-5,
+                "{label}: got {got:?}, want {want:?}"
+            );
+        };
+
+        // (a) Flat and moderate terrain (`abs(n[1]) >= 0.78`) returns exact planar UV with zero slope shift.
+        let world = [512.0, 128.0, -256.0];
+        let repeat = 256.0;
+        let planar = [world[0] / repeat, -world[2] / repeat];
+        assert_close(terrain_slope_uv(world, [0.0, 1.0, 0.0], repeat), planar, "flat up");
+        assert_close(terrain_slope_uv(world, [0.0, -1.0, 0.0], repeat), planar, "flat down");
+        assert_close(terrain_slope_uv(world, [0.6, 0.8, 0.0], repeat), planar, "moderate ny=0.80");
+        assert_close(terrain_slope_uv(world, [0.625_779_5, 0.78, 0.0], repeat), planar, "threshold ny=0.78");
+
+        // (b) Steep slopes (`abs(n[1]) < 0.78`) shift continuously along unit `hdir`.
+        let smoothstep = |e0: f32, e1: f32, x: f32| -> f32 {
+            let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        for (ny, dx, dz, label) in [
+            (0.5_f32, 3.0_f32, -4.0_f32, "steep ny=0.50"),
+            (0.2_f32, -1.0_f32, 2.0_f32, "steep ny=0.20"),
+            (0.75_f32, 1.0_f32, 0.0_f32, "transition ny=0.75"),
+        ] {
+            let h_mag = (dx * dx + dz * dz).sqrt();
+            let scale = (1.0 - ny * ny).sqrt() / h_mag;
+            let n = [dx * scale, ny, dz * scale];
+            let steep = smoothstep(0.78, 0.28, ny.abs());
+            let horiz = [n[0], -n[2]];
+            let hlen = (horiz[0] * horiz[0] + horiz[1] * horiz[1]).sqrt();
+            let hdir = [horiz[0] / hlen, horiz[1] / hlen];
+            let want = [
+                (world[0] + hdir[0] * (world[1] * steep)) / repeat,
+                (-world[2] + hdir[1] * (world[1] * steep)) / repeat,
+            ];
+            assert_close(terrain_slope_uv(world, n, repeat), want, label);
+        }
+
+        // (c) Near-zero horizontal normal (`hlen <= 1e-4`) and zero normal stay finite with zero NaN/Inf.
+        assert_close(terrain_slope_uv(world, [0.0, 0.0, 0.0], repeat), planar, "zero normal fallback");
+        assert_close(terrain_slope_uv(world, [1e-5, 1.0, -1e-5], repeat), planar, "tiny horizontal normal");
+
+        // (d) Invalid repeat (`repeat <= 1e-3`) uses 256.0 cleanly with finite UVs.
+        let safe_planar = [world[0] / 256.0, -world[2] / 256.0];
+        assert_close(terrain_slope_uv(world, [0.0, 1.0, 0.0], 0.0), safe_planar, "repeat=0.0");
+        assert_close(terrain_slope_uv(world, [0.0, 1.0, 0.0], -1.0), safe_planar, "repeat=-1.0");
+        assert_close(terrain_slope_uv(world, [0.0, 1.0, 0.0], 1e-3), safe_planar, "repeat=1e-3");
+        let cliff_zero_rep = terrain_slope_uv(world, [1.0, 0.0, 0.0], 0.0);
+        let cliff_default = terrain_slope_uv(world, [1.0, 0.0, 0.0], 256.0);
+        assert_close(cliff_zero_rep, cliff_default, "steep cliff repeat=0.0 matches 256.0");
     }
 }
