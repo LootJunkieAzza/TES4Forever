@@ -37,8 +37,8 @@ pub fn scaled_spell_cost(base_cost: f32, skill: u8) -> f32 {
     base_cost * spell_cost_multiplier(skill)
 }
 
-/// Computes Luck-adjusted casting cost using `ModifiedSkill = clamp(skill + 0.4 * (luck - 50), 0, 100)`
-/// (`GAP-14`). `[documented: UESP Oblivion:Spell Making]`
+/// Computes Luck-adjusted casting cost using `ModifiedSkill = clamp(skill + 0.4 * (luck - 50), 0, 100)`.
+/// `[documented: UESP Oblivion:Spell Making]`
 pub fn scaled_spell_cost_with_luck(base_cost: f32, skill: u8, luck: u8) -> f32 {
     if !base_cost.is_finite() || base_cost <= 0.0 {
         return 0.0;
@@ -140,7 +140,7 @@ pub const fn can_cast_mastery(spell_mastery: MasteryTier, skill_level: u8) -> bo
     (tier as u8) >= (spell_mastery as u8)
 }
 
-/// Oblivion armor spell-effectiveness fraction (`GAP-11`, `[documented: UESP Oblivion:Magic Overview]`):
+/// Oblivion armor spell-effectiveness fraction (`[documented: UESP Oblivion:Magic Overview]`):
 /// - `1.0` (100%) when wearing no armor (note: a Shield worn with 2H/Bow/Unarmed imposes 0% penalty!).
 /// - `0.80..=0.95` (80% at low armor skill, scaling linearly to the hard cap of 95% at armor skill 50–100).
 ///   Never reaches `1.0` while wearing any armor piece (including Bound Armor).
@@ -175,7 +175,7 @@ pub fn apply_spell_effectiveness(magnitude: f32, effectiveness: f32) -> f32 {
     magnitude * effectiveness.clamp(ARMOR_SPELL_EFFECTIVENESS_MIN, 1.0)
 }
 
-/// Scales a duration-only effect's duration by armor spell-effectiveness via `floor()` (`GAP-11`).
+/// Scales a duration-only effect's duration by armor spell-effectiveness via `floor()`.
 /// `[documented: UESP Oblivion:Magic Overview]`
 pub fn apply_duration_effectiveness(duration: f32, effectiveness: f32) -> f32 {
     if !duration.is_finite() || duration <= 0.0 {
@@ -190,7 +190,7 @@ pub fn apply_duration_effectiveness(duration: f32, effectiveness: f32) -> f32 {
 }
 
 /// Converts raw magnitude + spell effectiveness to max affected actor level for level-based
-/// Illusion & Turn Undead spells (`Calm`, `Frenzy`, `Demoralize`, `Command`, `Turn Undead`) (`GAP-11`).
+/// Illusion & Turn Undead spells (`Calm`, `Frenzy`, `Demoralize`, `Command`, `Turn Undead`).
 ///
 /// Hardcoded Oblivion rule: `Magnitude >= 100` (`Level 25`) affects **ALL** levels (`u32::MAX`)
 /// ONLY when `effectiveness >= 1.0` (`100%`). Wearing ANY armor drops `100 -> 95` (`floor(95/4) = 23`),
@@ -206,7 +206,7 @@ pub fn mind_control_max_level(raw_magnitude: u32, effectiveness: f32) -> u32 {
 }
 
 /// Computes effective `Feather` carry-weight reduction, capped at `current_carried_weight`
-/// so real encumbrance never drops below `0.0` (`GAP-18`).
+/// so real encumbrance never drops below `0.0`.
 /// `[documented: UESP Oblivion:Feather]`
 pub fn apply_feather_capped(current_carried_weight: f32, magnitude: f32) -> f32 {
     if !current_carried_weight.is_finite() || !magnitude.is_finite() {
@@ -271,7 +271,8 @@ pub fn cast_spell(
         });
     }
     state.magicka = (state.magicka - cost).max(0.0);
-    // [design] Keep the existing fatigue policy independent of Magicka pricing.
+    // Flat Fatigue cost per cast: `SPELL_CAST_FATIGUE_COST`, a neutral stand-in until the
+    // load order's setting is read (#28) [hypothesis].
     state.fatigue = (state.fatigue - SPELL_CAST_FATIGUE_COST).max(0.0);
 
     let delivery_specs: Vec<DeliverySpec> = spell
@@ -310,7 +311,7 @@ pub fn cast_spell(
 
 // ---- 2. Delivery Modes & Projectile / AoE Specs ------------------------------
 
-/// Resolved delivery geometry for W2.5 VFX & combat hit integration.
+/// Resolved delivery geometry for VFX & combat hit integration.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct DeliverySpec {
     pub delivery: CastDelivery,
@@ -418,7 +419,7 @@ impl ResistProfile {
     }
 }
 
-/// Origin category of an active magic effect for Oblivion's `Dispel` exclusions (`GAP-15`).
+/// Origin category of an active magic effect for Oblivion's `Dispel` exclusions.
 ///
 /// Only `Spell` (Magicka-cast spells) can be dispelled; Abilities, Diseases, Poisons,
 /// Potions, Enchantments, Scrolls, and Lesser Powers are NEVER removed by `Dispel`.
@@ -437,7 +438,7 @@ pub enum ActiveEffectSourceKind {
 }
 
 /// Reversible temporary deltas recorded when a timed `OnSelf`/`OnTouch`/`OnTarget`
-/// effect is applied, so expiry restores every stat/flag/cap cleanly (`M6`).
+/// effect is applied, so expiry restores every stat/flag/cap cleanly.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActiveEffectRevert {
     pub max_health_delta: f32,
@@ -483,13 +484,13 @@ pub struct ActiveMagicEffect {
     pub permanent: bool,
     pub is_hostile: bool,
     pub resist_value: i32,
-    /// Actual casting cost of the originating spell (`Dispel` checks `cost <= 5 * mag`, `GAP-15`).
+    /// Actual casting cost of the originating spell (`Dispel` checks `cost <= 5 * mag`).
     #[serde(default)]
     pub actual_cast_cost: f32,
-    /// Origin kind (`Dispel` removes only `ActiveEffectSourceKind::Spell`, `GAP-15`).
+    /// Origin kind (`Dispel` removes only `ActiveEffectSourceKind::Spell`).
     #[serde(default)]
     pub source_kind: ActiveEffectSourceKind,
-    /// Reversible state deltas applied when this timed effect expires or is dispelled (`M6`).
+    /// Reversible state deltas applied when this timed effect expires or is dispelled.
     #[serde(default)]
     pub revert: ActiveEffectRevert,
 }
@@ -570,7 +571,7 @@ pub struct PoisonHitOutcome {
     pub outcomes: Vec<EffectExecOutcome>,
     pub resisted_all: bool,
     pub sound_path: String,
-    /// Oblivion poisons never attribute kills to the player (`0` murder bounty, `GAP-04`).
+    /// Oblivion poisons never attribute kills to the player (`0` murder bounty).
     pub no_murder_bounty: bool,
 }
 
@@ -723,7 +724,7 @@ impl OblivionMagicState {
         )
     }
 
-    /// Strict UESP defense order (`GAP-12`):
+    /// Strict UESP defense order:
     /// 1. `Reflect Spell` (checked FIRST; never reflects a second time if `already_reflected`).
     /// 2. `Spell Absorption` (checked SECOND; works at `50%` chance against reflected spells;
     ///    restores the spell's Base Magicka Cost).
@@ -840,7 +841,7 @@ impl OblivionMagicState {
     }
 
     /// Inserts or refreshes a timed effect carrying its exact `source_kind`,
-    /// `actual_cast_cost`, and `revert` deltas (`M6` + `GAP-15`).
+    /// `actual_cast_cost`, and `revert` deltas.
     #[allow(clippy::too_many_arguments)]
     pub fn add_or_refresh_effect_detailed(
         &mut self,
@@ -887,7 +888,7 @@ impl OblivionMagicState {
     }
 
     /// Dispels non-permanent Magicka-cast spell effects whose `actual_cast_cost <= 5 * max_magnitude`
-    /// (`GAP-15`; falls back to `magnitude <= max_magnitude` when `actual_cast_cost == 0`).
+    /// (falls back to `magnitude <= max_magnitude` when `actual_cast_cost == 0`).
     /// Never removes Abilities, Diseases, Poisons, Potions, Enchantments, Scrolls, or Powers.
     /// Returns the removed effects so callers can revert their temporary state deltas.
     pub fn dispel_returning(&mut self, max_magnitude: f32, target_source: Option<FormId>) -> Vec<ActiveMagicEffect> {
@@ -918,7 +919,7 @@ impl OblivionMagicState {
         self.dispel_returning(max_magnitude, target_source).len()
     }
 
-    /// Breaks active `Invisibility` when performing an action (`M6` + `GAP-18`).
+    /// Breaks active `Invisibility` when performing an action.
     /// `Z`-key item grabbing (`is_z_grab == true`) explicitly does NOT break Invisibility.
     /// `[documented: UESP Oblivion:Invisibility]`
     pub fn break_invisibility_on_action(&mut self, is_z_grab: bool) -> bool {
@@ -930,13 +931,13 @@ impl OblivionMagicState {
         true
     }
 
-    /// Immediately terminates an active Bound Weapon when the player sheathes (`GAP-15`).
+    /// Immediately terminates an active Bound Weapon when the player sheathes.
     /// `[documented: UESP Oblivion:Bound Weapon]`
     pub fn vanish_bound_weapon_on_sheathe(&mut self) -> Option<ActiveBoundItem> {
         self.bound_items.remove(&BoundSlot::Weapon)
     }
 
-    /// Reverts the temporary state deltas of an expired or dispelled `ActiveMagicEffect` (`M6`).
+    /// Reverts the temporary state deltas of an expired or dispelled `ActiveMagicEffect`.
     pub fn revert_expired_effect(
         &mut self,
         eff: &ActiveMagicEffect,
@@ -1056,7 +1057,7 @@ impl OblivionMagicState {
     }
 
     /// Drinks a potion (`ALCH`), enforcing the caller-supplied active potion cap
-    /// (`iMagicMaxPotions*` GMST override, which may be below or above `4`; `T103 M1`).
+    /// (`iMagicMaxPotions*` GMST override, which may be below or above `4`).
     pub fn drink_potion_with_cap(
         &mut self,
         potion: &PotionDef,
@@ -1162,7 +1163,7 @@ impl OblivionMagicState {
         let mut outcomes = Vec::with_capacity(poison.effects.len());
         if poison_specific_mult > 0.0 {
             for eff in &poison.effects {
-                // GAP-12: `Resist Magic` reduces all poisons EXCEPT Elemental Damage
+                // `Resist Magic` reduces all poisons EXCEPT Elemental Damage
                 // (`FIDG`, `FRDG`, `SHDG`) and `Paralyze` (`PARA`) poisons!
                 let exempt_from_resist_magic = matches!(
                     &eff.effect_sig,
@@ -1547,7 +1548,7 @@ impl OblivionMagicState {
         )
     }
 
-    /// Returns `true` if `item_id` is an active bound item (unbreakable for W2.1 durability).
+    /// Returns `true` if `item_id` is an active bound item (unbreakable for durability).
     pub fn is_bound_item_unbreakable(&self, item_id: FormId) -> bool {
         self.bound_items.values().any(|b| b.item_id == item_id && b.unbreakable)
     }

@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 // ============================================================================
-// 1. Verified Wave 8.0 Constants (GMSTs, FormIDs, VFS Paths)
+// 1. Constants (GMST stand-ins, VFS Paths)
 // ============================================================================
 
 /// The game's value is not kept here (#28): it is read from the load order. Until that
@@ -153,20 +153,19 @@ pub const I_CRIME_GOLD_STEAL_HORSE: i32 = 0;
 pub const DEFAULT_HOURS_TO_RESPAWN_CELL: u32 = u32::MAX;
 
 
-/// Held torch looping crackle SFX [observed: `Oblivion - Sounds.bsa`].
+/// Held torch looping crackle SFX [hypothesis].
 pub const SFX_TORCH_HELD: &str = "sound\\fx\\itm\\itm_torchheld_lp.wav";
-/// Horse rider mount SFX [observed: `Oblivion - Sounds.bsa`].
+/// Horse rider mount SFX [hypothesis].
 pub const SFX_HORSE_MOUNT: &str = "sound\\fx\\npc\\human\\npc_human_horsemount.wav";
-/// Horse rider dismount SFX [observed: `Oblivion - Sounds.bsa`].
+/// Horse rider dismount SFX [hypothesis].
 pub const SFX_HORSE_DISMOUNT: &str = "sound\\fx\\npc\\human\\npc_human_horsedismount.wav";
 
-/// Verified saddle attachment bone on `meshes\creatures\horse\skeleton.nif`.
-/// `skeleton.nif` and all 41 other horse NIFs contain **no** `Rider` node
-/// [observed: `Oblivion - Meshes.bsa` + `DLCHorseArmor.bsa` byte scan].
+/// Saddle attachment bone on `meshes\creatures\horse\skeleton.nif`; the horse NIFs are
+/// taken to contain no `Rider` node [hypothesis].
 pub const HORSE_ATTACH_BONE: &str = "Bip02 Spine1";
-/// Horse mount idle animation clip [observed: `Oblivion - Meshes.bsa`].
+/// Horse mount idle animation clip [hypothesis].
 pub const HORSE_MOUNT_KF: &str = "meshes\\creatures\\horse\\idleanims\\horsemount.kf";
-/// Horse dismount idle animation clip [observed: `Oblivion - Meshes.bsa`].
+/// Horse dismount idle animation clip [hypothesis].
 pub const HORSE_DISMOUNT_KF: &str = "meshes\\creatures\\horse\\idleanims\\horsedismount.kf";
 
 // Deterministic PRNG helper (SplitMix64 — pure safe Rust, zero external RNG deps).
@@ -198,7 +197,7 @@ fn remap_form_id(local: u32, pi: Option<usize>, lo: Option<&LoadOrder>) -> FormI
 }
 
 // ============================================================================
-// 2. Leveled Lists (`LVLC`, `LVLI`, `LVSP`) & 73-Hour Respawn
+// 2. Leveled Lists (`LVLC`, `LVLI`, `LVSP`) & Cell Respawn
 // ============================================================================
 
 /// Kind of TES4 leveled list record.
@@ -378,7 +377,7 @@ pub fn resolve_leveled_list(def: &LeveledListDef, player_level: u16, seed: u64) 
 pub struct CellRespawnTracker {
     last_visited_hour: BTreeMap<FormId, f64>,
     /// Tracks actual cell *departure* hour so staying inside a cell for days never
-    /// triggers respawn from arrival timestamp (`P1-16`).
+    /// triggers respawn from arrival timestamp.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     last_departed_hour: BTreeMap<FormId, f64>,
     cleared_cells: BTreeSet<FormId>,
@@ -422,7 +421,7 @@ impl CellRespawnTracker {
         self.cleared_cells.contains(&cell_id)
     }
 
-    /// Returns `true` when at least `respawn_hours` (default [`DEFAULT_HOURS_TO_RESPAWN_CELL`] = 73)
+    /// Returns `true` when at least `respawn_hours` (default [`DEFAULT_HOURS_TO_RESPAWN_CELL`], a stand-in)
     /// have elapsed since `cell_id` was last visited.
     pub fn should_respawn(&self, cell_id: FormId, current_hour: f64, respawn_hours: f64) -> bool {
         let Some(&last) = self.last_visited_hour.get(&cell_id) else {
@@ -434,9 +433,11 @@ impl CellRespawnTracker {
         (current_hour - last) >= respawn_hours.max(0.0)
     }
 
-    /// Oblivion's exact next-whole-hour 72h respawn rule (`floor(last_visit) + 1.0 + 72.0`):
-    /// cells respawn 72 whole hours after the next whole hour of player absence
-    /// [documented: UESP Oblivion:Respawning — `iHoursToRespawnCell = 72`].
+    /// Next-whole-hour respawn rule (`floor(last_visit) + 1.0 + hours`): cells respawn a set
+    /// number of whole hours after the next whole hour of player absence
+    /// [documented: UESP Oblivion:Respawning]. The hours are
+    /// [`DEFAULT_HOURS_TO_RESPAWN_CELL`], a stand-in until `iHoursToRespawnCell` is read
+    /// from the load order (#28).
     pub fn should_respawn_next_whole_hour(&self, cell_id: FormId, current_hour: f64) -> bool {
         self.should_respawn_after_departure(cell_id, current_hour, f64::from(DEFAULT_HOURS_TO_RESPAWN_CELL))
     }
@@ -1002,7 +1003,7 @@ pub const fn athletics_running_fatigue_regen(athletics: u8) -> f32 {
 }
 
 /// Advances Original 2006 Oblivion player vitals by `dt_secs`:
-/// - **Health:** `0.0/s` passive player regen (`GAP-19` — never auto-heals!)
+/// - **Health:** `0.0/s` passive player regen (never auto-heals!)
 /// - **Magicka:** `0.0/s` when `stunted_magicka`, else `0.01 * (0.75 + 0.02 * Willpower) * MaxMagicka`
 /// - **Fatigue:** constant `10.0/s` standing/walking; Athletics mastery `2/4/6/8/10/s` while running
 ///
@@ -1039,7 +1040,7 @@ pub fn tick_oblivion_vitals(
 }
 
 /// Single-owner monotonic-clock wrapper around [`tick_oblivion_vitals`] so overlapping
-/// simulation systems cannot double-regenerate Magicka or Fatigue on the same timestamp (`P1-13`).
+/// simulation systems cannot double-regenerate Magicka or Fatigue on the same timestamp.
 /// Returns the actual elapsed `dt_secs` applied (`0.0` when skipped).
 pub fn tick_oblivion_vitals_guarded(
     state: &mut OblivionCharacterState,
@@ -1099,7 +1100,7 @@ pub fn race_height_multiplier(race_name: &str, female: bool) -> f32 {
     1.0
 }
 
-/// Inputs for Oblivion's exact `WornWeight` + `RaceHeight` movement speed formula (`GAP-09`)
+/// Inputs for Oblivion's exact `WornWeight` + `RaceHeight` movement speed formula
 /// [documented: UESP Oblivion:Movement_Formulas].
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct OblivionMovementInputs {
@@ -1140,7 +1141,7 @@ impl Default for OblivionMovementInputs {
     }
 }
 
-/// Computes exact Oblivion movement speed (`GAP-09`):
+/// Computes exact Oblivion movement speed:
 /// - Carry weight `<= Strength * 5` causes **0% slowdown**; `> Strength * 5` **instantly roots** (`0.0`).
 /// - Only equipped `WornWeight` (capped at `150`, after Armor mastery perks) slows movement.
 /// - Sheathing weapons grants `1.1×` speed; `RaceHeight` multiplies final speed directly.
@@ -1244,7 +1245,7 @@ impl SleepLevelUpSession {
     /// Commits the player's 3 distinct attribute selections using
     /// [`OblivionCharacterState::apply_level_up`], enforcing Oblivion's exact non-retroactive
     /// `floor(Endurance_AfterLevelUp / 10)` level-up HP gain plus `EnduranceIncrease * 2`
-    /// BaseHealth recalc (`GAP-19`) [documented: UESP Oblivion:Health].
+    /// BaseHealth recalc [documented: UESP Oblivion:Health].
     pub fn commit(
         &self,
         state: &mut OblivionCharacterState,
@@ -1316,7 +1317,7 @@ pub fn unlocked_mastery_perks(skill: OblivionSkill, level: u8) -> Vec<&'static M
         .collect()
 }
 
-/// Runtime consumer snapshot of all active mastery perk effects (`GAP-10`, `GAP-20`)
+/// Runtime consumer snapshot of all active mastery perk effects
 /// [documented: UESP Oblivion:Skills].
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct MasteryPerkEffects {
@@ -1475,7 +1476,7 @@ pub const fn security_tumblers_kept_on_break(security: u8) -> u8 {
     }
 }
 
-/// Attack weapon class for Oblivion sneak-attack multiplier calculation (`GAP-02`).
+/// Attack weapon class for Oblivion sneak-attack multiplier calculation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SneakAttackKind {
     OneHandedMelee,
@@ -1485,7 +1486,7 @@ pub enum SneakAttackKind {
     Spell,
 }
 
-/// Canonical Oblivion sneak-attack damage multiplier (`GAP-02`)
+/// Canonical Oblivion sneak-attack damage multiplier
 /// [documented: UESP Oblivion:Sneak — 1H/H2H `4× -> 6×`, Bow `2× -> 3×`, 2H/Spells ALWAYS `1×`].
 pub const fn sneak_attack_multiplier(kind: SneakAttackKind, sneak_level: u8) -> f32 {
     let apprentice_or_better = sneak_level >= 25;
@@ -1499,7 +1500,7 @@ pub const fn sneak_attack_multiplier(kind: SneakAttackKind, sneak_level: u8) -> 
 }
 
 /// Sneak Attack and Power Attack multipliers NEVER stack in Oblivion: takes `max(sneak, power)`
-/// (`GAP-02`) [documented: UESP Oblivion:The_Complete_Damage_Formula].
+/// [documented: UESP Oblivion:The_Complete_Damage_Formula].
 pub fn effective_sneak_or_power_attack_multiplier(sneak_mult: f32, power_attack_mult: f32) -> f32 {
     let s = if sneak_mult.is_finite() { sneak_mult.max(1.0) } else { 1.0 };
     let p = if power_attack_mult.is_finite() { power_attack_mult.max(1.0) } else { 1.0 };
@@ -1510,8 +1511,8 @@ pub fn effective_sneak_or_power_attack_multiplier(sneak_mult: f32, power_attack_
 // 5. Stealth Eye (17-GMST), Pickpocketing, Stolen Items, Fences, Evidence Chest & Arrest
 // ============================================================================
 
-/// Inputs to Oblivion's exact 17-GMST stealth detection calculation (`GAP-23`)
-/// [documented: UESP CS Category:Detection; observed: W8.0 GMST constants].
+/// Inputs to the stealth detection calculation
+/// [documented: UESP CS Category:Detection]; the settings' values are stand-ins `[hypothesis]`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct StealthEyeInputs {
     pub light_level: f32,
@@ -1587,7 +1588,9 @@ pub enum StealthAlertTier {
     Detected,
 }
 
-/// Classifies a detection score against Oblivion's GMST thresholds (`0.0` / `-20.0`).
+/// Classifies a detection score against the thresholds `F_SNEAK_UNSEEN_MIN` and
+/// `F_SNEAK_NOTICED_MIN` (stand-ins until the load order's settings are read, #28)
+/// `[hypothesis]`.
 pub fn stealth_alert_tier(detection_level: f32) -> StealthAlertTier {
     if detection_level > F_SNEAK_UNSEEN_MIN {
         StealthAlertTier::Detected
@@ -1598,15 +1601,18 @@ pub fn stealth_alert_tier(detection_level: f32) -> StealthAlertTier {
     }
 }
 
-/// Computes `(detection_level, StealthStatus)` using Oblivion's exact 17-GMST detection model:
-/// - `MaxDetectionRange = 1500.0 * (2.0 if exterior else 1.0)` (`1500` interior, `3000` exterior)
-/// - `fSneakSoundLosMult = 1.0` -> walls do **not** attenuate footstep noise!
-/// - Wearing any boots adds `fSneakBootWeightBase = 14.0` until Expert Sneak (`75`);
-///   Journeyman (`50+`) drops the `boot_weight * 1.0` term; Expert (`75+`) drops movement sound
+/// Computes `(detection_level, StealthStatus)` from the detection settings (the `F_SNEAK_*`
+/// and `F_DETECTION_*` constants above, stand-ins until the load order's values are read, #28):
+/// - The maximum detection range is `fSneakMaxDistance`, times `fSneakExteriorDistanceMult`
+///   in an exterior.
+/// - Without line of sight, sound is scaled by `fSneakSoundLosMult`.
+/// - Wearing any boots adds `fSneakBootWeightBase` while moving until Expert Sneak (`75`);
+///   Journeyman (`50+`) drops the boot-weight term; Expert (`75+`) drops movement sound
 ///   and running penalty.
 /// - Invisibility or Chameleon `>= 100%` yields `-100.0` (`Hidden`).
 ///
-/// [documented: UESP CS Category:Detection; UESP Oblivion:Sneak; observed: W8.0 GMST constants].
+/// [documented: UESP CS Category:Detection; UESP Oblivion:Sneak] for the model's shape;
+/// `[hypothesis]` for the rest.
 pub fn compute_stealth_detection(inputs: &StealthEyeInputs) -> (f32, StealthStatus) {
     let max_range = F_SNEAK_MAX_DISTANCE
         * if inputs.exterior {
@@ -1641,7 +1647,7 @@ pub fn compute_stealth_detection(inputs: &StealthEyeInputs) -> (f32, StealthStat
     };
     let has_boots = inputs.wearing_boots || boot_weight > 0.0;
 
-    // 1. Movement & Sound Bonus (0 while swimming; fSneakSoundLosMult = 1.0 so walls don't block sound)
+    // 1. Movement & Sound Bonus (0 while swimming; scaled by `F_SNEAK_SOUND_LOS_MULT` without line of sight)
     let mut movement_factor = 0.0_f32;
     if inputs.moving && skill_level < 75 {
         let mut boot_term = if has_boots { F_SNEAK_BOOT_WEIGHT_BASE } else { 0.0 };
@@ -1737,9 +1743,10 @@ pub fn compute_stealth_detection(inputs: &StealthEyeInputs) -> (f32, StealthStat
     (detection_level, status)
 }
 
-/// Computes pickpocket success probability strictly clamped to `[5.0%, 85.0%]` using
-/// verified Oblivion GMSTs (`fPickPocketMinChance = 5.0`, `fPickPocketMaxChance = 85.0`)
-/// [observed: `Oblivion.esm` GMSTs; documented: UESP Oblivion:Sneak].
+/// Computes pickpocket success probability clamped to `[F_PICKPOCKET_MIN_CHANCE,
+/// F_PICKPOCKET_MAX_CHANCE]` (stand-ins until `fPickPocketMinChance` and
+/// `fPickPocketMaxChance` are read from the load order, #28)
+/// [documented: UESP Oblivion:Sneak] for the clamp; `[hypothesis]` for the terms.
 pub fn pickpocket_success_chance(
     actor_sneak: u8,
     target_sneak: u8,
@@ -1759,7 +1766,7 @@ pub fn pickpocket_success_chance(
 }
 
 /// Effective pickpocket chance honoring Oblivion's 100% guaranteed steal on paralyzed or
-/// `Fatigue < 0` ragdolled non-Essential NPCs (`GAP-24`) [documented: UESP Oblivion:Sneak].
+/// `Fatigue < 0` ragdolled non-Essential NPCs [documented: UESP Oblivion:Sneak].
 #[allow(clippy::too_many_arguments)]
 pub fn pickpocket_effective_chance(
     actor_sneak: u8,
@@ -1782,7 +1789,7 @@ pub fn pickpocket_effective_chance(
     )
 }
 
-/// Reverse-pickpocketing rule (`GAP-24`): ONLY zero-weight items (`0.0` weight, such as
+/// Reverse-pickpocketing rule: ONLY zero-weight items (`0.0` weight, such as
 /// Poisoned Apples, cursed zero-weight hoods, or permanent Bound Armor) may be placed into
 /// an NPC's inventory while pickpocketing [documented: UESP Oblivion:Sneak].
 pub fn can_reverse_pickpocket_item(item_weight: f32) -> bool {
@@ -1790,7 +1797,7 @@ pub fn can_reverse_pickpocket_item(item_weight: f32) -> bool {
 }
 
 /// Tracks NPCs who caught the player pickpocketing and refuse re-pickpocketing until midnight
-/// (`day_index` advances) (`GAP-24`) [documented: UESP Oblivion:Sneak].
+/// (`day_index` advances) [documented: UESP Oblivion:Sneak].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PickpocketCooldownTracker {
     caught_on_day: BTreeMap<FormId, u32>,
@@ -1953,7 +1960,7 @@ impl HorseState {
 
 
 /// Returns `false` when the player is over-encumbered (`carry_weight > strength * 5.0`),
-/// preventing mounting a horse (`GAP-33`) [documented: UESP Oblivion:Horses].
+/// preventing mounting a horse [documented: UESP Oblivion:Horses].
 pub fn can_mount_while_encumbered(carry_weight: f32, strength: f32) -> bool {
     let carry = if carry_weight.is_finite() { carry_weight.max(0.0) } else { 0.0 };
     let str_val = if strength.is_finite() { strength.max(0.0) } else { 40.0 };
@@ -1972,8 +1979,8 @@ pub const fn mounted_fast_travel_check(check: &FastTravelCheck) -> Result<(), Fa
     can_fast_travel(check)
 }
 
-/// Returns the bounty added for stealing a horse (`iCrimeGoldStealHorse = 250`)
-/// [observed: `Oblivion.esm` GMST].
+/// Returns the bounty added for stealing a horse: `I_CRIME_GOLD_STEAL_HORSE`, a stand-in
+/// until `iCrimeGoldStealHorse` is read from the load order (#28) `[hypothesis]`.
 pub const fn steal_horse_bounty() -> i32 {
     let _ = CrimeKind::HorseTheft;
     I_CRIME_GOLD_STEAL_HORSE
@@ -2048,7 +2055,7 @@ pub fn use_varla_stone(charges: &mut [(f32, f32)]) -> usize {
     recharged
 }
 
-/// Ayleid ruin trap archetypes [observed: `Oblivion.esm` `ACTI` trap records].
+/// Ayleid ruin trap archetypes [hypothesis].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AyleidTrapKind {
     Spike,
@@ -2157,8 +2164,9 @@ impl MovingMechanism {
     }
 }
 
-/// Computes Acrobatics fall damage using verified `fJumpFallTimeMult = 80.0`
-/// [observed: `Oblivion.esm` GMST; documented: UESP Oblivion:Acrobatics].
+/// Computes Acrobatics fall damage scaled by `F_JUMP_FALL_TIME_MULT`, a stand-in until
+/// `fJumpFallTimeMult` is read from the load order (#28). The shape and the other
+/// constants are `[hypothesis]`.
 pub fn fall_damage(fall_time_secs: f32, acrobatics: u8, fatigue_ratio: f32) -> f32 {
     let safe_time = 0.75_f32;
     if !fall_time_secs.is_finite() || fall_time_secs <= safe_time {
@@ -2176,7 +2184,7 @@ pub fn fall_damage(fall_time_secs: f32, acrobatics: u8, fatigue_ratio: f32) -> f
     (excess * excess * F_JUMP_FALL_TIME_MULT * skill_mitigation * fatigue_mod).max(0.0)
 }
 
-/// Material categories for verified `sound\fx\phy\genericcollisions\...` drop SFX.
+/// Material categories for `sound\fx\phy\genericcollisions\...` drop SFX.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DropMaterial {
     Metal,
@@ -2199,8 +2207,7 @@ pub enum DropWeightClass {
     Heavy,
 }
 
-/// Returns a verified official BSA physics drop SFX path
-/// [observed: `Oblivion - Sounds.bsa` `sound\fx\phy\genericcollisions\...`].
+/// Returns a physics drop SFX path under `sound\fx\phy\genericcollisions\` [hypothesis].
 pub const fn physics_drop_sfx(material: DropMaterial, weight: DropWeightClass) -> &'static str {
     match (material, weight) {
         (DropMaterial::Metal, DropWeightClass::Light) => "sound\\fx\\phy\\genericcollisions\\metal\\light\\phy_metal_l_01.wav",
@@ -2262,7 +2269,7 @@ impl ItemDropDescriptor {
     }
 }
 
-/// Active disease entry carried by the player [observed: `Oblivion.esm` disease `SPEL` records].
+/// Active disease entry carried by the player [hypothesis].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActiveDisease {
     pub form_id: FormId,
@@ -2271,7 +2278,7 @@ pub struct ActiveDisease {
     pub drained_attrs: Vec<(OblivionAttribute, u8)>,
 }
 
-/// Oblivion Vampirism stages 1–4 matching verified `Oblivion.esm` `SPEL` records.
+/// Oblivion Vampirism stages 1–4 `[hypothesis]`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum VampirismStage {
     #[default]

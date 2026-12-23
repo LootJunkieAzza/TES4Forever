@@ -1,8 +1,8 @@
-//! Shared Gate-2 verified Oblivion BSA UI asset paths, dynamic runtime DDS cache,
+//! Shared Oblivion BSA UI asset paths `[hypothesis]`, dynamic runtime DDS cache,
 //! layout toggle (`Classic` vs `Remastered`), Tamrielic calendar formatter, live 3D
 //! character portrait camera helper, and real-BSA Bevy UI builders.
 //!
-//! Every DDS path constant in this file was empirically verified present in the official
+//! `[hypothesis]` Every DDS path constant in this file is taken to be present in the
 //! vanilla Oblivion BSAs (`Oblivion - Textures - Compressed.bsa`,
 //! `DLCShiveringIsles - Textures.bsa`) — zero guessed paths and zero binary assets
 //! copied or embedded in git (100% runtime VFS loading via `interface::texture`).
@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 // =============================================================================
-// Verified Gate-2 BSA DDS Constants (obl-w6-asset-manifest.md)
+// BSA DDS Constants [hypothesis]
 // =============================================================================
 
 pub mod paths {
@@ -415,7 +415,7 @@ pub struct OblivionBsaAssets {
 }
 
 impl OblivionBsaAssets {
-    /// Load any verified BSA DDS texture path once and cache the handle.
+    /// Load any BSA DDS texture path once and cache the handle.
     pub fn get(
         &mut self,
         path: &str,
@@ -440,7 +440,7 @@ impl OblivionBsaAssets {
         loaded
     }
 
-    /// Preload the core verified UI shell/tab/map/wheel/HUD textures once and emit
+    /// Preload the core UI shell/tab/map/wheel/HUD textures once and emit
     /// an affirmative Gate-4 log line confirming exact loaded vs missing counts.
     pub fn preload_core(
         &mut self,
@@ -566,7 +566,7 @@ impl OblivionBsaAssets {
 }
 
 // =============================================================================
-// Record Icon & Art Path Normalizers (100% Manifest-Verified)
+// Record Icon & Art Path Normalizers [hypothesis]
 // =============================================================================
 
 /// Normalize a TES4 `ICON` subrecord path into a lowercase `textures\menus\icons\...`
@@ -585,7 +585,7 @@ pub fn normalize_icon_path(raw: &str) -> String {
     }
 }
 
-/// Verified small skill icon DDS for all 21 Oblivion skills.
+/// Small skill icon DDS for all 21 Oblivion skills.
 pub fn skill_icon_path(name: &str) -> &'static str {
     match name.trim().to_ascii_lowercase().as_str() {
         "acrobatics" => "textures\\menus\\class\\attributes\\load_image_acrobatics_small.dds",
@@ -613,7 +613,7 @@ pub fn skill_icon_path(name: &str) -> &'static str {
     }
 }
 
-/// Verified attribute icon DDS for all 8 Oblivion attributes.
+/// Attribute icon DDS for all 8 Oblivion attributes.
 pub fn attribute_icon_path(name: &str) -> &'static str {
     match name.trim().to_ascii_lowercase().as_str() {
         "strength" => "textures\\menus\\stats\\stat_icon_large_strength.dds",
@@ -628,7 +628,7 @@ pub fn attribute_icon_path(name: &str) -> &'static str {
     }
 }
 
-/// Verified small birthsign icon DDS (`small_the_*.dds`).
+/// Small birthsign icon DDS (`small_the_*.dds`).
 pub fn birthsign_small_icon_path(name: &str) -> Option<&'static str> {
     // The icon is the record's own (`BSGN` `ICON`), not one picked here by an English
     // name (#54): none until it is read from the record.
@@ -636,14 +636,14 @@ pub fn birthsign_small_icon_path(name: &str) -> Option<&'static str> {
     None
 }
 
-/// Verified large birthsign illustration DDS for Chargen (`birthsign_the *.dds`).
+/// Large birthsign illustration DDS for Chargen (`birthsign_the *.dds`).
 pub fn birthsign_large_icon_path(name: &str) -> Option<&'static str> {
     // See `birthsign_small_icon_path` (#54).
     let _ = name;
     None
 }
 
-/// Verified small class icon DDS (`small_*.dds`).
+/// Small class icon DDS (`small_*.dds`).
 pub fn class_small_icon_path(name: &str) -> Option<&'static str> {
     // The icon is the record's own (`CLAS` `ICON`), not one picked here by an English
     // name (#54): none until it is read from the record.
@@ -651,7 +651,7 @@ pub fn class_small_icon_path(name: &str) -> Option<&'static str> {
     None
 }
 
-/// Verified spell / magic-effect icon DDS from manifest.
+/// Spell / magic-effect icon DDS.
 pub fn magic_effect_icon_path(effect_name: &str, school: MagicSchool) -> &'static str {
     // The icon is the effect record's own (`MGEF` `ICON`). It was picked here by English
     // words in the effect's name (#54); until the record's is read it is the school's.
@@ -673,7 +673,7 @@ pub fn quest_fallback_icon_path(title: &str) -> &'static str {
     "textures\\menus\\icons\\quest\\icon_miscellaneous.dds"
 }
 
-/// Verified world map marker icon DDS from TES4 `REFR.TNAM` marker type byte
+/// World map marker icon DDS from TES4 `REFR.TNAM` marker type byte
 /// (`1=Camp`, `2=Cave`, `3=City`, `4=Elven Ruin`, `5=Fort Ruin`, `6=Mine`, `7=Landmark`,
 /// `8=Tavern`, `9=Settlement`, `10=Daedric Shrine`, `11=Oblivion Gate`) with fallback to
 /// [`map_marker_icon_path`] only when `kind == 0` (None/unspecified).
@@ -694,7 +694,7 @@ pub fn map_marker_icon_path_for_tnam(kind: u8, name_fallback: &str, discovered: 
     }
 }
 
-/// Verified world map marker icon DDS (name-hint fallback when `REFR.TNAM` is absent/0).
+/// World map marker icon DDS (name-hint fallback when `REFR.TNAM` is absent/0).
 pub fn map_marker_icon_path(kind_hint: &str, discovered: bool) -> &'static str {
     // A marker whose record gives no kind gets the general icon. It was guessed from
     // English words and place names in the marker's name (#54).
@@ -726,7 +726,7 @@ pub const TAMRIEL_MONTHS: [&str; 12] = [
 ];
 
 /// Format a TES4 calendar timestamp (`year`, `month` 1-based, `day` 1-based, `hour_f` 0..24)
-/// into authentic Oblivion style: `"Last Seed 27, 3E433 12:04 pm"`.
+/// into Oblivion style `[hypothesis]`: `"Last Seed 27, 3E433 12:04 pm"`.
 pub fn format_tamrielic_date(year: i32, month: u32, day: u32, hour_f: f32) -> String {
     let m_idx = month.saturating_sub(1).min(11) as usize;
     let m_name = TAMRIEL_MONTHS[m_idx];
@@ -749,7 +749,7 @@ pub fn format_tamrielic_date(year: i32, month: u32, day: u32, hour_f: f32) -> St
 // =============================================================================
 
 /// Classic left-book portrait: full-body 3/4 stance framed cleanly across the right side
-/// on widescreen without clipping boots/head or letting weapons cross the face (`T115`).
+/// on widescreen without clipping boots/head or letting weapons cross the face.
 pub const PORTRAIT_CLASSIC: Portrait = Portrait {
     yaw: -0.14,
     distance: 152.0,
@@ -758,7 +758,7 @@ pub const PORTRAIT_CLASSIC: Portrait = Portrait {
     shift: 54.0,
 };
 
-/// Remastered layout portrait: open 3/4 guard crop framed cleanly beside the right panel (`T115`).
+/// Remastered layout portrait: open 3/4 guard crop framed cleanly beside the right panel.
 pub const PORTRAIT_REMASTERED: Portrait = Portrait {
     yaw: -0.16,
     distance: 92.0,
@@ -869,8 +869,7 @@ pub fn spawn_bsa_nine_slice<F>(
     });
 }
 
-/// [observed: Oblivion - Textures - Compressed.bsa, menus/shared and
-/// menus/container] nonzero alpha extents, including both brass ends.
+/// [hypothesis] nonzero alpha extents, including both brass ends.
 pub(super) fn button_rect(path: &str) -> Option<Rect> {
     let (width, height) = match path {
         paths::BUTTON_LONG_OFF | paths::CONT_BTN_LONG_OFF => (177.0, 44.0),

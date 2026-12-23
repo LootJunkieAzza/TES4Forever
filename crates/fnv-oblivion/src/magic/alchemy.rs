@@ -45,7 +45,7 @@ pub const fn visible_ingredient_effects(alchemy_skill: u8) -> usize {
 pub enum CraftedKind {
     /// Contains at least one beneficial effect (drunk by the player).
     Potion,
-    /// All effects are hostile/detrimental (applied to Blade/Blunt/Bow via W2.1 `weapon_poison`).
+    /// All effects are hostile/detrimental (applied to Blade/Blunt/Bow via `weapon_poison`).
     Poison,
 }
 

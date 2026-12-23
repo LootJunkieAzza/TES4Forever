@@ -1198,7 +1198,7 @@ fn aid_auto_worth(d: &[Decoded], is_tes4: bool) -> Option<i32> {
     if is_tes4 {
         // TES4 Oblivion stores the real potion gold value in `ENIT.value` regardless of
         // whether `"No Auto-Calc"` (bit 0) is set or pre-baked by the Construction Set
-        // [observed: Oblivion.esm `ALCH` records]; never apply FNV's effect-count override.
+        // [hypothesis]; never apply FNV's effect-count override.
         return None;
     }
     let enit = first(d, b"ENIT")?;

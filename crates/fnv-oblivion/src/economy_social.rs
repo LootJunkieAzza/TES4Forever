@@ -47,7 +47,7 @@ pub enum MerchantItemCategory {
 /// Reason a merchant refuses to buy an item from the player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MerchantRefusalReason {
-    /// Stolen items can only be sold to merchants with `Responsibility < iLowResponsiblityLevel` (`30`).
+    /// Stolen items can only be sold to merchants with `Responsibility < iLowResponsiblityLevel`.
     StolenItemLawfulMerchant,
     /// Merchant does not deal in this item category and player lacks Journeyman Mercantile (`50+`).
     WrongCategoryBelowJourneyman,
@@ -55,7 +55,7 @@ pub enum MerchantRefusalReason {
 
 /// Evaluates whether a merchant will accept an item for sale.
 ///
-/// - **Stolen items:** Strictly require `merchant_responsibility < iLowResponsiblityLevel` (`30`),
+/// - **Stolen items:** Strictly require `merchant_responsibility < iLowResponsiblityLevel`,
 ///   even if the player has Master Mercantile (`100`) [documented: UESP Oblivion:Crime].
 /// - **Non-stolen items:** Journeyman Mercantile (`>= 50`) allows selling ANY item category
 ///   to ANY merchant [documented: UESP Oblivion:Mercantile].
@@ -183,9 +183,9 @@ pub fn max_accepted_haggle_slider(
 ///
 /// - **Master Mercantile (`player_base_mercantile >= 100`):** Always `(1.0, 1.0)`
 ///   (`100% / 100%` base price!) [documented: UESP Oblivion:Mercantile].
-/// - Below Master: Incorporates `fBarterBuyBase` (`300`), `fBarterSellBase` (`-20`),
-///   `fBarterHaggleMax` (`40`), effective Mercantile (`PlayerModMerc`), Fatigue factor,
-///   and accepted haggle slider (`0..=40`).
+/// - Below Master: Incorporates `fBarterBuyBase`, `fBarterSellBase`,
+///   `fBarterHaggleMax`, effective Mercantile (`PlayerModMerc`), Fatigue factor,
+///   and accepted haggle slider (`0..=fBarterHaggleMax`) `[hypothesis]`.
 /// - **Novice (`< 25`) condition wear penalty:** Selling damaged gear scales payout by
 ///   `item_condition_ratio`; **Apprentice (`>= 25`)** removes the wear penalty.
 #[allow(clippy::too_many_arguments)]
@@ -207,7 +207,8 @@ pub fn barter_price_multipliers(
 
     // Canonical UESP Oblivion Commerce pricing curve:
     // At Mercantile 0, full fatigue, slider 0: sell ~40% (100 - 60), buy ~160% (100 + 60).
-    // fBarterBuyBase (300) anchors buy >= 100%; fBarterSellBase (-20) anchors sell <= 100%.
+    // `fBarterBuyBase` anchors buy >= 100% and `fBarterSellBase` anchors sell <= 100%, each
+    // normalised by the divisor below [hypothesis].
     let buy_anchor = (b.buy_base / 300.0).max(0.5);
     let sell_offset = (b.sell_base / -20.0).max(0.5);
 
@@ -238,7 +239,7 @@ pub struct OblivionMerchantSession {
     pub merchant_luck: u8,
     pub merchant_responsibility: u8,
     pub disposition: i32,
-    /// Shared/remembered haggle slider (`0..=40`), persisted across visits & cancellations.
+    /// Shared/remembered haggle slider (`0..=fBarterHaggleMax`), persisted across visits & cancellations.
     pub remembered_slider: u8,
 }
 
@@ -275,9 +276,9 @@ impl OblivionMerchantSession {
 
     /// Effective per-transaction gold ceiling (NEVER depletes across separate sales!).
     ///
-    /// - Base merchant gold (`800g..2000g`)
+    /// - Base merchant gold (from the merchant's record)
     /// - `+500g` if the player invested via Expert Mercantile (`75+`)
-    /// - `+iPerkExtraBarterGoldMaster` (`+500g`) globally if player has unfortified Master Mercantile (`100`)
+    /// - `+iPerkExtraBarterGoldMaster` globally if player has unfortified Master Mercantile (`100`)
     pub fn per_transaction_gold_cap(
         &self,
         player_base_mercantile: u8,
@@ -422,8 +423,8 @@ impl OblivionRace {
     ];
 }
 
-/// Exact canonical 10×10 Oblivion racial disposition modifier (`npc_race` reacting to `player_race`)
-/// [observed: `Oblivion.esm` `RACE.XNAM`; documented: UESP Oblivion:Races].
+/// Racial disposition modifier (`npc_race` reacting to `player_race`)
+/// [documented: UESP Oblivion:Races].
 // How one race regards another is the `RACE` record's own relation list (`XNAM`); the matrix
 // that stood here is gone (#28). Until the record is read this is 0.
 pub const fn race_disposition_modifier(npc_race: OblivionRace, player_race: OblivionRace) -> i32 {
@@ -452,10 +453,12 @@ pub struct DispositionInputs {
 /// - Base = `npc_personality`
 /// - Personality delta = `floor((player_personality - npc_personality) / 4)`
 /// - Racial reaction (`race_disposition_modifier`)
-/// - Fame = `+3` per 10 Fame (capped `+20`)
-/// - Infamy = scaled by NPC Responsibility (`<= 10`: up to `+20`; `> 10`: down to `-20`)
-/// - Guild rank bonus, Weapon/Fists drawn (`fDispTargetWeaponBase = -10`), Charm, and
+/// - Fame = `+3` per 10 Fame (capped by `fDispInfamyMax`)
+/// - Infamy = scaled by NPC Responsibility (`<= 10`: up to the cap; `> 10`: down to minus the cap)
+/// - Guild rank bonus, Weapon/Fists drawn (`fDispTargetWeaponBase`), Charm, and
 ///   persuasion/crime accumulated offset.
+///
+/// `[hypothesis]`
 pub fn compute_disposition(inputs: &DispositionInputs, gmst: &OblivionGmstTable) -> i32 {
     let base = inputs.npc_personality;
     // Floor division so even 1 point lower personality applies -1 immediately.
@@ -657,7 +660,7 @@ impl OblivionPersuasionWheel {
         let reaction = self.reactions[idx];
         let weight_pct = reaction.reaction_weight(player_speechcraft, gmst);
 
-        // Scale wedge impact by pips (1..4), reaction weight (-150..+100), fPersuasionMod (0.3),
+        // Scale wedge impact by pips (1..4), reaction weight, `fPersuasionMod`,
         // and relative Speechcraft/Personality advantage.
         let skill_ratio = (1.0
             + (f32::from(player_speechcraft) - f32::from(self.npc_speechcraft)) * 0.004
@@ -706,10 +709,11 @@ pub struct BribeOffer {
     pub allowed: bool,
 }
 
-/// Exact Bribe cost and disposition gain driven by Oblivion's 5 Bribe GMSTs:
-/// `fBribeCostCurve = 1.50`, `fBribeCurve = 0.75`, `fBribeNPCLevelMult = 0.10`,
-/// `fBribeScale = 1.00`, `fBribeSpeechcraftMult = 0.03`
-/// [documented: UESP CS Bribery; UESP Oblivion:Speechcraft].
+/// Bribe cost and disposition gain driven by the load order's 5 Bribe GMSTs:
+/// `fBribeCostCurve`, `fBribeCurve`, `fBribeNPCLevelMult`,
+/// `fBribeScale`, `fBribeSpeechcraftMult`
+/// [documented: UESP CS Bribery; UESP Oblivion:Speechcraft]. How they combine below is
+/// `[hypothesis]`.
 ///
 /// **Master Speechcraft (`100`)** halves the bribe gold cost (`0.5×`).
 pub fn calculate_bribe(
@@ -728,7 +732,7 @@ pub fn calculate_bribe(
     let speech_diff = (f32::from(npc_speechcraft) - f32::from(player_speechcraft)).max(-80.0);
     let speech_factor = (1.0 + speech_diff * b.bribe_speechcraft_mult).clamp(0.25, 4.0);
 
-    // Higher current disposition makes subsequent bribes steeper via fBribeCostCurve (1.5).
+    // Higher current disposition makes subsequent bribes steeper via `fBribeCostCurve`.
     let disp_pressure = (1.0 + (disp as f32) / 50.0).powf(b.bribe_cost_curve);
     let mut cost = (5.0 * b.bribe_scale * level_factor * speech_factor * disp_pressure).round() as i32;
     if player_speechcraft >= 100 {
@@ -737,7 +741,7 @@ pub fn calculate_bribe(
         cost = cost.max(1);
     }
 
-    // Disposition gain diminishes with current disposition via fBribeCurve (0.75) and improves with Speechcraft.
+    // Disposition gain diminishes with current disposition via `fBribeCurve` and improves with Speechcraft.
     let gain_raw = (8.0 + f32::from(player_speechcraft) * 0.08)
         * ((100.0 - disp as f32) / 100.0).powf(b.bribe_curve);
     let gain = (gain_raw.round() as i32).clamp(1, 100 - disp);
@@ -746,7 +750,7 @@ pub fn calculate_bribe(
 }
 
 // ============================================================================
-// 3. Skill Training (5/Level Cap, 10 × EffectiveSkill, 3 Trainer Tiers)
+// 3. Skill Training (Per-Level Cap, Cost by Effective Skill, Trainer Tiers)
 // ============================================================================
 
 /// Oblivion trainer proficiency tier [documented: UESP Oblivion:Trainers].
@@ -763,6 +767,8 @@ pub enum TrainerTier {
 }
 
 impl TrainerTier {
+    /// The highest skill level this tier trains (the numbers on the variants above)
+    /// [documented: UESP Oblivion:Trainers].
     pub const fn max_skill_level(self) -> u8 {
         match self {
             Self::Basic => 40,
@@ -773,8 +779,8 @@ impl TrainerTier {
     }
 }
 
-/// Exact Oblivion skill training gold cost:
-/// `fTrainingCostMult * current_effective_skill` (`10 * effective_skill`, non-haggleable).
+/// Oblivion skill training gold cost:
+/// `fTrainingCostMult * current_effective_skill` (non-haggleable).
 ///
 /// Uses **effective** skill (including `Fortify Skill` / `Drain Skill` — matching the
 /// documented vanilla Drain Skill `0g` training interaction) [documented: UESP Oblivion:Trainers].
@@ -803,7 +809,7 @@ pub struct TrainingSuccess {
     pub sessions_max_this_level: u32,
 }
 
-/// Tracks Oblivion's per-level training counter (`0/5`, `iTrainingSkills = 5`).
+/// Tracks Oblivion's per-level training counter (capped by `iTrainingSkills`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrainingTracker {
     pub sessions_this_level: u32,
@@ -1058,8 +1064,8 @@ pub enum LockpickActionOutcome {
 }
 
 /// Exact Auto-Attempt success probability (`0.05..=0.95` unless `fLockPickAutoBase >= 100`)
-/// scaled by `fLockPickAutoBase (45.0)`, `fLockPickAutoDifficulty (-0.5)`,
-/// `fLockPickAutoOffset (0.0)`, effective Security (including Luck & Skeleton Key `+40`),
+/// scaled by `fLockPickAutoBase`, `fLockPickAutoDifficulty`,
+/// `fLockPickAutoOffset`, effective Security (including Luck & the key item's bonus),
 /// and lock difficulty [documented: UESP CS FLockPickAutoBase; UESP Oblivion:Security].
 pub fn auto_attempt_probability(
     tier: OblivionLockTier,
@@ -1167,7 +1173,7 @@ impl OblivionLockpickSim {
 
     /// Pushes `tumbler_idx` upward.
     ///
-    /// **Oblivion Speed-Persistence Rule (`GAP-29`):**
+    /// **Oblivion Speed-Persistence Rule:**
     /// - If pushed while `height > 0.0` (before hitting bottom!), the tumbler **retains its
     ///   exact previous speed** without re-rolling!
     /// - If pushed from rest (`height == 0.0`), a new speed is rolled — and if the previous
@@ -1588,7 +1594,7 @@ pub fn brew_oblivion_mixture(
     })
 }
 
-/// Enforces Oblivion's hard **4 active duration potions** cap (`iMagicMaxPotions* = 4`)
+/// Enforces Oblivion's hard **4 active duration potions** cap (`iMagicMaxPotions*`)
 /// [documented: UESP Oblivion:Alchemy].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActivePotionTracker {
@@ -1737,7 +1743,7 @@ pub struct ApparelEnchantmentResult {
 /// ```
 ///
 /// For flat no-magnitude effects (`has_magnitude == false`, e.g., `Water Breathing`,
-/// `Night-Eye`), Oblivion uses the fixed offset magnitude `fMagicCEEnchantMagOffset` (`5`).
+/// `Night-Eye`), Oblivion uses the fixed offset magnitude `fMagicCEEnchantMagOffset`.
 pub fn enchant_apparel_constant_effect(
     effect_base_cost: f32,
     ce_enchant_factor: f32,
@@ -1785,9 +1791,8 @@ pub enum WeaponEnchantError {
 
 /// Exact Altar of Enchanting Cast-on-Strike weapon calculator
 /// [documented: UESP Oblivion:Enchanting]:
-/// - Hard strike cost cap: `fEnchantGrandLimit = 85.0` (or lower tier limit if applicable;
-///   vanilla allows up to `85` on Grand souls, giving `floor(1600 / 85) = 18` uses).
-/// - Value added: `0.4 * (EnchantmentCost + ItemCharge)` (`fEnchantmentPointsMult = 0.4`).
+/// - Hard strike cost cap: `fEnchantGrandLimit` (or lower tier limit if applicable).
+/// - Value added: `fEnchantmentPointsMult * (EnchantmentCost + ItemCharge)`.
 pub fn enchant_weapon_on_strike(
     effect_strike_costs: &[f32],
     soul: SoulGemTier,
