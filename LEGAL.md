@@ -169,7 +169,12 @@ TES4Forever follows a clean-room process, in the spirit of OpenMW.
   names they include), to identify the game build and the third-party components it uses
   ([docs/spec-notes/layer0-install.md](docs/spec-notes/layer0-install.md)).
 - No source code of a script extender (OBSE, xOBSE, xNVSE, JIP LN and the others): only
-  their public documentation is read.
+  their public documentation is read. For OBSE and xOBSE that includes one file of the
+  source distribution, the plugin header `PluginAPI.h`, which the Construction Set wiki
+  names as the plugin interface's documentation (owner decision 2026-12-23, #83). It is
+  read for interface facts only, to write a capture plugin for the running Oblivion;
+  nothing is copied from it, and it is not a source for engine code. Every other OBSE or
+  xOBSE source file, header or implementation, stays unread.
 - No code or notes from other projects whose provenance does not meet these rules; such
   projects are not opened. Before this rule was tightened (2026-10-30), one such project,
   nv-rs, whose own policy admits leaked debug symbols and translated decompiled code, was

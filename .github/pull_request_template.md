@@ -15,7 +15,8 @@ See [CONTRIBUTING.md](https://github.com/LootJunkieAzza/TES4Forever/blob/main/CO
       `[documented]` (with a source), `[observed]` or `[hypothesis]`.
 - [ ] Nothing was taken from leaked, decompiled or disassembled Bethesda/Gamebryo code
       (no Ghidra, IDA or similar on the game, the Construction Set or the G.E.C.K.), no
-      script extender source was read, and nv-rs was not opened.
+      script extender source was read (OBSE's `PluginAPI.h`, for a capture plugin, is the
+      exception LEGAL.md allows), and nv-rs was not opened.
 - [ ] Every new constant or behaviour is backed by a cited source or an observation
       in the original game, or is tagged `[hypothesis]` or `[design]` and listed in
       "What changed". Text the game shows that is not in its data files is tagged

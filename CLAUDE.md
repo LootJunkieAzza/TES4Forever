@@ -47,6 +47,8 @@ and nothing is built: engine code written from its public documentation, never i
   from those notes. No leaked Bethesda/Gamebryo source. No DRM circumvention (the Steam
   `FalloutNV.exe` code section is encrypted; do not unpack it). Nothing of `Oblivion.exe` or
   the Construction Set is read, and no script extender's source (OBSE, xOBSE, xNVSE, JIP).
+  One exception: OBSE's and xOBSE's plugin header `PluginAPI.h`, for a capture plugin only,
+  never for engine code (owner decision 2026-12-23, #83; LEGAL.md).
 - Tag every factual claim `[documented]` (cite page/file), `[observed]` or `[hypothesis]`.
   Never invent offsets, opcodes or field meanings.
 - No copied game text or record values, from the data or from a wiki that quotes it (#27,
