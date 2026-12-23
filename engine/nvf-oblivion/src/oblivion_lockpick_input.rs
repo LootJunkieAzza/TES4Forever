@@ -1,4 +1,4 @@
-//! Oblivion (TES4) direct tumbler pin click input reducer (`T141` / `P1-C2`).
+//! Oblivion (TES4) direct tumbler pin click input reducer.
 //!
 //! Included as a submodule of `nvf_play::lockpick` so it distinguishes hovering/clicking
 //! a tumbler pin (`OblivionTumblerPinHit`) from clicking Force / Auto-Attempt / Exit

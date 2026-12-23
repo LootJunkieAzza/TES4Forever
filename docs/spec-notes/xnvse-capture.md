@@ -1,6 +1,6 @@
 # Spec notes: in-game capture plugin (`nvf_capture`, xNVSE)
 
-A capture tool for the parity lab, not part of the engine: NVForever has no xNVSE
+A capture tool for the parity lab, not part of the engine: TES4Forever has no xNVSE
 support and needs none. The plugin runs inside the **original** game (FNV 1.4.0.525 with
 xNVSE) to record the observations that Layer 4+ scenarios compare (item counts, actor
 values, globals, disabled state, positions, leveled-list draws), replacing hand-typed

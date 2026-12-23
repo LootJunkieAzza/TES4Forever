@@ -1,4 +1,4 @@
-# JIP's NIF block functions in NVForever (N6)
+# JIP's NIF block functions in TES4Forever (N6)
 
 JIP's functions that read and change a reference's model nodes by name (GetChildBlocks,
 GetNifBlockTranslation/Rotation/Scale/Flag and their setters, RenameNifBlock,
@@ -86,7 +86,7 @@ are known by name only; no memory layout of the original is used (extender-compa
 
 What the nif-blocks set still finds different on the engine (#2132, 49 of 60 rows): the head's
 FaceGen nodes are named by the original in its own way (HeadAnims:0, BSFaceGenNiNodeBiped,
-FaceGenMouth …, names the data files do not hold [observed]), where NVForever gives the
+FaceGenMouth …, names the data files do not hold [observed]), where TES4Forever gives the
 head models' shape names; the player's skeleton lists 90 nodes under Bip01 against the
 original's 108 (Bip01 Looking, Translate, Rotate …); GetNifBlockFlag's flag 2, and
 RenameNifBlock, InsertNode and RemoveNifBlock on the head as the set chains them.

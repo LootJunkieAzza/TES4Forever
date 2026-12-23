@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/corner_messages.rs` (the
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/corner_messages.rs` (the
 queue, the layout, the drawing), `interface.rs` (fonts, textures and the atlas index,
 shared with the message box), `script_events.rs` (`Note`: what a line carries),
 `crates/fnv-game/src/data.rs` (the record fields), `crates/fnv-font` (`fonts.md`).
@@ -79,7 +79,7 @@ own file (512 x 256) the two lines meet in a square corner. In the atlas the cor
 cut: the upright line stops short of the top, the line across starts further right,
 and a slanted piece joins them. The owner's screenshot shows the cut corner. So the
 game draws the atlas's picture where the pattern names the atlas [observed for the
-bracket], and NVForever does the same: a picture whose file name is in the index is
+bracket], and TES4Forever does the same: a picture whose file name is in the index is
 taken from the atlas, any other from its own file [hypothesis for the icons; the
 default icon looks the same in both].
 
@@ -129,18 +129,18 @@ size]
   lower: the font's 36 and 2.
 - **Where the text is broken.** "You are now Well" (228 wide) is one line and "Rested!"
   the next; the whole text would be 336. So the wrap width is at least 228 and under
-  336. NVForever uses 330, what is left of the area's 460 after the text's 130
+  336. TES4Forever uses 330, what is left of the area's 460 after the text's 130
   [hypothesis].
 - **Brightness.** The icon and the text are at the interface's full colour. The
   bracket's lines are fainter, about 0.65 of it.
 - The bracket's size does not follow the text in this one screenshot (two lines);
-  whether it grows for a long text is not known. NVForever's stays as it is, and a long
+  whether it grows for a long text is not known. TES4Forever's stays as it is, and a long
   text runs on below it.
 
-NVForever's frame of the same message at the same size agrees with the screenshot to
+TES4Forever's frame of the same message at the same size agrees with the screenshot to
 within a pixel in every one of these (§7).
 
-## 5. NVForever's rules
+## 5. TES4Forever's rules
 
 - **One at a time, each for its own time** [owner's rule, 2026-10-11]. Messages wait in
   the order they came. The first is shown for its record's Display Time; only when it
@@ -157,9 +157,9 @@ within a pixel in every one of these (§7).
 - **Behind a message box or a script's menu** [design]. The area is hidden and its clock
   stands still while one is open, so a message is not used up unseen.
 - **The other short lines** [design; nothing documents where the original shows them].
-  NVForever's own lines for items a script added or removed and a default activation's
+  TES4Forever's own lines for items a script added or removed and a default activation's
   message ("Gate is locked") go through the same area, with the default icon and the 2
-  seconds. The wording of these lines is NVForever's. So do the refusals of the
+  seconds. The wording of these lines is TES4Forever's. So do the refusals of the
   lockpicking menu, of a terminal and of the Wait and Sleep menu (where no game setting
   gives the words: `sNoWaitHostilActorsNear` and the like win when a plugin has them) [owner,
   list 5 items 44, 45]. The engine's own placeholder lines that were drawn white under
@@ -173,7 +173,7 @@ within a pixel in every one of these (§7).
   Note item), shows "Note: " and its name (FULL, else its editor ID), with the default
   icon and the 2 seconds. No string setting in FalloutNV.esm or the add-on masters names
   notes [observed: search of their GMST records, 2026-10-31], so the words are
-  NVForever's (the owner's example). That the original shows it for script-given notes
+  TES4Forever's (the owner's example). That the original shows it for script-given notes
   too is a hypothesis (observer-checks.md item 67). No sound: none in the masters is
   named for it [observed: SOUN editor IDs, only the holotape player's].
 - **Icons.** A message's icon is its Menu Icon's file, from the atlas if the index has
@@ -212,7 +212,7 @@ within a pixel in every one of these (§7).
   the atlas index (`cargo test -p nvf-play` in `engine`).
 - By eye and by measure, at the screenshot's size:
   `NVF_PLAY_TEST_SCRIPT_MENUS=0.3 NVF_PLAY_TEST_SCRIPT=3:message:FactionReminderNCR,3.1:message:AbilityWellRestedStartMsg`
-  `nvforever --data <Data> --cell GSHouseInterior03 --play --no-voice --no-overlay --size 1080x607 --run-seconds 20`
+  `tes4forever --data <Data> --cell GSHouseInterior03 --play --no-voice --no-overlay --size 1080x607 --run-seconds 20`
   with `NVF_PLAY_TEST_SHOTS=8:<file.png>`. The log has, in this order,
   `corner message: "…" for 2 s, icon glow_message_vaultboy_ncr.dds (0 waiting) [message <FactionReminderNCR's FormID>]`
   and `corner message: "…" for 10 s, icon default (0 waiting) [message <AbilityWellRestedStartMsg's FormID>]`:

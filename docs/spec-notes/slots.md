@@ -20,7 +20,7 @@ executable. Blackjack: blackjack.md; roulette: roulette.md.
   75), `vGomorrahSlot01Script` 0x00139FE1 (Gomorrah, 60), `SlotMachineWranglerScript`
   0x00161511 (the Atomic Wrangler, 40), `vVikkiVanceSlotScript` 0x0016318E (Vikki &
   Vance, 25)]. Vikki & Vance's script tests Gomorrah's quest and shows no message
-  [observed]; NVForever runs the scripts as they are. No slot machine activator names the
+  [observed]; TES4Forever runs the scripts as they are. No slot machine activator names the
   Ultra-Luxe [observed: the ACTI records named `*Slot*`: vTopsSlot01, vGomorrahSlot01,
   vWranglerSlot01/02, vVikkiAndVanceSlot01/02].
 - `ShowSlotMachineMenuParams casino [minBet] [maxBet] [maxWinnings]` (sslmp, 0x1252)
@@ -29,7 +29,7 @@ executable. Blackjack: blackjack.md; roulette: roulette.md.
   `maxWinnings` of 0 is the casino's own (as roulette.md §1) [hypothesis]. Left out, the
   bets are 1 to 75 [hypothesis: The Tops' script's].
 - Refused, a corner message says why (`fnv_game::casino::closed_line`) [hypothesis: the
-  words are NVForever's].
+  words are TES4Forever's].
 - It is a menu: the world and the game clock stand still (`PlayState::Menu`), menu code
   1080 to scripts (`SlotMachineMenu` in `fnv_ui::value::MENU_CLASSES`) [documented: GECK wiki
   MenuMode].
@@ -57,7 +57,7 @@ observed: the five casinos]:
   `Cylinder06:0` … `:13`, textured in turn Symbol1, SymbolS, Symbol2, SymbolS, … Symbol7,
   SymbolS [observed: the file's shapes]. The engine fills the faces from the record: 14
   stops, each symbol on as many as the record gives it [documented: §2]. In what order
-  the stops lie round the drum is not in the data; NVForever deals them out in turn
+  the stops lie round the drum is not in the data; TES4Forever deals them out in turn
   (1, 2, 3, 4, 5, 6, W, 1, 2 … while each has stops left) [hypothesis]. The three reels
   are alike [hypothesis].
 - **A spin**: each reel stops at one of its 14 stops, each as likely [hypothesis: the
@@ -115,7 +115,7 @@ observed: the five casinos]:
   about 2.375, 3.315 and 4.255 s, each led by a softer click 0.05 to 0.1 s before
   [observed: the sound's loudness in 5 ms steps]: the reel models' stops, within a frame.
   There is no SOUN for a single reel's stop [observed: the GAMESlots* and EMTSlots*
-  records]. NVForever starts the pull sound and the spin on the same frame, so the reels
+  records]. TES4Forever starts the pull sound and the spin on the same frame, so the reels
   stop on the clunks, and pays the line and plays the result sound (§5) at the reel
   clip's end, 4.367 s (frame 131), the right reel back on its stop: the result sounds are
   loud from their first frame and would cover the right reel's clunk (loudest 4.255 to
@@ -134,18 +134,18 @@ observed: the five casinos]:
 - The information box: 400 × 175, 10 in from the main rectangle's left and bottom, the
   bracket of lines, three rows in font 7 at 20 in, at 35, 80 and 125 down: the current
   bet, the chips, the casino's earnings [documented: `SMM_InfoRect`, its three
-  displays]. The titles are set in code: NVForever's own words, "Your bet:", "Your
+  displays]. The titles are set in code: TES4Forever's own words, "Your bet:", "Your
   chips:", "Won at <casino>:", as roulette's [design, #4495].
 - Six buttons right-aligned 50 in from the right, under each other: Spin (W), Increase
   Bet (E), Decrease Bet (Q), Payout List (F), Bet Max (S), Exit (R) [documented: the
   order, `_PCButton_*`; the names from the hotrects; hypothesis: the words, set in code].
-  The file puts them 144 above the box; NVForever stands them where roulette's are
+  The file puts them 144 above the box; TES4Forever stands them where roulette's are
   (roulette.md §5) [hypothesis].
 - Dimmed: all six while the reels turn; Increase and Decrease at the limits; Spin with
   no chips [design].
 - The status text (`SMM_StatusText`, font 7, right-aligned at the buttons' x, 10 down)
   [documented]: the result of a spin ("Three oranges: you win 800 chips." / "You lose 5
-  chips.") or a refusal [hypothesis: the words are NVForever's].
+  chips.") or a refusal [hypothesis: the words are TES4Forever's].
 - Payout List (F) shows the payout table of §3 in place of the reels, as the model's payout
   screen sets it out (the symbols, "= BET x" and the number); F again or Spin hides it
   [hypothesis: the model's `Payout_In`/`Payout_Out` sequences bring the screen in and
@@ -181,13 +181,13 @@ observed: the five casinos]:
     face the whole picture (u 0 to 1 across, v one whole turn of the picture per face).
     The shapes' material is a lighting shader with the picture and the normal map
     `textures\shared\shadefade01LOD_n.dds` [observed: fnvtool nif decode].
-  - NVForever hides the drum shapes while the machine is in use and turns a drum of its own
+  - TES4Forever hides the drum shapes while the machine is in use and turns a drum of its own
     in each one's place, of the shape's own size (the machine's window), laid out as the
     reel model: the casino's 14 stops are the 14 symbol faces, each the symbol's picture
     (CSNO ICON, 256 × 128), a separator face between each two; each face wears a copy of
     the reel model's material, the symbol faces with the stop's picture [design: the
     model's own pictures are the vanilla stops in order, 1…7 twice; the record decides
-    them]. Without the reel model, NVForever's own proportions and a copy of the drum
+    them]. Without the reel model, TES4Forever's own proportions and a copy of the drum
     shape's material without its maps. The payline is the stop facing the window (15° above
     -Y), marked by a thin red line and red arrows [design].
   - `Slot_Machine02.nif` (vWranglerSlot02) is one static shape of the same cabinet, its
@@ -222,12 +222,12 @@ observed: the five casinos]:
   no furniture marker; 105 have a FURN (a stool) 43 to 110 units straight out from the
   machine's front (local -y), about 0 to the side; the other 102 have none.
   [hypothesis: the original seats the player on that stool; nothing in the data says the
-  player sits to play.] NVForever seats the player on it, else stands them 44 units out
+  player sits to play.] TES4Forever seats the player on it, else stands them 44 units out
   in front facing the machine [design].
 - **The idles** [observed: IDLE records]: `NVSlotMachine` is a group with no
   file under the no-lean stool tree; `NVSlotMachineInsertCoin` (`SpecialIdle_NVinsertCoin.kf`,
   5.33 s) and `NVSlotMachineLoose` (`SpecialIdle_NVLoose.kf`, 3.33 s) are under it. Their
-  conditions (functions 72, 163, 77) are not decoded; NVForever plays InsertCoin as a spin
+  conditions (functions 72, 163, 77) are not decoded; TES4Forever plays InsertCoin as a spin
   starts and Loose on a losing spin [design], on the upper body only, over the stool's
   own loop or the standing idle.
 - **A win** plays a cheer (`LooseCheeringBothArmsUp`) on the upper body for 0.8 s (2 x) to 3 s (160 x), on a

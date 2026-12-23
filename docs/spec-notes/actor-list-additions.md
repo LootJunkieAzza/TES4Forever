@@ -21,7 +21,7 @@ zero DLL, PDB, or third-party source consulted] For leveled item lists
 as `70000`), growing `GetNumLevItems` on `0x00000AA1` from `4` to `8`, and `GetNthLevItemLevel`
 readback confirms level `0` is stored verbatim as `0`, level `1` as `1`, level `65535` as
 `0xFFFF` (read back as `-1`), and level `70000` wraps modulo 65536 (`u16`) to `4464`.
-NVForever's `AddItemToLeveledList` converts finite levels via `(level as i64) as u16`;
+TES4Forever's `AddItemToLeveledList` converts finite levels via `(level as i64) as u16`;
 non-finite inputs map to `0` [design], and `count` below `1` remains clamped to `1`
 [hypothesis].
 
@@ -29,7 +29,7 @@ For actor lists (`AddNPCToLeveledList` / `AddCreatureToLeveledList`), finite lev
 (`0 -> 1`) and 16-bit wrapping (`65535`/`-1 -> 65535`, `70000 -> 4464`) are now [observed]
 below (`### Level clamping and 16-bit wrapping (w6d7_35)`); rejecting nonfinite level numbers
 remains a [design] guard. [hypothesis] Invalid forms, the wrong actor family, missing arguments,
-and duplicate-entry ordering remain unprobed on `LVLN`/`LVLC`; NVForever ignores invalid forms,
+and duplicate-entry ordering remain unprobed on `LVLN`/`LVLC`; TES4Forever ignores invalid forms,
 wrong-family actors, and missing arguments, while appending preserves the order of all existing
 entries and permits duplicate additions.
 
@@ -53,7 +53,7 @@ NPC-list or creature-list edit, as it does without edits. Existing static-list
 regeneration rules remain in force. Synthetic controls cover that preservation
 and relevant edited NPC/creature lists selecting their new inventories.
 [hypothesis] Whether the original game's resurrection follows the same rule
-after a list edit has not been observed; this extends NVForever's existing
+after a list edit has not been observed; this extends TES4Forever's existing
 regeneration rule.
 
 [design] When resurrection selects another inventory source, created references

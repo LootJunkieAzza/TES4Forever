@@ -98,7 +98,7 @@ key, origin, span, size }` strictly distinct. No empty success stub substitutes 
 rendered, bound image.
 
 [hypothesis] Budgets, outline presentation, and static-geometry revision heuristics are
-NVForever engine policies, not claims about native DLL camera output, native plugin
+TES4Forever engine policies, not claims about native DLL camera output, native plugin
 versions, or GPU upload atomicity. GPU local-mode rendering tests remain separate
 follow-up work.
 

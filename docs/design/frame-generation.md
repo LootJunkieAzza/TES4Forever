@@ -1,6 +1,6 @@
 # FSR 3.1 frame generation
 
-NVForever has two kinds of frame generation on one row, **Settings > Graphics > Frame
+TES4Forever has two kinds of frame generation on one row, **Settings > Graphics > Frame
 generation**: Off, **FSR 3.1** (this page) and **DLSS**, NVIDIA's DLSS Frame Generation through
 Streamline ([dlss-frame-generation](dlss-frame-generation.md)). They never run together: FSR's
 waits while DLSS-G is loaded. `--frame-generation` with no value (or `fsr`) chooses FSR 3.1's,
@@ -43,7 +43,7 @@ AMD's FSR 3.1 frame generation is two effects of FidelityFX SDK 1.1.4: **optical
 motion between the previous and the current colour, coarse to fine over seven levels, and
 scene-change detection from luminance histograms) and **frame interpolation** (dilates the
 game's depth and motion, builds motion fields from both sources, finds disocclusions, warps
-both real frames to the midpoint, inpaints holes from a pyramid). Both are MIT. NVForever
+both real frames to the midpoint, inpaints holes from a pyramid). Both are MIT. TES4Forever
 runs AMD's GLSL compiled to SPIR-V and a Rust port of AMD's host code
 ([engine/vendor/README.md](../../engine/vendor/README.md), "wgpu-ffx").
 
@@ -145,10 +145,10 @@ refresh; the average starts again after a gap of more than 100 ms [documented:
 `safetyMarginInSec` 0.0001 from `FrameInterpolationSwapchainVK.h` 216-217; AMD's `getVariance`
 returns the square root of the variance, `FrameInterpolationSwapchainVK_Helpers.h` 373-391].
 The spacing counts from when the last present was issued, not from when it returned. Two
-choices are NVForever's own, not AMD's: until 10 frames are in, AMD's average is 0 and it
-presents back to back, where NVForever averages the frames it has; and AMD waits by spinning
+choices are TES4Forever's own, not AMD's: until 10 frames are in, AMD's average is 0 and it
+presents back to back, where TES4Forever averages the frames it has; and AMD waits by spinning
 on the performance counter (`FrameInterpolationSwapchainVK_Helpers.cpp` 29-36), where
-NVForever sleeps and spins only its last millisecond. The real frame rate is capped slightly
+TES4Forever sleeps and spins only its last millisecond. The real frame rate is capped slightly
 below half the refresh rate (`frame_gen::real_frame_cap`: 1/40 under it, at least 1 fps; 78 at
 160 Hz, 71 at 144 Hz, 59 at 120 Hz), as AMD advises, so the two presents never fall within one
 refresh.

@@ -30,7 +30,7 @@ by `fnv_combat::data` (`AmmoStats::consumed`).
 - Not per round reloaded [documented: the wiki ties it to firing].
 - Not tied to Hardcore mode [hypothesis: the wiki names no condition; only ammo weight is
   Hardcore's, by the same page].
-- Only the player [hypothesis: the wiki says "the user's inventory"; NVForever's NPCs carry
+- Only the player [hypothesis: the wiki says "the user's inventory"; TES4Forever's NPCs carry
   no inventory ammo (npc-reload), so they would have nothing to roll for]. God mode
   spends no ammo, so it gives nothing; a thrown weapon (it spends itself) has no AMMO.
 - The rolls have their own seeded generator (`spent_rng`), so the shots' spread, tracer and

@@ -3,19 +3,31 @@
 Building, running, testing and the layout of the repository. The short project overview is
 the [README](../README.md).
 
+**Two games, one tree.** TES4Forever is for *The Elder Scrolls IV: Oblivion* and still
+carries the *Fallout: New Vegas* support of NVForever, whose code it started from. The game
+is chosen by the master in the `Data` folder you give it (`FalloutNV.esm` before
+`Oblivion.esm`). Building and the push checks are the same for both. The crates, the
+package of the game and the command-line tool keep their old names (`fnv-*`, `nvf-*`,
+`nvforever`, `fnvtool`); the game's program is `tes4forever`. **The tools that need the
+game's data or the running original are New Vegas's today**: the smoke scenarios, the
+parity lab, the capture plugin and the `fnvtool` examples below were written for New Vegas
+data, and none of them has been run on Oblivion. Where a section below is New Vegas only,
+it says so. What exists for Oblivion: [status.md](status.md), section 0.
+
 ## Where things go
 
-NVForever never runs from, or writes into, your Fallout: New Vegas folder, and never
-touches `Documents\My Games\FalloutNV`. The game's `Data` folder is read-only input.
+TES4Forever never runs from, or writes into, your game's folder (Oblivion's or Fallout: New
+Vegas's), and never touches the original's `Documents\My Games\Oblivion` or
+`Documents\My Games\FalloutNV`. The game's `Data` folder is read-only input.
 
 | | Location |
 |---|---|
-| Original game (read-only) | e.g. `F:\SteamLibrary\steamapps\common\Fallout New Vegas` |
-| NVForever programs | any folder outside the game, e.g. `C:\Games\NVForever` |
-| NVForever home (TES4Forever.ini, saves, logs, mods) | `Documents\My Games\NVForever` or `TES4FOREVER_HOME` (caches: `%LOCALAPPDATA%\NVForever\cache`) |
+| Original game (read-only) | e.g. `F:\SteamLibrary\steamapps\common\Oblivion` (or `...\Fallout New Vegas`) |
+| TES4Forever programs | any folder outside the game, e.g. `C:\Games\TES4Forever` |
+| TES4Forever home (TES4Forever.ini, saves, logs, mods) | `Documents\My Games\TES4Forever` or `TES4FOREVER_HOME` (caches: `%LOCALAPPDATA%\TES4Forever\cache`) |
 
 ```
-fnvtool setup --game "F:\SteamLibrary\steamapps\common\Fallout New Vegas"
+fnvtool setup --game "F:\SteamLibrary\steamapps\common\Oblivion"
 fnvtool paths
 ```
 
@@ -79,7 +91,13 @@ Commit that file with the fix, as proptest's own header in it recommends and as
 every checkout replay the case that once failed (#7916). Never ignore or delete one; the
 seeds hold no game data.
 
-With the game installed, two more checks run against your own data:
+With the game installed, two more checks run against your own data. Both are New Vegas's:
+every scenario in `tools/smoke/scenarios/` and in the parity lab names New Vegas cells,
+records and captures, so they need a New Vegas `Data` folder. There is no Oblivion
+scenario yet; a change to Oblivion code is checked by its unit tests and, with a copy of
+Oblivion, by the tests that read its files (set `NVF_OBLIVION_DATA` to the game's folder;
+without it they return without checking anything, [game-data-tests.md](game-data-tests.md))
+and by a run you describe in the pull request.
 
 ```bash
 # Smoke tests: short game runs described as data in tools/smoke/scenarios/; picks the
@@ -88,7 +106,7 @@ python tools/smoke plan
 python tools/smoke run --exe engine/target/release/tes4forever.exe --data "$D" --fnvtool target/release/fnvtool.exe
 # (up to 3 games at once on the machine, the smoke slots; --slots 1 runs one alone;
 # --size 3840x2160 runs every game in that window size, --extra-args "--graphics enhanced"
-# adds arguments to every nvforever launch (not fnvtool); plan shows both, the summary and
+# adds arguments to every game launch (not fnvtool); plan shows both, the summary and
 # summary.json record them; the exe must be a build of your checkout as it is now: the
 # commit it records, which its first log line also prints, is HEAD and no uncommitted
 # source is newer than it, or the run stops before any launch; --allow-stale runs it
@@ -116,7 +134,7 @@ and [adr/](adr/).
 
 ### The run on main (#7892)
 
-CI has no game data, so no scenario runs there, and a branch's own run takes only the
+(New Vegas data.) CI has no game data, so no scenario runs there, and a branch's own run takes only the
 scenarios its changed files call for. `tools/smoke/main_run.py` is the run of all of them
 on main as a whole, for a machine with the game installed:
 
@@ -125,7 +143,7 @@ python tools/smoke/main_run.py --worktree ../nvf-main-run --state ../nvf-main-ru
 ```
 
 - It owns the `--worktree` checkout (made on the first run): puts it at `origin/main`,
-  builds `nvforever` and `fnvtool` there with `--release --locked` and runs that checkout's
+  builds the game (`-p nvforever`) and `fnvtool` there with `--release --locked` and runs that checkout's
   `python tools/smoke run --all`, so the programs judged are the commit it names.
 - It compares with the last recorded run (`<state>/runs.jsonl`). A scenario that fails now
   and did not then is new; new failures run once more with one game on the machine, and one
@@ -143,7 +161,7 @@ Once a night on Windows (Task Scheduler; the task runs as the signed-in user, si
 games need a desktop):
 
 ```
-schtasks /Create /TN "NVForever main smoke" /SC DAILY /ST 02:00 /TR "python C:\path\to\NVForever\tools\smoke\main_run.py --worktree C:\path\to\nvf-main-run --state C:\path\to\nvf-main-run-state --data \"C:\path\to\Data\" --report --issue-repo LootJunkieAzza/NVForever"
+schtasks /Create /TN "TES4Forever main smoke" /SC DAILY /ST 02:00 /TR "python C:\path\to\TES4Forever\tools\smoke\main_run.py --worktree C:\path\to\nvf-main-run --state C:\path\to\nvf-main-run-state --data \"C:\path\to\Data\" --report --issue-repo LootJunkieAzza/TES4Forever"
 ```
 
 A stable release is cut only from a commit this run passed on (releasing.md).
@@ -169,16 +187,22 @@ decision.
 
 ## Running
 
-From `engine/`, with `$D` your game's `Data` folder (Windows PowerShell shown):
+From `engine/`, with `$D` your game's `Data` folder (Windows PowerShell shown). The
+program is `tes4forever` (the package that builds it is still called `nvforever`). With
+Oblivion's `Data` the same options apply; the cells and saves named below are New Vegas
+examples, so name a cell of your game by its EditorID instead:
 
 ```powershell
-$D = "F:\SteamLibrary\steamapps\common\Fallout New Vegas\Data"
-cargo run --release --bin nvforever -- --data $D                               # the main menu (as --play --menu)
-cargo run --release --bin nvforever -- --data $D --explore                     # the free-camera explorer
-cargo run --release --bin nvforever -- --data $D --play --new-game             # straight into the opening at Doc Mitchell's
-cargo run --release --bin nvforever -- --data $D --play --load "Save 3"        # a saved game
-cargo run --release --bin nvforever -- --data $D --cell Goodsprings --play     # walk in Goodsprings
-cargo run --release --bin nvforever -- --data $D --cell GSDocMitchellHouse --play --no-messages --graphics enhanced
+$D = "F:\SteamLibrary\steamapps\common\Oblivion\Data"                       # the main menu of the game found there
+cargo run --release --bin tes4forever -- --data $D
+
+$D = "F:\SteamLibrary\steamapps\common\Fallout New Vegas\Data"              # the examples below: New Vegas
+cargo run --release --bin tes4forever -- --data $D                               # the main menu (as --play --menu)
+cargo run --release --bin tes4forever -- --data $D --explore                     # the free-camera explorer
+cargo run --release --bin tes4forever -- --data $D --play --new-game             # straight into the opening at Doc Mitchell's
+cargo run --release --bin tes4forever -- --data $D --play --load "Save 3"        # a saved game
+cargo run --release --bin tes4forever -- --data $D --cell Goodsprings --play     # walk in Goodsprings
+cargo run --release --bin tes4forever -- --data $D --cell GSDocMitchellHouse --play --no-messages --graphics enhanced
 ```
 
 `--data` (or `$env:TES4FOREVER_DATA`) is for development runs; without it the game folder
@@ -187,14 +211,14 @@ playtests, `tools/play/Play.ps1` starts the game at named places
 ([tools/play/README.md](../tools/play/README.md)).
 
 - No argument that chooses a world or a mode, or `--play --menu`: the main menu. Continue loads the newest save; New Game plays
-  `Video\FNVIntro.bik` and then the opening; Load Game and Settings open the pause menu's
+  the game's intro video (New Vegas: `Video\FNVIntro.bik`) and then the opening; Load Game and Settings open the pause menu's
   pages.
 - `--play`: you are the player (without it, with `--cell`, `--pos` or `--explore`, the
   camera flies freely: the explorer); NPCs live by their AI
   packages unless `--no-npc-packages` is given.
 - `--cell <EditorID or x,y>`: where to start; `--pos x,y,z`, `--heading` and `--hour`
   refine it. `--new-game` (with `--play`) starts the opening instead, `--load <save>` a
-  saved game (saves live in `Documents\My Games\NVForever\saves`).
+  saved game (saves live in `Documents\My Games\TES4Forever\saves`).
 - `--no-messages` (with `--play`): message boxes with only an OK button (or none) are
   answered with OK; a script's never opens, so game time does not stop for it (the
   add-on packs' start-up boxes, at the start and once the player leaves Doc Mitchell's
@@ -209,11 +233,11 @@ playtests, `tools/play/Play.ps1` starts the game at named places
 More options: `--world <WRLD>`, `--pitch`, `--weather`, `--fov`, `--size WxH`,
 `--msaa 1|2|4|8`, `--no-actors`, `--actor-pose idle|bind`, `--screenshot <png>`,
 `--time-scale` with `--timelapse <dir>`, `--run-seconds <s>`, `--plugins <files…>`,
-`--actors-pass-through`. `nvforever --help` lists them all.
+`--actors-pass-through`. `tes4forever --help` lists them all.
 
-Keys in `--play` are the game's defaults (W/A/S/D, E use, Tab Pip-Boy, T wait, F5/F9
+Keys in `--play` are the game's defaults (New Vegas's shown: W/A/S/D, E use, Tab Pip-Boy, T wait, F5/F9
 quicksave/quickload, Esc pause, `` ` `` console, F12 screenshot, saved as
-`nvforever-NNN.png` in the home's `screenshots` folder at the first free number); the full list is in
+`tes4forever-NNN.png` in the home's `screenshots` folder at the first free number); the full list is in
 [spec-notes/controls.md](spec-notes/controls.md). In the explorer:
 W/A/S/D move, Q/E down/up, Shift faster, right mouse drag look, wheel speed, `[`/`]` hour.
 
@@ -226,7 +250,7 @@ replaced at each report:
 
 ```powershell
 $env:NVF_SCRIPT_PROFILE = "$PWD\script-profile.json"
-cargo run --release --bin nvforever -- --data $D --play --load "Save 3"
+cargo run --release --bin tes4forever -- --data $D --play --load "Save 3"
 python ..\tools\profile\script_profile.py script-profile.json > scripts.md            # the last window
 python ..\tools\profile\script_profile.py --compare before.json after.json            # a change's effect
 ```
@@ -252,7 +276,11 @@ F frame, F12 screenshot, Esc quit; mouse: left drag orbit, right drag pan, wheel
 
 ## The command-line tool
 
-`fnvtool` prints JSON for the parity lab and for inspection:
+`fnvtool` prints JSON for the parity lab and for inspection. The examples are New Vegas's
+(its masters, `schemas/fnv`). The container commands (`esm stats`, `esm verify`, `bsa list`)
+read by the file's own layout; decoding Oblivion records needs `--schema schemas/oblivion`,
+whose layouts are still hypotheses ([schemas/README.md](../schemas/README.md), #31), and
+none of these commands has been run on Oblivion's files by a session:
 
 ```bash
 D="/path/to/Fallout New Vegas/Data"
@@ -272,13 +300,19 @@ Every command and its JSON output: [cli-contract.md](cli-contract.md).
 
 ## Checking against the original game
 
+Everything in this section exists for New Vegas only. For Oblivion there is no capture
+plugin, no recorded golden and no observer run yet. Until there is one, an Oblivion fact tagged
+`[observed]` is one read from the data files and says how it was read ([LEGAL.md](../LEGAL.md),
+"Sources we use"); what the running game does with the data is `[documented]` with its
+source or `[hypothesis]`.
+
 - **Independent readers** (`tools/capture/oracle_*.py`): clean-room Python readers written
   from the spec notes only. Their output is the golden the Rust side must match.
 - **In-game captures** (`tools/capture/nvf_capture`, an xNVSE plugin, and
   `capture_run.py`): jobs that run unattended in the original game and record what it
   does as goldens.
 - **Reference frames** (`capture_frames.py`): the game's own screenshots at recorded
-  cameras, compared with `nvforever` renders of the same camera.
+  cameras, compared with our own renders of the same camera.
 - **AI observer** (`observe.py`): timelines of what NPCs do over game hours.
 
 Private outputs (goldens, screenshots, dumps) stay in a folder outside the repository.
@@ -305,10 +339,11 @@ owner: [owner-review.md](owner-review.md).
 
 ```
 crates/
-  fnv-install   separation of NVForever's home from the original game
+  fnv-install   which game a folder holds (Oblivion or New Vegas); separation of TES4Forever's
+                home from the original game
   fnv-util      Windows-1252 (encoding_rs), SHA-256 (sha2), byte cursor
   fnv-inflate   zlib decoding with trailer diagnostics (flate2) + stored-block encoder
-  fnv-bsa       BSA v104 archives
+  fnv-bsa       BSA archives: v104 (New Vegas) and v103 (Oblivion)
   fnv-esm       plugins: container, load order, schema-driven decoding, coverage
   fnv-nif       NIF/KF: container, schema interpreter, scene graph, geometry, animation
   fnv-dds       DDS: header, formats, mip layout
@@ -329,20 +364,24 @@ crates/
   fnv-combat    weapons, ammo, projectiles, explosions, body parts, damage rules
   fnv-voice     dialogue voice files: where a line's sound lives and how long it is
   fnv-font      the interface's bitmap fonts (.fnt)
-  fnv-save      NVForever's own save files (design/save-load.md)
+  fnv-save      TES4Forever's own save files (design/save-load.md)
+  fnv-oblivion  Oblivion's rules as pure logic: attributes and skills, magic, economy,
+                schedules (status.md section 0)
   fnvtool       CLI used by the parity lab (JSON on stdout)
 engine/         Bevy workspace (its own):
   nvf-assets    archives, NIF meshes, DDS textures, KF playback for Bevy
   nvf-viewer    asset viewer
-  nvforever     the game: world streaming, terrain, LOD, sky, water, trees, actors, AI,
+  nvforever     the game (its program is `tes4forever`): world streaming, terrain, LOD, sky, water, trees, actors, AI,
                 combat, enhanced graphics, crash reports
   nvf-play      --play: player, physics, activation, menus, HUD, dialogue, audio, scripts
-schemas/fnv/    record layouts as data (fnv.schema/1)
+  nvf-oblivion  Oblivion's side of the game: HUD and menus, combat, magic, AI, landscape
+schemas/fnv/    New Vegas record layouts as data (fnv.schema/1)
+schemas/oblivion/  Oblivion record layouts, same format; inherited entries are hypotheses (#31)
 schemas/nif/    NIF block layouts as data (fnv.nif.schema/1)
 schemas/script/ script function catalogue as data
-parity-lab/     oracle-vs-candidate differential testing (Python stdlib)
-tools/capture/  independent readers, in-game capture plugin and jobs, xEdit export
-tools/smoke/    smoke runner: game-run scenarios as data (scenarios/, one file each)
+parity-lab/     oracle-vs-candidate differential testing (Python stdlib; New Vegas scenarios)
+tools/capture/  independent readers, in-game capture plugin and jobs, xEdit export (New Vegas)
+tools/smoke/    smoke runner: game-run scenarios as data (scenarios/, one file each; New Vegas)
 tools/stress/   stress tests: long runs looking for crashes, hangs, leaks, slow frames
 tools/play/     playtest launchers (Play.ps1: the game at named places)
 tools/release/  launchers and notes packed into the release archives (cutting a release: docs/releasing.md)
@@ -350,7 +389,7 @@ docs/
   spec-notes/   clean-room format/behaviour notes (tagged documented/observed/hypothesis)
   design/       per-layer and per-system designs
   status.md     what is complete, partly built and not started, per system
-  outstanding.md  everything still to do, ranked for a full playthrough
+  outstanding.md  New Vegas: what was still to do on 2026-10-25 (a snapshot, not kept up)
   owner-review.md the open gameplay decisions for the owner
   handoff/      hand-over notes and audits between sessions (finished ones in handoff/archive/)
   adr/          architecture decision records
@@ -360,11 +399,17 @@ docs/
 ## Rules of the project
 
 - Clean room: behaviour and formats are described in plain language in `docs/spec-notes/`
-  and implemented from those notes. No leaked source, no DRM circumvention (the Steam
-  executable's code section is encrypted and is not unpacked).
+  and implemented from those notes. No leaked source, no DRM circumvention: no game or
+  editor executable is unpacked or read, `Oblivion.exe` and the Construction Set included
+  (the Steam `FalloutNV.exe` code section is encrypted and is not unpacked), and no script
+  extender's source is read (OBSE, xOBSE, xNVSE, JIP LN).
 - Every factual claim is tagged `[documented]`, `[observed]` or `[hypothesis]`.
 - Goldens and any game-derived dumps stay private (`.gitignore` blocks game files).
+- No copied game text or record values, and no quest or DLC logic in engine code: the
+  load order's records and scripts drive the game ([CONTRIBUTING.md](../CONTRIBUTING.md),
+  rules 8 to 10).
 
 The full statement of sources, process and trademarks is in [LEGAL.md](../LEGAL.md).
-Record layouts in `schemas/` were derived from the MPL-2.0 xEdit definitions as
-documentation; see `schemas/README.md`.
+The New Vegas record layouts in `schemas/fnv` were derived from the MPL-2.0 xEdit
+definitions as documentation; the Oblivion ones in `schemas/oblivion` have no source of
+their own yet. See `schemas/README.md`.

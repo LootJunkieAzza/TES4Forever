@@ -2,9 +2,9 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Rules: `crates/fnv-game/src/chargen.rs`; drawing:
+what is TES4Forever's own. Rules: `crates/fnv-game/src/chargen.rs`; drawing:
 `engine/nvf-play/src/chargen.rs` and `chargen/{draw,lists,name}.rs`; the Vigor Tester's
-S.P.E.C.I.A.L. menu has its own note, `vigor-tester.md`; the race menu (1036) is NVForever's own
+S.P.E.C.I.A.L. menu has its own note, `vigor-tester.md`; the race menu (1036) is TES4Forever's own
 character creator, `character-creator.md`.
 
 ## 1. Sources and when the menus open
@@ -231,7 +231,7 @@ none.
 - **What the program writes.** The file leaves these open to code: the menu's `_CurrPoints`
   and `_MaxPoints` (the capture: 0 and 2 at the opening; how they follow a taken trait
   [hypothesis]); `string` of the title (`LUM_Headline_Title`), the description
-  (`TM_DescriptionText`) and the counter (`LUM_PointCounter`), which NVForever words itself
+  (`TM_DescriptionText`) and the counter (`LUM_PointCounter`), which TES4Forever words itself
   on this path ("Needs: …", "Most ranks: 1", "2 left to choose") [design: the string rule,
   LEGAL.md; the masters hold no setting for these lines; the title is their
   `sTraitMenuTitleText`]; `filename` and `visible` of
@@ -263,7 +263,7 @@ none.
   a row did nothing once in the capture, which is not understood and not modelled.
 - **The file has a scroll bar for the description**: `TM_DescriptionScrollbar` in the box
   `TM_DescriptionBox`, moving `TM_DescriptionText` by its value times its own `_ScrollDelta`
-  [observed: the capture: 20; `y` 5, -15, -35 at 0, 1, 2]. No control of NVForever's is added.
+  [observed: the capture: 20; `y` 5, -15, -35 at 0, 1, 2]. No control of TES4Forever's is added.
   Its `_number_of_items` read 9 on every row, short texts too, with `_number_of_visible_items`
   1, `_show_always` 0, `visible` 1: the file's own count, which **does not follow the text's
   length**, so the arrows and the marker always show, as on the capture's shots, and §4's
@@ -288,7 +288,7 @@ none.
 - **Keys** stay the hand-built menu's (`crate::chargen`), so a press acts once, and R and A
   through the file's `_PCButton_*` act only for a script's MenuTapKey or a controller not
   standing in for them. In the capture Left and Right moved nothing. Here, with tiles only,
-  they scroll the description, NVForever's addition [design: the keyboard's and the
+  they scroll the description, TES4Forever's addition [design: the keyboard's and the
   controller's route to a description's end]. Page Up/Down step by the rows the list shows
   whole. The wheel over the description or its bar scrolls the text, elsewhere the list
   [documented: the file's `wheelable`; the capture's synthetic wheel moved neither, so a real

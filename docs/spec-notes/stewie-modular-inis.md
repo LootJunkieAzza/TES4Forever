@@ -17,9 +17,9 @@
   GMST value kinds are determined by the first letter of the Editor ID (`f` -> `f32`,
   `i` -> `i32`, `s` -> string).
 
-## 2. NVForever merge order, precedence, and parsing choices
+## 2. TES4Forever merge order, precedence, and parsing choices
 
-All merge-order, tie-breaking, validation, and precedence details below are NVForever
+All merge-order, tie-breaking, validation, and precedence details below are TES4Forever
 engineering choices (`[design]`) or unobserved assumptions about the original plugin
 (`[hypothesis]`):
 
@@ -28,11 +28,11 @@ engineering choices (`[design]`) or unobserved assumptions about the original pl
   or contains `.ini` files, no modular overrides are applied and vanilla / single-INI
   (`nvse_stewie_tweaks.ini`) behavior is unchanged. As established in
   [stewie-stat-profile.md](stewie-stat-profile.md), the base `nvse_stewie_tweaks.ini`
-  still does not supply defaults for NVForever-owned settings.
+  still does not supply defaults for TES4Forever-owned settings.
 - **Deterministic file discovery & sorting [design; hypothesis]:** Only direct `.ini`
   children (case-insensitive `.ini` suffix; path components matched case-insensitively
   across read roots) are loaded from each folder. Earlier `mod_files` read roots
-  (NVForever's mods layer, then higher-precedence mounted loose layers, then `Data`)
+  (TES4Forever's mods layer, then higher-precedence mounted loose layers, then `Data`)
   hide same-named files in later roots. Discovered filenames are sorted
   case-insensitively (`A..Z`) for deterministic cross-platform order; later files
   override earlier files at key granularity, and later lines within a file override
@@ -40,7 +40,7 @@ engineering choices (`[design]`) or unobserved assumptions about the original pl
   been observed.)
 - **Tweak INI precedence (`Tweaks\INIs\*.ini`) [design: maintainer decision 2026-11-24, #3535]:**
   - By maintainer decision (2026-11-24), mod-shipped `Data\NVSE\Plugins\Tweaks\INIs\*.ini`
-    files may override NVForever-owned tweak settings at startup. In `nvf-play`,
+    files may override TES4Forever-owned tweak settings at startup. In `nvf-play`,
     `TweaksPlugin` applies recognized modular `Tweaks\INIs\*.ini` overrides to
     `TweakSettings` (both `TweakSettings::game` and engine-side fields) in `PostStartup`
     before `crate::settings::apply_stored` reads `TES4Forever.ini`. Explicit player choices
@@ -74,7 +74,7 @@ engineering choices (`[design]`) or unobserved assumptions about the original pl
 - **INI syntax handling [design]:** Leading UTF-8 BOM (`\u{feff}` / latin-1
   `\u{ef}\u{bb}\u{bf}`), CRLF/LF line endings, `;` and `#` full-line comments, inline
   `;` comments outside double quotes, and outer double quotes on string values are
-  handled safely. Numeric `[Tweaks]` settings are clamped to NVForever's valid domains
+  handled safely. Numeric `[Tweaks]` settings are clamped to TES4Forever's valid domains
   (`iPerksPerLevel` 1..=5, `iMaxCharacterLevel` 0..=100, `iDateFormat`
   `0..DATE_STYLES.len()`, `fCriticalDamageMult >= 0.0`).
 

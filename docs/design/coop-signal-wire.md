@@ -144,7 +144,7 @@ guest to guest and the host takes no part in it.
 
 ## Lobby browser (wire 2)
 
-[design: NVForever `docs/design/coop-lobby-browser.md`; the owner's decisions of 2026-11-25]
+[design: TES4Forever `docs/design/coop-lobby-browser.md`; the owner's decisions of 2026-11-25]
 
 The service takes wire versions 1 to 3. A wire-1 game works as before, and its lobbies stay
 private. Wire 2 adds the following.

@@ -34,7 +34,7 @@ pub(crate) fn install(app: &mut App) {
 /// Routes NPC/creature strikes against `PLAYER_REF` through [`OblivionCombatState::resolve_incoming_hit`]
 /// (Resist Normal Weapons, `Reflect Damage` BEFORE Armor, active Shield/Weapon/H2H block,
 /// 0..=85% Armor Rating cap, 6-slot wear, shield sparks, clang/armor SFX, attacker recoil/disarm),
-/// and routes NPC/summon vs NPC strikes cleanly with difficulty exemption (`GAP-03`).
+/// and routes NPC/summon vs NPC strikes cleanly with difficulty exemption.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn oblivion_actor_attacks(
     mut blows: MessageReader<ActorStrike>,
@@ -76,7 +76,7 @@ pub(crate) fn oblivion_actor_attacks(
                 let rt = script.as_deref().and_then(|s| s.rt.as_ref())?;
                 let def = rt.game.data.actors.get(&base)?;
                 // Prefer CREA decoded combat_skill; for NPC_ scale from resolved actor level
-                // until TES4 NPC_ skill arrays are decoded in GameData (`P1-11`).
+                // until TES4 NPC_ skill arrays are decoded in GameData.
                 let _ = av;
                 if &def.sig == b"CREA" {
                     if let Some(cs) = def.combat_skill {
@@ -122,7 +122,7 @@ pub(crate) fn oblivion_actor_attacks(
                 recoil_roll,
                 perk_roll,
             );
-            // Persist degraded shield condition fraction back to authoritative inventory (`P1-11`).
+            // Persist degraded shield condition fraction back to authoritative inventory.
             if let Ok(inv) = sim.world.inventory_mut(FormId::PLAYER_REF) {
                 if let Some(sh) = obl.shield.as_ref() {
                     let ratio = sh.condition.clamp(0.0, 1.25);
@@ -164,7 +164,7 @@ pub(crate) fn oblivion_actor_attacks(
                     by: if res.attacker_knocked_down { "knockdown" } else { "recoil" },
                 });
             }
-            // GAP-05: Apply reflected melee damage back onto the attacker!
+            // Apply reflected melee damage back onto the attacker!
             if res.reflected_damage > 0.0 && b.attacker != FormId::PLAYER_REF {
                 let refl_info = HitInfo {
                     attacker: Some(FormId::PLAYER_REF),
@@ -227,7 +227,7 @@ pub(crate) fn oblivion_actor_attacks(
                 }
             }
         } else {
-            // Summon-vs-NPC or NPC-vs-NPC blow (`GAP-03`: exempt from player Difficulty Slider).
+            // Summon-vs-NPC or NPC-vs-NPC blow (exempt from player Difficulty Slider).
             let info = HitInfo {
                 attacker: Some(b.attacker),
                 weapon: b.weapon,

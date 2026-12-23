@@ -1,6 +1,6 @@
 # Holotapes: Sound and Voice notes
 
-How NVForever plays the notes (`NOTE`) that are not read but heard: holotapes and audio
+How TES4Forever plays the notes (`NOTE`) that are not read but heard: holotapes and audio
 logs, from the Pip-Boy's Notes list (DATA page, Misc tab; [pipboy](pipboy.md) §5.3).
 ESM gap audit row 14 (docs/handoff/esm-gap-audit-2026-10-21.md). Code:
 `crates/fnv-game/src/holotapes.rs` (what a note plays), `engine/nvf-play/src/holotape.rs`
@@ -19,7 +19,7 @@ ESM gap audit row 14 (docs/handoff/esm-gap-audit-2026-10-21.md). Code:
 - `TNAM` is a union by type too: a Text note's text, a Voice note's topic (DIAL)
   [documented: xEdit; GECK wiki GetNoteTopic].
 - `ONAM` is the note's quest. The wiki says a holotape's topic's quest must be among the
-  note's quests "for it to play" (SetNoteTopic notes) [documented]; NVForever does not
+  note's quests "for it to play" (SetNoteTopic notes) [documented]; TES4Forever does not
   test it [design: every master's holotape has the line it names, §2].
 
 ## 2. The masters' holotapes [observed: the masters' NOTE records, 2026-10-21]
@@ -39,7 +39,7 @@ ESM gap audit row 14 (docs/handoff/esm-gap-audit-2026-10-21.md). Code:
   speaker and topic; Honest Hearts and Gun Runners' Arsenal none. No master has a Sound
   note that names a sound.
 
-## 3. What NVForever does
+## 3. What TES4Forever does
 
 - **Which line.** From the topic's lines in topic order (`GameData::topics`): the first
   whose fixed speaker (ANAM) is the note's speaker or that has `GetIsID <speaker> == 1`
@@ -107,7 +107,7 @@ ESM gap audit row 14 (docs/handoff/esm-gap-audit-2026-10-21.md). Code:
 JIP's GetNoteRead and JohnnyGuitar's note getters and setters, in
 `crates/fnv-game/src/nvse_notes.rs` [documented: each page]:
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetNoteType `note` | DATA, 0 Sound, 1 Text, 2 Image, 3 Voice |
 | GetNoteSound, GetNoteSpeaker `note` | type-gated SNAM: `GetNoteSound` / `SetNoteSound` act only on Type 0 (Sound) notes and `GetNoteSpeaker` / `SetNoteSpeaker` act only on Type 3 (Voice) notes, returning `0` on mismatched types [observed: 2026-11-25, Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730) + JohnnyGuitarNVSE 528, 10 official base masters, GSDocMitchellHouse (0x00103DF9), isolated clean-room staging (read-only PrintToConsole; zero writes to game install or Saves), committed catalog `tools/capture/nvse/catalogs/wave6d9_dialogue_quests_containers_barter.json`, `w6d9_18_notes_add_remove_itemcount_read_and_fields`: `PROBE|w6d9_18_notes_add_remove_itemcount_read_and_fields|has(0->1->0,cnt=0)|rd(0->1)|ty(1,3,set2=r1:2,neg=0,hi=0,bad=0)|snam(r=0,eq=0,spkU=0)|n3top=1`; 2026-11-25, Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JohnnyGuitarNVSE 528, 10 official base masters, GSDocMitchellHouse (0x00103DF9), isolated clean-room staging (read-only PrintToConsole; zero writes to game install or Saves), committed catalog `tools/capture/nvse/catalogs/wave6d9_dialogue_quests_containers_barter.json`, `w6d9p2_18_note_sound_speaker_types`: `PROBE|w6d9p2_18_note_sound_speaker_types|t0(r=1,snd=1,spk=0)|t3(r=1,spk=1,snd=0)|spkOnT1=0`; no DLL, PDB, or third-party source consulted] |

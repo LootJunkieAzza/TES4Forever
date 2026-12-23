@@ -11,7 +11,9 @@ Microsoft.
 
 **Status: early.** No builds are published yet. The code starts from NVForever's engine,
 with native Oblivion support added on top (see Credits); this page says how the project is
-meant to work, and each part below is marked as planned until it exists.
+meant to work, and each part below is marked as planned until it exists. What is in the
+tree today, per system: [docs/status.md](docs/status.md) (section 0 is Oblivion; the rest
+is the *Fallout: New Vegas* support the code still carries from NVForever).
 
 **Separate from NVForever:** TES4Forever keeps its settings and saves in its own home folder
 (`Documents\My Games\TES4Forever` on Windows), and its launcher looks for updates and release
@@ -73,10 +75,11 @@ Once there is a build, report bugs and differences from the original in the
 
 ## Contributing
 
-Pull requests are welcome. The clean-room rules are NVForever's: read its
-[CONTRIBUTING.md](https://github.com/LootJunkieAzza/NVForever/blob/main/CONTRIBUTING.md)
-first. In short: no leaked or decompiled source, no game data in the repository, and
-every format fact written down with where it came from.
+Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [LEGAL.md](LEGAL.md) first:
+this repository's own, which name Oblivion, its editor and its script extender. In short:
+no leaked or decompiled source (nothing of `Oblivion.exe`, the Construction Set or OBSE's
+source), no game data, text or record values in the repository, no quest or DLC logic in
+engine code, and every format fact written down with where it came from.
 
 ## Support
 

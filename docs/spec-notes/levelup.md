@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet, `[design]` marks
-what is NVForever's own. Rules: `crates/fnv-game/src/levelup.rs`; drawing:
+what is TES4Forever's own. Rules: `crates/fnv-game/src/levelup.rs`; drawing:
 `engine/nvf-play/src/levelup.rs` and `levelup/{model,draw}.rs`. The menu shares its
 pieces with the character-creation menus (chargen.md).
 
@@ -50,7 +50,7 @@ pieces with the character-creation menus (chargen.md).
   chems and other enhancers, and the points added; points that would pass 100 are kept
   aside and add nothing. Left/right held repeats on a row. The rows and arrows click
   `UIMenuPrevNext`.
-- [hypothesis, #8353; observer check 8353-levelup-boosted-skill] NVForever shows a row at
+- [hypothesis, #8353; observer check 8353-levelup-boosted-skill] TES4Forever shows a row at
   its current value (items and chems included) but lets its "+" and its points go by the
   skill's permanent value: a skill at 90 with a +10 item shows 100 and still takes 10
   points into its permanent value (a player's report says the original allows this).
@@ -62,7 +62,7 @@ pieces with the character-creation menus (chargen.md).
   its top and one at 335 (less its thickness), each 3 short of the width with a line
   fading down at its right end; the text in font 2 at 0, 20 wrapping 40 short of the
   width; the counter in font 6 20 under the second line.
-  NVForever cuts the text off at the second line (nine lines of font 2 show) and scrolls
+  TES4Forever cuts the text off at the second line (nine lines of font 2 show) and scrolls
   a longer one by lines: the wheel over it, or the arrows of a scroll bar drawn at the
   box's right end only then; the scroll starts over at the top for each row [design:
   before this the text ran on over the counter ("CHOOSE 1 PERK") with no way to read
@@ -206,7 +206,7 @@ pieces with the character-creation menus (chargen.md).
   the character menu's (char_gen_menu.xml, CharGenMenu, the tag-skill menu's file)
   [documented: its attribute template and `_OnlyAdd`, "don't allow player to decrease
   attributes past base value"; the function catalogue, "Opens the character-generation
-  Attributes page"]. NVForever opens it as menu 1048 [hypothesis: the MenuMode code is
+  Attributes page"]. TES4Forever opens it as menu 1048 [hypothesis: the MenuMode code is
   not captured]. When a perk's stage opens a menu during Done, that menu takes the
   level-up menu's place (`nvf_play::chargen::finish`).
 - **The attributes page**: title "ATTRIBUTES: 0/1 Points Assigned", then "1/1"; counter

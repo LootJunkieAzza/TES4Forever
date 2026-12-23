@@ -62,7 +62,7 @@ struct MagicLightPulse {
     duration_secs: f32,
 }
 
-/// Live AI-driven Conjuration summon state (`M4`: follows player, engages nearby hostiles,
+/// Live AI-driven Conjuration summon state (follows player, engages nearby hostiles,
 /// plays idle/walk/attack `.kf` clips, attacks via `ActorStrike`, despawns cleanly on expiry).
 #[derive(Component)]
 struct ActiveSummonAi {
@@ -152,7 +152,7 @@ impl Plugin for OblivionMagicRenderPlugin {
 }
 
 // ============================================================================
-// M1: Live `C` / `Shift+C` Casting via Real `cast_oblivion_spell`
+// Live `C` / `Shift+C` Casting via Real `cast_oblivion_spell`
 // ============================================================================
 
 fn select_live_spell<'a>(
@@ -163,7 +163,7 @@ fn select_live_spell<'a>(
 ) -> Option<&'a SpellDef> {
     let debug_summon = std::env::var("NVF_OBL_DEBUG_SUMMON").is_ok_and(|v| v == "1");
     if shift_summon {
-        // Gate full-library Shift+C summon fallback behind explicit debug env (`P1-08`);
+        // Gate full-library Shift+C summon fallback behind explicit debug env;
         // normal gameplay restricts Shift+C to spells the player actually knows.
         let eligible = |sp: &&SpellDef| {
             debug_summon || known_spells.contains(&sp.form_id)
@@ -200,25 +200,13 @@ fn select_live_spell<'a>(
             }
         }
     }
-    // Only allow silent starter fire/healing fallback when explicit debug flag is set (`P1-08`).
+    // Only allow silent starter fire/healing fallback when explicit debug flag is set.
     if !debug_summon {
         return known_spells.iter().find_map(|id| data.spells.get(id));
     }
     data.spells
         .values()
-        .find(|s| s.edid.eq_ignore_ascii_case("StandardFireDamageTarget1Novice"))
-        .or_else(|| {
-            data.spells.values().find(|s| {
-                s.effects
-                    .iter()
-                    .any(|e| e.delivery == CastDelivery::OnTarget && &e.effect_sig == b"FIDG")
-            })
-        })
-        .or_else(|| {
-            data.spells
-                .values()
-                .find(|s| s.edid.eq_ignore_ascii_case("StandardRestoreHealth1Novice"))
-        })
+        .find(|s| s.effects.iter().any(|e| e.delivery == CastDelivery::OnTarget && &e.effect_sig == b"FIDG"))
         .or_else(|| data.spells.values().next())
 }
 
@@ -308,7 +296,7 @@ fn live_cast_and_summon_hotkeys(
         }
     });
 
-    // GAP-01 + GAP-11: Compute true Armor Spell Effectiveness (80-95%, shield with 2H/Bow/Unarmed exempt!).
+    // Compute Armor Spell Effectiveness (80-95%, shield with 2H/Bow/Unarmed exempt!).
     let effectiveness = combat_state.as_deref().map_or(1.0, |cs| {
         let (wears_heavy, wears_light) = cs.armor_classes_for_spell_effectiveness();
         armor_spell_effectiveness(
@@ -319,7 +307,7 @@ fn live_cast_and_summon_hotkeys(
         )
     });
 
-    // For OnTouch spells, raycast 128u ahead and build a real target snapshot (`P1-06`).
+    // For OnTouch spells, raycast 128u ahead and build a real target snapshot.
     let has_touch = spell.effects.iter().any(|e| e.delivery == CastDelivery::OnTouch);
     let direct_target = if has_touch {
         phys.as_deref_mut()
@@ -339,7 +327,7 @@ fn live_cast_and_summon_hotkeys(
         None
     };
 
-    // Derive deterministic runtime rolls in [0.0, 1.0) rather than hardcoded 0.99 (`P1-06`).
+    // Derive deterministic runtime rolls in [0.0, 1.0) rather than hardcoded 0.99.
     let tick_seed = (time.elapsed_secs_f64() * 1000.0) as u64 ^ u64::from(spell.form_id.0);
     let hash_roll = |s: u64| -> f32 {
         let mut z = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -383,7 +371,7 @@ fn live_cast_and_summon_hotkeys(
                 "oblivion magic render: live cast {} (0x{:08X}) magicka {:.1} -> {:.1} / {:.1}",
                 spell.edid, spell.form_id.0, magicka_before, magicka_after, magicka_max
             );
-            // P1-06: Commit every non-player target outcome atomically via the shared
+            // Commit every non-player target outcome atomically via the shared
             // authoritative helper BEFORE emitting visual impacts!
             if let Some(ae) = actor_effects.as_deref_mut() {
                 for ev in &events.impacts {
@@ -449,18 +437,18 @@ fn live_cast_and_summon_hotkeys(
             if let Some(h) = hud.as_deref_mut() {
                 match err {
                     RuntimeCastError::Silenced => {
-                        h.show("You are silenced and cannot cast spells.".to_string())
+                        h.show("Silenced: no spell can be cast.".to_string())
                     }
                     RuntimeCastError::PowerOnCooldown => {
-                        h.show("Greater Powers can only be cast once per day.".to_string())
+                        h.show("This power is spent until tomorrow.".to_string())
                     }
                     RuntimeCastError::Cast(fnv_game::oblivion_magic::CastError::MasteryTooLow {
                         required,
                         ..
-                    }) => h.show(format!("Your skill level is too low ({required:?} required).")),
+                    }) => h.show(format!("Skill too low for this spell ({required:?} needed).")),
                     RuntimeCastError::Cast(
                         fnv_game::oblivion_magic::CastError::InsufficientMagicka { .. },
-                    ) => h.show("Not enough Magicka.".to_string()),
+                    ) => h.show("Too little magicka.".to_string()),
                     _ => {}
                 }
             }
@@ -583,7 +571,7 @@ fn spawn_light_pulse(
     ec.id()
 }
 
-/// M6: Queues the spellcasting `.kf` clip (`castself.kf` / `casttouch.kf` / `casttarget.kf` /
+/// Queues the spellcasting `.kf` clip (`castself.kf` / `casttouch.kf` / `casttarget.kf` /
 /// `onehandcast*.kf`) onto [`PendingOblivionCombatAnims`] for live playback on the player rig
 /// AND spawns the hand-cast `PointLight` pulse.
 fn consume_cast_requests(
@@ -918,7 +906,7 @@ fn restore_magic_presentation_on_load(
     }
 }
 
-/// M4: Spawns real animated `CREA`/`NPC_` summons equipped with [`ActiveSummonAi`]
+/// Spawns real animated `CREA`/`NPC_` summons equipped with [`ActiveSummonAi`]
 /// (follows player, engages hostile living actors, attacks via `ActorStrike`, and
 /// despawns cleanly with Conjuration flash on timer expiry!).
 #[allow(clippy::too_many_arguments)]
@@ -1108,7 +1096,7 @@ fn consume_summon_despawns(
     }
 }
 
-/// M4: Attaches Bound Gear NIFs directly onto real player skeleton bones (`Weapon`/`Bip01 R Hand`,
+/// Attaches Bound Gear NIFs directly onto real player skeleton bones (`Weapon`/`Bip01 R Hand`,
 /// `Shield`/`Bip01 L Forearm`, `Bip01 Head`/`Bip01 Spine2`/`Bip01 Pelvis`) instead of floating
 /// disconnected 24u in front of the camera!
 #[allow(clippy::too_many_arguments)]
@@ -1405,11 +1393,11 @@ fn step_magic_flashes_and_lights(
     }
 }
 
-/// M4: Live AI follower & combatant loop for Conjured Summons.
+/// Live AI follower & combatant loop for Conjured Summons.
 ///
 /// Ticks expiration timers, follows the player smoothly along ground terrain, engages
 /// nearby living hostiles within [`SUMMON_AGGRO_RADIUS`], emits real [`ActorStrike`]
-/// attacks (`1.0×` difficulty-exempt per `GAP-03`), and swaps idle/walk/attack `.kf` clips!
+/// attacks (`1.0×` difficulty-exempt), and swaps idle/walk/attack `.kf` clips!
 #[allow(clippy::too_many_arguments)]
 fn step_live_summon_ai(
     mut commands: Commands,
@@ -1453,7 +1441,7 @@ fn step_live_summon_ai(
         ai.attack_cooldown = (ai.attack_cooldown - dt).max(0.0);
         ai.attack_anim_secs = (ai.attack_anim_secs - dt).max(0.0);
 
-        // P1-08: Restrict summon targeting strictly to actively hostile actors
+        // Restrict summon targeting strictly to actively hostile actors
         // (never followers, friendly NPCs, or non-hostile neutral guards).
         let nearest_enemy = hitvols.as_deref().and_then(|hv| {
             hv.living
@@ -1585,7 +1573,7 @@ fn sync_bound_gear_fallback_transforms(
     }
 }
 
-/// M3: Live Bevy gameplay & visual consumers for core 145 MGEF families:
+/// Live Bevy gameplay & visual consumers for core 145 MGEF families:
 /// - `Light` (`LGHT`) orbiting `PointLight`
 /// - `Night-Eye` (`NEYE`) cool-blue ambient vision light
 /// - `Detect Life` (`DTCT`) glowing purple-pink EFSH aura on living/undead/invisible actors in cell
@@ -1717,7 +1705,7 @@ fn sync_oblivion_mgef_world_effects(
         commands.entity(e).try_despawn();
     }
 
-    // 7. Detect Life (`DTCT`): glowing purple-pink EFSH aura on living actors within current cell (`GAP-18`).
+    // 7. Detect Life (`DTCT`): glowing purple-pink EFSH aura on living actors within current cell.
     if rt.actor.detect_life_radius > 0.0 {
         if let (Some(p), Some(hv)) = (player.as_deref(), hitvols.as_deref()) {
             let max_r = rt.actor.detect_life_radius * UNITS_PER_FOOT;
@@ -1726,7 +1714,7 @@ fn sync_oblivion_mgef_world_effects(
                 if dist_sq(p.feet, feet) <= max_r2 {
                     efsh_out.write(OblivionEfshVisualRequest {
                         target: FormId(fid),
-                        shader_id: FormId(0x0000_D7C7),
+                        shader_id: FormId(0), // the effect record names its shader; none is named here (#54)
                         usage: nvf_oblivion::oblivion_magic::EfshUsage::Hit,
                         fill_texture: String::new(),
                         edge_texture: String::new(),
@@ -1751,7 +1739,7 @@ fn sync_oblivion_mgef_world_effects(
                 }
                 efsh_out.write(OblivionEfshVisualRequest {
                     target: fid,
-                    shader_id: FormId(0x0000_BA4A),
+                    shader_id: FormId(0), // the effect record names its shader; none is named here (#54)
                     usage: nvf_oblivion::oblivion_magic::EfshUsage::Hit,
                     fill_texture: String::new(),
                     edge_texture: String::new(),
@@ -1762,7 +1750,7 @@ fn sync_oblivion_mgef_world_effects(
             }
         }
         if let Some(ai_state) = ai_sys.as_deref_mut() {
-            // P1-07: Restore saved baseline AI fields when Illusion effects expire.
+            // Restore saved baseline AI fields when Illusion effects expire.
             let expired: Vec<FormId> = ai_baselines
                 .keys()
                 .copied()
@@ -1815,7 +1803,7 @@ fn sync_oblivion_mgef_world_effects(
                     }
                 }
             }
-            // P1-07: Wire Reanimate queue (Staff of Worms / Reanimate spell) onto AI state,
+            // Wire Reanimate queue (Staff of Worms / Reanimate spell) onto AI state,
             // enforcing dead simulation state and `max_level` against the target actor's level.
             for (target_fid, max_level) in ae.pending_reanimates.drain(..) {
                 let is_dead = script
@@ -1886,7 +1874,7 @@ fn sync_oblivion_mgef_world_effects(
         } else {
             ae.pending_reanimates.clear();
         }
-        // P1-07: Dispatch any remaining queued SEFF script effects before draining.
+        // Dispatch any remaining queued SEFF script effects before draining.
         if !ae.pending_script_effects.is_empty() {
             if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
                 for (spell_id, target_id) in ae.pending_script_effects.drain(..) {

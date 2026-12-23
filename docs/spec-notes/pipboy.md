@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/pipboy.rs` (state, keys,
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/pipboy.rs` (state, keys,
 pointer, the image the menus are drawn into), `pipboy/frame.rs` (what every page shares),
 `pipboy/items.rs`, `stats/`, `data.rs` and `data/` (the pages), `pipboy/test_aid.rs`;
 `engine/nvforever/src/pipboy_arm.rs` (the model's screen, glows and buttons),
@@ -28,7 +28,7 @@ it), `engine/nvf-assets/src/texture.rs` (`pc_texture`).
   `fBlurRadiusPipboy=3.5`, `fBlurIntensityPipboy=0.25`, `fScanlineScalePipboy=50`,
   `bEnableFlickerPipboy=1`; `[InterfaceFX]` `fBrightenPipboy=1.3000`,
   `bEnableScanlinesPipboy=1`, `fVertHoldChance=0.08`, `fShudderChance=0.20` (under
-  ";pipboy menu transitions"). NVForever never reads the INIs at run time; the values
+  ";pipboy menu transitions"). TES4Forever never reads the INIs at run time; the values
   are built in where used.
 - The menus' own words (`&-sInventoryItems;` and the like) are game settings that the
   masters do not hold (only 130 string settings are in `FalloutNV.esm`, none of these)
@@ -38,7 +38,7 @@ it), `engine/nvf-assets/src/texture.rs` (`pc_texture`).
 
 ### First-person script animations while the device is open
 
-[reported in NVForever: owner's 060d playtest, 2026-11-17] The device can be invisible with
+[reported in TES4Forever: owner's 060d playtest, 2026-11-17] The device can be invisible with
 holstered hands or no weapon while an opening with a drawn weapon works. The
 engine log records a first-person script animation above the built-in Pip-Boy
 layer during affected openings; a successful menu phase does not establish a
@@ -60,7 +60,7 @@ Closing the device returns to the world clock without a jump.
 
 [documented: GECK wiki GetGlobalAnimTime] The argument chooses first-person
 animation time; the page does not specify menu pause behavior. The menu clock
-mapping above is NVForever behavior, not established native pause parity.
+mapping above is TES4Forever behavior, not established native pause parity.
 Authored core and CPU pose regressions exercise this mapping; their execution
 and an installed-profile replay are recorded separately. No model visibility
 override or suppressed readiness warning is part of this change.
@@ -102,12 +102,12 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
   | 0.73 | 32° down, edge on, going away |
 
   So the clip both brings the Pip-Boy up (to `Hit`) and puts it away (after `Hit`).
-  NVForever holds it at `Hit` while the menus are open and plays on to the end when they
+  TES4Forever holds it at `Hit` while the menus are open and plays on to the end when they
   close [hypothesis: the original does the same; the owner saw it come up and go
   straight back down when it was played to the end]. It fades in over its first 8
   frames and out over its last 8 [hypothesis: frames at 30 a second].
 - **Field of view** [documented: the INI]: the arms are drawn as through a view of 47°
-  (`fPipboy1stPersonFOV`) while the Pip-Boy is up. NVForever draws them bigger about the
+  (`fPipboy1stPersonFOV`) while the Pip-Boy is up. TES4Forever draws them bigger about the
   eye across the view, by the ratio of the two views' half-widths (1.76 at the default
   75°), eased with the clip, instead of with a camera of their own [design]. On the
   owner's ITEMS screenshot and ours the device then stands in the same place to a few
@@ -191,7 +191,7 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
   screenshot, the canvas fills 0.8 of the texture each way (the menus were 1.07 times as
   wide and 1.10 times as high as a fill of 0.75 gave): a 1024 × 768 canvas in the top
   left of a 1280 × 960 image. So the screen shows the canvas to about 964 across and 731
-  down. NVForever draws the menus into such an image (interface lengths are its pixels)
+  down. TES4Forever draws the menus into such an image (interface lengths are its pixels)
   and puts it on the screen as it is.
 - **Stock screen bounds** [observed: read-only extraction of the first-person
   `pipboyarm.nif` and `pipboyarmfemale.nif` from a staged `Fallout - Meshes.bsa`,
@@ -206,7 +206,7 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
   Style Pip-Boy 3000 v1.0 male arm retained stock bounds. With its 56 screen UV
   pairs normalized to [0, 1] on each axis in a synthetic control, the original
   menu left more unused glass on the right and bottom.
-- **Screen mapping and selection** [design] NVForever uses a zero origin and 0.8
+- **Screen mapping and selection** [design] TES4Forever uses a zero origin and 0.8
   extent for every screen mesh and selects one eligible visible screen for
   the menu material, mouse, touch, map projection and aim aid. Input uses the
   selected screen's posed geometry and the inverse of the canvas mapping.
@@ -298,7 +298,7 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
     median (runs of 1.6 rows on average), and a quarter of its steps go down while the wave
     rises. An empty stretch varies by 0.61 levels from frame to frame (standard deviation) without
     the beam. Noise or a dither breaks the steps up [hypothesis: which, and where, is not known].
-  NVForever (`device_screen.rs`): a rise of 130 canvas units and a leading edge of 43, 173 in
+  TES4Forever (`device_screen.rs`): a rise of 130 canvas units and a leading edge of 43, 173 in
   all (`BEAM_RISE`, `BEAM_EDGE`, `BEAM_HEIGHT`: the measured 72 and 24 rows at the 1.8 a row
   above, 129.6 and 43.2, rounded), the Pip-Boy's colour
   lightened 0.2 towards white at a fitted alpha of 0.016 at the peak, over the pages and under
@@ -335,7 +335,7 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
     edge wrapping in, the undercoat, or black) was not looked at.
   - A tab change is a small brighten and nothing more: a gain of about 1.05 and +3.5 levels at
     once, +2 at 100 ms, gone by about 200 ms, the new tab there from the first shot.
-  NVForever (`pipboy/transition.rs`, all its numbers there): when the page on the arm changes, a
+  TES4Forever (`pipboy/transition.rs`, all its numbers there): when the page on the arm changes, a
   transition of that kind runs on the real clock, held under the pause menu (its time stops
   and the picture stays): the wash by the table above, 225 ms; the shudder's steps, 245 ms; the
   vertical hold's roll from 40 to 255 ms, 270 ms (its wash stretched to the length); a tab's
@@ -358,7 +358,7 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
   titles, the same along rows and columns, where the pointer's own hard edge measures 0.8. With
   `fBlurRadiusPipboy` and `fBlurIntensityPipboy` at 0 they measure the same, so that blur is not
   what softens them; what does is not known (`fBlurRadiusMenus=0.30` is a [hypothesis]).
-  NVForever: the screen's material reads the menus' picture through a 3 x 3 tent of taps 0.4 of
+  TES4Forever: the screen's material reads the menus' picture through a 3 x 3 tent of taps 0.4 of
   a view pixel apart (`device_screen.rs` `TEXT_SOFTEN`) [observed: the same measure on this
   engine's 1280 x 720 shots (scenario `pipboy-screen-text`): none 1.48 to 1.60 px, 0.75 1.69 to
   1.96, 0.4 S.P.E.C.I.A.L. 1.59, Skills 1.59, ITEMS 1.58, DATA 1.66, Status 1.62 (the
@@ -366,13 +366,13 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
   noise of 1.35 display levels' reach, new every frame (`SCREEN_NOISE`; about 0.6 levels once
   rounded) [design], on the model only.
 - **Brightness of the drawn picture** [observed: S.P.E.C.I.A.L. and Status at 1280 x 720, the
-  original's private job pipboy_fx_still against NVForever's scenario pipboy-screen-text]: the
+  original's private job pipboy_fx_still against TES4Forever's scenario pipboy-screen-text]: the
   original's text peaks at 1.31 times its lines' brightness (heading line 128 red, names 168);
-  drawn at the menu files' 255, NVForever's peaked at 1.57 (129 and 202). The same holds for
+  drawn at the menu files' 255, TES4Forever's peaked at 1.57 (129 and 202). The same holds for
   the pictures the text's brightness tints: the S.P.E.C.I.A.L. Vault Boy reads 191 red at its
   99th percentile and 80.7 on average in the original, 212 and 96.2 at 255; the Status page's
   bright parts 114 at the 95th percentile, 169 at 255; the bars sit at the screen's red ceiling
-  (about 205 to 212) either way. On the device NVForever draws the hand-built pages' text (and
+  (about 205 to 212) either way. On the device TES4Forever draws the hand-built pages' text (and
   so their pictures) at 213 (`frame.rs` `DEVICE_TEXT`, chosen by `Kit::text`): names 167, Vault
   Boy 190 and 85.5, Status 144, lines unchanged [observed: the same scenario]. Why the
   original's drawn picture comes out dimmer is [hypothesis]; the dimmed text (128) is not
@@ -440,7 +440,7 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
   `sMaintainItem`, `sLevelAbbrev` [observed: a Russian install's language plugin
   defines each, and its text there is the word of that place, 2026-11-08]. The English
   masters define none of them [observed: FalloutNV.esm and the add-ons], so an English
-  install shows NVForever's own words; a plugin that defines one is drawn with its
+  install shows TES4Forever's own words; a plugin that defines one is drawn with its
   text (`pipboy::labels`) [design].
 - **The hints' words** (#1896, #1897). The ITEMS and DATA hints and the mod menu's read
   their settings the same way: `sInventoryRepair`, `sMaintainItem`, `sInventoryMod`,
@@ -448,12 +448,12 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
   "Maintain", "Mod", "Exit", "Challenges"); `sPlaceMarker`, `sShowLocation`,
   `sShowActiveNotes`, `sShowAllNotes`, `sNextChallenge`, `sInventoryEquip`,
   `sInventoryDrop`, `sInventoryHotKey`, `sTravel`, `sMakeActiveQuest`, `sPlayAudio`,
-  `sStopAudio`, `sTune` with NVForever's labels in the game strings table
+  `sStopAudio`, `sTune` with TES4Forever's labels in the game strings table
   (`fnv_ui::strings`: "Place Marker", "Show Location", "Active Notes", "All Notes", "Next
   Challenge", "Equip", "Drop", "Hotkey", "Travel", "Set Active", "Play", "Stop", "Tune
   In"; `labels::built_in_label`) [documented: the setting names and the menus that use
   them, as that table cites them; design: the words]. "Use" (aid, books) and "Unequip"
-  (what is worn) have no setting named and stay NVForever's own words [design].
+  (what is worn) have no setting named and stay TES4Forever's own words [design].
 
 ## 5. The pages
 
@@ -603,12 +603,12 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
       40 px is about 43 units, our first row's letters stand 42.5 under the Caps card's].
       With the keyboard the same column holds Repair and, on Weapons, Mod under it. The
       keys may reach 45 past the menus' rectangle (the lit screen ends about 49 past the
-      heading at the first row on NVForever's 1280 × 720 frame); when the widest would
+      heading at the first row on TES4Forever's 1280 × 720 frame); when the widest would
       run further (a long key name, as the mod menu's "Enter)"), the whole column moves
       left until it ends there, the words still on one line [design]. The column lies inside the picture's documented box (450 to 830), as
       the original's words do; it is drawn after the picture, over it, so no picture
       hides a hint (before 2026-11-09 the 10mm Pistol's picture covered "Drop" on
-      NVForever's own frame). Until
+      TES4Forever's own frame). Until
       2026-11-09 the order was Repair, Mod, Equip, Drop, Hotkey, 47 apart, each whole hint
       right-aligned 10 short of 855.
   - The mod menu (`item_mod.rs`): weapon-mods.md §5. Its two hints are a column as the
@@ -625,7 +625,7 @@ root's ECS `Visibility` synchronized with `Rig::shown`.
 
 ### 5.1 STATS
 
-NVForever capture (2026-12-03, 1280 × 720, screen mode): on the 255-plugin
+TES4Forever capture (2026-12-03, 1280 × 720, screen mode): on the 255-plugin
 TTW profile with Vanilla UI Plus and Pip-Boy UI Tweaks, the page buttons
 overlapped the Stats figures and the Items carry-weight value.
 
@@ -638,7 +638,7 @@ sources for the mod layout.
 [Version 9.48 archive](https://www.moddb.com/mods/vanilla-ui-plus/downloads/vanilla-ui-plus-nv)
 and [changelog](https://www.moddb.com/mods/vanilla-ui-plus/news/vanilla-ui-plus-changelog).
 
-[design] The NVForever screen shell keeps its page buttons and matching
+[design] The TES4Forever screen shell keeps its page buttons and matching
 hitboxes on the heading rule (`foot = MAIN.min.y + THICK`) for stock Stats,
 Items and Data pages so they look unchanged. Only when visible heading text
 actually intersects those on-the-line boxes (such as modded heading cards or
@@ -695,7 +695,7 @@ is the top left 85 × 92 of `head.dds`) [observed].
     to the limbs: aid-items.md §3.
     [design: `engine/nvf-play/src/pipboy/stats/mod.rs`, `stats/read.rs`, `pad.rs`;
     #1898] The middle hint uses `sSwitchLimbs` through `ui_loading::game_string`,
-    with the repository's string table as fallback (NVForever's own label) [design:
+    with the repository's string table as fallback (TES4Forever's own label) [design:
     `crates/fnv-ui/src/strings.rs`, entry `sSwitchLimbs`]. Its labels follow the other
     hints: keyboard X, Xbox X, PlayStation Square. Pressing it or clicking its hint
     cycles body → head → torso → left arm → right arm → left leg → right leg → body.
@@ -784,7 +784,7 @@ is the top left 85 × 92 of `head.dds`) [observed].
   The list 500 wide from 40, 100, nine rows [hypothesis: the file's height, 542 from
   100, would reach the tab line]. Reputations: those with fame or infamy [hypothesis],
   the selected one's picture (REPU ICON, zoom 150) and its title by the levels of fame
-  and infamy, in NVForever's own words (`crate::reputation::TITLES`) [design, #2982;
+  and infamy, in TES4Forever's own words (`crate::reputation::TITLES`) [design, #2982;
   the data holds no title setting], and
   "Fame n, Infamy n" [design]. Statistics: the 43 New Vegas names [documented: GECK wiki
   GetPCMiscStat] in the order of their codes [observed: the owner's screenshot of the
@@ -798,7 +798,7 @@ is the top left 85 × 92 of `head.dds`) [observed].
   `sKarmicTitleNeutral01`) [observed: `fnvtool esm inventory`: FalloutNV.esm holds 53 of
   the 90, levels 1, 2, 9, 11, 13, 15 and 20–30 in each column, 14 for Good and Evil, 28
   for Neutral and Evil, 8 for Evil; the DLC masters hold none]. The original shows a
-  title at the other levels too, from text that is not in the data, which NVForever
+  title at the other levels too, from text that is not in the data, which TES4Forever
   does not copy (LEGAL.md; #2983): a level without a setting takes the nearest level
   below with one in the same column, else the nearest above, and a load order with no
   title in the column shows the alignment word [design: `fnv_game::karma_titles`]. A
@@ -839,7 +839,7 @@ this out at run time"; numbers appear only where they explain an incompatibility
 tagged: the tree by `fnvtool ui tree` (values, tile names, template names); the file and its
 includes by `fnvtool bsa extract`, read privately; and a private copy of those files laid over
 Data with `--overlay` and read back with `fnvtool ui tree`, called "the overlay". What the overlay
-shows is that authored overlay under **NVForever's evaluator**: it is no reading of the original
+shows is that authored overlay under **TES4Forever's evaluator**: it is no reading of the original
 and does not check the evaluator. `NOGLOW_BRANCH` is empty.
 
 **What the original was seen to do** [observed: private job pipboy_special_a, the original
@@ -972,7 +972,7 @@ reader keeps as plain text (menu-xml.md §2.4) [observed: the vanilla files, by 
 The tile would show those characters, and neither the masters nor `BUILT_IN` have a setting of that
 name. Code replaces them with `Page::title`, the hand-built page's own word, only while the string
 still is such an unresolved name, and leaves a replacement's or a script's text alone [design: the
-string rule, LEGAL.md: a word NVForever writes, none taken from the original's screen].
+string rule, LEGAL.md: a word TES4Forever writes, none taken from the original's screen].
 What the original does with it: not known; capture.
 
 **What the page needs of `screen()`**, the question menu-xml.md §4.2 leaves open for the Pip-Boy.
@@ -1103,13 +1103,13 @@ left empty.
 | `stats_karma_title/string`, `visible` | the title **where a setting holds it**, else empty: `KARMA_TITLES` is no data file's and is not written behind the switch | `Snapshot::karma_setting_title`, "--" without the scripts' game |
 | `stats_reputation_image/filename`, `stats_reputation_title/string`, `stats_reputation_rep_title/string`, each `visible` | the picture, title and name of a row pointed at; nothing while none is [observed: the runs, unlike the other lists' display; hypothesis: and none after the pointer leaves] | `Standing`, `StatsView::highlight` |
 | `stats_genrep_button/_PCButtonText` | the switch's key: `sPCMenuHintR`, with a controller the button's name, as Take All's | `pad::game_hint` |
-| `stats_genrep_button/button_text/string` | with the reputations up the setting `sStatsGeneral`, a word of a replacement's own standing; with the statistics NVForever's "Reputation" | below |
+| `stats_genrep_button/button_text/string` | with the reputations up the setting `sStatsGeneral`, a word of a replacement's own standing; with the statistics TES4Forever's "Reputation" | below |
 
 **The switch's words.** The file's use of `sStatsGeneral` on this button lacks the closing `;`
 (menu-xml.md §2.4), so the reader keeps the characters as plain text where every closed name is
 read from the settings at load; left alone they showed on the page. The other word is in no file
 and has no setting [observed: FalloutNV.esm's GMST list; the original's code writes it, and it is
-wider], so it is NVForever's own, the list's name, the hand-built page's since before any shot of
+wider], so it is TES4Forever's own, the list's name, the hand-built page's since before any shot of
 this page (§5.1). The button is never its key alone [observed: the runs]. A click is
 `StatsTile::Switch` and `StatsView::switch`; R stays `stats::keys`, and R, E, X and the controller's
 A, Y and X join `HAND_BUILT_KEYS`, since the root binds those keys [documented: its `_PCButton_*`] and
@@ -1120,7 +1120,7 @@ tile in the file holds it), the button's alternating names, the line of an empty
 "Fame n, Infamy n" (§5.1).
 
 **Words written** on these tabs, by source: record data (AVIF, PERK and REPU FULL, DESC, ICON); the
-settings `sKarmicTitle…`, `sStatsGeneral`, `sPCMenuHintR` or the pad's own names; NVForever's own
+settings `sKarmicTitle…`, `sStatsGeneral`, `sPCMenuHintR` or the pad's own names; TES4Forever's own
 "Reputation", the "(n)" of a rank; figures, and the "--" of §5.1.1. From the model and no data file,
 as on the hand-built page: the 43 statistics' names (`misc_stats::NAMES`) [documented: GECK wiki
 GetPCMiscStat, a script function's argument], reputation titles (`reputation::TITLES`) [documented:
@@ -1192,7 +1192,7 @@ none and the model no such list. The left bracket on the needs' pages has no lab
 
 **Words written** on Status, by source: record data (the items' FULL, the effects' names); the
 settings `sPCMenuHint*`, `sStatsLVLAbbrev`; `model::changes_text` of AVIF short names; figures and
-NVForever's punctuation.
+TES4Forever's punctuation.
 
 **Not known; capture**, for these tabs: a lit Stimpak's first HP; a rank of 1 of a perk with more; an
 empty Perks list; a limb's click and a hint's click in the original, what they use and ask; whether
@@ -1254,9 +1254,9 @@ and the box follow `_CurrentTab` in the file, and a tab's word on its own `strin
 
 | Written | Source |
 |---|---|
-| The tabs: `sInventoryWeapons` … `sInventoryAmmo` where the load order defines them (§4, through `pipboy::labels` as the hand-built page), else "Weapons", "Apparel", "Aid", "Misc", "Ammo" (`TAB_WORDS`) | "Apparel" is the data's word [observed: FalloutNV.esm MESG `HelpApparel`, repair.md §5; #1740]. The other four cite no record: generic words for the kinds of item, chosen as NVForever's own. The English masters' string settings hold none of the five [observed]; a localized install's language plugin defines them (§4). All five fallbacks are the same as `Page::tabs`', tagged as read off the owner's screenshots; that list is not read, and the likeness is for the maintainer's eye. |
-| Headline and card titles where the label leaves no room: "Wt" (`IM_Headline_PlayerWGInfo`), "Str" (`StrengthReqInfo`), `sStatsCNDAbbrev` (`ConditionInfo`) | NVForever's own short words, and the strings table's, only while the title is still a built-in label: a plugin's setting stands (`Ui::built_in_label`). |
-| Repair's word on an item that needs no repair: `sMaintainItem`'s text where the load order defines it (§4, as the hand-built hint), else "Upkeep" | "Upkeep" is NVForever's own: the English masters define no `sMaintainItem` (§4), and the data's help text has only "maintained". The hand-built hint keeps its "Maintain" (`fnv_game::repair::hint`) [observed, repair.md §5]. |
+| The tabs: `sInventoryWeapons` … `sInventoryAmmo` where the load order defines them (§4, through `pipboy::labels` as the hand-built page), else "Weapons", "Apparel", "Aid", "Misc", "Ammo" (`TAB_WORDS`) | "Apparel" is the data's word [observed: FalloutNV.esm MESG `HelpApparel`, repair.md §5; #1740]. The other four cite no record: generic words for the kinds of item, chosen as TES4Forever's own. The English masters' string settings hold none of the five [observed]; a localized install's language plugin defines them (§4). All five fallbacks are the same as `Page::tabs`', tagged as read off the owner's screenshots; that list is not read, and the likeness is for the maintainer's eye. |
+| Headline and card titles where the label leaves no room: "Wt" (`IM_Headline_PlayerWGInfo`), "Str" (`StrengthReqInfo`), `sStatsCNDAbbrev` (`ConditionInfo`) | TES4Forever's own short words, and the strings table's, only while the title is still a built-in label: a plugin's setting stands (`Ui::built_in_label`). |
+| Repair's word on an item that needs no repair: `sMaintainItem`'s text where the load order defines it (§4, as the hand-built hint), else "Upkeep" | "Upkeep" is TES4Forever's own: the English masters define no `sMaintainItem` (§4), and the data's help text has only "maintained". The hand-built hint keeps its "Maintain" (`fnv_game::repair::hint`) [observed, repair.md §5]. |
 | Row names | Record data (`look::row_text`, the count in brackets). |
 | Cards' values, the headline's values, `IM_StrReq` | Figures from the model and record data; "--" for what is unread, as the hand-built page. |
 | `AmmoInfo`'s title | Record data, or armour's class by the model's word (`item_card`, `info_of`), as the container's. |
@@ -1363,7 +1363,7 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     R (the file's PC hint for R names this tile) [documented]. The file also turns it on
     for the maps with a controller, but the original's controller screenshots show no Y
     hint on either map [observed: issue #1897, Local Map "Place Marker X)" alone, World
-    Map "Travel A)" and "Place Marker X)"]: NVForever follows the screenshots there; the
+    Map "Travel A)" and "Place Marker X)"]: TES4Forever follows the screenshots there; the
     file's rule for the maps is not seen.
 
   So with the **keyboard and mouse** [documented, the rules above, and observed for the
@@ -1398,13 +1398,13 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     not followed (`crate::holotape`; no master's Sound note names a sound, holotapes.md
     §2), so its hint stays Play, which is what a second press does (it plays the sound
     again) [design; `data.rs::audio_hint`].
-  - **Words**: the settings' texts, which the masters do not hold (§1), else NVForever's
+  - **Words**: the settings' texts, which the masters do not hold (§1), else TES4Forever's
     labels for them in the game strings table (`fnv_ui::strings`,
     `labels::built_in_label`): `sTravel` "Travel", `sMakeActiveQuest` "Set Active",
     `sPlayAudio` "Play", `sStopAudio` "Stop", `sTune` "Tune In", `sPlaceMarker` "Place
     Marker", `sShowLocation` "Show Location", `sShowActiveNotes` "Active Notes",
     `sShowAllNotes` "All Notes", `sNextChallenge` "Next Challenge". `sChallengeToggle` has
-    no label in that table and keeps NVForever's own "Challenges"
+    no label in that table and keeps TES4Forever's own "Challenges"
     (`labels::label`) [design]. The words on the original's screenshots that no data file
     holds are not copied (LEGAL.md).
   - **Their places** (`frame::Ctx::hint_column`, as the ITEMS page's, §5): the first row
@@ -1414,7 +1414,7 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     heading's right end (at 1440 to 1448 px against the heading's 1442 to 1451); the rows'
     letters 43 px apart on Quests and Misc (tops 231 and 274 px), as the ITEMS column's
     42 to 43 px; the first row's letters 77 px under the heading's line, 0.155 of the way
-    from the heading's line to the tab line, against 0.150 on NVForever's frame before
+    from the heading's line to the tab line, against 0.150 on TES4Forever's frame before
     this change, whose first row stood at the same 75]. A click box per row: its word and
     key widened by the file's box, 20 across and 15 up and down, so the boxes of rows 46
     apart meet [documented: `_horbuf`, `_verbuf`]. The hints are spawned after the page's
@@ -1449,7 +1449,7 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
   first seen together by FormID from the highest [hypothesis: fits the screenshot's
   order, the add-ons' quests (01…–04…) on top, "Back in the Saddle" (0010A214) before
   "They Went That-a-Way" (000842DD), the completed "Ain't That a Kick in the Head" last].
-  "Newest" is when NVForever first saw the quest listed (looked at four times a second;
+  "Newest" is when TES4Forever first saw the quest listed (looked at four times a second;
   not saved). Done quests are drawn at half strength [hypothesis: greyed on the
   screenshot]. The active quest's square is filled; a click or Enter on a running quest
   makes it active [hypothesis: the PC's form of "Make Active Quest"]; until the player
@@ -1557,7 +1557,7 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     outdoor quest markers in any family worldspace use the same projection
     [observed: run08 captures of MapMenu traits, 2026-11-07].
   - The menu file keeps the picture's edges at most to the window's middle
-    [documented: `map_menu.xml`]; NVForever opens centred on the player, pans when
+    [documented: `map_menu.xml`]; TES4Forever opens centred on the player, pans when
     dragged, and zooms 1.25 a wheel step from 1 to 4 times
     [design: `engine/nvf-play/src/pipboy/data.rs`].
   - Map markers: references of the `MapMarker` STAT (0x10) with `XMRK`; name `FULL`, type
@@ -1632,7 +1632,7 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     with a reputation (`REFR WMI1`) carries its reputation in parentheses on a
     second line in the original [observed: run08 captures of MapMenu traits,
     2026-11-07]. The field is the reputation shown on hover [documented: GECK wiki
-    Reference, Map Marker]. NVForever keeps its current reputation name and standing
+    Reference, Map Marker]. TES4Forever keeps its current reputation name and standing
     wording; that wording remains the maintainer's open review item
     [design: `engine/nvf-play/src/pipboy/data/model.rs::reputation_line`;
     `docs/owner-review.md`].
@@ -1678,9 +1678,9 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     `sLeaveMarker` [documented: the GECK wiki's Complete List of GameSettings names
     them; which setting holds which answer is matched to the box's texts]. FalloutNV.esm
     and the add-ons define none of them [observed: fnvtool's GMST inventory of every
-    master, 2026-11-10], so an English install shows NVForever's own words, written for
+    master, 2026-11-10], so an English install shows TES4Forever's own words, written for
     this box (`marker::Words`; LEGAL.md) [design]; a plugin that defines a setting wins.
-    NVForever's box is the fast-travel question box (`travel::Popup`, its keys and
+    TES4Forever's box is the fast-travel question box (`travel::Popup`, its keys and
     clicks: Up/Down, Enter, Y the first answer, N the last). An answer the pointer is on
     takes the choice only once the pointer moves more than 2 units after a key moved it:
     the box is drawn anew as its choice moves and the answer under a resting pointer was
@@ -1693,7 +1693,7 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     Map, the World Map shows it at the matching world position, and the other way
     round. It is the scripts' marker too: JohnnyGuitar's SetCustomMapMarker "functions
     the same as setting the marker within the map menu in the Pip-Boy" [documented: GECK
-    wiki SetCustomMapMarker], so NVForever keeps it in the game
+    wiki SetCustomMapMarker], so TES4Forever keeps it in the game
     (`fnv_game::Game::custom_map_marker`, the worldspace outdoors or the interior cell,
     and the point; docs/spec-notes/ext-jg8.md) and the Pip-Boy reads and writes that one
     [design]. On the World Map the spot is the position under the box's middle in the
@@ -1703,7 +1703,7 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     only [design].
   - Drawn: a tile `glow_hud_compass_pc_marker.dds` at depth 5, over the quest markers
     (4), as wide as the quest markers on both maps (50.59 on the World Map, 75 on the
-    Local Map in the capture). NVForever draws it as a quest marker is drawn (size, the
+    Local Map in the capture). TES4Forever draws it as a quest marker is drawn (size, the
     1.25 height, the 15, 5 nudge, the Local Map's clamp to the window) one step above
     them [hypothesis: the quest markers' templates, `WorldMapQuestMarkerTemplate`,
     `LocalMapQuestMarkerTemplate`, whose width the capture's matches].
@@ -1717,13 +1717,13 @@ fonts) and the owner's five DATA screenshots (§1), compared at 1280 × 720 with
     away) and `rotateangle` its direction (0.377 for a target up and to the right). With
     the active quest's target on the map one chain runs from the arrow to it; with a
     custom marker placed too, a second chain runs from the arrow to the marker (two
-    nodes at the arrow, one at each target) [observed]. NVForever draws one line from the
+    nodes at the arrow, one at each target) [observed]. TES4Forever draws one line from the
     arrow to the custom marker and one to each quest target the World Map shows, a node
     at each end, the file repeated along the line at its 64 × 16 shape at the line's
     height [hypothesis: the tiling; one line per target where there are several]; a
     target nearer than 4 has none (the capture's −2.1 wide line).
   - Not captured: whether the original keeps the marker in its saves (the capture's save
-    was made before any marker existed) [hypothesis: it does]. NVForever saves it
+    was made before any marker existed) [hypothesis: it does]. TES4Forever saves it
     (`custom_map_marker` in the engine's part of a save, the worldspace or cell moved to
     the current load order, dropped with a plugin no longer loaded) and puts it back into
     the restored game before the LoadGame and PostLoadGame handlers and the Script
@@ -1804,7 +1804,7 @@ what the original writes into the traits below is not known unless tagged.
 **This slice draws every tab: the Local Map, the World Map, Quests, Misc and Radio** [design,
 #1513]. Both maps are drawn from the file through one viewport the hand-built page shares
 (`pipboy/data/view.rs`, `MapView`, below); their picking stays the model's. The Local Map's picture
-is NVForever's own outline of the place (§5.3), given to the tile painter as a runtime picture.
+is TES4Forever's own outline of the place (§5.3), given to the tile painter as a runtime picture.
 Radio's waveform in the file is `MM_Waveform`, an image the code gives an animation ("set in code",
 which one not known); it stays hidden, and the hand-built trace of the radio's loudness (§5.3) is
 painted over the file's own frame of the panel (below). The page goes over to its tiles and back as
@@ -1955,12 +1955,12 @@ is drawn.
 
 | Model (`pipboy::data`) | Tile, trait | Notes |
 |---|---|---|
-| The picture, its size at 1 (`MNAM`) and the magnification | `MM_WorldMap_ParentImage`: `filename`, `filewidth`, `fileheight`, `_Magnification`; `x`, `y`, `width`, `height` and `dragdeltax`/`dragdeltay` from `MapView`, put right on every pass | The place is written, not left to the file's expressions: they would read a drag NVForever does not feed. The children keep the file's hierarchy and texture coordinates, so a pan or a zoom moves the picture alone and the file's expressions place the rows on it. |
+| The picture, its size at 1 (`MNAM`) and the magnification | `MM_WorldMap_ParentImage`: `filename`, `filewidth`, `fileheight`, `_Magnification`; `x`, `y`, `width`, `height` and `dragdeltax`/`dragdeltay` from `MapView`, put right on every pass | The place is written, not left to the file's expressions: they would read a drag TES4Forever does not feed. The children keep the file's hierarchy and texture coordinates, so a pan or a zoom moves the picture alone and the file's expressions place the rows on it. |
 | The picture drawn | none in the tree: the page paints a piece of its own from the hotrect's traits as resolved (`map_menu::map_picture_piece`): its `filename` (the model's, or what a script wrote since), stretched over its place and size, at its `alpha` (128) and `brightness` in the colour its `systemcolor` above gives, at its depth (under its rows), cut to the map's window | The tile painter paints no hotrect's picture, and no hotrect with a `filename` is painted in general; the original's code draws this one in a way not known. Nothing is added to the game's tree. |
 | The widths | the hotrect's `user0` 24, `user1` 56, `user2` 40 | The hand-built page's sizes (§5.3). |
 | The markers the player knows (`known`), by reference | `MapMarkerTemplate` rows under the hotrect, kept by the marker's FormID: `_x`/`_y` (§5.3's projection, each marker by its own worldspace's numbers), `filename` (its icon, `model::marker_icon`), `_selected` (the marker the highlight box is on, the model's pick), `_LocationName`, `_MarkerIndex` | Made once and kept across frames and while the page goes down and up; a marker found or gone adds or unloads its row alone, and a frame whose markers did not change writes none of them (a pan or a zoom writes only the picture). The original makes them every update. |
 | The active quest's targets, by reference; the custom marker | `WorldMapQuestMarkerTemplate` rows under the hotrect: `_x`/`_y`, `filename` (`glow_hud_compass_objective_marker.dds`; the custom marker's `glow_hud_compass_pc_marker.dds` at depth 5) | The custom marker from the quest markers' template [hypothesis: the capture shows it as wide as they are, §5.3]. |
-| The dotted lines (#2054) | `WaypointTemplate` nodes under the hotrect at the arrow (named `WaypointStart`) and at each line's end (`WaypointIcon`); under the start node a `PathLineTemplate` line to each end: `user0` its length at a magnification of 1 (the window's units), `rotateangle` its direction (radians, counter-clockwise from the window's +x axis, y down); each line marked `OUTSIDE_CLIP`, so the map's window cuts it and its node's `clips` does not (#4685: the node's box had cut it to nothing outside the node) | As the hand-built lines (§5.3); one line per end from the arrow [hypothesis there]. The tile painter turns the line by `rotateangle` about the file's `rotateaxisx`/`rotateaxisy` (its left middle), counter-clockwise with y down [observed: menu-xml.md §3.1.4; pipboy.md §5.3]. The nodes' and lines' size, `zoom`, `tile` and brightness are the file's (their brightness the arrow's, above). The original's line to the custom marker shows as small separate dots; its node read `width` 17.41, its line `height` 5.804, `rotateangle` 0.377 and -0.01 (radians) and `user0` the line's width plus 4 [observed: a capture of the original's World Map at 1280x720, 2026-11, heading 0]: radians and the length less 4 as here; its nodes are 0.8 of a marker width of 21.76 where NVForever gives 24 (`user0`, the hand-built page's), a known difference. |
+| The dotted lines (#2054) | `WaypointTemplate` nodes under the hotrect at the arrow (named `WaypointStart`) and at each line's end (`WaypointIcon`); under the start node a `PathLineTemplate` line to each end: `user0` its length at a magnification of 1 (the window's units), `rotateangle` its direction (radians, counter-clockwise from the window's +x axis, y down); each line marked `OUTSIDE_CLIP`, so the map's window cuts it and its node's `clips` does not (#4685: the node's box had cut it to nothing outside the node) | As the hand-built lines (§5.3); one line per end from the arrow [hypothesis there]. The tile painter turns the line by `rotateangle` about the file's `rotateaxisx`/`rotateaxisy` (its left middle), counter-clockwise with y down [observed: menu-xml.md §3.1.4; pipboy.md §5.3]. The nodes' and lines' size, `zoom`, `tile` and brightness are the file's (their brightness the arrow's, above). The original's line to the custom marker shows as small separate dots; its node read `width` 17.41, its line `height` 5.804, `rotateangle` 0.377 and -0.01 (radians) and `user0` the line's width plus 4 [observed: a capture of the original's World Map at 1280x720, 2026-11, heading 0]: radians and the length less 4 as here; its nodes are 0.8 of a marker width of 21.76 where TES4Forever gives 24 (`user0`, the hand-built page's), a known difference. |
 | The player's arrow | `MM_WorldMapCursor`: `_x`/`_y`, `rotateangle` the negated heading and picture angle (radians, counter-clockwise; `-data::arrow_turn`, §5.3), `visible` while the player is on this map; `brightness` 255 when it has none | Its place, size and `zoom` (its width × 3.5, which draws `glow_cursor.dds`, 32 × 64 texels with its arrow in the top half, at 1.4 times its texels cut to the box) are the file's; the tile painter turns it about its middle (the file's axis traits). The original's arrow is a sharp triangle [observed: a capture of the original's World Map at 1280x720, 2026-11, heading 0], as this crop draws it. The brightness: the waypoint nodes and the dotted lines copy the arrow's, which the file does not give; a trait a tile does not have reads 0 in the tree while the painter draws a tile without one at 255, so the code gives the arrow 255 while nothing else gave it one (else the copies draw black). |
 | The highlight box, its name and a marker's reputation | `MM_MapHighlightBox`: `x`/`y` its middle on the model's highlight (in its own window's units: the map's window's offset from it added), `visible` 1, `_Title` the name and on a second line the reputation's (`model::reputation_line`) | The model's highlight: at the pointer over the map, else where it was left; on a marker within reach that marker's place [hypothesis there]. |
 | The windows | `MM_WorldMap_ClipWindow/visible`, `MM_Highlight_ClipWindow/visible` 1; the clip windows turned on (`item_menu::mark_menu`) | Put right on every pass. |
@@ -2025,9 +2025,9 @@ altogether).
 
 **Every string written, and where it comes from** [design: LEGAL.md]: the tabs as above; the place,
 the quests', notes' and challenges' names and the challenges' descriptions (record data); a note's text (record data, `TNAM`) and picture's file (`XNAM`); the date and time and a
-challenge's progress (figures); "Completed" and the audio's "remaining" (NVForever's own words, the
+challenge's progress (figures); "Completed" and the audio's "remaining" (TES4Forever's own words, the
 hand-built page's); the objectives' texts (record data, SetObjectiveText's); the hints' words (the
-settings' texts, else NVForever's labels in the strings table, §5.3); their keys (`crate::pad::hint`).
+settings' texts, else TES4Forever's labels in the strings table, §5.3); their keys (`crate::pad::hint`).
 
 **Input** (`map_menu::feed`): the pointer is `PipBoyScreen::pointer`, read and never written; with
 Controller chosen as the Input Device it is ignored, as on the hand-built page. It takes nothing with
@@ -2130,10 +2130,10 @@ shown again when no station plays (`on: false`). The World Map: the picture is a
 the file's hotrect's traits, outside the tree; the markers are kept, not made every update; the
 arrow and the dotted lines turn by `rotateangle` as the tile painter reads it (radians, counter-clockwise
 with y down, about the file's `rotateaxisx`/`rotateaxisy` [observed: menu-xml.md §3.1.4; pipboy.md §5.3]); the question boxes are
-NVForever's own box painted over the tiles (the original's box is another menu, not read here); the
-reputation's line is the hand-built page's words; the Local Map's picture is NVForever's
+TES4Forever's own box painted over the tiles (the original's box is another menu, not read here); the
+reputation's line is the hand-built page's words; the Local Map's picture is TES4Forever's
 outline of the collision (§5.3), not the original's picture of the place from above, and its frame
-(the outline's grid) is NVForever's; the sizes `user0`/`user1`/`user2` are the
+(the outline's grid) is TES4Forever's; the sizes `user0`/`user1`/`user2` are the
 hand-built page's and do not change with the zoom (the file's comment says the arrow's does, by
 what the code writes, not known).
 **Not known**: what the original writes into `_TextAlpha`, `_ShowEmptyMarker` and the objectives'
@@ -2195,7 +2195,7 @@ on that button, no click; logged "test aid: the pointer on the STATS button"); s
 `NVF_PLAY_TEST_SCRIPT_MENUS=0.05` and open after about 12 s:
 
 ```
-NVF_PLAY_TEST_SCRIPT_MENUS=0.05 NVF_PLAY_TEST_PIPBOY="12:open,15:page=stats,17:close" NVF_PLAY_TEST_SHOTS="14,16.5" nvforever --data <Data> --cell Goodsprings --play --no-voice --hour 12 --size 1280x720 --run-seconds 19
+NVF_PLAY_TEST_SCRIPT_MENUS=0.05 NVF_PLAY_TEST_PIPBOY="12:open,15:page=stats,17:close" NVF_PLAY_TEST_SHOTS="14,16.5" tes4forever --data <Data> --cell Goodsprings --play --no-voice --hour 12 --size 1280x720 --run-seconds 19
 ```
 
 Expect "pipboy: up, page ITEMS tab Weapons", "pipboy: the menus are on the model's
@@ -2339,7 +2339,7 @@ still need runtime checks after this review revision.
 - `fDefault1stPersonFOV=55` for the arms outside the Pip-Boy.
 - What `fBlurIntensityPipboy`, `fScanlineScalePipboy` and `fBrightenPipboy` scale.
 - The mouse pointer: the screenshots show an amber arrow (`interface\icons\misc\
-  glow_cursor.dds` is in the archives); NVForever now shows the game's own `cursor.dds`
+  glow_cursor.dds` is in the archives); TES4Forever now shows the game's own `cursor.dds`
   tinted amber everywhere in the window (`engine/nvf-play/src/cursor.rs`, 2026-10-16).
 
 ## Ammo effect card lines (#2502)
@@ -2479,13 +2479,13 @@ still need runtime checks after this review revision.
   - Section and key: `[Main]` `iResScale`.
   - Shipped INI comments: `"; Set the resolution"`, `"; 0 = 256"`, `"; 1 = 512 (Default)"`,
     `"; 2 = 1024"`, `"; Other values will fall back to default"`.
-- **NVForever outline mapping and budget scaling** [design: NVForever's own behaviour on
+- **TES4Forever outline mapping and budget scaling** [design: TES4Forever's own behaviour on
   its raycast Local Map outline, not the plugin's]:
   - **Vanilla unchanged when absent**: when `Data\NVSE\Plugins\HighResLocalMaps.ini` is
     absent or unreadable, `HighResLocalMapsConfig::load_from_vfs` returns `None` and
     outline generation stays at `1x` so unmodded vanilla behaviour is unchanged.
   - **Tier-to-multiplier mapping**: when the INI is present, `[Main] iResScale` maps to
-    NVForever's Local Map outline sample-density multiplier as `0 => 1x`, `1 => 2x`,
+    TES4Forever's Local Map outline sample-density multiplier as `0 => 1x`, `1 => 2x`,
     `2 => 4x`, and missing or other values => `2x` default, clamped to `1..=4`
     (`MAX_RES_SCALE`), preserving world-space extent, anchor, and marker alignment.
   - **Cold outline raycast budget**: `pipboy::data::outline_budget` leaves vanilla

@@ -1,6 +1,6 @@
 # Graphics quality presets (#1966)
 
-What the original's install holds for its quality presets, and how NVForever's settings
+What the original's install holds for its quality presets, and how TES4Forever's settings
 page reads them. Implemented in `engine/nvforever/src/quality.rs`; the page's layout in
 `engine/nvf-play/src/settings_layout.rs` (docs/design/settings-page.md).
 
@@ -16,9 +16,9 @@ page reads them. Implemented in `engine/nvforever/src/quality.rs`; the page's la
 - A key name's first letter gives its kind (`b` a switch 0/1, `i` a whole number, `f` a
   number) [hypothesis: by the names; it holds for all 41].
 - What the original does with each number is not documented here, only what each name says
-  [hypothesis]; the mapping below is NVForever's own [design].
+  [hypothesis]; the mapping below is TES4Forever's own [design].
 
-**No value from the files is in NVForever.** The page reads them from the player's install
+**No value from the files is in TES4Forever.** The page reads them from the player's install
 at run time, only reading them (`fnv_install::GameInstall::open` on `--data`, the root
 folder, names matched without case). The unit tests and the smoke scenarios use made-up
 files (`tools/smoke/fixtures/quality-presets*`) [design: LEGAL.md].
@@ -38,7 +38,7 @@ Nine keys set a row. A key a file lacks leaves its row out of that preset.
 | --- | --- | --- | --- |
 | `[Display]` | `fShadowLODStartFade` | Shadow distance (`shadow-distance`) | part, see below |
 | `[Display]` | `bDrawShadows` | Sun shadows (`sun-shadows`) | on when not 0 |
-| `[Display]` | `iShadowFilter` | Shadow filtering (`shadow-filter`) | 0 is Fast, any other number Smooth (the vanilla filter); Temporal is NVForever's own and no preset takes it |
+| `[Display]` | `iShadowFilter` | Shadow filtering (`shadow-filter`) | 0 is Fast, any other number Smooth (the vanilla filter); Temporal is TES4Forever's own and no preset takes it |
 | `[LOD]` | `fLODFadeOutMultActors` | Actor distance (`actor-distance`) | part |
 | `[LOD]` | `fLODFadeOutMultObjects` | Object distance (`object-distance`) | part |
 | `[LOD]` | `fLODFadeOutMultItems` | Item distance (`item-distance`) | part |
@@ -50,17 +50,17 @@ Nine keys set a row. A key a file lacks leaves its row out of that preset.
 file's number divided by the largest number the preset files found give that key, so the
 fullest preset draws at 100% and the others in proportion; the row then brings it onto its
 own range and steps (at least 10%, in 5% steps). The original's own distances are not
-copied: the sliders keep NVForever's full distances (`--radius`, `--shadow-distance`,
+copied: the sliders keep TES4Forever's full distances (`--radius`, `--shadow-distance`,
 `--grass-distance`). When only some files are found, the largest of those found is the 100%.
 A key that is 0 in every file found sets nothing (no 100% to scale by) and the log says so.
 
-The shadow distance row follows `fShadowLODStartFade` as the nearest counterpart: NVForever's
+The shadow distance row follows `fShadowLODStartFade` as the nearest counterpart: TES4Forever's
 sun shadows have no other quality key, and the original casts no sun shadows from the world (the Sun shadows row's
 note, `engine/nvforever/src/settings.rs`) [design].
 
 ## Keys not used [design: #1966]
 
-No NVForever row counts for these, so a preset leaves them unused:
+No TES4Forever row counts for these, so a preset leaves them unused:
 
 - `[Display] iMultiSample`, `iWaterMultisamples`, `bTransparencyMultisampling`: the
   multisampling. Left to the Anti-aliasing row until the maintainer decides (#1966's
@@ -70,7 +70,7 @@ No NVForever row counts for these, so a preset leaves them unused:
 - `[Display] iMaxDecalsPerFrame`, `fDecalLOD1`, `fDecalLOD2`: the impact decals have no
   settings row (impact-decals.md).
 - `[Display] iTexMipMapSkip`, `iTexMipMapMinimum`: not read. The Texture size row
-  (`texture-size`, #3780) is NVForever's own, and no preset sets it.
+  (`texture-size`, #3780) is TES4Forever's own, and no preset sets it.
 - `[Display] iActorShadowCountInt`, `iActorShadowCountExt`, `iShadowMapResolution`: no
   row counts actors' shadows; the sun's shadow map size is the Shadow resolution row's
   (`shadow-resolution`, #2843), which no preset sets until the maintainer decides how the
@@ -115,7 +115,7 @@ A key that is in neither list is logged as not known and left unused.
 
 ## The Look by Quality table (#6473)
 
-[design: #6473, step 2 of #5197] One table of NVForever's own (`quality::TABLE`) says, for
+[design: #6473, step 2 of #5197] One table of TES4Forever's own (`quality::TABLE`) says, for
 each tier (Low, Medium, High, Very High, Steam Deck) and each look (Vanilla, Enhanced), what
 every Graphics row is set to. **This first slice lowers no row** (owner decision
 2026-12-13 on #7813): every tier's most is "no limit" in the Enhanced look, so taking a tier
@@ -127,7 +127,7 @@ slice changes only values. Each row is one of:
   value as before, the same in both looks.
 - **At most** (`Entry::AtMost`): the most each tier allows, the same in both looks; no limit
   at any tier in this slice.
-- **An effect** (`Entry::Effect`), an addition of NVForever's: the most each tier allows in
+- **An effect** (`Entry::Effect`), an addition of TES4Forever's: the most each tier allows in
   each look. In the Vanilla look it is Off at every tier, so taking a tier in that look turns
   no effect on and the vanilla picture does not change; the look is Vanilla only while every
   effect is Off, so that lowers nothing. In the Enhanced look, no limit in this slice.
@@ -170,7 +170,7 @@ picture), and Texture streaming (on by default and read once at the start; it mo
 what is on screen rather than costing frame time). A unit test fails while a Graphics row is in neither list, so a row added later
 has to say what each tier does with it.
 
-Open for the maintainer (#5197's questions 2 and 4): NVForever's own values in place of
+Open for the maintainer (#5197's questions 2 and 4): TES4Forever's own values in place of
 the files', and whether the Enhanced look's Low takes its effects at their cheapest. Low and
 Medium lowered further from sweep runs on a handheld-class and a desktop GPU are #6473's
 second slice.
@@ -207,7 +207,7 @@ switch, so the INI read never reports one overridden.
   docs/design/benchmark-mode.md, "Quality presets". Smoke: `benchmark-quality-low`,
   `benchmark-quality-missing`.
 
-## NVForever's own rows (#2864)
+## TES4Forever's own rows (#2864)
 
 [design] Beside the files' keys each preset sets Smooth terrain, a row the original does not
 have: Off at Low and Medium, 4 x 4 at High and Very High (`quality.rs` `OWN`). On an Intel
@@ -217,7 +217,7 @@ matches too. The row, and so a preset's change to it, applies at the next start.
 
 ## The Steam Deck preset (#3909)
 
-[design] A fifth choice, **Steam Deck**, NVForever's own: High's rows as `high.ini` gives
+[design] A fifth choice, **Steam Deck**, TES4Forever's own: High's rows as `high.ini` gives
 them, with Sun shadows Off and Smooth terrain Off (`quality::STEAM_DECK_ROWS`, `OWN`). Like
 the others it carries no value from the files: it is made from High's file each run, and is
 offered only when that file was read. The two rows it changes are the original's own look

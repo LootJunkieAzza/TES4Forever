@@ -1,11 +1,11 @@
-# NVForever Code Mods 0.4 — Architecture & Gameplay / World Extensions
+# TES4Forever Code Mods 0.4 — Architecture & Gameplay / World Extensions
 
 Status: **unstable (`api = "0.4"`, ZeroVer 0.x line) [design].** Code Mods `0.4`
 extends the API `0.3.1` superset alongside the character motion tier
 ([code-mods-0.4-animation.md](code-mods-0.4-animation.md)).
 
 Tags follow the charter: **[documented]** and **[observed]** cite their source;
-**[design]** marks NVForever's own engineering choices, limits, and fallbacks.
+**[design]** marks TES4Forever's own engineering choices, limits, and fallbacks.
 
 ## 1. Overview, Versioning & Runtime Policy [design]
 

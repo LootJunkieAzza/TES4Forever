@@ -8,11 +8,11 @@ Part of #2272. Core-only implementations in `crates/fnv-game` replacing four
 - [documented: [GECK wiki SetPersistent](https://geckwiki.com/index.php/SetPersistent),
   JIP NVSE Plugin version unspecified] “Sets/un-sets the persistent flag for the
   calling reference.” The record bit is `0x400` (`fnv_sim::refs::FLAG_PERSISTENT`).
-- [hypothesis] NVForever retains the legacy `SetPersistent` return of `0`
+- [hypothesis] TES4Forever retains the legacy `SetPersistent` return of `0`
   from the pre-catalog `gaps6` entry `persistent.doc` in
   `tools/capture/jip_probes.py:2959`. No committed catalog print probe
   verifies the setter's return value.
-- [design, #3705] NVForever stores one explicit persistence override per
+- [design, #3705] TES4Forever stores one explicit persistence override per
   reference. `SetPersistent`, `SetReferenceFlag` and `SetFormFlag` all write
   this override when they target the persistent bit on a reference.
   `SetFlagsLow` updates it when the bit changes or when the requested bit
@@ -38,8 +38,8 @@ Part of #2272. Core-only implementations in `crates/fnv-game` replacing four
 - [hypothesis, superseded] The initial implementation treated `SetPersistent`
   as session-only across save/load.
 - [design, #3705] `SetPersistent 1` and `SetPersistent 0` are explicit save-scoped
-  overrides in the NVForever snapshot. Explicit bit changes through the other
-  writers have the same NVForever save lifetime. Older saves without the field
+  overrides in the TES4Forever snapshot. Explicit bit changes through the other
+  writers have the same TES4Forever save lifetime. Older saves without the field
   use authored defaults. Temporary inventory handles support the same live
   bit and semantic readers. Both gameplay and page frames discard semantic and raw
   flag overrides for expired inventory handles. Allocation skips IDs occupied by
@@ -95,7 +95,7 @@ Part of #2272. Core-only implementations in `crates/fnv-game` replacing four
   - `fCrippledArms1HSpreadPenalty = 0.4` `[documented: Gun Spread Formula (New Vegas); crates/fnv-combat/src/tuning.rs]`
   - `fCrippledArms2HSpreadPenalty = 0.6` `[documented: Gun Spread Formula (New Vegas); crates/fnv-combat/src/tuning.rs; observed: w4d_09_spread_all_anim_types below]`
   - `fWeapStrengthReqPenalty = 0.025` `[documented: Gun Spread Formula (New Vegas); crates/fnv-combat/src/tuning.rs]`
-  - `fWeapSkillReqPenalty = 0.01` `[documented: Gun Spread Formula (New Vegas); crates/fnv-combat/src/tuning.rs]` (note: the wiki page reports the original game applies `fWeapStrengthReqPenalty` to the skill shortfall as a bug; matching `fnv_combat::spread::actor_spread`, NVForever uses `fWeapSkillReqPenalty` `[design]`)
+  - `fWeapSkillReqPenalty = 0.01` `[documented: Gun Spread Formula (New Vegas); crates/fnv-combat/src/tuning.rs]` (note: the wiki page reports the original game applies `fWeapStrengthReqPenalty` to the skill shortfall as a bug; matching `fnv_combat::spread::actor_spread`, TES4Forever uses `fWeapSkillReqPenalty` `[design]`)
   - `fWobbleToSkillConversion = 0.5` `[documented: Gun Spread Formula (New Vegas); crates/fnv-combat/src/tuning.rs]`
   - `fMinGunSpreadValue = 0.01` `[documented: Gun Spread Formula (New Vegas); crates/fnv-combat/src/tuning.rs]`
 - [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 +

@@ -147,7 +147,7 @@ Vegas 1.4.0.525 + xNVSE 6.4.9, 10 official base masters, `#3678` / PR `#3679` pr
 `w1_3495_compound_assign_and_datan2` (individual `CompileScript` + `Call` scripts testing
 bare `+=`, `/=`, `|=`, `&=`, `%=` -> `8, 5, 7, 3, 3`; bare `^=`, `<<=`, `>>=` ->
 `COMPILE_FAIL`; `let <<=`/`>>=` -> `Error: Too many operators.` + RHS `2`; binary
-`3 << 2 = 12`, `20 >> 2 = 5`); no DLL or source consulted]. NVForever rejects both bare and
+`3 << 2 = 12`, `20 >> 2 = 5`); no DLL or source consulted]. TES4Forever rejects both bare and
 `let` forms of `<<=`/`>>=` at compile time rather than emitting a fallback RHS assignment,
 and restricts bare inline typed declarations (`int x <op> ...`) to the same `MACRO_OPS` set
 [design].
@@ -252,7 +252,7 @@ no DLL or source consulted].
 pages call it outdated next to while/foreach [documented: Label; Goto]. Forward GoTo to an
 unvisited label falls through cleanly without jumping (observed below); GoTo to a label in
 a different block: open. FOSE/xNVSE `GoTo` also accepts computed variable
-and expression targets (`GoTo var` / `GoTo <expr>`) [hypothesis]; NVForever compiles
+and expression targets (`GoTo var` / `GoTo <expr>`) [hypothesis]; TES4Forever compiles
 non-literal `GoTo <expr>` targets separately from literal `GoTo n`, evaluates the target
 expression at run time as a number truncated to `i32` (ignoring non-finite or out-of-`i32`
 values), and resolves it with the same label lookup as literal `GoTo n` [design].
@@ -335,8 +335,8 @@ GoTo across blocks.
 ## 11. Refused at run time (#2037)
 
 xNVSE 6.4.9's runtime compiler (the console, CompileScript, the Script Runner's files,
-nvf_capture's query steps) refuses forms that NVForever's compiler took. The owner ruled on
-2026-11-10 that NVForever refuses them too ("Yes, refuse them", #2037), so
+nvf_capture's query steps) refuses forms that TES4Forever's compiler took. The owner ruled on
+2026-11-10 that TES4Forever refuses them too ("Yes, refuse them", #2037), so
 `fnv_script::compile::compile_runtime` adds these errors on top of `compile`. Scripts the
 editor compiled keep their bytes, and the source a plugin carries is compiled by `compile`
 with a seed (`fnv_game::source_compile`), so neither meets them [decision].

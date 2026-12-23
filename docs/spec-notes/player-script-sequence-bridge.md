@@ -65,7 +65,7 @@ pause/resume or easing rules from a convenient portable clock implementation.
 is not inherently once-only: a request using looping or reversing clip metadata
 survives several complete periods until explicitly deactivated, and end-time
 retirement applies only to the clip's non-looping/clamped cycle. [design]
-NVForever's render playback selects its mode from actual clip cycle metadata,
+TES4Forever's render playback selects its mode from actual clip cycle metadata,
 rather than treating PlayAnimationPath itself as always once.
 
 [design] Owned cycle controls must cover the portable metadata values 0 and 1

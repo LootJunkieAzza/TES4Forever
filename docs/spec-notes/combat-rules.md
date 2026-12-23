@@ -3,7 +3,7 @@
 The rules of `crates/fnv-combat` for docs/design/combat.md step C2. Combat is not a
 parity target (owner, 2026-10-09). Each rule is either **[documented]** (a GECK wiki
 formula from the owner's exports, summarised in combat.md §4.2) or **[design]**
-(NVForever's own, tunable). Record fields are as docs/spec-notes/combat-data.md describes
+(TES4Forever's own, tunable). Record fields are as docs/spec-notes/combat-data.md describes
 them.
 
 ## 1. Inputs (`tuning.rs`)
@@ -261,7 +261,7 @@ each the identity by default. Reading PERK records is a later step.
     stop it.
   - Events: `ReloadStarted` (the opening clip), `ReloadRound` (the reload clip from its
     start), `RoundLoaded`, `ReloadClosing { stopped }`, `Reloaded { taken }`.
-  - **Checked** [observed 2026-10-11, `nvforever --cell GSHouseInterior03 --play`, exit
+  - **Checked** [observed 2026-10-11, `tes4forever --cell GSHouseInterior03 --play`, exit
     0, "run finished"]: the .357 revolver with 2 missing opened, loaded one round
     0.63 s after the other and closed (`reloading round by round (opens 1.07 s, 0.63 s
     a round, closes 1.13 s)`, `a round in, magazine 5`, `… 6`, `closing`, `reloaded 2`);
@@ -285,7 +285,7 @@ each the identity by default. Reading PERK records is a later step.
 
 ### 4.1 NPCs' shot timing and body guns' magazines (#2739)
 
-The owner saw sentry bots fire missiles back to back in NVForever and with a pause
+The owner saw sentry bots fire missiles back to back in TES4Forever and with a pause
 between them in the original [observed: owner playtest, #2739].
 
 - **The records** [documented: fnvtool esm decode, FalloutNV.esm]:
@@ -303,7 +303,7 @@ between them in the original [observed: owner playtest, #2739].
   `Hit` 0.067, `a:R` 0.967, end 2.0), its up and down forms, `2hlaim`, `2hlequip`,
   `2hlunequip`, `2hlholster` and `2hljamb.kf`, but **no reload clip**. Of all creature
   folders only `nvsecuritron`, `protectron` and `smspinebreaker` have a reload `.kf`.
-- **What NVForever did** [design: `engine/nvforever/src/npc_combat.rs` on be6db0948]:
+- **What TES4Forever did** [design: `engine/nvforever/src/npc_combat.rs` on be6db0948]:
   an NPC's semi-automatic gun fired every 1 ÷ Attack Shots/Sec, its clip never asked
   (the launcher: 0.63 s, shorter than both its clip's `a:R` and its end); a creature's
   embedded gun had no magazine, so it never reloaded. The other pauses in the data were
@@ -313,7 +313,7 @@ between them in the original [observed: owner playtest, #2739].
     interval, so it adds nothing;
   - the style's Wait / Wait-to-Fire / Fire timers are cover timers ("how long to stand out
     of cover looking for targets to appear", "how long to stay out of cover firing at
-    targets once they are seen" [documented: GECK wiki Combat Style]); NVForever applies
+    targets once they are seen" [documented: GECK wiki Combat Style]); TES4Forever applies
     them while a fighter holds cover, and CSSentrybot's Take Cover Chance 0 never takes
     cover;
   - the weapon choice (`fnv_combat::body_weapon`, combat-ai.md §19) switches by distance
@@ -342,7 +342,7 @@ between them in the original [observed: owner playtest, #2739].
     9.9-10.4 s at 1,100-1,250 units; the Army one's minigun turns last 6-18 s; neither
     spends the missiles in its inventory.
   - The wiki also says Semi-Automatic Fire Delay Max "determines semi-auto weapon's fire
-    rate when used by actors" [documented: GECK wiki Weapons]; NVForever waits that delay
+    rate when used by actors" [documented: GECK wiki Weapons]; TES4Forever waits that delay
     after each shot besides the cycle's interval (npc_combat module notes).
 - **Magazine** (`fnv_combat::body_weapon::has_magazine`) [design, #2739]: an embedded gun
   has a magazine and reloads by the people's rule (as soon as it is empty, for as long as
@@ -411,7 +411,7 @@ between them in the original [observed: owner playtest, #2739].
 
     The round went off at its first ground hit; it did not bounce or roll. The launch
     angle was 1.2° above the aim at -15 and 0.3° at -30 [observed]. So speed and gravity
-    do not make NVForever's round fall short; the launch point did, and ours now leaves
+    do not make TES4Forever's round fall short; the launch point did, and ours now leaves
     the muzzle (above, PR #1788).
   - A thrown frag grenade (`GrenadeFragProjectile`, Lobber, speed 1,200, gravity 1.0;
     the attack held 30 loops, aimed level; one run, o26_gl frag0): its figures are under
@@ -580,7 +580,7 @@ Examples [observed, seed 1, skill 50, 100 HP target]:
   - `fnv-phys` tests: shots hit the capsule, follow it when moved and see its layer
     change on death; a filter can skip it; a character walks through it; moving it
     through a dynamic box does not push the box.
-  - In the engine: `nvforever --data <Data> --cell Goodsprings --play --run-seconds
+  - In the engine: `tes4forever --data <Data> --cell Goodsprings --play --run-seconds
     25` exits 0 with "run finished" and reports 13 actor volumes at exit (10 NPCs and
     15 creatures drawn, 12 of them hidden by the simulation). A level probe ray from
     150 units at each capsule's middle hit its own actor for 12 of the 13, and
@@ -688,7 +688,7 @@ Examples [observed, seed 1, skill 50, 100 HP target]:
   gives every projectile a line and keeps the lines and a marker at the muzzle that
   long, so one screenshot shows where shots were drawn from (muzzle flashes and
   projectile models are not held).
-- **Checked** [observed 2026-10-09, `nvforever --cell Goodsprings --play`, exit 0, "run
+- **Checked** [observed 2026-10-09, `tes4forever --cell Goodsprings --play`, exit 0, "run
   finished"]:
   - **9mm pistol** (50 rounds given): magazine 13/13, one shot per trigger pull. Two
     shots hit a creature 1244 units away for 9.2 each (16 × the skill bonus at Guns
@@ -776,7 +776,7 @@ Examples [observed, seed 1, skill 50, 100 HP target]:
   - the player's health (`HP now/max`);
   - a line per kill with its XP.
 - **Test aid:** `aimnpc` (aim at the nearest NPC's hit volume).
-- **Checked** [observed 2026-10-09, `nvforever --cell Goodsprings --play`, exit 0, "run
+- **Checked** [observed 2026-10-09, `tes4forever --cell Goodsprings --play`, exit 0, "run
   finished"; screenshots kept privately]:
   - **Raven** (creature, 6 health): killed by one 9mm hit, its OnHit script ran, +1 XP
     (very easy creature). Later hits on the corpse did nothing (it ran no OnHit then;
@@ -886,7 +886,7 @@ Examples [observed, seed 1, skill 50, 100 HP target]:
     | `h2hattackforwardpower` (sting) | 1.267 | 1.100 | none |
 
     [observed: main session's measured Searchlight runway run on 63db0209c,
-    2026-11-15] NVForever started each attack 1.20–1.21 s apart; 23 of 39 were
+    2026-11-15] TES4Forever started each attack 1.20–1.21 s apart; 23 of 39 were
     power attacks. Every clip, including the 1.267 s sting, was cut by the next
     start. For creatures, the min-only key adjustment and ordinary-only timing
     publication are replaced by the clip boundary above; people keep the min-only
@@ -1061,7 +1061,7 @@ Examples [observed, seed 1, skill 50, 100 HP target]:
 - **The body.** A power attack plays `{prefix}attackpower.kf` (`1hmattackpower.kf`,
   `h2hattackpower.kf`). Normal swings use the weapon's attack animation, falling back to
   its `_a` variant (`1hmattackright_a.kf`).
-- **Checked** [observed 2026-10-09, `nvforever --cell Goodsprings --play`, exit 0, "run
+- **Checked** [observed 2026-10-09, `tes4forever --cell Goodsprings --play`, exit 0, "run
   finished"]:
   - **Sledgehammer** against the Goodsprings Settler (55 health, DT 2), standing on its
     open side: three normal hits for 14.3 (24 × the skill bonus at Melee Weapons 15 +
@@ -1246,7 +1246,7 @@ module notes).
   stages' damaged models are not drawn yet (logged); of the `BSDamageStage` nodes only
   the add-on nodes below them follow the stage (smoke, fire: `destruction-stages.md`).
 - **Test aids:** `equip=<FormID>` switches weapons during a run.
-- **Checked** [observed 2026-10-09, `nvforever --play`, exit 0, "run finished"]:
+- **Checked** [observed 2026-10-09, `tes4forever --play`, exit 0, "run finished"]:
   - **Truck02** (0x000E7F40, 450 health, 6 stages): one missile's blast took it to stage
     4 (destroyed). Its stage explosions went off (SmallNukeExplosion 0x1CA88 and
     GrenadeFragExplosion), and it then burned down to the last stage on its own. The
@@ -1517,7 +1517,7 @@ From the ESM audit (gap 5). Code: `fnv_combat::data::ProjectileStats::lands_as_w
   its attacks while it plays (combat-ai.md §14.3). The player has no stagger clip, so
   a broken block means it cannot block for `guard_break` seconds (1 s). The log says
   "breaks …'s block".
-  - Checked [observed 2026-10-11, `nvforever --play`, exit 0, "run finished"; the
+  - Checked [observed 2026-10-11, `tes4forever --play`, exit 0, "run finished"; the
     Goodsprings Settler 0x00104F0A, 9mm pistol, `aimpart=0` and `aimnpc`]:
     - Four torso hits and an arm hit on healthy parts played nothing.
     - The fifth torso hit crippled the torso and played `mt_hittorso` (1.4 s).
@@ -1539,7 +1539,7 @@ From the ESM audit (gap 5). Code: `fnv_combat::data::ProjectileStats::lands_as_w
   - the head's screen effect is not shown;
   - perks (Adjust Limb Damage) are not read;
   - severing and exploding limbs (gore) are later.
-- **Checked** [observed 2026-10-09, `nvforever --play`, exit 0, "run finished"]:
+- **Checked** [observed 2026-10-09, `tes4forever --play`, exit 0, "run finished"]:
   - All 13 actor volumes had body parts. The exit probe at each aim point hit its own
     actor for 11–12 of 13 (12 of 13 with the single capsule in C3).
   - The Goodsprings Settler (55 health, DT 2), shot with the 9mm pistol through
@@ -1652,7 +1652,7 @@ bottles (quest `VCG02`, "Back in the Saddle"), which a shot neither counted nor 
     physics moved them; they are now (`script_draw::follow`).
 - **Test aids:** `NVF_PLAY_TEST_CONTROL` `aimref=<FormID>` aims at a placed object's
   body; `NVF_PLAY_TEST_NO_SPREAD=1` makes shots leave exactly along the view.
-- **Checked** [observed 2026-10-10, `nvforever --play`, exit 0, "run finished"]: with
+- **Checked** [observed 2026-10-10, `tes4forever --play`, exit 0, "run finished"]: with
   `VCG02` started and Sunny's line 0x0010A1E6 said, the player drew the Varmint Rifle
   and shot bottles 0x0010A202, 0x0010A203 and 0x0010A204 from 260 units.
   - Each shot ran the bottle's OnHitWith block and Sunny said a reaction line.
@@ -1664,7 +1664,7 @@ bottles (quest `VCG02`, "Back in the Saddle"), which a shot neither counted nor 
   NVF_PLAY_TEST_NO_SPREAD=1 NVF_PLAY_TEST_GOTO=1:-68375:4800:8600
   NVF_PLAY_TEST_SCRIPT=3:start:VCG02,4:info:0x0010A1E6:SunnyRef
   NVF_PLAY_TEST_CONTROL=7:weapon,10:aimref=0010A202,10.5:fire,10.7:fire,13:aimref=0010A203,13.5:fire,13.7:fire,16:aimref=0010A204,16.5:fire,16.7:fire
-  nvforever --data <Data> --cell Goodsprings --play --pos=-68375,4800,8700 --run-seconds 22
+  tes4forever --data <Data> --cell Goodsprings --play --pos=-68375,4800,8700 --run-seconds 22
   ```
 - **Open:** the `GetWeaponAnimType` table (owner-review.md); how hard the game's shots
   push clutter (the planned projectile captures); impact effects and sounds.
@@ -1890,7 +1890,7 @@ docs/spec-notes/particles.md.
     the 0.25 s]; No Ammo on an empty trigger; Equip and
     Unequip when the player starts to draw or put away [hypothesis: when]; an impact's
     sounds at the impact; an explosion's at the explosion;
-  - `nvforever --no-sound` turns them off.
+  - `tes4forever --no-sound` turns them off.
 - **Impacts.** A shot that lands takes the IPCT its weapon's impact data set gives for
   the surface:
   - the collision material of the triangle hit [documented: nif.xml
@@ -1907,7 +1907,7 @@ docs/spec-notes/particles.md.
     live out their own life spans after it goes (particles.md §2 "Master system").
     On an actor the organic IPCT (`BallisticOrganicImpact`, 0.08 s) gives
     `MPSBloodSplat01`'s drops, mist and splat: about 18 drops, 5 puffs and 7 splats a
-    hit [observed: NVForever log, #1074], the puffs living about 1 s. They were born but
+    hit [observed: TES4Forever log, #1074], the puffs living about 1 s. They were born but
     not seen until their soft intersection was sized to them (nif.md §6 "Soft
     intersections of particles").
 - **Shell casings.** The player body gives the weapon model's `ShellCasingNode` place
@@ -2173,7 +2173,7 @@ Owner's request, 2026-10-11. Code: `fnv_combat::condition`, `fnv_sim::inventory`
   its hand until it is hit [not built].
 - **Test aids:** `condition=<percent>` (test_aid.rs) sets the condition of what the
   player has equipped; `aimpart=254` aims at the weapon the nearest NPC holds drawn.
-- **Checked** [observed 2026-10-11, `nvforever --play` at Goodsprings, exit 0, "run
+- **Checked** [observed 2026-10-11, `tes4forever --play` at Goodsprings, exit 0, "run
   finished"]:
   - 10mm Pistol set to 0.2 %: the first shot broke it ("the player's 10mm Pistol broke:
     unequipped"), the player went to the Fists, and `equip=` was refused ("is broken:
@@ -2226,7 +2226,7 @@ npc-behaviour-compare.md §9.
   - The original's NPC hits fit the formula with nothing else (Cook-Cook's 2.1875).
   - Difficulty therefore plays no part between NPCs. [hypothesis: the capture save's
     difficulty was not recorded; that difficulty scales only hits by and on the
-    player.] NVForever has no difficulty setting yet.
+    player.] TES4Forever has no difficulty setting yet.
 - **NPC armour does not wear; NPC weapons do** [observed: §17]. Ours wears an NPC's
   weapon by the documented per-shot rule of §17 (0.2 a Service Rifle shot, 0.005 an
   Incinerator glob). The original's Incinerator lost 2.19 health "a shot", far more,
@@ -2382,7 +2382,7 @@ PROBE|w6d6p2_06b_calc_dmg_dps_perks_ammo_gmst|smg(fr=9.00,as=9.00,c50=180.50)|st
   - Critical hit adds `+22` (`33.00` on Hard `0.75x`), `BetterCriticals` scales crit damage by `1.5x` (`41.25`), and `crit_mult=0` suppresses crits (`16.50`, `f1=0`).
   - `AddAmmoEffect`/`RemoveAmmoEffect` maintain form lists, reject duplicate adds (`dup=0`), and equipped 10mm `GetCalculatedActorSpread` stays `0.0750` across std/HP/JHP ammo.
   - `MineFragExplosion` deals `75.00` on a placed restrained NPC, and torso hits record both health (`16.50`) and limb condition drop (`0.37`, `ec=99.6`).
-  - Note: calling `Player.GetCalculatedWeaponDamage` with an omitted weapon arg returned `0.00` under `JIP LN NVSE 57.30 (5730)` (`w6d6_09`, `w6d6p2_09`); existing NVForever callers use equipped-weapon fallback pending maintainer sign-off.
+  - Note: calling `Player.GetCalculatedWeaponDamage` with an omitted weapon arg returned `0.00` under `JIP LN NVSE 57.30 (5730)` (`w6d6_09`, `w6d6p2_09`); existing TES4Forever callers use equipped-weapon fallback pending maintainer sign-off.
 
 ```text
 PROBE|w6d6_08_crit_chance_damage_and_sneak_order|cc(L5,L10)=5.0,5.0|crit=33.00(f1=1)|bc=41.25|bcHh=41.25|cm0=16.50(f1=0)

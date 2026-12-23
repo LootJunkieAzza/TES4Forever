@@ -28,7 +28,7 @@ nightly's save (§6) is #7817. The owner's decisions are marked
 ## 2. Where nightlies are published: a separate repository
 
 Nightlies go out as releases of a separate, code-free repository,
-`LootJunkieAzza/NVForever-Nightly` [design: owner 2026-12-10, #7279], not of `NVForever`
+`LootJunkieAzza/NVForever-Nightly` [design: owner 2026-12-10, #7279], not of `TES4Forever`
 itself. The owner creates the repository and the publishing token when phase 2 starts.
 
 Why not in the main repository:
@@ -124,7 +124,7 @@ no publishing.
   set as of 2026-12-13) the step logs "Code signing skipped" and both channels ship
   unsigned. The nightly's notes carry no signing footer: the footers name this repository's
   releases page.
-- **Archive names:** `NVForever-nightly-<build id>-<target>.zip` / `.tar.gz`, plus
+- **Archive names:** `TES4Forever-nightly-<build id>-<target>.zip` / `.tar.gz`, plus
   `SHA256SUMS.txt`, as stable does.
 - **Publish:** a release in the nightly repository, tag `nightly-<build id>`, title
   "Nightly 10 Dec 2026 (b7a7d5c)", **not** marked pre-release there, so that repository's
@@ -136,7 +136,7 @@ no publishing.
 ## 5. On the player's disk: one nightly folder, overwritten each update
 
 ```
-C:\Games\NVForever\                 ← Stable install (unchanged, updater as today)
+C:\Games\TES4Forever\                 ← Stable install (unchanged, updater as today)
   tes4forever.exe, tes4forever-launcher.exe, …
   update\previous\v0.9.1\           ← Stable's one kept previous version (as today)
   nightly\                          ← the Nightly install, created on first switch
@@ -168,7 +168,7 @@ C:\Games\NVForever\                 ← Stable install (unchanged, updater as to
 
 ## 6. Saves, settings, mods and caches
 
-The home (`Documents\My Games\NVForever`) holds saves, `TES4Forever.ini`, `plugins.txt`,
+The home (`Documents\My Games\TES4Forever`) holds saves, `TES4Forever.ini`, `plugins.txt`,
 mods, logs. A nightly may write data a stable build cannot read yet.
 
 - **Saves: kept apart** [design: owner 2026-12-10, #7279]. The nightly reads and writes
@@ -192,7 +192,7 @@ mods, logs. A nightly may write data a stable build cannot read yet.
 - **Settings (`TES4Forever.ini`), `plugins.txt`, mods: shared.** A nightly may add INI keys; a
   stable build must keep unknown keys and ignore them (to check: the INI writer keeps lines
   it does not know). A row whose value a stable build does not know falls back to its default.
-- **Caches: separate.** `%LOCALAPPDATA%\NVForever\cache\nightly\` for the nightly, because
+- **Caches: separate.** `%LOCALAPPDATA%\TES4Forever\cache\nightly\` for the nightly, because
   every nightly calls itself 0.9.2 and a cache keyed by version alone would mix formats.
   Overwritten, not kept per build.
 - Code mods: `codemods/version.rs` checks the engine API version; a nightly reports the API it
@@ -252,17 +252,17 @@ said no sends nothing from either channel [design: owner 2026-12-10, #7279].
 - The `build` section (and the hand report's fields) gains `channel: "nightly"` and
   `build_id`, on a nightly only. `version` and the `X-NVF-Build` header stay the release
   version, so the server's `min_build` check reads them as before; the server learns the
-  channel from the new fields (NVForever-Data's side, with the dashboard split below).
-- The dashboard (NVForever-Data) splits every chart by channel, so nightly crashes never
+  channel from the new fields (TES4Forever-Data's side, with the dashboard split below).
+- The dashboard (TES4Forever-Data) splits every chart by channel, so nightly crashes never
   lower Stable's crash-free rate.
 - `/v1/config` gains `kill` per channel, so a bad nightly can be silenced without touching
   Stable. Built as `kill_channels` (a list: `["nightly"]`, `["stable"]` or both) beside the
   plain `kill`, which still silences every build so older games keep obeying it (#7822,
-  NVForever-Data#25). The game stops sending for the run when its own channel is listed
+  TES4Forever-Data#25). The game stops sending for the run when its own channel is listed
   (`reports/upload.rs` `parse_config`), and says its channel in an `X-NVF-Channel` header on
   every request, so the server refuses a listed channel before reading the body; for games
   from before the header the server reads the channel from the report itself
-  (NVForever-Data `docs/wire-format.md`).
+  (TES4Forever-Data `docs/wire-format.md`).
 - A nightly player's first report consent is the same popup; no new consent version is
   needed (the same kinds of data are sent).
 

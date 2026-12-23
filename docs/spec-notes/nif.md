@@ -405,7 +405,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
   fragments, and what lay behind failed the depth test: the clear colour showed. The
   shadow strips above appeared as flat pale blue frames round the ceilings, door and
   window openings and skirting of the house in Primm [observed: owner's screenshot,
-  2026-10-10, and `nvforever --cell=-16,-14 --pos=-62714,-54035,5919 --heading 150
+  2026-10-10, and `tes4forever --cell=-16,-14 --pos=-62714,-54035,5919 --heading 150
   --pitch -5`]. NIF shapes now use a prepass fragment that includes the vertex alpha
   (`nif_prepass.wesl`); the giant rat's shape is the other one in the archive it
   changes. The same symptom, from vertex alphas that are not numbers, is in "Vertex
@@ -546,7 +546,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
   [observed: bevy_pbr 0.19 `pbr_fragment.wgsl`], so an unlit shape's stayed black. The
   shader now reads the material's emissive light for unlit shapes itself.
 - **Unlit shapes that are pictures, and cut-out signs** (2026-11-06, #1540).
-  [observed: the original and NVForever compared at matching 1280×720
+  [observed: the original and TES4Forever compared at matching 1280×720
   views, private jobs `ov_strip_n`, `ov_strip_d`, `ui_talk_house`]: House's screen and
   the Securitrons' faces retain detail in the original, while main burns them into a
   white-green blur; holding their colour times multiplier to 1 matches those frames. Their
@@ -817,7 +817,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
 
   So the soft wash is in the vertex colours alone: warm 0.34 at the bowl falling to
   nothing at the outline, and black adds nothing to the frame [documented: nif.xml
-  AlphaFlags, ONE / ONE adds the colour]. In NVForever (smoke `gomorrah-suite-sconce-glow`,
+  AlphaFlags, ONE / ONE adds the colour]. In TES4Forever (smoke `gomorrah-suite-sconce-glow`,
   `gomorrah_sconce_near.png`) it was a flat warm board: grey levels 140 to 190 over the
   trapezoid on a wall of about 62, a step of 50 to 60 levels at the outline [observed].
   The built material was as the data says (additive, vertex colours up to 0.093 linear,
@@ -1189,7 +1189,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
   NiTexturingProperty only adds its texture transform [hypothesis: the owner's frames of
   the original show the tubes bright cyan, the clean texture; `nif_spawn.rs`
   `shape_props`]. Switched off, the original's tubes go dark [observed: owner
-  2026-10-30, #1079]: NVForever draws them black while off rather than with the dirty
+  2026-10-30, #1079]: TES4Forever draws them black while off rather than with the dirty
   texture (activators.md §3).
 - **Controllers outside sequences.** Many effect meshes animate with controllers attached
   straight to a block, with no NiControllerManager or sequence [observed, `fnvtool nif
@@ -1346,7 +1346,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
   stepped, whether it fades with distance, how the two fields enter, whether the DXT1
   maps are read as one channel or as luminance, and which shapes it leaves flat (observer
   check #265).
-  *What NVForever implements* [design; the depth and method are **provisional**
+  *What TES4Forever implements* [design; the depth and method are **provisional**
   [hypothesis] until observer check #265 and a frame-cost measurement]: a
   BSShaderPPLightingProperty with bit 11 and a non-empty slot 3 draws that texture as its
   height map (`nif_spawn::game_height_slot`; bit 28 is not asked), whatever the Authored
@@ -1590,7 +1590,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
   strokes themselves, at the mip about 128 texels across, and falls back to the line down
   the head where the texels are flat [design]. In that mode only, hair takes a strand
   highlight, which sets aside the "no specular" reading of "Hair" above on purpose: it is
-  NVForever's own look, not a claim about what the original's hair shader does with the
+  TES4Forever's own look, not a claim about what the original's hair shader does with the
   normal-map alpha or the `_hl` map, which stays open [design, #1503].
 - **Eye shapes** (2026-11-23, #1503): every human eye mesh looks along its own +Y with +Z
   up at the shape's identity transform, and maps its texture straight along that gaze: the
@@ -1600,7 +1600,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
   `eyerighthuman.nif`, `eyelefthumanfemale.nif`, `eyerighthumanfemale.nif`]. The iris of
   the eye textures is a disc of radius about 0.19 round (0.50, 0.44) [observed:
   `textures\characters\eyes\eyeblue.dds` and `eyedarkbrown.dds`, 128 x 128]. The cornea,
-  iris depth and lid shading drawn from these under Subsurface scattering are NVForever's
+  iris depth and lid shading drawn from these under Subsurface scattering are TES4Forever's
   own look (graphics-enhanced.md §3.26) [design].
 - **Window glass and environment maps** (#2462). The observation window of Camp
   McCarran's interrogation room (`CampMCTermInt02`, reference 000FB2F4, base `VWindow01`)
@@ -1746,7 +1746,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
   - It dims with the scene light [observed for that one static bottle; hypothesis as a
     rule]: from day to night its excess over the glass falls to 0.33×, the glass beside it
     to 0.70×, the ground to 0.07-0.10× (envmap2's day shot, with the sun and a fire lit,
-    against envmap3's night shots). Fitted against NVForever's unscaled term at the same
+    against envmap3's night shots). Fitted against TES4Forever's unscaled term at the same
     cameras, the original needs 3.75-7.75 times that term by day and about none at night
     on that bottle [hypothesis, medium: the fit trades the term against a free gain on the
     rest].
@@ -1761,7 +1761,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
     (confounded by the night light lighting upright sides about three times more, and on
     the blended bottle by the darkening ground seen through it); the control is the wine
     bottle, which has the Environment_Mapping flag but no cube (envmap, envmap3).
-  - Strength: by day the fit asks for 1 to 8.5 times NVForever's strength-1 term,
+  - Strength: by day the fit asks for 1 to 8.5 times TES4Forever's strength-1 term,
     depending on the object (Nuka-Cola bottle about 1, the Sarsaparilla bottles 3.5-8.5)
     [hypothesis, medium: the same fit]; the absolute strength and whether
     `environment_map_scale` applies are **open** (the two Sarsaparilla bottles' glass
@@ -1776,7 +1776,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
     lose (envmap4).
 
   Separate from this change, it limits any fit of the strength: the original lights the
-  sides of small upright objects much more than NVForever does. The no-cube wine bottle is
+  sides of small upright objects much more than TES4Forever does. The no-cube wine bottle is
   1.4-1.7× NVForever main's by day and 3.3-3.8× at night at the same cameras, while the
   ground is 0.86-0.91× and 0.63-0.66× [observed: envmap against NVForever main].
 
@@ -1803,7 +1803,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
   warning [design]. A reflecting exterior STAT or SCOL shape is not given
   the opt-in mesh-terrain blend (off by default in both looks), which has no
   environment bindings: the reflection, the original's own effect, wins over
-  NVForever's addition [design; docs/design/graphics-enhanced.md "Selection"]. The window flag stays a property of its own on the
+  TES4Forever's addition [design; docs/design/graphics-enhanced.md "Selection"]. The window flag stays a property of its own on the
   material, so the two sets can take different cube orientations. The same wiki page says
   Lighting30ShaderProperty, "a pixel shader 3.0 upgrade to BSShaderPPLightingProperty",
   also has its "cubemap orientation … flipped", and that it is "Used by the engine for
@@ -1831,7 +1831,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
     N·L, held to 1 (`env_map::scene_light`, `env_scene_light` in nif_material.wesl)
     [hypothesis, from the dimming and the light colour observed on the static bottle;
     observer check 275]. The shader takes them from the view's light uniforms, which in a
-    world view hold the colours NVForever lights with: outdoors the weather's colours ×
+    world view hold the colours TES4Forever lights with: outdoors the weather's colours ×
     `AMBIENT_SHARE` 0.9, `SUN_SHARE` 0.75, `MOON_SHARE` 0.5 (sky.rs) with the sunlight's
     fade and the lightning flash, not the records' bytes as stored; indoors XCLL's ambient
     and directional colours × the directional fade. Point lights are not in L (no evidence
@@ -1858,7 +1858,7 @@ quaternions [documented: nif.xml hkQuaternion vs Quaternion].
     Spear (`weapons\1handgrenadethrow\spear.nif`, `chrome_e.dds`, scale 1, no mask) drew
     grey chrome over its wooden shaft and grip wrap; the original shows the wrap's own
     colour with highlights on its ridges and no grey sheen [observed: capture job
-    spear_4783 against NVForever's three variants at the same place, #4783]. The spear's
+    spear_4783 against TES4Forever's three variants at the same place, #4783]. The spear's
     normal-map alpha is mid-grey on its metal parts and near black on the wood
     [observed: the texture]. Window shapes keep full strength (#2462's rule;
     `NVF_PLAY_DEBUG_ENV_NO_MASK_WINDOW`).

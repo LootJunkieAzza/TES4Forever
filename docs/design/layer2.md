@@ -179,7 +179,7 @@ environment maps, glow maps, particles and collision are not drawn.
 2. ~~Renderer reference~~ — done by `capture_frames.py` (tools/capture/README.md §7).
 3. ~~Archive precedence~~ — settled for `Update.bsa` and DLC archives over the base
    archives (bsa.md "Precedence"). Loose files stay untested: none exists in `Data` and
-   NVForever never writes there; only the owner could add one by hand if wanted.
+   TES4Forever never writes there; only the owner could add one by hand if wanted.
 4. Licence decision (GPL-3.0 placeholder vs MIT/Apache) — unchanged from Layer 1; nothing
    in Layer 2 forces GPL.
 

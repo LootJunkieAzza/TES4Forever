@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/reticle.rs` (the layout and
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/reticle.rs` (the layout and
 the drawing), `activate/outcome.rs` (`prompt`: the two lines' words), `interface.rs`
 (fonts, textures and the atlas index shared with the HUD).
 
@@ -71,13 +71,13 @@ box.
   "VAL" right of the stem and the value right-aligned at the right end, 50.5 units under
   the divider picture's top. A bottle cap shows "--" for its weight and "1" for its
   value. A container (4) and an actor (2) have no third row.
-  NVForever writes its own words in place of the abbreviations read here: the item stats
+  TES4Forever writes its own words in place of the abbreviations read here: the item stats
   display's settings `sInventoryWeightUpper` and `sInventoryValue`, the load order's text
-  or else NVForever's labels ("WEIGHT", "Value"), as the Pip-Boy's cards do; a figure too
+  or else TES4Forever's labels ("WEIGHT", "Value"), as the Pip-Boy's cards do; a figure too
   long for its room moves right of its word [design, #4495].
 
 The constants of `reticle.rs` are these measurements, corrected once against
-NVForever's own frame at 1280 x 720 so that the letters land on the screenshots'
+TES4Forever's own frame at 1280 x 720 so that the letters land on the screenshots'
 pixels (the font's glyphs start a little after their pen position).
 
 ## 4. Built
@@ -95,7 +95,7 @@ pixels (the font's glyphs start a little after their pen position).
 
 - **A door that leads elsewhere** shows "Open" and the place it leads to as the name
   [hypothesis: not on the screenshots].
-- **Locked things** keep NVForever's own words for the action, "Locked (Average)" and
+- **Locked things** keep TES4Forever's own words for the action, "Locked (Average)" and
   "Unlock (key)" [hypothesis]; the original's wording is not on the screenshots.
 - **Weights** are written without trailing zeros ("2", "0.5", "0.25") and a weight of
   nothing as "--" (the bottle cap); a value of nothing as "--" as the barter menu does
@@ -116,7 +116,7 @@ pixels (the font's glyphs start a little after their pen position).
   `_CrosshairAlpha` and `_ReticleAlpha`: the game's code sets a spread on the crosshair.
 - [observed: `glow_crosshair.dds`] The plain crosshair is two arrows pointing in, their
   tips at texels 30 and 34 of the 64-texel picture.
-- [hypothesis] NVForever draws the picture in two halves and moves them apart so that
+- [hypothesis] TES4Forever draws the picture in two halves and moves them apart so that
   each arrow's tip stands where the cone a shot would leave in now meets the screen:
   tan(cone half-angle) / tan(half the vertical field of view) × 480 units, at most 240.
   The cone is the combat model's (`fnv_combat::spread::cone_deg`, actor spread and bloom,
@@ -152,7 +152,7 @@ pixels (the font's glyphs start a little after their pen position).
   its solid end the spread of §6 from the middle and never nearer than 4 units. Off, or
   with any other weapon, the arrows as before; the filled crosshair is unchanged.
 - [design: owner 2026-12-07, #5369] The pictures were too big and thick (a player's
-  report: 32 by 8 units each, about 36 by 9 pixels at 1080p). NVForever now draws the
+  report: 32 by 8 units each, about 36 by 9 pixels at 1080p). TES4Forever now draws the
   four bars itself as solid lines in the crosshair's colour, 2 units across and 14 long,
   centred on the view's middle lines, the inner ends placed as above; the `target_*.dds`
   pictures are no longer read, so the cross shows with or without them.
@@ -185,7 +185,7 @@ and unverified native/persistence limits. Other action labels retain their own r
 ## 8. Crosshair customisation (owner 2026-12-07, #6663)
 
 - [design: owner 2026-12-07, "better crosshair customization in general", then a dynamic
-  crosshair mod's menu the owner showed as the list of options wanted; built in NVForever's
+  crosshair mod's menu the owner showed as the list of options wanted; built in TES4Forever's
   own words and code, nothing of the mod's read] The Display tab's Crosshair category holds
   Dynamic crosshair, Crosshair style and the rows of `engine/nvf-play/src/reticle/look.rs`
   (docs/settings-reference.md, Display › Crosshair). `look::shown` decides what the plain
@@ -203,7 +203,7 @@ and unverified native/persistence limits. Other action labels retain their own r
   to the middle (2, 4, 8). Colour: the HUD's colour or White, Green, Cyan, Yellow, Pink;
   never red, which still marks a hostile (§6). Outline: a one-unit dark edge round the drawn
   pieces. Own opacity (owner 2026-12-07: kept apart from the game's HUD opacity) switches
-  the crosshair to its own Opacity row; off, it follows the HUD's opacity, which NVForever
+  the crosshair to its own Opacity row; off, it follows the HUD's opacity, which TES4Forever
   does not have yet (§7 of hud.md), so it is drawn solid as before.
 - [design] What shows when, with Dynamic crosshair on (off: the arrows standing still,
   hidden down true sights and through a scope, as before):

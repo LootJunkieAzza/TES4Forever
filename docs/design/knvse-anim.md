@@ -1,7 +1,7 @@
-# kNVSE animation paths in NVForever (N5)
+# kNVSE animation paths in TES4Forever (N5)
 
 kNVSE lets scripts swap the animation files actors and weapons play, and play sequence
-files directly. NVForever's mod lists call SetActorAnimationPath about 2,150 times
+files directly. TES4Forever's mod lists call SetActorAnimationPath about 2,150 times
 (docs/handoff/nvse-next-batch.md). This note says how it fits the engine. Facts are from
 the kNVSE pages in the wiki export `[documented]` and the peer's knvse-anim set in the
 original game (kNVSE 37) `[observed]`. No kNVSE source is read.
@@ -42,7 +42,7 @@ original game (kNVSE 37) `[observed]`. No kNVSE source is read.
   actor), and a script-played sequence goes through the idle player as a special idle.
   The player's first-person clips the same way. The group of a replacement file is its
   sequence's name (`h2hidle.kf` → H2HIdle), read when the file is loaded.
-- **Spelling:** NVForever's paths do not keep the original's spelling, so the game side
+- **Spelling:** TES4Forever's paths do not keep the original's spelling, so the game side
   compares paths without regard to case [decision; the original compares exactly].
 
 ## 3. The folders (2026-11-03, #1461)

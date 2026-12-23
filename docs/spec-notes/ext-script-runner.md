@@ -16,16 +16,16 @@ game yet (§5).
   esp"; RegisterSRScript, "relative to ..\Data\NVSE\plugins\scripts\"].
 - A file is a bare script body: statements, extender lines and declarations (`int i`,
   `ref r = …`, `let array_var a := …`) with no `scn` line and no `Begin` block [observed:
-  none of the 203 has either]. NVForever compiles it as a result script, with the
+  none of the 203 has either]. TES4Forever compiles it as a result script, with the
   extender's grammar, once per game.
 - Only the folder's own files run unless registered: of the 203, 202 lie directly in the
   folder and one in a subfolder [observed], and a subfolder's file needs RegisterSRScript
   (§3) [documented: "must include at least one subfolder"].
-- NVForever runs the folder's files in lifecycle prefix buckets (§2), with
+- TES4Forever runs the folder's files in lifecycle prefix buckets (§2), with
   case-insensitive filename order within each bucket [design].
 - Text is UTF-8 when it is, else 8-bit text in the run's code page, as CompileScript reads
   its files.
-- The folder is read in NVForever's own layer first, then in Data (an MO2 run sees the
+- The folder is read in TES4Forever's own layer first, then in Data (an MO2 run sees the
   mods' files there); archives are not looked in [decision: no shipped file is in one].
 
 ## 2. The prefixes
@@ -33,7 +33,7 @@ game yet (§5).
 The first three letters of the file name say when it runs [documented: RegisterSRScript,
 "the prefix will determine when the script is executed"].
 
-| Prefix | Files | When, in NVForever | Evidence |
+| Prefix | Files | When, in TES4Forever | Evidence |
 |---|---|---|---|
 | `gr_` | 126 | game restart: once a run, before any save is in place | [documented: RegisterSRScript, "Game Restart ('gr_' prefix)"; InitExtraMiscStat, a plugin uses a MenuMode 4 block (the main menu) where an SR file uses gr_] |
 | `ln_` | 64 | a save loaded, and a new game | [hypothesis: the name; the files guard work they must do once a session with an aux variable flag, as code that runs at every load would] |
@@ -43,7 +43,7 @@ The first three letters of the file name say when it runs [documented: RegisterS
 
 A file with another prefix (or none) never runs [hypothesis].
 
-**Moments in NVForever.** A load while playing starts a new run of the engine, so the
+**Moments in TES4Forever.** A load while playing starts a new run of the engine, so the
 game restart comes again after every load, as GetGameRestarted does
 (docs/design/save-load.md). With a save: the save is restored, then the `gr_` files run,
 then the LoadGame and PostLoadGame events, then the `ln_` files before the `gl_` files. Without one:
@@ -62,7 +62,7 @@ the engine calls `Game::run_exit_scripts` (`Moment::Exit`) once in the played wo
 `gx_` files (including any registered via `RegisterSRScript`) can flush cached INI or
 JSON writes synchronously to disk [design]. Repeated exit calls on the same `Game` are a
 no-op, and runs with no `gx_` files skip execution with zero overhead [design]. Because
-NVForever starts a fresh process on save load or return to the main menu (`handoff.rs`)
+TES4Forever starts a fresh process on save load or return to the main menu (`handoff.rs`)
 and ends the old process with `AppExit`, `gx_` also runs as the handed-off process exits
 so in-memory cached writes are not lost [design; in the original game a load stays in the
 same process, hypothesis].
@@ -79,7 +79,7 @@ game's order.
 
 ## 3. RegisterSRScript `filePath` (JIP 57.15)
 
-| | NVForever |
+| | TES4Forever |
 |---|---|
 | When | only while the game restart's files run; elsewhere it does nothing and returns 0 [documented: "may only be called from a Game Restart ('gr_' prefix) SR script, and will have no effect otherwise"] |
 | Path | relative to `scripts\`, with at least one subfolder [documented]; `..` and empty parts refused [decision] |
@@ -90,7 +90,7 @@ game's order.
 
 - **Mod index.** A Script Runner file has no plugin, so functions that act on the calling
   script's plugin find none [documented: PWriteFileAlt, "script runners have no relative
-  mod index"]; NVForever names the unit `ScriptRunner\<file>`, which no plugin matches.
+  mod index"]; TES4Forever names the unit `ScriptRunner\<file>`, which no plugin matches.
 - **Arrays** a file makes are not freed when it ends [documented: Ar Null, "Should be
   called on all arrays that were created from Script Runner"], as a result script's are
   not; a lambda keeps the file's variables as they were when it was made (ext-udf.md).
@@ -150,7 +150,7 @@ from source; tests in `crates/fnv-script/tests/compile.rs`):
   `(begin function`].
 
 Successful compilation reports its returned warnings once, when the Script Runner
-first caches that unit [design: engine design choice for NVForever's own log; not a
+first caches that unit [design: engine design choice for TES4Forever's own log; not a
 claim about the original extender]. The [compiler notes](script-compiler.md#inline-surplus-operands-in-mod-expressions)
 record the initial fixture failures and all nine corrected controls passing in
 Linux CI for `ae6c1110`. The Main integration at `abb5f67f` (hosted merge `22dc2e5`)

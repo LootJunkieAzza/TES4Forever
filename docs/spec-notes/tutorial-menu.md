@@ -50,7 +50,7 @@ Lengths in the interface's units, from the background's top left.
 
 The strings are game settings that are not in the masters (the executable's defaults).
 
-## 3. What NVForever does
+## 3. What TES4Forever does
 
 - `Game::show_tutorial`: the message is a page of the tutorial menu, which opens over the
   menu that is open and remembers it (`Game::menu_under`); closing the tutorial makes that
@@ -60,16 +60,16 @@ The strings are game settings that are not in the masters (the executable's defa
 - MenuMode 1059 while it is open, and not 1001: it is no message box [observed: capture mh1_tutorial, save nvfstrip, 2026-10-18].
   `MenuMode 1` stays true over the Pip-Boy [hypothesis]. A second ShowTutorialMenu while it
   is open leaves one 1059 menu, and one CloseAllMenus closes it together with the menu that
-  was open under it (MenuMode 0 after it) [observed: the same capture]; NVForever's
+  was open under it (MenuMode 0 after it) [observed: the same capture]; TES4Forever's
   `Game::close_all_menus` does the same.
 - Drawn as §2 says, with these choices: the words (`sNext`, `sPrevious`, `sCloseButton`,
-  `sVDSGManual`) are read by name from NVForever's game strings table,
+  `sVDSGManual`) are read by name from TES4Forever's game strings table,
   the load order's string settings over its own labels (menu-xml.md §2.4; the
   maintainer's decision 2026-10-30) [design]; the key hints after the buttons in the
   menus' usual button style, following the input device: "Close E)" with the keyboard,
   "Close B)" with a controller [observed: the owner's play of the original, issue #1904],
   and Next "A)" / "RT)", Previous "S)" / "LT)" in the same style [design]
-  (`tutorial_menu::hints`; `sPCMenuHintA/S/E` are in no plugin, and NVForever's own labels
+  (`tutorial_menu::hints`; `sPCMenuHintA/S/E` are in no plugin, and TES4Forever's own labels
   for them were "[A]"-shaped); the background as dark as the other menus
   (0.75) instead of the file's alpha 32 [design: readable over the Pip-Boy]; the page
   count only with more than one page; a thin scroll mark instead of the scroll-bar
@@ -86,7 +86,7 @@ The strings are game settings that are not in the masters (the executable's defa
   **replaces** the first. With two messages the title and body are the second's, `TM_page` stays
   hidden, Next and Previous stay hidden and not targets, `ClickMenuButton` on them returns 1 with
   the text unchanged (the keys A and S were not tried: the job taps them only when it returns 0);
-  one close closes it [observed]. NVForever's pages (§3, §5) differ from that; not changed yet. Still
+  one close closes it [observed]. TES4Forever's pages (§3, §5) differ from that; not changed yet. Still
   open: which menu was open under
   it in the capture (MenuMode was 1 before the first call, its code not asked), so whether
   the menu under the tutorial answers MenuMode is not settled.
@@ -138,7 +138,7 @@ values in interface units; the message 0x0007235B]:
   `_current_value`]. The hand-built `max_scroll` adds the text's 21 and rounds up to steps; it
   is not used [design].
 - **The scroll's value** is the hand-built menu's. The prefab's `_current_value` adds the
-  arrows' and page areas' clicks to its old value [documented]; in NVForever's tree an
+  arrows' and page areas' clicks to its old value [documented]; in TES4Forever's tree an
   expression starts from 0 (wait-menu.md §12), so the model writes the value and pokes
   `_SetInCode` on every frame the menu is tiled, as that prefab's comment asks [documented], and
   clicks on the pieces are the hand-built menu's commands: arrows 30, page areas 410 at this
@@ -164,7 +164,7 @@ values in interface units; the message 0x0007235B]:
   `_NVFOwnAlpha` are engine-written marks, ordinary traits to the tree.
 - **Alpha**: all of the menu's content is inside its background picture, whose alpha is 193.8
   in the original, and its title, body, lines and symbol read full strength, (255, 182, 66)
-  [observed: shot 091 of hud_menus, 1280 x 720]. NVForever's layout multiplies alpha down from
+  [observed: shot 091 of hud_menus, 1280 x 720]. TES4Forever's layout multiplies alpha down from
   a picture, so the model marks `TM_depth_rect` to take none from above
   (`tiles::layout::OWN_ALPHA`); whether pictures pass alpha on elsewhere is open (observer
   check 83).
@@ -173,10 +173,10 @@ values in interface units; the message 0x0007235B]:
   alpha falls to 0 over about the outer 18 % of its height and 5 % of its width [observed: the
   texture's alpha channel, Fallout - Textures2.bsa], so the box has no sharp edge and its lines
   stand inside the fade. Across the left side, x 126 to 176 on a 1280 x 720 shot, the original goes
-  from 80 to 23, 41 to 12 and 51 to 18, about 0.3; NVForever at 0.75 from 69 to 37 and 100 to 40, 0.4 to
+  from 80 to 23, 41 to 12 and 51 to 18, about 0.3; TES4Forever at 0.75 from 69 to 37 and 100 to 40, 0.4 to
   0.55 [observed; different worlds behind, so rough]. 0.76 in display values leaves 0.24; in linear
   light it leaves 0.24^(1/2.2) = 0.52, which fits ours, so 0.75 to 0.76 cannot close that gap
-  [hypothesis: NVForever's UI blends in linear light, the original in display values]. For
+  [hypothesis: TES4Forever's UI blends in linear light, the original in display values]. For
   black, an alpha of 1 - (1 - a)^2.2 would give the same display values; not done.
 - **The world behind the menu** is blurred in the original, the menu itself sharp [observed:
   shot 017 of hud_tutorial_more, 1280 x 720, private]. So while the menu is drawn from its tiles
@@ -191,7 +191,7 @@ values in interface units; the message 0x0007235B]:
 - **The words after the symbol and the key hints** are `&-sVDSGManual;` and `&-sPCMenuHint*;`
   [documented], which no plugin of the test load order defines: no record in FalloutNV.esm, the nine
   add-ons or the two test plugins [observed: `fnvtool esm decode --edid`]. They read
-  NVForever's own labels (`fnv_ui::strings::BUILT_IN`, menu-xml.md §2.4; LEGAL.md), and no code
+  TES4Forever's own labels (`fnv_ui::strings::BUILT_IN`, menu-xml.md §2.4; LEGAL.md), and no code
   writes those tiles. The original shows other words, from outside the data files, not
   transcribed (`_PCButtonText` reads them there [observed: hud_tutorial_more]).
 - **The symbol**: `width` is `filewidth` less 36 and the words after it follow, so the file
@@ -202,7 +202,7 @@ values in interface units; the message 0x0007235B]:
   not on the shot]. Previous still keeps its width, so the column keeps its place [observed:
   985.33]. With more pages a button with nowhere to go stops being a target: the file's
   `_line_alpha` dims it and it takes no highlight [documented: text_box.xml; design: the
-  hand-built menu's rule; multi-page is not captured, observer check 84]. `n/N` is NVForever's
+  hand-built menu's rule; multi-page is not captured, observer check 84]. `n/N` is TES4Forever's
   (§3). Close is read (206, 147, 53) at its brightest on that shot, against the body's
   (255, 182, 66), with its text's alpha 255 and brightness 255 [observed: hud_tutorial_more], so
   font 2's texels [hypothesis].

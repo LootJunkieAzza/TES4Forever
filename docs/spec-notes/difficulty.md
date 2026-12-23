@@ -13,12 +13,12 @@ the settings page row `difficulty` and the console's `SetGameDifficulty` /
 - The game settings name them by the suffixes VE, E, N, H, VH [documented: GECK wiki
   Experience Settings, `fDiffMultXPVE` … `fDiffMultXPVH`].
 - Where the original keeps the chosen level (its INI or the save) is not documented here
-  [hypothesis: its preferences INI]. NVForever keeps it as a setting of its own, not of the
+  [hypothesis: its preferences INI]. TES4Forever keeps it as a setting of its own, not of the
   save: the pause menu's Gameplay page, kept in `TES4Forever.ini` `[Settings]` as
   `difficulty=<name>` (`difficulty=Normal`; an older slider part, 0.50 = Normal, still
   loads as the nearest of the five) like every row of that page [design]. A new install
   starts at Normal [hypothesis: the original's default].
-- NVForever adds a sixth choice, Custom (§5) [design: #3569].
+- TES4Forever adds a sixth choice, Custom (§5) [design: #3569].
 
 ## 2. What the masters carry
 

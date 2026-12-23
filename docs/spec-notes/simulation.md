@@ -353,7 +353,7 @@ not visible in the data and stays **[hypothesis]** until the in-game captures of
   `WeapBooneSniperRifle` 0x000CE549 and machete `WeapNVMacheteBoone` 0x00176E59 carry both
   weapon flags, and `AmmoCompanion` ("Magical Companion Ammo", 0x00176E54) is
   non-playable [observed: `fnvtool esm decode`]. The owner saw both in Boone's inventory
-  in NVForever and says neither should be shown or taken [observed by the owner,
+  in TES4Forever and says neither should be shown or taken [observed by the owner,
   2026-10-20]. The GECK wiki's "Unplayable Items" text: non-playable items do not show in
   inventories that are not the player's; non-playable armour is not shown in the
   player's Pip-Boy either, while the player's own non-playable weapons and ammo are, and

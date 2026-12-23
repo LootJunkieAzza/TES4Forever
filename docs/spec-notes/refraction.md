@@ -1,6 +1,6 @@
 # Refraction (heat shimmer) [2026-10-21]
 
-Queue item 18. What in the data asks for refraction, and how NVForever draws it. The first
+Queue item 18. What in the data asks for refraction, and how TES4Forever draws it. The first
 part (explosions' heat-haze shells drawn as refraction instead of solid domes) was built
 on 2026-10-20 and is described in [explosion-effects.md §7](explosion-effects.md); this
 note covers the whole census, fire refraction and actors.

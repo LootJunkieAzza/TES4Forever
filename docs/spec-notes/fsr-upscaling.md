@@ -1,6 +1,6 @@
 # FSR temporal upscaling inputs
 
-An optional renderer feature of NVForever's own, not a claim about the original game.
+An optional renderer feature of TES4Forever's own, not a claim about the original game.
 Design and measurements: [fsr-upscaling](../design/fsr-upscaling.md).
 
 - [documented] AMD FSR 3.1.4 rebuilds output-resolution colour from jittered
@@ -14,7 +14,7 @@ Design and measurements: [fsr-upscaling](../design/fsr-upscaling.md).
   sequence. Source: the same guide, and the MIT shaders in
   `engine/vendor/wgpu-ffx/shaders/include/fsr3upscaler`.
 - [documented: `engine/Cargo.lock`, `nvf-assets/src/first_person_depth.wesl`,
-  `nvforever/src/taa.rs`] NVForever uses Bevy 0.20.1 and wgpu 30.0.1, reverse infinite-Z
+  `nvforever/src/taa.rs`] TES4Forever uses Bevy 0.20.1 and wgpu 30.0.1, reverse infinite-Z
   perspective cameras, and its own depth encoding for first-person meshes. Its TAA
   reprojects with the camera alone, which is not enough for FSR's moving objects.
 - [documented: `engine/vendor/bevy_pbr/src/prepass/prepass.wesl`,
@@ -71,7 +71,7 @@ Sources, licences and the changes to the vendored code: `engine/vendor/README.md
   as 4.1.2 with FSR 3.1.6 also available in the SDK.
   See [AMD FSR API, Effect DLL lookup](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v2.4.0/Kits/FidelityFX/docs/getting-started/ffx-api.md#effect-dll-lookup)
   and the [release notes](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0).
-- Windows validation, 2026-11-29. NVForever's cache-only verifier accepted both release files.
+- Windows validation, 2026-11-29. TES4Forever's cache-only verifier accepted both release files.
   Windows loaded the verified pair with System32 import search and found all five API exports
   in the loader. This check stopped before creating a Vulkan upscaling context.
 - [observed 2026-12-01, #5046] The two Vulkan DLLs installed by the launcher
@@ -101,7 +101,7 @@ Sources, licences and the changes to the vendored code: `engine/vendor/README.md
   call returns an open handle and `IoStatusBlock.Information` reports whether it created
   or opened the object. See [NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile)
   and [OBJECT_ATTRIBUTES](https://learn.microsoft.com/en-us/windows/win32/api/ntdef/ns-ntdef-_object_attributes).
-- [design] NVForever creates staging relative to the held program directory and retains the
+- [design] TES4Forever creates staging relative to the held program directory and retains the
   handle returned by the creation call. It opens staged children with reparse traversal disabled.
 - Windows validation, 2026-11-30. Windows loaded both official AMD DLLs by full path with
   `LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SAFE_CURRENT_DIRS`.

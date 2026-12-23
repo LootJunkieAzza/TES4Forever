@@ -29,7 +29,7 @@ string_var sOut = sv_Construct "PROBE|w6d7_25_hardcore_stage_threshold_and_track
 PrintToConsole "%z" sOut
 ```
 
-[design] NVForever reads valid overrides during the normal player stage
+[design] TES4Forever reads valid overrides during the normal player stage
 evaluation. Each phase sampled the spell after its four-tick wait.
 
 #### Immediate threshold re-evaluation
@@ -39,7 +39,7 @@ synchronously. Other player tracks keep their normal evaluation schedule. The
 probe above checks the result after four ticks and formats the output before
 passing it to PrintToConsole, so it does not establish same-tick timing.
 
-[design] NVForever's Character Radiation tweak re-evaluates a loaded NPC with
+[design] TES4Forever's Character Radiation tweak re-evaluates a loaded NPC with
 an active radiation stage or a radiation threshold override even at zero
 incoming exposure, using the same effective thresholds as the player.
 The idle pass runs at most once per game second. It takes placed actors from
@@ -57,7 +57,7 @@ the next idle pass.
 `ns(1,0,is=1,r=1)`. The first two numbers are the results of adding the
 spell twice. The last number is the subsequent `RemoveSpell` result.
 
-[design] NVForever adopts the catalogue's void contract so the runtime
+[design] TES4Forever adopts the catalogue's void contract so the runtime
 agrees with the script interface in the checked-in catalogue. Adding a
 valid spell and continuing on a non-spell argument are covered by the
 script regression.

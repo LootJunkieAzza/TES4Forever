@@ -177,7 +177,7 @@
   "records": {
     "CELL": {
       "name": "Cell",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Flags",
@@ -187,14 +187,14 @@
               "0": "Is Interior Cell",
               "1": "Has water",
               "2": "Can't Travel From Here",
-              "3": "No LOD Water",
+              "3": "Force Hide Land (Exterior) / Oblivion Interior (Interior)",
               "5": "Public place",
               "6": "Hand changed",
               "7": "Behave like exterior"
             }
           },
-          "confidence": "observed",
-          "note": "TES4 CELL.DATA (35787 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), CELL DATA: one byte of flags; bit 3 is not New Vegas's 'No LOD Water' (docs/spec-notes/oblivion-records.md, section 5). Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XCLC": {
           "name": "Grid",
@@ -207,32 +207,11 @@
               {
                 "name": "y",
                 "type": "i32"
-              },
-              {
-                "name": "land_flags",
-                "type": {
-                  "flags": "u8",
-                  "bits": {
-                    "0": "Hide - Quad 1",
-                    "1": "Hide - Quad 2",
-                    "2": "Hide - Quad 3",
-                    "3": "Hide - Quad 4"
-                  }
-                },
-                "optional": true
-              },
-              {
-                "name": "unused",
-                "type": {
-                  "array": "u8",
-                  "count": 3
-                },
-                "optional": true
               }
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbCellGrid; SetOptionalFrom(2); land flag names from wbLandFlags (non-FO4 bits)"
+          "note": "Two 32-bit grid coordinates; the optional land flags after them were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "XCLL": {
           "name": "Lighting",
@@ -275,172 +254,91 @@
                 "name": "fog_clip_dist",
                 "type": "f32",
                 "optional": true
-              },
-              {
-                "name": "fog_power",
-                "type": "f32",
-                "optional": true
               }
             ]
           },
-          "confidence": "observed",
-          "note": "TES4 CELL.XCLL (1898 occurrences across official Oblivion plugins, 36 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "IMPF": {
-          "name": "Footstep Materials",
-          "type": "FootstepMaterials",
           "confidence": "documented",
-          "note": "TES4 CELL.IMPF (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "LTMP": {
-          "name": "Light Template",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 CELL.LTMP (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "LNAM": {
-          "name": "Light Template Inherit Flags",
-          "type": {
-            "flags": "u32",
-            "bits": {
-              "0": "Ambient Color",
-              "1": "Directional Color",
-              "2": "Fog Color",
-              "3": "Fog Near",
-              "4": "Fog Far",
-              "5": "Directional Rotation",
-              "6": "Directional Fade",
-              "7": "Clip Distance",
-              "8": "Fog Power"
-            }
-          },
-          "confidence": "documented",
-          "note": "TES4 CELL.LNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 CELL.XCLL (1898 occurrences across official Oblivion plugins, 36 bytes) Nine fields, 36 bytes; the optional fog power after them was New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "XCLW": {
           "name": "Water Height",
           "type": "f32",
-          "confidence": "observed",
-          "note": "TES4 CELL.XCLW (765 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "XNAM": {
-          "name": "Water Noise Texture",
-          "type": "zstring",
           "confidence": "documented",
-          "note": "TES4 CELL.XNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 CELL.XCLW (765 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XCLR": {
           "name": "Regions",
           "type": {
             "array": "formid"
           },
-          "confidence": "observed",
-          "note": "TES4 CELL.XCLR (25823 occurrences across official Oblivion plugins, 4..=28 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "XCIM": {
-          "name": "Image Space",
-          "type": "formid",
           "confidence": "documented",
-          "note": "TES4 CELL.XCIM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XCET": {
-          "name": "Unused",
-          "type": {
-            "array": "u8",
-            "count": 1
-          },
-          "confidence": "documented",
-          "note": "TES4 CELL.XCET (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 CELL.XCLR (25823 occurrences across official Oblivion plugins, 4..=28 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XCCM": {
           "name": "Climate",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 CELL.XCCM (57 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CELL.XCCM (57 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XCWT": {
           "name": "Water",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 CELL.XCWT (178 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "XCAS": {
-          "name": "Acoustic Space",
-          "type": "formid",
           "confidence": "documented",
-          "note": "TES4 CELL.XCAS (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 CELL.XCWT (178 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XCMT": {
-          "name": "Unused",
-          "type": {
-            "array": "u8",
-            "count": 1
-          },
-          "confidence": "observed",
-          "note": "TES4 CELL.XCMT (1972 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "XCMO": {
-          "name": "Music Type",
-          "type": "formid",
+          "name": "Music",
+          "type": "u8",
           "confidence": "documented",
-          "note": "TES4 CELL.XCMO (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 CELL.XCMT (1972 occurrences across official Oblivion plugins, 1 byte) The cell's music type, one byte (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "XGLB": {
           "name": "Global",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
+        },
+        "XTLI": {
+          "name": "Threat Level",
+          "type": "u32",
+          "confidence": "documented",
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), CELL XTLI"
         }
       }
     },
     "WRLD": {
       "name": "Worldspace",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "WNAM": {
           "name": "Parent World",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 WRLD.WNAM (35 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "PNAM": {
-          "name": "Parent Use Flags",
-          "type": {
-            "flags": "u16",
-            "bits": {
-              "0": "Use Land Data",
-              "1": "Use LOD Data",
-              "2": "Use Map Data",
-              "3": "Use Water Data",
-              "4": "Use Climate Data",
-              "5": "Use Image Space Data"
-            }
-          },
           "confidence": "documented",
-          "note": "TES4 WRLD.PNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 WRLD.WNAM (35 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "CNAM": {
           "name": "Climate",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 WRLD.CNAM (28 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WRLD.CNAM (28 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "NAM2": {
           "name": "Water",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 WRLD.NAM2 (68 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WRLD.NAM2 (68 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "NAM3": {
           "name": "LOD Water",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldLODData"
+          "confidence": "hypothesis",
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldLODData Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "NAM4": {
           "name": "LOD Water Height",
           "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldLODData"
+          "confidence": "hypothesis",
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldLODData Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "DNAM": {
           "name": "Land Data",
@@ -456,8 +354,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldLandData"
+          "confidence": "hypothesis",
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldLandData Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "MNAM": {
           "name": "World Map Data",
@@ -490,34 +388,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldMapData; camera data is TES5-only"
-        },
-        "ONAM": {
-          "name": "World Map Offset Data",
-          "type": {
-            "struct": [
-              {
-                "name": "world_map_scale",
-                "type": "f32"
-              },
-              {
-                "name": "cell_x_offset",
-                "type": "f32"
-              },
-              {
-                "name": "cell_y_offset",
-                "type": "f32"
-              }
-            ]
-          },
-          "confidence": "documented",
-          "note": "TES4 WRLD.ONAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "INAM": {
-          "name": "Image Space",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 WRLD.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldMapData; camera data is TES5-only Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Flags",
@@ -526,14 +397,12 @@
             "bits": {
               "0": "Small World",
               "1": "Can't Fast Travel",
-              "4": "No LOD Water",
-              "5": "No LOD Noise",
-              "6": "Don't Allow NPC Fall Damage",
-              "7": "Needs Water Adjustment"
+              "2": "Oblivion worldspace",
+              "4": "No LOD Water"
             }
           },
-          "confidence": "observed",
-          "note": "TES4 WRLD.DATA (103 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WRLD.DATA (103 occurrences across official Oblivion plugins, 1 byte) Flag names (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "NAM0": {
           "name": "Worldspace Bounds Min",
@@ -550,7 +419,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldObjectBounds"
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldObjectBounds Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "NAM9": {
           "name": "Worldspace Bounds Max",
@@ -567,25 +436,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldObjectBounds"
-        },
-        "ZNAM": {
-          "name": "Music",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 WRLD.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "NNAM": {
-          "name": "Canopy Shadow",
-          "type": "zstring",
-          "confidence": "documented",
-          "note": "TES4 WRLD.NNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XNAM": {
-          "name": "Water Noise Texture",
-          "type": "zstring",
-          "confidence": "documented",
-          "note": "TES4 WRLD.XNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldObjectBounds Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "IMPS": {
           "name": "Impact Swap Data",
@@ -605,14 +456,14 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldSwapsImpactData"
+          "confidence": "hypothesis",
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldSwapsImpactData Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "IMPF": {
           "name": "Footstep Materials",
           "type": "FootstepMaterials",
-          "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldSwapsImpactData; 10 fixed-length 30-byte strings; raw bytes in schema v1"
+          "confidence": "hypothesis",
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldSwapsImpactData; 10 fixed-length 30-byte strings; raw bytes in schema v1 Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "OFST": {
           "name": "Offsets",
@@ -620,18 +471,19 @@
             "array": "u32"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldOffsetData; rows of u32 cell offsets, flattened (row width is derived from bounds)"
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldOffsetData; rows of u32 cell offsets, flattened (row width is derived from bounds) Raw bytes in xEdit's definition; read here as 32-bit offsets (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "SNAM": {
           "name": "Sound/Music",
           "type": "u32",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
     "LAND": {
       "name": "Landscape",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Flags",
@@ -646,8 +498,8 @@
               "10": "Ignored"
             }
           },
-          "confidence": "observed",
-          "note": "TES4 LAND.DATA (31927 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 LAND.DATA (31927 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "VNML": {
           "name": "Vertex Normals",
@@ -659,7 +511,7 @@
             "count": 33
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandNormals"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandNormals Agrees with xEdit's TES4 definition: 33 rows of 33 normals, three bytes each (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "VHGT": {
           "name": "Vertex Height Map",
@@ -689,7 +541,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandHeights"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandHeights Agrees with xEdit's TES4 definition: an offset, 33 rows of 33 signed bytes, three unused (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "VCLR": {
           "name": "Vertex Colors",
@@ -701,19 +553,19 @@
             "count": 33
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandColors"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandColors Agrees with xEdit's TES4 definition: 33 rows of 33 colours, three bytes each (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "BTXT": {
           "name": "Base Layer",
           "type": "LandLayerHeader",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers Agrees with xEdit's TES4 definition: texture, quadrant, one unused byte, layer (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "ATXT": {
           "name": "Alpha Layer Header",
           "type": "LandLayerHeader",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers Agrees with xEdit's TES4 definition: texture, quadrant, one unused byte, layer (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "VTXT": {
           "name": "Alpha Layer Data",
@@ -721,7 +573,7 @@
             "array": "LandAlphaCell"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers Agrees with xEdit's TES4 definition: a position, two unused bytes, an opacity (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "VTEX": {
           "name": "Vertex Textures",
@@ -729,13 +581,14 @@
             "array": "formid",
             "count": 64
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "xEdit's TES4 definition has a list of land texture FormIDs of any length; this entry fixes it at 64 (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12)."
         }
       }
     },
     "LTEX": {
       "name": "Landscape Texture",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "ICON": {
           "name": "Texture",
@@ -766,7 +619,23 @@
                     "11": "HEAVY METAL",
                     "12": "HEAVY WOOD",
                     "13": "CHAIN",
-                    "14": "SNOW"
+                    "14": "SNOW",
+                    "15": "STONE STAIRS",
+                    "16": "CLOTH STAIRS",
+                    "17": "DIRT STAIRS",
+                    "18": "GLASS STAIRS",
+                    "19": "GRASS STAIRS",
+                    "20": "METAL STAIRS",
+                    "21": "ORGANIC STAIRS",
+                    "22": "SKIN STAIRS",
+                    "23": "WATER STAIRS",
+                    "24": "WOOD STAIRS",
+                    "25": "HEAVY STONE STAIRS",
+                    "26": "HEAVY METAL STAIRS",
+                    "27": "HEAVY WOOD STAIRS",
+                    "28": "CHAIN STAIRS",
+                    "29": "SNOW STAIRS",
+                    "30": "ELEVATOR"
                   }
                 }
               },
@@ -781,210 +650,88 @@
             ]
           },
           "confidence": "observed",
-          "note": "TES4 LTEX Havok data (3 bytes: material_type, friction, restitution; 218/229 in Oblivion.esm)"
+          "note": "TES4 LTEX Havok data (3 bytes: material_type, friction, restitution; 218/229 in Oblivion.esm) Material types 15 to 30 (the stair forms and the elevator): xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6)."
         },
         "SNAM": {
           "name": "Texture Specular Exponent",
           "type": "u8",
           "confidence": "observed",
-          "note": "TES4 LTEX texture specular exponent (1 byte; 218/229 in Oblivion.esm)"
+          "note": "TES4 LTEX texture specular exponent (1 byte; 218/229 in Oblivion.esm) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "GNAM": {
           "name": "Grass",
           "type": "formid",
           "confidence": "observed",
-          "note": "TES4 LTEX potential grass FormID (166/229 in Oblivion.esm)"
+          "note": "TES4 LTEX potential grass FormID (166/229 in Oblivion.esm) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
     "ACHR": {
       "name": "Placed NPC",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "NAME": {
           "name": "Base",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 ACHR.NAME (2344 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "INAM": {
-          "name": "Patrol Idle",
-          "type": "formid",
           "confidence": "documented",
-          "note": "TES4 ACHR.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "TNAM": {
-          "name": "Patrol Topic",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 ACHR.TNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 ACHR.NAME (2344 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Position/Rotation",
           "type": "PosRot",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 ACHR.DATA (2344 occurrences across official Oblivion plugins, 24 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "XHRS": {
           "name": "Horse",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XPCI": {
           "name": "Unknown XPCI",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
     "ACRE": {
       "name": "Placed Creature",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "NAME": {
           "name": "Base",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 ACRE.NAME (1585 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "INAM": {
-          "name": "Patrol Idle",
-          "type": "formid",
           "confidence": "documented",
-          "note": "TES4 ACRE.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "TNAM": {
-          "name": "Patrol Topic",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 ACRE.TNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 ACRE.NAME (1585 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Position/Rotation",
           "type": "PosRot",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 ACRE.DATA (1585 occurrences across official Oblivion plugins, 24 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "REFR": {
       "name": "Placed Object",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "6": "Hidden From Local Map",
           "10": "Persistent",
           "11": "Initially Disabled"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 REFR header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
-        "RCLR": {
-          "name": "Unused",
-          "type": "bytes",
-          "confidence": "documented",
-          "note": "TES4 REFR.RCLR (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
         "NAME": {
           "name": "Base",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 REFR.NAME (1043537 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "XPRM": {
-          "name": "Primitive",
-          "type": {
-            "struct": [
-              {
-                "name": "bounds",
-                "type": "Vec3f"
-              },
-              {
-                "name": "color",
-                "type": "FloatRGBA"
-              },
-              {
-                "name": "type",
-                "type": {
-                  "enum": "u32",
-                  "values": {
-                    "0": "None",
-                    "1": "Box",
-                    "2": "Sphere",
-                    "3": "Portal Box"
-                  }
-                }
-              }
-            ]
-          },
           "confidence": "documented",
-          "note": "TES4 REFR.XPRM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XTRI": {
-          "name": "Collision Layer",
-          "type": {
-            "enum": "u32",
-            "values": {
-              "0": "Unidentified",
-              "1": "Static",
-              "2": "AnimStatic",
-              "3": "Transparent",
-              "4": "Clutter",
-              "5": "Weapon",
-              "6": "Projectile",
-              "7": "Spell",
-              "8": "Biped",
-              "9": "Trees",
-              "10": "Props",
-              "11": "Water",
-              "12": "Trigger",
-              "13": "Terrain",
-              "14": "Trap",
-              "15": "Non Collidable",
-              "16": "Cloud Trap",
-              "17": "Ground",
-              "18": "Portal",
-              "19": "Debris Small",
-              "20": "Debris Large",
-              "21": "Acoustic Space",
-              "22": "Actor Zone",
-              "23": "Projectile Zone",
-              "24": "Gas Trap",
-              "25": "Shell Casing",
-              "26": "Transparent Small",
-              "27": "Invisible Wall",
-              "28": "Transparent Small Anim",
-              "29": "Dead Bip",
-              "30": "Char Controller",
-              "31": "Avoid Box",
-              "32": "Collision Box",
-              "33": "Camera Sphere",
-              "34": "Door Detection",
-              "35": "Camera Pick",
-              "36": "Item Pick",
-              "37": "Line Of Sight",
-              "38": "Path Pick",
-              "39": "Custom Pick 1",
-              "40": "Custom Pick 2",
-              "41": "Spell Explosion",
-              "42": "Dropping Pick"
-            }
-          },
-          "confidence": "documented",
-          "note": "TES4 REFR.XTRI (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XMBP": {
-          "name": "MultiBound Primitive Marker",
-          "type": "Empty",
-          "confidence": "documented",
-          "note": "TES4 REFR.XMBP (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XMBO": {
-          "name": "Bound Half Extents",
-          "type": "Vec3f",
-          "confidence": "documented",
-          "note": "TES4 REFR.XMBO (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 REFR.NAME (1043537 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XTEL": {
           "name": "Teleport Destination",
@@ -1000,13 +747,14 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XMRK": {
           "name": "Map Marker Data",
           "type": "Empty",
-          "confidence": "observed",
-          "note": "TES4 REFR.XMRK (527 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REFR.XMRK (527 occurrences across official Oblivion plugins, 0 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "FNAM": {
           "name": "Map Marker Flags",
@@ -1014,86 +762,17 @@
             "flags": "u8",
             "bits": {
               "0": "Visible",
-              "1": "Can Travel To",
-              "2": "\"Show All\" Hidden"
-            }
-          },
-          "confidence": "observed",
-          "note": "TES4 REFR.FNAM (527 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "WMI1": {
-          "name": "Map Marker Reputation",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 REFR.WMI1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "MMRK": {
-          "name": "Audio Marker",
-          "type": "Empty",
-          "confidence": "documented",
-          "note": "TES4 REFR.MMRK (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "CNAM": {
-          "name": "Audio Location",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 REFR.CNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "BNAM": {
-          "name": "Audio Flags",
-          "type": {
-            "flags": "u32",
-            "bits": {
-              "0": "Use Controller Values"
+              "1": "Can Travel To"
             }
           },
           "confidence": "documented",
-          "note": "TES4 REFR.BNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "MNAM": {
-          "name": "Layer 2 Trigger %",
-          "type": "f32",
-          "confidence": "documented",
-          "note": "TES4 REFR.MNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "NNAM": {
-          "name": "Layer 3 Trigger %",
-          "type": "f32",
-          "confidence": "documented",
-          "note": "TES4 REFR.NNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XSRF": {
-          "name": "Special Rendering Flags",
-          "type": {
-            "flags": "u32",
-            "bits": {
-              "1": "Imposter",
-              "2": "Use Full Shader in LOD"
-            }
-          },
-          "confidence": "documented",
-          "note": "TES4 REFR.XSRF (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XSRD": {
-          "name": "Special Rendering Data",
-          "type": {
-            "array": "u8",
-            "count": 4
-          },
-          "confidence": "documented",
-          "note": "TES4 REFR.XSRD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 REFR.FNAM (527 occurrences across official Oblivion plugins, 1 byte) Flag names; no bit 2 (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "XTRG": {
           "name": "Target",
           "type": "formid",
-          "confidence": "observed",
-          "note": "TES4 REFR.XTRG (99 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "INAM": {
-          "name": "Patrol Idle",
-          "type": "formid",
           "confidence": "documented",
-          "note": "TES4 REFR.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 REFR.XTRG (99 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "TNAM": {
           "name": "Map Marker Type / Patrol Topic",
@@ -1120,42 +799,8 @@
               }
             ]
           },
-          "confidence": "observed",
-          "note": "TES4 REFR.TNAM (527 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "XRDO": {
-          "name": "Radio Data",
-          "type": {
-            "struct": [
-              {
-                "name": "range_radius",
-                "type": "f32"
-              },
-              {
-                "name": "broadcast_range_type",
-                "type": {
-                  "enum": "u32",
-                  "values": {
-                    "0": "Radius",
-                    "1": "Everywhere",
-                    "2": "Worldspace and Linked Interiors",
-                    "3": "Linked Interiors",
-                    "4": "Current Cell Only"
-                  }
-                }
-              },
-              {
-                "name": "static_percentage",
-                "type": "f32"
-              },
-              {
-                "name": "position_reference",
-                "type": "formid"
-              }
-            ]
-          },
-          "confidence": "documented",
-          "note": "TES4 REFR.XRDO (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "confidence": "hypothesis",
+          "note": "TES4 REFR.TNAM (527 occurrences across official Oblivion plugins, 2 bytes) The 2-byte form is a map marker's type and one unused byte; the 4-byte form is not in xEdit's TES4 definition (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "XLOC": {
           "name": "Lock Data",
@@ -1219,6 +864,13 @@
                       "type": "formid"
                     },
                     {
+                      "name": "unused3",
+                      "type": {
+                        "array": "u8",
+                        "count": 4
+                      }
+                    },
+                    {
                       "name": "flags",
                       "type": {
                         "flags": "u8",
@@ -1232,13 +884,6 @@
                       "type": {
                         "array": "u8",
                         "count": 3
-                      }
-                    },
-                    {
-                      "name": "unknown",
-                      "type": {
-                        "array": "u8",
-                        "count": 4
                       }
                     }
                   ]
@@ -1292,82 +937,19 @@
             ]
           },
           "confidence": "observed",
-          "note": "TES4 REFR XLOC: 12-byte standard lock or 16-byte legacy lock with 4 trailing bytes."
-        },
-        "XRAD": {
-          "name": "Radiation",
-          "type": "f32",
-          "confidence": "documented",
-          "note": "TES4 REFR.XRAD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 REFR XLOC: 12-byte standard lock or 16-byte legacy lock with 4 trailing bytes. 12 bytes: level, key, flags. 16 bytes: four unused bytes come before the flags, not after them. The 20-byte form is not in xEdit's TES4 definition (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "XCHG": {
           "name": "Charge",
           "type": "f32",
           "confidence": "documented",
-          "note": "TES4 REFR.XCHG (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XAMT": {
-          "name": "Ammo Type",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 REFR.XAMT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XAMC": {
-          "name": "Ammo Count",
-          "type": "i32",
-          "confidence": "documented",
-          "note": "TES4 REFR.XAMC (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XLTW": {
-          "name": "Lit Water",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 REFR.XLTW (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 REFR.XCHG (0 occurrences in official Oblivion plugins) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ONAM": {
           "name": "Open by Default",
           "type": "Empty",
-          "confidence": "observed",
-          "note": "TES4 REFR.ONAM (111 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "XNDP": {
-          "name": "Navmesh Door Link",
-          "type": {
-            "struct": [
-              {
-                "name": "navmesh",
-                "type": "formid"
-              },
-              {
-                "name": "triangle",
-                "type": "i16"
-              },
-              {
-                "name": "unused",
-                "type": {
-                  "array": "u8",
-                  "count": 2
-                }
-              }
-            ]
-          },
           "confidence": "documented",
-          "note": "TES4 REFR.XNDP (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XPOD": {
-          "name": "Portal Data (Rooms)",
-          "type": {
-            "array": "formid",
-            "count": 2
-          },
-          "confidence": "documented",
-          "note": "TES4 REFR.XPOD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XPTL": {
-          "name": "Portal Data",
-          "type": "SizePosRot",
-          "confidence": "documented",
-          "note": "TES4 REFR.XPTL (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "TES4 REFR.ONAM (111 occurrences across official Oblivion plugins, 0 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XSED": {
           "name": "SpeedTree Seed",
@@ -1383,160 +965,44 @@
               }
             ]
           },
-          "confidence": "observed"
-        },
-        "XRMR": {
-          "name": "Room Data Header",
-          "type": {
-            "struct": [
-              {
-                "name": "linked_rooms_count",
-                "type": "u16"
-              },
-              {
-                "name": "unknown",
-                "type": {
-                  "array": "u8",
-                  "count": 2
-                }
-              }
-            ]
-          },
-          "confidence": "documented",
-          "note": "TES4 REFR.XRMR (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XLRM": {
-          "name": "Linked Room",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "TES4 REFR.XLRM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XOCP": {
-          "name": "Occlusion Plane Data",
-          "type": "SizePosRot",
-          "confidence": "documented",
-          "note": "TES4 REFR.XOCP (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
-        "XORD": {
-          "name": "Linked Occlusion Planes",
-          "type": {
-            "struct": [
-              {
-                "name": "right",
-                "type": "formid"
-              },
-              {
-                "name": "left",
-                "type": "formid"
-              },
-              {
-                "name": "bottom",
-                "type": "formid"
-              },
-              {
-                "name": "top",
-                "type": "formid"
-              }
-            ]
-          },
-          "confidence": "documented",
-          "note": "TES4 REFR.XORD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "confidence": "observed",
+          "note": "xEdit reads one byte, the tree's seed, and leaves the rest unused; the 4-byte form here reads them as one number (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "DATA": {
           "name": "Position/Rotation",
           "type": "PosRot",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 REFR.DATA (1043537 occurrences across official Oblivion plugins, 24 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "XGLB": {
           "name": "Global",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XPCI": {
           "name": "Unknown XPCI",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XRTM": {
           "name": "Teleport Marker",
           "type": "formid",
-          "confidence": "observed"
-        }
-      }
-    },
-    "PGRE": {
-      "name": "Placed Grenade",
-      "confidence": "documented",
-      "subrecords": {
-        "NAME": {
-          "name": "Base",
-          "type": "formid",
-          "confidence": "documented",
-          "note": "Unused in TES4 Oblivion (0 occurrences of PGRE across official Oblivion plugins; retained from shared base schema)"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
-        "INAM": {
-          "name": "Patrol Idle",
-          "type": "formid",
+        "XHLT": {
+          "name": "Health",
+          "type": "i32",
           "confidence": "documented",
-          "note": "Unused in TES4 Oblivion (0 occurrences of PGRE across official Oblivion plugins; retained from shared base schema)"
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), REFR XHLT Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
-        "TNAM": {
-          "name": "Patrol Topic",
-          "type": "formid",
+        "XSOL": {
+          "name": "Contained Soul",
+          "type": "u8",
           "confidence": "documented",
-          "note": "Unused in TES4 Oblivion (0 occurrences of PGRE across official Oblivion plugins; retained from shared base schema)"
-        },
-        "DATA": {
-          "name": "Position/Rotation",
-          "type": "PosRot",
-          "confidence": "documented",
-          "note": "Unused in TES4 Oblivion (0 occurrences of PGRE across official Oblivion plugins; retained from shared base schema)"
-        }
-      }
-    },
-    "ECZN": {
-      "name": "Encounter Zone",
-      "confidence": "documented",
-      "subrecords": {
-        "DATA": {
-          "name": "Data",
-          "type": {
-            "struct": [
-              {
-                "name": "owner",
-                "type": "formid"
-              },
-              {
-                "name": "rank",
-                "type": "i8"
-              },
-              {
-                "name": "minimum_level",
-                "type": "i8"
-              },
-              {
-                "name": "flags",
-                "type": {
-                  "flags": "u8",
-                  "bits": {
-                    "0": "Never Resets",
-                    "1": "Match PC Below Minimum Level"
-                  }
-                }
-              },
-              {
-                "name": "unused",
-                "type": {
-                  "array": "u8",
-                  "count": 1
-                },
-                "optional": true
-              }
-            ]
-          },
-          "confidence": "documented",
-          "note": "Unused in TES4 Oblivion (0 occurrences of ECZN across official Oblivion plugins; retained from shared base schema)"
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), REFR XSOL Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -1547,7 +1013,8 @@
         "DATA": {
           "name": "Point Count",
           "type": "u16",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PGRP": {
           "name": "Points",
@@ -1580,27 +1047,75 @@
               ]
             }
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PGAG": {
           "name": "Point Flags",
           "type": "bytes",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PGRR": {
-          "name": "Connections",
-          "type": "bytes",
-          "confidence": "observed"
+          "name": "Point-to-Point Connections",
+          "type": {
+            "array": "u16"
+          },
+          "confidence": "observed",
+          "note": "16-bit point indices, for each point in turn as many as its connection count; 0xFFFF marks an empty slot (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-pathgrid.md). The grouping by point is not expressible here; crates/fnv-world reads the record itself."
         },
         "PGRI": {
           "name": "Inter-Cell Connections",
-          "type": "bytes",
-          "confidence": "observed"
+          "type": {
+            "array": {
+              "struct": [
+                {
+                  "name": "point",
+                  "type": "u16"
+                },
+                {
+                  "name": "unused",
+                  "type": {
+                    "array": "u8",
+                    "count": 2
+                  }
+                },
+                {
+                  "name": "x",
+                  "type": "f32"
+                },
+                {
+                  "name": "y",
+                  "type": "f32"
+                },
+                {
+                  "name": "z",
+                  "type": "f32"
+                }
+              ]
+            }
+          },
+          "confidence": "observed",
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), PGRD PGRI; docs/spec-notes/oblivion-pathgrid.md."
         },
         "PGRL": {
-          "name": "Reference Links",
-          "type": "bytes",
-          "confidence": "observed"
+          "name": "Point-to-Reference Mapping",
+          "type": {
+            "struct": [
+              {
+                "name": "reference",
+                "type": "formid"
+              },
+              {
+                "name": "points",
+                "type": {
+                  "array": "u32"
+                }
+              }
+            ]
+          },
+          "confidence": "observed",
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), PGRD PGRL; docs/spec-notes/oblivion-pathgrid.md."
         }
       }
     },
@@ -1610,13 +1125,60 @@
       "subrecords": {
         "PGRP": {
           "name": "Points",
-          "type": "bytes",
-          "confidence": "observed"
+          "type": {
+            "array": {
+              "struct": [
+                {
+                  "name": "x",
+                  "type": "f32"
+                },
+                {
+                  "name": "y",
+                  "type": "f32"
+                },
+                {
+                  "name": "z",
+                  "type": "f32"
+                },
+                {
+                  "name": "connections",
+                  "type": "u8"
+                },
+                {
+                  "name": "unused",
+                  "type": {
+                    "array": "u8",
+                    "count": 3
+                  }
+                }
+              ]
+            }
+          },
+          "confidence": "observed",
+          "note": "The same 16-byte points as PGRD PGRP (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), wbPGRP; docs/spec-notes/oblivion-records.md, section 12)."
         },
         "PGRR": {
-          "name": "Connections",
-          "type": "bytes",
-          "confidence": "observed"
+          "name": "Point-to-Point Connections",
+          "type": {
+            "array": {
+              "struct": [
+                {
+                  "name": "x",
+                  "type": "f32"
+                },
+                {
+                  "name": "y",
+                  "type": "f32"
+                },
+                {
+                  "name": "z",
+                  "type": "f32"
+                }
+              ]
+            }
+          },
+          "confidence": "observed",
+          "note": "Positions, three floats each, for each point in turn as many as its connection count (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), ROAD PGRR; docs/spec-notes/oblivion-records.md, section 12)."
         }
       }
     },
@@ -1642,7 +1204,8 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     }

@@ -127,7 +127,7 @@ worldspace asks for it: world.md §6).
   `Travel`: rebuild physics for the destination and place the character. Keep the
   simulation's player reference position and cell in sync (`SimState`).
 - Accept: unit tests for pure parts (input → velocity, cell selection); in game,
-  `nvforever --data <Data> --play --cell Goodsprings --auto-walk 300 --run-seconds 40`
+  `tes4forever --data <Data> --play --cell Goodsprings --auto-walk 300 --run-seconds 40`
   exits 0, the player stays on the ground (log feet z vs terrain), walks into buildings'
   walls instead of through them.
 
@@ -221,7 +221,7 @@ mouse no longer turns the view in unattended runs):
   player at 8693.87 [observed, `goodsprings_doc_mitchell`]); render streaming reloads 25
   exterior cells. Since 2026-10-08 travel uses the arrival rule (physics.md §6.2): feet on
   the terrain's contact shell, 8693.53.
-- Unattended, the two Doc Mitchell checks: `NVF_PLAY_TEST_ACTIVATE=3 nvforever --data <Data>
+- Unattended, the two Doc Mitchell checks: `NVF_PLAY_TEST_ACTIVATE=3 tes4forever --data <Data>
   --play --cell GSDocMitchellHouse --pos=2050,1954,7480 --heading 90 --pitch -34.4
   --run-seconds 6` (the stimpak, targeted by collision at 85) and the same with
   `--pos=2350,1536,7480 --heading 90 --pitch -10 --run-seconds 12` (the front door, by
@@ -315,7 +315,7 @@ Unattended runs, each with screenshots before and after every travel, all exit 0
   door. A capture for the owner (not run; other sessions use the game): from a save at the
   Mojave north gate, activate 0x00116420 by script, then log `GetPos x/y/z`,
   `GetParentCell`, `GetParentWorldspace` and the heading; the same back through
-  0x00116424, and for the Strip side 0x0013BB0D. NVForever predicts FreesideNorthGate
+  0x00116424, and for the Strip side 0x0013BB0D. TES4Forever predicts FreesideNorthGate
   0x0012DA5C at (8288, 6896, 1003.50) heading 220.7, and FreesideExtNorthGate 0x000DABEA
   at (−9721.49, 111797.62, 4344.46) heading 35.0.
 
@@ -411,7 +411,7 @@ keep the positions. Changed in `nvf-play` (`player.rs` `keys`, `read_keys`):
   pause menu is Continue / Save / Load / Settings / Quit in the original's look
   (`start_menu.rs`, from `start_menu.xml`), Quit asks Main Menu / Exit Game / Cancel, and
   Settings groups the switches by category (Gameplay, World, Display, Graphics, Debug,
-  Saving) as ON/OFF rows; the entries are still NVForever's own switches. Since #1953
+  Saving) as ON/OFF rows; the entries are still TES4Forever's own switches. Since #1953
   (2026-11-09) the page shows the rows in seven tabs, Gameplay, Display, Audio,
   Controls, Graphics, Tweaks and Debug, under headings, from a table that only says
   where a row is drawn (`settings_layout.rs`; the registry, its groups and its order are

@@ -21,7 +21,7 @@ highlighted. Code: `crates/fnv-game/src/nvse_jip3.rs` (the functions),
   page (1023: a quest, note or challenge) and the STATS page (1003: a perk)
   [documented: GetSelectedItemRef].
 
-## 2. What NVForever does
+## 2. What TES4Forever does
 
 - The engine reports, each frame, each item menu's target and highlighted row
   (`Game::set_menu_picks`): the container menu (target the container, the row of the
@@ -34,7 +34,7 @@ highlighted. Code: `crates/fnv-game/src/nvse_jip3.rs` (the functions),
 - An inventory reference names the item's base form and its holder only, so two of
   one weapon at different condition, or the weapon being modded and another of it, are
   one reference to scripts [hypothesis: the original's reference is to the one stack;
-  NVForever's inventory references have no stack of their own yet].
+  TES4Forever's inventory references have no stack of their own yet].
 - A pick counts only while its menu is open (`Game::menu_open`); GetSelectedItemRef
   reads the menu on top (`Game::top_menu`: the menu given, else the one under it, else
   the conversation).

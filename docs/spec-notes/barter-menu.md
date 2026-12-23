@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/menu/look.rs` (the
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/menu/look.rs` (the
 drawing), `menu/model.rs` (lists, trade, commands), `menu/barter.rs` (prices),
 `menu.rs` (opening, keys, pointer), `crates/fnv-game` `ShowBarterMenu`.
 
@@ -153,7 +153,7 @@ screen's height):
   merchant container or its leveled lists, and no script gives them out. Each is one
   persistent reference owned by Blake (XOWN 0x000F1863) on his stand in WastelandNVmini
   (`VBSPsychologyBookREF` 0x00178DB0 on the upper shelf, `VBSPediatricsBookREF`
-  0x00178DAF on the lower one) [observed: FalloutNV.esm]. In NVForever both are drawn
+  0x00178DAF on the lower one) [observed: FalloutNV.esm]. In TES4Forever both are drawn
   there and can be taken (a theft from Blake), which completes objectives 20 and 40
   [observed: 2026-11-22, smoke blake-books]. Whether the original also offers them in
   Blake's barter list is not known.
@@ -176,7 +176,7 @@ screen's height):
 - **The menu's code** for `MenuMode` is 1053 [hypothesis: the GECK wiki's list as
   remembered; no shipped script tests it].
 
-## 5. What NVForever does
+## 5. What TES4Forever does
 
 - Draws both menus by §2 and §3 with the game's two fonts and pictures, read from the
   owner's archives at run time; without them the same layout with Bevy's font and plain
@@ -274,7 +274,7 @@ menus from their files: §8.
   - Neither his merchant container (`VendorContainerBlake` 0x000FD56D) nor his own
     inventory held any of them, before the menu opened or while it was open.
   - The loose references stayed enabled while the menu was open.
-- NVForever offers the item references in the merchant's cell that are owned by its
+- TES4Forever offers the item references in the merchant's cell that are owned by its
   base or its reference, enabled and not taken (`menu::model::owned_loose`).
   - All units of one item make one row, together with any stock row of the same item.
   - A quest item is offered too: Blake's books are quest items.
@@ -316,7 +316,7 @@ menus from their files: §8.
     `NVDLC05VendortronFaction` and moved to the Vendortron.
   - Mick's own stock is his merchant container 0x00113216, a different container, which
     the add-on does not change.
-- NVForever adds to the merchant's column the goods of each container reference now in
+- TES4Forever adds to the merchant's column the goods of each container reference now in
   the merchant's cell, enabled and not deleted, apart from its stock, that is
   (`menu::model::owned_stock`, `fnv_game::Game::allow_sell_factions`):
   - owned by one of the merchant's factions with Allow Sell (`factions_of`, AddToFaction
@@ -351,7 +351,7 @@ menus from their files: §8.
   Its sounds: audio.md §12.
 - The dialogue path, Chet in the Goodsprings General Store:
   `NVF_PLAY_TEST_TALK="10:GSChetRef=for sale|leave" NVF_PLAY_TEST_BARTER="*"
-  NVF_PLAY_TEST_SCRIPT_MENUS=0.3 nvforever --data <Data> --cell GSGeneralStore --play
+  NVF_PLAY_TEST_SCRIPT_MENUS=0.3 tes4forever --data <Data> --cell GSGeneralStore --play
   --no-voice --size 1280x720 --run-seconds 50` (expect "menu: a script opens the barter
   menu with 0x00104C79", "menu: barter with 0x00104C79: stock in 0x00104C7A", a trade,
   "menu: close", then the conversation's Goodbye).
@@ -389,7 +389,7 @@ Varmint Rifles being dropped, at 1920 × 1080 (C:\fnv-private\itemstacks) [obser
   1080 lines), its ends fade over about 50 units, ticks are 9 pixels (8 units) apart,
   and the first screenshot shows the whole stack (6 of 6), the later ones 4 and 3.
 
-What NVForever does (`engine/nvf-play/src/menu/model.rs` `Quantity`, `look.rs`
+What TES4Forever does (`engine/nvf-play/src/menu/model.rs` `Quantity`, `look.rs`
 `spawn_quantity`): the prompt opens at the whole stack, goes from 1 to the stack, Ok does
 what asked with that many, Cancel (or closing) does nothing and leaves the menu open. Keys:
 Left/Right and the wheel ±1, Page Up/Down ±10, Home/End 1 and the stack, A/Enter/Space
@@ -416,7 +416,7 @@ draws them. The code writes the meter's `user0`
 [documented: the file's comments on them]; the file works out the meter's value, its
 fill (the tick picture tiled over the value's part of the meter: one picture, no piece
 per tick) and the amount's text. The words are the game strings `sHowMany`, `sOK`,
-`sCancel` and the key hints `sPCMenuHintA`/`E` (menu-xml.md §2.4; NVForever's own labels
+`sCancel` and the key hints `sPCMenuHintA`/`E` (menu-xml.md §2.4; TES4Forever's own labels
 when the load order has none). A pointer click on OK, Cancel or an arrow does what the
 keys do; a press on the meter, held as it drags, sets the amount under the pointer; the
 keys stay the ones above (the file's bindings act for a script's MenuTapKey and for the
@@ -494,7 +494,7 @@ with JIP on a footlocker; interface units; parts a to g, with their shots in the
 - **The buttons**: Take All 116 x 47 at -116, 0 of `CM_ButtonRect`, Exit 68 x 47 at -68, 45,
   hints "A)" and "E)" [observed: launchtest shot, which reads "Take All A)", unlike §3's
   earlier reading "R)"]. `ClickMenuTile` on Take All takes all and closes, no prompt, no
-  message after. The weight label "Wg   52/200", three spaces. NVForever writes the
+  message after. The weight label "Wg   52/200", three spaces. TES4Forever writes the
   setting `sInventoryWeight`'s word there and in the heading ("Weight   52/200" without a
   plugin's text), and `sInventoryCaps`'s for the caps [design, #4495].
 
@@ -553,7 +553,7 @@ What the tile path does with these, and where it differs:
   transcribed]. A plugin's setting, a mod's file or a script sets its own title. Those labels
   do not fit a card (`ConditionMeter` stands 62 in and a title 5 in [documented]; the label of
   the weight measures 72 units [observed: our shot]); how the card makes room for them, or
-  what shorter words NVForever writes of its own, is open. The hand-built figures
+  what shorter words TES4Forever writes of its own, is open. The hand-built figures
   (`pipboy/items.rs`) keep their words, which this menu does not change.
 - **Heading, filter**: a click on a heading steps its category on, as its right arrow
   [observed: `container__category_heading_click`, 2 to 3]. `_num_filtered` is written, the rows
@@ -736,7 +736,7 @@ held selection cannot leave the tree's focus ahead of the model.
 Chet, read with JIP] A sale beyond the merchant's caps holds the displayed amount
 at that purse, dimmed; Accept still takes it and completes at that amount. The
 merchant's 815 caps become 0 and the player's 900 become 1715. Both menus do the same
-[design: `Trade::paid`]; they used to refuse it. Filtered category headings remain NVForever's own words
+[design: `Trade::paid`]; they used to refuse it. Filtered category headings remain TES4Forever's own words
 under LEGAL.md; the capture's category wording has no source in the data files.
 
 [hypothesis: container measurements in section 8; comparisons still outstanding]
@@ -758,7 +758,7 @@ explicit QuantityMenu switch still works independently.
 
 - All-items heading: `sInventoryItems` through `ui_loading::game_string`, with the
   load order's GMST winning over `fnv_ui::strings` (whose label reads "ITEMS", in capitals
-  as NVForever's own hand-built Pip-Boy headings, menu-xml.md §2.4, #2212). Merchant heading: the model's
+  as TES4Forever's own hand-built Pip-Boy headings, menu-xml.md §2.4, #2212). Merchant heading: the model's
   record or script name. Filtered categories use our own words: Weapons, Clothing,
   Consumables, Other items, Ammunition. `look::half_title`'s transcribed uppercase
   headings are replaced before anything is written.
