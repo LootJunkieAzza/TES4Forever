@@ -1692,6 +1692,7 @@ dependencies = [
 name = "fnv-spt"
 version = "0.10.0"
 dependencies = [
+ "fnv-bsa",
  "thiserror 2.0.21",
 ]
 

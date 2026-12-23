@@ -334,3 +334,382 @@ fn stub_reading_with_a_spread_matches_the_mirrored_curve() {
     still.levels[1].curves[7].variance = 0.0;
     assert!(!same(&g, &generate(&still)));
 }
+
+#[test]
+fn fnv_geometry_fingerprint() {
+    let g = generate(&Tree::parse(&sample()).unwrap());
+    let mut hash = 0xcbf29ce484222325u64;
+    let mut word = |v: u32| {
+        for b in v.to_le_bytes() {
+            hash = (hash ^ u64::from(b)).wrapping_mul(0x100000001b3);
+        }
+    };
+    for v in g
+        .positions
+        .iter()
+        .chain(&g.normals)
+        .flatten()
+        .chain(g.uvs.iter().flatten())
+        .chain(&g.crown)
+    {
+        word(v.to_bits());
+    }
+    for i in g.indices {
+        word(i);
+    }
+    for l in g.leaves {
+        word(l.map as u32);
+        for v in l
+            .position
+            .into_iter()
+            .chain(l.size)
+            .chain(l.pivot)
+            .chain(l.normal)
+        {
+            word(v.to_bits());
+        }
+    }
+    assert_eq!(hash, 12421683067865844864);
+}
+
+#[test]
+fn mesh_is_independent_of_asset_names() {
+    let bytes = sample();
+    let files = std::collections::HashMap::from([("alpha.spt", &bytes), ("beta.spt", &bytes)]);
+    let load = |name: &str| Tree::parse(files[name]).unwrap();
+    let a = load("alpha.spt");
+    let mut b = load("beta.spt");
+    assert_eq!(generate::generate_tes4(&a), generate::generate_tes4(&b));
+    assert_eq!(generate(&a), generate(&b));
+    b.fronds.texture = "fronds.dds".into();
+    b.bark_texture = "TreeDogwoodBark.tga".into();
+    for m in &mut b.leaf_maps {
+        m.texture = "other.dds".into();
+    }
+    assert_eq!(generate(&a), generate(&b));
+    assert!(generate::generate_tes4_with_fronds(&a) == generate::generate_tes4_with_fronds(&b));
+}
+
+#[test]
+fn truncated_recipes_are_safe() {
+    let mut minimal = flat_bush();
+    minimal.levels.clear();
+    minimal.leaf_maps.clear();
+    assert!(generate(&minimal).positions.is_empty());
+    assert!(generate::generate_tes4(&minimal).positions.is_empty());
+    let data = sample();
+    for n in 0..data.len() {
+        if let Ok(t) = Tree::parse(&data[..n]) {
+            generate(&t);
+            generate::generate_tes4_with_fronds(&t);
+        }
+    }
+}
+
+#[test]
+fn installed_tes4_canopies() {
+    let Some(data) = std::env::var_os("NVF_OBLIVION_DATA") else {
+        return;
+    };
+    let mut models = std::collections::BTreeSet::new();
+    let mut records = 0;
+    let mut checked = 0;
+    let mut atlases = 0;
+    for archive in ["Oblivion - Meshes.bsa", "DLCShiveringIsles - Meshes.bsa"] {
+        let mut bsa = fnv_bsa::Archive::open(std::path::Path::new(&data).join(archive)).unwrap();
+        let files: Vec<_> = bsa
+            .entries()
+            .filter(|e| e.path().ends_with(".spt"))
+            .map(|e| (e.path().to_ascii_lowercase(), e.record.clone()))
+            .collect();
+        for (path, record) in files {
+            let name = path.rsplit(['/', '\\']).next().unwrap();
+            assert!(models.insert(name.to_owned()));
+            // [observed: Oblivion.esm TREE model paths, GOG 1.2.0416]
+            records += match name {
+                "shrubvinemaplesu.spt"
+                | "treesilverbirchforestsu.spt"
+                | "treesugarmapleforestsu.spt" => 2,
+                _ => 1,
+            };
+            let mut tree = Tree::parse(&bsa.extract(&record).unwrap()).unwrap();
+            tree.align_tes4_leaf_rows();
+            let (g, strips) = generate::generate_tes4_with_fronds(&tree);
+            assert_eq!(strips.indices.is_empty(), tree.fronds.uvs.is_empty(), "{name}");
+            if !strips.indices.is_empty() {
+                atlases += 1;
+                assert_eq!(g, generate::generate_tes4(&tree));
+                assert_eq!(strips.positions.len(), strips.uvs.len());
+                assert_eq!(strips.positions.len(), strips.normals.len());
+                assert!(strips.positions.iter().flatten().all(|v| v.is_finite()));
+                assert!(strips.uvs.iter().flatten().all(|v| v.is_finite()));
+                assert!(strips.indices.iter().all(|&i| (i as usize) < strips.positions.len()));
+            }
+            let mut area = 0.0;
+            for leaf in &g.leaves {
+                let [w, h] = leaf.size;
+                assert!(w.min(h) > 0.0 && w.max(h) <= 2.401 * w.min(h), "{name}");
+                area += w * h;
+            }
+            // Measure the untextured scaffold before including card extents.
+            let frame = Geometry { positions: g.positions.clone(), ..Default::default() };
+            let extent = frame.width().max(frame.top());
+            assert!(extent.is_finite() && extent > 0.0, "{name}");
+            assert!(area <= 320.01 * extent * extent, "{name} {area}");
+            assert!(g.leaves.iter().all(|l| l.size[0].max(l.size[1]) <= 0.3501 * extent), "{name}");
+            assert!(g.width().is_finite() && g.top().is_finite(), "{name}");
+            // [design] Total normalized card area is a geometry guard,
+            // independent of the renderer's alpha threshold and camera.
+            let range = match name {
+                // [design] Larger overlapping inner cards, smaller outer tips.
+                "treedeodar.spt" => 3.6..4.0,
+                "treeginkgo.spt" => 5.0..5.8,
+                "shrubboxwood.spt" => 2.3..2.9,
+                "treedogwoodsu.spt" => {
+                    let mean =
+                        g.leaves.iter().map(|l| l.position[2]).sum::<f32>() / g.leaves.len() as f32;
+                    let variance = g
+                        .leaves
+                        .iter()
+                        .map(|l| (l.position[2] - mean).powi(2))
+                        .sum::<f32>()
+                        / g.leaves.len() as f32;
+                    assert!((0.014..0.018).contains(&variance));
+                    390.0..420.0
+                }
+                _ => continue,
+            };
+            assert!(range.contains(&area), "{name} {area}");
+            checked += 1;
+        }
+    }
+    assert_eq!(atlases, 39);
+    assert_eq!((models.len(), records, checked), (139, 142, 4));
+    eprintln!("canopies {:?}", (models.len(), records, atlases, checked));
+}
+
+#[test]
+fn tes4_blades_follow_atlas_and_leave_wood_unchanged() {
+    let mut tree = flat_bush();
+    let uv = [0.75, 1.0, 0.25, 1.0, 0.25, 0.5, 0.75, 0.5];
+    tree.fronds = FrondInfo {
+        frond_type: 1,
+        num_blades: 2,
+        start_level: 1,
+        length_segments: 6,
+        width: 0.5,
+        length: 1.0,
+        uvs: vec![uv],
+        ..Default::default()
+    };
+    let (wood, mesh) = generate::generate_tes4_with_fronds(&tree);
+    assert_eq!(wood, generate::generate_tes4(&tree));
+    assert_eq!(mesh.positions.len(), 2 * 7 * 3);
+    assert_eq!(mesh.indices.len(), 2 * 6 * 2 * 6);
+    assert_eq!(mesh.uvs[0], [0.25, 1.0]);
+    assert_eq!(mesh.uvs[20], [0.75, 0.5]);
+    assert_ne!(mesh.positions[0], mesh.positions[21]);
+    tree.fronds.uvs.clear();
+    assert!(generate::generate_tes4_with_fronds(&tree).1.indices.is_empty());
+}
+
+#[test]
+fn branch_curves_change_tes4_but_not_fallout() {
+    let mut tree = flat_bush();
+
+    let original = generate(&tree);
+    let before = generate::generate_tes4(&tree);
+    tree.levels[1].curves[1] = Curve::parse("BezierSpline 0.37 0.37 0 { 2 0 1 1 0 0 1 1 1 0 0 }").unwrap();
+    assert_ne!(before.positions, generate::generate_tes4(&tree).positions);
+    assert_eq!(original, generate(&tree));
+}
+
+#[test]
+fn tes4_fitting_preserves_attachment_and_fallout_geometry() {
+    let mut tree = flat_bush();
+    tree.fronds = FrondInfo {
+        frond_type: 1,
+        start_level: 1,
+        num_blades: 1,
+        width: 0.5,
+        length: 1.0,
+        length_segments: 3,
+        uvs: vec![[1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0]],
+        ..Default::default()
+    };
+    let fallout = generate(&tree);
+    let (wood, strips) = generate::generate_tes4_with_fronds(&tree);
+    assert!(!strips.indices.is_empty() && !wood.leaves.is_empty());
+    // Arrange a common non-axis attachment on a wood vertex, the
+    // middle column of a blade row and a leaf pivot before fitting.
+    let mut wood = wood;
+    let mut strips = strips;
+    let anchor = [0.4, -0.25, 0.2];
+    wood.positions[0] = anchor;
+    strips.positions[1] = anchor;
+    wood.leaves[0].position = anchor;
+    let mut fitted = wood.clone();
+    let mut blades = strips.clone();
+    generate::fit_tes4_crown(&mut fitted, Some(&mut blades), &tree);
+    let spread = fitted.positions[0][0] / anchor[0];
+    assert!(spread > 0.0 && (spread - 1.0).abs() > 1e-3);
+    let check = |[x, y, z]: [f32; 3], p: [f32; 3]| {
+        assert!((x * spread - p[0]).abs() < 1e-6 && (y * spread - p[1]).abs() < 1e-6);
+        assert_eq!(z, p[2]);
+    };
+    for (before, after) in [(&wood, &fitted), (&strips, &blades)] {
+        assert_eq!(before.indices, after.indices);
+        assert_eq!(before.uvs, after.uvs);
+        assert_eq!(before.positions.len(), after.positions.len());
+        for (&a, &b) in before.positions.iter().zip(&after.positions) {
+            check(a, b);
+        }
+    }
+    assert_eq!(fitted.positions[0], blades.positions[1]);
+    assert_eq!(fitted.positions[0], fitted.leaves[0].position);
+    assert_eq!(wood.leaves.len(), fitted.leaves.len());
+    for (a, b) in wood.leaves.iter().zip(&fitted.leaves) {
+        check(a.position, b.position);
+        assert_eq!(a.pivot, b.pivot);
+        assert_eq!(a.map, b.map);
+        assert!(a.size[0] >= b.size[0] && a.size[1] >= b.size[1]);
+    }
+    assert_eq!(fallout, generate(&tree));
+}
+
+#[test]
+fn crown_fit_uses_both_axes_and_primary_reach() {
+    let mut tree = flat_bush();
+    tree.leaf_uvs.push([0.0; 8]);
+    let mut frame = generate(&tree);
+    // Keep one wide axis fixed and vary the narrow one in isolation.
+    frame.positions = vec![[0.0; 3], [0.6, 0.4, 0.8]];
+    frame.normals = vec![[0.0, 0.0, 1.0]; 2];
+    let fit = |tree: &Tree, mut geometry: Geometry| {
+        generate::fit_tes4_crown(&mut geometry, None, tree);
+        geometry.positions[1]
+    };
+    let original = fit(&tree, frame.clone());
+    let mut narrower = frame.clone();
+    narrower.positions[1][1] *= 0.5;
+    assert_ne!(fit(&tree, narrower)[0], original[0]);
+    let mut transposed = frame.clone();
+    for p in &mut transposed.positions {
+        p.swap(0, 1);
+    }
+    for leaf in &mut transposed.leaves {
+        leaf.position.swap(0, 1);
+    }
+    let [x, y, z] = fit(&tree, transposed);
+    assert_eq!([y, x, z], original);
+    tree.levels[1].curves[4].max += 0.1;
+    assert_ne!(fit(&tree, frame)[0], original[0]);
+}
+
+#[test]
+fn tes4_support_fades_above_the_first_fork_without_changing_fallout() {
+    let mut tree = flat_bush();
+    tree.levels[0].first = 0.5;
+    tree.levels[0].segments_along = 10;
+    // Stay below the short-stem cap to isolate the fork support.
+    tree.levels[0].curves[5].min = 0.01;
+    tree.levels[0].curves[5].max = 0.01;
+    let fallout = generate(&tree);
+    let plain = generate::generate_tes4_without_sprays(&tree);
+    let fitted = generate::generate_tes4(&tree);
+    let row = tree.levels[0].segments_around as usize + 1;
+    let radius = |g: &Geometry, ring: usize| {
+        let [x, y, _] = g.positions[ring * row];
+        x.hypot(y)
+    };
+    assert!(radius(&fitted, 0) > radius(&plain, 0));
+    assert!(radius(&fitted, 5) > radius(&plain, 5));
+    assert_eq!(radius(&fitted, 8), radius(&plain, 8));
+    assert_eq!(&fitted.uvs[..11 * row], &plain.uvs[..11 * row]);
+    assert_eq!(fallout, generate(&tree));
+}
+
+#[test]
+fn negative_secondary_reach_is_treated_as_zero() {
+    let mut tree = flat_bush();
+    tree.leaf_uvs.push([0.0; 8]);
+    let frame = generate(&tree);
+    assert!(!frame.leaves.is_empty());
+    tree.levels.push(tree.levels[2].clone());
+    tree.levels[0].curves[4].max = 0.05;
+    tree.levels[0].last = 0.04;
+    tree.levels[1].curves[7].variance = 15.0;
+    let mut fit = |reach| {
+        tree.levels[2].curves[4].max = reach;
+        let mut g = frame.clone();
+        generate::fit_tes4_crown(&mut g, None, &tree);
+        assert!(g.positions.iter().flatten().all(|v| v.is_finite()));
+        assert!(g.leaves.iter().flat_map(|l| l.position).all(f32::is_finite));
+        g
+    };
+    assert_eq!(fit(-1.0), fit(0.0));
+}
+
+#[test]
+fn zero_radius_forks_keep_positive_cards_after_taper() {
+    let mut tree = flat_bush();
+    // Three levels, short stem and fixed primary pitch select a nonzero taper.
+    tree.levels[0].curves[4].min = 0.15;
+    tree.levels[0].curves[4].max = 0.15;
+    for level in &mut tree.levels {
+        level.curves[5].min = 0.0;
+        level.curves[5].max = 0.0;
+        level.curves[5].variance = 0.0;
+    }
+    let g = generate::generate_tes4(&tree);
+    assert!(g.positions.is_empty());
+    assert!(!g.leaves.is_empty());
+    for side in g.leaves.iter().flat_map(|leaf| leaf.size) {
+        assert!(side.is_finite() && side > 0.0);
+    }
+}
+
+#[test]
+fn dormant_leaf_maps_do_not_change_a_bare_skeleton() {
+    let mut tree = flat_bush();
+    tree.levels[1].frequency = 0.0;
+    tree.levels[0].curves[0].variance = 25.0;
+    let mapped = generate::generate_tes4(&tree);
+    assert!(mapped.leaves.is_empty() && !mapped.positions.is_empty());
+    tree.leaf_maps.clear();
+    let bare = generate::generate_tes4(&tree);
+    assert!(bare == mapped);
+}
+
+#[test]
+fn lateral_forks_share_the_supporting_radius() {
+    let mut tree = flat_bush();
+    let stem = &mut tree.levels[0];
+    stem.first = 0.2;
+    stem.last = 0.2;
+    stem.frequency = 40.0;
+    stem.curves[5].min = 0.01;
+    stem.curves[5].max = 0.01;
+    let first = ((stem.segments_along + 1) * (stem.segments_around + 1)) as usize;
+    let sides = tree.levels[1].segments_around as usize;
+    let wood = generate::generate_tes4(&tree);
+    let a = wood.positions[first];
+    let b = wood.positions[first + sides / 2];
+    let radius = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>().sqrt() / 2.0;
+    // Twelve limbs on a common ring cannot each consume the full stem section.
+    assert!(radius > 0.0 && 12.0 * radius.powi(2) <= 0.01_f32.powi(2));
+}
+
+#[test]
+fn exposed_stem_preserves_radius_above_the_fork() {
+    let mut tree = flat_bush();
+    let stem = &mut tree.levels[0];
+    stem.first = 0.5;
+    stem.segments_along = 10;
+    stem.curves[5].min = 0.018;
+    stem.curves[5].max = 0.018;
+    let ring = (stem.segments_around as usize + 1) * 8;
+    let plain = generate::generate_tes4_without_sprays(&tree);
+    let fitted = generate::generate_tes4(&tree);
+    assert_eq!(fitted.positions[ring], plain.positions[ring]);
+}

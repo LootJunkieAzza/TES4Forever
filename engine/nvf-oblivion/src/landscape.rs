@@ -136,54 +136,407 @@ pub fn oblivion_leaf_brightness(raw_dim: f32, height_frac: f32) -> f32 {
     (base * (0.90 + 0.10 * h)).clamp(0.0, 1.0)
 }
 
-/// Scales and clamps Oblivion SpeedTree leaf/flower card sizes so flowering shrubs
-/// (`shrubazaleapinksu.spt`, `shrubrhododendronsu.spt`, `shrubhydrangeabluesu.spt`, etc.)
-/// render with realistic delicate flower clusters and tall conifers (`treewhitepine*`,
-/// `treeredwood*`, `treeeasthemlock*`, `treeswampcypress*`) never render giant paddle fronds.
-pub fn oblivion_leaf_card_size(
-    model_path: &str,
-    tree_size: f32,
-    raw_size: [f32; 2],
-    tree_scale: f32,
-) -> [f32; 2] {
-    if !tree_scale.is_finite() || tree_scale <= 1e-6 {
-        return raw_size;
-    }
-    let lower = model_path.to_ascii_lowercase();
-    let is_shrub = lower.contains("shrub") || lower.contains("bush") || tree_size <= 350.0;
-    if is_shrub {
-        // Oblivion shrub `.spt` leaf maps author oversized billboard ratios (up to 0.24 of
-        // normalized extent -> ~75 game units wide). Scale them down and clamp world card size
-        // to ~24 game units so flowering bushes stay properly proportioned.
-        let max_local = 24.0 / tree_scale;
-        return [
-            (raw_size[0] * 0.48).min(max_local),
-            (raw_size[1] * 0.48).min(max_local),
-        ];
-    }
-    let is_conifer = lower.contains("pine")
-        || lower.contains("hemlock")
-        || lower.contains("redwood")
-        || lower.contains("cypress")
-        || lower.contains("juniper")
-        || lower.contains("yew")
-        || lower.contains("spruce")
-        || lower.contains("cedar")
-        || lower.contains("deodar");
-    if is_conifer {
-        let max_local = 38.0 / tree_scale;
-        let scaled = [raw_size[0] * 0.78, raw_size[1] * 0.78];
-        let peak = scaled[0].max(scaled[1]);
-        if peak > max_local && peak > 1e-6 {
-            let k = max_local / peak;
-            return [scaled[0] * k, scaled[1] * k];
-        }
-        return scaled;
-    }
-    // [design] Broadleaf species have large multi-spray maps, too. Preserve
-    // aspect ratio and cap their footprint independently of TREE height.
-    fnv_spt::fit_card(raw_size, 64.0 / tree_scale)
+/// Alpha-test cutoff (128/255) for Oblivion two-sided SpeedTree frond meshes.
+pub const TES4_FROND_ALPHA_CUTOFF: f32 = 128.0 / 255.0;
+
+/// Generates Oblivion SpeedTree wood/leaf-card geometry and segmented atlas frond strips
+/// from a parsed `.spt` recipe (after `align_tes4_leaf_rows()`).
+pub fn generate_tes4_tree_geometry(spt: &fnv_spt::Tree) -> (fnv_spt::Geometry, fnv_spt::Geometry) {
+    fnv_spt::generate::generate_tes4_with_fronds(spt)
 }
+
+/// Builds a Bevy `Mesh` for Oblivion segmented SpeedTree frond strips using raw `UV_0`
+/// coordinates directly (tag 10003 composite atlas UVs, no V-flip or leaf-row remap).
+/// Returns `None` when the recipe emits no frond triangles.
+pub fn build_tes4_frond_mesh(
+    fronds: &fnv_spt::Geometry,
+    wood: &fnv_spt::Geometry,
+    leaf_dimming: Option<f32>,
+) -> Option<bevy::mesh::Mesh> {
+    if fronds.indices.is_empty() || fronds.positions.is_empty() {
+        return None;
+    }
+    let mut mesh = bevy::mesh::Mesh::new(
+        bevy::mesh::PrimitiveTopology::TriangleList,
+        bevy::asset::RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION, fronds.positions.clone());
+    mesh.insert_attribute(bevy::mesh::Mesh::ATTRIBUTE_NORMAL, fronds.normals.clone());
+    mesh.insert_attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_0, fronds.uvs.clone());
+    if let Some(d) = leaf_dimming {
+        let top = wood.top().max(1.0);
+        let colours: Vec<[f32; 4]> = fronds
+            .positions
+            .iter()
+            .map(|p| {
+                let b = oblivion_leaf_brightness(
+                    wood.brightness(d, p[2]),
+                    (p[2] / top).clamp(0.0, 1.0),
+                );
+                let l = b.clamp(0.0, 1.0).powf(2.2);
+                [l, l, l, 1.0]
+            })
+            .collect();
+        mesh.insert_attribute(bevy::mesh::Mesh::ATTRIBUTE_COLOR, colours);
+    }
+    mesh.insert_indices(bevy::mesh::Indices::U32(fronds.indices.clone()));
+    Some(mesh)
+}
+
+/// Two-sided alpha-masked PBR material base for Oblivion SpeedTree frond meshes
+/// bound to `rec.leaf_texture` (composite atlas) and animated with branch rock wind.
+pub fn tes4_frond_standard_material(
+    image: bevy::prelude::Handle<bevy::prelude::Image>,
+) -> bevy::pbr::StandardMaterial {
+    bevy::pbr::StandardMaterial {
+        base_color: bevy::prelude::Color::WHITE,
+        base_color_texture: Some(image),
+        alpha_mode: bevy::prelude::AlphaMode::Mask(TES4_FROND_ALPHA_CUTOFF),
+        cull_mode: None,
+        double_sided: true,
+        perceptual_roughness: 1.0,
+        reflectance: 0.1,
+        ..Default::default()
+    }
+}
+
+/// [design] Preserve aspect and use the generated extent, not the asset name.
+/// Limit a card to 9.5% of the authored span and 240 world units, the previous
+/// large-tree safety limits. An eighth-power smooth minimum approaches both
+/// limits without a size threshold or a floor that overwhelms small models.
+/// Convert back to local units once. The placement transform supplies scale.
+pub fn oblivion_leaf_card_size(_model_path: &str, tree_size: f32, raw_size: [f32; 2], tree_scale: f32) -> [f32; 2] {
+    if !tree_scale.is_finite() || tree_scale <= 0.0 || !tree_size.is_finite() || tree_size <= 0.0 {
+        return [0.0; 2];
+    }
+    let span = tree_size * 0.095;
+    let ratio = span.min(240.0) / span.max(240.0);
+    let limit = span.min(240.0) / (1.0 + ratio.powi(8)).sqrt().sqrt().sqrt();
+    fnv_spt::fit_card(raw_size, limit / tree_scale)
+}
+
+use bevy::camera::primitives::Aabb;
+use bevy::prelude::{Assets, Handle, Image, Mat4, Mesh, StandardMaterial, Transform, Vec3};
+use std::collections::HashMap;
+
+/// CPU input shared by the near-tree renderer and cold-load regression tests.
+pub struct TreeGeometry {
+    pub record: fnv_world::placed::TreeRecord,
+    pub recipe: fnv_spt::Tree,
+    pub wood: fnv_spt::Geometry,
+    pub strips: fnv_spt::Geometry,
+    pub scale: f32,
+    pub tes4: bool,
+}
+
+pub struct CardMesh {
+    pub mesh: Mesh,
+    pub cards: Vec<(u32, Vec3)>,
+    pub bounds: Aabb,
+    pub reach: f32,
+    pub whole_area: f32,
+    pub kept_area: f32,
+    pub image: Handle<Image>,
+}
+
+pub struct FrondMesh {
+    pub mesh: Mesh,
+    pub material: StandardMaterial,
+    pub bounds: Aabb,
+}
+
+#[derive(Default)]
+pub struct Foliage {
+    pub cards: Option<CardMesh>,
+    pub fronds: Option<FrondMesh>,
+}
+
+impl TreeGeometry {
+    pub fn load(
+        lo: &fnv_esm::LoadOrder,
+        schema: &fnv_esm::Schema,
+        tree: u32,
+        data: &nvf_assets::data::GameData,
+    ) -> Option<Self> {
+        let rec = fnv_world::placed::tree_record(lo, schema, tree)?;
+        let tes4 = nvf_assets::data::oblivion_game() && lo.plugins.first()?.format == fnv_esm::HeaderFormat::Tes4;
+        let bytes = data.read(&rec.model)?;
+        // A broken file (an error or a panic) draws the billboard instead.
+        let (spt, g, fronds) = match nvf_assets::guard::guarded(|| {
+            let mut spt = fnv_spt::Tree::parse(&bytes).map_err(|e| e.to_string())?;
+            if tes4 {
+                spt.align_tes4_leaf_rows();
+            }
+            let (mut g, fronds) = if tes4 {
+                generate_tes4_tree_geometry(&spt)
+            } else {
+                (fnv_spt::generate(&spt), fnv_spt::Geometry::default())
+            };
+            // Physical lighting & Oblivion: use smooth dome canopy normals so foliage crowns
+            // don't suffer harsh 50/50 vertical black splits across shadowed sides.
+            if tes4 || nvf_assets::authored::physical_pbr() {
+                fnv_spt::canopy_normals(&mut g.leaves);
+            }
+            Ok((spt, g, fronds))
+        }) {
+            Ok(v) => v,
+            Err(e) => {
+                bevy::log::warn!("{}: {e}", rec.model);
+                return None;
+            }
+        };
+        let scale = rec.size? / g.width().max(g.top()).max(1e-6);
+        if tes4 && (!scale.is_finite() || scale <= 0.0) {
+            return None;
+        }
+        Some(Self {
+            record: rec,
+            recipe: spt,
+            wood: g,
+            strips: fronds,
+            scale,
+            tes4,
+        })
+    }
+
+    /// Both surfaces sample the same winning TREE.ICON. Missing required
+    /// foliage keeps the billboard fallback. A strip-only image is optional.
+    pub fn foliage(
+        &self,
+        data: &nvf_assets::data::GameData,
+        textures: &mut nvf_assets::TextureCache,
+        images: &mut Assets<Image>,
+        formats: Option<&bevy::image::CompressedImageFormatSupport>,
+        trim: bool,
+    ) -> Option<Foliage> {
+        let cards = !self.wood.leaves.is_empty();
+        let strips = self.tes4 && !self.recipe.fronds.uvs.is_empty() && !self.strips.indices.is_empty();
+        if !cards && !strips {
+            return Some(Foliage::default());
+        }
+        let texture = self.record.leaf_texture.as_deref();
+        let image = texture.and_then(|t| textures.get(t, true, data, images, formats));
+        let Some(image) = image else {
+            return (!cards).then(Foliage::default);
+        };
+        let fronds = if strips {
+            build_tes4_frond_mesh(&self.strips, &self.wood, self.record.leaf_dimming).map(|mesh| FrondMesh {
+                mesh,
+                material: tes4_frond_standard_material(image.clone()),
+                bounds: tree_bounds(self.strips.positions.iter().copied(), 0.3 * self.wood.top()),
+            })
+        } else {
+            None
+        };
+        let cards = if cards {
+            let texture = texture?;
+            let alpha = trim
+                .then(|| {
+                    let path = nvf_assets::texture::resolved_path(texture, |p| data.vfs.exists(p));
+                    data.read(&path).and_then(|b| nvf_assets::texture::alpha_map(&b))
+                })
+                .flatten();
+            Some(self.card_mesh(image, alpha.as_ref()))
+        } else {
+            None
+        };
+        Some(Foliage { cards, fronds })
+    }
+
+    fn card_mesh(&self, image: Handle<Image>, alpha: Option<&nvf_assets::texture::AlphaMap>) -> CardMesh {
+        let (rec, spt, g, scale, oblivion) = (&self.record, &self.recipe, &self.wood, self.scale, self.tes4);
+        let top = g.top();
+        let sway = 0.3 * top;
+        let mut kept_parts: HashMap<usize, Option<[f32; 4]>> = HashMap::new();
+        let (mut whole_area, mut kept_area) = (0.0f32, 0.0f32);
+        let n = g.leaves.len();
+        let (mut pos, mut nor, mut uv, mut corner) = (
+            Vec::with_capacity(4 * n),
+            Vec::with_capacity(4 * n),
+            Vec::with_capacity(4 * n),
+            Vec::with_capacity(4 * n),
+        );
+        let mut colour = Vec::with_capacity(4 * n);
+        let mut reach = 0.0f32;
+        // Canopy shading (Physical lighting): cards near the crown's core darker, out to
+        // their full colour at its rim, the core a third of the way up the crown [design,
+        // tuned by eye on #3828's branch].
+        let canopy_depth = oblivion || nvf_assets::authored::physical_pbr();
+        let (crown_core, crown_max_dist) = if canopy_depth {
+            let (mut c_min, mut c_max) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+            for l in &g.leaves {
+                let p = Vec3::from_array(l.position);
+                c_min = c_min.min(p);
+                c_max = c_max.max(p);
+            }
+            let core = Vec3::new(
+                (c_min.x + c_max.x) * 0.5,
+                (c_min.y + c_max.y) * 0.5,
+                c_min.z + 0.35 * (c_max.z - c_min.z),
+            );
+            let max_d = g
+                .leaves
+                .iter()
+                .map(|l| Vec3::from_array(l.position).distance(core))
+                .fold(0.0f32, f32::max)
+                .max(1e-4);
+            (core, max_d)
+        } else {
+            (Vec3::ZERO, 1.0)
+        };
+        // Each card's first vertex and its place, for the draw orders (`LeafOrder`).
+        let mut cards: Vec<(u32, Vec3)> = Vec::with_capacity(n);
+        let tree_size = rec.size.unwrap_or(0.0);
+        for l in &g.leaves {
+            let [w, h] = if oblivion {
+                oblivion_leaf_card_size(&rec.model, tree_size, l.size, scale)
+            } else {
+                l.size
+            };
+            let [px, py] = l.pivot;
+            let (x0, x1, y0, y1) = (-px * w, (1.0 - px) * w, -py * h, (1.0 - py) * h);
+            reach = reach.max(x0.abs()).max(x1.abs()).max(y0.abs()).max(y1.abs());
+            // Leaf-map cell corners as stored: bottom right, bottom left, top left, top
+            // right (speedtree.md §3, tag 10002); the whole texture without one.
+            let c = spt
+                .leaf_uvs
+                .get(l.map)
+                .copied()
+                .unwrap_or([1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0]);
+            // Corner k's texture coordinate.
+            let at = |k: usize| [c[2 * k], c[2 * k + 1]];
+            // The card is cut down to its cell's visible part, the texture coordinates with
+            // it, so the same texels land on the same places and the clear rest is never
+            // rasterised (bottom left is corner 1, bottom right 0, top left 2).
+            let [s0, s1, t0, t1] = match alpha {
+                Some(a) => match *kept_parts
+                    .entry(l.map)
+                    .or_insert_with(|| a.kept_part(at(1), at(0), at(2), LEAF_CLEAR, LEAF_PAD))
+                {
+                    Some(k) => k,
+                    None => continue,
+                },
+                None => [0.0, 1.0, 0.0, 1.0],
+            };
+            whole_area += w * h;
+            kept_area += w * h * (s1 - s0) * (t1 - t0);
+            let uv_at = |s: f32, t: f32| {
+                let (bl, br, tl) = (at(1), at(0), at(2));
+                [
+                    bl[0] + s * (br[0] - bl[0]) + t * (tl[0] - bl[0]),
+                    bl[1] + s * (br[1] - bl[1]) + t * (tl[1] - bl[1]),
+                ]
+            };
+            let (x0, x1, y0, y1) = (
+                x0 + s0 * (x1 - x0),
+                x0 + s1 * (x1 - x0),
+                y0 + t0 * (y1 - y0),
+                y0 + t1 * (y1 - y0),
+            );
+            let first = pos.len() as u32;
+            cards.push((first, Vec3::from_array(l.position)));
+            let raw_light = rec.leaf_dimming.map_or(1.0, |d| g.brightness(d, l.position[2]));
+            let light = if oblivion {
+                let height = (l.position[2] / top.max(1.0)).clamp(0.0, 1.0);
+                oblivion_leaf_brightness(raw_light, height)
+            } else {
+                raw_light
+            };
+            let mut tint = tree_dim_colour(light);
+            if canopy_depth {
+                let r_norm = (Vec3::from_array(l.position).distance(crown_core) / crown_max_dist).clamp(0.0, 1.0);
+                let (floor, span) = if oblivion { (0.86, 0.14) } else { (0.60, 0.40) };
+                let depth = floor + span * r_norm.powf(0.75);
+                tint[0] *= depth;
+                tint[1] *= depth;
+                tint[2] *= depth;
+            }
+            // Bottom left, bottom right, top right, top left: counter-clockwise on screen.
+            for (cx, cy, s, t) in [(x0, y0, s0, t0), (x1, y0, s1, t0), (x1, y1, s1, t1), (x0, y1, s0, t1)] {
+                pos.push(l.position);
+                nor.push(l.normal);
+                uv.push(uv_at(s, t));
+                corner.push([cx, cy]);
+                colour.push(tint);
+            }
+        }
+        let aabb = tree_bounds(pos.iter().copied(), reach + sway);
+        let mut mesh = Mesh::new(
+            bevy::mesh::PrimitiveTopology::TriangleList,
+            bevy::asset::RenderAssetUsages::RENDER_WORLD,
+        );
+        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, corner);
+        if rec.leaf_dimming.is_some() || canopy_depth {
+            mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colour);
+        }
+        CardMesh {
+            mesh,
+            cards,
+            bounds: aabb,
+            reach,
+            whole_area,
+            kept_area,
+            image,
+        }
+    }
+}
+
+pub fn tree_transform(rt: Mat4, scale: f32) -> Transform {
+    Transform::from_matrix(rt * Mat4::from_scale(Vec3::splat(scale)))
+}
+
+/// Leaf cards keep the part of their cell above this alpha (of 255), [`LEAF_PAD`] texels
+/// wider: well under the cutoff (0.5), so the soft edge a multisampled view draws from the
+/// alpha just under the cutoff (nvf_assets coverage.wesl) is kept, and a coarser mip,
+/// which spreads the visible texels, loses at most a sliver at the card's edge.
+const LEAF_CLEAR: u8 = 8;
+const LEAF_PAD: f32 = 2.0;
+
+/// Vertex colour for a dimming brightness. The brightness is a display-space factor (the
+/// original shades in display space [hypothesis]); this renderer lights in linear space,
+/// where the same darkening is the factor to the power 2.2.
+pub fn tree_dim_colour(brightness: f32) -> [f32; 4] {
+    let l = brightness.clamp(0.0, 1.0).powf(2.2);
+    [l, l, l, 1.0]
+}
+
+pub fn tree_bounds(points: impl Iterator<Item = [f32; 3]>, pad: f32) -> Aabb {
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for p in points {
+        lo = lo.min(Vec3::from_array(p));
+        hi = hi.max(Vec3::from_array(p));
+    }
+    if lo.x > hi.x {
+        (lo, hi) = (Vec3::ZERO, Vec3::ZERO);
+    }
+    Aabb::from_min_max(lo - pad, hi + pad)
+}
+
+/// Rigid branches and strips share a draw path. Cards use a distinct
+/// camera-facing material and must never be submitted here.
+pub fn spawn_rigid_tree_part<M: bevy::pbr::Material>(
+    commands: &mut bevy::prelude::Commands,
+    parent: bevy::prelude::Entity,
+    mesh: Handle<Mesh>,
+    material: Handle<M>,
+    transform: Transform,
+    bounds: Aabb,
+    extra: impl bevy::prelude::Bundle,
+) {
+    use bevy::prelude::*;
+    commands.entity(parent).with_child((
+        Mesh3d(mesh),
+        MeshMaterial3d(material),
+        transform,
+        bounds,
+        bevy::camera::visibility::NoAutoAabb,
+        extra,
+    ));
+}
+
 
 /// Resolve an Oblivion terrain normal map when the exact `<stem>_n.dds` is absent:
 /// handles `*_dark_n.dds` -> `*_n.dds` (e.g. `terrainwetsand02_dark_n.dds`) and
@@ -321,14 +674,48 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn tes4_frond_mesh_and_material_preserve_raw_uvs_and_skip_empty() {
+        let wood = fnv_spt::Geometry {
+            positions: vec![[0.0, 0.0, 0.0], [0.0, 0.0, 10.0]],
+            crown: [2.0, 10.0],
+            ..Default::default()
+        };
+        assert!(build_tes4_frond_mesh(&fnv_spt::Geometry::default(), &wood, Some(0.5)).is_none());
+
+        let fronds = fnv_spt::Geometry {
+            positions: vec![[0.0, 0.0, 4.0], [1.0, 0.0, 4.0], [0.5, 0.0, 6.0]],
+            normals: vec![[0.0, 1.0, 0.0]; 3],
+            uvs: vec![[0.75, 0.5], [0.25, 0.5], [0.5, 0.0]],
+            indices: vec![0, 1, 2],
+            ..Default::default()
+        };
+        let mesh = build_tes4_frond_mesh(&fronds, &wood, Some(0.5)).expect("non-empty frond mesh");
+        assert_eq!(mesh.count_vertices(), 3);
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(uvs)) =
+            mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_UV_0)
+        else {
+            panic!("UV_0 preserved directly");
+        };
+        assert_eq!(uvs.as_slice(), &[[0.75, 0.5], [0.25, 0.5], [0.5, 0.0]]);
+        assert!(mesh.attribute(bevy::mesh::Mesh::ATTRIBUTE_COLOR).is_some());
+
+        let mat = tes4_frond_standard_material(bevy::prelude::Handle::default());
+        assert!(mat.double_sided);
+        assert!(mat.cull_mode.is_none());
+        assert_eq!(
+            mat.alpha_mode,
+            bevy::prelude::AlphaMode::Mask(TES4_FROND_ALPHA_CUTOFF)
+        );
+    }
 }
 
 
 #[cfg(test)]
 #[test]
 fn installed_tamriel_leaf_cards() {
-    let Some(root) = std::env::var_os("NVF_TEST_SPT_DIR") else { return };
-    let root = std::path::PathBuf::from(root);
+    let Some(read) = crate::speedtree_live_parity_tests::recipe_reader() else { return };
     // Oblivion.esm TREE BNAM maximum dimension for each installed model.
     for (name, size) in [
         ("treesugarmapleforestfa.spt", 1600.0),
@@ -336,14 +723,15 @@ fn installed_tamriel_leaf_cards() {
         ("treewillowoakforest01su.spt", 1475.0),
         ("treesilverbirchforest01su.spt", 1560.0),
     ] {
-        let tree = fnv_spt::Tree::parse(&std::fs::read(root.join(name)).unwrap()).unwrap();
+        let tree = fnv_spt::Tree::parse(&read(name)).unwrap();
         let geometry = fnv_spt::generate(&tree);
         let scale = size / geometry.width().max(geometry.top()).max(1e-6);
         let mut max = 0.0f32;
+        let cap = (size * 0.095).clamp(64.0, 240.0) + 0.01;
         for leaf in &geometry.leaves {
             let card = oblivion_leaf_card_size(name, size, leaf.size, scale);
             max = max.max(leaf.size[0].max(leaf.size[1])*scale);
-            assert!(card[0].max(card[1])*scale <= 64.01, "{name}");
+            assert!(card[0].max(card[1])*scale <= cap, "{name}");
         }
         assert!(max > 175.0, "{name} should reproduce oversized cards");
         assert!(tree.fronds.uvs.is_empty());
@@ -364,8 +752,7 @@ fn far_mesh_names_and_odd_paths() {
 
 #[test]
 fn installed_frond_supports_and_sprays() {
-    let Some(root) = std::env::var_os("NVF_TEST_SPT_DIR") else { return };
-    let root = std::path::PathBuf::from(root);
+    let Some(read) = crate::speedtree_live_parity_tests::recipe_reader() else { return };
     let largest_face = |g: &fnv_spt::Geometry| {
         g.indices.as_chunks::<3>().0.iter().map(|face| {
             let v = |i: usize| bevy::math::Vec3::from(g.positions[face[i] as usize]);
@@ -373,12 +760,17 @@ fn installed_frond_supports_and_sprays() {
         }).fold(0.0f32, f32::max)
     };
     for name in ["shrubmugopine", "shrubmugopinefa", "treeeasthemlock", "treejuniper01", "treeyewforest"] {
-        let bytes = std::fs::read(root.join(format!("{name}.spt"))).unwrap();
+        let bytes = read(&format!("{name}.spt"));
         let tree = fnv_spt::Tree::parse(&bytes).unwrap();
         assert!(!tree.fronds.uvs.is_empty());
         let old = fnv_spt::generate::generate_tes4_without_sprays(&tree);
         let new = fnv_spt::generate::generate_tes4(&tree);
-        assert_eq!(old.leaves.len(), new.leaves.len());
+        // Only the strip output switch preserves the generator's branch sampling.
+        // The no-spray diagnostic also changes growth and can change the count.
+        let (live, strips) = generate_tes4_tree_geometry(&tree);
+        assert_eq!(new, live, "{name}: requesting strips changed primary geometry");
+        assert!(!strips.indices.is_empty(), "{name}: missing strip surface");
+        assert!(!old.leaves.is_empty() && !new.leaves.is_empty());
         assert!(old.leaves.iter().zip(&new.leaves).any(|(a,b)| a.position != b.position), "{name}");
         if name == "treeyewforest" {
             // Tamriel (2, 4), REFR 0017145D. Compare each card to its

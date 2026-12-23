@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::world::WorldData;
+use nvf_oblivion::landscape::{tree_bounds as bounds, tree_dim_colour as dim_colour};
 
 pub type LeafMaterial = ExtendedMaterial<StandardMaterial, LeafCards>;
 pub type BarkMaterial = ExtendedMaterial<StandardMaterial, BarkWind>;
@@ -411,29 +412,9 @@ fn build(
     leaf_materials: &mut Assets<LeafMaterial>,
     bark_materials: &mut Assets<BarkMaterial>,
 ) -> Option<TreeVisual> {
-    let rec = fnv_world::placed::tree_record(world.lo, world.schema, tree)?;
-    let bytes = models.data.read(&rec.model)?;
-    // A broken file (an error or a panic) draws the billboard instead.
-    let (spt, g) = match nvf_assets::guard::guarded(|| {
-        let mut spt = fnv_spt::Tree::parse(&bytes).map_err(|e| e.to_string())?;
-        if nvf_assets::data::oblivion_game() { spt.align_tes4_leaf_rows(); }
-        let mut g = if nvf_assets::data::oblivion_game() {
-            fnv_spt::generate::generate_tes4(&spt)
-        } else { fnv_spt::generate(&spt) };
-        // Physical lighting & Oblivion: use smooth dome canopy normals so foliage crowns
-        // don't suffer harsh 50/50 vertical black splits across shadowed sides.
-        if nvf_assets::data::oblivion_game() || nvf_assets::authored::physical_pbr() {
-            fnv_spt::canopy_normals(&mut g.leaves);
-        }
-        Ok((spt, g))
-    }) {
-        Ok(v) => v,
-        Err(e) => {
-            warn!("{}: {e}", rec.model);
-            return None;
-        }
-    };
-    let scale = rec.size? / g.width().max(g.top()).max(1e-6);
+    let geometry = nvf_oblivion::landscape::TreeGeometry::load(world.lo, world.schema, tree, &models.data)?;
+    let (rec, spt, g, scale) = (&geometry.record, &geometry.recipe, &geometry.wood, geometry.scale);
+    let oblivion = geometry.tes4;
     let mut parts = Vec::new();
     let (rock, rustle) = angular_speeds(rec.rock_speed.unwrap_or(1.0), rec.rustle_speed.unwrap_or(1.0));
     let wind = WindParams { wind: Vec4::ZERO, motion: Vec4::new(0.0, rock, rustle, g.top()), ..default() };
@@ -446,7 +427,6 @@ fn build(
         let mut mesh = Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::RENDER_WORLD);
         let aabb = bounds(g.positions.iter().copied(), sway);
         if let Some(d) = rec.branch_dimming {
-            let oblivion = nvf_assets::data::oblivion_game();
             let c: Vec<[f32; 4]> = g
                 .positions
                 .iter()
@@ -471,111 +451,26 @@ fn build(
         parts.push(TreePart { mesh: models.meshes.add(mesh), material: PartMaterial::Bark(mat), aabb, leaf_orders: None });
     }
 
-    if !g.leaves.is_empty() {
-        let texture = rec.leaf_texture.as_deref()?;
-        let image = models.textures.get(texture, true, &models.data, &mut models.images, models.formats.as_deref())?;
-        // Each leaf-map cell's visible part (`trimmed_cells`), worked out once per tree.
-        let alpha = trim_leaves().then(|| {
-            let path = nvf_assets::texture::resolved_path(texture, |p| models.data.vfs.exists(p));
-            models.data.read(&path).and_then(|b| nvf_assets::texture::alpha_map(&b))
-        }).flatten();
-        let mut kept_parts: HashMap<usize, Option<[f32; 4]>> = HashMap::new();
-        let (mut whole_area, mut kept_area) = (0.0f32, 0.0f32);
-        let n = g.leaves.len();
-        let (mut pos, mut nor, mut uv, mut corner) = (Vec::with_capacity(4 * n), Vec::with_capacity(4 * n), Vec::with_capacity(4 * n), Vec::with_capacity(4 * n));
-        let mut colour = Vec::with_capacity(4 * n);
-        let mut reach = 0.0f32;
-        // Canopy shading (Physical lighting): cards near the crown's core darker, out to
-        // their full colour at its rim, the core a third of the way up the crown [design,
-        // tuned by eye on #3828's branch].
-        let oblivion = nvf_assets::data::oblivion_game();
-        let canopy_depth = oblivion || nvf_assets::authored::physical_pbr();
-        let (crown_core, crown_max_dist) = if canopy_depth {
-            let (mut c_min, mut c_max) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-            for l in &g.leaves {
-                let p = Vec3::from_array(l.position);
-                c_min = c_min.min(p);
-                c_max = c_max.max(p);
-            }
-            let core = Vec3::new((c_min.x + c_max.x) * 0.5, (c_min.y + c_max.y) * 0.5, c_min.z + 0.35 * (c_max.z - c_min.z));
-            let max_d = g.leaves.iter().map(|l| Vec3::from_array(l.position).distance(core)).fold(0.0f32, f32::max).max(1e-4);
-            (core, max_d)
-        } else {
-            (Vec3::ZERO, 1.0)
-        };
-        // Each card's first vertex and its place, for the draw orders (`LeafOrder`).
-        let mut cards: Vec<(u32, Vec3)> = Vec::with_capacity(n);
-        let tree_size = rec.size.unwrap_or(0.0);
-        for l in &g.leaves {
-            let [w, h] = if oblivion {
-                nvf_oblivion::landscape::oblivion_leaf_card_size(&rec.model, tree_size, l.size, scale)
-            } else {
-                l.size
-            };
-            let [px, py] = l.pivot;
-            let (x0, x1, y0, y1) = (-px * w, (1.0 - px) * w, -py * h, (1.0 - py) * h);
-            reach = reach.max(x0.abs()).max(x1.abs()).max(y0.abs()).max(y1.abs());
-            // Leaf-map cell corners as stored: bottom right, bottom left, top left, top
-            // right (speedtree.md §3, tag 10002); the whole texture without one.
-            let c = spt.leaf_uvs.get(l.map).copied().unwrap_or([1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0]);
-            // Corner k's texture coordinate.
-            let at = |k: usize| [c[2 * k], c[2 * k + 1]];
-            // The card is cut down to its cell's visible part, the texture coordinates with
-            // it, so the same texels land on the same places and the clear rest is never
-            // rasterised (bottom left is corner 1, bottom right 0, top left 2).
-            let [s0, s1, t0, t1] = match &alpha {
-                Some(a) => match *kept_parts.entry(l.map).or_insert_with(|| a.kept_part(at(1), at(0), at(2), LEAF_CLEAR, LEAF_PAD)) {
-                    Some(k) => k,
-                    None => continue,
-                },
-                None => [0.0, 1.0, 0.0, 1.0],
-            };
-            whole_area += w * h;
-            kept_area += w * h * (s1 - s0) * (t1 - t0);
-            let uv_at = |s: f32, t: f32| {
-                let (bl, br, tl) = (at(1), at(0), at(2));
-                [bl[0] + s * (br[0] - bl[0]) + t * (tl[0] - bl[0]), bl[1] + s * (br[1] - bl[1]) + t * (tl[1] - bl[1])]
-            };
-            let (x0, x1, y0, y1) = (x0 + s0 * (x1 - x0), x0 + s1 * (x1 - x0), y0 + t0 * (y1 - y0), y0 + t1 * (y1 - y0));
-            let first = pos.len() as u32;
-            cards.push((first, Vec3::from_array(l.position)));
-            let raw_light = rec.leaf_dimming.map_or(1.0, |d| g.brightness(d, l.position[2]));
-            let light = if oblivion {
-                let height = (l.position[2] / g.top().max(1.0)).clamp(0.0, 1.0);
-                nvf_oblivion::landscape::oblivion_leaf_brightness(raw_light, height)
-            } else {
-                raw_light
-            };
-            let mut tint = dim_colour(light);
-            if canopy_depth {
-                let r_norm = (Vec3::from_array(l.position).distance(crown_core) / crown_max_dist).clamp(0.0, 1.0);
-                let (floor, span) = if oblivion { (0.86, 0.14) } else { (0.60, 0.40) };
-                let depth = floor + span * r_norm.powf(0.75);
-                tint[0] *= depth;
-                tint[1] *= depth;
-                tint[2] *= depth;
-            }
-            // Bottom left, bottom right, top right, top left: counter-clockwise on screen.
-            for (cx, cy, s, t) in [(x0, y0, s0, t0), (x1, y0, s1, t0), (x1, y1, s1, t1), (x0, y1, s0, t1)] {
-                pos.push(l.position);
-                nor.push(l.normal);
-                uv.push(uv_at(s, t));
-                corner.push([cx, cy]);
-                colour.push(tint);
-            }
-        }
+    let foliage = geometry.foliage(
+        &models.data, &mut models.textures, &mut models.images, models.formats.as_deref(), trim_leaves(),
+    )?;
+    if let Some(strip) = foliage.fronds {
+        let mat = bark_materials.add(BarkMaterial { base: strip.material, extension: BarkWind { wind } });
+        parts.push(TreePart {
+            mesh: models.meshes.add(strip.mesh),
+            material: PartMaterial::Bark(mat),
+            aabb: strip.bounds,
+            leaf_orders: None,
+        });
+    }
+
+    if let Some(leaves) = foliage.cards {
+        let nvf_oblivion::landscape::CardMesh {
+            mesh, cards, bounds: aabb, reach, whole_area, kept_area, image,
+        } = leaves;
         debug!("{}: leaf cards cut to {:.0} % of their area", rec.model, 100.0 * kept_area / whole_area.max(1e-6));
         LEAF_AREA.lock().unwrap_or_else(|e| e.into_inner()).add(whole_area, kept_area);
-        let aabb = bounds(pos.iter().copied(), reach + sway);
         let crown = crown_sphere(cards.iter().map(|c| c.1), reach);
-        let mut mesh = Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::RENDER_WORLD);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, corner);
-        if rec.leaf_dimming.is_some() || canopy_depth {
-            mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colour);
-        }
         let orders: [Handle<Mesh>; LEAF_ORDERS] = std::array::from_fn(|k| {
             let mut m = mesh.clone();
             m.insert_indices(bevy::mesh::Indices::U32(leaf_indices(&cards, k)));
@@ -611,13 +506,6 @@ fn crown_sphere(places: impl Iterator<Item = Vec3> + Clone, reach: f32) -> Vec4 
     centre.extend(far + reach)
 }
 
-/// Leaf cards keep the part of their cell above this alpha (of 255), [`LEAF_PAD`] texels
-/// wider: well under the cutoff (0.5), so the soft edge a multisampled view draws from the
-/// alpha just under the cutoff (nvf_assets coverage.wesl) is kept, and a coarser mip,
-/// which spreads the visible texels, loses at most a sliver at the card's edge.
-const LEAF_CLEAR: u8 = 8;
-const LEAF_PAD: f32 = 2.0;
-
 /// Whether leaf cards are cut to their visible part (test aid
 /// `NVF_PLAY_TEST_LEAF_CARDS=whole` keeps them whole).
 fn trim_leaves() -> bool {
@@ -645,14 +533,6 @@ impl LeafArea {
 
 pub static LEAF_AREA: std::sync::Mutex<LeafArea> = std::sync::Mutex::new(LeafArea { whole: 0.0, kept: 0.0, trees: 0 });
 
-/// Vertex colour for a dimming brightness. The brightness is a display-space factor (the
-/// original shades in display space [hypothesis]); this renderer lights in linear space,
-/// where the same darkening is the factor to the power 2.2.
-fn dim_colour(brightness: f32) -> [f32; 4] {
-    let l = brightness.clamp(0.0, 1.0).powf(2.2);
-    [l, l, l, 1.0]
-}
-
 /// Soften SpeedTree branch dimming on Oblivion because trunks already receive real-time
 /// canopy shadow maps; FNV/TTW keeps the authored brightness unchanged.
 fn bark_brightness(raw: f32, oblivion: bool) -> f32 {
@@ -666,27 +546,16 @@ fn bark_texture(authored: &str) -> Option<String> {
     (!stem.is_empty()).then(|| format!("textures\\trees\\branches\\{}.dds", stem.to_ascii_lowercase()))
 }
 
-fn bounds(points: impl Iterator<Item = [f32; 3]>, pad: f32) -> Aabb {
-    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-    for p in points {
-        lo = lo.min(Vec3::from_array(p));
-        hi = hi.max(Vec3::from_array(p));
-    }
-    if lo.x > hi.x {
-        (lo, hi) = (Vec3::ZERO, Vec3::ZERO);
-    }
-    Aabb::from_min_max(lo - pad, hi + pad)
-}
-
 /// Spawn a tree's parts under `parent` with the reference transform `rt` (game space,
 /// relative to the parent). Returns the number of parts.
 pub fn spawn(commands: &mut Commands, parent: Entity, v: &TreeVisual, rt: Mat4, extra: impl Bundle + Clone) -> usize {
-    let t = Transform::from_matrix(rt * Mat4::from_scale(Vec3::splat(v.scale)));
+    let t = nvf_oblivion::landscape::tree_transform(rt, v.scale);
     for p in &v.parts {
-        let common = (Mesh3d(p.mesh.clone()), t, p.aabb, NoAutoAabb, extra.clone(), crate::shadow_rate::TreePart);
         match &p.material {
             PartMaterial::Bark(m) => {
-                commands.entity(parent).with_child((common, MeshMaterial3d(m.clone())));
+                nvf_oblivion::landscape::spawn_rigid_tree_part(
+                    commands, parent, p.mesh.clone(), m.clone(), t, p.aabb, (extra.clone(), crate::shadow_rate::TreePart),
+                );
             }
             // Leaf cards cast shadows (onto the ground and other objects) but receive
             // none: in the shadow pass they face the light, in the main pass the camera,
@@ -695,6 +564,7 @@ pub fn spawn(commands: &mut Commands, parent: Entity, v: &TreeVisual, rt: Mat4, 
             // and the sun's shadow from other objects is taken outside the crown
             // (`NVF_CROWN_SHADOW`, tree.wesl).
             PartMaterial::Leaves(m) => {
+                let common = (Mesh3d(p.mesh.clone()), t, p.aabb, NoAutoAabb, extra.clone(), crate::shadow_rate::TreePart);
                 let mut leaves = commands.entity(parent);
                 match &p.leaf_orders {
                     Some(orders) => leaves.with_child((
