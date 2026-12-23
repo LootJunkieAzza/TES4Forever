@@ -4307,7 +4307,12 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                         a.cant_open_doors = &sig == b"CREA" && has_flag(f, "Can't Open Doors");
                         a.no_low_level = has_flag(f, "No Low Level Processing");
                         a.respawn = has_flag(f, "Respawn");
-                        a.pc_level_mult = has_flag(f, "PC Level Mult");
+                        // Oblivion's schema names bit 7 "PC Level Offset" [documented: xEdit's TES4
+                        // definitions, docs/spec-notes/oblivion-records.md §5]. It is read into the
+                        // same field so that the Oblivion code behaves as before; that code still
+                        // treats the level as New Vegas's multiplier, which the name contradicts
+                        // [hypothesis, #31].
+                        a.pc_level_mult = has_flag(f, "PC Level Mult") || has_flag(f, "PC Level Offset");
                         a.autocalc = &sig == b"NPC_" && has_flag(f, "Auto-calc stats");
                         a.autocalc_service = &sig == b"NPC_" && has_flag(f, "Autocalc Service");
                         a.no_vats_melee = has_flag(f, "No VATS Melee");

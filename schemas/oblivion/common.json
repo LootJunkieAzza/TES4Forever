@@ -5,186 +5,183 @@
       "enum": "i32",
       "values": {
         "-1": "None",
-        "0": "Aggression",
-        "1": "Confidence",
-        "2": "Energy",
-        "3": "Responsibility",
-        "4": "Mood",
-        "5": "Strength",
-        "6": "Perception",
-        "7": "Endurance",
-        "8": "Charisma",
-        "9": "Intelligence",
-        "10": "Agility",
-        "11": "Luck",
-        "12": "Action Points",
-        "13": "Carry Weight",
-        "14": "Critical Chance",
-        "15": "Heal Rate",
-        "16": "Health",
-        "17": "Melee Damage",
-        "18": "Damage Resistance",
-        "19": "Poison Resistance",
-        "20": "Rad Resistance",
-        "21": "Speed Multiplier",
-        "22": "Fatigue",
-        "23": "Karma",
-        "24": "XP",
-        "25": "Perception Condition",
-        "26": "Endurance Condition",
-        "27": "Left Attack Condition",
-        "28": "Right Attack Condition",
-        "29": "Left Mobility Condition",
-        "30": "Right Mobility Condition",
-        "31": "Brain Condition",
-        "32": "Barter",
-        "33": "Big Guns",
-        "34": "Energy Weapons",
-        "35": "Explosives",
-        "36": "Lockpick",
-        "37": "Medicine",
-        "38": "Melee Weapons",
-        "39": "Repair",
-        "40": "Science",
-        "41": "Guns",
-        "42": "Sneak",
-        "43": "Speech",
-        "44": "Survival",
-        "45": "Unarmed",
-        "46": "Inventory Weight",
-        "47": "Paralysis",
-        "48": "Invisibility",
-        "49": "Chameleon",
-        "50": "Night Eye",
-        "51": "Turbo",
-        "52": "Fire Resistance",
-        "53": "Water Breathing",
-        "54": "Rad Level",
-        "55": "Bloody Mess",
-        "56": "Unarmed Damage",
-        "57": "Assistance",
-        "58": "Electric Resistance",
-        "59": "Frost Resistance",
-        "60": "Energy Resistance",
-        "61": "EMP Resistance",
-        "62": "Variable01",
-        "63": "Variable02",
-        "64": "Variable03",
-        "65": "Variable04",
-        "66": "Variable05",
-        "67": "Variable06",
-        "68": "Variable07",
-        "69": "Variable08",
-        "70": "Variable09",
-        "71": "Variable10",
-        "72": "Ignore Crippled Limbs",
-        "73": "Dehydration",
-        "74": "Hunger",
-        "75": "Sleep Deprivation",
-        "76": "Damage Threshold"
+        "0": "Strength",
+        "1": "Intelligence",
+        "2": "Willpower",
+        "3": "Agility",
+        "4": "Speed",
+        "5": "Endurance",
+        "6": "Personality",
+        "7": "Luck",
+        "8": "Health",
+        "9": "Magicka",
+        "10": "Fatigue",
+        "11": "Encumbrance",
+        "12": "Armorer",
+        "13": "Athletics",
+        "14": "Blade",
+        "15": "Block",
+        "16": "Blunt",
+        "17": "Hand To Hand",
+        "18": "Heavy Armor",
+        "19": "Alchemy",
+        "20": "Alteration",
+        "21": "Conjuration",
+        "22": "Destruction",
+        "23": "Illusion",
+        "24": "Mysticism",
+        "25": "Restoration",
+        "26": "Acrobatics",
+        "27": "Light Armor",
+        "28": "Marksman",
+        "29": "Mercantile",
+        "30": "Security",
+        "31": "Sneak",
+        "32": "Speechcraft",
+        "33": "Aggression",
+        "34": "Confidence",
+        "35": "Energy",
+        "36": "Responsibility",
+        "37": "Bounty",
+        "38": "Fame",
+        "39": "Infamy",
+        "40": "Magicka Multiplier",
+        "41": "Night Eye Bonus",
+        "42": "Attack Bonus",
+        "43": "Defend Bonus",
+        "44": "Casting Penalty",
+        "45": "Blindness",
+        "46": "Chameleon",
+        "47": "Invisibility",
+        "48": "Paralysis",
+        "49": "Silence",
+        "50": "Confusion",
+        "51": "Detect Item Range",
+        "52": "Spell Absorb Chance",
+        "53": "Spell Reflect Chance",
+        "54": "Swim Speed Multiplier",
+        "55": "Water Breathing",
+        "56": "Water Walking",
+        "57": "Stunted Magicka",
+        "58": "Detect Life Range",
+        "59": "Reflect Damage",
+        "60": "Telekinesis",
+        "61": "Resist Fire",
+        "62": "Resist Frost",
+        "63": "Resist Disease",
+        "64": "Resist Magic",
+        "65": "Resist Normal Weapons",
+        "66": "Resist Paralysis",
+        "67": "Resist Poison",
+        "68": "Resist Shock",
+        "69": "Vampirism",
+        "70": "Darkness",
+        "71": "Resist Water Damage"
       }
     },
     "ActorValueI8": {
       "enum": "i8",
       "values": {
         "-1": "None",
-        "0": "Aggression",
-        "1": "Confidence",
-        "2": "Energy",
-        "3": "Responsibility",
-        "4": "Mood",
-        "5": "Strength",
-        "6": "Perception",
-        "7": "Endurance",
-        "8": "Charisma",
-        "9": "Intelligence",
-        "10": "Agility",
-        "11": "Luck",
-        "12": "Action Points",
-        "13": "Carry Weight",
-        "14": "Critical Chance",
-        "15": "Heal Rate",
-        "16": "Health",
-        "17": "Melee Damage",
-        "18": "Damage Resistance",
-        "19": "Poison Resistance",
-        "20": "Rad Resistance",
-        "21": "Speed Multiplier",
-        "22": "Fatigue",
-        "23": "Karma",
-        "24": "XP",
-        "25": "Perception Condition",
-        "26": "Endurance Condition",
-        "27": "Left Attack Condition",
-        "28": "Right Attack Condition",
-        "29": "Left Mobility Condition",
-        "30": "Right Mobility Condition",
-        "31": "Brain Condition",
-        "32": "Barter",
-        "33": "Big Guns",
-        "34": "Energy Weapons",
-        "35": "Explosives",
-        "36": "Lockpick",
-        "37": "Medicine",
-        "38": "Melee Weapons",
-        "39": "Repair",
-        "40": "Science",
-        "41": "Guns",
-        "42": "Sneak",
-        "43": "Speech",
-        "44": "Survival",
-        "45": "Unarmed",
-        "46": "Inventory Weight",
-        "47": "Paralysis",
-        "48": "Invisibility",
-        "49": "Chameleon",
-        "50": "Night Eye",
-        "51": "Turbo",
-        "52": "Fire Resistance",
-        "53": "Water Breathing",
-        "54": "Rad Level",
-        "55": "Bloody Mess",
-        "56": "Unarmed Damage",
-        "57": "Assistance",
-        "58": "Electric Resistance",
-        "59": "Frost Resistance",
-        "60": "Energy Resistance",
-        "61": "EMP Resistance",
-        "62": "Variable01",
-        "63": "Variable02",
-        "64": "Variable03",
-        "65": "Variable04",
-        "66": "Variable05",
-        "67": "Variable06",
-        "68": "Variable07",
-        "69": "Variable08",
-        "70": "Variable09",
-        "71": "Variable10",
-        "72": "Ignore Crippled Limbs",
-        "73": "Dehydration",
-        "74": "Hunger",
-        "75": "Sleep Deprivation",
-        "76": "Damage Threshold"
+        "0": "Strength",
+        "1": "Intelligence",
+        "2": "Willpower",
+        "3": "Agility",
+        "4": "Speed",
+        "5": "Endurance",
+        "6": "Personality",
+        "7": "Luck",
+        "8": "Health",
+        "9": "Magicka",
+        "10": "Fatigue",
+        "11": "Encumbrance",
+        "12": "Armorer",
+        "13": "Athletics",
+        "14": "Blade",
+        "15": "Block",
+        "16": "Blunt",
+        "17": "Hand To Hand",
+        "18": "Heavy Armor",
+        "19": "Alchemy",
+        "20": "Alteration",
+        "21": "Conjuration",
+        "22": "Destruction",
+        "23": "Illusion",
+        "24": "Mysticism",
+        "25": "Restoration",
+        "26": "Acrobatics",
+        "27": "Light Armor",
+        "28": "Marksman",
+        "29": "Mercantile",
+        "30": "Security",
+        "31": "Sneak",
+        "32": "Speechcraft",
+        "33": "Aggression",
+        "34": "Confidence",
+        "35": "Energy",
+        "36": "Responsibility",
+        "37": "Bounty",
+        "38": "Fame",
+        "39": "Infamy",
+        "40": "Magicka Multiplier",
+        "41": "Night Eye Bonus",
+        "42": "Attack Bonus",
+        "43": "Defend Bonus",
+        "44": "Casting Penalty",
+        "45": "Blindness",
+        "46": "Chameleon",
+        "47": "Invisibility",
+        "48": "Paralysis",
+        "49": "Silence",
+        "50": "Confusion",
+        "51": "Detect Item Range",
+        "52": "Spell Absorb Chance",
+        "53": "Spell Reflect Chance",
+        "54": "Swim Speed Multiplier",
+        "55": "Water Breathing",
+        "56": "Water Walking",
+        "57": "Stunted Magicka",
+        "58": "Detect Life Range",
+        "59": "Reflect Damage",
+        "60": "Telekinesis",
+        "61": "Resist Fire",
+        "62": "Resist Frost",
+        "63": "Resist Disease",
+        "64": "Resist Magic",
+        "65": "Resist Normal Weapons",
+        "66": "Resist Paralysis",
+        "67": "Resist Poison",
+        "68": "Resist Shock",
+        "69": "Vampirism",
+        "70": "Darkness",
+        "71": "Resist Water Damage"
       }
     },
     "Skill": {
       "enum": "i8",
       "values": {
         "-1": "None",
-        "0": "Barter",
-        "1": "Big Guns",
-        "2": "Energy Weapons",
-        "3": "Explosives",
-        "4": "Lockpick",
-        "5": "Medicine",
-        "6": "Melee Weapons",
-        "7": "Repair",
-        "8": "Science",
-        "9": "Guns",
-        "10": "Sneak",
-        "11": "Speech",
-        "12": "Survival",
-        "13": "Unarmed"
+        "0": "Armorer",
+        "1": "Athletics",
+        "2": "Blade",
+        "3": "Block",
+        "4": "Blunt",
+        "5": "Hand To Hand",
+        "6": "Heavy Armor",
+        "7": "Alchemy",
+        "8": "Alteration",
+        "9": "Conjuration",
+        "10": "Destruction",
+        "11": "Illusion",
+        "12": "Mysticism",
+        "13": "Restoration",
+        "14": "Acrobatics",
+        "15": "Light Armor",
+        "16": "Marksman",
+        "17": "Mercantile",
+        "18": "Security",
+        "19": "Sneak",
+        "20": "Speechcraft"
       }
     },
     "Vec3i16": {
@@ -266,26 +263,6 @@
         }
       ]
     },
-    "FloatRGBA": {
-      "struct": [
-        {
-          "name": "red",
-          "type": "f32"
-        },
-        {
-          "name": "green",
-          "type": "f32"
-        },
-        {
-          "name": "blue",
-          "type": "f32"
-        },
-        {
-          "name": "alpha",
-          "type": "f32"
-        }
-      ]
-    },
     "FloatRGB": {
       "struct": [
         {
@@ -341,13 +318,6 @@
         "1": "True"
       }
     },
-    "BoolU32": {
-      "enum": "u32",
-      "values": {
-        "0": "False",
-        "1": "True"
-      }
-    },
     "Empty": {
       "struct": []
     },
@@ -370,52 +340,6 @@
         "12": "Food",
         "13": "Alcohol"
       }
-    },
-    "SizePosRot": {
-      "struct": [
-        {
-          "name": "size",
-          "type": {
-            "struct": [
-              {
-                "name": "width",
-                "type": "f32"
-              },
-              {
-                "name": "height",
-                "type": "f32"
-              }
-            ]
-          }
-        },
-        {
-          "name": "position",
-          "type": "Vec3f"
-        },
-        {
-          "name": "rotation_quaternion",
-          "type": {
-            "struct": [
-              {
-                "name": "q1",
-                "type": "f32"
-              },
-              {
-                "name": "q2",
-                "type": "f32"
-              },
-              {
-                "name": "q3",
-                "type": "f32"
-              },
-              {
-                "name": "q4",
-                "type": "f32"
-              }
-            ]
-          }
-        }
-      ]
     },
     "ScriptHeader": {
       "struct": [
@@ -563,7 +487,7 @@
         }
       ]
     },
-    "Tes4Acbs": {
+    "Tes4AcbsNpc": {
       "struct": [
         {
           "name": "flags",
@@ -572,23 +496,67 @@
             "bits": {
               "0": "Female",
               "1": "Essential",
-              "2": "Weapon & Shield",
               "3": "Respawn",
               "4": "Auto-calc stats",
-              "5": "No Low Level Processing",
-              "7": "PC Level Mult",
-              "9": "No Low Level Processing (alt)",
+              "7": "PC Level Offset",
+              "9": "No Low Level Processing",
+              "13": "No Rumors",
+              "14": "Summonable",
+              "15": "No Persuasion",
+              "20": "Can Corpse Check"
+            }
+          }
+        },
+        {
+          "name": "base_spell",
+          "type": "u16"
+        },
+        {
+          "name": "fatigue",
+          "type": "u16"
+        },
+        {
+          "name": "barter_gold",
+          "type": "u16"
+        },
+        {
+          "name": "level_or_level_mult_raw",
+          "type": "i16"
+        },
+        {
+          "name": "calc_min",
+          "type": "u16"
+        },
+        {
+          "name": "calc_max",
+          "type": "u16"
+        }
+      ]
+    },
+    "Tes4AcbsCrea": {
+      "struct": [
+        {
+          "name": "flags",
+          "type": {
+            "flags": "u32",
+            "bits": {
+              "0": "Biped",
+              "1": "Essential",
+              "2": "Weapon & Shield",
+              "3": "Respawn",
+              "4": "Swims",
+              "5": "Flies",
+              "6": "Walks",
+              "7": "PC Level Offset",
+              "9": "No Low Level Processing",
               "11": "No Blood Spray",
               "12": "No Blood Decal",
-              "13": "No Left Arm",
-              "14": "No Right Arm",
               "15": "No Head",
-              "16": "No Shadow",
-              "17": "No VATS Melee",
+              "16": "No Right Arm",
+              "17": "No Left Arm",
               "18": "No Combat in Water",
-              "20": "Can't Open Doors",
-              "21": "AllowPC Dialogue",
-              "22": "Immobile"
+              "19": "No Shadow",
+              "20": "No Corpse Check"
             }
           }
         },

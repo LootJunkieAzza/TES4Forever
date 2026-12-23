@@ -1,85 +1,6 @@
 {
   "format": "fnv.schema/1",
   "types": {
-    "CameraShotData": {
-      "struct": [
-        {
-          "name": "action",
-          "type": {
-            "enum": "u32",
-            "values": {
-              "0": "Shoot",
-              "1": "Fly",
-              "2": "Hit",
-              "3": "Zoom"
-            }
-          }
-        },
-        {
-          "name": "location",
-          "type": {
-            "enum": "u32",
-            "values": {
-              "0": "Attacker",
-              "1": "Projectile",
-              "2": "Target"
-            }
-          }
-        },
-        {
-          "name": "target",
-          "type": {
-            "enum": "u32",
-            "values": {
-              "0": "Attacker",
-              "1": "Projectile",
-              "2": "Target"
-            }
-          }
-        },
-        {
-          "name": "flags",
-          "type": {
-            "flags": "u32",
-            "bits": {
-              "0": "Position Follows Location",
-              "1": "Rotation Follows Target",
-              "2": "Don't Follow Bone",
-              "3": "First Person Camera",
-              "4": "No Tracer",
-              "5": "Start At Time Zero"
-            }
-          }
-        },
-        {
-          "name": "time_mult_player",
-          "type": "f32"
-        },
-        {
-          "name": "time_mult_target",
-          "type": "f32"
-        },
-        {
-          "name": "time_mult_global",
-          "type": "f32"
-        },
-        {
-          "name": "max_time",
-          "type": "f32",
-          "optional": true
-        },
-        {
-          "name": "min_time",
-          "type": "f32",
-          "optional": true
-        },
-        {
-          "name": "target_pct_between_actors",
-          "type": "f32",
-          "optional": true
-        }
-      ]
-    },
     "EfshBlend": {
       "enum": "u32",
       "values": {
@@ -133,12 +54,6 @@
           "type": "zstring",
           "confidence": "hypothesis",
           "note": "TES4 EFSH.ICO2 (106 occurrences across official Oblivion plugins, 1..=58 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "NAM7": {
-          "name": "Holes Texture",
-          "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 EFSH.NAM7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
@@ -506,58 +421,6 @@
           },
           "confidence": "observed",
           "note": "TES4 EFSH DATA: 224 bytes (106 records) or legacy 96 bytes (2 records)."
-        }
-      }
-    },
-    "CAMS": {
-      "name": "Camera Shot",
-      "confidence": "hypothesis",
-      "subrecords": {
-        "DATA": {
-          "name": "Data",
-          "type": "CameraShotData",
-          "confidence": "hypothesis",
-          "note": "Unused in TES4 Oblivion (0 occurrences of CAMS across official Oblivion plugins; retained from shared base schema)"
-        },
-        "MNAM": {
-          "name": "Image Space Modifier",
-          "type": "formid",
-          "confidence": "hypothesis",
-          "note": "Unused in TES4 Oblivion (0 occurrences of CAMS across official Oblivion plugins; retained from shared base schema)"
-        }
-      }
-    },
-    "CPTH": {
-      "name": "Camera Path",
-      "confidence": "hypothesis",
-      "subrecords": {
-        "ANAM": {
-          "name": "Related Camera Paths",
-          "type": {
-            "array": "formid",
-            "count": 2
-          },
-          "confidence": "hypothesis",
-          "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
-        },
-        "DATA": {
-          "name": "Camera Zoom",
-          "type": {
-            "enum": "u8",
-            "values": {
-              "0": "Default",
-              "1": "Disable",
-              "2": "Shot List"
-            }
-          },
-          "confidence": "hypothesis",
-          "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
-        },
-        "SNAM": {
-          "name": "Camera Shot",
-          "type": "formid",
-          "confidence": "hypothesis",
-          "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
         }
       }
     }

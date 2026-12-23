@@ -43,7 +43,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | Archives (version 103) | [bsa.md](bsa.md), "Version 103" | Written; several points `[hypothesis]` | `crates/fnv-bsa` |
 | New game start | [new-game-start.md](new-game-start.md) | Being revised in #36 (another contributor's) | `crates/fnv-game/src/oblivion_chargen.rs` |
 | SpeedTree (`.spt`) | [speedtree.md](speedtree.md) | Written for New Vegas's trees; Oblivion's in #36. Where the frond tag meanings came from is still asked on #30 | `crates/fnv-spt` |
-| Record layouts (TES4) | [oblivion-records.md](oblivion-records.md) | First pass against xEdit: 46 record types and 199 subrecords of the schema are not Oblivion's; actor values; fields compared for five structs only. The rest of the fields: to do, with #31 | `schemas/oblivion`, `crates/fnv-esm` |
+| Record layouts (TES4) | [oblivion-records.md](oblivion-records.md) | Record types and subrecords compared with xEdit and the New Vegas-only ones removed from the schema; actor values, skills, actor and cell flags fixed. The rest of the fields: to do, with #31 | `schemas/oblivion`, `crates/fnv-esm` |
 | Placed references, land, sky, image space | none | To do | `crates/fnv-world/src/oblivion_placed.rs`, `land.rs`, `sky.rs`, `imagespace.rs` |
 | Script bytecode (what differs from New Vegas) | none | To do | `crates/fnv-script`, `crates/fnv-game/src/oblivion_scripts.rs` |
 | The original's saves (`.ess`) | [save-files.md](save-files.md) mentions it | To do: the code cites UESP and says no save was at hand | `crates/fnv-save/src/ess.rs` |

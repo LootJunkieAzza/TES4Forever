@@ -150,8 +150,8 @@
         "PLD2": {
           "name": "Location 2",
           "type": "PackageLocation",
-          "confidence": "documented",
-          "note": "xEdit PACK PLD2 (it appears twice in xEdit's list, the second as 'Location 2 (again??)'), same layout as PLDT"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PLD2 (it appears twice in xEdit's list, the second as 'Location 2 (again??)'), same layout as PLDT Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PSDT": {
           "name": "Schedule",
@@ -207,64 +207,52 @@
         "PTD2": {
           "name": "Target 2",
           "type": "PackageTarget",
-          "confidence": "documented",
-          "note": "xEdit PACK PTD2, same layout as PTDT"
-        },
-        "IDLF": {
-          "name": "Idle Flags",
-          "type": {
-            "flags": "u8",
-            "bits": {
-              "0": "Run In Sequence",
-              "2": "Do Once"
-            }
-          },
           "confidence": "hypothesis",
-          "note": "TES4 PACK.IDLF (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "xEdit PACK PTD2, same layout as PTDT Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "IDLC": {
           "name": "Idle Count",
           "type": "IdleCount",
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation; 3 unused bytes only below form version 14"
+          "confidence": "hypothesis",
+          "note": "xEdit wbIdleAnimation; 3 unused bytes only below form version 14 Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "IDLT": {
           "name": "Idle Timer Setting",
           "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation"
+          "confidence": "hypothesis",
+          "note": "xEdit wbIdleAnimation Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "IDLA": {
           "name": "Animations",
           "type": {
             "array": "formid"
           },
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation: IDLE FormIDs"
+          "confidence": "hypothesis",
+          "note": "xEdit wbIdleAnimation: IDLE FormIDs Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "CNAM": {
           "name": "Combat Style",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit PACK CNAM (CSTY)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK CNAM (CSTY) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKED": {
           "name": "Eat Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK PKED"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKED Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKE2": {
           "name": "Escort Distance",
           "type": "u32",
-          "confidence": "documented",
-          "note": "xEdit PACK PKE2"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKE2 Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKFD": {
           "name": "Follow - Start Location - Trigger Radius",
           "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit PACK PKFD"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKFD Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKPT": {
           "name": "Patrol Flags",
@@ -284,8 +272,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit PACK PKPT, SetOptionalFrom(1)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKPT, SetOptionalFrom(1) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKW3": {
           "name": "Use Weapon Data",
@@ -352,20 +340,20 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit PACK PKW3"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKW3 Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PUID": {
           "name": "Use Item Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK PUID"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PUID Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKAM": {
           "name": "Ambush Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK PKAM"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKAM Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKDD": {
           "name": "Dialogue Data",
@@ -418,80 +406,43 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit PACK PKDD, SetOptionalFrom(3)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKDD, SetOptionalFrom(3) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "POBA": {
           "name": "OnBegin Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK OnBegin group: POBA, then INAM idle, an embedded script, TNAM topic"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnBegin group: POBA, then INAM idle, an embedded script, TNAM topic Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "POEA": {
           "name": "OnEnd Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK OnEnd group, as OnBegin"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnEnd group, as OnBegin Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "POCA": {
           "name": "OnChange Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK OnChange group, as OnBegin"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnChange group, as OnBegin Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "INAM": {
           "name": "Idle",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit PACK OnBegin/OnEnd/OnChange INAM (IDLE or null)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnBegin/OnEnd/OnChange INAM (IDLE or null) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "TNAM": {
           "name": "Topic",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit PACK OnBegin/OnEnd/OnChange TNAM (DIAL or null)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnBegin/OnEnd/OnChange TNAM (DIAL or null) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "CTDT": {
           "name": "Condition (Legacy)",
           "type": "Condition",
           "confidence": "observed"
-        }
-      }
-    },
-    "IDLM": {
-      "name": "Idle Marker",
-      "subrecords": {
-        "IDLF": {
-          "name": "Idle Flags",
-          "type": {
-            "flags": "u8",
-            "bits": {
-              "0": "Run In Sequence",
-              "2": "Do Once"
-            }
-          },
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation"
-        },
-        "IDLC": {
-          "name": "Idle Count",
-          "type": "IdleCount",
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation"
-        },
-        "IDLT": {
-          "name": "Idle Timer Setting",
-          "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation"
-        },
-        "IDLA": {
-          "name": "Animations",
-          "type": {
-            "array": "formid"
-          },
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation: IDLE FormIDs"
         }
       }
     },
@@ -596,89 +547,6 @@
           },
           "confidence": "hypothesis",
           "note": "TES4 CSTY.CSAD (71 occurrences across official Oblivion plugins, 84 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "CSSD": {
-          "name": "Simple",
-          "type": {
-            "struct": [
-              {
-                "name": "cover_search_radius",
-                "type": "f32"
-              },
-              {
-                "name": "take_cover_chance",
-                "type": "f32"
-              },
-              {
-                "name": "wait_timer_min",
-                "type": "f32"
-              },
-              {
-                "name": "wait_timer_max",
-                "type": "f32"
-              },
-              {
-                "name": "wait_to_fire_timer_min",
-                "type": "f32"
-              },
-              {
-                "name": "wait_to_fire_timer_max",
-                "type": "f32"
-              },
-              {
-                "name": "fire_timer_min",
-                "type": "f32"
-              },
-              {
-                "name": "fire_timer_max",
-                "type": "f32"
-              },
-              {
-                "name": "ranged_weapon_range_mult_min",
-                "type": "f32"
-              },
-              {
-                "name": "unused",
-                "type": {
-                  "array": "u8",
-                  "count": 4
-                }
-              },
-              {
-                "name": "weapon_restrictions",
-                "type": {
-                  "enum": "u32",
-                  "values": {
-                    "0": "None",
-                    "1": "Melee Only",
-                    "2": "Ranged Only"
-                  }
-                }
-              },
-              {
-                "name": "ranged_weapon_range_mult_max",
-                "type": "f32"
-              },
-              {
-                "name": "max_targeting_fov",
-                "type": "f32"
-              },
-              {
-                "name": "combat_radius",
-                "type": "f32"
-              },
-              {
-                "name": "semi_auto_firing_delay_mult_min",
-                "type": "f32"
-              },
-              {
-                "name": "semi_auto_firing_delay_mult_max",
-                "type": "f32"
-              }
-            ]
-          },
-          "confidence": "hypothesis",
-          "note": "TES4 CSTY.CSSD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     }

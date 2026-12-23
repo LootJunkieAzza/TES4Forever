@@ -27,9 +27,9 @@ here as missing from xEdit, so §3 says "not found", not "does not exist". No co
 game was at hand: nothing here is `[observed]`, and how often a subrecord occurs in the
 game's files is not known to this note.
 
-## 1. Where the schema stands
+## 1. Where the schema stood before §8
 
-- `schemas/oblivion` began as a copy of `schemas/fnv` (schemas/README.md). It holds 109
+- `schemas/oblivion` began as a copy of `schemas/fnv` (schemas/README.md). It held 109
   record types and 724 subrecord entries under them: 560 marked `hypothesis`, 110
   `observed`, 54 `documented`. The `documented` ones cite xEdit by name in their note, but
   the names they cite are of xEdit's New Vegas definitions (for example the `PACK`
@@ -40,16 +40,17 @@ game's files is not known to this note.
 
 ## 2. Record types
 
-xEdit defines 65 record types for Oblivion [documented]. The schema has 63 of them; the
+xEdit defines 65 record types for Oblivion [documented]. The schema has 63 of them (and,
+since §8, no others); the
 two it lacks are the file header `TES4` (read in code, as in New Vegas) and `PLYR`, which
 xEdit calls "Player Reference".
 
-**46 record types of the schema are not Oblivion's** [documented: absent from xEdit's
+**46 record types of the schema were not Oblivion's** [documented: absent from xEdit's
 TES4 definitions]. They are New Vegas's and were carried over:
 
 `ADDN`, `ALOC`, `AMEF`, `ARMA`, `ASPC`, `BPTD`, `CAMS`, `CCRD`, `CHAL`, `CHIP`, `CMNY`, `CPTH`, `CSNO`, `DEHY`, `DOBJ`, `ECZN`, `EXPL`, `FLST`, `HDPT`, `HUNG`, `IDLM`, `IMAD`, `IMGS`, `IMOD`, `IPCT`, `IPDS`, `LGTM`, `LSCT`, `LVLN`, `MESG`, `MSET`, `MSTT`, `MUSC`, `NOTE`, `PERK`, `PGRE`, `PROJ`, `PWAT`, `RADS`, `REPU`, `RGDL`, `SCOL`, `SLPD`, `TACT`, `TERM`, `TXST`.
 
-Until they are removed (#31), a file that contained one would be decoded by a New Vegas
+While they were there, a file that contained one would have been decoded by a New Vegas
 layout. `HDPT`, `LVLN`, `IDLM`, `PROJ` and `EXPL` are among them, so Oblivion code that
 asks the schema for head parts, levelled NPCs, idle markers, projectiles or explosions is
 asking for something the game's files do not have [hypothesis: whether any code does was
@@ -162,3 +163,42 @@ In this order, each step a change to `schemas/oblivion` with this note as its so
 
 The engine reads some of these by name, so each step needs the code that uses the entry
 checked in the same change.
+
+## 8. What has been applied (#31, first change)
+
+- **Removed:** the 46 record types of §2, and 179 of the subrecords of §3: those whose own
+  note in the schema said they occur nowhere in the official plugins. Two sources agree on
+  each of them (xEdit's TES4 definition does not have it; the schema's earlier count found
+  none), so they went. 27 types that only those entries used went with them.
+- **Kept, as `hypothesis`:** the other subrecords of §3 (26, among them the `PACK`, `WRLD`
+  and `WTHR` entries that cited xEdit's New Vegas definitions as `documented`, and `REGN`
+  `RDMO`). Their notes now say xEdit's TES4 definition does not list them. `RDMO` is a
+  disagreement: the schema says it was seen in Oblivion's files as the region's music
+  type; xEdit's TES4 definition has the music type under another signature, `RDMD`. Left
+  as it was, to be settled on the data.
+- **Actor values and skills:** `ActorValue` and `ActorValueI8` are the list of §6; `Skill`
+  (what a book teaches) is numbered 0 to 20 in the order of the skills in §6, -1 for none
+  [documented: xEdit `wbSkillEnum`]. A race's skill bonuses use actor value numbers
+  [documented: xEdit `wbMajorSkillEnum`].
+- **`ACBS`:** two types now, one for `NPC_` and one for `CREA`, each with the flag names of
+  xEdit's TES4 definition [documented]. A creature's bits are: 0 biped, 1 essential, 2
+  weapon and shield, 3 respawn, 4 swims, 5 flies, 6 walks, 7 the level is an offset, 9 no
+  low-level processing, 11 and 12 no blood spray and decal, 15 to 17 no head, right arm,
+  left arm, 18 no combat in water, 19 no shadow, 20 no corpse check. Before, both record
+  types shared one list with New Vegas names, so the engine read an NPC's "no persuasion"
+  bit as "no head" and never saw a creature's swims, flies and walks bits.
+- **`CELL` `DATA` bit 3** carries xEdit's TES4 name. `fnv-world` still reads that bit by
+  number as New Vegas's "No LOD Water" for both games [hypothesis that this is wrong for
+  Oblivion; not changed here].
+- **Added:** `CELL` `XTLI`, `REFR` `XHLT` and `XSOL` (§4). `DMTL`, `XLRL` and `SCHD` are
+  not added yet.
+
+**An open disagreement the change exposes.** Flag bit 7 of `ACBS` is, by xEdit's TES4
+definition, "PC Level Offset", and the level field beside it "Level (offset)": the actor's
+level is the player's plus a signed offset [documented for the names; the arithmetic is
+`[hypothesis]`]. The Oblivion code computes New Vegas's rule instead (the field as a
+multiplier in thousandths of the player's level). The loader reads the new name into the
+same switch, so behaviour is unchanged by this change; the levelling rule needs its own
+note and fix.
+
+Still to do from §7: step 3 for every other struct, and the rest of step 4.
