@@ -326,5 +326,44 @@ give one size each, the documented one, for `XCLL`, `DIAL` `DATA`, `FACT` `DATA`
 - `AIDT`'s skill-taught byte stays an unsigned number in the schema (xEdit: signed, with
   the skill names), and `NPC_` and `CREA` `DATA` stay as they are (§9.1, last row): their
   shape is what the actor loader reads, so they change with that code.
-- Group E (§9.2), the raw-bytes entries and lists of §9.3, and groups D and N: still to
-  be looked at one by one.
+- Group E (§9.2): reviewed in §11. The raw-bytes entries and lists of §9.3, and groups D
+  and N: still to be looked at one by one.
+
+## 11. Group E reviewed by hand (#31, fourth change)
+
+The 13 entries of §9.2, each read against xEdit's TES4 definition.
+
+**Nine agree** [documented]; the two sides only cut the same bytes differently, and the
+schema keeps its form:
+
+| Entry | The difference in form |
+|---|---|
+| `SCIT` in `ALCH`, `ENCH`, `INGR`, `SPEL` | script, magic school, a four-character visual effect code, one yes/no (hostile), padding. xEdit reads the code as one number, the schema as four bytes |
+| `BMDT` in `ARMO`, `CLOT` | xEdit: 16 body slot flags, one byte of general flags, one unused byte. The schema: one 32-bit set of flags, the general ones at bits 16, 17, 22 and 23. Same bits, same names |
+| `CLAS` `DATA` | the last two bytes are unused in both |
+| `RACE` `SNAM` | two bytes, unknown in both |
+| `WEAP` `DATA` | xEdit reads the type as one byte and three unused, the schema as one number (§5) |
+
+**Four were wrong and are fixed:**
+
+| Entry | Was | Is, by xEdit's TES4 definition |
+|---|---|---|
+| `ENCH` `ENIT` | type (weapon, apparel only), two "unused" numbers, three flags | type (scroll, staff, weapon, apparel), charge amount, enchantment cost, one yes/no (the cost is not calculated), padding |
+| `SPEL` `SPIT` | type with New Vegas's names, "cost unused", "level unused", flags | type (spell, disease, power, lesser power, ability, poison), cost, level (five ranks, novice to master), eight flags, padding |
+| `IDLE` `DATA` | New Vegas's layout: animation section, loop counts, replay delay, flags | the parent and the previous idle, two FormIDs. The animation group section is `ANAM`, one byte |
+| `NPC_` `FNAM` | "Face/NPC Flags" | two bytes, meaning unknown |
+
+The magic code already read `ENIT` and `SPIT` from the raw bytes at these offsets, so
+only the schema's names were wrong for them.
+
+**`IDLE` needed code.** The loader in `fnv-game` read every idle the New Vegas way: the
+section and loop counts from `DATA`, the parent and previous idle from `ANAM`. For an
+Oblivion idle that took the low bytes of the parent's FormID as section and loop counts
+and found no parent at all. It now takes the section from `ANAM` when `ANAM` is a single
+number, and the two links from `DATA` when `ANAM` does not hold them; New Vegas records
+are read as before. Oblivion has no loop counts or replay delay in the record
+[documented: absent from xEdit's TES4 definition], so an Oblivion idle is played once
+unless something else repeats it [hypothesis: what the original does between plays is
+not known]. Whether the top bits of Oblivion's `ANAM` byte carry New Vegas's two flags
+("loose", "must return a file") is `[hypothesis]`: xEdit uses the same reader for both
+games' section byte, and the loader treats them alike.

@@ -4719,10 +4719,18 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
             let mut unread = Issues::default();
             let conds: Vec<Option<Condition>> = decoded.iter().filter(|(s, _)| *s == b"CTDA").map(|(_, v)| cond(v, &mut unread)).collect();
             let field = |sub: &[u8; 4]| decoded.iter().find(|(s, _)| *s == sub).and_then(|(_, v)| v.as_ref());
-            let mut i = IdleDef::from_fields(field(b"MODL").and_then(Json::as_str), field(b"DATA"));
+            // Oblivion keeps the two the other way round [documented: xEdit's TES4 IDLE
+            // definition, docs/spec-notes/oblivion-records.md §11]: ANAM is the one
+            // animation group section byte, DATA the parent and previous idle. It has no
+            // loop counts, replay delay or flags, which then read 0 (played once).
+            let section_only = field(b"ANAM").filter(|a| a.is_number()).map(|a| serde_json::json!({ "animation_group_section": a }));
+            let mut i = IdleDef::from_fields(field(b"MODL").and_then(Json::as_str), section_only.as_ref().or(field(b"DATA")));
             i.conditions = conds.into_iter().collect();
-            // ANAM: parent and previous IDLE, file-local FormIDs (null: none).
-            let link = |k: &str| field(b"ANAM").and_then(|a| a.get(k)).and_then(hexid).filter(|l| *l != 0).and_then(map).map(FormId);
+            // ANAM (Oblivion: DATA): parent and previous IDLE, file-local FormIDs (null: none).
+            let link = |k: &str| {
+                let of = |sub: &[u8; 4]| field(sub).and_then(|a| a.get(k));
+                of(b"ANAM").or_else(|| of(b"DATA")).and_then(hexid).filter(|l| *l != 0).and_then(map).map(FormId)
+            };
             i.parent = link("parent");
             i.previous = link("previous");
             out.idle = Some(i);

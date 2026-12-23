@@ -8,38 +8,32 @@
           "type": {
             "enum": "u32",
             "values": {
+              "0": "Scroll",
+              "1": "Staff",
               "2": "Weapon",
               "3": "Apparel"
             }
           }
         },
         {
-          "name": "unused_0",
-          "type": {
-            "array": "u8",
-            "count": 4
-          }
+          "name": "charge_amount",
+          "type": "u32"
         },
         {
-          "name": "unused_1",
-          "type": {
-            "array": "u8",
-            "count": 4
-          }
+          "name": "enchant_cost",
+          "type": "u32"
         },
         {
           "name": "flags",
           "type": {
             "flags": "u8",
             "bits": {
-              "0": "No Auto-Calc",
-              "1": "Auto Calculate",
-              "2": "Hide Effect"
+              "0": "No Autocalc Cost"
             }
           }
         },
         {
-          "name": "unused_2",
+          "name": "unused",
           "type": {
             "array": "u8",
             "count": 3
@@ -54,42 +48,50 @@
           "type": {
             "enum": "u32",
             "values": {
-              "0": "Actor Effect",
+              "0": "Spell",
               "1": "Disease",
               "2": "Power",
               "3": "Lesser Power",
               "4": "Ability",
-              "5": "Poison",
-              "10": "Addiction"
+              "5": "Poison"
             }
           }
         },
         {
-          "name": "cost_unused",
+          "name": "cost",
           "type": "u32"
         },
         {
-          "name": "level_unused",
-          "type": "u32"
+          "name": "level",
+          "type": {
+            "enum": "u32",
+            "values": {
+              "0": "Novice",
+              "1": "Apprentice",
+              "2": "Journeyman",
+              "3": "Expert",
+              "4": "Master"
+            }
+          }
         },
         {
           "name": "flags",
           "type": {
             "flags": "u8",
             "bits": {
-              "0": "No Auto-Calc",
-              "1": "Immune to Silence 1?",
-              "2": "PC Start Effect",
-              "3": "Immune to Silence 2?",
+              "0": "Manual Spell Cost",
+              "1": "Immune to Silence 1",
+              "2": "Player Start Spell",
+              "3": "Immune to Silence 2",
               "4": "Area Effect Ignores LOS",
               "5": "Script Effect Always Applies",
-              "6": "Disable Absorb/Reflect",
-              "7": "Force Touch Explode"
+              "6": "Disallow Spell Absorb/Reflect",
+              "7": "Touch Spell Explodes w/ no Target"
             }
           }
         },
         {
-          "name": "unused_0",
+          "name": "unused",
           "type": {
             "array": "u8",
             "count": 3
@@ -106,13 +108,14 @@
         "ENIT": {
           "name": "Effect Data",
           "type": "EnchantmentData",
-          "confidence": "hypothesis",
-          "note": "TES4 ENCH.ENIT (1694 occurrences across official Oblivion plugins, 16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 ENCH.ENIT (1694 occurrences across official Oblivion plugins, 16 bytes) Type, charge amount, enchant cost, one yes/no and padding (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 11)."
         },
         "SCIT": {
           "name": "Script Effect Data",
           "type": "Tes4ScriptEffectData",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition; xEdit reads the visual effect as one four-character code where this entry has four bytes (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 11)."
         }
       }
     },
@@ -123,13 +126,14 @@
         "SPIT": {
           "name": "Data",
           "type": "ActorEffectData",
-          "confidence": "hypothesis",
-          "note": "TES4 SPEL.SPIT (1314 occurrences across official Oblivion plugins, 16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 SPEL.SPIT (1314 occurrences across official Oblivion plugins, 16 bytes) Type, cost, level, flags and padding (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 11). xEdit reads type and level as one byte and three unused each; here they stay 32-bit numbers, the same bytes."
         },
         "SCIT": {
           "name": "Script Effect Data",
           "type": "Tes4ScriptEffectData",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition; xEdit reads the visual effect as one four-character code where this entry has four bytes (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 11)."
         }
       }
     }

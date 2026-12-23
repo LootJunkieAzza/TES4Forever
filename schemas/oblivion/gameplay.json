@@ -366,7 +366,8 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition; the last two bytes are unused in both (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 11)."
         }
       }
     },
@@ -817,9 +818,10 @@
           "note": "TES4 NPC_.KFFZ (3 occurrences across official Oblivion plugins, 94 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
-          "name": "Face/NPC Flags",
+          "name": "unknown_FNAM",
           "type": "u16",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Two bytes whose meaning xEdit's TES4 definition gives as unknown (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 11); the earlier name 'Face/NPC Flags' had no source."
         }
       }
     },
@@ -1194,7 +1196,7 @@
           "name": "unknown_SNAM",
           "type": "u16",
           "confidence": "hypothesis",
-          "note": "TES4 RACE.SNAM (15 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "note": "TES4 RACE.SNAM (15 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched) Two bytes, unknown in xEdit's TES4 definition as here (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 11)."
         },
         "INDX": {
           "name": "Index",
@@ -1275,48 +1277,21 @@
           "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
-          "name": "Data",
+          "name": "Animations",
           "type": {
             "struct": [
               {
-                "name": "animation_group_section",
-                "type": "u8"
+                "name": "parent",
+                "type": "formid"
               },
               {
-                "name": "loop_min",
-                "type": "u8"
-              },
-              {
-                "name": "loop_max",
-                "type": "u8"
-              },
-              {
-                "name": "unused",
-                "type": "u8"
-              },
-              {
-                "name": "replay_delay",
-                "type": "i16"
-              },
-              {
-                "name": "flags",
-                "type": {
-                  "flags": "u8",
-                  "bits": {
-                    "0": "No attacking"
-                  }
-                },
-                "optional": true
-              },
-              {
-                "name": "unused2",
-                "type": "u8",
-                "optional": true
+                "name": "previous",
+                "type": "formid"
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 IDLE.DATA (681 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 IDLE.DATA (681 occurrences across official Oblivion plugins, 8 bytes) The parent and the previous idle, two FormIDs (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 11). The earlier layout here (loop counts, replay delay, flags) was New Vegas's; in Oblivion the animation group section is ANAM."
         },
         "CTDT": {
           "name": "Condition (Legacy)",
