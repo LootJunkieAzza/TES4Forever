@@ -173,7 +173,7 @@ Rules, all [hypothesis] until captured:
    exists in the actor's skeleton and every `Prn` names a skeleton node (count failures;
    expect zero or explain each).
 3. Viewer: `nvf-viewer --npc DocMitchell` shows one actor in the idle pose; screenshot.
-4. World: `nvforever --data <Data> --cell GSDocMitchellHouse` and `--cell Goodsprings`
+4. World: `tes4forever --data <Data> --cell GSDocMitchellHouse` and `--cell Goodsprings`
    draw the NPCs placed there (Doc Mitchell first) with body, head, hair and outfit; the
    moving-camera smoke test (CLAUDE.md) still exits 0 with actors on; frame time reported
    with and without actors.

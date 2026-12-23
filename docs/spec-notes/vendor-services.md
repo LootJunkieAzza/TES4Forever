@@ -29,7 +29,7 @@ looked at, `[hypothesis]` is a reading that nothing has confirmed yet. Implement
   flags two numbers on]: 0 Weapons, 1 Armor, 2 Alcohol, 3 Books, 4 Food, 5 Chems, 6
   Stimpaks, 10 Miscellaneous, 14 Training, 16 Recharge, 17 Repair.
 - **Whose**: an NPC sets "its buys and sells flags directly", unless it is auto-calculated,
-  when its class's are used [documented: GECK wiki Class]. NVForever reads the AIDT flags
+  when its class's are used [documented: GECK wiki Class]. TES4Forever reads the AIDT flags
   (following the template while it supplies the AI data), and the class's (CLAS DATA)
   for an NPC with ACBS "Autocalc Service" [hypothesis: that flag is the auto-calc the page
   means, not "Auto-calc stats"; the class is the one the traits give]. 28 NPCs of
@@ -64,7 +64,7 @@ looked at, `[hypothesis]` is a reading that nothing has confirmed yet. Implement
     engine; not yet captured with a parity probe].
   - Caps are the barter menu's money and are never held back.
 - **Recharge, Training** are unused in Fallout 3 and New Vegas [documented: GECK wiki
-  Class]; NVForever does nothing with them. **Repair** is the vendor's repair skill
+  Class]; TES4Forever does nothing with them. **Repair** is the vendor's repair skill
   (docs/spec-notes/repair.md); `ShowRepairMenu` is opened by dialogue scripts, so the flag
   is not checked there [hypothesis: the dialogue's conditions decide, as for barter].
 - **Hours**: Fallout New Vegas has no vendor hours in AIDT (Oblivion's buy/sell hours are
@@ -119,7 +119,7 @@ looked at, `[hypothesis]` is a reading that nothing has confirmed yet. Implement
   Sink) is not reproduced.
 - **Wave 6D-9 `GetOffersServicesNow` package, combat & death observation** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d9_dialogue_quests_containers_barter.json`; no DLL, PDB, or third-party source consulted, probe `w6d9_37_offers_services_now_packages_combat_and_death`: `PROBE|w6d9_37_offers_services_now_packages_combat_and_death|init(0,0,1)|t2=1|cmb(in=1,svc=1)|dead=1`]: confirms `Player.GetOffersServicesNow == 0`, non-service Sandbox package returns `0`, `OFFERS_SERVICES` package returns `1`, and records that in the same-frame console probe `GetOffersServicesNow` remained `1` during combat and immediately after `KillActor` (kept as an observation; batch o43 above confirmed it across ticks).
 
-## 4. What NVForever does
+## 4. What TES4Forever does
 
 - **The barter menu** (barter-menu.md §4): the merchant's rows are those of its stock
   whose category is among its services; the rest are held back (not listed, cannot be

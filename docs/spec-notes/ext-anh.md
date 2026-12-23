@@ -1,6 +1,6 @@
 # The Anh NVSE plugin's functions (2026-10-30, #1015)
 
-Anh's script functions as NVForever builds them: the pure ones in the script VM
+Anh's script functions as TES4Forever builds them: the pure ones in the script VM
 (`crates/fnv-script/src/vm/anh.rs`), the ones on the game in `crates/fnv-game/src/
 nvse_anh.rs`. Sources: the GECK wiki export [documented: the page named] and black-box
 script probes in Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + AnhNVSE 131 with the 10
@@ -10,9 +10,9 @@ deliberate crash-avoidance fallbacks are marked `[design]`.
 
 ## 1. Arrays, angles and strings
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
-| Ar_Max, Ar_Min, Ar_RangeMath `array` | the largest, the smallest and their difference of the array's numbers; other elements left out [documented: "*numeric*" values; observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + AnhNVSE 131 with the 10 official base masters, clean-room script probe `anh_01_ar_max_min_range_empty` (`Ar_Max`/`Ar_Min`/`Ar_RangeMath`): `[6,2,10,7]` -> `10.00, 2.00, 8.00`; empty or string-only arrays crash AnhNVSE 131 with `0xC0000005`; no DLL or source consulted]; NVForever safely returns 0 when the array has no numbers [design] |
+| Ar_Max, Ar_Min, Ar_RangeMath `array` | the largest, the smallest and their difference of the array's numbers; other elements left out [documented: "*numeric*" values; observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + AnhNVSE 131 with the 10 official base masters, clean-room script probe `anh_01_ar_max_min_range_empty` (`Ar_Max`/`Ar_Min`/`Ar_RangeMath`): `[6,2,10,7]` -> `10.00, 2.00, 8.00`; empty or string-only arrays crash AnhNVSE 131 with `0xC0000005`; no DLL or source consulted]; TES4Forever safely returns 0 when the array has no numbers [design] |
 | DegToRad, RadToDeg `angle` | [documented] |
 | Sinh, Cosh, Tanh `x` | standard hyperbolic functions (`Sinh 1 = 1.1752`, `Cosh 1 = 1.5431`, `Tanh 1 = 0.7616`) [documented: Sinh; Cosh; Tanh; observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + AnhNVSE 131 + JIP LN NVSE 57.30 (5730), 10 official base masters, read-only `PrintToConsole` probe `w6d11_41_log_exp_pow_sqrt_abs_and_anh_hyperbolic` (`tools/capture/nvse/catalogs/wave6d11_lists_arrays_strings_aux_math.json`): `hyp(1.1752,1.5431,0.7616)`; no DLL or source consulted] |
 | GetAngleQuadrant `degrees` | 1-4 for an angle in **degrees**, truncated to integer degrees modulo 360 (`[0, 90) -> 1`, `[90, 180) -> 2`, `[180, 270) -> 3`, `[270, 360) -> 4`) [observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + AnhNVSE 131 with the 10 official base masters, clean-room script probe `anh_02_angle_quadrant_edges` (`GetAngleQuadrant`): `0=1, 45=1, 90=2, 135=2, 180=3, 225=3, 270=4, 315=4, -45=4` and radian controls `1.5708, 3.1416, 4.7124, -0.5 -> 1`; no DLL or source consulted] |
@@ -27,7 +27,7 @@ observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), `anh_09_q_axis_angle_
 `anh_05_q_axis_angle_and_mult_vec3`].
 Results are new arrays.
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | V3Mult, V3MultByScalar | element by element; by the number [documented: (1,2,3)·(4,5,6) = (4,10,18); (1,2,3)×2 = (2,4,6)] |
 | V3Dotproduct | a number [documented: "the dot product"; the page's return type says array] |
@@ -36,7 +36,7 @@ Results are new arrays.
 | GenerateBezierPoint `p0 p1 p2 t` | the quadratic Bézier point (1−t)²p0 + 2(1−t)t·p1 + t²p2 [documented: "a Bezier curve created by 3 points"] |
 | QNormalizeAlt | unit length [documented] |
 | QMultQuatQuatAlt `a b` | the Hamilton product A·B [documented: "the product of quatA and quatB"] |
-| QMultQuatVector3Alt `q v` | returns a 3-element vector3 turning `v` by `q` (`q·v·q⁻¹`) [observed for 3-element output shape: 2026-11-24, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + AnhNVSE 131 with the 10 official base masters, `w4c_a09a_anh_quat_vec` (`q90(4)=(0.707,0,0,0.707)\|rX(3)=(1,0,0)\|rY=(0,0,-1)\|rZ=(0,1,0)`) and `w4c_a09b_anh_quat_shift` (`norm(4)=(0.730,0.183,0.365,0.548)\|mul(4)=(-1,4,3,-2)\|int(4)=(0,1,0,0)`) (`tools/capture/nvse/catalogs/wave4c_extenders.json`, #3679): AnhNVSE 131 reads quaternion inputs as `[x,y,z,w]` while writing outputs as `[w,x,y,z]` (cyclic shift by 1); no DLL or source consulted; design: NVForever keeps consistent documented `[w,x,y,z]` math across `QFromAxisAngleAlt`/`QNormalizeAlt`/`QMultQuatQuatAlt`/`QMultQuatVector3Alt`/`QInterpolateAlt` rather than reproducing the plugin's cyclic-shift bug] |
+| QMultQuatVector3Alt `q v` | returns a 3-element vector3 turning `v` by `q` (`q·v·q⁻¹`) [observed for 3-element output shape: 2026-11-24, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + AnhNVSE 131 with the 10 official base masters, `w4c_a09a_anh_quat_vec` (`q90(4)=(0.707,0,0,0.707)\|rX(3)=(1,0,0)\|rY=(0,0,-1)\|rZ=(0,1,0)`) and `w4c_a09b_anh_quat_shift` (`norm(4)=(0.730,0.183,0.365,0.548)\|mul(4)=(-1,4,3,-2)\|int(4)=(0,1,0,0)`) (`tools/capture/nvse/catalogs/wave4c_extenders.json`, #3679): AnhNVSE 131 reads quaternion inputs as `[x,y,z,w]` while writing outputs as `[w,x,y,z]` (cyclic shift by 1); no DLL or source consulted; design: TES4Forever keeps consistent documented `[w,x,y,z]` math across `QFromAxisAngleAlt`/`QNormalizeAlt`/`QMultQuatQuatAlt`/`QMultQuatVector3Alt`/`QInterpolateAlt` rather than reproducing the plugin's cyclic-shift bug] |
 | QFromAxisAngleAlt `axis angle` | the angle in **degrees**, returning `[w, x, y, z]` [observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + AnhNVSE 131 with the 10 official base masters, clean-room script probes `anh_09_q_axis_angle_zero_order` (`0 -> 1.000,0.000,0.000,0.000`) and `anh_05_q_axis_angle_and_mult_vec3` (`90` around `[0,0,1]` -> `q=(0.707,0.000,0.000,0.707)`); no DLL or source consulted] |
 | QInterpolateAlt `a b ratio [spherical]` | normalised linear by default, spherical with the fourth argument, the shorter way round [documented: the two methods; hypothesis: the shorter way] |
 
@@ -45,7 +45,7 @@ xNVSE's own forms (QFromAxisAngle …) are different functions with observed con
 
 ## 3. On the game
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetArmorArmorRatingAlt `[armor]` (GetArmorARAlt), SetArmorArmorRatingAlt `dr [armor]` (SetArmorARAlt) | as GetArmorArmorRating and SetArmorArmorRating: the argument, else the calling reference's base [documented] |
 | GetQuestCompletedAlt `quest` | 1 when completed and not failed [documented] |
@@ -60,7 +60,7 @@ Confirmed `Get/SetArmorArmorRatingAlt` (`0 -> 12`), `GetQuestCompletedAlt` (`0`)
 AnhNVSE 131 + JIP LN 57.30 [observed: probe `w6d4p2_40_anh_game_safe`
 (`tools/capture/nvse/catalogs/wave6d4_promote_observed.json`):
 `PROBE|w6d4p2_40_anh_game_safe|ar(0->12)|qc=0|z(m=0,min=6,own=00000000)|a2s(l=[1.0000002.000000],sm=[1.000000])`].
-(`ArrayToString` retains NVForever's documented `[decision]` formatting in `ext-small.md` §1.)
+(`ArrayToString` retains TES4Forever's documented `[decision]` formatting in `ext-small.md` §1.)
 
 ## 4. The last three (2026-11-01)
 

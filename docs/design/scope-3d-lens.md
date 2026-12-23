@@ -13,14 +13,14 @@ mil-dot reticle; around the scope the world stays unzoomed.
 
 **The original game** draws the 2D overlay and hides the gun [observed: weapon-scopes.md
 §2-3, the smoke frame of 2026-10-21; documented: GECK wiki "Weapons", MOD3 "the overlay
-effect used in iron sights mode"]. So a 3D scope is a look NVForever would add, not a
+effect used in iron sights mode"]. So a 3D scope is a look TES4Forever would add, not a
 parity fix.
 
 ## 1. Answer
 
 **Partly yes.** It can be built for every scoped weapon with the game's own assets, but
 only a few first-person models carry a lens shape to draw on. For the rest the lens has to
-be placed by NVForever, from a short table of measured eyepieces (or a fallback disc).
+be placed by TES4Forever, from a short table of measured eyepieces (or a fallback disc).
 The reticle can come from the MOD3 models as they are. The engine side is a second
 camera rendering the world into a texture (the water reflection already does this), a
 lens material, and a new gun pose for scoped aim. Cost: an extra world render while the
@@ -77,7 +77,7 @@ models has a named eyepiece node either. `##SightingNode` (iron_sights.rs) is pr
 the varmint rifle and 9mm scoped models, but not on the sniper rifle, hunting rifle
 scope, anti-materiel rifle or marksman carbine models.
 
-So **a lens disc made by NVForever** is needed for most weapons. Two ways [design]:
+So **a lens disc made by TES4Forever** is needed for most weapons. Two ways [design]:
 
 - **Measured eyepieces**: a small data table in the engine source with, per first-person
   model, the eyepiece's centre, axis and radius in model units. The numbers would come

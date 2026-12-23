@@ -175,7 +175,7 @@ over the ten masters [observed: WEAP `DNAM`, `NNAM`].
   outfits are dressed again when it is taken up or put away).
 - **VATS special attacks** (`VATS`: AP, damage multiplier, Mod Required; `VANM` attack
   name, Machete "Back Slash"; 88 and 86 weapons): not built. The original offers them as
-  a choice in its VATS menu; NVForever's VATS mode (docs/design/vats-mode.md) has no
+  a choice in its VATS menu; TES4Forever's VATS mode (docs/design/vats-mode.md) has no
   attack choice: a mark is one shot, burst, swing or throw by the weapon's style (§16),
   and power attacks in VATS mode are not built (§14). A special attack would need a way
   to pick it per mark and its clip (`vats1hmattackpower_back.kf` …) played at the mark:

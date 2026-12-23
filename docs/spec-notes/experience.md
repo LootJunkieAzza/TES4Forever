@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet, `[design]` marks
-what is NVForever's own, `[owner]` what the owner asked for. Rules:
+what is TES4Forever's own, `[owner]` what the owner asked for. Rules:
 `crates/fnv-game/src/experience.rs`; the meter: `engine/nvf-play/src/xp_meter.rs`; the
 menu it opens: levelup.md.
 
@@ -168,7 +168,7 @@ XP factor on every load with `RewardXP -1000` and gives it back (#6977). Logged
   upright 52 units from the right edge and the bracket's bottom 182 units over the view's
   bottom, 25 over the action points' piece.
 
-## 6. How NVForever draws it
+## 6. How TES4Forever draws it
 
 - Just above the action points: the upright 52 units from the right edge, the bracket's
   bottom 182 over the view's bottom [observed: the full-screen screenshot, §5].

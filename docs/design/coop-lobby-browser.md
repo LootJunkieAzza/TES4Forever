@@ -44,7 +44,7 @@ The browser adds one:
   database, as now.
 - **What the list never shows:** IP addresses or ports. The ping column is an estimate from
   Cloudflare's data-centre locations; the real ping shows in the lobby after joining.
-- **Who runs it:** the same Worker, in the same repository (`NVForever-Coop`). No new
+- **Who runs it:** the same Worker, in the same repository (`TES4Forever-Coop`). No new
   Cloudflare app and no new repository: one new Durable Object class and its migration.
 
 ## 1. What a listing holds
@@ -198,7 +198,7 @@ address. The browser estimates instead:
 ## 6. Abuse
 
 - **Text:** titles, host names, places, guest names and decline reasons go through a word
-  filter on the service. The filter is NVForever's own list, kept in the Worker's repository,
+  filter on the service. The filter is TES4Forever's own list, kept in the Worker's repository,
   and strict (owner, 2026-11-29: "there's no reason for offensive lobby names"). From wire 3 a
   create whose title or host name it blocks is refused (`offensive_text`) and the game tells the
   player what to change; older games, and everything after the create, are blanked: a filtered
@@ -270,7 +270,7 @@ lobby is locked) and **Browse**.
 
 | # | Work | Where |
 |---|---|---|
-| 1 | Wire 2: `listing`, `browse`, the Directory, password check, rate limits; the stand-in and conformance tests | NVForever-Coop (Worker), `crates/nvf-signal` |
+| 1 | Wire 2: `listing`, `browse`, the Directory, password check, rate limits; the stand-in and conformance tests | TES4Forever-Coop (Worker), `crates/nvf-signal` |
 | 2 | The host's Visibility, Title and Password; the `listing` message on place changes | `engine/nvf-coop/src/online.rs`, `engine/nvforever/src/coop.rs`, `nvf-play` lobby |
 | 3 | The Browse tab: table, filters, search, favourites, password row | `engine/nvf-play/src/lobby.rs` |
 | 4 | Ping estimate (data-centre table), reports, word filter | Worker; `nvf-signal` (table) |
@@ -287,7 +287,7 @@ one game per scenario]. A two-machine run browses and joins a public lobby, then
 1. **Default visibility: Private.** Nothing changes unless the host chooses Public.
 2. **Reports: on.** A lobby is hidden from browse at 5 reports from 5 IPs.
 3. **Ping: estimated bars.** No addresses; the real ping only after joining.
-4. **Word filter: NVForever's own short list**, kept in the Worker's repository. Made strict,
+4. **Word filter: TES4Forever's own short list**, kept in the Worker's repository. Made strict,
    and a create with a blocked title or host name refused from wire 3 (owner, 2026-11-29).
 
 ## Sources

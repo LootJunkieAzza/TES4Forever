@@ -7,7 +7,7 @@ use of them: docs/design/player-body.md.
 ## 1. Where the game keeps its bindings [observed 2026-10-09]
 
 The `[Controls]` section of the owner's `Documents\My Games\FalloutNV\FalloutPrefs.ini`
-(read once for this note; NVForever never reads that folder at run time,
+(read once for this note; TES4Forever never reads that folder at run time,
 docs/design/install-layout.md) holds one line per control, `Name=XXXXXXXX`. The
 install's `Fallout_default.ini` `[Controls]` holds only `bAlwaysRunByDefault`,
 `bBackground Mouse` and `bBackground Keyboard`, not the bindings.
@@ -140,7 +140,7 @@ key text [observed: the prefab's `_xbox` switch]. `FalloutPrefs.ini` also holds
 Scripts take groups of controls away from the player and give them back:
 `DisablePlayerControls`, `EnablePlayerControls`, and `GetPlayerControlsDisabled` to ask.
 The state is the script runtime's (`fnv_game::functions::player`,
-`PlayerState::controls_disabled`); `nvforever --play` applies it since 2026-10-10
+`PlayerState::controls_disabled`); `tes4forever --play` applies it since 2026-10-10
 (`nvf-play` `control::ControlLocks`, §5.3).
 
 ### 5.1 The functions [documented: GECK wiki pages DisablePlayerControls, EnablePlayerControls, GetPlayerControlsDisabled]
@@ -221,7 +221,7 @@ The state is the script runtime's (`fnv_game::functions::player`,
   reference screenshots; `IsPC1stPerson` read 1 with every picture taken that way
   (`tools/capture/capture_frames.py`; the view before the call was not recorded).
 
-### 5.3 In `nvforever --play`
+### 5.3 In `tes4forever --play`
 
 After each frame's scripts the runtime's seven flags are copied to `ControlLocks`
 (`script::sync_locks`); the next frame's input obeys them. A change is logged ("player
@@ -257,7 +257,7 @@ written to the script trace as a `controls` line.
 - The Wait menu (Rest) stays shut with the Pip-Boy group off, as the inventory does
   (docs/spec-notes/wait-menu.md §6); each refused request counts under "Pip-Boy" in the
   summary below.
-- Not built: the action-point part of the HUD (NVForever has none yet); the image-space
+- Not built: the action-point part of the HUD (TES4Forever has none yet); the image-space
   reset.
 - At exit, when scripts changed the controls at all: "controls summary: scripts changed
   the player's controls N times; disabled at exit: …; held back: …" (per group, the

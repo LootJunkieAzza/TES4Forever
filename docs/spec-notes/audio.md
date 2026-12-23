@@ -139,7 +139,7 @@ The region an acoustic space points to plays its sounds (REGN `RDSD`) now and th
 default-objects.md §2 (claude/em9-records). Not built: walla. The space's reverb
 environment: §14.6.
 
-## 7. Playback (`nvforever --play`)
+## 7. Playback (`tes4forever --play`)
 
 - Music and loops are decoded while they play (rodio with symphonia: MP3, Ogg Vorbis,
   WAV); the three files of a set are mixed in one source so they cannot drift apart.
@@ -322,7 +322,7 @@ were not read.
   `FOLClothSneak`, Sneak `FOLClothWalk`, Run (Armor) `FOLArmorHeavyWalk`, Walk (Armor)
   `FOLArmorHeavyRun` [observed; either xEdit's enum order or the records are off].
 
-### 10.2 What NVForever plays (`--play`)
+### 10.2 What TES4Forever plays (`--play`)
 
 - **Which clips are heard** [design]: the player's rig in view (the first-person arms
   rig while it is drawn, else the third-person body) and every drawn actor within
@@ -360,7 +360,7 @@ were not read.
   [observed for walking NPCs: observer check 140, the in-game probe of 2026-11-14 (T-45d
   FSTArmorPower beside FSTConcSolidWalk; NCR salvaged power armour, Heavy only,
   FSTArmor; FSTArmorPowerWalkL/R never); hypothesis: the same for the player, in first
-  person, running and on other ground]. Each footstep NVForever plays also goes on the
+  person, running and on other ground]. Each footstep TES4Forever plays also goes on the
   game's list of playing sounds on its actor for half a second, so `IsSoundPlaying`
   reads it as the original's does [observed: the same probe; engineering choice: the
   half second] (Titans of the New West watches `FSTArmorPowerL`/`R` for its own
@@ -387,7 +387,7 @@ Owner request 2026-10-11: "the rest of the sounds in game", hits on walls and bo
 first, and shot glass that sounds like glass. Code: `nvf_play::world_sounds` (knocks,
 items, containers, activators, message boxes, script sounds, the per-impact log),
 `nvf_play::combat` (impacts), `fnv_combat::fx`, `fnv_game::sound`. Counts are of the
-owner's load order (FalloutNV.esm and the DLC) [observed, `nvforever --play` start-up
+owner's load order (FalloutNV.esm and the DLC) [observed, `tes4forever --play` start-up
 log] unless they say FalloutNV.esm.
 
 ### 11.1 Shot impacts: surface → sound
@@ -517,7 +517,7 @@ overrides are present, knocks take the material table above unchanged.
   `UIPopUpMessageGeneral` names the same file, `fx\ui\popup\ui_popup_messagewindow.wav`
   [observed]], `UIMenuOK` when a button is picked (the box goes), `UIMenuFocus` when the
   choice moves.
-- What the interface files name for the other menus, and what NVForever plays in them: §12.
+- What the interface files name for the other menus, and what TES4Forever plays in them: §12.
 
 ### 11.5 Scripts
 
@@ -531,7 +531,7 @@ type for music.rs (`Game::music_requests`, traced `music_asked`; §13).
 
 Since a sound's file is read on a worker (§7, #1428), a script's sound can still be
 waiting for its file when the script acts on it again. What the original does in these
-cases is not known; NVForever does this [engineering choice; hypothesis for the
+cases is not known; TES4Forever does this [engineering choice; hypothesis for the
 original] (`fnv-game/src/nvse_sound.rs` `SoundState::stop`, `nvf-play/src/sfx.rs`
 `play` and `begin`):
 
@@ -602,7 +602,7 @@ and `globals.xml` sets `_sound_button_click` to `UIMenuOK`.
 - The files write `UIPipboySelect` and `UIPipboyScroll` where the records are
   `UIPipBoySelect` and `UIPipBoyScroll` [observed]; Editor IDs are taken here as the
   records spell them.
-- The menus NVForever draws, by their files: the container and barter rows and the
+- The menus TES4Forever draws, by their files: the container and barter rows and the
   dialogue topics include `list_box_template.xml` (click `UIMenuOK`, pointer
   `UIMenuFocus`), and the dialogue topics silence the click (`DM_Topic` `&nosound;`); the
   inventory's rows silence both (`IM_InventoryListTemplateRect`); the container and
@@ -624,7 +624,7 @@ Files of the UI SOUN used [observed: FalloutNV.esm `FNAM`]: `UIMenuOK`
 [documented: xEdit, schemas/fnv/objects.json]. FalloutNV.esm: 186 of 189 ALCH name one
 (`NPCHumanEatingFoodChewy` 93, `…Crunchy` 20, `NPCHumanDrinkingSoda` 19,
 `NPCHumanUsingComic` 15, the Stimpak `NPCHumanUsingStimpak`, …) [observed]; the owner's
-load order: 219 of 226 [observed, `nvforever --play` start-up].
+load order: 219 of 226 [observed, `tes4forever --play` start-up].
 
 ### 12.2 What plays
 
@@ -782,7 +782,7 @@ Counts are of FalloutNV.esm alone [observed] unless they say otherwise.
 
 ### 13.2 What plays (as built)
 
-1. **A battle** [design: NVForever's actors do not fight on their own yet]: a living,
+1. **A battle** [design: TES4Forever's actors do not fight on their own yet]: a living,
    drawn, hostile actor (`fnv_game::rest::hostile_to_player`: aggression with the
    factions' relation) within `fCombatMusicNearCombatOuterRadius` that has the player
    detected (`nvforever` `detection.rs`) makes one; it ends `fCombatMusicStopTime`
@@ -844,7 +844,7 @@ Counts are of FalloutNV.esm alone [observed] unless they say otherwise.
    out of range are observer check 266; design: the 3 s fades, the 8 s hold, resumed
    rather than started again].
 
-Seen [observed 2026-10-11, `nvforever --play`, the owner's load order]:
+Seen [observed 2026-10-11, `tes4forever --play`, the owner's load order]:
 - Standing next to Violet (`--cell Goodsprings --pos=-46800,65000,4600 --hour 12`):
   `music: battle begins (0x000F570B has the player detected): musSetBTTLRuralGood3Perc
   after 1.0 s, from 8 battle sets` (the desert region's list), the intro `0x0014E8DA` a
@@ -856,7 +856,7 @@ Seen [observed 2026-10-11, `nvforever --play`, the owner's load order]:
 
 ### 13.3 Not built
 
-- The main menu's music: NVForever has no main menu yet (the INI's track is above).
+- The main menu's music: TES4Forever has no main menu yet (the INI's track is above).
 - The death music: the player does not die yet, and which record it is is open.
 - The retrigger delay (its values look unset) and `NAM1`; the inner radius and threat
   ratios of the combat music settings; the crossfade overlap time (sets loop by
@@ -901,8 +901,8 @@ missing. What the records say [observed 2026-10-16, FalloutNV.esm]:
   or a list keeps them out. The one field not understood is the controllers' `NAM1`
   (§13.1; the GECK's looping options and "Faction Not Found" are presumably in it): if
   the original plays a list in order ("Loop") rather than at random, the Fallout 3 pieces
-  would come up in a fixed turn instead of NVForever's random picks [hypothesis]. Nothing
-  changed in NVForever for this item; docs/owner-review.md asks the owner where it was
+  would come up in a fixed turn instead of TES4Forever's random picks [hypothesis]. Nothing
+  changed in TES4Forever for this item; docs/owner-review.md asks the owner where it was
   heard.
 
 ## 14. Creatures, movement, objects' own sounds, placement
@@ -1092,7 +1092,7 @@ slightly behind. A target that is not a number leaves the gain where it is.
   Examples: the Prospector Saloon and Doc Mitchell's house are Small Room, Vault 19
   Stone Corridor, the Goodsprings cave Cave.
 
-**As built** (`nvf_play::reverb`, NVForever plays it on by default; the settings page's
+**As built** (`nvf_play::reverb`, TES4Forever plays it on by default; the settings page's
 Sound tab switch `reverb`, or `--no-reverb`, turns it off) [design: the owner asked for
 reverb indoors, owner-review.md].
 - **The environment** is that of the acoustic space of the cell the listener is in (CELL
@@ -1116,7 +1116,7 @@ reverb indoors, owner-review.md].
   [Audio] `fDialogReverbAttenuation=0.15` of `Fallout_default.ini` [observed] read as a
   SOUN's Reverb Attenuation Control is (0 all, 1 nothing) [hypothesis: its unit is not
   documented]. The conversation with the player and 2D lines stay dry [design: the wiki
-  note can be read as the conversation being reverbed in the original; NVForever keeps
+  note can be read as the conversation being reverbed in the original; TES4Forever keeps
   it whole and unplaced, as voice.md has it]. `bEnableEnviroEffectsOnPC=0` of the
   shipped INI (above) is not followed for voices, as it is not for world sounds: the
   owner asked for reverb indoors, and voices follow the same Reverb switch [decision].
@@ -1142,7 +1142,7 @@ reverb indoors, owner-review.md].
   are very wet: Small Room's late reverb is 5 dB under the dry sound for a sound sent
   whole, and rings 1.1 s (Large Room's is 10 dB under), and the owner heard Doc
   Mitchell's house (Small Room) as a large open space. Since the original plays no
-  reverb on PC as shipped (above), the level is NVForever's choice; the presets' levels
+  reverb on PC as shipped (above), the level is TES4Forever's choice; the presets' levels
   relative to one another, their delays and decay times are kept.
 - **A sound stopped before its end** (#2217, §7) [design]: its fade (5 ms) takes the
   whole sound, reverb tail included, so a forced stop shortens the tail and frees the
@@ -1167,10 +1167,10 @@ casing knocks of 5 10mm casings. Smoke test in CLAUDE.md.
 
 ### 14.8 Occlusion (#6028)
 
-[design] NVForever's own feature, off by default; nothing here is a claim about the
+[design] TES4Forever's own feature, off by default; nothing here is a claim about the
 original game. How, or whether, the original muffles a sound behind a wall is not known
 and is not used to explain any difference. Sound tab switch `sound-occlusion` (Sound
-occlusion, kept in the INI) or `nvforever --sound-occlusion`.
+occlusion, kept in the INI) or `tes4forever --sound-occlusion`.
 As built (`nvf_play::occlusion`, the decoders in `nvf_play::sfx`):
 
 - **Which sounds**: every panned sound whose place is known (§14.5's list: effects at a
@@ -1376,7 +1376,7 @@ From the ESM audit (docs/handoff/esm-full-audit-2026-10-24.md, gaps 7, 15, 17). 
   FalloutNV.esm's 87 TACT lack the bit (intercoms, speakers, the Lucky 38 mainframe), the
   two with it are radios (`TopsBruceIsaacRadio`, `TopsLonesomeDrifterRadio`); Dead
   Money, Honest Hearts and Old World Blues set it on none of their 45 [observed]. The
-  filter's sound is NVForever's [hypothesis]: a 350–3,200 Hz band, a mild saturation
+  filter's sound is TES4Forever's [hypothesis]: a 350–3,200 Hz band, a mild saturation
   and a 3.5 ms ring, at about the same level (`voice_filter.rs`). The flag is one bit
   and the record holds no strength, so a cloth surgical mask is filtered as a power
   armour helmet is: Fallout 3's `CG00Dad` (Tale of Two Wastelands) wears ARMO 0x0007CFF0
@@ -1582,7 +1582,7 @@ as they set off, the mole rat's Aware `NPCMoleRatMtFwdVox` twice while it ran (i
 No script of FalloutNV.esm names the siren or these Idle, Aware and Attack sounds
 (`fnvtool script decompile`, all units) [observed]. So in what was tried the original
 plays a creature's Idle, Aware and Attack only from its clips' keys, and the siren not at
-all; when, if ever, the siren plays is open (observer-checks 96). NVForever plays none of
+all; when, if ever, the siren plays is open (observer-checks 96). TES4Forever plays none of
 them otherwise (nvforever `anim_sounds.rs`); the Aware on becoming aware it played
 before is dropped. The siren's folder is `fx\npc\robotsecuritron\futz\`.
 
@@ -1594,7 +1594,7 @@ before is dropped. The siren's folder is `fx\npc\robotsecuritron\futz\`.
   `fDefaultEffectsVolume=1.0`, `fDefaultVoiceVolume=0.6`. An install left at its
   defaults reads back the same with JIP's `GetGameVolume` 0-5 (master, footsteps, voice,
   effects, music, radio): 100, 50, 60, 100, 60, 50 [observed: capture job, the owner's
-  install]. NVForever starts its sliders there (`audio_out::DEFAULT_VOLUMES`); before,
+  install]. TES4Forever starts its sliders there (`audio_out::DEFAULT_VOLUMES`); before,
   all were 1, and music, voices and radio played louder than the original's.
 - **Main menu theme** [observed: WASAPI loopback of the original at its main menu,
   `MainTitle.mp3` decoded and fitted to the recording per channel, offset by
@@ -1602,7 +1602,7 @@ before is dropped. The siren's folder is `fx\npc\robotsecuritron\futz\`.
   plays at 0.61 of the file (−4.3 dB) with the Music slider at 60, master 100 and
   `fMainMenuMusicVolume=0.6`. One 0.6, not the two multiplied (0.36): either the theme
   takes the slider and not the INI value, or the INI value and not the slider.
-  NVForever takes the slider alone [hypothesis], so the default menu matches the
+  TES4Forever takes the slider alone [hypothesis], so the default menu matches the
   original and the slider still turns the theme down.
 - **`SetGameVolume` from the console** (JIP) changed nothing heard, at the main menu
   (the theme's level was the same after `SetGameVolume 4` 80, 60, 40 and 20) or in game
@@ -1611,7 +1611,7 @@ before is dropped. The siren's folder is `fx\npc\robotsecuritron\futz\`.
   sliders read back at their defaults afterwards. It does not reach the playing mix, so
   it cannot measure the slider's curve.
 - **The curve** stays linear [hypothesis]; the menu result fits it (0.6 → 0.6) but does
-  not tell it from the other hypothesis above. The reporter of #1450 found NVForever's
+  not tell it from the other hypothesis above. The reporter of #1450 found TES4Forever's
   music at 0.6 still louder than the original's in game; the in-game music level (music
   types' `ANAM` decibels, §13) was not measured. Owner checks:
   docs/handoff/observer-checks.md.
@@ -1619,7 +1619,7 @@ before is dropped. The siren's folder is `fx\npc\robotsecuritron\futz\`.
 ## 18. Output protection (#2217, 2026-11-12)
 
 Whether the original game limits, compresses or clips its summed mix is not known; this
-is NVForever's own [design]. Many sounds at once (a minigun's shots, a pack of mantises)
+is TES4Forever's own [design]. Many sounds at once (a minigun's shots, a pack of mantises)
 can add up past full scale, and what the device's conversion then does with them is not
 measured here [hypothesis: it clips them]. So the summed 48 kHz stereo mix, after the
 categories' and the master's volumes, goes through a look-ahead limiter on its way to

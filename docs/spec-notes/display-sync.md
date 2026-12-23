@@ -1,12 +1,12 @@
 # Spec notes: display sync and variable refresh (G-Sync, FreeSync) on Windows and Wayland
 
-Not a behaviour of the original game: how NVForever's frames meet the screen's refresh
+Not a behaviour of the original game: how TES4Forever's frames meet the screen's refresh
 (#1082). Tags: **[documented]** cites a public vendor, Microsoft, Khronos or crate source,
 **[observed]** was measured here, **[hypothesis]** needs checking, **[design]** is our
 choice. Code: `engine/nvforever/src/frame_pace.rs`, the settings row in
 `engine/nvforever/src/settings.rs`; design: docs/design/graphics-enhanced.md §3.10.
 
-## 1. What NVForever does
+## 1. What TES4Forever does
 
 - **Display sync** (`display-sync` in `[Settings]` of TES4Forever.ini: `off`, `vsync`,
   `variable`) replaces the old Vertical sync switch. An INI with only the old `vsync=1`/`0`
@@ -45,7 +45,7 @@ choice. Code: `engine/nvforever/src/frame_pace.rs`, the settings row in
 - The refresh rate is the window's monitor's, from winit, which documents it as "the
   monitor refresh rate used by the system" and says to use the video mode's rate in
   exclusive full screen [documented: winit 0.30.13 `MonitorHandle::refresh_rate_millihertz`];
-  in exclusive full screen NVForever takes the video mode it chose.
+  in exclusive full screen TES4Forever takes the video mode it chose.
 - At the start the log names the present modes the window's surface supports and the ones
   vsync on and off present as (`frame pace: the surface (Vulkan) supports present modes
   [...]; vsync presents as ..., vsync off as ...`). Vsync off takes immediate, else mailbox,
@@ -93,7 +93,7 @@ waits [hypothesis, the usual reasoning for a cap; to be felt by the owner].
   documents it (searched 522.25, 526.47, 526.86, 527.37, 531.18–531.61, 596.49)
   [hypothesis: worth the owner trying if G-SYNC does not engage in borderless].
 - Exclusive full screen: G-SYNC's "full screen mode" setting covers it [documented: §5.2
-  above names that setting]. NVForever's exclusive full screen is winit changing the
+  above names that setting]. TES4Forever's exclusive full screen is winit changing the
   monitor's video mode with an ordinary window swapchain; wgpu does not use
   `VK_EXT_full_screen_exclusive` [hypothesis: whether the NVIDIA driver treats it as
   full screen or as a window covering the screen is not documented].

@@ -45,7 +45,7 @@ headless runtime derives the mask from its existing key/mouse binding snapshot.
 
 [hypothesis] Relative native ordering between the two interfaces, input rebinding
 while held, device changes while held, menu/pause delivery and script-injected
-input require original-game captures. NVForever follows its published frame
+input require original-game captures. TES4Forever follows its published frame
 snapshot for these transitions; this is an explicit engine mapping, not a native
 timing claim. No raw native argument encoding is inferred.
 

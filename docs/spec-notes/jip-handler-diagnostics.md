@@ -2,7 +2,7 @@
 
 ## Scope and provenance
 
-- [documented: `crates/fnv-game/src/jip_events.rs`, `jip_run`] NVForever keeps a
+- [documented: `crates/fnv-game/src/jip_events.rs`, `jip_run`] TES4Forever keeps a
   callable value, registration sequence and filters for each JIP event registration.
   Its dispatch attempts the selected handlers newest first and reports failures
   through `Game::handler_failed`.
@@ -20,7 +20,7 @@
   [1088](https://github.com/LootJunkieAzza/NVForever/issues/1088) establishes one.
   No native extender implementation or game executable was inspected.
 
-## NVForever diagnostic policy
+## TES4Forever diagnostic policy
 
 - [documented: this implementation policy] When a JIP event failure is actually
   reported, also emit a structured tracing warning containing its frame, original

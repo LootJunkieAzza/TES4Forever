@@ -95,7 +95,7 @@ long an event itself can be heard [hypothesis: the setting's name], and our even
 heard in the round they are raised. Used as the hearer's alarm length it sent Cook-Cook,
 who heard the player's shot and called the camp, back to Normal at 12 s, before the
 camp's first shares, and the party searched without him [observed: smoke
-`group-search`, NVForever on the #2010 branch, 2026-11-13]; heard-event alarms keep the
+`group-search`, TES4Forever on the #2010 branch, 2026-11-13]; heard-event alarms keep the
 `alarm` length [design, #2010].
 
 [observed: issue #2010 capture; npc-behaviour-compare.md sections 15.6, 16.1] All four
@@ -450,7 +450,7 @@ The log says which: `out of sight (blocked)` or `out of sight (out of view)`.
   `continue_during_combat_keeps_the_package_going`,
   `an_actor_in_combat_stops_and_faces_its_target`.
 - In the game, Violet among the Fiends, the player 3,000 units east at noon, standing:
-  `nvforever --data <Data> --cell Goodsprings --pos=-43900,64896,7000 --play --hour 12 --no-voice --npc-packages FiendVioletRef --run-seconds 45`
+  `tes4forever --data <Data> --cell Goodsprings --pos=-43900,64896,7000 --play --hour 12 --no-voice --npc-packages FiendVioletRef --run-seconds 45`
   [observed 2026-10-11]: `alert: 1EFiendViolet 000F570B Normal → Alert: noticed the
   player, value -10.6, 3019 units away`, her NormalToAlert line, `searches for the player`,
   AlertIdle, `Alert → Combat: detects the player` at about 2,650 units, `stops and faces
@@ -464,7 +464,7 @@ The log says which: `out of sight (blocked)` or `out of sight (out of view)`.
   bullet event`, a search at the impact, and `1 detection events, heard 1 times`.
 
 - **Group cooldown** (2026-10-11): Cook-Cook's camp, the player 1,700 units south at
-  noon, god mode: `NVF_PLAY_TEST_GOD=1 NVF_PLAY_TEST_SCRIPT_MENUS=1 nvforever --data
+  noon, god mode: `NVF_PLAY_TEST_GOD=1 NVF_PLAY_TEST_SCRIPT_MENUS=1 tes4forever --data
   <Data> --cell Goodsprings --pos=-43200,73000,7000 --play --hour 12 --no-voice
   --run-seconds 45`. Before: 12 Detection lines in 45 s (four NormalToCombat within
   29 s, eight CombatToLost from two fiends, one every 2–4 s); after: 4 lines (two "to

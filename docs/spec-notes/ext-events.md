@@ -47,7 +47,7 @@ order (and the targets of the `"first"`/`"second"` filters, §3).
 | OnCombatEnd | target (actor) | ender (actor) | |
 | OnDeath | killed (actor) | killer (actor) | |
 | OnDrop | dropper | the dropped world reference | fires with `GetSelfAlt == 0`, `(dropper, worldRef)` [observed: 2026-11-24, Fallout: New Vegas 1.4.0.525, xNVSE 6.4.9, ShowOffNVSE 184, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, `tools/capture/nvse/catalogs/wave6d1_showoff_xnvse_events_observed.json` probe `w6d1_09_on_drop_and_xnvse_on_add`: `drp(n=1,a1P=1,a2Ref=1,sP=0,s0=1)`; no DLL, PDB, or third-party source consulted]; not when moving items between containers in the inventory menu, unlike the OnDrop block |
-| OnHit | target (any reference) | attacker: an actor, or the projectile when the target is not an actor and the weapon is not melee/unarmed | runs **before damage**, unlike the OnHit block; NVForever: after JIP's hit handlers, before the damage (`Game::hit`, #7373) [hypothesis: that order]; also on a hit on a corpse, as the block [documented: GECK wiki OnHit, "Still runs on dead actors"] (#7374) |
+| OnHit | target (any reference) | attacker: an actor, or the projectile when the target is not an actor and the weapon is not melee/unarmed | runs **before damage**, unlike the OnHit block; TES4Forever: after JIP's hit handlers, before the damage (`Game::hit`, #7373) [hypothesis: that order]; also on a hit on a corpse, as the block [documented: GECK wiki OnHit, "Still runs on dead actors"] (#7374) |
 | OnHitWith | target | weapon (base form) | runs before damage; as OnHit (#7373, #7374) |
 | OnLoad | the reference | the same | |
 | OnMagicEffectHit | target | base effect | |
@@ -256,7 +256,7 @@ no binary, DLL, PDB, or third-party source consulted].
 - **Saves**: SetEventHandler registrations last for the session and are never saved;
   SetEventHandlerAlt ones are dropped on every load [documented: SetEventHandler;
   SetEventHandlerAlt]. Scripts re-register in a GetGameRestarted or GetGameLoaded test
-  [documented: SetEventHandler; DispatchEvent examples]. NVForever must copy both
+  [documented: SetEventHandler; DispatchEvent examples]. TES4Forever must copy both
   lifetimes (ext-save.md).
 - **Too early**: when an event fires just before the change it reports can be seen, the
   page suggests waiting a few frames with a main-loop callback [documented: NVSE Event
@@ -476,11 +476,11 @@ registered event string.
 [hypothesis] Relative ordering between JIP `SetOnKeyDownEventHandler` /
 `SetOnKeyUpEventHandler`, plain `OnKeyDown`/`OnKeyUp`, colon-qualified
 `OnKeyDown:<code>`/`OnKeyUp:<code>`, control events, and `OnButtonDown`/`OnButtonUp`
-within the same frame is a mapped NVForever ordering not yet measured in the original
+within the same frame is a mapped TES4Forever ordering not yet measured in the original
 game. Whether `DisableKey` suppresses named `OnKeyDown`/`OnKeyUp` or `DisableButton`
 suppresses `OnButtonDown`/`OnButtonUp`, whether `HoldButton` triggers `OnButtonDown`,
 and how native handles multi-button bitmask priority ties or plain `"OnButtonDown"`
-without a colon suffix have not been observed in original-game captures; NVForever
+without a colon suffix have not been observed in original-game captures; TES4Forever
 delivers disabled-key and disabled-button transitions consistently with
 `SetOnKeyDownEventHandler` and `OnControlDown`.
 

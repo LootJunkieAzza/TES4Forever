@@ -340,7 +340,7 @@ interface anim-assets {
 ```
 
 - Package paths use the existing package confinement (`AnchoredDir`, as 0.2 audio and
-  0.3 glTF loading do). The cache folder is under the NVForever home, never the game
+  0.3 glTF loading do). The cache folder is under the TES4Forever home, never the game
   folder (charter). [design]
 - `read-game-clip` returns decoded tracks of a vanilla `.kf` through the virtual file
   system; nothing of the game is shipped with the mod. [design]

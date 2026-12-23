@@ -9,7 +9,7 @@ documented: Introduction to NVSE arrays, "saved in an NVSE cosave"].
 Filled for task G4 of the extender plan ([extender-core-tasks.md](../handoff/extender-core-tasks.md))
 from the GECK wiki export. Everything the pages state is tagged `[documented: <page>]`;
 what they leave out is **open (to observe)**. The co-save's file format is not
-documented anywhere in the export and is out of scope here: NVForever saves its own way
+documented anywhere in the export and is out of scope here: TES4Forever saves its own way
 (§5).
 
 Behaviour is our own wording of the GECK wiki export (`C:\fnv-private\geckwiki\`,
@@ -35,7 +35,7 @@ from a cited document or from compiling our own test scripts with xNVSE,
 
 Mods re-create their session state in these two tests (handlers in GetGameRestarted,
 timers in GetGameLoaded) [documented: SetEventHandler; Category: Savebaked Functions;
-CallAfterSeconds], so NVForever's versions of both must be exact for extender mods to
+CallAfterSeconds], so TES4Forever's versions of both must be exact for extender mods to
 work at all.
 
 ## 2. Saved: variables
@@ -71,7 +71,7 @@ What decides whether an unused string or array still sits in the save ("savebloa
 - **"Unloaded mod"** means a plugin no longer in the load order when a save is loaded
   [hypothesis: the page does not define it].
 
-For NVForever this is mostly a size question: saved strings and arrays that nothing
+For TES4Forever this is mostly a size question: saved strings and arrays that nothing
 refers to should not be written, which the xNVSE 6 rules already give.
 
 ## 4. Not saved
@@ -96,10 +96,10 @@ Event-related timing on load: OnStartCombat is not fired again for combat alread
 running in the save [documented: NVSE Event Handling]; LoadGame runs an extra time for
 the missing-plugins warning [documented: NVSE Event Handling]; ext-events.md §2.
 
-## 5. What NVForever does with this
+## 5. What TES4Forever does with this
 
-- NVForever never writes into the game's save folder (`crates/fnv-install`,
-  docs/design/install-layout.md); extender state goes into NVForever's own save, beside
+- TES4Forever never writes into the game's save folder (`crates/fnv-install`,
+  docs/design/install-layout.md); extender state goes into TES4Forever's own save, beside
   the base-game state (docs/design/save-load.md). The original `.nvse` co-save is not
   read [decision: install-layout.md; its format is undocumented in the export].
 - The lifetimes in §4 are parity rules: handlers kept for the session, Alt handlers and
@@ -118,16 +118,16 @@ The peer's save-set and save-read sets, one save made and loaded in the original
 (xNVSE 6.4.9, JIP 57.3, ShowOff 184) [observed]:
 
 - Auxiliary variables and RefMaps with plain and `_` names keep their values; `*` names
-  come back empty. NVForever: `*` names live in `ExtStore::jip_temp`, which is not saved.
+  come back empty. TES4Forever: `*` names live in `ExtStore::jip_temp`, which is not saved.
 - A quest's script variable is kept (an ordinary save).
 - DisablePlayerControlsAlt's locks are cleared by the load; vanilla DisablePlayerControls
-  is kept. NVForever: the Alt locks are session state (`OtherState`), the vanilla ones
+  is kept. TES4Forever: the Alt locks are session state (`OtherState`), the vanilla ones
   saved.
 - SetGameMainLoopCallback: runtime-compiled lambdas did not run after the load, flag 8 or
-  not. NVForever keeps a function script's callback without flag 8 over a load
+  not. TES4Forever keeps a function script's callback without flag 8 over a load
   (`Game::take_session`) [documented: flag 8 "auto-remove on load game"] and drops
   lambdas.
 - Session setters are not kept: SetSoundTraitNumeric, LU LeveledListAddForm and
   LeveledListRemoveForm, ShowOff RemoveFormFromLeveledList (though its page says
-  savebaked), LNSetName, SetBaseKarma. NVForever: a load builds a new game, so all are
+  savebaked), LNSetName, SetBaseKarma. TES4Forever: a load builds a new game, so all are
   reset.

@@ -10,7 +10,7 @@ Construction Set wiki's "Grass" page (<https://cs.uesp.net/wiki/Grass>), which d
 the editor of the engine's predecessor (Oblivion) and whose fields are the same as the
 GRAS record's; the game's `Fallout_default.ini`. The GECK wiki's own page could not be
 fetched (HTTP 403, 2026-10-10). How the game generates grass from these records is not
-documented anywhere found; §4 is NVForever's own rule.
+documented anywhere found; §4 is TES4Forever's own rule.
 
 ## 1. What grass is
 
@@ -80,7 +80,7 @@ What they mean is [hypothesis], read from their names:
 
 - `iMinGrassSize`: the spacing of grass, in units; larger is sparser.
 - `iMaxGrassTypesPerTexure`: only this many of a texture's types are grown. Which ones
-  is not known; NVForever takes the first in stored order.
+  is not known; TES4Forever takes the first in stored order.
 - `fTexturePctThreshold`: a texture grows its grass where its share of the ground is
   above this; 0 means wherever it shows at all.
 - `fGrassStartFadeDistance`, `fGrassFadeRange`: grass is drawn in full up to the first
@@ -138,7 +138,7 @@ plants of the loaded cells in its overlay and in the `--run-seconds` summary.
 ## 5. Drawing (`engine/nvforever/src/grass.rs`, `grass.wesl`)
 
 Checked against two owner screenshots of the game at the Goodsprings sign, at game hour 8
-and 12 (2026-10-10; kept privately with NVForever's frames from the same camera). The
+and 12 (2026-10-10; kept privately with TES4Forever's frames from the same camera). The
 numbers below are the mean colours of the grass field in the frames (a 750 × 160 pixel
 region of the 1280 × 720 frames): its brightest tenth, which is grass in the light.
 
@@ -154,7 +154,7 @@ region of the 1280 × 720 frames): its brightest tenth, which is grass in the li
   being dropped, where the view is multisampled (alpha to coverage; grass.wesl). The
   owner's game runs with `iMultiSample=8` and `bTransparencyMultisampling=1` [observed:
   `FalloutPrefs.ini`], and its grass has soft, feathered strands [observed: the
-  screenshots]. With a plain alpha test NVForever's strands ended in hard steps and the
+  screenshots]. With a plain alpha test TES4Forever's strands ended in hard steps and the
   plants looked half as large as the game's, because the thin strands' alpha falls below
   the threshold in the smaller mip levels [observed]. That the share is alpha / threshold
   is [chosen]: it is 1 wherever the depth prepass (which tests at the threshold) has
@@ -182,7 +182,7 @@ region of the 1280 × 720 frames): its brightest tenth, which is grass in the li
   (143, 122, 74), 1.93); with the weights it is (148, 124, 72), 2.06. The weather's
   ambient colour at noon is bluish (99, 120, 154) and its sunlight warm (255, 227, 170)
   [observed: NVWastelandClear], so the game's paler grass means it takes more of the
-  former and less of the latter than the ground does. At hour 8 NVForever's grass is
+  former and less of the latter than the ground does. At hour 8 TES4Forever's grass is
   (107, 91, 56) against the game's (94, 83, 57); the bare ground in front of it is
   brighter than the game's by the same amount there ((75, 64, 40) against (64, 57, 38)),
   so that difference is the scene's morning light, not the grass. Grass takes the sun's
@@ -222,13 +222,13 @@ region of the 1280 × 720 frames): its brightest tenth, which is grass in the li
 
 - The generator itself: the lattice, the meaning of density and position range together,
   and which two of a texture's three types are grown. In the owner's screenshots the
-  game's plants look somewhat fewer than NVForever's. A set of game screenshots looking
+  game's plants look somewhat fewer than TES4Forever's. A set of game screenshots looking
   straight down on known ground would let plants be counted per type.
 - The light weights rest on one noon frame and a regional mean. The image space stores a
   "grass dimmer" (1.5 for the Mojave, next to a "sunlight dimmer" of 1.1), the INI an
   `fGrassDimmer` of 1.5, and the weather's adapters a grass dimmer pair: the game scales
   the light on grass by its own factor. The fitted ambient weight is near 1.5, which may
   be that factor; not shown.
-- The low sage plants are browner and darker in NVForever than the game's grey-green.
+- The low sage plants are browner and darker in TES4Forever than the game's grey-green.
 - How the game fades grass with distance, and what the wind settings scale.
 - `ToggleGrass` (console) and the JIP grass functions are not implemented.

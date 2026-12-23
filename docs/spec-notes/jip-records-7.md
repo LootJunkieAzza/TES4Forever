@@ -18,7 +18,7 @@ consulted].
 
 ## 1. Ammunition and ammo effects
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | SetAmmoTraitNumeric `ammo trait value` | 0 speed (DATA), 1 projectiles per shot (DAT2), 2 ammo consumed percent (DAT2), 3 clip rounds (DATA) [documented: the page's table, which lists 0-3 though its argument says 0-2]; accepts `TempCloneForm` `AMMO` clones [design] |
 | SetAmmoProjectile, SetAmmoCasing `ammo [form]` | DAT2's projectile and consumed ammo; omitted arg clears to `0`, explicit null (`0`) is a no-op (`SetAmmoProjectile` omit/null observed in `w4g_11_ammo_clear_and_proj_delete`, `tools/capture/nvse/catalogs/wave4g_f2_extenders.json`; `SetAmmoCasing` omit/null, `SetAmmoProjectile` non-`PROJ` rejection, `SetAmmoCasing` accepting non-`MISC` `rStim` `ac(badEqS=1)`, and `TempCloneForm` clone-of-clone isolation observed in `w6d2_11_ammo_proj_expl_clone_and_edges`), accepts `TempCloneForm` `AMMO` (and `PROJ` [design]) clones [documented; observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-24/25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only probes; zero writes to game install or Saves), `w4g_11_ammo_clear_and_proj_delete` (`tools/capture/nvse/catalogs/wave4g_f2_extenders.json`) and `w6d2_11_ammo_proj_expl_clone_and_edges` (`tools/capture/nvse/catalogs/wave6d2_ammo_proj_ref_setters_null_noop.json`): `PROBE\|w6d2_11_ammo_proj_expl_clone_and_edges\|ap(badEq0=1,badZ=0)\|ac(badEqS=1,nullZ=0,omitZ=1)\|pl(set=1,badEqL=1,badZ=0,nullZ=0,omitZ=1)\|cl2=1`; zero DLL, PDB, or third-party source consulted] |
@@ -37,7 +37,7 @@ and weapon wear [design]. Wiring engine combat (`engine/nvf-play`) to read
 
 ## 2. Projectiles and explosions
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | SetProjectileTraitNumeric `projectile trait value` | DATA: 0 type, 1 gravity, 2 speed, 3 range, 4 tracer chance, 5 explosion proximity, 6 explosion timer, 7 muzzle flash duration, 8 fade duration, 9 impact force, 10-12 rotation x/y/z, 13 bouncy mult; 14 the detection sound level (VNAM) [documented: the page's table] |
 | SetProjectileLight `projectile [light]` | DATA's light (`LIGH`); omitted arg clears to `0`, explicit null (`0`) and non-`LIGH` forms are no-ops [documented; observed: `w6d2_11_ammo_proj_expl_clone_and_edges`] |
@@ -57,7 +57,7 @@ readers through these views).
 
 ## 3. Impact data and materials
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetImpactDataTrait `ipct trait` | 0-4 the impact data (DATA: duration, orientation, angle threshold, placement radius, sound level), 5-7 the texture set (DNAM) and sounds 1 and 2 (SNAM, NAM1), 8-15 the decal data (DODT: widths, heights, depth, shininess, scale, passes), 16 the flags, 17 the colour as R × 1000000 + G × 1000 + B [documented: the page's table]; past 17, 0 [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only probe; zero writes to game install or Saves), `w6d2_12_impact_data_no_dodt_and_material` (`tools/capture/nvse/catalogs/wave6d2_jip_lutana_observed.json`): `PROBE\|w6d2_12_impact_data_no_dodt_and_material\|bat=8,32,32,4,oob=0\|ids(badEq0=1,badZ=0)\|mt=6,5,5,5`; zero DLL, PDB, or third-party source consulted] |
 | SetImpactDataTraitNumeric `ipct trait value` | the same without the forms: 0-4, 5-12 the decal data, 13 the flags, 14 the colour [documented] |
@@ -72,7 +72,7 @@ table; the bits: xEdit IPCT and the decal data].
 
 ## 4. Weathers and climates
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetWeatherPrecipitationModel `weather [path]` | MODL |
 | Get/SetWeatherTexture `weather layer [path]` | the cloud layers 0-3: DNAM, CNAM, ANAM, BNAM [documented: layers 0-3; the fields: xEdit WTHR] |
@@ -86,7 +86,7 @@ transitions take their own time (follow-up: the sky through these changes).
 
 ## 5. Armour
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | SetArmorClass `armor class` | 1 light, 2 medium, 3 heavy [documented]: BMDT's general flags Medium (bit 3) and Heavy (bit 7), read by `Game::armor_class` [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only probe; zero writes to game install or Saves), `w6d2_09_armor_class_ar_dt_rct_biped` (`tools/capture/nvse/catalogs/wave6d2_jip_lutana_observed.json`): `PROBE\|w6d2_09_armor_class_ar_dt_rct_biped\|ar=0.0,dt=15.0\|cls=1,2,3\|set=2,2,2\|rct=[RagdollConstraint\w6d2.rdt]\|bipl(0z=0,set=1,badEqFl=1,badZ=0,nullZ=0)`; zero DLL, PDB, or third-party source consulted] |
 | SetArmorRCT `armor path` | BMCT, the ragdoll constraint template |
@@ -96,7 +96,7 @@ transitions take their own time (follow-up: the sky through these changes).
 
 Combat still uses the fixed multiplier 1.0 and no cap (`fnv_combat::condition`), and the
 ragdolls and movement read the records as loaded (follow-up: these through the changes).
-SetDamageToArmorMaxPercent "is saved in the game" [documented]; NVForever keeps it for the
+SetDamageToArmorMaxPercent "is saved in the game" [documented]; TES4Forever keeps it for the
 session only for now.
 
 ## 6. Values a field cannot hold

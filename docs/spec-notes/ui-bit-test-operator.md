@@ -6,7 +6,7 @@ of the current expression value, producing numeric one when set and zero when
 clear. The argument selects a bit; it is not a mask. This note concerns XML
 expressions, not a script command with a similar name.
 
-[documented: NVForever source] `fnv-ui` loads operators through `OpKind::from_tag`
+[documented: TES4Forever source] `fnv-ui` loads operators through `OpKind::from_tag`
 and resolves literal, nested and referenced arguments in `Ui::eval_reading`.
 Traits use `f64` numbers. Unknown tags produce a warning and are ignored.
 

@@ -1,6 +1,6 @@
 # Spec note: how a launcher mod is seen
 
-NVForever's own rules for the launcher's mods folder. The page that owns
+TES4Forever's own rules for the launcher's mods folder. The page that owns
 those rules is [mod-manager.md](mod-manager.md). This is not a claim about
 the original game, and it is not another program's deploy step. No code was
 copied. The game `Data` folder is not written.
@@ -21,7 +21,7 @@ enabled folder as `--mod-layer`, lowest priority first (the last one wins)
 
 ## What the game process reads
 
-The launcher starts NVForever. NVForever indexes files itself. It does not
+The launcher starts TES4Forever. TES4Forever indexes files itself. It does not
 ask the original executable to look in a second folder.
 
 (code: `layered_plugin_files` and `plugin_path_layered` in

@@ -34,6 +34,7 @@ baseline.json
 *.psa
 *.vso
 *.pso
+*.lod
 *.esl
 *.spt
 # Videos, bitmap fonts, shader packages and DLC marker files.

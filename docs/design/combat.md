@@ -29,7 +29,7 @@ Layer 6 work (§8). Requests 3 and 4 make combat the first system in the project
   rate, magazine size, spread, reach, projectile speed and gravity, explosions, critical
   data, body parts, armour DT and DR. We read them with documented layouts (§4) and use
   their values as the balance inputs, so every weapon and armour in the masters and DLC
-  works with no hand tuning. How a shot travels, hits and feels is NVForever's own
+  works with no hand tuning. How a shot travels, hits and feels is TES4Forever's own
   design, tagged **[design]** in this document. A [design] tag makes no claim about the
   original.
 - **No parity rows for the mechanics.** We don't capture the original's damage formula,

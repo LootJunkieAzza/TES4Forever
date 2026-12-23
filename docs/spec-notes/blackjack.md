@@ -22,7 +22,7 @@ privately). Nothing here comes from the executable.
   and max winnings 0 [observed: the five scripts].
 - "Player must meet Casino requirements for the menu to display, such as having Casino
   Chips in the inventory and not being banned from the casino" [documented: same page].
-  Otherwise a line says why [hypothesis: the words are NVForever's; the original's are
+  Otherwise a line says why [hypothesis: the words are TES4Forever's; the original's are
   not in the plugins].
 - A `maxWinnings` of 0 means the casino's own (§2) [hypothesis: every script passes 0,
   and the casinos' records hold the caps the bans are known for].
@@ -75,8 +75,8 @@ Laid out in `schemas/fnv/objects.json` [documented: xEdit wbDefinitionsFNV.pas]:
   the dealer's second face down [hypothesis: the order of the models' sequences
   `Hand1_01`, `Dealer_01`, `Hand1_02`, `Dealer_02`]. In the dealer model it is the first
   card that lies face down: `Dealer_01` lays its card face down and `Dealer_02` lays its
-  card face up [observed: buckallobill, in game, FNV 1.4.0.525: frames of a round in NVForever
-  playing the model's sequences]. NVForever keeps the rules' order and draws the hole card's face
+  card face up [observed: buckallobill, in game, FNV 1.4.0.525: frames of a round in TES4Forever
+  playing the model's sequences]. TES4Forever keeps the rules' order and draws the hole card's face
   on the model's first card, which `Dealer_Reveal` turns over (nvforever
   `blackjack_view.rs`, `dealer_face_slot`).
 - **A natural**: an ace and a ten-card in the first two. With the player's, the hole card
@@ -96,7 +96,7 @@ Laid out in `schemas/fnv/objects.json` [documented: xEdit wbDefinitionsFNV.pas]:
     split] become two hands, each with the bet and a second card; once only (the models
     have two hands, `NV_Blackjack-Hand1` and `-Hand2` [observed]). A natural after a split
     counts as 21, not blackjack [hypothesis].
-  - Switch Hands: after a split, play the other hand [hypothesis: by the name; NVForever
+  - Switch Hands: after a split, play the other hand [hypothesis: by the name; TES4Forever
     lets it move to the other hand while that one has not stood].
   - Surrender: on the first two cards of an unsplit hand, half the bet back (rounded up for
     the player [hypothesis]) and the hand is over.
@@ -190,7 +190,7 @@ numeric encoding.
   `bFloorManagerIncoming` to 1, or starts the Atomic Wrangler's and Vikki & Vance's at all
   (neither is Start Game Enabled) [observed: every decompiled unit searched for
   StartQuest/StopQuest of the five, #7219].
-- So the game itself starts the casino's winnings quest: NVForever starts it whenever the
+- So the game itself starts the casino's winnings quest: TES4Forever starts it whenever the
   player's winnings level there is 1 or more and it is not running, after a round or a
   script's SetCasinoWinnings, SetCasinoWinningsLevel or SetCasinoBan
   (`fnv_game::casino::start_winnings_quest`) [hypothesis, #7219: the data needs it for the
@@ -202,7 +202,7 @@ numeric encoding.
 
 - The information box: as the lockpicking menu's (400 × 175, the bracket of lines, three
   rows in font 7 at 35, 80, 125) [documented]: the bet, the chips and the casino's
-  winnings, with the casino's FULL name; the titles are set in code. NVForever's titles
+  winnings, with the casino's FULL name; the titles are set in code. TES4Forever's titles
   are its own words, "Your bet:", "Your chips:" and "Won at <casino>:" [design, #4495: in
   place of the titles read from the original's screen].
 - Six buttons, right-aligned 50 in from the right, under each other [documented], each its
@@ -212,10 +212,10 @@ numeric encoding.
   Decrease Bet, Max Bet, Exit Game [the words: hypothesis from the comments].
 - Where the buttons stand: the file puts them 144 above the box's top; on the screenshot
   the first is about 536 interface units down the screen and the six are about 51 apart
-  [observed]. NVForever follows the screenshot.
+  [observed]. TES4Forever follows the screenshot.
 - The status line: font 7, right-aligned with the buttons, 10 down the main rectangle
   [documented], for the result of a hand [documented: "Display Message for win, lose,
-  ect.."; the words are NVForever's (hypothesis)].
+  ect.."; the words are TES4Forever's (hypothesis)].
 - A choice that does not apply is not drawn [hypothesis: on the screenshot all six are
   drawn at a fresh hand of 2 and 4 — a split pair — so dimmed ones cannot be ruled out].
 - Bet steps: 1 under 10, 5 under 50, 25 above [design].
@@ -232,20 +232,20 @@ numeric encoding.
 - The cards: `NV_Blackjack-Dealer.NIF` (`Dealer_01`–`07`), `-Hand1.NIF` (`Hand1_01`–`07`)
   and `-Hand2.NIF` (`Hand2_01`–`07`), every card at the shoe until its sequence moves it:
   `Hand1_0n` (0.63 s) deals the player's n-th card, `Dealer_0n` the dealer's,
-  `Dealer_Reveal` (0.63 s) turns the hole card (NVForever plays it in 0.35 s, then waits
+  `Dealer_Reveal` (0.63 s) turns the hole card (TES4Forever plays it in 0.35 s, then waits
   0.65 s before the dealer draws or the result shows [design]), `<x>_Discard` (1.3 s) sweeps a hand away;
   the table's `Players_Discard` and `Dealers_Discard` move the shoe [observed: the files'
   sequences and text keys]. A card's face is the shape `<name>:n`, its back the shape under
-  `<name>_Back`, its shadow `<name>_Shadow` [observed: the names]; NVForever puts the card's
+  `<name>_Back`, its shadow `<name>_Shadow` [observed: the names]; TES4Forever puts the card's
   face picture on the face shape [hypothesis: the face shapes are textured with a stand-in].
 - Each sequence keeps every other card where the earlier ones left them [hypothesis: each
-  `_0n` sequence holds all seven cards; NVForever poses the cards dealt so far at the end
+  `_0n` sequence holds all seven cards; TES4Forever poses the cards dealt so far at the end
   of their own sequence].
 - The chips: `NV_Blackjack-Chip_001/005/010/025/100.NIF` [observed: the CSNO model list].
   Each is a column about 1.7 across and 2 high whose top lies just under the felt, each
   value at its own place on the table (`Chips_1` at (−9.93, 0.25, −2.14), `Chips_25` at
   (−14.1, −3.81, −2.14)) [observed: the files' nodes and bounds]: the original places them
-  itself. NVForever draws each chip of the bet as its value's model squeezed to 0.3 high,
+  itself. TES4Forever draws each chip of the bet as its value's model squeezed to 0.3 high,
   stacked by value on the spot `Chips_1` marks, beside the player's cards where the
   screenshot has the bet [hypothesis].
 - The table's two green arrows (`Hand1_Arrow:0`, `Hand1_Arrow:0@#2`) show only after a

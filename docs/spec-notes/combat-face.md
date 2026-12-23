@@ -57,7 +57,7 @@ list's own "CombatAnger" entry beside the moods suggests].
 
 ## 3. What is not known [hypothesis until observed in the game]
 
-| Question | NVForever's choice | Why |
+| Question | TES4Forever's choice | Why |
 |---|---|---|
 | When the face is shown | while the actor's alert state is **Combat** (docs/design/alert.md), not in Alert or Lost (searching) | the morph's name; an actor searching has not started fighting |
 | Strength | weight 1.0 (the whole morph) | MFG 100 is the top of the scale; nothing says the game uses less |

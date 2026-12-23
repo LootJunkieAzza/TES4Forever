@@ -15,7 +15,7 @@ the drawn actor), actor-values.md (Stats and AI Data from templates).
 ## 1. Records
 
 - **Negative ranks in `SetFactionRank`** [observed: 2026-11-25, Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730) + JohnnyGuitarNVSE 528 + ShowOffNVSE 184, 10 official base masters, GSDocMitchellHouse (0x00103DF9), isolated clean-room staging (read-only PrintToConsole; zero writes to game install or Saves), committed catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`, `w6d8_27_faction_rank_bounds_mod_remove_samefaction`: `PROBE|w6d8_27_faction_rank_bounds_mod_remove_samefaction|same0=1 samePc=0 non0=-1 modNon=1 rk3=3 rkNeg=-5 inNeg=0 gsAll=0 sameAft=1`; no DLL, PDB, or third-party source consulted]: `SetFactionRank rF1 -5` preserves the negative signed rank (`rkNeg=-5`) when read back with `GetFactionRank` while `GetInFaction` returns `0` (`inNeg=0`).
-- **Base-form writes in `SetFactionRank`**: `SetFactionRank` also writes the rank to the actor's base, so later spawns carry it [documented: `schemas/script/notes.json` `SetFactionRank`, "The rank is written to the actor's base object as well as the reference, so later actors spawned from that base already carry the faction and rank."], and unnamed actors sharing a base inherit the membership [documented: `schemas/script/notes.json` `SetFactionRank` bugs, "Because the rank lives on the base object, random unnamed actors or creatures sharing a base all inherit the faction membership."]; NVForever saves it in `FormChanges::base_faction_ranks`, below JIP's `SetBaseFactionRank` [design].
+- **Base-form writes in `SetFactionRank`**: `SetFactionRank` also writes the rank to the actor's base, so later spawns carry it [documented: `schemas/script/notes.json` `SetFactionRank`, "The rank is written to the actor's base object as well as the reference, so later actors spawned from that base already carry the faction and rank."], and unnamed actors sharing a base inherit the membership [documented: `schemas/script/notes.json` `SetFactionRank` bugs, "Because the rank lives on the base object, random unnamed actors or creatures sharing a base all inherit the faction membership."]; TES4Forever saves it in `FormChanges::base_faction_ranks`, below JIP's `SetBaseFactionRank` [design].
 
 - NPC_ and CREA `SNAM`: one per faction, the faction and a rank [documented: xEdit;
   schema `gameplay.json`].
@@ -251,7 +251,7 @@ native numeric opcode is introduced.
 It adds with checked integer arithmetic, refusing invalid factions, nonfinite/
 out-of-range deltas or overflow before mutation with an engine error. Zero
 adds nothing and creates no override. Nonfinite/out-of-range/overflow guards and
-signed 64-bit storage bounds are NVForever's own engineering choices rather than
+signed 64-bit storage bounds are TES4Forever's own engineering choices rather than
 observed native overflow semantics. Source void calls return the engine's ordinary
 zero value; native return semantics are open.
 

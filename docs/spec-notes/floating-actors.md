@@ -174,7 +174,7 @@ identity the idle gives the root (lowest priority), so `Bip01` took the clip's 9
 about z; `mtidle`'s `Bip01 NonAccum` carries that same pelvis turn, so the body stood
 turned 90° from the actor's heading: the chest −89° off the player whom the root faced,
 and a head limited to 60° from the chest stopped 29° short of them [observed in
-NVForever, `--play` on TTW data, a debug log of the bones' yaws and blend layers].
+TES4Forever, `--play` on TTW data, a debug log of the bones' yaws and blend layers].
 
 The data [observed: `fnvtool nif decode` of the base `Fallout - Meshes.bsa`]: of the
 2,024 KF files under `meshes\characters\_male\`, four sequences drive `Bip01` with no

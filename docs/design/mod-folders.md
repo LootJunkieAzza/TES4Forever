@@ -2,7 +2,7 @@
 
 Mod Organizer 2 shows a program the game's `Data` folder with the profile's mods merged into
 it, through its file system hook, usvfs [documented: MO2 source, `OrganizerCore::beforeRun`
-and `fileMapping`]. On Windows NVForever only has to notice the hook and read the plugin list
+and `fileMapping`]. On Windows TES4Forever only has to notice the hook and read the plugin list
 MO2 maps in (`crates/fnv-install/src/mo2.rs`). On Linux there is no MO2 and no hook, so the
 engine does the merge itself, inside its own virtual file system (#1526): point it at an MO2
 instance and a profile, and the profile's enabled mods' loose files are read as if they sat in
@@ -13,14 +13,14 @@ read as documentation per `LEGAL.md` ("Sources we use"; #7251), citing the MO2 f
 for each claim (see also `docs/spec-notes/mod-organizer-profile.md`).
 
 The instance and the profile stay MO2's: installing mods, ordering them and ticking plugins is
-still done in MO2 (on Windows, or in a Windows install shared with a Linux one). NVForever
+still done in MO2 (on Windows, or in a Windows install shared with a Linux one). TES4Forever
 only reads the profile. Nothing is written into the game folder or into MO2's folders.
 Formats and their public sources: [spec note](../spec-notes/mod-organizer-profile.md).
 
 ## Using it
 
 ```
-nvforever --mo2 "<instance folder>" [--profile <name>]
+tes4forever --mo2 "<instance folder>" [--profile <name>]
 fnvtool vfs mods "<instance folder>" [--profile <name>] [--data <Data> --path <game path>]
 ```
 
@@ -107,7 +107,7 @@ cannot be renamed to one of these names.
 ## Archives in mods
 
 A `.bsa` at a mod's root is visible in the merged `Data` under usvfs, and the game loads the
-archives its `SArchiveList` names. NVForever mounts them the same way (#1526 phase 2):
+archives its `SArchiveList` names. TES4Forever mounts them the same way (#1526 phase 2):
 
 - The archive list is the profile's: `archives.txt` — the Archives tab's ticked entries, one
   name per line, lowest precedence first [documented: MO2 `MainWindow::saveArchiveList`] —
@@ -131,8 +131,8 @@ archives its `SArchiveList` names. NVForever mounts them the same way (#1526 pha
 
 MO2's profile folder keeps more than the lists: a `settings.ini` with the profile's own
 switches, copies of the game's INI files when the profile keeps them, MO2's merged INI tweaks,
-and — with local saves — the saves. NVForever reads all of it read-only and writes nothing
-into the profile; a save is only ever written to NVForever's own folder.
+and — with local saves — the saves. TES4Forever reads all of it read-only and writes nothing
+into the profile; a save is only ever written to TES4Forever's own folder.
 
 - **`settings.ini`** is a QSettings INI; a key outside any group is under `[General]`
   [documented: Qt QSettings]. Two keys matter:
@@ -159,19 +159,19 @@ into the profile; a save is only ever written to NVForever's own folder.
   `GetStringIniSetting` and the setters (`fnv_game::nvse_settings`) see the profile's values
   under `--mo2`, where before they had none. The engine's own settings are *not* taken from
   it: its controls, LOD and graphics defaults stay its own (`bindings.rs`, `lod.rs`), and
-  `TES4Forever.ini` keeps its place — merging MO2's INIs into NVForever's own settings is a
+  `TES4Forever.ini` keeps its place — merging MO2's INIs into TES4Forever's own settings is a
   separate step, and the profile's `[Archive] SArchiveList` is already read as the archive
   list above.
 - **Saves.** With `LocalSaves` on, a bare `--load <name>` reads `<profile>/saves`, the place
-  MO2's mapping shows the original game; with it off, `--load` reads NVForever's home. Every
-  save and autosave NVForever makes goes to its own home folder, never into the profile
+  MO2's mapping shows the original game; with it off, `--load` reads TES4Forever's home. Every
+  save and autosave TES4Forever makes goes to its own home folder, never into the profile
   (maintainer decision 2026-11-18): the profile's saves are read-only. Nothing else in the
   profile is written either.
 
 ## What this does not do (yet)
 
 - **The engine's own settings from the profile's INIs.** Controls, LOD and the graphics
-  values stay coded in NVForever (with `TES4Forever.ini` over them); only the extender's INI
+  values stay coded in TES4Forever (with `TES4Forever.ini` over them); only the extender's INI
   functions read the profile's text. MO2's global profile switches are not read either (above).
 - **Files read outside `Vfs`.** Anything that opens `Data` with plain file calls instead of
   through the virtual file system will not see the mods. The engine's assets go through

@@ -1,5 +1,10 @@
 # Design: script extender compatibility (xNVSE, JIP LN, JohnnyGuitar) as native engine code
 
+> **New Vegas's extenders.** This design is for xNVSE, JIP LN and JohnnyGuitar. Oblivion's
+> extender (OBSE, xOBSE) is not designed or built yet; the same line holds for it: its
+> functions as engine code written from its public documentation, no DLL loaded, and its
+> source never read (CLAUDE.md, the charter).
+
 **Status: approved by the owner 2026-10-25, core first.** Written 2026-10-20. The work goes in
 phases on their own branches; the core (compiler, values, registry, events, saves) is broken
 into tasks in `docs/handoff/extender-core-tasks.md`. §8's decisions other than go/no-go are
@@ -8,7 +13,7 @@ still open.
 ## 1. Goal
 
 Mods that say "requires xNVSE / JIP LN NVSE Plugin / JohnnyGuitar NVSE" should run on
-NVForever unchanged. NVForever does this by **implementing those extenders' script
+TES4Forever unchanged. TES4Forever does this by **implementing those extenders' script
 functions, syntax and events as part of the engine**, in Rust. It does **not** load their DLLs.
 
 From a mod's point of view nothing changes: its scripts call `ar_Map`, `GetPCTrait` or
@@ -31,8 +36,8 @@ What this gets us, compared with the original game plus DLLs:
   it out under the charter.
 - **Recreating the extenders' engine patches** (bug fixes, INI tweaks, performance hacks). These
   fix the original exe, not ours. Where a patch changes behaviour players rely on, it becomes
-  a separate, named NVForever option, decided case by case (§9).
-- **Reading or writing `.nvse` co-saves at runtime.** NVForever's own `.nvfsave` carries
+  a separate, named TES4Forever option, decided case by case (§9).
+- **Reading or writing `.nvse` co-saves at runtime.** TES4Forever's own `.nvfsave` carries
   the extender state (§5.4). The game reads `.fos` only on explicit import (#4984) and
   never writes it. Only `fnvtool` reads sibling `.nvse` co-saves, through the offline
   `fnvtool save inspect-fos` and `fnvtool save convert` commands
@@ -102,7 +107,7 @@ into one, with the rule that stops it:
    (xnvse-capture.md §1). Some extender functions read raw form data or offsets.
    *Rule*: probes may call only functions whose documented behaviour is game-level
    (values, flags by name, counts). Functions that expose memory are never used as probes,
-   and their NVForever versions are "refused" (§5.8), not reverse-engineered.
+   and their TES4Forever versions are "refused" (§5.8), not reverse-engineered.
 5. **Engine-internal functions** (§5.8) and **extender patches** (§9). To map a function
    onto our engine or to decide whether a JIP or JohnnyGuitar fix becomes an option, we
    need to know what it does. *Rule*: that knowledge comes from the function's page, the
@@ -221,7 +226,7 @@ them keep working.
 The string and array tables, event handler registrations (JIP's and JohnnyGuitar's handlers
 persist with the save; xNVSE's `SetEventHandler` ones do not [hypothesis, needs captures]),
 and every extender "set" function that changes a base form (`SetWeaponDamage` style
-changes, which JIP saves) go in a new **extender section of NVForever's save**
+changes, which JIP saves) go in a new **extender section of TES4Forever's save**
 (`crates/fnv-save`). It is versioned, and a save without it loads with empty tables.
 
 Which base-form changes persist and which reset on load is per function, and it is exactly
@@ -252,7 +257,7 @@ JIP and xNVSE have a large UI family: `GetUIFloat`, `SetUIFloat`, `SetUIString`,
 These assume the original's **menu engine**: menus built from XML files into a tree of
 *tiles*, each with *traits*, addressed by path (`HUDMainMenu/_JIPHUD/…`).
 
-As far as I can tell from the menu spec notes, NVForever's menus are laid out from
+As far as I can tell from the menu spec notes, TES4Forever's menus are laid out from
 measurements of the original, not built by running its menu XML [hypothesis, to check
 against `engine/nvf-play`]. That gives two options:
 
@@ -371,7 +376,7 @@ so it parallelises well across sessions.
 3. **UI**: option (B) now and (A) later, or (A) in this plan (§5.6).
 4. **Extender patches** (§2, §9): **ruled 2026-11-24 (#3607).** An extender's engine patch
    (JIP LN's `[GamePatches]`, JohnnyGuitar's fixes) is not read from the extender's INI as
-   is. Each patch that is wanted becomes its own named NVForever option, **off by default**,
+   is. Each patch that is wanted becomes its own named TES4Forever option, **off by default**,
    in its own issue and pull request, with a settings row
    ([settings-page.md](settings-page.md) §0) and the INI comment it follows cited with the
    extender's version.
@@ -381,14 +386,14 @@ so it parallelises well across sessions.
 Ruled since the plan was written:
 
 - **Third-party NVSE plugins' INI and config files are read** (owner, 2026-11-24; #3576,
-  #3583, #3591, #3572, #3601, #3544, #3628, #3630). NVForever runs no plugin DLL (§2), but
+  #3583, #3591, #3572, #3601, #3544, #3628, #3630). TES4Forever runs no plugin DLL (§2), but
   where a plugin is configured by a file in the load order (MoonlightNVSE.ini,
   BetterCaravan.ini, BulletSnap.ini and the like), the engine may honour it. Each key cites
-  the mod's page, its version and the INI comment that defines it. Behaviour NVForever adds
+  the mod's page, its version and the INI comment that defines it. Behaviour TES4Forever adds
   beyond what the file and its documentation say is tagged `[design]` and said to be
-  NVForever's own, not the plugin's.
+  TES4Forever's own, not the plugin's.
 - **Mod-shipped Stewie's Tweaks INIs** (`Tweaks\INIs`, `Tweaks\GameSettings`) may set
-  NVForever's own tweak settings at start-up (owner, 2026-11-24; #3535); a value the player
+  TES4Forever's own tweak settings at start-up (owner, 2026-11-24; #3535); a value the player
   stores in `TES4Forever.ini` still wins.
 - **The reported Stewie's Tweaks version is 945** (owner, 2026-11-24; #3665), with the live
   Casino Rewards Fix run of [ext-version.md](../spec-notes/ext-version.md) §5.1 waived.

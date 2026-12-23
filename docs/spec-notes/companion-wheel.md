@@ -5,10 +5,10 @@ screen was seen showing them [observed: docs/spec-notes/screen-strings-observed.
 Here, Talk To, Back Up, Keep Distance, Open Inventory and Use Melee; the lines under the
 wheel "HP <now>/<full>" and "Stimpak <n>" for Use Stimpak, "Wg <carried>/<capacity>" for
 Open Inventory. The other states (Be Passive, Follow, Stay Close, Use Ranged) are
-NVForever's words by analogy until seen [design].
+TES4Forever's words by analogy until seen [design].
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was looked
-at, `[hypothesis]` is a reading nothing has confirmed yet, `[design]` is NVForever's own
+at, `[hypothesis]` is a reading nothing has confirmed yet, `[design]` is TES4Forever's own
 choice. Code: `crates/fnv-game/src/companion_wheel.rs` (rules), `engine/nvf-play/src/companion_wheel.rs`
 (the menu), `crates/fnv-ai/src/carry.rs` (`Ai::back_up`), `Game::sneaks`
 (`functions/senses.rs`), `Game::would_attack` (`awareness.rs`). Tests:

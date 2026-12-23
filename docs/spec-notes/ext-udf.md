@@ -115,7 +115,7 @@ MapTo].
   iInventory = iRefresh = 1)` sets both when the lambda runs [observed:
   JustAssortedMods.esp 4.6 ships that line in JLMScript, once stored in a ref and once as
   SetEventHandler's handler, with compiled bytes; hypothesis: the original binds it so.
-  Until 2026-11-12 NVForever stopped the lambda before the `=`, which made the line an
+  Until 2026-11-12 TES4Forever stopped the lambda before the `=`, which made the line an
   assignment to the lambda itself, refused when it ran].
 - **Variables**: a lambda reads and changes every variable of the script it is written
   in; its parameters are also variables of that script, declared there [documented:
@@ -127,7 +127,7 @@ MapTo].
   allows it: open.
 - **Hot reload** (a mod tool) invalidates the lambdas of a reloaded script, so handlers
   registered with lambdas must be registered again [documented: Lambda notes]. Not a
-  parity concern for NVForever (no hot reload).
+  parity concern for TES4Forever (no hot reload).
 - **Length**: a GECK line is at most 512 characters, which long lambdas reach; a full
   function script avoids it [documented: Lambda; Inline Expression].
 
@@ -166,7 +166,7 @@ what it does to the call: open.
 - **Seconds are game seconds**, scaled by the time multiplier, also in MenuMode;
   `CallAfterSeconds 0` runs next frame [documented: CallAfterSeconds; CallForSeconds].
 - **Not saved**: loading a game drops every queued call; scripts re-queue them on load
-  [documented: each page]. This is a persistence rule NVForever must copy (ext-save.md).
+  [documented: each page]. This is a persistence rule TES4Forever must copy (ext-save.md).
 
 [design] `crates/fnv-game/src/delayed.rs` tracks remaining seconds (`AfterSeconds`,
 `ForSeconds`, `WhilePerSeconds`) and remaining frames (`AfterFrames`) rather than an

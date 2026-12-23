@@ -212,7 +212,7 @@ the original, 2026-11-28, animation.md §9.5]. So the bob is made by code as wel
 and a limping pistol stay still (#4682, #4940). The executable names
 `fFirstPersonHandFollowMult`, `fFirstPersonHandChaseSeconds` and
 `fFirstPersonHandChaseSecondsAttack` [observed: its strings], so the hands chase the
-view by code [hypothesis; the values are not known]. NVForever's sway
+view by code [hypothesis; the values are not known]. TES4Forever's sway
 (`engine/nvforever/src/view_sway.rs`) [design, constants tuned by eye]:
 
 Since the movement-inertia work (owner, 2026-11-13: the gun "moves with the direction
@@ -875,7 +875,7 @@ NVF Features › Visual Only, after Camera Motion: the main switch Third-person 
 (`third-person-motion`, `--third-person-motion` / `--no-third-person-motion`), off by
 default [owner 2026-12-07, #6536], and under it the rows that tune it, greyed while it is off
 ("Needs Third-person body motion."). In third person the body moves with the player's own
-motion on top of its clips, and the camera with it. NVForever's own feature: the motion is
+motion on top of its clips, and the camera with it. TES4Forever's own feature: the motion is
 `engine/nvforever/src/third_motion.rs` (headless; every constant named there [design, tuned
 by eye]), the wiring `player_body.rs` [design throughout]:
 
@@ -927,7 +927,7 @@ by eye]), the wiring `player_body.rs` [design throughout]:
   blend is the mirror image of ahead and to the right. The clavicles, the arms and the
   hands keep the clip's own tracks, unmirrored. Every other set plays its own clips: with a
   weapon drawn the arms hold it under the clip's own chest (under the mirrored chest the
-  rifle and the pistol swung across the body toward the step [design: NVForever's own test
+  rifle and the pistol swung across the body toward the step [design: TES4Forever's own test
   screenshots, 2026-12-08]), and a weapon's own left clips, `h2hleft.kf` down the sights included, are
   already the right ones' mirror images. The first-person rig, the NPCs and the motion
   switched off play the original clips.
@@ -963,7 +963,7 @@ by eye]), the wiring `player_body.rs` [design throughout]:
 
 The original keeps the first-person weapon up whatever is ahead, so it pokes through
 walls and companions; its `_1stperson` clips have no lowered pose [observed: the owner's
-play; the folder's file list]. NVForever lowers it by code
+play; the folder's file list]. TES4Forever lowers it by code
 (`engine/nvforever/src/weapon_lower.rs`) [design, constants tuned by eye with the
 owner, 2026-10-27]:
 
@@ -971,7 +971,7 @@ owner, 2026-10-27]:
   surface within 40 units eases it down, fully at 22; a living actor within 72 units
   that would not attack the player (`fnv_game::rest::hostile_to_player`, by its hit
   volumes) lowers it fully. A hostile actor never does.
-- Lower Weapon (H, NVForever's own control, rebindable) lowers or raises it by hand
+- Lower Weapon (H, TES4Forever's own control, rebindable) lowers or raises it by hand
   (`nvf_play::control`). It was Ready Item tapped twice until 2026-10-27; the owner
   moved it to its own key because waiting 0.25 s for a second tap held every reload
   back, which matters when R is spammed in a fight.
@@ -1294,7 +1294,7 @@ Unattended runs with the test aids [observed: logs and screenshots kept privatel
 ## 5. Open questions for the owner
 
 1. Are the bindings in docs/spec-notes/controls.md §2 the game's defaults (they are your
-   `FalloutPrefs.ini`'s)? Should NVForever's own config allow rebinding?
+   `FalloutPrefs.ini`'s)? Should TES4Forever's own config allow rebinding?
 2. Toggle POV held in the game: does the camera stay where it was circled to after
    letting go? Does holding it in first person zoom out instead?
 3. The Pip-Boy (drawn on the left forearm in both views since 2026-10-10, actors.md

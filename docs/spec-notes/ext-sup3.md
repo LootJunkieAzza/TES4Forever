@@ -13,7 +13,7 @@ from the save nvftest [observed: golden `jip/sup3.json`, private]. Lab `L5.ext.s
 
 ## 1. The camera's place
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetTFCPos `axis`, SetTFCPos `axis value`, SetTFCPosEx `x y z`, GetTFCPosEx `x y z` | the camera's position in game units [documented]. Never used it reads 0 0 0; turned on it starts at the player's eye, 118 above the feet in first person; it keeps its last place when turned off [observed: sup3 cam.off.pos, cam.on.pos, cam.off2.pos]. Setters return 0 and the next frame reads the same [observed: cam.setpos, cam.setpos.next]. `GetTFCPosEx` returns 0 and writes `(0, 0, 0)` initially and `(100, 200, 300)` after `SetTFCPosEx 100 200 300` [observed: 2026-11-24, `GSDocMitchellHouse` (`0x00103DF9`), FNV 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 + JohnnyGuitar 528 + ShowOff 184 + SUP NVSE 855 + Stewie 1005, 10 official base masters, `tools/capture/nvse/catalogs/wave6_t1_sup_tfc_calc.json` (`w6_t1_12_sup_tfc_and_mouse`): `PROBE\|w6_t1_12_sup_tfc_and_mouse\|tfcP0=0(0.0,0.0,0.0)\|tfcP2=(100.0,200.0,300.0)\|tfcA=0(15.00,90.00)\|tfcR=0(0.2618,1.5708)\|mPos=0(111,222)\|mMov=0(0.0,0.0)`] |
 | GetTFCAngle `axis`, SetTFCAngle `axis value`, …AngleEx | X (down positive) and Z (the heading, 0 north, clockwise) in degrees, as GetAngle gives them: turned on, the player's angles [observed: cam.on.angles]; values kept as given, 400 and -100 not wrapped [observed: cam.setangle.wide]. Y: 0, and setting it does nothing [observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + SUP NVSE 855 with the 10 official base masters, clean-room script probe `sup_05_tfc_angle_rot_y_z` (`GetTFCAngle`/`GetTFCRot`): `0.000,0.000,0.000`; no DLL or source consulted]. `SetTFCAngleEx 15 90` followed by `GetTFCAngleEx` returns 0 and writes `(15.00, 90.00)` [observed: 2026-11-24, `w6_t1_12_sup_tfc_and_mouse`] |
@@ -38,7 +38,7 @@ it).
 
 ## 2. Positions at an angle and distance
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | `ref.GetCalculatedPos angle dist xOut yOut` | the point `dist` along heading `angle` from the reference: x + dist·sin, y + dist·cos, returning 0 [documented: the page's "in front of the player" with GetAngle Z; observed: 2026-11-24, `GSDocMitchellHouse` (`0x00103DF9`), FNV 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 + JohnnyGuitar 528 + ShowOff 184 + SUP NVSE 855 + Stewie 1005, 10 official base masters, `tools/capture/nvse/catalogs/wave6_t1_sup_tfc_calc.json` (`w6_t1_11_sup_calc_pos`): `PROBE\|w6_t1_11_sup_calc_pos\|p0=0(0.0,100.0)\|p90=0(100.0,0.0)\|a0=0(1000.0,2100.0)\|a45=0(1070.7,2070.7)\|a90=0(1100.0,2000.0)\|a180=0(1000.0,1900.0)\|am90=0(900.0,2000.0)`; no DLL or source consulted] |
 | GetCalculatedPosAlt `angle dist xOut yOut xIn yIn` | the same from the point, returning 0 [documented; observed: 2026-11-24, `w6_t1_11_sup_calc_pos`] |
@@ -50,7 +50,7 @@ compile and confirm the exact heading convention [observed: 2026-11-24,
 
 ## 3. The INI readers
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | ReadINIFloatFromFile `path section key` | the value as a number, the path from the game folder [documented]; 0 for a missing key or file [documented; observed: ini.float.missing] |
 | ReadINIFloatFromFileAlt | the same, NaN when missing [documented; observed: ini.alt.missing, ini.alt.nofile] |
@@ -62,7 +62,7 @@ All of them: the section and key in any case [observed: ini.float.case, "Main" f
 [MAIN]], a UTF-8 byte order mark before the first section [observed: ini.float.bom,
 supNVSE.ini], a space before a section's bracket [observed: ini.float.space,
 jip_nvse.ini], `\` or `/` in the path [observed: ini.float.backslash], and a `;` comment
-after a value. The file is read through `ModFiles::read_root`: NVForever's own copy
+after a value. The file is read through `ModFiles::read_root`: TES4Forever's own copy
 first, then the game folder's.
 
 **Decision**: a path that leaves the game folder (`..`, a drive, a root) is not read and
@@ -74,7 +74,7 @@ ini.float.outside, 1]. For review.
 
 With OldWorldBlues.esm and LonesomeRoad.esm loaded, a bare `Z` in an extender function's
 axis argument compiled as the placed reference whose editor ID is `Z` (each DLC has one),
-not as the axis, so `SetTFCAngle Z 45` set nothing in NVForever while the original read
+not as the axis, so `SetTFCAngle Z 45` set nothing in TES4Forever while the original read
 back 45 [observed: sup3 cam.setangle.z]. An extender function without an opcode now takes
 `X`, `Y` or `Z` as the axis where the catalogue gives the parameter as an axis, or its
 wiki type is axis letters (`X/Z`) (`compile/gen/x.rs` `axis_param`). The 19 catalogue
@@ -91,7 +91,7 @@ the NiNode functions among them.
   did not compile in the game, so their SetTFCAngleEx and SetTFCRotEx never ran there.
 - `ini.float.outside`: the decision of §3.
 - 11 extra rows: lines the game's compiler refused (the `…Ex` getters, GetCalculatedPos
-  and …Alt); NVForever runs them.
+  and …Alt); TES4Forever runs them.
 
 ### 5.1 Wave 6D-4 clean-room `[observed]` confirmation
 

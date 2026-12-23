@@ -3,7 +3,7 @@
 Status 2026-10-17: **design for review; built on `claude/vats-mode`** (the engine's
 `nvf-play` `vats_mode.rs`, `fnv_combat::vats`, `fnv_game::vats`; seen in game runs since through the
 `vats-mode-*` smoke scenarios). Owner request (todo
-6): "VATS mode", NVForever's own take on VATS, modelled on Red Dead Redemption's Dead Eye.
+6): "VATS mode", TES4Forever's own take on VATS, modelled on Red Dead Redemption's Dead Eye.
 Combat is not a parity target (docs/design/combat.md §1: only the quest script hooks must
 behave as in the original), so this is deliberately **not** the original's VATS (no
 paused target menu, no hit chances, no kill camera; kill cameras came later, §19). The original's VATS stays "not
@@ -892,7 +892,7 @@ cone   = the VATS actor spread (below) and the weapon's Min Spread, in degrees, 
   on the part's capsule centre (`PhysWorld::actor_part_center`); an actor with a single
   capsule draws its chance alone at its aim point. The part the crosshair is on is drawn
   in brackets, "[Head 41%]", and brighter (the amber lifted 75 % to white against the
-  marks' 25 %), so the player sees which part a click marks [design: NVForever's own
+  marks' 25 %), so the player sees which part a click marks [design: TES4Forever's own
   wording and look]. Same font as the marks' labels, the marks' amber, the same size on
   the screen at any range; a label that would overlap one drawn before it moves down a
   line [design].

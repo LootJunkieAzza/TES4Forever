@@ -62,7 +62,7 @@
   `e = clamp((Energy + fAIEnergyLevelBase) / 100, 0, 1)`, Energy being the
   actor's as GetAV reads it (`Game::energy_level`, #7378: AI data, templates,
   spawns, SetAV/ModAV; 50 when nothing gives one). At the defaults
-  this is the lean NVForever had before (`1.5 - e`, `0.5 + e`, `0.5 + e`); a
+  this is the lean TES4Forever had before (`1.5 - e`, `0.5 + e`, `0.5 + e`); a
   setting of the other sign turns the lean round, and 0 removes it. Both are read
   live at each choice, so script and console changes apply at the next one; the
   save keeps that Energy, not the sum.

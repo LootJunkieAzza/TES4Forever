@@ -3,9 +3,11 @@
 (`script/` holds the script-function catalogue, not record layouts; see
 `script/README.md`.)
 
-`fnv/*.json` describe Fallout: New Vegas record layouts in the `fnv.schema/1` format
+`fnv/*.json` describe Fallout: New Vegas record layouts and `oblivion/*.json` The Elder
+Scrolls IV: Oblivion's, both in the `fnv.schema/1` format
 (documented at the top of `crates/fnv-esm/src/schema.rs`). They are loaded at runtime,
-so a wrong layout is fixed by editing JSON, not code.
+so a wrong layout is fixed by editing JSON, not code. What follows describes `fnv/`, down
+to the paragraph headed **Oblivion**; the rules for editing at the end hold for both.
 
 - `common.json` — shared types and subrecords whose layout is identical everywhere
 - `world.json` — CELL, WRLD, LAND, LTEX, REFR, ACHR, ACRE
@@ -63,7 +65,9 @@ only with its source in the `note`. The New Vegas-only record types and the New 
   length-prefixed strings, string arrays) are left out and listed in
   `docs/design/layer1.md`; they show up as `unknown` in coverage.
 
-Check after editing:
+Check after editing (the coverage run is the New Vegas one; the same command with
+`<Data>/Oblivion.esm --schema schemas/oblivion` has not been run by a session, and its
+numbers say only that sizes fit, not that the fields mean what the entries say, #31):
 
 ```
 fnvtool esm coverage <Data>/FalloutNV.esm --schema schemas/fnv --max-rows 50

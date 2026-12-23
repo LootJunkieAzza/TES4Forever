@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading nothing has confirmed yet, `[design]` marks what
-is NVForever's own. Everything below was read from FalloutNV.esm with `fnvtool dialogue
+is TES4Forever's own. Everything below was read from FalloutNV.esm with `fnvtool dialogue
 lines --speaker vRRCAnders`, `dialogue topics --topic …`, `script decompile` and `ai show
 --actor vRRCAnders` [observed, 2026-11-15, issue #2472]. FormIDs are load-order FormIDs
 of FalloutNV.esm alone. No text of the lines is copied here beyond the topic names the
@@ -75,7 +75,7 @@ SpecialIdle_NVCrucifixExit) towards Red Rock Canyon [observed: smoke run
 anders-leaves-cross, 2026-11-15]; whether the original first stops at the marker of 1 is
 not known [hypothesis: the thanks start at once, so it would not].
 
-## 4. NVForever
+## 4. TES4Forever
 
 Nothing here is special-cased: the topic list is the top-level topics plus the learnt
 ones (`fnv_game::dialogue`, `Game::build_choices`), and Diane's line adds the topic when

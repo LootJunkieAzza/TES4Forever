@@ -10,7 +10,7 @@ body:
         parts are **where it happened**, **the exact steps** and **the run log**.
 
         If the game closed by itself, use the **Crash** form. If something works but looks,
-        sounds or behaves differently from the original Fallout: New Vegas, use
+        sounds or behaves differently from the original game, use
         **Differs from the original game**.
 
         **Never attach game files** (anything from the game's `Data` folder, BSA contents,
@@ -169,8 +169,8 @@ body:
   - type: textarea
     id: game-install
     attributes:
-      label: Your Fallout New Vegas install
-      description: Store (Steam, GOG, Epic, disc), whether it is the Ultimate Edition or which add-ons are installed, and any mods or extra plugins in the load order.
+      label: Your game install (Oblivion or Fallout New Vegas)
+      description: Which game (Oblivion or Fallout New Vegas), the store (Steam, GOG, Epic, disc), which edition or which add-ons are installed, and any mods or extra plugins in the load order.
       placeholder: |
         Steam, Ultimate Edition (all add-ons), no mods
     validations:

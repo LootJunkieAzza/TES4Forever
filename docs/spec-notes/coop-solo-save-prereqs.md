@@ -1,6 +1,6 @@
 # Co-op: quest prerequisites for a guest's own save
 
-NVForever's own design: the original has one player [design]. Companion to
+TES4Forever's own design: the original has one player [design]. Companion to
 `docs/design/coop-shared-progress.md` §3.3-§3.5.
 
 1. **Rule** [design]. A stage the host sets is written into a guest's own save only if (a) the

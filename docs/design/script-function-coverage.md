@@ -158,30 +158,30 @@ plugin version 9 (ai-observer.md §12) in the original game [observed unless sai
 
 - **GetUnconscious / GetKnockedState of an essential knocked out**: RingoRef made
   essential and knocked out by KillActor read GetKnockedState 1 for 10.0 s and 0 from the
-  start of his get-up, GetUnconscious 0 throughout (unconscious.md §2.10). NVForever's
+  start of his get-up, GetUnconscious 0 throughout (unconscious.md §2.10). TES4Forever's
   getting up now reads 0.
 - **IsInCombat of two hostile NPCs out of the player's reach**: NCR troopers and Fiends
   2,500–5,500 units from the player kept IsInCombat 1 and fought on until one side was
-  dead (npc-behaviour-compare.md §9); NVForever's IsInCombat reads the actor's own
+  dead (npc-behaviour-compare.md §9); TES4Forever's IsInCombat reads the actor's own
   awareness, whatever the player's distance: the same.
 - **ResetAI on an actor in combat**: the trooper left combat for one sample (2 game
   loops, back on his FOLLOW package), was in combat again 2 loops later with a new combat
-  package and had a target within 0.25 s. NVForever leaves combat alone: the same to see.
+  package and had a target within 0.25 s. TES4Forever leaves combat alone: the same to see.
 - **IsInCriticalStage after a plasma critical kill**: an NCRCF convict shot dead by the
   player's plasma rifle at Critical Chance 100 read GooStart 1 for 96 game loops (about
   1.6 s) from the kill, then GooEnd 1; Disintegrate 0 (crime-karma.md §4.1).
 - **MenuMode codes in the Pip-Boy**: TapControl 14 opened it on STATS: MenuMode 1003 and
   MenuMode (any) 1 from the first sample, MenuMode 1 only 28 game loops later; the clock stopped. As
-  NVForever's codes (`fnv_game::game::menus`).
+  TES4Forever's codes (`fnv_game::game::menus`).
 - **GetActionRef / IsActionRef when an NPC opens a scripted door**: the observer cannot
   run inside a door's own script, but xNVSE's OnActivate event, whose second argument is
   the action reference [documented: NVSE Event Handling], named NPCs opening scripted
   doors (HVLevel1To2Door, vCCHQDoor) all over the world while the player stood on the
-  Strip, in unloaded cells too. Since 2026-10-25 NVForever runs the door's OnActivate for
+  Strip, in unloaded cells too. Since 2026-10-25 TES4Forever runs the door's OnActivate for
   an NPC walking through it, with the NPC as the action reference, and lets it through
   only when the block activates the door (doors.md §5). Those two doors' scripts have no
   OnActivate block [observed: the door survey, doors.md §5.1], so the event does not
-  depend on a block calling `Activate`; since #2123 NVForever dispatches it as the NPC is
+  depend on a block calling `Activate`; since #2123 TES4Forever dispatches it as the NPC is
   asked, before any block runs, at every door it walks through (doors.md §5.2).
 - **Not readable**: whether cashing chips counts for GetCasinoWinningsLevel, and GetSleeping
   while the player sleeps: both need a menu entry chosen (the cashier's dialogue, the
@@ -496,7 +496,7 @@ Calls / cond.: the catalogue's script calls and condition uses over the ten mast
 | GetReputationPct | 0x123E | 0 / 2 | match | - | - |  |
 | GetReputationThreshold | 0x123F | 143 / 1643 | match | - | - |  |
 | GetRestrained | 0x10F4 | 5 / 2 | match | - | - |  |
-| GetSandman | 0x10E2 | 0 / 2 | built | Cannibal and Mister Sandman | same 1 | 0 at rest matches [observed: probes]; 1 from StartMisterSandman on a sleeper until the act ends, 1 at 180 frames and 0 at 420 [observed: ac5c]; NVForever ends it with the clip's 5.967 s [hypothesis]. |
+| GetSandman | 0x10E2 | 0 / 2 | built | Cannibal and Mister Sandman | same 1 | 0 at rest matches [observed: probes]; 1 from StartMisterSandman on a sleeper until the act ends, 1 at 180 frames and 0 at 420 [observed: ac5c]; TES4Forever ends it with the clip's 5.967 s [hypothesis]. |
 | GetScale | 0x1018 | 1 / 1 | match | - | - |  |
 | GetScriptVariable | 0x1035 | 0 / 1756 | match | - | - |  |
 | GetSecondsPassed | 0x100C | 821 / 0 | match | - | - |  |
@@ -712,7 +712,7 @@ Calls / cond.: the catalogue's script calls and condition uses over the ten mast
 | StartCannibal | 0x107E | 4 / 0 | built | Cannibal and Mister Sandman | - | The victim eaten, the eater in the act with the StartCannibal idle; witnesses turn on the player [hypothesis] (perk-activation.md; smoke `perk-cannibal-devour`). |
 | StartCombat | 0x1016 | 938 / 0 | match | - | - |  |
 | StartConversation | 0x1056 | 135 / 0 | match | - | - | allowMovement 1 lets two actors walk while they talk; left out they stand [hypothesis: the default]. |
-| StartMisterSandman | 0x107C | 1 / 0 | built | Cannibal and Mister Sandman | - | On a sleeping victim the act runs and the victim dies at its end [observed: capture ac5c]; on an awake or unconscious one the original crashed (ac5, ac5b), NVForever refuses (perk-activation.md §3; smoke `perk-sandman-refused-awake`). |
+| StartMisterSandman | 0x107C | 1 / 0 | built | Cannibal and Mister Sandman | - | On a sleeping victim the act runs and the victim dies at its end [observed: capture ac5c]; on an awake or unconscious one the original crashed (ac5, ac5b), TES4Forever refuses (perk-activation.md §3; smoke `perk-sandman-refused-awake`). |
 | StartQuest | 0x1036 | 423 / 0 | match | - | - |  |
 | StartRadioConversation | 0x11D6 | 16 / 0 | match | - | - |  |
 | StopCombat | 0x1017 | 282 / 0 | match | - | - |  |
