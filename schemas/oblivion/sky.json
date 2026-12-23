@@ -665,7 +665,8 @@
               ]
             }
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition, where the second field is four unused bytes (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12)."
         },
         "RDMD": {
           "name": "Music Type",
@@ -675,9 +676,115 @@
         },
         "RDOT": {
           "name": "Objects",
-          "type": "bytes",
-          "confidence": "observed",
-          "note": "TES4 region object entries (0..6916 bytes observed)."
+          "type": {
+            "array": {
+              "struct": [
+                {
+                  "name": "object",
+                  "type": "formid"
+                },
+                {
+                  "name": "parent_index",
+                  "type": "u16"
+                },
+                {
+                  "name": "unused_1",
+                  "type": {
+                    "array": "u8",
+                    "count": 2
+                  }
+                },
+                {
+                  "name": "density",
+                  "type": "f32"
+                },
+                {
+                  "name": "clustering",
+                  "type": "u8"
+                },
+                {
+                  "name": "min_slope",
+                  "type": "u8"
+                },
+                {
+                  "name": "max_slope",
+                  "type": "u8"
+                },
+                {
+                  "name": "flags",
+                  "type": {
+                    "flags": "u8",
+                    "bits": {
+                      "0": "Conform to slope",
+                      "1": "Paint Vertices",
+                      "2": "Size Variance +/-",
+                      "3": "X +/-",
+                      "4": "Y +/-",
+                      "5": "Z +/-",
+                      "6": "Tree",
+                      "7": "Huge Rock"
+                    }
+                  }
+                },
+                {
+                  "name": "radius_wrt_parent",
+                  "type": "u16"
+                },
+                {
+                  "name": "radius",
+                  "type": "u16"
+                },
+                {
+                  "name": "min_height",
+                  "type": "f32"
+                },
+                {
+                  "name": "max_height",
+                  "type": "f32"
+                },
+                {
+                  "name": "sink",
+                  "type": "f32"
+                },
+                {
+                  "name": "sink_variance",
+                  "type": "f32"
+                },
+                {
+                  "name": "size_variance",
+                  "type": "f32"
+                },
+                {
+                  "name": "angle_variance_x",
+                  "type": "u16"
+                },
+                {
+                  "name": "angle_variance_y",
+                  "type": "u16"
+                },
+                {
+                  "name": "angle_variance_z",
+                  "type": "u16"
+                },
+                {
+                  "name": "unused_2",
+                  "type": {
+                    "array": "u8",
+                    "count": 2
+                  }
+                },
+                {
+                  "name": "unused_3",
+                  "type": {
+                    "array": "u8",
+                    "count": 4
+                  }
+                }
+              ]
+            }
+          },
+          "confidence": "documented",
+          "note": "TES4 region object entries (0..6916 bytes observed). Entries of 52 bytes (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), REGN RDOT; docs/spec-notes/oblivion-records.md, section 12)."
         }
       }
     }

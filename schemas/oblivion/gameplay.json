@@ -770,7 +770,7 @@
           "name": "Eyes",
           "type": "formid",
           "confidence": "hypothesis",
-          "note": "TES4 NPC_.ENAM (1992 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "note": "TES4 NPC_.ENAM (1992 occurrences across official Oblivion plugins, 4 bytes) xEdit's TES4 definition allows a list of eyes; every occurrence counted here was one FormID, so the entry stays a single one (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12)."
         },
         "HCLR": {
           "name": "Hair color",
@@ -814,8 +814,8 @@
         "KFFZ": {
           "name": "Animations",
           "type": "zstring_array",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.KFFZ (3 occurrences across official Oblivion plugins, 94 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.KFFZ (3 occurrences across official Oblivion plugins, 94 bytes) A list of strings in xEdit's TES4 definition as here (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12)."
         },
         "FNAM": {
           "name": "unknown_FNAM",
@@ -987,14 +987,14 @@
         "KFFZ": {
           "name": "Animations",
           "type": "zstring_array",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.KFFZ (116 occurrences across official Oblivion plugins, 14..=367 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.KFFZ (116 occurrences across official Oblivion plugins, 14..=367 bytes) A list of strings in xEdit's TES4 definition as here (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12)."
         },
         "NIFZ": {
           "name": "Model List",
           "type": "zstring_array",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.NIFZ (990 occurrences across official Oblivion plugins, 9..=216 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.NIFZ (990 occurrences across official Oblivion plugins, 9..=216 bytes) A list of strings in xEdit's TES4 definition as here (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12)."
         },
         "NAM0": {
           "name": "Blood Spray Model",
@@ -1120,10 +1120,91 @@
           "note": "TES4 RACE.UNAM (7 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ATTR": {
-          "name": "Unused",
-          "type": "bytes",
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.ATTR (15 occurrences across official Oblivion plugins, 16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "name": "Base Attributes",
+          "type": {
+            "struct": [
+              {
+                "name": "male",
+                "type": {
+                  "struct": [
+                    {
+                      "name": "strength",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "intelligence",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "willpower",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "agility",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "speed",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "endurance",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "personality",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "luck",
+                      "type": "u8"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "female",
+                "type": {
+                  "struct": [
+                    {
+                      "name": "strength",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "intelligence",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "willpower",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "agility",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "speed",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "endurance",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "personality",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "luck",
+                      "type": "u8"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "confidence": "documented",
+          "note": "TES4 RACE.ATTR (15 occurrences across official Oblivion plugins, 16 bytes) Eight base attributes for male, then eight for female (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12). It was named 'Unused'."
         },
         "NAM0": {
           "name": "Head Data Marker",

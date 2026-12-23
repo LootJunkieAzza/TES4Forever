@@ -450,10 +450,226 @@
       "name": "Combat Style",
       "subrecords": {
         "CSTD": {
-          "name": "Combat Style Standard",
-          "type": "bytes",
-          "confidence": "observed",
-          "note": "Variable TES4 CSTY CSTD (84..124 bytes observed across Oblivion.esm)."
+          "name": "Standard",
+          "type": {
+            "struct": [
+              {
+                "name": "dodge_chance",
+                "type": "u8"
+              },
+              {
+                "name": "left_right_chance",
+                "type": "u8"
+              },
+              {
+                "name": "unused_1",
+                "type": {
+                  "array": "u8",
+                  "count": 2
+                }
+              },
+              {
+                "name": "dodge_lr_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_lr_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_forward_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_forward_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_back_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_back_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "idle_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "idle_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "block_chance",
+                "type": "u8"
+              },
+              {
+                "name": "attack_chance",
+                "type": "u8"
+              },
+              {
+                "name": "unused_2",
+                "type": {
+                  "array": "u8",
+                  "count": 2
+                }
+              },
+              {
+                "name": "recoil_stagger_bonus_to_attack",
+                "type": "f32"
+              },
+              {
+                "name": "unconscious_bonus_to_attack",
+                "type": "f32"
+              },
+              {
+                "name": "hand_to_hand_bonus_to_attack",
+                "type": "f32"
+              },
+              {
+                "name": "power_attack_chance",
+                "type": "u8"
+              },
+              {
+                "name": "unused_3",
+                "type": {
+                  "array": "u8",
+                  "count": 3
+                }
+              },
+              {
+                "name": "recoil_stagger_bonus_to_power",
+                "type": "f32"
+              },
+              {
+                "name": "unconscious_bonus_to_power_attack",
+                "type": "f32"
+              },
+              {
+                "name": "power_attack_normal",
+                "type": "u8"
+              },
+              {
+                "name": "power_attack_forward",
+                "type": "u8"
+              },
+              {
+                "name": "power_attack_back",
+                "type": "u8"
+              },
+              {
+                "name": "power_attack_left",
+                "type": "u8"
+              },
+              {
+                "name": "power_attack_right",
+                "type": "u8"
+              },
+              {
+                "name": "unused_4",
+                "type": {
+                  "array": "u8",
+                  "count": 3
+                }
+              },
+              {
+                "name": "hold_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "hold_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "flags",
+                "type": {
+                  "flags": "u8",
+                  "bits": {
+                    "0": "Advanced",
+                    "1": "Choose Attack using % Chance",
+                    "2": "Ignore Allies in Area",
+                    "3": "Will Yield",
+                    "4": "Rejects Yields",
+                    "5": "Fleeing Disabled",
+                    "6": "Prefers Ranged",
+                    "7": "Melee Alert OK"
+                  }
+                }
+              },
+              {
+                "name": "acrobatic_dodge_chance",
+                "type": "u8"
+              },
+              {
+                "name": "unused_5",
+                "type": {
+                  "array": "u8",
+                  "count": 2
+                }
+              },
+              {
+                "name": "range_mult_optimal",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "range_mult_max",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "switch_distance_melee",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "switch_distance_ranged",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "buff_standoff_distance",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "ranged_standoff_distance",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "group_standoff_distance",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "rushing_attack_chance",
+                "type": "u8",
+                "optional": true
+              },
+              {
+                "name": "unused_6",
+                "type": {
+                  "array": "u8",
+                  "count": 3
+                },
+                "optional": true
+              },
+              {
+                "name": "rushing_attack_distance_mult",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "do_not_acquire",
+                "type": "u32",
+                "optional": true
+              }
+            ]
+          },
+          "confidence": "documented",
+          "note": "Variable TES4 CSTY CSTD (84..124 bytes observed across Oblivion.esm). Fields: xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), CSTY CSTD, with the field names the New Vegas schema uses for the same fields (docs/spec-notes/oblivion-records.md, section 12). The first 84 bytes are required here and the rest optional, to fit the observed sizes; xEdit makes the two range multipliers required too (92 bytes)."
         },
         "CSAD": {
           "name": "Advanced - Advanced",

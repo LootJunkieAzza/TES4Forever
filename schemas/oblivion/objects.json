@@ -267,8 +267,8 @@
         "MNAM": {
           "name": "Marker Flags",
           "type": "bytes",
-          "confidence": "hypothesis",
-          "note": "TES4 FURN.MNAM (188 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 FURN.MNAM (188 occurrences across official Oblivion plugins, 4 bytes) Four bytes of marker flags in xEdit's TES4 definition too; the bits are not named there (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12)."
         }
       }
     },

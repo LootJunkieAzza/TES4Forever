@@ -326,8 +326,8 @@ give one size each, the documented one, for `XCLL`, `DIAL` `DATA`, `FACT` `DATA`
 - `AIDT`'s skill-taught byte stays an unsigned number in the schema (xEdit: signed, with
   the skill names), and `NPC_` and `CREA` `DATA` stay as they are (§9.1, last row): their
   shape is what the actor loader reads, so they change with that code.
-- Group E (§9.2): reviewed in §11. The raw-bytes entries and lists of §9.3, and groups D
-  and N: still to be looked at one by one.
+- Group E (§9.2): reviewed in §11. The raw-bytes entries and lists of §9.3: reviewed in
+  §12. Groups D and N: still to be looked at one by one.
 
 ## 11. Group E reviewed by hand (#31, fourth change)
 
@@ -367,3 +367,44 @@ unless something else repeats it [hypothesis: what the original does between pla
 not known]. Whether the top bits of Oblivion's `ANAM` byte carry New Vegas's two flags
 ("loose", "must return a file") is `[hypothesis]`: xEdit uses the same reader for both
 games' section byte, and the loader treats them alike.
+
+## 12. The raw-bytes entries and lists of §9.3 reviewed (#31, fifth change)
+
+The 15 entries where one side kept raw bytes or wrote a list differently.
+
+**Eight now have xEdit's layout** [documented]:
+
+| Entry | Layout |
+|---|---|
+| `CSTY` `CSTD` | the combat style's standard block: dodge and left/right chances, six dodge timers, idle timers, block and attack chances, the bonuses to attack and power attack, the five power attack directions, hold timers, eight flags, the acrobatic dodge chance; then, optional: two range multipliers, two switch distances, three standoff distances, the rushing attack chance and distance multiplier, and a last yes/no. 84 bytes required, 124 in full |
+| `RACE` `ATTR` | eight base attributes for male, then eight for female, one byte each. It was named "Unused" |
+| `REGN` `RDOT` | region objects, 52 bytes each: the object, a parent index, density, clustering, slopes, eight flags, two radii, heights, sink and size variances, three angle variances |
+| `PGRD` `PGRR`, `PGRI`, `PGRL` | as in [oblivion-pathgrid.md](oblivion-pathgrid.md). `PGRR` is written as a flat list of 16-bit indices, since the grouping by point cannot be expressed in the schema |
+| `ROAD` `PGRP`, `PGRR` | the same 16-byte points as a path grid; the connections are positions, three floats each |
+
+**Seven agree or stay** [documented unless said]:
+
+- `FURN` `MNAM`: four bytes of marker flags in both; xEdit does not name the bits.
+- `CREA` `KFFZ` and `NIFZ`, `NPC_` `KFFZ`: lists of strings in both.
+- `REGN` `RDGS`: the grass and four more bytes, unused in xEdit, "unknown" here.
+- `NPC_` `ENAM`: xEdit allows a list of eyes; the schema's earlier count found one
+  FormID in every occurrence, so it stays a single one [hypothesis that no plugin has
+  two].
+- `LAND` `VTEX`: xEdit has a list of any length; the schema fixes it at 64 and is marked
+  `observed` [left as it is; a land record with another count would not decode].
+
+**One disagreement kept visible.** For `CSTD` xEdit makes the first 92 bytes required;
+the schema's earlier note says records of 84 bytes were seen. The entry takes 84 as
+required so that both decode.
+
+**What this changes in a game.** The combat style loader in `fnv-game` reads `CSTD` by
+field name, and for Oblivion it found only raw bytes, so every Oblivion combat style had
+the defaults (never block, always attack, no power attacks, no dodging). With the
+layout, and the field names the New Vegas schema uses for the same fields, an Oblivion
+actor's combat style now carries its record's values. No code changed. Whether the
+combat code uses those values as the original does is a separate question and is
+`[hypothesis]` throughout. The Oblivion-only tail (range multipliers, switch and standoff
+distances, the last yes/no) is decoded and not read by anything yet.
+
+`RACE` `ATTR` is decoded but nothing reads it yet: the race bonuses were removed from the
+code (#28) and are to be read from here.

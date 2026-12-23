@@ -600,7 +600,8 @@
             "array": "formid",
             "count": 64
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "xEdit's TES4 definition has a list of land texture FormIDs of any length; this entry fixes it at 64 (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 12)."
         }
       }
     },
@@ -1074,19 +1075,65 @@
           "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PGRR": {
-          "name": "Connections",
-          "type": "bytes",
-          "confidence": "observed"
+          "name": "Point-to-Point Connections",
+          "type": {
+            "array": "u16"
+          },
+          "confidence": "observed",
+          "note": "16-bit point indices, for each point in turn as many as its connection count; 0xFFFF marks an empty slot (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-pathgrid.md). The grouping by point is not expressible here; crates/fnv-world reads the record itself."
         },
         "PGRI": {
           "name": "Inter-Cell Connections",
-          "type": "bytes",
-          "confidence": "observed"
+          "type": {
+            "array": {
+              "struct": [
+                {
+                  "name": "point",
+                  "type": "u16"
+                },
+                {
+                  "name": "unused",
+                  "type": {
+                    "array": "u8",
+                    "count": 2
+                  }
+                },
+                {
+                  "name": "x",
+                  "type": "f32"
+                },
+                {
+                  "name": "y",
+                  "type": "f32"
+                },
+                {
+                  "name": "z",
+                  "type": "f32"
+                }
+              ]
+            }
+          },
+          "confidence": "observed",
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), PGRD PGRI; docs/spec-notes/oblivion-pathgrid.md."
         },
         "PGRL": {
-          "name": "Reference Links",
-          "type": "bytes",
-          "confidence": "observed"
+          "name": "Point-to-Reference Mapping",
+          "type": {
+            "struct": [
+              {
+                "name": "reference",
+                "type": "formid"
+              },
+              {
+                "name": "points",
+                "type": {
+                  "array": "u32"
+                }
+              }
+            ]
+          },
+          "confidence": "observed",
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), PGRD PGRL; docs/spec-notes/oblivion-pathgrid.md."
         }
       }
     },
@@ -1096,13 +1143,60 @@
       "subrecords": {
         "PGRP": {
           "name": "Points",
-          "type": "bytes",
-          "confidence": "observed"
+          "type": {
+            "array": {
+              "struct": [
+                {
+                  "name": "x",
+                  "type": "f32"
+                },
+                {
+                  "name": "y",
+                  "type": "f32"
+                },
+                {
+                  "name": "z",
+                  "type": "f32"
+                },
+                {
+                  "name": "connections",
+                  "type": "u8"
+                },
+                {
+                  "name": "unused",
+                  "type": {
+                    "array": "u8",
+                    "count": 3
+                  }
+                }
+              ]
+            }
+          },
+          "confidence": "observed",
+          "note": "The same 16-byte points as PGRD PGRP (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), wbPGRP; docs/spec-notes/oblivion-records.md, section 12)."
         },
         "PGRR": {
-          "name": "Connections",
-          "type": "bytes",
-          "confidence": "observed"
+          "name": "Point-to-Point Connections",
+          "type": {
+            "array": {
+              "struct": [
+                {
+                  "name": "x",
+                  "type": "f32"
+                },
+                {
+                  "name": "y",
+                  "type": "f32"
+                },
+                {
+                  "name": "z",
+                  "type": "f32"
+                }
+              ]
+            }
+          },
+          "confidence": "observed",
+          "note": "Positions, three floats each, for each point in turn as many as its connection count (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), ROAD PGRR; docs/spec-notes/oblivion-records.md, section 12)."
         }
       }
     },
