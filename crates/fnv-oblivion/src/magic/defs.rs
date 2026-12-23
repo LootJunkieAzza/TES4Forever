@@ -765,9 +765,7 @@ impl PotionDef {
         {
             return true;
         }
-        let ed = self.edid.to_ascii_lowercase();
-        let nm = self.name.to_ascii_lowercase();
-        ed.contains("poison") || nm.contains("poison")
+        false
     }
 
     pub fn from_record(form_id: FormId, r: &Record) -> Result<Self, DecodeError> {
@@ -947,13 +945,22 @@ impl SoulGemDef {
         if capacity == SoulLevel::None && soul != SoulLevel::None {
             capacity = soul;
         }
-        let edid_lower = edid.to_ascii_lowercase();
-        let is_black = edid_lower.contains("blacksoulgem");
-        let is_reusable = edid_lower.contains("azura");
+        // Decided by the two records in the reserved range below `0x800` that the original
+        // engine itself relies on, not by words in an EditorID (#53). Whether a filled black
+        // gem can be told from a record field is not known `[hypothesis]`.
+        let is_black = form_id == RESERVED_BLACK_SOUL_GEM;
+        let is_reusable = form_id == RESERVED_REUSABLE_SOUL_GEM;
 
         Ok(Self { form_id, edid, name, value, weight, soul, capacity, is_black, is_reusable })
     }
 }
+
+/// The empty black soul gem, a record in the reserved range below `0x800`
+/// `[observed: Oblivion.esm, the record's FormID, read with fnvtool]`.
+pub const RESERVED_BLACK_SOUL_GEM: FormId = FormId(0x0000_0192);
+/// The reusable soul gem, a record in the reserved range below `0x800`
+/// `[observed: Oblivion.esm, the record's FormID, read with fnvtool]`.
+pub const RESERVED_REUSABLE_SOUL_GEM: FormId = FormId(0x0000_0193);
 
 /// Decoded Oblivion Sigil Stone (`SGST`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

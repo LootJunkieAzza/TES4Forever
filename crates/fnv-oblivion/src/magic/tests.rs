@@ -706,17 +706,13 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     assert_eq!(d_ms.dispel(10.0, None), 1);
     assert_eq!(d_ms.active_effects.len(), 2);
 
-    // GAP-17: Black Soul Gem fills before Azura's Star; Shade of the Revenant every 8 days; 85 strike cap.
+    // GAP-17: Black Soul Gem fills before Azura's Star; 85 strike cap.
     let mut gems = vec![
         InventorySoulGem { form_id: FormId(1), capacity: SoulLevel::Grand, soul: SoulLevel::None, is_black: false, is_reusable: true },
         InventorySoulGem { form_id: FormId(2), capacity: SoulLevel::Grand, soul: SoulLevel::None, is_black: true, is_reusable: false },
     ];
     let cap = capture_soul(&mut gems, SoulLevel::Grand, false, true);
     assert_eq!(cap, SoulTrapResult::Captured { gem_index: 1, soul: SoulLevel::Grand, gem_form_id: FormId(2) });
-    assert!(is_shade_of_the_revenant_day(1));
-    assert!(!is_shade_of_the_revenant_day(2));
-    assert!(is_shade_of_the_revenant_day(9));
-    assert!(is_shade_of_the_revenant_day(17));
 
     // GAP-18: Invisibility breaks on actions except Z-grab, Feather caps at carried weight.
     let mut i_ms = OblivionMagicState { invisible: true, ..Default::default() };

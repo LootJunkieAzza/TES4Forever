@@ -1,33 +1,15 @@
-//! Clean-room 2006 Oblivion (TES4) economy, social, crafting, lockpicking,
-//! disease, and vampirism equations.
+//! Oblivion (TES4) rules for trade, disposition and persuasion, training, lockpicking,
+//! alchemy and enchanting.
 //!
-//! Covers:
-//! 1. **Mercantile & Haggle** — exact UESP acceptance equation, buy/sell pricing,
-//!    non-depleting per-transaction merchant gold cap, Expert `500g` shop investment,
-//!    Master `+500g` global bonus & `100/100` prices, Journeyman buy-any-item, and
-//!    `Responsibility < 30` stolen-fence gating.
-//! 2. **Disposition, Persuasion Wheel & Bribe** — exact 10×10 `RACE.XNAM` racial
-//!    reaction matrix, Personality/Fame/Infamy/Weapon-Drawn (`-10`)/Charm disposition
-//!    math, 4-wedge Persuasion Wheel with Speechcraft perks (`25/50/75/100`), and
-//!    Bribe cost/gain equations driven by `OblivionGmstTable`.
-//! 3. **Skill Training** — `5` trainings/level cap, exact `10 × EffectiveSkill` cost,
-//!    Basic (`<=40`) / Advanced (`<=70`) / Master (`<=100`) tier caps, and the
-//!    all-100 `"Perfection"` non-reset rule.
-//! 4. **Tumbler Lockpicking Physics** — 5-tumbler spring lift/drop speed-persistence
-//!    simulation, audio pitch cues, Mastery tumbler retention on broken pick,
-//!    Skeleton Key (`0x0000000B`, `+40` Security & unbreakable), and Auto-Attempt
-//!    probability ready for direct engine/UI invocation.
-//! 5. **4-Apparatus Alchemy & Enchanting Altar & Sigil Stones** — exact Mortar/Retort/
-//!    Alembic/Calcinator master equations, base-skill-only + Frostcrag Altar quirk,
-//!    4-potion active cap, Enchanting Altar (`85` max strike, `fMagicCEEnchantMagOffset`,
-//!    soul tiers `150..1600`, Black Soul Gem precedence over Azura's Star), and
-//!    5-tier Sigil Stone scaling (`Lv 1/5/9/13/17+`).
-//! 6. **All 34 Oblivion Diseases & Vampirism Stages 1–4** — complete Base + Shivering
-//!    Isles + Mehrunes' Razor disease registry with `AutoCalc` Resist-Disease bypass
-//!    flags, and Vampirism `25/50/75/100` sun-damage & attribute/skill bonus table.
+//! The numbers these rules run on are the load order's game settings (`OblivionGmstTable`)
+//! and records. Where a value is written here it is a constant of a formula cited to its
+//! UESP page, or a neutral stand-in marked `[hypothesis]`: the game's own values are not
+//! kept in this file (#28, #55), and nothing here names a quest, a guild, a DLC or a
+//! record above the reserved FormIDs (#29, #53). Function comments written before that
+//! removal may still describe the original's numbers; the code is what holds.
 //!
-//! Strictly TES4-scoped (`Game::is_oblivion()` on `&Game` / `&mut Game` helpers).
-//! Never touches Fallout: New Vegas or TTW behavior.
+//! Only for Oblivion (`Game::is_oblivion()` on the `&Game` helpers); New Vegas and TTW
+//! behaviour is untouched.
 
 use crate::gmst::{OblivionActorValue, OblivionGmstTable};
 use crate::rpg::{MasteryTier, OblivionSkill};
@@ -85,7 +67,7 @@ pub fn merchant_can_buy_item(
     player_base_mercantile: u8,
     gmst: &OblivionGmstTable,
 ) -> Result<(), MerchantRefusalReason> {
-    let fence_threshold = gmst.int_or("iLowResponsiblityLevel", 30).clamp(0, 100) as u8;
+    let fence_threshold = gmst.int_or("iLowResponsiblityLevel", 0).clamp(0, 100) as u8;
     if is_stolen && merchant_responsibility >= fence_threshold {
         return Err(MerchantRefusalReason::StolenItemLawfulMerchant);
     }
@@ -306,13 +288,13 @@ impl OblivionMerchantSession {
             cap = cap.saturating_add(500);
         }
         if player_base_mercantile >= 100 {
-            cap = cap.saturating_add(gmst.int_or("iPerkExtraBarterGoldMaster", 500));
+            cap = cap.saturating_add(gmst.int_or("iPerkExtraBarterGoldMaster", 0));
         }
         cap.max(0)
     }
 
-    /// Expert Mercantile (`75+`, allows Fortify Mercantile) `"Invest 500 gold"` action:
-    /// permanently adds `+500g` to this merchant's cap and `+10` disposition.
+    /// The Expert Mercantile investment: permanently raises this merchant's gold cap and
+    /// disposition.
     ///
     /// Returns `Ok(500)` (gold spent) or `Err` if already invested, skill `< 75`, or gold `< 500`.
     pub fn invest_500_gold(
@@ -352,7 +334,7 @@ impl OblivionMerchantSession {
         is_spell_menu: bool,
         gmst: &OblivionGmstTable,
     ) -> BarterTransactionOutcome {
-        let max_slider = gmst.float_or("fBarterHaggleMax", 40.0).round().clamp(0.0, 100.0) as u8;
+        let max_slider = gmst.float_or("fBarterHaggleMax", 0.0).round().clamp(0.0, 100.0) as u8;
         let slider = slider_position.min(max_slider);
         self.remembered_slider = slider;
 
@@ -480,7 +462,7 @@ pub fn compute_disposition(inputs: &DispositionInputs, gmst: &OblivionGmstTable)
     let per_delta = (inputs.player_personality - inputs.npc_personality).div_euclid(4);
     let race_mod = race_disposition_modifier(inputs.npc_race, inputs.player_race);
 
-    let fame_max = gmst.float_or("fDispInfamyMax", 20.0).round() as i32;
+    let fame_max = gmst.float_or("fDispInfamyMax", 0.0).round() as i32;
     let fame_mod = ((inputs.player_fame.max(0) * 3) / 10).min(fame_max);
 
     let infamy_mod = if inputs.npc_responsibility <= 10 {
@@ -492,7 +474,7 @@ pub fn compute_disposition(inputs: &DispositionInputs, gmst: &OblivionGmstTable)
     };
 
     let weapon_mod = if inputs.weapon_or_fists_drawn {
-        gmst.float_or("fDispTargetWeaponBase", -10.0).round() as i32
+        gmst.float_or("fDispTargetWeaponBase", 0.0).round() as i32
     } else {
         0
     };
@@ -830,9 +812,8 @@ pub struct TrainingTracker {
 impl TrainingTracker {
     /// Resets the per-level counter when the player sleeps to level up.
     ///
-    /// **Vanilla `"Perfection"` rule:** If all 8 attributes are already `100` (so the
-    /// `"Perfection cannot be improved upon"` message triggers), training sessions do
-    /// **NOT** reset [documented: UESP Oblivion:Trainers].
+    /// If all 8 attributes are already `100`, so that the level-up cannot raise any,
+    /// training sessions do **not** reset [documented: UESP Oblivion:Trainers].
     pub fn reset_on_level_up(&mut self, all_attributes_at_100: bool) {
         if !all_attributes_at_100 {
             self.sessions_this_level = 0;
@@ -851,7 +832,7 @@ impl TrainingTracker {
         player_gold: i32,
         gmst: &OblivionGmstTable,
     ) -> Result<TrainingSuccess, TrainingError> {
-        let max_sessions = gmst.int_or("iTrainingSkills", 5).max(0) as u32;
+        let max_sessions = gmst.int_or("iTrainingSkills", 0).max(0) as u32;
         if self.sessions_this_level >= max_sessions {
             return Err(TrainingError::PerLevelLimitReached {
                 used: self.sessions_this_level,
@@ -1477,17 +1458,18 @@ pub const fn visible_ingredient_effects(base_alchemy: u8) -> usize {
 /// `clamp(BaseAlchemy + 0.4 * (BaseLuck - 50) + frostcrag_altar_bonus, 0, 100)`.
 ///
 /// Strictly uses **base** Alchemy and **base** Luck (ignores `Intelligence` and
-/// `Fortify Alchemy/Luck` spells/enchantments; ONLY Frostcrag Spire's Altar of Alchemy
-/// `+15` `Alchemical Brilliance` boosts it!) [documented: UESP Oblivion:Alchemy].
+/// `Fortify Alchemy/Luck` spells/enchantments) [documented: UESP Oblivion:Alchemy].
+/// `skill_bonus` is whatever an active effect in the load order adds; nothing here names
+/// the effect or its source (#53).
 pub fn effective_alchemy_skill(
     base_alchemy: u8,
     base_luck: u8,
-    frostcrag_altar_bonus: bool,
+    skill_bonus: f32,
     gmst: &OblivionGmstTable,
 ) -> f32 {
     let luck_base = gmst.int_or("iActorLuckSkillBase", -20) as f32;
     let luck_mult = gmst.float_or("fActorLuckSkillMult", 0.4);
-    let altar = if frostcrag_altar_bonus { 15.0 } else { 0.0 };
+    let altar = if skill_bonus.is_finite() { skill_bonus } else { 0.0 };
     (f32::from(base_alchemy) + luck_base + luck_mult * f32::from(base_luck) + altar)
         .clamp(0.0, 100.0)
 }
@@ -1506,7 +1488,7 @@ fn round_half_up_min_1(v: f32) -> u32 {
 pub fn brew_oblivion_mixture(
     base_alchemy: u8,
     base_luck: u8,
-    frostcrag_altar_bonus: bool,
+    skill_bonus: f32,
     kit: &AlchemyApparatusKit,
     shared_effects: &[AlchemyEffectInput],
     ingredient_weights: &[f32],
@@ -1519,10 +1501,10 @@ pub fn brew_oblivion_mixture(
         return None;
     }
 
-    let eff_alc = effective_alchemy_skill(base_alchemy, base_luck, frostcrag_altar_bonus, gmst);
-    let mort_mult = gmst.float_or("fPotionMortPestleMult", 0.25) * 100.0; // 25.0
+    let eff_alc = effective_alchemy_skill(base_alchemy, base_luck, skill_bonus, gmst);
+    let mort_mult = gmst.float_or("fPotionMortPestleMult", 1.0) * 100.0;
     let m_eff = eff_alc + kit.mortar.strength() * mort_mult;
-    let cost_scale = gmst.float_or("fMagicCostScale", 1.28);
+    let cost_scale = gmst.float_or("fMagicCostScale", 1.0);
 
     // Potion iff >= 1 positive effect (Dispel counts as positive); else Poison.
     let is_potion = shared_effects
@@ -1590,7 +1572,7 @@ pub fn brew_oblivion_mixture(
         });
     }
 
-    let gold_mult = gmst.float_or("fPotionGoldValueMult", 0.45);
+    let gold_mult = gmst.float_or("fPotionGoldValueMult", 1.0);
     let gold_value = (m_eff * gold_mult).floor() as i32;
     let avg_weight =
         ingredient_weights.iter().copied().sum::<f32>() / (ingredient_weights.len() as f32);
@@ -1829,7 +1811,7 @@ pub fn enchant_weapon_on_strike(
     let total_charge = soul.charge_capacity(gmst);
     let uses = ((total_charge as f32) / strike_cost).floor().max(0.0) as u32;
     let value_added = (e.weapon_points_mult * (strike_cost + total_charge as f32)).round() as i32;
-    let gold_cost = (strike_cost * gmst.float_or("fEnchantmentGoldMult", 10.0)).round() as i32;
+    let gold_cost = (strike_cost * gmst.float_or("fEnchantmentGoldMult", 1.0)).round() as i32;
     Ok(WeaponEnchantmentResult {
         total_charge,
         strike_cost,
