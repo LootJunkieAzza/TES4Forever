@@ -144,6 +144,17 @@ pub fn enqueue_oblivion_menu(game: &mut Game<'_>, kind: OblivionMenuKind) -> boo
     true
 }
 
+/// Open the creator and publish its UI request as one TES4 operation.
+pub fn open_race_creator(game: &mut Game<'_>) {
+    if !game.is_oblivion() {
+        return;
+    }
+    enqueue_oblivion_menu(game, OblivionMenuKind::RaceMenu);
+    game.race_menu = crate::game::RaceMenu::Creator;
+    game.race_menu_studio = false;
+    game.open_menu(crate::game::menus::RACE);
+}
+
 /// Pops and returns the earliest recognized Oblivion menu request from
 /// `game.oblivion_scripts.menu_requests`, leaving any non-menu entries (such as
 /// console toggle markers) intact. Returns `None` on FNV/TTW.
@@ -322,8 +333,7 @@ pub fn apply_class_menu(
     state.major_skills = selection.major_skills;
 
     // Recompute starting skill bases cleanly while preserving earned skill deltas
-    // across BOTH initial class selection (e.g., tutorial skill-ups) and sewer-exit
-    // re-edits in any order.
+    // across initial class selection and later edits.
     for skill in OblivionSkill::ALL {
         let idx = skill.index();
         let mut new_base = BASE_SKILL_START;
@@ -886,10 +896,6 @@ pub fn perform_service_recharge(
 }
 
 // ============================================================================
-// 4. Black Soul Gem / Dark Fissure Necromancer Altar (Shade of the Revenant)
-// ============================================================================
-
-// ============================================================================
 // 5. Oblivion Console Command Parity Dispatcher
 // ============================================================================
 
@@ -1117,3 +1123,6 @@ fn cmd_psb(game: &mut Game<'_>) -> Result<Vec<String>, String> {
         state.known_spells.len()
     )])
 }
+
+mod records;
+pub use records::{ChargenRecords, RaceRecord};

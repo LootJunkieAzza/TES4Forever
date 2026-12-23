@@ -13,6 +13,31 @@ use fnv_util::words::{tr, trf};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// [design] Median authored own coefficients for this race and sex. No samples
+/// means no delta over the race face. Never bake the race face into both layers.
+pub(crate) fn authored_face_delta(catalogue: &fnv_actor::creator::Catalogue, race: FormId, female: bool) -> FaceGen {
+    let faces: Vec<_> = catalogue.faces.iter()
+        .filter(|f| f.race == race && f.female == female && f.npc != FormId::PLAYER_BASE)
+        .map(|f| &f.facegen)
+        .collect();
+    let mut out = fnv_actor::creator::full(&FaceGen::default());
+    let mut values = Vec::with_capacity(faces.len());
+    let mut median = |dst: &mut [f64], get: fn(&FaceGen) -> &[f64]| {
+        for (i, x) in dst.iter_mut().enumerate() {
+            values.clear();
+            values.extend(faces.iter().filter_map(|f| get(f).get(i).copied().filter(|v| v.is_finite())));
+            if !values.is_empty() {
+                values.sort_by(f64::total_cmp);
+                let n = values.len();
+                *x = (values[(n - 1) / 2] + values[n / 2]) * 0.5;
+            }
+        }
+    };
+    median(&mut out.fggs, |fg| &fg.fggs);
+    median(&mut out.fgts, |fg| &fg.fgts);
+    out
+}
+
 /// The tabs, in order [design].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -825,10 +850,17 @@ impl Model {
                 self.fit_to_race();
                 // A face shaped for one sex reads as that sex on the other's head
                 // [observed: the record's male values on the female head, smoke run
-                // screenshot]: the other sex starts from the race's first starting face.
+                // screenshot]: the other sex starts from the race's first starting face,
+                // or on Oblivion (which has no preset NPCs) from the per-sex authored median.
                 if let Some(p) = self.data.catalogue.presets(self.look.race, self.look.female).first() {
                     self.look.facegen = p.facegen.clone();
                     self.preset = 1;
+                } else if nvf_assets::data::oblivion_game() {
+                    self.look.facegen = authored_face_delta(
+                        &self.data.catalogue,
+                        self.look.race,
+                        self.look.female,
+                    );
                 }
             }
             Row::Race => {
@@ -838,6 +870,15 @@ impl Model {
                     self.look.race = r.id;
                 }
                 self.fit_to_race();
+                if nvf_assets::data::oblivion_game()
+                    && self.data.catalogue.presets(self.look.race, self.look.female).is_empty()
+                {
+                    self.look.facegen = authored_face_delta(
+                        &self.data.catalogue,
+                        self.look.race,
+                        self.look.female,
+                    );
+                }
             }
             Row::Preset => {
                 let presets = self.data.catalogue.presets(self.look.race, self.look.female);

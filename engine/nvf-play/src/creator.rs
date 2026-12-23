@@ -363,7 +363,10 @@ fn sync(
     tweaks: Option<Res<crate::tweaks::TweakSettings>>,
     world: Option<Res<crate::PlayWorld>>,
 ) {
-    let open = script.as_deref().and_then(crate::chargen::open_code) == Some(menus::RACE) && data.is_some();
+    // TES4 renders its own race panel and owns the confirmation callback.
+    let open = !nvf_assets::data::oblivion_game()
+        && script.as_deref().and_then(crate::chargen::open_code) == Some(menus::RACE)
+        && data.is_some();
     if open == st.model.is_some() {
         return;
     }

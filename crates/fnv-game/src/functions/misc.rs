@@ -476,6 +476,10 @@ pub fn get_player_name(g: &mut Game, _ctx: &Ctx, _a: &Args) -> Result<Value, Str
 
 /// ShowRaceMenu: the race menu.
 pub fn show_race_menu(g: &mut Game, _ctx: &Ctx, _a: &Args) -> Result<Value, String> {
+    if g.is_oblivion() {
+        crate::oblivion_chargen::open_race_creator(g);
+        return Ok(Value::ZERO);
+    }
     g.race_menu = crate::game::RaceMenu::Creator;
     g.race_menu_studio = false;
     open(g, menus::RACE)
