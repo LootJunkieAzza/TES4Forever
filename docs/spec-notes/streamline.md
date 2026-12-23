@@ -1,6 +1,6 @@
 # NVIDIA Streamline (DLSS Super Resolution through Vulkan)
 
-An optional renderer feature of NVForever's own, not a claim about the original game. What
+An optional renderer feature of TES4Forever's own, not a claim about the original game. What
 NVIDIA Streamline 2.14.16 expects of a host and does on its side, as far as
 `engine/nvforever/src/dlss/` relies on it. Design, decisions and the spike's results:
 [dlss-upscaling](../design/dlss-upscaling.md).
@@ -41,7 +41,7 @@ words; no NVIDIA text or code is reproduced here beyond names.
 - [documented] Streamline's header helper does this: it verifies the primary signature with
   `WinVerifyTrust`, then compares the public key of the nested (secondary) signature's signer
   with a key it carries (`include/sl_security.h:134-459`, the key at `:274-301`). It does not
-  show that the nested signature signs the file. NVForever's translation:
+  show that the nested signature signs the file. TES4Forever's translation:
   `crates/nvf-dlss-files/src/security.rs`, whose comment holds the open point.
 
 ## Loading and initialisation
@@ -93,13 +93,13 @@ words; no NVIDIA text or code is reproduced here beyond names.
 - [documented] The structures share a header of a 16-byte type GUID and a version, chained by a
   `next` pointer, and Streamline finds a structure by all of the GUID
   (`include/sl_struct.h:32-41, 108-115`). Zeroed memory does not reproduce the constructors'
-  defaults, so NVForever's `ffi.rs` writes each default out and tests the layouts.
+  defaults, so TES4Forever's `ffi.rs` writes each default out and tests the layouts.
 
 ## Modes and sizes
 
 - [documented] DLSS's modes are a 32-bit enumeration, in order from 0: off, max performance,
   balanced, max quality, ultra performance, ultra quality, DLAA (`include/sl_dlss.h:34-44`), so
-  max quality is 3 and DLAA 6. NVForever's mapping from its qualities: the design note, "The
+  max quality is 3 and DLAA 6. TES4Forever's mapping from its qualities: the design note, "The
   quality mapping".
 - [documented] `slDLSSGetOptimalSettings` takes DLSS's options (the mode and output size among
   them) and fills a `DLSSOptimalSettings` (`include/sl_dlss.h:151, 177-180`): the render size to
@@ -112,11 +112,11 @@ words; no NVIDIA text or code is reproduced here beyond names.
   https://raw.githubusercontent.com/NVIDIA/DLSS/main/doc/DLSS_Programming_Guide_Release.pdf)
   gives a base of 8 phases times the square of the display-to-render ratio, with a minimum per
   mode in its table: 8 for DLAA, 18 for Quality, 24 for Balanced, 32 for Performance and 72
-  for Ultra Performance. NVForever rounds the product up and takes at least the minimum
+  for Ultra Performance. TES4Forever rounds the product up and takes at least the minimum
   (`engine/nvforever/src/dlss/sizing.rs`).
 - [documented] The texture mip bias: the same guide (§3.5 "Mip-Map Bias", p. 14) gives the
   native bias plus log2 of the render width over the display width, minus one, plus a small
-  tuning term. NVForever uses a native bias and tuning term of 0 (`dlss/sizing.rs`).
+  tuning term. TES4Forever uses a native bias and tuning term of 0 (`dlss/sizing.rs`).
 - [documented] Jitter offsets are given in pixels (`ProgrammingGuideDLSS.md:340`).
 
 ## DLSS presets
@@ -143,7 +143,7 @@ words; no NVIDIA text or code is reproduced here beyond names.
 - [observed: the main session's runs at 1280x720 with DLSS 310.9.16, 2026-11-12, every preset
   left `eDefault`] NGX's log said it used the title default preset K for DLAA, Quality and
   Balanced, M for Performance and L for Ultra Performance, as the header's notes say.
-- NVForever offers Default, K, L, M and J (design note, "The DLSS model").
+- TES4Forever offers Default, K, L, M and J (design note, "The DLSS model").
 
 ## Evaluate
 
@@ -279,7 +279,7 @@ v2.14.16, commit 94da85b6594e6c5109e84f995f5969811014c71f (MIT), read 2026-11-24
   Display sync Off: 96.5 real / 385 presented frames a second with `eBlockNoClientQueues` against
   91.0 / 364 with the default (+6%), latency within noise, no present errors (design:
   [dlss-frame-generation](../design/dlss-frame-generation.md) "Queue parallelism"). [hypothesis]
-  NVForever submits on one queue, so the gain comes from the next frame's work running beside
+  TES4Forever submits on one queue, so the gain comes from the next frame's work running beside
   DLSS-G's own queues rather than from other queues of the game's.
 
 ## NVIDIA's updater
@@ -299,8 +299,8 @@ v2.14.16, commit 94da85b6594e6c5109e84f995f5969811014c71f (MIT), read 2026-11-24
   (`src/pluginManager.cpp:994-1049`).
 - [observed] In the spike's runs (2026-11-12), NGX's own log lines show it looking for DLSS in
   NVIDIA's model cache (`C:\ProgramData\NVIDIA\NGX\models`) before loading the player's
-  `nvngx_dlss.dll`, which it then used. [hypothesis] A DLSS in that cache for NVForever's ids
+  `nvngx_dlss.dll`, which it then used. [hypothesis] A DLSS in that cache for TES4Forever's ids
   would be used instead of the player's file; NVIDIA does not document the choice.
 
-Sources, licences and NVForever's translation of the headers: `engine/nvforever/src/dlss/`
+Sources, licences and TES4Forever's translation of the headers: `engine/nvforever/src/dlss/`
 (ffi.rs, security.rs); the vendored change for the Vulkan library: `engine/vendor/README.md`.

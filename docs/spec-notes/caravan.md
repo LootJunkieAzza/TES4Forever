@@ -34,7 +34,7 @@ owner, 2026-10-19), 43 screenshots of a game against Ringo taken by the owner
 - The game limits some players set (five games) are kept by their dialogue scripts, not by
   the menu [observed: `set 0x00157F76.inashcaravangames to … + 1` beside the call].
 - Refused, with a corner message, when the player owns fewer than 30 cards [hypothesis:
-  the words and the refusal are NVForever's].
+  the words and the refusal are TES4Forever's].
 
 ## 2. Cards and decks
 
@@ -51,14 +51,14 @@ owner, 2026-10-19), 43 screenshots of a game against Ringo taken by the owner
   to the player's inventory or the player activates it in the world, runs
   `AddCardToPlayer` and takes the card away (`RemoveMe`, or `Disable` + `MarkForDelete`)
   [observed: SCPT 0x0015D7B0]. `AddCardToPlayer` "adds a playing card to the player's
-  Caravan deck" [documented: GECK wiki]. NVForever keeps the player's cards as a list of
+  Caravan deck" [documented: GECK wiki]. TES4Forever keeps the player's cards as a list of
   card forms (`PlayerState::caravan.cards`), saved with the game.
 - Ringo's Caravan Deck item (MISC `CaravanDeck`) moves every item of container 0x0015D8B1
   to the player the first time it is added [observed: `CaravanDeckScript`], so each of
   those cards goes through the card script above. RemoveAllItems therefore runs OnAdd
   on what it moves into a container (once per stack, as AddItem once per call)
   [hypothesis: the GECK wiki's OnAdd runs when the object is added to a container; until
-  2026-10-23 NVForever ran none and the player owned 0 cards after Ringo's gift, owner's
+  2026-10-23 TES4Forever ran none and the player owned 0 cards after Ringo's gift, owner's
   playtest list 7 item 8].
 
 ### 2.1 The card's shape (2026-11-12)
@@ -78,7 +78,7 @@ owner, 2026-10-19), 43 screenshots of a game against Ringo taken by the owner
   picture is inset, and nothing lies past 0 to 1. The picture's corners outside the
   outline are near white (an `fffaff` texel at 0,0 outside the drawn grey arc) and are
   never drawn [observed: cardb_s09.dds].
-- NVForever draws a Caravan or poker card as that outline fitted to the card's size, the
+- TES4Forever draws a Caravan or poker card as that outline fitted to the card's size, the
   picture laid on it as on the whole rectangle (`card_shape.rs`) [design]. Before
   2026-11-12 the card was a full rectangle and its square corners showed past the rounded
   ones [design]. Blackjack draws the game's own card
@@ -101,7 +101,7 @@ From the screenshots [observed] and the in-game help `HelpCaravanBetting` [docum
 - Auto Match sets the ante to the bid (no more than the player's funds or the opponent's).
   Raise adds a tenth of the bid (at least 1) up to one and a half times the bid [design:
   the fandom wiki says opponents raise to about half again their bid; the step is
-  NVForever's]. An opponent with nothing to bid plays for nothing (Accept at 0) [design].
+  TES4Forever's]. An opponent with nothing to bid plays for nothing (Accept at 0) [design].
 - Caps, NCR dollars and Legion coins are bet (§3.1).
 - The pot is twice the ante. The player's ante is taken at Accept; the winner gets the
   pot, so the opponent's ante leaves its caps (merchant container first) when the player
@@ -205,7 +205,7 @@ Not the original's (unknown: it is in the executable) [design]:
 ## 7. Results (last screen)
 
 "Press Any Button to Continue", "Winnings to Date:", "Losses to Date:", "Win/Loss
-Totals:", "Biggest Ante Pot Won:" over the betting table [observed]. NVForever keeps these
+Totals:", "Biggest Ante Pot Won:" over the betting table [observed]. TES4Forever keeps these
 per opponent (`PlayerState::caravan.records`, saved) [hypothesis: the screenshot after the
 first game against Ringo reads 18, 0, 1/0, 18].
 
@@ -218,7 +218,7 @@ Misc statistics: Caravan Games Won and Caravan Games Lost are counted (misc-stat
   `opponent_<track>_<n>`, seven places a track) holding four cards each (the card and up to
   three face cards over it, each a quarter card to the right), the decks and the hands; they
   have no animation sequences, and where the original puts them at run time is not known
-  (the player's places lie off the table model) [observed: the files' nodes]. NVForever's
+  (the player's places lie off the table model) [observed: the files' nodes]. TES4Forever's
   game screen is drawn in 3D its own way instead (nvforever `caravan_view.rs`) [design]:
   the planks (`nv_caravan-table01.dds` and its normal map) and the cards' own textures as
   lit, shadowed cards, seen straight down where the flat screen puts them, so the screen's
@@ -254,7 +254,7 @@ source code were never consulted.
   `BetterCaravanConfig::load_from_game` reads `Data\NVSE\Plugins\BetterCaravan.ini`
   first [documented: Better Caravan v1.9 archive install path
   `Data\NVSE\Plugins\BetterCaravan.ini`] and falls back to
-  `Data\Config\BetterCaravan.ini` [design: NVForever fallback lookup path, not stated in
+  `Data\Config\BetterCaravan.ini` [design: TES4Forever fallback lookup path, not stated in
   Better Caravan v1.9's shipped package or Nexus page] through `ModFiles` and the Data
   VFS. When neither file exists, every option defaults to off (`false` / `0` / `None`),
   leaving unmodded vanilla Caravan rules, visuals, key bindings, RNG draws, and AI
@@ -267,22 +267,22 @@ source code were never consulted.
 - **AI options** (`bAiFixes`, `bImprovedAI`) [documented: key names and comments in
   Better Caravan v1.9 shipped `Data\NVSE\Plugins\BetterCaravan.ini` ("; fix various
   oversights in the AI", "; make various changes to improve NPC win detection");
-  **design: `bAiFixes` and `bImprovedAI` are NVForever's own scoring heuristics on top of
+  **design: `bAiFixes` and `bImprovedAI` are TES4Forever's own scoring heuristics on top of
   §6's `evaluate`/`choose`, NOT Better Caravan's AI implementation**]:
   - When both are off, `choose_with_config` delegates directly to vanilla `choose`.
-  - `bAiFixes` [design: NVForever heuristic]: deterministically prefers immediate wins
+  - `bAiFixes` [design: TES4Forever heuristic]: deterministically prefers immediate wins
     and avoids immediate losses without noise/attack penalties overriding them; rewards
     busting an opponent caravan over 26 and penalizes sabotaging one's own winning
     caravan, discarding a non-busted track, or playing a face card that helps/un-busts
     an opponent's caravan.
-  - `bImprovedAI` [design: NVForever heuristic]: adds table-state win-threat detection
+  - `bImprovedAI` [design: TES4Forever heuristic]: adds table-state win-threat detection
     (heavily rewards breaking an opponent's 2-track lead, penalizes leaving the opponent
     at 2 winning tracks, rewards securing a 2nd winning track and stronger 21–26 totals,
     and lowers low-skill noise and attack hesitation).
 - **Move preview and winning highlight** (`bPreviewMoveResult`,
   `bHighlightWinningCaravans`) [documented: Better Caravan v1.9 shipped
   `Data\NVSE\Plugins\BetterCaravan.ini` comments ("; show the resulting caravan values
-  when hovering over a move", "; highlight winning caravans in white"); design: NVForever
+  when hovering over a move", "; highlight winning caravans in white"); design: TES4Forever
   display formatting]:
   - `bHighlightWinningCaravans`: renders any caravan currently winning its track (21–26
     and ahead of the opponent) in white (`Color::WHITE`) instead of amber.

@@ -12,6 +12,8 @@ pub mod ai_save_plugin;
 pub mod combat_render;
 pub mod havok_objects;
 pub mod landscape;
+#[cfg(test)]
+mod speedtree_live_parity_tests;
 pub mod magic_render;
 pub mod oblivion_actor_fire;
 pub mod oblivion_ai_save;
@@ -64,7 +66,6 @@ impl Plugin for OblivionPlayPlugin {
         app.add_systems(
             Update,
             (
-                ai::sync_prison_wall,
                 pilot::auto_confirm_chargen_for_pilot
                     .after(nvf_play::chargen::ChargenSet)
                     .run_if(resource_exists::<pilot::PilotActive>),
@@ -159,6 +160,3 @@ pub fn world_unheld(menus: Option<Res<nvf_play::chargen::ChargenMenus>>) -> bool
     !matches!(menus.as_deref().and_then(|m| m.open.as_ref()),
         Some(nvf_play::chargen::OpenMenu::Oblivion(_)))
 }
-
-#[cfg(test)]
-mod speedtree_live_parity_tests;

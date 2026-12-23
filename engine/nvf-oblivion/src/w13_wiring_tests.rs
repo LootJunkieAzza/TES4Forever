@@ -4,70 +4,16 @@
 //! - `nvf_play::oblivion_audio::{OblivionAudioCatalog, strip_music_root}` + `music.rs`
 //! - `nvf_play::oblivion_lip_sync::OblivionLipSyncState`
 
-use fnv_game::oblivion_gmst::{GmstValue, OblivionGmstTable};
 use fnv_sim::FormId;
 use nvf_play::music::oblivion_folder_for_place;
 use nvf_play::oblivion_audio::{
     all_ui_sfx_bsa_paths, strip_music_root, CreatureSoundType, OblivionAudioCatalog,
     OblivionUiSfx,
 };
-use crate::oblivion_combat::OblivionCombatState;
-use crate::oblivion_gmsts::OblivionGmsts;
 use crate::oblivion_lip_sync::{Lip, OblivionLip, OblivionLipSyncState, OblivionViseme};
-use crate::oblivion_menu::live_submenus::{
-    uesp_bribe_cost_with_gmst, uesp_haggle_accepted_with_gmst, uesp_training_cost_with_gmst,
-};
 use nvf_play::ui_sounds::{oblivion_ui_sfx, oblivion_ui_sound_path, UiEvent, UiMenu};
 use std::collections::HashSet;
 use std::sync::Arc;
-
-#[test]
-fn oblivion_gmsts_resource_reads_overrides_and_drives_live_consumers() {
-    let defaults = OblivionGmsts::default();
-    assert!(!defaults.loaded);
-    assert!((defaults.float_or("fMaxArmorRating", 0.0) - 85.0).abs() < 1e-4);
-    assert_eq!(defaults.barter().extra_barter_gold_master, 500);
-    assert_eq!(defaults.training_and_luck().trainings_per_level, 5);
-    assert!((defaults.enchanting().recharge_gold_mult - 1.0).abs() < 1e-4);
-
-    // Override key TES4 GMSTs and verify live consumer formulas respond directly.
-    let custom_table = OblivionGmstTable::from_esm_overrides([
-        ("fMaxArmorRating".to_string(), GmstValue::Float(90.0)),
-        ("fBarterHaggleBase".to_string(), GmstValue::Float(0.25)),
-        ("fBarterHaggleMax".to_string(), GmstValue::Float(50.0)),
-        ("fTrainingCostMult".to_string(), GmstValue::Float(15.0)),
-        ("iTrainingSkills".to_string(), GmstValue::Int(8)),
-        ("fBribeScale".to_string(), GmstValue::Float(2.0)),
-        ("fDifficultyDamageMultiplier".to_string(), GmstValue::Float(6.0)),
-        ("fRechargeGoldMult".to_string(), GmstValue::Float(1.5)),
-    ]);
-    let gmsts = OblivionGmsts::from_table(custom_table);
-    assert!(gmsts.loaded);
-    assert_eq!(gmsts.esm_overrides, 8);
-    assert!((gmsts.float_or("fMaxArmorRating", 0.0) - 90.0).abs() < 1e-4);
-    assert!((gmsts.float_or("fDifficultyDamageMultiplier", 0.0) - 6.0).abs() < 1e-4);
-    assert!((gmsts.enchanting().recharge_gold_mult - 1.5).abs() < 1e-4);
-    assert_eq!(gmsts.training_and_luck().trainings_per_level, 8);
-
-    // Training cost scales with overridden `fTrainingCostMult`.
-    assert_eq!(uesp_training_cost_with_gmst(20, gmsts.training_and_luck()), 300);
-
-    // Bribe cost scales with overridden `fBribeScale`.
-    let default_bribe = uesp_bribe_cost_with_gmst(10, 20, defaults.persuasion_bribe());
-    let doubled_bribe = uesp_bribe_cost_with_gmst(10, 20, gmsts.persuasion_bribe());
-    assert!(doubled_bribe > default_bribe);
-
-    // Lower `fBarterHaggleBase` accepts a much steeper slider position than default.
-    assert!(!uesp_haggle_accepted_with_gmst(25, 50, 30, 50, 50, 30, defaults.barter()));
-    assert!(uesp_haggle_accepted_with_gmst(25, 50, 30, 50, 50, 30, gmsts.barter()));
-
-    // Combat state armor rating cap obeys `max_armor_rating`.
-    let mut combat = OblivionCombatState::default();
-    assert!((combat.max_armor_rating - 85.0).abs() < 1e-4);
-    combat.max_armor_rating = gmsts.float_or("fMaxArmorRating", 85.0);
-    combat.magic_armor_rating_bonus = 95.0;
-    assert!((combat.current_armor_rating() - 90.0).abs() < 1e-4);
-}
 
 #[test]
 fn oblivion_ui_sfx_and_music_helpers_reuse_verified_catalog_paths() {
@@ -104,7 +50,7 @@ fn oblivion_ui_sfx_and_music_helpers_reuse_verified_catalog_paths() {
         Some("sound\\fx\\ui\\ui_stats_skillup.wav")
     );
 
-    // Every emitted UI sound path belongs to the verified 56-WAV BSA catalog.
+    // Every emitted UI sound path belongs to the 56-WAV BSA catalog.
     let catalog_set: HashSet<&'static str> = all_ui_sfx_bsa_paths().collect();
     for menu in [
         UiMenu::Inventory,

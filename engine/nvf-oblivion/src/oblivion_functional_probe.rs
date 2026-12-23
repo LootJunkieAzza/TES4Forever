@@ -1,4 +1,4 @@
-//! Gated functional probe & affirmative proof event stream (`T141` / `ENGINE-LOG-HOOKS-NEEDED.md`).
+//! Gated functional probe & affirmative proof event stream.
 //!
 //! Strictly inactive unless `NVF_PLAY_TEST_FUNCTIONS` points to a valid `request.json` file
 //! (or a `proof <id>` step is explicitly scheduled via `NVF_PLAY_TEST_SCRIPT`).
@@ -399,7 +399,7 @@ fn cold_checkpoint(world: &World) {
 }
 
 /// Builds the 6 independent canonical state-group digests (`magic`, `world`, `combat`,
-/// `ai`, `inventory`, `quest`) required by `ENGINE-LOG-HOOKS-NEEDED.md` for `save` / `reload`.
+/// `ai`, `inventory`, `quest`) for `save` / `reload`.
 pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String> {
     let mut out = BTreeMap::new();
 

@@ -15,7 +15,7 @@ engine's `engine/nvf-play/src/save.rs` and `activate.rs`.
   [documented: GECK wiki SystemSave, Notes]. The coverage table counts 5 calls in shipped
   scripts [observed: docs/design/script-function-coverage.md].
 
-NVForever: the game layer counts the call (`UiRequests::system_saves`); the engine writes
+TES4Forever: the game layer counts the call (`UiRequests::system_saves`); the engine writes
 the slot `systemsave` (`fnv_save::SYSTEM_NAME`, kind `system`) at the end of the frame,
 keeping the previous file as `.bak` as the other rolling slots do. The pause menu's Save
 button always makes a new save, so the slot is never offered for saving over; the load
@@ -32,7 +32,7 @@ time; the one base-game use is before a battle the player must not lose].
 - It has the limits of saving by hand: it fails while a message box shows [documented:
   GECK wiki ForceSave, Notes].
 
-NVForever: the game layer counts the call (`UiRequests::force_saves`); the engine names a
+TES4Forever: the game layer counts the call (`UiRequests::force_saves`); the engine names a
 new save as the pause menu's Save button does (`Save <n>`, one past the highest such name
 in the saves folder) and queues it as a save by hand. When saving is not allowed at the end
 of that frame, it is not made, and the console's log says why, as for a save asked for by
@@ -55,7 +55,7 @@ player who turns script saves off does not want these either].
 - The wiki does not say what is returned, what happens when the crosshair hits nothing,
   how the new reference is turned, or what maxDistance defaults to.
 
-NVForever:
+TES4Forever:
 
 - The engine casts the crosshair's ray (the activation ray of `activate.rs`, from about
   the player's eye along the view; in third person the camera's line through the
@@ -77,4 +77,4 @@ NVForever:
 - Whether the original's SystemSave waits or fails when called during a conversation or a
   menu; whether ForceSave waits for a conversation to end.
 - PlaceAtReticle's default maxDistance, its return value, the new reference's heading, and
-  whether it is lifted off the surface it lands on (NVForever puts it exactly at the hit).
+  whether it is lifted off the surface it lands on (TES4Forever puts it exactly at the hit).

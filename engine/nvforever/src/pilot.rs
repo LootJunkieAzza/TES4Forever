@@ -5677,9 +5677,6 @@ fn step(p: &mut Pilot, h: &mut Hands) -> Option<Option<String>> {
     match &a {
         Action::Note { .. } => Some(None),
         Action::MovePlayer { to } => {
-            if matches!(p.phase, Phase::Begin) && p.now - p.step_from < WAIT_CAP
-                && nvf_oblivion::ai::pilot_prison_approach(to, h.script, h.sim, h.player, h.intent)
-            { return None; }
             // The actor walked to came and is talking to the player: the player is with
             // it (Sunny comes to Ringo's with her own package and line; leaving that
             // conversation to walk to her lost her Say Once greeting and the fight).

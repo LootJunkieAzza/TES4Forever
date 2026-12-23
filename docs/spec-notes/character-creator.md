@@ -1,8 +1,8 @@
-# Spec note: the character creator (NVForever's race menu)
+# Spec note: the character creator (TES4Forever's race menu)
 
 Tags as in `chargen.md`: `[documented]` cites a source, `[observed]` says what was
 measured on the owner's install (FNV 1.4.0.525, the ten masters), `[hypothesis]` is not
-confirmed, `[design]` is NVForever's own choice, `[owner]` is the owner's word.
+confirmed, `[design]` is TES4Forever's own choice, `[owner]` is the owner's word.
 
 The owner asked for it (2026-10-16) [owner]: "design me a character creator for the game
 i really dont like the original so i want something new in design without having to add
@@ -142,7 +142,7 @@ reader; full tables kept in the session notes, not in the repository).
   all 1.0, the player's NAM7 weight 0. Height: RACE DATA and NPC_ NAM6 only.
 - **Pre-baked faces**: `textures\characters\facemods\` holds 3,034 per-NPC face textures
   (and `bodymods\`); the player has none [hypothesis: the game draws NPCs from them and
-  computes the player's face]. NVForever computes every face from the `.egt` (actors.md
+  computes the player's face]. TES4Forever computes every face from the `.egt` (actors.md
   §4), so nothing changes for the creator.
 - **Glasses and hats**: 14 eyeglasses (ARMO, Eye Glasses slot), 155 playable headwear
   items — gear, not appearance.
@@ -165,7 +165,7 @@ reader; full tables kept in the session notes, not in the repository).
   of the range (age in years).
 - **Not offered**: the gender control (the head mesh is per sex), the race-morph
   controls (the race is chosen as a whole; its baseline is the race's own FaceGen
-  values), the hair length (LNAM: NVForever does not draw it).
+  values), the hair length (LNAM: TES4Forever does not draw it).
 - Without `si.ctl` the creator still offers races, hair, beards, brows, eyes, colours,
   starting faces and Randomise, with no sliders (and says so in the log).
 
@@ -398,7 +398,7 @@ The rules:
   "Weathered" switch could swap to it [design idea; whether the game lets a player be
   one is not known].
 - **Height**: RACE DATA height × a player scale (e.g. 0.95–1.05) would be easy in
-  NVForever; the original keeps the player at the race's height [hypothesis].
+  TES4Forever; the original keeps the player at the race's height [hypothesis].
 - **Hair colour names**: the swatches could carry the `sHairColor` names if a mapping
   from name to colour is settled (the data has none).
 - **Brows per sex**: both brows are offered to both sexes; `EyebrowM` / `EyebrowF` by

@@ -5,7 +5,7 @@
 <https://www.nexusmods.com/newvegas/mods/100118>. Permission: "Everything in this mod is
 free to use" [documented: the mod's Nexus description, read 2026-11-24], and Luke2172's
 own words to the contributor on 2026-11-24: "Please use my resources however you want
-just give credit as appropriate." NVForever's game is a clean-room reimplementation from
+just give credit as appropriate." TES4Forever's game is a clean-room reimplementation from
 the mod's public files; no script text is copied (LEGAL.md).
 
 Clean-room notes. Plain-language paraphrase of the mod's scripts, menu XML, ESP and meshes; no
@@ -254,7 +254,7 @@ Other edits in those cells [observed: ESP; base names looked up in FalloutNV.esm
 - Darts are placed with yaw = board yaw, no pitch/roll, scale k.
 - Unclear: the exact meaning of the JIP camera-rotate mode arguments used to lock the view; only
   the end result (fixed view at the position above) is clear.
-- **NVForever's view** [design]: not the mod's free camera.
+- **TES4Forever's view** [design]: not the mod's free camera.
   On the player's own turn the view is their eyes at the throw line, first person, and the dart
   is drawn only once it leaves the hand, so nothing stands between the eye and the board. On
   the other side's turn, on the menus and after the match, a fixed camera behind the line shows

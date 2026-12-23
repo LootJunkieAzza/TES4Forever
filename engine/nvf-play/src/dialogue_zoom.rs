@@ -172,7 +172,7 @@ pub struct Framing {
     pub from_top: f32,
 }
 
-/// TES IV: Oblivion dialogue framing (`ref_25.jpg`, `ref_29.jpg`, `T113 P0 R25`):
+/// TES IV: Oblivion dialogue framing (`ref_25.jpg`, `ref_29.jpg`):
 /// bust shot giving helmets/crowns comfortable headroom while keeping face centered.
 pub const OBLIVION_HEAD_SHARE: f32 = 0.42;
 pub const OBLIVION_FACE_FROM_TOP: f32 = 0.40;
@@ -549,7 +549,7 @@ pub(crate) fn track(
         let mut d = distance(eye, point);
         // Check camera-to-speaker-head line of sight against static world geometry
         // (tables, pillars, counters, walls) in Oblivion so inn conversations
-        // (e.g. Velus Hosidius, T113 P0 R20/R25/R29) do not zoom straight into an occluder.
+        // (e.g. Velus Hosidius) do not zoom straight into an occluder.
         if nvf_assets::data::oblivion_game() && vats_target.is_none() && d > 24.0 {
             let inv = 1.0 / d;
             let dir = [(point[0] - eye[0]) * inv, (point[1] - eye[1]) * inv, (point[2] - eye[2]) * inv];

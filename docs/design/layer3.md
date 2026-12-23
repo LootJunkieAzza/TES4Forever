@@ -69,7 +69,7 @@ game share the asset plugins:
 | `nvf-viewer` | the M2 asset viewer, unchanged in behaviour |
 | `nvforever` | the game binary; at M3 a free-camera explorer. `world.rs` (streaming, references), `terrain.rs`, `fly.rs` |
 
-`nvforever --data <Data> [--world W] [--cell EDID|x,y] [--pos x,y,z] [--heading deg]
+`tes4forever --data <Data> [--world W] [--cell EDID|x,y] [--pos x,y,z] [--heading deg]
 [--pitch deg] [--radius n] [--screenshot out.png] [--size WxH] [--hide text,...]`
 
 What it does now:
@@ -198,7 +198,7 @@ What it does now:
   untextured water-height shape is skipped (water planes cover it).
   Within `--lodgen-radius` chunks (default 4) the game's chunks are replaced by terrain
   generated from the LAND records at 4 × their texture resolution, cut out exactly
-  around the loaded cells and cached in NVForever's home (docs/design/generated-lod.md). Interim rules, to compare with screenshots. Dark boxes on
+  around the loaded cells and cached in TES4Forever's home (docs/design/generated-lod.md). Interim rules, to compare with screenshots. Dark boxes on
   ridges (the "checkerboard squares" seen east of Goodsprings) are object LOD block
   geometry over cells beyond the 5 × 5 loaded square, not a fade dither: they stay with
   `--tree-distance 0`, vanish with `--no-lod` (with the hill) and with `--radius 4`, which
@@ -316,7 +316,7 @@ game units unchanged.
    terrain and object LOD from the game's LOD meshes and textures (world.md §7).
 10. **Image parity** (tooling done, waiting for reference frames): the lab's `image`
    comparator (`parity-lab/fnvlab/image.py`: PNG/BMP decoding, SSIM, colour error, masks,
-   tile breakdown; self-tests), `nvforever --fov --eye-height --frame-json --no-overlay`
+   tile breakdown; self-tests), `tes4forever --fov --eye-height --frame-json --no-overlay`
    (window scale factor pinned to 1 so frames are exactly `--size`),
    `parity-lab/tools/gen_layer3_frames.py` (owner's manifest → private scenarios), and
    the capture procedure in `tools/capture/README.md` §7. Rendering is deterministic:
@@ -372,7 +372,7 @@ owner once the first comparisons exist; they are then frozen like any other tole
    `fGrassStartFadeDistance=7000`, `fDefaultFOV=75`, `fDefault1stPersonFOV=55`.
    `Fallout.ini` has the same grid values but smaller fade multipliers (Items 3, Objects 5,
    Actors 6); the game reads `FalloutPrefs.ini` for these display settings [hypothesis].
-3. A first look: `cargo run --release --bin nvforever -- --data <Data> --cell Goodsprings`
+3. A first look: `cargo run --release --bin tes4forever -- --data <Data> --cell Goodsprings`
    (from `engine/`) and fly around; anything that looks wrong compared with the game is
    useful (missing or extra objects, wrong terrain textures).
 4. ~~Confirm in game that initially-disabled references are hidden at the start of a
@@ -403,7 +403,7 @@ owner once the first comparisons exist; they are then frozen like any other tole
 height sentinels, references and their flags, LAND layout with evidence, the rotation
 convention with evidence, open questions.
 `docs/spec-notes/grass.md` (new): grass types, the textures that grow them, the INI
-settings, NVForever's generation rule and how grass is drawn.
+settings, TES4Forever's generation rule and how grass is drawn.
 `docs/spec-notes/level-design.md`: Bethesda's GECK tutorials on rooms, portals,
 occlusion planes, object fade, static collections and lights, with what the renderer does
 differently (its §11.2 rows C1-C5, L1-L4).

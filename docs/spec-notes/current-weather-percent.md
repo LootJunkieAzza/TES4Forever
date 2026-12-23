@@ -75,7 +75,7 @@ existing `GetIsCurrentWeather` precedence but do not masquerade as a measured sk
 
 [design, #5492: a graphics setting does not change what scripts see, the maintainer's
 decision of 15 Dec 2026] With the Volumetric clouds row on and the archetype march able to
-draw (Physical lighting), NVForever draws a weather fade 90 real seconds longer than its WTHR
+draw (Physical lighting), TES4Forever draws a weather fade 90 real seconds longer than its WTHR
 record asks (docs/design/graphics-enhanced.md, "The length of a weather fade with the volume
 drawn"). That longer fade is the picture's alone: the sky keeps two fades, the game's
 (`SkyState::prev`, `SkyState::fade`) and the drawn one (`SkyState::look`, sky.rs `Look`). Every

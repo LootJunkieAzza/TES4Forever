@@ -1,7 +1,7 @@
 # A creature's weapon list (CREA LNAM)
 
 Which of the weapons a creature carries it fights with. Issue #6656: young golden geckos
-breathed fire in NVForever.
+breathed fire in TES4Forever.
 
 ## 1. The field
 
@@ -49,7 +49,7 @@ source text).
   `…Ghost1` to `…Ghost50` spears and bear-trap fists, not the playable spear and knife
   they drop; a behemoth's list holds its fire hydrant, not the 24 weapons of its loot.
 
-## 3. The rule NVForever follows
+## 3. The rule TES4Forever follows
 
 A creature fights with a weapon it carries only when its weapon list, as scripts left it,
 holds it; a creature with no list fights with none of its weapons, with its own attack

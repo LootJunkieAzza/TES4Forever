@@ -412,7 +412,7 @@ the same.
 
 [design] The plan has moved on from a solve on entry: the bounce light is to be solved on the GPU with
 ray queries from the first frame of a visit, live by default, with this CPU solver as the reference that
-the GPU's results are held against. Both are NVForever's own, home-grown for this engine. It comes in
+the GPU's results are held against. Both are TES4Forever's own, home-grown for this engine. It comes in
 slices; the first adds only plain data and the seams for it, on the CPU, and changes nothing that a solve
 computes:
 

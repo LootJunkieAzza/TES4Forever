@@ -1,6 +1,6 @@
 # Terminals and hacking
 
-How terminals work in NVForever: the record, the hacking game, and the terminal's own
+How terminals work in TES4Forever: the record, the hacking game, and the terminal's own
 menu. Rules: `crates/fnv-game/src/hacking.rs` (the game), `crates/fnv-game/src/terminal.rs`
 (opening, items, choosing). Engine: `engine/nvf-play/src/terminal.rs` and
 `terminal/screen.rs`. Survey: `fnvtool world terminals`; one game laid out:
@@ -61,7 +61,7 @@ blinks every 400 ms.
 
 - Header: the title line, the password prompt line, a blank line, the attempts line
   (the count, then a label) and four blocks. Lines at 1, 32 and 93 under the header's
-  top. None of the header's words is in the plugins or the menu file (§8); NVForever's
+  top. None of the header's words is in the plugins or the menu file (§8); TES4Forever's
   are `screen::words::HACK_TITLE`, `HACK_PROMPT` and `attempts(n)`.
 - Rows: an address "0xF650" (four hex digits), a space, 12 characters. Addresses go up
   12 a row; column 2 goes on from column 1 (0xF710, then 0xF71C). The dump is one run of
@@ -138,7 +138,7 @@ So the lines lie under the glare. Fallout_default.ini has `bDoRenderedTerminalSc
 archives is `textures\pipboy3000\pipboyscanlines.dds` [observed]. [hypothesis] The
 scale is the number of lines down the screen's texture.
 
-[design] So NVForever draws both, and the text keeps the terminal colour of the blocks:
+[design] So TES4Forever draws both, and the text keeps the terminal colour of the blocks:
 - Soft strokes (`screen::soften`): the terminal's own copy of font 5, each glyph in a
   cell with 3 texels of room, its coverage blurred by a Gaussian of 0.8 texels (canvas
   units) and bent (`display_blend`) so that blending in linear light over the glass gives
@@ -195,11 +195,11 @@ different), letters only: 4 letters 555, 5: 765, 6: 770, 7: 785, 8: 613, 9: 434,
 owner's screenshots is in it. [hypothesis] The game draws its words from it; nothing else
 in the data looks like a word list.
 
-[design, #1443] NVForever takes a word of letters of any script (a localized list's
+[design, #1443] TES4Forever takes a word of letters of any script (a localized list's
 words, read in the install's code page, are not ASCII), upper-cased letter by letter,
 and lays out, counts and scores words by characters, not bytes. Whether a localized
 install has a word list of its own is not known [hypothesis: not looked at]. The log's
-words (§8) are NVForever's own and are shown in the chosen language (`lang/README.md`).
+words (§8) are TES4Forever's own and are shown in the chosen language (`lang/README.md`).
 
 ## 4. How many words, how long
 
@@ -214,7 +214,7 @@ words (§8) are NVForever's own and are shown in the chosen language (`lang/READ
 - **Length** [hypothesis, the owner: "the difficulty of the word is determined by the lock
   strength"]: Very Easy 4–5, Easy 6–8, Average 9–10, Hard 11–12, Very Hard 13–15 (the
   lengths players report for Fallout 3 and New Vegas). The owner's Easy terminal had 7.
-  NVForever draws a length among those with enough words (more than twice the count).
+  TES4Forever draws a length among those with enough words (more than twice the count).
 - **Leveled** flag: not applied; how the level follows the player's level is not
   documented.
 
@@ -259,7 +259,7 @@ words (§8) are NVForever's own and are shown in the chosen language (`lang/READ
   edge a ">" prompt and, 34 right of it, the last result text.
 - Blank lines in the welcome text (`DESC`) and in a note body each take one row of line
   height (`LINE`, 25 units) rather than two (#3478) [hypothesis: screenshots of a
-  translated terminal in #3478 show roughly half NVForever's previous double-counted gap
+  translated terminal in #3478 show roughly half TES4Forever's previous double-counted gap
   between the welcome text and the separator; an original-game observer check of blank
   welcome lines and first-page note row count is still open].
 - Items listed: those whose conditions hold, run on the terminal reference with the
@@ -293,7 +293,7 @@ words (§8) are NVForever's own and are shown in the chosen language (`lang/READ
 - The original draws both screens into a texture shown on the monitor model
   `meshes\terminals\terminalinterface01.nif` [documented: the XML's
   `FORenderedTerminal` reference; Fallout_default.ini `[RenderedTerminal]`: FOV 0.15,
-  zoom 36, scanlines, VPos 0.38, a screen light]. So does NVForever (2026-10-16): the
+  zoom 36, scanlines, VPos 0.38, a screen light]. So does TES4Forever (2026-10-16): the
   canvas, 960 × 720 interface units, is drawn into a picture put on the model's glass
   `screen:0`, whose texture coordinates run to 0.767 across and 0.755 down [observed];
   the texture spans 1350 × 960 units of the canvas, the case hiding the glass's edge
@@ -391,21 +391,21 @@ holds no text for them (its prompt and header tiles are filled by the game's cod
 only names it reads from the strings table are `sHackingLockout3` and `sHackingLockout4`,
 menu-xml.md §2.4). The log's lines (§2: the refusal, the likeness, the attempts coming
 back, the match, the wait) are in the same position. So none of them is quoted here, and
-the strings table has no entry to give them: NVForever writes its own (LEGAL.md),
+the strings table has no entry to give them: TES4Forever writes its own (LEGAL.md),
 in `screen::words` (`HACK_PROMPT`, `attempts(n)`, `HACK_WARNING`) and
 `fnv_game::hacking::words` (the log's lines). Only where each line stands, how long the
 log's lines are and when each appears follow the original [observed].
 
 The lockout screen's two lines are `sHackingLockout3` and `sHackingLockout4`, read from
 the strings table when the screen opens: the load order's string settings, else
-NVForever's labels in `fnv_ui::strings::BUILT_IN` (menu-xml.md §2.4).
+TES4Forever's labels in `fnv_ui::strings::BUILT_IN` (menu-xml.md §2.4).
 
-NVForever's own wording in place of the original's (owner decision 2026-10-30, LEGAL.md):
+TES4Forever's own wording in place of the original's (owner decision 2026-10-30, LEGAL.md):
 the hacking title and the menu's two header lines, which in the original name the game's
 fictional maker (§2, §6), read "TERMINAL ACCESS PROTOCOL", "TERMINAL OPERATING SYSTEM"
 and "VERSION 1.0". The layout is unchanged.
 
-Also NVForever's, for lines the original has not been seen showing [hypothesis]: the
+Also TES4Forever's, for lines the original has not been seen showing [hypothesis]: the
 dud removed and error lines of the log, the warning on the last attempt, the refusals
 "You need a Science skill of N to hack this terminal." and "This terminal requires a
 password.", and the prompt word "Access".
@@ -414,7 +414,7 @@ password.", and the prompt word "Access".
 
 `NVF_PLAY_TEST_SCRIPT_MENUS=0.3` and
 `NVF_PLAY_TEST_TERMINAL=30:science:25,31:open:000D74D5,33:wrong,34:brackets,35:symbol,36:wrong,37:right,41:item:0,43:power`:
-`nvforever --data <Data> --cell BisonSteve01 --play --no-voice --run-seconds 48` → "hacking,
+`tes4forever --data <Data> --cell BisonSteve01 --play --no-voice --run-seconds 48` → "hacking,
 Easy (Science 25): 20 words", the entries, "the password, access granted", "menu of
 DefaultUnlockTermDESK1Easy (1 of 1 items listed): "Disengage Lock"", its result script
 "terminal view: the monitor drawn", "terminal: the power button pressed" and "terminal
@@ -481,7 +481,7 @@ alphabetic in `Puzzle::chars` so they do not allow spurious bracket pairs across
 removed word.
 
 [hypothesis] Exact interaction between `bMarkGuessesAsDudsKeepMatchingCharacters` when
-`bMarkGuessesAsDuds` is off (NVForever treats it as a sub-option that only applies when
+`bMarkGuessesAsDuds` is off (TES4Forever treats it as a sub-option that only applies when
 `mark_guesses_as_duds` is enabled), `iAllowanceReplenishedBonus` interacting with
 `dud_when_full` when attempts already meet or exceed `ATTEMPTS`, and single-line log
 clipping for compact guesses longer than 12 characters have not been observed in the

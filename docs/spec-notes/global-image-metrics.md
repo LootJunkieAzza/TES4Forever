@@ -15,7 +15,7 @@ expression divides a fixed logical metric by its fileheight, and menu image
 zooms depend on that result. This is a consumer data dependency, not a native
 rendering measurement or proof that a full Pip-Boy figure is fixed.
 
-[documented: NVForever public source at
+[documented: TES4Forever public source at
 576d39630287845c598914d17ddffd71eebbef28,
 engine/nvf-play/src/tiles/mod.rs and its page-specific image-metric writers]
 The existing writers visit their open menus rather than the loaded globals
@@ -44,7 +44,7 @@ empty `""` (`SetUIStringEx "%z" ""`) substituted `Interface\Shared\empty.dds` wi
 
 [hypothesis] Because `w4g_09_global_image_metrics_missing` in the committed catalog
 prints `filewidth` only for the settled, missing-DDS, and empty-filename steps and does
-not include a post-missing restore step, NVForever assumes square fallback height
+not include a post-missing restore step, TES4Forever assumes square fallback height
 (`fileheight == filewidth`: `256.0` for missing DDS and `1024.0` for empty `""` /
 `Interface\Shared\empty.dds`) and that restoring a valid DDS after a missing path
 updates both `filewidth` and `fileheight` back to the valid texture's real dimensions.

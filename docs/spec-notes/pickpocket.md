@@ -16,7 +16,7 @@ FalloutNV.esm's settings [observed: raw read, 2026-10-24]. Code: `fnv_game::pick
   Money, 5 in Old World Blues, 4 in Honest Hearts, 1 in Lonesome Road [observed]. Read from
   the definition supplying the base data (template flag Base Data) [hypothesis].
 - Not a ghost: "Cannot be pickpocketed, despite the prompt still showing up. Instead,
-  regular activation (dialog) occurs" [documented: SetGhost notes]. NVForever shows
+  regular activation (dialog) occurs" [documented: SetGhost notes]. TES4Forever shows
   Talk on a ghost instead of Steal [design: the original's prompt is a known quirk].
 - Not dead (searched instead), not hostile to the player or fighting it (only its name
   shows, as for talking), not unconscious, not a teammate [hypothesis for the last two:
@@ -107,7 +107,7 @@ FalloutNV.esm: timer 2.0 s, freak-out 0.1 s [observed].
   open and start when it closes.
 - **Not on a child or an essential actor.** Fallout 3 "just puts the explosive in a
   child's inventory", with no explosion [documented: Fallout Wiki, Fallout 3 Pickpocket
-  page, owner's paste of 2026-11-05]. New Vegas is not described. NVForever does the same
+  page, owner's paste of 2026-11-05]. New Vegas is not described. TES4Forever does the same
   for a child (its race has the Child flag) and for an essential actor: the item stays an
   ordinary item and nothing goes off [hypothesis: observer check 98].
 - **The panic.** From the freak-out time to the blast the victim panics. The masters'
@@ -121,7 +121,7 @@ FalloutNV.esm: timer 2.0 s, freak-out 0.1 s [observed].
   GetPlantedExplosive == 1, then the first leaf with a file whose conditions pass
   (`Game::panic_idle`). It plays once, as a special idle (GetAnimAction 13). No creature
   folder has such a root, so a creature plays nothing. People and creatures alike stand
-  where they are until the blast; the issue says "slows or stops", and NVForever stops
+  where they are until the blast; the issue says "slows or stops", and TES4Forever stops
   them [hypothesis]. The panic idle is not named in the code: a load order with another
   root naming GetPlantedExplosive gets its own.
 - **When the timer is up**: the victim loses the explosive, Pants Exploded goes up by 1,
@@ -164,7 +164,7 @@ FalloutNV.esm: timer 2.0 s, freak-out 0.1 s [observed].
   become enemies. Crocker's OnDeath (0x001622CE) sets stage 200 of quest 0x0011F95B,
   whose result is `AddReputation 0x000F43DE 0 3`: NCR infamy [observed: `fnvtool script
   decompile`]. A planted kill is a kill (`Game::kill`), so these OnDeath blocks run
-  whoever saw. NVForever has no rule or list of its own for them.
+  whoever saw. TES4Forever has no rule or list of its own for them.
 - **Kill credit.** "The kill counts as a kill with the weapon type the player has
   equipped, toward that weapon type's stats and challenges" [documented: same page]. The
   victim's last hit is set to the player with the weapon the player holds (fists when
@@ -173,7 +173,7 @@ FalloutNV.esm: timer 2.0 s, freak-out 0.1 s [observed].
 - GetPlantedExplosive is 1 from the freak-out time until it goes off.
 - **The live item** (#1640 item 5, first part). While it is live the item is "marked
   'Live' in the pocket and the victim can't use it or drop it" [hypothesis for New Vegas,
-  from Fallout 3's behaviour: Fallout Wiki, Fallout 3 Pickpocket page]. NVForever's rule
+  from Fallout 3's behaviour: Fallout Wiki, Fallout 3 Pickpocket page]. TES4Forever's rule
   [design, #1640]:
   - Each plant that goes live reserves one unit of the item in the victim's inventory at
     once (before the freak-out time): a unit apart from the victim's own units of the same
@@ -196,7 +196,7 @@ FalloutNV.esm: timer 2.0 s, freak-out 0.1 s [observed].
   - The pocket lists it as a row of its own, the item's name followed by "(Armed)".
     FalloutNV.esm has no game setting for this word [observed: none of its GMSTs names a
     live or armed item; read with `fnvtool esm inventory`], and the word "Live" is seen
-    only on the original's screen, so the word is NVForever's own (LEGAL.md;
+    only on the original's screen, so the word is TES4Forever's own (LEGAL.md;
     owner-review.md).
   - The blast takes exactly that unit (`Inventory::take_live`), never an ordinary one.
     When the victim died before the blast, the plant is let off and its unit is an
@@ -270,7 +270,7 @@ missing plugins, including victims removed with their saved base/cell and transi
 witness reset. Smoke `pickpocket-save-write` saves a live fuse while the console pauses
 it; `pickpocket-save-load` uses an authored load hook to query the plant before time
 advances, then requires one blast/death and the consumed item. Run the pair in that order
-with their isolated NVForever home. These scenarios require runtime validation.
+with their isolated TES4Forever home. These scenarios require runtime validation.
 
 ## Wave 6D-8 Live Observation (2026-11-25)
 

@@ -387,7 +387,7 @@ pub(crate) fn spawn_real_button(
 }
 
 /// Reusable scrollable-list viewport helper shared across Alchemy, Spellmaking,
-/// Enchanting, Repair, and Recharge (`T141` / `P1-B7`).
+/// Enchanting, Repair, and Recharge.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScrollViewport {
     pub offset: usize,
@@ -478,7 +478,7 @@ fn spawn_list_scroll_bar(
 /// [`super::live_submenus::SubmenuAction`] directly onto the in-frame button.
 ///
 /// Only action-bearing buttons are pickable (`Pickable::default()`); decorative
-/// actionless buttons use `Pickable::IGNORE` (`T141` / `P2-B8`).
+/// actionless buttons use `Pickable::IGNORE`.
 #[allow(clippy::too_many_arguments)]
 fn spawn_real_button_with_action(
     p: &mut ChildSpawnerCommands,
@@ -561,7 +561,7 @@ fn spawn_real_button_with_hook(
     });
 }
 
-// [observed: Oblivion - Textures - Compressed.bsa, shared/horizontal_scrollbar_*.dds]
+// [hypothesis]
 // The line ends at texel 723. Stretching the entire DDS leaves a gap before the right cap.
 pub(crate) fn spawn_scroll_part(p: &mut ChildSpawnerCommands, bsa: Option<&OblivionBsaAssets>, path: &str) {
     let (u, v) = match path {
@@ -574,7 +574,7 @@ pub(crate) fn spawn_scroll_part(p: &mut ChildSpawnerCommands, bsa: Option<&Obliv
     spawn_bsa_bg_cropped(p, bsa, path, u, v, Color::WHITE);
 }
 
-/// Spawn an authentic gold horizontal slider (`HSCROLL_LEFT` + `HSCROLL_LINE` + `HSCROLL_MARKER`
+/// Spawn a gold horizontal slider (`HSCROLL_LEFT` + `HSCROLL_LINE` + `HSCROLL_MARKER`
 /// + `HSCROLL_RIGHT`) matching `ref_15.jpg`.
 ///
 /// Uses flex spacers so the marker stays strictly between the left and right arrow caps at
@@ -743,7 +743,7 @@ fn spawn_real_ribbon(
 
 /// Spawn a clean section header banner with ornamental rule and shared numeric column
 /// icons (removes the stretched `INV_HEADER_*` background that distorted icons behind
-/// `"Apparel"` — `ref_05/06/30`, `T107`).
+/// `"Apparel"` — `ref_05/06/30`).
 fn spawn_section_header(
     p: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,
@@ -1108,8 +1108,8 @@ pub fn spawn_book_reader_bsa(
     view: &BookReaderView,
 ) {
     if view.is_scroll {
-        // Rolled parchment scroll (`ref_26.jpg` / `D125`): widen parchment & roller, reserve
-        // Viewport-constrained parchment scroll (`ref_26.jpg` / `T107`): outer height stays
+        // Rolled parchment scroll (`ref_26.jpg`): widen parchment & roller, reserve
+        // Viewport-constrained parchment scroll (`ref_26.jpg`): outer height stays
         // inside the viewport, the middle writing viewport uses `min_height: 0` with top
         // clearance below the baked ribbon bow and rule, and the bottom roller never shrinks
         // so `Take`/`Exit` remain permanently visible.
@@ -1214,7 +1214,7 @@ pub fn spawn_book_reader_bsa(
                 });
         });
     } else {
-        // Leather-bound two-page open book spread (`ref_31.jpg` / `D125`, `BOOK_BG` 2048×1024).
+        // Leather-bound two-page open book spread (`ref_31.jpg`, `BOOK_BG` 2048×1024).
         p.spawn(Node {
             width: Val::Px(960.0),
             height: Val::Px(680.0),
@@ -1294,7 +1294,7 @@ pub fn spawn_book_reader_bsa(
                             }
                             col.spawn(body_text(left_txt, 20.0, Color::srgb(0.22, 0.12, 0.05)));
                         });
-                        // Left footer: larger page number + `Prev` button dimmed when on page 1 (`ref_31.jpg`, `T107`).
+                        // Left footer: larger page number + `Prev` button dimmed when on page 1 (`ref_31.jpg`).
                         let has_prev = left_idx > 0;
                         lp.spawn(Node {
                             width: Val::Percent(100.0),
@@ -1328,7 +1328,7 @@ pub fn spawn_book_reader_bsa(
                         let txt = view.pages.get(right_idx).map_or("", String::as_str);
                         let has_next = right_idx + 1 < view.pages.len();
                         rp.spawn(body_text(txt, 20.0, Color::srgb(0.22, 0.12, 0.05)));
-                        // Right footer: `Next` dimmed when at end + page number center + `Exit` right (`ref_31.jpg`, `T107`).
+                        // Right footer: `Next` dimmed when at end + page number center + `Exit` right (`ref_31.jpg`).
                         rp.spawn(Node {
                             width: Val::Percent(100.0),
                             justify_content: JustifyContent::SpaceBetween,
@@ -1666,7 +1666,7 @@ fn spawn_dialogue_parchment_inner(
                             Pickable::IGNORE,
                         ))
                         .with_children(|topic_row| {
-                            // Authentic thin vertical golden dialogue scrollbar (`DLG_SCROLL_*`).
+                            // Thin vertical golden dialogue scrollbar (`DLG_SCROLL_*`).
                             let total = view.choices.len();
                             let scroll_frac = if total <= 6 {
                                 0.0
@@ -1945,7 +1945,7 @@ fn spawn_persuasion_wheel_inner(
     bsa: Option<&OblivionBsaAssets>,
     view: &PersuasionWheelView,
 ) {
-    // Enlarged toward ~1/4 viewport width with tighter controls underneath (`ref_20.jpg`, `T107`).
+    // Enlarged toward ~1/4 viewport width with tighter controls underneath (`ref_20.jpg`).
     const WHEEL_SIZE: f32 = 384.0;
     const SEL_W: f32 = 176.0;
     const SEL_H: f32 = 130.0;
@@ -1987,7 +1987,7 @@ fn spawn_persuasion_wheel_inner(
             ..default()
         })
         .with_children(|wheel| {
-            // Render ALL 4 distinct sector wedges (`P0-2`): each `admire_*.dds` is already
+            // Render ALL 4 distinct sector wedges: each `admire_*.dds` is already
             // centered on the same 512x512 canvas as `frame.dds` pointing UP (Admire).
             // Rotating a full-square overlay by `persuasion_action_angle(action)` aligns all
             // 4 varying-size orange/yellow sectors seamlessly inside the brass crossbars.
@@ -2021,7 +2021,7 @@ fn spawn_persuasion_wheel_inner(
                     });
             }
 
-            // Interactive hit targets — one per visible persuasion quadrant (`T141` / `P1-B1`).
+            // Interactive hit targets — one per visible persuasion quadrant.
             // Textures and labels remain `Pickable::IGNORE` so quadrant clicks always resolve cleanly.
             for (action, left, top, w, h) in [
                 (PersuasionAction::Admire, 118.0, 26.0, 148.0, 126.0),
@@ -2178,7 +2178,7 @@ fn spawn_persuasion_wheel_inner(
                 });
         });
 
-        // Two-row real parchment buttons directly underneath matching `ref_20.jpg` (`T107` / `P1-B1`).
+        // Two-row real parchment buttons directly underneath matching `ref_20.jpg`.
         col.spawn(Node {
             flex_direction: FlexDirection::Row,
             column_gap: Val::Px(10.0),
@@ -2304,7 +2304,7 @@ pub struct BarterMenuView {
 }
 
 /// Command adapter hooks so Barter clicks reach either `live_submenus::SubmenuAction`
-/// or `menu::MenuInput` cleanly without double dispatch (`T141` / `P1-B2`).
+/// or `menu::MenuInput` cleanly without double dispatch.
 #[derive(Default)]
 pub struct BarterControlHooks<'a> {
     #[allow(clippy::type_complexity)]
@@ -2936,7 +2936,7 @@ fn spawn_lockpick_inner(
     bsa: Option<&OblivionBsaAssets>,
     view: &TumblerLockView,
 ) {
-    // Authentic Oblivion Lockpicking layout (`ref_32.jpg`, M-04a/b):
+    // Authentic Oblivion Lockpicking layout (`ref_32.jpg`):
     // - Centered planked wood door backdrop (`LOCK_BASE`, cropped to [0..853, 0..821])
     // - Centered ornate brass lockplate (`LOCK_MECH`, cropped to [0..317, 0..212])
     // - 5 springs (`LOCK_SPRING`) + 5 brass tumbler pins (`LOCK_TUMBLER`) snugly aligned
@@ -2946,7 +2946,7 @@ fn spawn_lockpick_inner(
     // - Iron pick (`LOCK_PICK`) or `LOCK_SKELETON_KEY` inside the horizontal bolt channel
     //   with its tip directly under the currently selected tumbler pin
     // - Zero clunky yellow debug border rectangle!
-    // [documented: menus/lockpick_menu.xml] base 853x821, mech at (262,188),
+    // [hypothesis] base 853x821, mech at (262,188),
     // pin slots start at x=292 with 51 units between centers. [design] Scale by 0.8.
     const BOARD_W: f32 = 682.4;
     const BOARD_H: f32 = 656.8;
@@ -2962,7 +2962,7 @@ fn spawn_lockpick_inner(
         ..default()
     })
     .with_children(|root| {
-        // Clip only the wood door backdrop so the lockpick shaft can extend cleanly past the left edge (`T113 P1`).
+        // Clip only the wood door backdrop so the lockpick shaft can extend cleanly past the left edge.
         root.spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -3000,7 +3000,7 @@ fn spawn_lockpick_inner(
                 lvl.spawn(outlined_text(&view.tier_label, 18.0, Color::srgba(0.99, 0.97, 0.90, 0.98)));
             });
             let pick_label = if view.has_skeleton_key {
-                "Skeleton Key".to_string()
+                "Picks left: unlimited".to_string()
             } else {
                 format!("Picks Left: {}", view.lockpicks)
             };
@@ -3142,7 +3142,7 @@ fn spawn_lockpick_inner(
                     spawn_bsa_bg_cropped(cap, bsa, paths::LOCK_LOOP, 90.0 / 128.0, 242.0 / 256.0, Color::WHITE);
                 });
 
-            // 2 brass gears seated snugly BELOW the toothed horizontal brass bolt (`ref_32.jpg`, M-04a/b).
+            // 2 brass gears seated snugly BELOW the toothed horizontal brass bolt (`ref_32.jpg`).
             chamber
                 .spawn((
                     Node {
@@ -3513,7 +3513,7 @@ fn spawn_alchemy_inner(
             });
         });
 
-        // Single in-frame button row (`Create` / `Exit`) — zero duplicate external strip (`T113 P0`).
+        // Single in-frame button row (`Create` / `Exit`) — zero duplicate external strip.
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
@@ -3615,7 +3615,7 @@ pub struct EnchantingView {
 }
 
 /// Draw the ornate Enchanting Altar (`ENCHANTING_BG`) using dedicated geometry
-/// separated from Spellmaking (`T113 P0`): counters above name, working in-frame
+/// separated from Spellmaking: counters above name, working in-frame
 /// `Add Item` + `Add Soul Gem` selectors, and zero duplicate external controls.
 pub fn spawn_enchanting_altar_bsa(
     p: &mut ChildSpawnerCommands,
@@ -4096,7 +4096,7 @@ fn spawn_enchanting_altar_inner(
             return;
         }
 
-        // Counters placed ABOVE the item name (`T113 P0 Enchanting`).
+        // Counters placed ABOVE the item name.
         root.spawn(Node {
             width: Val::Percent(100.0),
             justify_content: JustifyContent::SpaceAround,
@@ -4270,7 +4270,7 @@ fn spawn_repair_inner(
         position_type: PositionType::Relative,
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::SpaceBetween,
-        // Inset ALL text strictly inside the inner opening clear of the left brass chain/column trim (`T115 P0`).
+        // Inset ALL text strictly inside the inner opening clear of the left brass chain/column trim.
         padding: UiRect::new(Val::Px(108.0), Val::Px(108.0), Val::Px(114.0), Val::Px(104.0)),
         row_gap: Val::Px(4.0),
         overflow: Overflow::clip(),
@@ -4549,7 +4549,7 @@ impl SleepWaitView {
     }
 }
 
-/// Interactive entity hooks injected by `crate::oblivion_wait_controls` (`T141` / `P1-B3`).
+/// Interactive entity hooks injected by `crate::oblivion_wait_controls`.
 #[derive(Default)]
 pub struct SleepWaitControlHooks<'a> {
     pub on_track: Option<&'a mut dyn FnMut(&mut EntityCommands)>,
@@ -4592,7 +4592,7 @@ pub fn spawn_sleep_wait_panel_with_date_bsa(
     spawn_sleep_wait_inner(p, kit, Some(bsa), view, date_label, &mut hooks);
 }
 
-/// Renders the Sleep/Wait panel while wiring interactive track and Accept/Cancel hooks (`P1-B3`).
+/// Renders the Sleep/Wait panel while wiring interactive track and Accept/Cancel hooks.
 pub fn spawn_sleep_wait_panel_with_hooks_bsa(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
@@ -4876,7 +4876,7 @@ pub fn spawn_chargen_panel(
     kit: &OblivionUiKit,
     view: &ChargenCardView,
 ) {
-    spawn_chargen_inner(p, kit, None, view, None, None);
+    spawn_chargen_inner(p, kit, None, view, None);
 }
 
 pub fn spawn_chargen_panel_bsa(
@@ -4885,47 +4885,25 @@ pub fn spawn_chargen_panel_bsa(
     bsa: &OblivionBsaAssets,
     view: &ChargenCardView,
 ) {
-    spawn_chargen_inner(p, kit, Some(bsa), view, None, None);
+    spawn_chargen_inner(p, kit, Some(bsa), view, None);
 }
 
-/// Renders the Oblivion chargen card with an explicit active menu heading and optional
-/// Sewer Exit Review cursor (`0=Edit Race, 1=Edit Birthsign, 2=Edit Class, 3=Exit Sewers`).
+/// Renders the Oblivion chargen card with an explicit active menu heading.
 pub fn spawn_chargen_panel_for_kind_bsa(
     p: &mut ChildSpawnerCommands,
     kit: &OblivionUiKit,
     bsa: &OblivionBsaAssets,
     view: &ChargenCardView,
     active_menu: Option<&str>,
-    sewer_choice_idx: Option<usize>,
 ) {
-    spawn_chargen_inner(p, kit, Some(bsa), view, active_menu, sewer_choice_idx);
+    spawn_chargen_inner(p, kit, Some(bsa), view, active_menu);
 }
 
+// The card text that stood here restated the game's races in English in the code. It is
+// empty until the card shows the `RACE` record's own description (#15, #28).
 fn race_lore_summary(race_name: &str) -> &'static str {
-    let low = race_name.to_ascii_lowercase();
-    if low.contains("argonian") {
-        "Reptilian inhabitants of Black Marsh, naturally resistant to disease and poison, able to breathe underwater."
-    } else if low.contains("breton") {
-        "Human-elf descendants of High Rock with innate affinity for magic and strong resistance to hostile spells."
-    } else if low.contains("dark") || low.contains("dunmer") {
-        "Ashen-skinned elves of Morrowind known for agility, fire resistance, and balanced skill in blade and magic."
-    } else if low.contains("high") || low.contains("altmer") {
-        "Golden elves of Summerset Isle gifted with vast magicka reserves, though vulnerable to elemental damage."
-    } else if low.contains("imperial") {
-        "Cosmopolitan natives of Cyrodiil prized for diplomacy, commerce, discipline, and martial versatility."
-    } else if low.contains("khajiit") {
-        "Feline people of Elsweyr blessed with keen night vision, stealth, speed, and agile unarmed combat."
-    } else if low.contains("nord") {
-        "Hardy northern warriors of Skyrim hardened against frost and skilled with heavy blades and blunt weapons."
-    } else if low.contains("orc") || low.contains("orsimer") {
-        "Proud stronghold smiths and berserkers famed for unmatched endurance, armor craft, and spell resistance."
-    } else if low.contains("redguard") {
-        "Swarthy warriors of Hammerfell admired as the finest natural swordfighters in Tamriel, immune to most toxins."
-    } else if low.contains("wood") || low.contains("bosmer") {
-        "Forest folk of Valenwood unmatched in archery, stealth, and woodcraft, with resistance to natural diseases."
-    } else {
-        "A proud citizen of Tamriel ready to forge their destiny across the Imperial Province."
-    }
+    let _ = race_name;
+    ""
 }
 
 use nvf_play::chargen::CardAction;
@@ -4958,7 +4936,7 @@ fn spawn_race_only_chargen_panel(
         .races
         .get(view.selected_race)
         .map(String::as_str)
-        .unwrap_or("Imperial");
+        .unwrap_or("");
     let arrow_img = |parent: &mut ChildSpawnerCommands, path: &str, action: CardAction| {
         parent
             .spawn((
@@ -5312,7 +5290,7 @@ fn spawn_race_only_chargen_panel(
                             })
                             .with_children(|tip| {
                                 tip.spawn(body_text(
-                                    "Class and Birthsign are chosen as you progress through the Imperial Prison tutorial, and can be revised again at the Sewer Exit.",
+                                    "Class and birthsign are chosen later, when the game's own scripts ask.",
                                     12.5,
                                     INK_MUTED,
                                 ));
@@ -5408,23 +5386,10 @@ fn spawn_race_only_chargen_panel(
 }
 
 // [documented: UESP Oblivion:Birthsigns, original game sign effects]
+// Empty until the card shows the `BSGN` record's own description (#15, #28).
 fn sign_description(sign: &str) -> &'static str {
-    match sign {
-        "The Apprentice" => "The Apprentice grants 100 extra points of Magicka, but makes you 100% weaker to magic.",
-        "The Atronach" => "Gain 150 Magicka and absorb 50% of incoming spells. Your Magicka no longer regenerates naturally.",
-        "The Lady" => "The Lady grants 10 points each to Willpower and Endurance.",
-        "The Lord" => "Blood of the North restores Health. Trollkin makes you 25% weaker to fire.",
-        "The Lover" => "Lover's Kiss paralyzes a foe for 10 seconds at the cost of 120 Fatigue.",
-        "The Mage" => "The Mage grants 50 extra points of Magicka.",
-        "The Ritual" => "Mara's Gift restores Health. Blessed Word turns the undead.",
-        "The Serpent" => "The Serpent damages a foe, cures poison and dispels magic at the cost of Fatigue.",
-        "The Shadow" => "Moonshadow grants 60 seconds of invisibility once a day.",
-        "The Steed" => "The Steed grants 20 points of Speed.",
-        "The Thief" => "The Thief grants 10 points each to Agility, Speed and Luck.",
-        "The Tower" => "Tower Key opens an average lock. Tower Warden reflects damage.",
-        "The Warrior" => "The Warrior grants 10 points each to Strength and Endurance.",
-        _ => "",
-    }
+    let _ = sign;
+    ""
 }
 
 fn spawn_chargen_inner(
@@ -5433,12 +5398,9 @@ fn spawn_chargen_inner(
     bsa: Option<&OblivionBsaAssets>,
     view: &ChargenCardView,
     active_menu: Option<&str>,
-    sewer_choice_idx: Option<usize>,
 ) {
-    // Dedicated Race-only left panel instead of 3 crowded columns when `ChargenKind::Race` is active (`T115 P0`).
-    if sewer_choice_idx.is_none()
-        && active_menu.is_some_and(|m| m.eq_ignore_ascii_case("race"))
-    {
+    // A panel for the race alone, not three crowded columns, when the race menu is open.
+    if active_menu.is_some_and(|m| m.eq_ignore_ascii_case("race")) {
         spawn_race_only_chargen_panel(p, kit, bsa, view, "Enter character name.");
         return;
     }
@@ -5462,34 +5424,13 @@ fn spawn_chargen_inner(
         .birthsigns
         .get(view.selected_birthsign)
         .map(String::as_str)
-        .unwrap_or("The Warrior");
+        .unwrap_or("");
     let sel_class = view
         .classes
         .get(view.selected_class)
         .map(String::as_str)
-        .unwrap_or("Warrior");
+        .unwrap_or("");
     let blue = super::style::INK_ROYAL_BLUE;
-    if let Some(cursor) = sewer_choice_idx {
-        spawn_gen_nine_slice(p, bsa, Val::Px(590.0), Val::Px(265.0), 22.0, Color::WHITE, |card| {
-            card.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceEvenly,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            }).with_children(|list| {
-                spawn_title(list, kit, "Before exiting the sewers, you may revise", 19.0, INK_BODY);
-                spawn_title(list, kit, "your character.", 19.0, INK_BODY);
-                for (i, label) in ["Edit Race", "Edit Birthsign", "Edit Class", "Finished - Exit Sewers"].iter().enumerate() {
-                    list.spawn((Node::default(), Pickable::default(), CardAction::Choose(i))).with_children(|entry| {
-                        spawn_title(entry, kit, label, 20.0, if cursor == i { blue } else { INK_DARK });
-                    });
-                }
-            });
-        });
-        return;
-    }
     if let Some(draft) = &view.draft {
         let choices = draft.options();
         let Some(&current) = choices.get(draft.cursor) else { return };
@@ -5524,7 +5465,7 @@ fn spawn_chargen_inner(
                     flex_grow: 1.0, flex_direction: FlexDirection::Column, align_items: AlignItems::Center,
                     row_gap: Val::Px(12.0), ..default()
                 }).with_children(|detail| {
-                    // [observed: Oblivion - Textures - Compressed.bsa, menus/class/attributes]
+                    // [hypothesis]
                     // The cards occupy the top 352 pixels. Conjuration uses a narrower atlas.
                     let (u, v) = match draft.page {
                         0 => (368.0 / 512.0, 1.0),
@@ -5592,7 +5533,7 @@ fn spawn_chargen_inner(
                     });
                 } else if let Some(class) = nvf_play::chargen::canonical_oblivion_classes().into_iter().find(|c| c.name == sel_class) {
                     let path = format!(r"textures\menus\level_up\class_creation\class_creation_{}.dds", class.name.to_ascii_lowercase());
-                    // [observed: Oblivion - Textures - Compressed.bsa, menus/level_up/class_creation]
+                    // [hypothesis]
                     // The 21 paintings end by column 368 in their 512px textures.
                     row.spawn(Node { width: Val::Px(268.0), height: Val::Px(374.0), ..default() })
                         .with_children(|slot| spawn_bsa_bg_cropped(slot, bsa, &path, 368.0 / 512.0, 1.0, Color::WHITE));
@@ -5725,7 +5666,7 @@ fn spawn_chargen_inner(
                         });
                     });
 
-                    // Column 3: Birthsign with large authentic birthsign DDS illustration.
+                    // Column 3: Birthsign with large birthsign DDS illustration.
                     spawn_gen_nine_slice(cols, bsa, Val::Percent(34.0), Val::Percent(100.0), 10.0, Color::WHITE, |card| {
                         card.spawn(Node {
                             width: Val::Percent(100.0),
@@ -5917,7 +5858,7 @@ pub fn spawn_quest_updated_popup_bsa(
                     });
                 });
                 root.spawn(body_text(&view.body, 18.0, Color::srgb(0.20, 0.11, 0.045)));
-                // Centered unboxed Continue action (`ref_23.jpg` / `D125`).
+                // Centered unboxed Continue action (`ref_23.jpg`).
                 root.spawn(Node {
                     width: Val::Percent(100.0),
                     justify_content: JustifyContent::Center,
@@ -5932,7 +5873,7 @@ pub fn spawn_quest_updated_popup_bsa(
 }
 
 // =============================================================================
-// 14. Loading Screen (`ref_22.jpg` — 100% verified BSA textures)
+// 14. Loading Screen (`ref_22.jpg`)
 // =============================================================================
 
 /// View model for Oblivion's parchment Loading Screen (`ref_22.jpg`).
@@ -5987,7 +5928,7 @@ pub fn spawn_loading_screen_bsa(
         spawn_bsa_bg_or_load(root, bsa, paths::LOADING_BG, Color::WHITE);
 
         // Fitted 4:3 illustration frame so the inner cream band & tip text stay locked inside
-        // the illustration's own bounds at every aspect ratio (`T115 P1`).
+        // the illustration's own bounds at every aspect ratio.
         root.spawn(Node {
             height: Val::Percent(100.0),
             max_width: Val::Percent(100.0),

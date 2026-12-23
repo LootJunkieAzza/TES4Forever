@@ -4,7 +4,7 @@ An optional choice on the Frame generation row: NVIDIA's DLSS Frame Generation (
 to three frames between each two real frames, so motion looks smoother. It is the second kind
 of frame generation beside [FSR 3.1's](frame-generation.md), and builds on
 [DLSS Super Resolution](dlss-upscaling.md) through the same NVIDIA Streamline 2.14.16 (#2317).
-NVForever ships no NVIDIA file; the player supplies them ([player page](../dlss.md)). What
+TES4Forever ships no NVIDIA file; the player supplies them ([player page](../dlss.md)). What
 Streamline documents of DLSS-G: [spec note](../spec-notes/streamline.md), "DLSS Frame
 Generation". Code: `engine/nvforever/src/dlss/` (`win.rs` the loader, `frame_gen.rs` the frame,
 `frame_token.rs` the frame numbers), `engine/nvforever/src/frame_gen.rs` (the row's choice and

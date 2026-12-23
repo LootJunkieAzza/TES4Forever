@@ -28,10 +28,10 @@ rig's weapon.
 
 - The owner's screenshot of the game (2026-10-20, Goodsprings, laser rifle drawn in first
   person, 1920x1080) shows the small print on the rifle's focus housing ("Focus 625 nm →
-  675 nm") legible. NVForever drawing the model's own 128x128 texture shows it as a smudge
+  675 nm") legible. TES4Forever drawing the model's own 128x128 texture shows it as a smudge
   [observed: side-by-side at the same size].
 
-## 3. The rule NVForever follows
+## 3. The rule TES4Forever follows
 
 [hypothesis, from §1 and §2] When the player's weapon is drawn in first person, each texture
 a shape of its model names (diffuse, normal map, glow map) is replaced by the file of the

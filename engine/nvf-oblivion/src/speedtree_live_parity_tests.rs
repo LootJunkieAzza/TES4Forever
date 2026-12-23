@@ -72,7 +72,7 @@ fn archive(root: &std::path::Path) -> fnv_vfs::Vfs {
 const ALIASES: [&str; 5] = ["neutral.spt", "shrub_x.spt", "pine_x.spt", "oak_x.spt", "arbre_ete.spt"];
 
 #[test]
-fn leaf_card_rename() {
+fn trimmed_leaf_card_width() {
     let Some(dir) = data_dir() else { return };
     let files = archive(&dir);
     let bytes = files.read(r"trees\treeginkgo.spt").unwrap().unwrap();
@@ -90,25 +90,23 @@ fn leaf_card_rename() {
     let kept = alpha
         .kept_part([uv[2], uv[3]], [uv[0], uv[1]], [uv[4], uv[5]], 8, 2.)
         .unwrap();
-    let widths =
-        ALIASES.map(|name| oblivion_leaf_card_size(name, 2500., leaf.size, scale)[0] * scale * (kept[1] - kept[0]));
-    eprintln!("trimmed widths {widths:?}");
-    assert!(widths.windows(2).all(|w| w[0] == w[1]), "trimmed widths {widths:?}");
+    let width = oblivion_leaf_card_size(2500., leaf.size, scale)[0] * scale * (kept[1] - kept[0]);
+    assert!(width > 0. && width <= 2500. * 0.095, "trimmed width {width}");
 }
 
 #[test]
 fn leaf_card_continuity() {
-    let size = |s| oblivion_leaf_card_size("neutral.spt", s, [0.08, 0.04], s)[0] * s;
+    let size = |s| oblivion_leaf_card_size(s, [0.08, 0.04], s)[0] * s;
     let (a, b) = (size(350.), size(351.));
     eprintln!("350: {a}, 351: {b}");
     assert!((a - b).abs() < 0.2, "350: {a}, 351: {b}");
     for s in [349.99, 350., 350.01, 351., 2500., 6000.] {
         let raw = [0.28, 0.14];
-        let [w, h] = oblivion_leaf_card_size("neutral", s, raw, s);
+        let [w, h] = oblivion_leaf_card_size(s, raw, s);
         assert!(w * s <= (s * 0.095).min(240.) + 0.001 && w > 0.);
         assert_eq!(w, 2. * h);
         let tiny = [0.012, 0.024];
-        assert_eq!(oblivion_leaf_card_size("neutral", s, tiny, s), tiny);
+        assert_eq!(oblivion_leaf_card_size(s, tiny, s), tiny);
     }
 }
 

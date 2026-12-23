@@ -24,7 +24,7 @@ the reader, the tree, trait evaluation and the script-facing API (`crates/fnv-ui
   - include files a replaced file adds (`includes_StartMenu.xml`);
   - UIO's include lists (JAM, MCM Extender, UI Improvements);
   - InjectUIXML / InjectUIComponent at run time.
-- **The game's own menus**, which NVForever draws today in Bevy code with numbers read
+- **The game's own menus**, which TES4Forever draws today in Bevy code with numbers read
   from these same files by hand (status.md, Menus row). Those keep working while they
   move over one by one (§6).
 
@@ -68,7 +68,7 @@ Always from the owner's install at run time, never shipped (charter). `fnv_ui::S
 is the one door:
 
 - the engine passes its VFS: archives and loose `Data` files, and with MO2 the mod
-  folders through usvfs or NVForever's own MO2 support (PR #435);
+  folders through usvfs or TES4Forever's own MO2 support (PR #435);
 - `fnvtool ui` passes the VFS with `--overlay` mod folders;
 - tests pass `MemSource`, files written for the test.
 
@@ -78,7 +78,7 @@ the highest archive's), whose names tell a loose replacement's own tiles from th
 kept (`Ui::archived_name_paths`, §6.1, #975). Game strings (`&-sName;`) come from `Source::game_string`. The engine answers from
 `fnv_ui::GameStrings`: the load order's GMSTs (last plugin wins), then the built-in table
 `fnv_ui::strings::BUILT_IN`, since the masters hold only one of the 145 names
-(`sMorphine`). The table holds NVForever's own English labels, written from each
+(`sMorphine`). The table holds TES4Forever's own English labels, written from each
 setting's name and where the menu files use it, never from the original's text (the
 maintainer's decision 2026-10-30, LEGAL.md; menu-xml.md §2.4). A name with no text reads
 empty, as an unknown name does in the original, and names ignore case (task T10).
@@ -125,7 +125,7 @@ Shortcuts, revision 39903, "Menu class ID" rows; GetActiveMenuMode].
     mod injected into them goes with them, and mods inject again on each open (they
     expect to).
 
-  NVForever builds `StartMenu` when the pause or main menu opens (MCM injects there).
+  TES4Forever builds `StartMenu` when the pause or main menu opens (MCM injects there).
 
 ### 3.4 Mending
 
@@ -253,11 +253,11 @@ Built (T9) and left open, function by function: menu-xml.md §9. The gradual cha
 state is `Game::ui_gradients`, stepped by the engine on real time; CacheUI's caches, the
 HUD bars and the attached components are `Game::ui_extra`.
 
-### 5.3 For modders writing for NVForever
+### 5.3 For modders writing for TES4Forever
 
 The same as for the original: the menu files, includes, UIO lists, the functions.
 
-- NVForever adds a mod-facing log: every mend and every include not found, with the
+- TES4Forever adds a mod-facing log: every mend and every include not found, with the
   file and line (`nvforever.log`, and `fnvtool ui menus` for a whole setup).
 - `fnvtool ui tree --menu … --at …` shows a menu's tiles and worked-out values, which
   the original does not offer outside DumpTileInfo.
@@ -281,7 +281,7 @@ traits:
 - `rotateangle` about `rotateaxisx`/`rotateaxisy`: a picture or a box turned on the
   screen, its clips unturned, its pointer box unturned (the map's arrows and dotted
   lines; menu-xml.md §3.1.4);
-- an `image` whose `filename` starts with `nvf:`: a texture NVForever's code made
+- an `image` whose `filename` starts with `nvf:`: a texture TES4Forever's code made
   (`tiles::runtime_images::RuntimeImages`, the Local Map's outline), looked up before the
   atlas and the files, repainted when its entry changes under the same name (menu-xml.md
   §3.1.5).
@@ -293,12 +293,12 @@ at the same view size). That is the work of each migration task, not guessed up 
 ### 6.2 One menu at a time, nothing broken
 
 1. **The tree loads beside the existing menus** (tasks T3, T4). The six always-loaded
-   menus are built at start. While NVForever still draws a menu its own way, the engine
+   menus are built at start. While TES4Forever still draws a menu its own way, the engine
    writes that menu's code-side traits into the tree, so a mod reading
    `HUDMainMenu/...` gets live values, and a mod's Set… lands somewhere harmless.
 2. **Injected and added tiles are drawn over the existing menus** (task T5). The tile
    renderer draws only the subtrees mods injected (and replaced files' tiles that are
-   not vanilla) on top of NVForever's own HUD. That alone makes JIP-style HUD mods
+   not vanilla) on top of TES4Forever's own HUD. That alone makes JIP-style HUD mods
    (JAM's meters, a hardcore needs HUD) show up.
 3. **A menu moves to the tile renderer** when it matches the original as well as the
    current code does: compared against the same screenshots as the current spec notes.
@@ -347,20 +347,20 @@ at the same view size). That is the work of each migration task, not guessed up 
 5. When a menu moves, its hand-copied numbers in the old module go with it. The spec
    note keeps the measurements; the code reads the file.
 
-## 7. What stays NVForever's own
+## 7. What stays TES4Forever's own
 
 - The **settings pages** (Gameplay, Display, Audio, Controls, Graphics, Tweaks, Debug, with
   headings: settings-page.md), with their INI keys and live switches. They are
-  NVForever's design (settings.rs, settings_layout.rs), not the original's.
+  TES4Forever's design (settings.rs, settings_layout.rs), not the original's.
 - The main menu's loading-screen background; the character creator; the poker table;
   the debug and test aids.
-- These may later be written as NVForever's own menu XML, so modders can restyle them
-  too. That is NVForever's own text, so it can ship. Until then they stay Bevy code.
-- **MCM** lives in the original's `StartMenu`, which is also where NVForever's pause and
+- These may later be written as TES4Forever's own menu XML, so modders can restyle them
+  too. That is TES4Forever's own text, so it can ship. Until then they stay Bevy code.
+- **MCM** lives in the original's `StartMenu`, which is also where TES4Forever's pause and
   settings pages live. How the two meet is the owner's call (owner-review.md):
   - recommended: build `StartMenu` from the game's files whenever the pause or main menu
     is open (so MCM's scripts find their tiles), and draw MCM's page from tiles when
-    its entry is chosen. NVForever's column and settings stay as they are, with a
+    its entry is chosen. TES4Forever's column and settings stay as they are, with a
     "Mods" entry added to the column only when a mod added one to `StartMenu`.
 
 ## 8. Clean room

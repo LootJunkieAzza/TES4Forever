@@ -9,12 +9,12 @@ the loading screen.
 
 Nothing here describes the original game, which shows a loading screen at its doors
 [observed by playing: docs/spec-notes/loading-screens.md §4a]. Every rule below is
-NVForever's own design and is tagged `[design, #5771]`; counts from the masters' data are
+TES4Forever's own design and is tagged `[design, #5771]`; counts from the masters' data are
 `[observed: fnvtool sim seamless-doors]`.
 
 ## 1. Owner decisions
 
-- NVForever only, no stock-game plugin. Settings row `seamless-doors`, NVF Features ›
+- TES4Forever only, no stock-game plugin. Settings row `seamless-doors`, NVF Features ›
   World Interaction, off by default; off, every load door shows its loading screen as
   before the row. Co-op sessions keep the loading screens. [owner 2026-12-04; the row and
   its tab confirmed, owner 2026-12-06, #6118]

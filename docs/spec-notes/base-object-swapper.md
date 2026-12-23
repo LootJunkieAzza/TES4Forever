@@ -1,13 +1,13 @@
 # Base Object Swapper (`Data/BaseObjectSwapper/*.ini`) loader and placement swapper
 
-NVForever supports data-driven `Data/BaseObjectSwapper/*.ini` object swap packs
+TES4Forever supports data-driven `Data/BaseObjectSwapper/*.ini` object swap packs
 natively without requiring a native DLL plugin (`crates/fnv-world/src/bos.rs`).
 
 **Provenance.** All Base Object Swapper INI grammar facts in §2 are derived strictly
 from read-only inspection of installed `Data/BaseObjectSwapper/*.ini` packs
 (`[observed: installed Data/BaseObjectSwapper/*.ini packs]`). Base Object Swapper's
 public C++ source code was not opened or consulted, and `BaseObjectSwapper.dll` was
-never disassembled. Only NVForever's own internal implementation choices (file
+never disassembled. Only TES4Forever's own internal implementation choices (file
 discovery, SplitMix64 mixing, per-session seed derivation, skip counters, empty fast
 path, and shared `WorldIndex` consumer wiring) are tagged `[design]`; uncaptured
 third-party DLL runtime details remain `[hypothesis]`.
@@ -17,7 +17,7 @@ third-party DLL runtime details remain `[hypothesis]`.
 - `[observed: installed Data/BaseObjectSwapper/*.ini packs]` Swap packs live as `.ini`
   files under `Data/BaseObjectSwapper/`; mod managers may also place non-`.ini` marker
   files in the same directory.
-- `[design]` NVForever discovers `baseobjectswapper/*.ini` through the engine VFS (and
+- `[design]` TES4Forever discovers `baseobjectswapper/*.ini` through the engine VFS (and
   layered mod roots), matching `*.ini` case-insensitively and ignoring non-`.ini` files.
 - `[design]` Discovered `.ini` files are applied in deterministic sorted filename order
   (case-insensitive). When a higher-precedence mod root supplies an `.ini` file with the
@@ -30,7 +30,7 @@ third-party DLL runtime details remain `[hypothesis]`.
 
 - `[observed: installed Data/BaseObjectSwapper/*.ini packs]` Line-oriented text with
   comments starting at `;` through end-of-line and blank lines ignored.
-  `[design]` NVForever decodes UTF-8 lossily and strips an optional leading UTF-8 BOM.
+  `[design]` TES4Forever decodes UTF-8 lossily and strips an optional leading UTF-8 BOM.
 - `[observed: installed Data/BaseObjectSwapper/*.ini packs]` Section headers
   (case-insensitive):
   - `[Forms]` — swaps placed references matching the original base form. Files without
@@ -46,7 +46,7 @@ third-party DLL runtime details remain `[hypothesis]`.
     - `[observed: installed Data/BaseObjectSwapper/*.ini packs]` `0xHEX~Plugin.esm`
       (case-insensitive plugin filename, `0x` prefix, 6- or 8-digit hex local FormID,
       occasionally with an author's load-order slot byte in the top 8 bits).
-      `[design]` NVForever accepts 1–8 hex digits with optional `0x` prefix, maps the
+      `[design]` TES4Forever accepts 1–8 hex digits with optional `0x` prefix, maps the
       lower 24-bit local FormID into the named plugin's active load-order slot, verifies
       the record exists in `LoadOrder` (falling back to `LoadOrder::to_global` for
       master-indexed overrides), and skips missing plugins or unknown records safely in
@@ -58,7 +58,7 @@ third-party DLL runtime details remain `[hypothesis]`.
   - **Comma-separated replacement list (`swap`)**:
     `[observed: installed Data/BaseObjectSwapper/*.ini packs]` `Orig|SwapA,SwapB,...`
     lists multiple candidate replacement forms on the right-hand side.
-    `[design]` NVForever resolves every valid candidate and picks among them via
+    `[design]` TES4Forever resolves every valid candidate and picks among them via
     SplitMix64 keyed on `(ref_id, rule_index)` (mixed with `random_seed` under
     `chanceR`).
   - **Filters (column 3, optional)**:

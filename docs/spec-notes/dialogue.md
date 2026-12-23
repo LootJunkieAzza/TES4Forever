@@ -459,7 +459,7 @@ radio.md §5):
 places Run Immediately results at conversation generation. It does not define the precise
 selection point used here.
 
-[design] NVForever runs begin, then the flagged end, when the selected line starts
+[design] TES4Forever runs begin, then the flagged end, when the selected line starts
 (except a Goodbye line between actors, below):
 player conversation (`crates/fnv-game/src/dialogue.rs`, `speak`), actor conversation,
 Say/SayTo and hello (`crates/fnv-game/src/game.rs`, `say_line`), and radio
@@ -493,7 +493,7 @@ hypothesis:
   Burke off his chair, a 3 s timer, `UseWeapon`) has Burke shoot within seconds, inside
   the line.
 - [observed: owner's report of the original, #2235] "Simms confronts Burke, Burke answers
-  him and then turns on Simms and tries to kill him". Two player reports on NVForever
+  him and then turns on Simms and tries to kill him". Two player reports on TES4Forever
   (v0.8.1, v0.9.0, #3407) say Burke fires before his line ends, which they took as a fault.
 - [hypothesis] So in the original the end result of that line comes after the line, or
   something else holds Burke until it is over. The narrower of the two readings is taken:
@@ -756,7 +756,7 @@ All of it is in `GameSnapshot`.
   by running the line's begin result in the engine's script interpreter against her reference
   and reading which package it set: `cargo test -p fnv-game --test dialogue_hold_data
   sunnys_sending_off_line_does_not_send_her_off_until_the_conversation_closes -- --nocapture`
-  with `FNVLAB_DATA_DIR` set; the NVForever co-op playtest where she walked off is no source
+  with `FNVLAB_DATA_DIR` set; the TES4Forever co-op playtest where she walked off is no source
   for the original game]. Line scripts keep their own times: the begin result runs as
   the line starts and the end result when its last response is over, so a stage or item a
   line sets is there for the next topic of the same conversation as in single player
@@ -773,7 +773,7 @@ All of it is in `GameSnapshot`.
   between lines it closes at once. The actor then fights, and the next talk starts from
   the stage reached [design: in co-op the world does not stop behind a conversation; the line keeps its end script]. Single player is unchanged. A chain of
   lines that never reaches a Goodbye keeps the conversation open as before [design: not special-cased;
-  hypothesis: no stuck chain exists, none was seen in the NVForever playtest or the tests].
+  hypothesis: no stuck chain exists, none was seen in the TES4Forever playtest or the tests].
 - **A line.** The begin result script runs when the line starts, the end result script
   when its last response is over [documented: Category:Dialogue]. Responses follow each
   other in number order; each lasts `Game::response_seconds` of real time (the one place a response
@@ -1085,7 +1085,7 @@ out of her tutorial reaches it through follow-ups: declining the geckos (0010A1E
 `VFreeformGoodsprings.bAllowEnableTrudy`, and three trigger scripts (GSSaloonExitTriggerScript,
 GSSaloonTriggerScript, SunnySmilesTriggerSCRIPT) enable the three when the player walks in.
 So a player who skips Sunny, or takes the campfire part and never brings the ingredients,
-finds no Trudy and Ghost Town Gunfight (her line 00104C54, VMS16 5) cannot start; NVForever
+finds no Trudy and Ghost Town Gunfight (her line 00104C54, VMS16 5) cannot start; TES4Forever
 keeps that rule (owner review; observer check 7257-trudy-before-sunny asks the original).
 Until `VFreeformGoodsprings.TrudyToBar` is 1 (her lines, Joe Cobb's package 0010663E) she has
 no valid package and stays where she is placed; then she keeps the bar 8-20 and is in

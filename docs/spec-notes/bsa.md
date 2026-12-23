@@ -95,7 +95,7 @@ disagree with its hash. The records' hashes alone still say which file is which,
 original game [hypothesis] finds a file by the hashes of the path asked for, not by the
 stored names, so such an archive works there.
 
-NVForever indexes each file by its stored path as before; a file whose archive has no names,
+TES4Forever indexes each file by its stored path as before; a file whose archive has no names,
 or whose folder or file name does not hash to its stored hash, is also indexed by the pair
 (folder hash, file hash), and a path the name index lacks, or has only from a lower source,
 is looked for by that pair (`fnv_bsa::Archive::hash_only`, `fnv_bsa::path_hashes`). Such files
@@ -109,7 +109,7 @@ folder the game asked for but not the file (a damaged or cut-down archive).
 ## Version 103 (Oblivion's archives)
 
 The original game also loads version 103 archives, which some mods ship [observed by the
-owner, #2092]. NVForever reads them by these rules (`fnv_bsa::VERSION_103`); no v103
+owner, #2092]. TES4Forever reads them by these rules (`fnv_bsa::VERSION_103`); no v103
 archive was at hand to check them against (none of the 63 archives on the maintainer's
 machine is v103, 2026-11-12), so each rests on the public pages:
 
@@ -128,7 +128,7 @@ machine is v103, 2026-11-12), so each rests on the public pages:
   all official BSA files", 0x100 and 0x200 with "a different meaning for BSA v104", and
   the footnotes say such bits have no effect on the file structure for 0x8/0x10/0x20/0x80
   only [documented]. The Skyrim page gives 0x100 as "Embed File Names" (each block starts
-  with its path) for 104 [documented]. NVForever therefore never looks for a path before
+  with its path) for 104 [documented]. TES4Forever therefore never looks for a path before
   a v103 block, and knows 0x200 and 0x400 in a v103 archive (no warning, kept on rewrite)
   [hypothesis: the Oblivion page's file-block table still says the path is "only present
   if bit 9 of the archive flags is set", which contradicts its own flag table; with a
@@ -208,7 +208,7 @@ All three favour A. Rule used by `crates/fnv-vfs` (lowest precedence first):
 1. the `SArchiveList` archives in list order [the order among them never matters for
    the shipped data: the six share no path, observed]. The game's own INI is never
    read (install-layout.md): the list is the shipped one (`fnv_vfs::DEFAULT_ARCHIVE_LIST`)
-   unless NVForever's own `TES4Forever.ini` sets `[Archive] SArchiveList` (the original's
+   unless TES4Forever's own `TES4Forever.ini` sets `[Archive] SArchiveList` (the original's
    section and key), which replaces it for the run, logged as `vfs: SArchiveList from
    <file>` (#1142; a name not in Data is left out with a warning, and
    `NVF_ARCHIVE_ORDER` still overrides the whole order). `fnvtool vfs order
@@ -262,18 +262,18 @@ screenshot) and DLC against DLC in load order (only DLC-worldspace files differ)
 [hypothesis that the game does too].
 
 
-## NVForever home loose files
+## TES4Forever home loose files
 
 Implementation context at pinned source `6692d2da4612fa4aae9f0a9eea177452ba511c4e`:
 `EngineHome::mods` in `crates/fnv-install/src/lib.rs`, `mod_file_roots` in
 `engine/nvf-play/src/script_input.rs`, and `docs/design/install-layout.md` describe
-NVForever's own `mods` folder
+TES4Forever's own `mods` folder
 is a read-only input layer above the game's Data. The script file reader already
 searches those loose files before Data. `Vfs::open_for_plugins_in` receives this
 folder, but previously used it only to discover plugin archives; the asset reader
 therefore could not read a loose asset that the script file reader could find.
 
-[hypothesis: NVForever layout policy, not native multi-directory parity] Index
+[hypothesis: TES4Forever layout policy, not native multi-directory parity] Index
 Data loose files, then the explicitly supplied own-mods loose root. Keep the
 existing archive selection and precedence. `data_dir()` still names game Data;
 `source_of` reports `loose` for either layer, and `loose_path` names the actual

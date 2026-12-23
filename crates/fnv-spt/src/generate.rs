@@ -135,7 +135,7 @@ pub fn generate_with(tree: &Tree, from_axis: &[bool]) -> Geometry {
     grow_tree(tree, from_axis, false, false)
 }
 
-/// TES4 Oblivion SpeedTree generator (`B28` calibrated).
+/// TES4 Oblivion SpeedTree generator.
 ///
 /// Keeps FNV (`generate` / `generate_with`) 100% untouched on the original path, while
 /// applying Oblivion-specific crown calibration:
@@ -815,7 +815,7 @@ struct Budget<'a> {
     /// `MAX_LEAVES` and starve its upper branches.
     leaf_scale: f32,
     /// Area-preserving leaf card scale compensation (`~1 / sqrt(leaf_scale)` in `[1.0, 1.85]`)
-    /// applied on TES4 SpeedTrees when `leaf_scale < 1.0` (`B28`).
+    /// applied on TES4 SpeedTrees when `leaf_scale < 1.0`.
     leaf_area_boost: f32,
 }
 
@@ -1044,7 +1044,7 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
             // has no tube, but still carries attachment angles and lengths.
             // Distribute Oblivion cards in a compact 3D cluster around each
             // terminal twig (with bounded aspect ratio) so foliage never collapses
-            // onto 1D straight-line radial paddles (`B28`).
+            // onto 1D straight-line radial paddles.
             let (at, card_size) = if budget.sprays {
                 let turn = azimuth + k as f32 * GOLDEN + 0.45 * (2.0 * rng.f() - 1.0);
                 let radial = rotate(perpendicular(along), along, turn);

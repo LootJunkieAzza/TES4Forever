@@ -1,6 +1,6 @@
 # The weapon-instance plugin's functions: ppNVSE (2026-11-01, #1014)
 
-ppNVSE's 42 catalogued script functions (catalogue origin `PP`) as NVForever builds them:
+ppNVSE's 42 catalogued script functions (catalogue origin `PP`) as TES4Forever builds them:
 on the game side (`crates/fnv-game/src/nvse_pp.rs`, reached from `nvse::call`), the
 file functions in `crates/fnv-game/src/mod_files.rs`, and two functions' output
 variables in the VM (`out_params`, `crates/fnv-script/src/vm.rs`). Sources: the GECK
@@ -38,7 +38,7 @@ ax.exists]; a key on a form and the same key without one are different variables
 game AX_Exists with no form crashed it [observed: first run], so the global form is
 `[documented]` only.
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | AX_Set `value key [index] [form]` | the value (number, form, string or array) at the index, 0 when omitted [documented: AX Get, "Index 0 is assumed"]; an index below 0 or from 65,536 sets nothing and gives 0 [decision: PR #1291 review, a key's list is bounded]; the list grows with null entries to reach it [hypothesis]; an array is held as it is, not copied or flattened [documented: AX Set; observed: ax.get2 reads the array's entry back]. Returns the value [hypothesis: the page's return type "variable"] |
 | AX_Get `key [index] form` | the value [observed: ax.get0, ax.get1, ax.get2]; 0 for none or a null entry [hypothesis] |
@@ -56,7 +56,7 @@ by type: the first number is the index, the first form the form.
 ## 2. Form instances
 
 An instance is a new form standing for a base form, made by script and "tied to the users
-save game" [documented: CreateFormInstance]. NVForever makes it a clone of the base form
+save game" [documented: CreateFormInstance]. TES4Forever makes it a clone of the base form
 (the same id space and field reading as TempCloneForm, `nvse_data`) [observed: inst,
 inst.mod: IsFormInstance 1, GetStaticForm the base, GetWeaponItemMod the base's], with
 the editor ID "Inst" and a count: the page says the base form's editor ID comes first,
@@ -70,7 +70,7 @@ when those reach the compiled scripts' range, CreateFormInstance gives 0
 EditorIDToFormID find it. Instances are saved with the game
 (`GameSnapshot::form_instances`) and come back as clones on a load.
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | CreateFormInstance `form [key]`, NewWeaponInstance `weapon [plugin]` | the new instance [observed: inst]; 0 for an instance of an instance [documented: "You can not create instances of instances"; the call without a key did not compile in the game, so not probed]. NewWeaponInstance's plugin is not used and it returns the instance too [hypothesis: the page's return type says none] |
 | GetStaticForm, GetWeaponBase | the base form an instance (or a reference's base) was made from; any other form itself [documented; observed: static.bat, inst] |
@@ -89,7 +89,7 @@ slots Devkit defines (§6): a name no Devkit file defines takes nothing and give
 `PpState::slot_mods` (§6); when `Data/Devkit/` is absent (unmodded vanilla), `slots`
 stays empty and vanilla behaviour is unchanged. Attachments last for the session [hypothesis].
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | AttachMod `object slot [itemMod]` | on an inventory item a vanilla slot is turned on [documented: the first example]; an item mod given must be that slot's WMI [hypothesis]; elsewhere nothing, 0 [observed: attach.vanilla]. A defined named slot gets the mod, or with none loses the one it had [documented: notes]; the detach handlers run for the mod replaced or removed and the attach handlers for the new one [documented: OnAttachItemMod]; an undefined one nothing, 0 [observed: attach]. Returns 1 when something was done [hypothesis] |
 | GetAllAttachedMods `weapon` | a string map, slot name → item mod, of the vanilla slots on and the named ones [documented]; empty for a base form [observed: allmods.pistol] |
@@ -100,7 +100,7 @@ stays empty and vanilla behaviour is unchanged. Attachments last for the session
 
 ## 4. The player, weapons, inventory and dialogue
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | IsThirdPerson | 1 when the camera is not first person, as the engine tells it (`Game::set_first_person`) [documented; observed: third, 1 in the probe save, which is in third person] |
 | GetPlayerCameraRotation `x y z` | the three variables get the player's angles in degrees, roll 0 [documented: "pitch, roll and yaw" in degrees; observed: camrot, roll 0]; the first-person camera looks where the player does [hypothesis: the probe save is in third person, where pitch and yaw were 8° and 11° off the player's angles, the camera's orbit; the engine does not tell an orbit to the game side] |
@@ -122,7 +122,7 @@ empty array [hypothesis]. pWriteFile `path array [append]` writes one line per e
 under the game's folder and gives 1 [documented; observed: file.write, file.read read
 the two lines back] and pWriteFileAlt under Data [documented: "relative
 to the game's DATA path"; hypothesis: a mod's staging folder is its place in Data]. Both
-write into NVForever's own layer, never the game's folder (CLAUDE.md charter;
+write into TES4Forever's own layer, never the game's folder (CLAUDE.md charter;
 `mod_files` module notes), and readers read that copy first.
 
 A path is taken only when every part is a plain name: one starting at a root (`\x`),
@@ -205,7 +205,7 @@ Wiki page is tagged `[hypothesis]` or `[design]`.
 
 `L5.ext.pp` (parity-lab/scenarios/layer5_ext.json) runs the `pp` set's 37 probes through
 `fnvtool ext queries` against the private golden `jip/pp.json` (third run, 2026-11-01):
-35 of 37 equal. The two that differ are the probe save, not NVForever: `third` (the save
+35 of 37 equal. The two that differ are the probe save, not TES4Forever: `third` (the save
 is in third person, the headless candidate starts in first person) and `camrot` (the
 third-person camera orbit, 8° and 11° off the player's angles; first person gives 0).
 Three runs were needed: the first crashed the game on AX_Exists with no form, and calls

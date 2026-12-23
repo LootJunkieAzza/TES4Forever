@@ -113,7 +113,7 @@ at once), `fnv_game` (`Game::image_modifiers`, the three script functions),
   per removed instance (twice for two stacked instances). VCG00 also applies
   Addiction01ISFX at stages 27 and 30, half a second apart]. Because the probes measured
   event counts and `GetActiveIMODs` order rather than whether the original blends duplicate
-  instances visually, NVForever keeps each stacked instance (animatable and non-animatable)
+  instances visually, TES4Forever keeps each stacked instance (animatable and non-animatable)
   in `Game::image_modifiers` in exact application order, caps stacked instances per form at
   `Game::MAX_IMOD_STACK = 64` (evicting the oldest matching entry at capacity so repeated
   re-applies cannot grow unbounded), and draws **one instance per `IMAD` form** (the most
@@ -204,7 +204,7 @@ masters]. So the player sees white, then over 5 s the room comes out of the whit
 blurred and doubled, sharp after 7 s; with Doc's first line over, a dark blink and a
 bright, blurred flash that settle over 10 s.
 
-`nvforever --play --new-game` (2026-10-10, 1280×720, boxes answered after 1 s): the log
+`tes4forever --play --new-game` (2026-10-10, 1280×720, boxes answered after 1 s): the log
 line "image space modifiers on the screen:" gives WhiteISFX, MQ08AllBlackedOutISFX at
 the first script frame; VCG01FadeInFromBlackISFX at VCG01 0 (3.05 s of game time);
 VCG01PlayerStrainISFX joins at stage 5 (8.69 s); the fade-in ends at 10.12 s (7.06 s
@@ -567,7 +567,7 @@ traits 47–50 as `[106.0, 141.0, 149.0, 120.0]` for `WastelandMegatonNightISFX`
 `128.0` for trait 50 = `128.0`, and `200.000015` for trait 47 = `200.0`].
 Separately, in an installed mod (Radiation Visuals), the controller writes 47–49 as 0–255
 and 50 as its effect strength times its tint strength (default 0.3) times 255, and a
-contributor playtest in NVForever with that mod (2026-11-18) visually confirmed on three
+contributor playtest in TES4Forever with that mod (2026-11-18) visually confirmed on three
 builds in irradiated water that before this PR the cyan effect persisted, with trait 50
 read as 0–1 alpha the whole screen turned cyan, and with 47–50 all read as 0–255 the tint
 looked correct.

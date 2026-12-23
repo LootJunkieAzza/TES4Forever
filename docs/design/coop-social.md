@@ -5,7 +5,7 @@ The things players do with each other in a co-op session, on top of the network 
 the emote wheel and pings included: in single player Emote and Ping do nothing (owner
 decision 2026-11-28, #4875; `nvf_play::coop_tables::Tables::in_session`). Single player
 is unchanged. Duels and trade are accepted as described below (same ruling). Every choice
-below is NVForever's own [design] unless a line says otherwise.
+below is TES4Forever's own [design] unless a line says otherwise.
 
 The players' actions are reliable items of kind `nvf_coop::action::ACTION` (0x40), after
 shared progress's 0x30-0x3F; legacy protocol 141 introduced them.
@@ -141,7 +141,7 @@ A refused action is dropped and counted (`Session::guard_stats`). A guest's stat
   see. The player's state carries the emote (`PlayerState::emote`).
 - Holding Emote (unbound until the player binds it) opens a wheel of eight slots. The slots
   start as a default eight and are kept, one emote key per slot, in `emote-slots.txt` in
-  NVForever's home. A screen to choose them is not part of this piece.
+  TES4Forever's home. A screen to choose them is not part of this piece.
 - A DLC's clips play only with that DLC loaded. No mod's clips are read.
 - Only in a co-op session (owner decision 2026-11-28, #4875): in single player Emote does
   nothing and the wheel never opens; a session ending closes the wheel and ends the emote
@@ -301,7 +301,7 @@ the host." (sent in `Effect::Lobby`). A guest changes exactly two things, both s
 way: its progression switch (`coop-lobby.ini`) and its emotes (`emote-slots.txt`). Voice chat and the name
 tags stay where they are (the Settings page). The rows that were Settings rows on main (killing in
 conversation, asking before joining) start from their old `[Settings]` line, once.
-- **Extra co-op games** (`extra-coop-games`, off by default): the host's switch for every game NVForever
+- **Extra co-op games** (`extra-coop-games`, off by default): the host's switch for every game TES4Forever
   adds that the original does not have (player against player Caravan, arm
   wrestling, drinking; later table and wheel games). The host's choice counts for the party: the host sends it
   (`Effect::Games`, when it changes and when a guest's stream starts), a guest sees it greyed and its

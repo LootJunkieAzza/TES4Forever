@@ -5,7 +5,7 @@ Code: `crates/fnv-game/src/nvse_nx.rs`. Sources: the GECK wiki export, Category:
 owner's game (Data\NVSE\Plugins holds JIP, JohnnyGuitar, ShowOff, kNVSE, MCM and
 ZeGaryHax) [observed: 2026-10-31]. So `schemas/script/command_opcodes.json` (opcodes read
 with GetCommandOpcode in the original game) has no NX entries: NX calls run from scripts
-NVForever compiles from source (SCTX), but a plugin's compiled NX call with no source
+TES4Forever compiles from source (SCTX), but a plugin's compiled NX call with no source
 does not run [observed: the table's source line; the opcodes are not invented].
 
 ## 1. NX variables
@@ -14,7 +14,7 @@ does not run [observed: the table's source line; the opcodes are not invented].
   key; any number per reference; keys are unique within a kind and may be shared across
   kinds; keys are case-insensitive; a key not set reads 0 (a string: an empty one, "NULL")
   [documented: Category:Functions (NX); NX_GetEVFl, NX_GetEVFo, NX_GetEVSt].
-- They "are persistent across game sessions": NVForever saves them with the game
+- They "are persistent across game sessions": TES4Forever saves them with the game
   (`GameSnapshot::nx`) [documented]. Each variable is saved as its key and value by name;
   loaded without a form's plugin, a form variable naming that form is dropped, as are the
   variables of a created reference deleted before the save (its FormID is not used
@@ -32,7 +32,7 @@ does not run [observed: the table's source line; the opcodes are not invented].
 
 ## 2. The other functions
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | NX_GetRandom `min max` | an integer from min to max, both included [documented], from the game's seeded generator; max at or below min gives min [hypothesis] |
 | NX_IsInList `list item` | 1 the item is in the list, 2 its base is, 3 it is the base of a reference in the list, 4 its base is the base of a reference in the list, 0 otherwise, in that order [documented] |

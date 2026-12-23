@@ -1,6 +1,6 @@
 # The volumetric medium (#3032)
 
-[design] An addition of NVForever's own, an engineering choice for the enhanced look: not a
+[design] An addition of TES4Forever's own, an engineering choice for the enhanced look: not a
 fact about the original game (which draws its weather's clouds as flat layers on the sky
 dome), never a parity item, and never to be used to explain a
 difference from the original's frames. The clouds are switched by the row "Volumetric clouds
@@ -655,7 +655,7 @@ they turn the view by an aid),
 
 ## The near grid and the light in the air (#3032 stage 3)
 
-[design] An addition of NVForever's own, an engineering choice for the enhanced look: sunlight
+[design] An addition of TES4Forever's own, an engineering choice for the enhanced look: sunlight
 seen in the air, shafts where the air is lit and shade where a ridge, a building or a cloud
 stands between it and the sun, or by night the moon. It is not a statement about the original's frames, never a
 parity item, and never to be used to explain a difference from them. Off by default and in
@@ -700,7 +700,7 @@ closed gate keeps the shafts, with no frame of lag [design]. The
 game's settings page greys the Sun shafts row while the light is wanted at a strength above 0
 (settings.rs `shafts_status`; at 0 % the shafts draw and the row is free; the launcher, whose shared
 rules know no slider's value, does not grey it); the row's note ends "An addition
-of NVForever's.".
+of TES4Forever's.".
 
 **The three narrow edits** [design], each with a test beside it, each reading
 `AirWanted` as absent-is-false: graphics.rs keeps the view HDR (and its cached change detection
@@ -1352,7 +1352,7 @@ reference aid's.
   follows the light's own direction, the moon's too) and the clouds. They are faint: by 22:00 and 04:00 in clear weather at
   Goodsprings a cloud's shadow streak and a pole's shadow show by a few levels of 255. The whole picture's mean moves by -0.6 to +1.9 of 255 against the same clouds with the air off
   in clear weather (most facing the low moon), by -1.8 in the hazy weather facing the moon, and by under 0.3 in overcast and Zion's weather [observed:
-  NVForever runs, 2026-11-25, 1920x1080]. The bright hold, the moon's disc, the Strip's lamps, the Sun shafts' yield in
+  TES4Forever runs, 2026-11-25, 1920x1080]. The bright hold, the moon's disc, the Strip's lamps, the Sun shafts' yield in
   the first degrees after sunset (they end at 2 degrees under the horizon, and give way to the moonlit air from
   its first frame) and FSR are not looked at by night.
 - In a frame in which the light's share is exactly 0 at the horizon the air draws nothing, so Sun shafts may draw in it, though
@@ -1532,7 +1532,7 @@ without it, measured), `-solid-cores-tank` and `-solid-cores-blend`.
 
 ## Wind-blown dust: the rules (#3032 stage 4)
 
-[design] An addition of NVForever's own, an engineering choice for the enhanced look: not a fact
+[design] An addition of TES4Forever's own, an engineering choice for the enhanced look: not a fact
 about the original, never a parity item, and never to be used to explain a difference from its
 frames. **Only the rules are built** (`engine/nvforever/src/wind_dust.rs`, pure functions and a
 small state with unit tests): nothing is drawn, no system runs them, there is no row, aid or log
@@ -1547,7 +1547,7 @@ wind direction that is not leaves the dust the velocity it had.
   is, through straight lines: 0 up to byte 20, 1 at 50, 3 at 127, 3 above. Nearly every master
   weather stores 50, HVDustStorm 127, NVHooverFinalBattle 130 [observed: the records,
   `fnv_world::sky::Weather::wind_speed`]. So an ordinary day is 1 and strong wind 3: in a throwaway
-  prototype's stills 1 was barely seen, 3 clearly dust and 8 heavy [observed: NVForever's own
+  prototype's stills 1 was barely seen, 3 clearly dust and 8 heavy [observed: TES4Forever's own
   frames, 2026-11-25].
 - **None while drops fall.** A weather with the Rainy flag, the class Rainy or Snow (DATA
   [documented: xEdit; GECK wiki GetWeatherTraitNumeric]) or a precipitation model has no dust. Through a

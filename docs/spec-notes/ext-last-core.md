@@ -19,7 +19,7 @@ the HUD captures in hud.md §14 [observed]. Changes last for the session unless 
 | SetRefCount `count` | a placed stack's count [documented]; counts `<= 0` (`0`, `-5`) are ignored and preserve the prior count [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730), 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, read-only console probe `w6d10_07_placeatme_count_dist_dir_and_refcount_edges` (`tools/capture/nvse/catalogs/wave6d10_world_weather_water_map.json`): `PROBE|w6d10_07_placeatme_count_dist_dir_and_refcount_edges|item(dN=5,rc0=1,dist=111.0)|setRC(10=10,z=10,neg=10)|pers(0,1,0)|xmk(dN=3,rc=1)`; zero DLL, PDB, or third-party source consulted]; an inventory reference's stack is left alone [hypothesis] | GetRefCount |
 | SetCurrentQuest `quest` | the active quest, "identical to ForceActiveQuest" [documented] | GetCurrentQuest |
 | SetStringGameSettingEx `"Name\|Value"` | a string game setting, as SetStringSetting [documented; the page calls it broken and its replacement working] | GetStringGameSetting |
-| SetAltControl `control button` | the control's mouse button, as SetControl with the mouse; `SetControl c bare 1`, `SetControl c (256+bare) 1`, and `SetAltControl c bare` all round-trip through `GetControl c 1` (`256+bare`) and `GetAltControl c` (`bare`) [documented: "saved to the ini"; decision: NVForever never writes the game's INI files; observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_17_setcontrol_setaltcontrol_roundtrip_and_restore` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `init(k=44,m=-1,a=-1)\|k87=87\|mBare3(259,3)\|m260(260,4)\|alt4(260,4)\|rest(k=44,a=-1)`; no DLL or source consulted] | GetAltControl |
+| SetAltControl `control button` | the control's mouse button, as SetControl with the mouse; `SetControl c bare 1`, `SetControl c (256+bare) 1`, and `SetAltControl c bare` all round-trip through `GetControl c 1` (`256+bare`) and `GetAltControl c` (`bare`) [documented: "saved to the ini"; decision: TES4Forever never writes the game's INI files; observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_17_setcontrol_setaltcontrol_roundtrip_and_restore` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `init(k=44,m=-1,a=-1)\|k87=87\|mBare3(259,3)\|m260(260,4)\|alt4(260,4)\|rest(k=44,a=-1)`; no DLL or source consulted] | GetAltControl |
 
 ## 2. Input and menus
 
@@ -53,7 +53,7 @@ the HUD captures in hud.md §14 [observed]. Changes last for the session unless 
 
 - CompileScript `path [forceRecompile]` (alias GetUDFFromFile): the text file
   `Data\NVSE\user_defined_functions\<path>` compiled into a script that Call runs like a
-  UDF, cached by path unless forceRecompile [documented]. Its id is NVForever's own, above
+  UDF, cached by path unless forceRecompile [documented]. Its id is TES4Forever's own, above
   every plugin's FormIDs [decision, as the lambdas', script-compiler.md §9]. A missing
   file or a compile error returns `00000000` (no form) [observed: Fallout: New Vegas
   1.4.0.525 + xNVSE 6.4.9, 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), 10 official
@@ -81,8 +81,8 @@ the HUD captures in hud.md §14 [observed]. Changes last for the session unless 
   `PrintVar`, `ArrayToString`, `Ar_Dump`, and `Sv_Join` on `Vm::text_of` stays
   [hypothesis].
 - PrintF, PrintDebugF, Ar_DumpF, DecompileScript, DumpDocs and DumpCommandWikiDoc write
-  files (the Fallout folder, DecompiledScripts, nvse.log) [documented]; NVForever writes
-  none of them and they do nothing else [decision: NVForever writes nothing beside the
+  files (the Fallout folder, DecompiledScripts, nvse.log) [documented]; TES4Forever writes
+  none of them and they do nothing else [decision: TES4Forever writes nothing beside the
   game, docs/design/install-layout.md]. DecompileScript gives an empty array.
 
 ## 4. Found by probing the original (2026-10-30, #1021, #1025)
@@ -112,7 +112,7 @@ nvfairport; goldens private). They read to eight or ten decimals, more than the 
   when |y| is the larger, π less it when x is negative, negated when y is negative; π and
   π/2 are 32-bit floats (FATan2 1 0 = 90.0000025). The coefficients are a least-squares fit
   of the 21 readings in (0, 1] (residual 4.6e-8 radians, the 32-bit noise there), so
-  NVForever matches every reading within 0.000014° and at six significant digits, not to
+  TES4Forever matches every reading within 0.000014° and at six significant digits, not to
   the last decimal [observed: 29 readings; `fast_atan2` in fnv-script `vm/jip.rs`].
 - **GetRunSpeed** (JohnnyGuitar) reads 338.8 for the player and for Doc Mitchell, and kept
   338.8 while Speed Mult (50), Agility (10), `fMoveRunMult` (5) and `fMoveBaseSpeed` (100)
@@ -125,7 +125,7 @@ nvfairport; goldens private). They read to eight or ten decimals, more than the 
   persistent reference the opening quest's state in the owner's save has taken away
   [observed: rules1, both lists]. A new game has it, so the count belongs to the save
   (#1023), not to a counting rule. The game lists the cell's references in its own order,
-  not by FormID [observed]; NVForever's order is FormID order.
+  not by FormID [observed]; TES4Forever's order is FormID order.
 
 ## 5. PrintActiveTile
 
@@ -144,7 +144,7 @@ Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMit
 `PROBE|w6d4p3_02_heading_angle_x_placed_weap|ang(0.0,270.0)|up(x=-44.66,z=3.56)|dn(x=-24.75)|e(x=-36.99,z=11.99)|p30(up=-44.66,doc=0.07)|pm30(up=-44.66)`
 and
 `PROBE|w6d4p4_02b_heading_angle_x_exact_coords|p(2352.0,1603.6,7360.4)|doc(2285.0,2265.4,7359.7,x=0.05,rev=-0.05)|dr(2042.7,810.5,7458.7,x=-6.59)|ch(1171.6,1971.1,7398.4,x=-1.76)|door(2430.0,1536.0,7359.9,x=0.23)`].
-On a coincident/self target (`dx = dy = dz = 0`), NVForever returns `0.0` rather than
+On a coincident/self target (`dx = dy = dz = 0`), TES4Forever returns `0.0` rather than
 propagating `-nan(ind)`, and normalizes `-0.0` to `0.0` [design].
 
 ## 5b. `GetEquippedCurrentHealth` out-of-bounds slots (`nvse_items.rs`)
@@ -197,14 +197,14 @@ All probes below ran in Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.3
   form for valid `(modIdx, localIdx)` and `00000000` for `255`/`-1`/missing IDs;
   `GetLocalRefIndex` masks the low 24 bits; settled ammo queries (`GetWeaponCanUseAmmo`,
   `HasAmmoEquipped`, `GetEquippedWeaponCanUseAmmo`, `IsEquippedAmmoInList`,
-  `GetEquippedWeaponUsesAmmoList`, `GetPlayerCurrentAmmo`) agree with NVForever
+  `GetEquippedWeaponUsesAmmoList`, `GetPlayerCurrentAmmo`) agree with TES4Forever
   [observed: probes `w6d4_05_ammo_queries_and_buildref_localidx`:
   `PROBE|w6d4_05_ammo_queries_and_buildref_localidx|ammo(0,0,has=0,eq=0/0,lst=0/0,cur=0)|build(ok=1,255=00000000,neg=00000000,miss=00000000)|loc(17231,1.06805e+06,4897)`
   and `w6d4p3_05_ammo_queries_settled`:
   `PROBE|w6d4p3_05_ammo_queries_settled|can(1,0)|has(1,0)|eqCan(1,0)|lst(1,1)|cur=1`].
 - **`SetStringSetting` and `GetAltControl` / `SetAltControl`**: `SetStringSetting`
   round-trips string GMSTs and returns `0` without aborting on missing or float GMSTs
-  (matching NVForever default non-strict mode; `strict=true` errors remain [design]);
+  (matching TES4Forever default non-strict mode; `strict=true` errors remain [design]);
   `GetAltControl` / `SetAltControl` round-trip (`-1 -> 38 -> -1`) and return `-1` for
   negative/OOB control codes [observed: probe `w6d4_09_set_string_setting_and_alt_control`:
   `PROBE|w6d4_09_set_string_setting_and_alt_control|gmst(ok=0,mod=[W6D4Talk],restEq=1,miss=0,flt=0)|ctrl(c0=-1,c1=38,rest=-1,neg=-1,oob=-1)`].
@@ -347,7 +347,7 @@ Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-23 & 2026-11-24, `GSDocMit
 `IsInCombat 1`: `1,1,1`) and `w4h_05_set_combat_disabled_multitick`
 (`tools/capture/nvse/catalogs/wave4h_reconcile.json`, PR #3803 / #3802):
 `PROBE|w4h_05_set_combat_disabled_multitick|pre=1|t0(cd=1,inCmb=1)|t2(cd=1,inCmb=0)|t5(cd=1,inCmb=0)`;
-zero DLL, PDB, or third-party source consulted]. NVForever matches this by setting
+zero DLL, PDB, or third-party source consulted]. TES4Forever matches this by setting
 `combat_disabled` without calling `Game::stop_combat` immediately (preserving same-frame
 `IsInCombat == 1`) and clearing active combat to `State::Normal` on the next AI awareness
 tick in `Game::settle_awareness` (`awareness.rs`). Calling `SetCombatDisabled 1`
@@ -500,7 +500,7 @@ traits up to date (the trait pass of `Ui::update`, `Ui::update_values`, which le
 count of frames that reshaped the tree alone) before they answer [design]. A script that
 injects a tile whose traits copy another tile's (the screen's size, say) and reads them on
 the next line then gets the copied value; before this the tree worked traits out once a
-frame, so the read gave 0 (a headless NVForever run of a minigame mod, whose menu opener read
+frame, so the read gave 0 (a headless TES4Forever run of a minigame mod, whose menu opener read
 the screen size of a tile it had just injected and returned silently, showed it; the unit test
 `an_injected_tile_reads_what_it_copies_at_once` reproduces the shape) [design]. That the original
 answers from an up-to-date tree [hypothesis: a minigame mod written for it reads its injected

@@ -9,7 +9,7 @@
 //!    `(1.4 - 0.012 * skill).max(0.2)`, mastery tier gating, armor
 //!    spell-effectiveness (`85%..=95%` armored, `100%` unarmored), and skill XP.
 //! 2. Delivery modes (`OnSelf`, `OnTouch`, `OnTarget`) returning projectile /
-//!    reach / AoE specs for W2.5 VFX & combat hit hooks.
+//!    reach / AoE specs for VFX & combat hit hooks.
 //! 3. Active magic effect tracker with duration timers, refresh/stacking,
 //!    `Dispel`, `SpellReflect %`, `SpellAbsorb %` (restores Magicka), and
 //!    `ResistMagic` / elemental resistances clamped to `0..=100%`.
@@ -18,15 +18,15 @@
 //! 5. Alchemy potion & poison crafting with the 4-apparatus system
 //!    (Mortar & Pestle required, Calcinator, Retort, Alembic), 2–4 ingredient
 //!    effect matching (1 at Master 100), perk visibility (1/2/3/4), and
-//!    Potion vs Poison classification feeding W2.1 `weapon_poison`.
+//!    Potion vs Poison classification feeding `weapon_poison`.
 //! 6. Soul Trap capture (Petty 150 .. Grand 1600, Black Soul Gems for NPCs,
 //!    reusable Azura's Star), weapon recharging, Varla Stone, and Welkynd Stone.
 //! 7. Spellmaking & Enchanting altars (Soul Gem or Sigil Stone), plus
 //!    single-use Scrolls and charge-consuming Staves.
 //!
 //! TES4 record decoders (`MGEF`, `SPEL`, `ENCH`, `ALCH`, `INGR`, `APPA`,
-//! `SLGM`, `SGST`, `EFIT`) match the byte layouts empirically verified against
-//! `Oblivion.esm` (where `EFID`/`EFIT` reference 4-byte `MGEF` editor IDs,
+//! `SLGM`, `SGST`, `EFIT`) assume these byte layouts for
+//! `Oblivion.esm` `[hypothesis]` (where `EFID`/`EFIT` reference 4-byte `MGEF` editor IDs,
 //! `MGEF.DATA` is 36 or 64 bytes, `EFIT` is 24 bytes, `APPA.DATA` is 13 bytes
 //! with quality `10..=100`, and `SGST.DATA` is 9 bytes).
 
@@ -43,20 +43,20 @@ pub const SPELL_COST_MULT_BASE: f32 = 1.4;
 /// Spell-cost multiplier slope per skill level (`-0.012`).
 pub const SPELL_COST_MULT_PER_SKILL: f32 = 0.012;
 
-/// Minimum spell effectiveness while wearing armor (80% at low armor skill, `GAP-11`).
+/// Minimum spell effectiveness while wearing armor (80% at low armor skill).
 /// [documented: UESP Oblivion:Magic Overview]
 pub const ARMOR_SPELL_EFFECTIVENESS_MIN: f32 = 0.80;
 /// Maximum spell effectiveness while wearing armor (hard-capped at 95% at armor skill 50–100).
 /// [documented: UESP Oblivion:Magic Overview]
 pub const ARMOR_SPELL_EFFECTIVENESS_MAX: f32 = 0.95;
 
-/// Maximum Magicka cost per strike for a custom enchanted weapon at an Altar of Enchanting (`GAP-17`).
+/// Maximum Magicka cost per strike for a custom enchanted weapon at an Altar of Enchanting.
 /// [documented: UESP Oblivion:Enchanting]
 pub const MAX_WEAPON_ENCHANT_STRIKE_COST: f32 = 85.0;
 
-/// Flat Fatigue cost paid on every Oblivion spell cast (`fFatigueCastBase = 1.0`).
-/// [documented: UESP Oblivion:Magic Overview]
-pub const SPELL_CAST_FATIGUE_COST: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const SPELL_CAST_FATIGUE_COST: f32 = 0.0;
 
 /// Default OnTarget spell projectile speed (game units/sec) when `MGEF` speed is 0.
 pub const DEFAULT_PROJECTILE_SPEED: f32 = 1000.0;
@@ -65,15 +65,27 @@ pub const DEFAULT_TOUCH_REACH: f32 = 128.0;
 /// Approximate Oblivion game units per foot (for converting `EFIT.area`).
 pub const UNITS_PER_FOOT: f32 = 21.333_334;
 
-/// Default base skill-use XP awarded per successful spell cast.
-pub const XP_SPELL_CAST_ALTERATION: f32 = 4.0;
-pub const XP_SPELL_CAST_CONJURATION: f32 = 6.0;
-pub const XP_SPELL_CAST_DESTRUCTION: f32 = 1.2;
-pub const XP_SPELL_CAST_ILLUSION: f32 = 3.0;
-pub const XP_SPELL_CAST_MYSTICISM: f32 = 4.0;
-pub const XP_SPELL_CAST_RESTORATION: f32 = 0.6;
-/// Default base skill-use XP awarded per brewed potion or poison.
-pub const XP_ALCHEMY_BREW: f32 = 5.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_ALTERATION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_CONJURATION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_DESTRUCTION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_ILLUSION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_MYSTICISM: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_RESTORATION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_ALCHEMY_BREW: f32 = 0.0;
 
 /// Soul capacities for Oblivion soul levels (`0, 150, 300, 800, 1200, 1600`).
 pub const SOUL_CAPACITY_PETTY: u32 = 150;
@@ -91,7 +103,7 @@ pub const AV_RESIST_PARALYSIS: i32 = 66;
 pub const AV_RESIST_POISON: i32 = 67;
 pub const AV_RESIST_SHOCK: i32 = 68;
 
-/// TES4 `MGEF.DATA.flags` bit masks [observed: `Oblivion.esm`].
+/// TES4 `MGEF.DATA.flags` bit masks [hypothesis].
 pub const MGEF_FLAG_HOSTILE: u32 = 1 << 0;
 pub const MGEF_FLAG_RECOVER: u32 = 1 << 1;
 pub const MGEF_FLAG_DETRIMENTAL: u32 = 1 << 2;
@@ -121,10 +133,10 @@ pub const ENCHANTING_GOLD_MULT: f32 = 10.0;
 /// Maximum simultaneously active potions in Oblivion (`[documented: UESP Oblivion Potions]`).
 pub const MAX_ACTIVE_POTIONS: usize = 4;
 
-/// Verified potion drinking SFX VFS path (`[observed: Oblivion - Sounds.bsa]`).
+/// Potion drinking SFX VFS path (`[hypothesis]`).
 pub const POTION_DRINK_SOUND_VFS: &str = "sound\\fx\\itm\\itm_potion_down.wav";
 
-/// Verified poison application/cast SFX VFS path (`[observed: Oblivion - Sounds.bsa]`).
+/// Poison application/cast SFX VFS path (`[hypothesis]`).
 pub const POISON_APPLY_SOUND_VFS: &str = "sound\\fx\\spl\\spl_poison_cast.wav";
 
 // ---- Core Enums --------------------------------------------------------------

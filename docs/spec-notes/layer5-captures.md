@@ -417,7 +417,7 @@ Why it was looked at: each of Joe Cobb's three "reason" lines (INFO 0x0015EC53, 
 0x0015EF99) ends with `if GetStage VMS16 > 0, SetStage VMS16 110`, so giving him a reason
 fails Ghost Town Gunfight in the original too, whatever the player says next; Run
 Goodsprings Run (VMS16b) starts only on the lines that agree to help him or report Ringo
-dead. Before this, NVForever then started the failed quest again and showed its next
+dead. Before this, TES4Forever then started the failed quest again and showed its next
 objectives as the townspeople's lines set its stages.
 
 ## 6. Scenarios and goldens

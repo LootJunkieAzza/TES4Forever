@@ -1,6 +1,6 @@
 # Mobile control entry points
 
-NVForever design for Android issue #2436. The persistent gameplay settings cog
+TES4Forever design for Android issue #2436. The persistent gameplay settings cog
 and question-mark shortcut are removed, including their reserved hit regions.
 Pause > Settings > Mobile > Touch layout and guide contains **Customize layout**
 and **Controls help / gesture practice**. Desktop keeps these same registered

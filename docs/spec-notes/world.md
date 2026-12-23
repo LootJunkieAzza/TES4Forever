@@ -76,7 +76,7 @@ Issue #2345. Code: `fnv_world::WorldIndex::take_parent_data`, `WorldIndex::lod_w
     none (#3755). Drawn, ParadiseFalls's own LAND on (-9, 16) (11,704 to 13,536 against
     the parent's 11,504 to 11,984) hung a strip of ground in the sky behind the
     entrance, with steep stretched faces down to the parent's cells, which players of
-    the original TTW do not report [observed: NVForever, TTW data, 2026-11-25]; and
+    the original TTW do not report [observed: TES4Forever, TTW data, 2026-11-25]; and
     GNRroofWorld's own LAND, flat at about 12,280 over ground at about 10,700, would be
     a floor at roof height over the plaza. So the parent's wins [hypothesis; observer
     check 225 asks the original].
@@ -161,7 +161,7 @@ apart and the last row/column coincides with the neighbour's first.
   clear and texture layers. Nearly all lie in the small worldspaces: FreesideWorld 65 of
   108 LANDs, FreesideNorthWorld 62, FreesideFortWorld 65, GamorrahWorld 33,
   BoulderCityWorld 13, GreenhouseWorld01 5 of 15, TestMap01 162; WastelandNV has 2, off
-  the map at (23, −65) and (24, −65). NVForever reads such a LAND as flat at its
+  the map at (23, −65) and (24, −65). TES4Forever reads such a LAND as flat at its
   worldspace's default land height (`DNAM`), normals straight up (`fnv_world::land::load_land`,
   #5681) [hypothesis: GreenhouseWorld01's (−1, −2) and (−1, −3) lie under greenhouse rooms
   whose every reference stands at z 1000, its default land height, and players of the
@@ -277,7 +277,7 @@ apart and the last row/column coincides with the neighbour's first.
   `SDefaultLandNormalTexture=DirtWasteland01_N.dds` [documented]. Before this change
   those quadrants were drawn untextured, which showed as hard-edged patches along quadrant
   edges (owner's screenshot, 2026-10-08) [observed].
-- **Smoothing** [design, #2149: NVForever's own choice, not the original's behaviour]. The
+- **Smoothing** [design, #2149: TES4Forever's own choice, not the original's behaviour]. The
   grid is coarse (128 units), heights come in steps of 8 and every square is split along
   the same south-west → north-east diagonal (a [hypothesis] about the original), so ridges
   zig-zag and gentle slopes show steps; the VNML lighting is already smooth, the facets
@@ -343,7 +343,7 @@ apart and the last row/column coincides with the neighbour's first.
   quarter of the geometry, 4,225 vertices and 8,192 triangles a cell against 16,641 and
   32,768), and **4 x 4 near**; `--smooth-terrain off|2x2|4x4|4x4-near`, kept in the INI
   in those words; the INI's older `1`/`0` reads as 4 x 4 and Off. Whether 4 x 4 near
-  becomes the default is the maintainer's call. 4 x 4 near [design, #2676; NVForever's
+  becomes the default is the maintainer's call. 4 x 4 near [design, #2676; TES4Forever's
   own rule, `engine/nvforever/src/terrain_lod.rs`]:
   - *the same surface at both levels*: a 2 × 2 surface's vertices are exactly every other
     vertex of the 4 × 4 surface of the same recipe (a new vertex is worked out from its
@@ -540,7 +540,7 @@ byte, not needed yet) and 8 WATR records whose DATA holds an older 186-byte layo
   masters]: 17 WRLD name a parent (`WNAM`: 12 the Mojave, 1 Big MT, 4 NVDLC04DivideVistaWorld).
   Every one sets `PNAM` = 4, "Use Map Data" only, and carries its own `CNAM`, `NAM2`,
   `INAM` and `DNAM`; the Freeside worldspaces use NVUrbanClearClimate, TheStripWorldNew
-  NVtheStripClimate, NVDLC03Higgs NVDefaultClimate. NVForever reads each worldspace's
+  NVtheStripClimate, NVDLC03Higgs NVDefaultClimate. TES4Forever reads each worldspace's
   own records (renderer and physics); taking land, water, climate or image space from
   the parent by the other PNAM bits is not implemented, since no shipped worldspace sets
   them (`nvf-play` logs a warning when one does).
@@ -560,7 +560,7 @@ byte, not needed yet) and 8 WATR records whose DATA holds an older 186-byte layo
   MapHooverDam (NVHooverDamWeather 100, and NVHooverFinalBattle 100 gated by
   VStoryEventHooverDamBattleStarted) and VMapTheFortRegion, all priority 100, and clear on
   GSWeatherRegion (NVWastelandGS, made beside the test climate NVDefaultClimateGSTest),
-  NVBorderRegion (priority 90) and NVColoradoRiverRegion. The rules NVForever follows:
+  NVBorderRegion (priority 90) and NVColoradoRiverRegion. The rules TES4Forever follows:
   - The list followed is the climate's or an overriding region's, sampled by its
     outline at the camera's x/y. The outline is looked up at the start and when that
     point enters another exterior cell (4096-unit grid); between those events the
@@ -650,7 +650,7 @@ byte, not needed yet) and 8 WATR records whose DATA holds an older 186-byte layo
     throughout, so no fade was measured). A weather forced without the flag ended when
     the player was moved with `MoveTo` to the Freeside gate (ExteriorGateToFreesideRef
     0x00116420, same worldspace, another weather region): within 300 loops the region's
-    weather, NVUrbanClear 0x00173564, was current, with no release; NVForever's roll on
+    weather, NVUrbanClear 0x00173564, was current, with no release; TES4Forever's roll on
     entering a region does the same. Forced without the flag at the gate and taken
     through it, it did not follow into FreesideNorthWorld (NVUrbanClear there), as
     `carry_weather_from` has it. Whether a MoveTo inside one region ends it is not
@@ -710,7 +710,7 @@ byte, not needed yet) and 8 WATR records whose DATA holds an older 186-byte layo
     the placed HVSandStormNight01-10 references, and HVSandStormAudioScript plays the
     storm loop. Those run through the script engine and the placed references as any
     script does; nothing here is special to them.
-  The rules NVForever follows:
+  The rules TES4Forever follows:
   - **Outdoors only.** Indoors (the cell's own lighting) no weather sound plays, no
     precipitation is drawn and no lightning flashes [documented: GECK wiki
     TriggerLightningFX "will only work when the player is outdoors"; hypothesis for sounds
@@ -820,7 +820,7 @@ byte, not needed yet) and 8 WATR records whose DATA holds an older 186-byte layo
   telegraph pole and the trailer cast no shadow on the road. The renderer drew sun
   shadows by default from 2026-10-09 (owner decision); since 2026-10-13 they are off by
   default, as in the game, until their frame cost and flicker are fixed (owner decision;
-  `nvforever --sun-shadows` or the settings page turns them on), to 8,000 units in 3 cascades since 2026-10-12 (4 on Quality and 3 on Performance, staggered, proposed in #2843) for the frame
+  `tes4forever --sun-shadows` or the settings page turns them on), to 8,000 units in 3 cascades since 2026-10-12 (4 on Quality and 3 on Performance, staggered, proposed in #2843) for the frame
   rate (docs/design/graphics-enhanced.md §5.3). With shadows on
   and the corrected sun, the rock formations west of Goodsprings shade the whole town
   from about 18:40 [observed: renderer]. Whether actors cast shadows in the game is not
@@ -1525,7 +1525,7 @@ byte, not needed yet) and 8 WATR records whose DATA holds an older 186-byte layo
   results spanning a full sample cycle, or one second out of the CPU view. No eligible
   plane, hidden water, or a disabled mirror shuts it down immediately. The camera and
   material switch in the same frame, and the mirror draws before the main view.
-  In the 2026-11-18 NVForever playtest near SewerMainlineExit and the Potomac, 15 camera
+  In the 2026-11-18 TES4Forever playtest near SewerMainlineExit and the Potomac, 15 camera
   shutdowns were attributed to the sampled-pixel gate, and two to no nearby water.
   That switches the selected plane between mirror and sky/screen-space reflections;
   it does not establish the cause of individual-object flicker or coplanar artifacts.
@@ -1662,7 +1662,7 @@ byte, not needed yet) and 8 WATR records whose DATA holds an older 186-byte layo
   between them, untested at 87, 122, 176 and 178]. `transition_seconds` is the same at
   timescale 30. SetWeatherTransitionTimeOverride gives real seconds and is turned into game
   hours at timescale 30, as before. That is the length of the game's fade, the one scripts and
-  Code Mods see, whatever the graphics settings. While NVForever's volumetric clouds are drawn
+  Code Mods see, whatever the graphics settings. While TES4Forever's volumetric clouds are drawn
   the picture's fade takes 90 real seconds more (the 90 s turned into game hours at the
   timescale in force; skipped time moves it at the record's rate), a script's override
   excepted; the drawn rain begins at the precipitation's begin-fade-in share of that longer
@@ -1737,8 +1737,8 @@ byte, not needed yet) and 8 WATR records whose DATA holds an older 186-byte layo
   inherit bits are those of about 58,000 cells without one, and are not read without a
   template) [observed: #5330, the load order's record]. Through the power curve a wall 300
   units away took 0.1^0.5 = 32 % of the fog colour and one 1,000 units away 58 %; in
-  NVForever the stairs and walls a few metres off became one brown tone, which a tester
-  says the original does not do [observed: NVForever, #5330's screenshots; the original by
+  TES4Forever the stairs and walls a few metres off became one brown tone, which a tester
+  says the original does not do [observed: TES4Forever, #5330's screenshots; the original by
   the tester's account, not captured]. The cell's values are read as stored (no inherited
   field, no image space in play), so the difference is the curve: a power under 1 makes
   the curve's share near the camera rise fastest (its slope at near is unbounded), and
@@ -1866,7 +1866,7 @@ Code: `engine/nvforever/src/sky.rs` `dawn_glow_share`, `SkyState::twilight_colou
   (59, 51, 59) at 20:06 and night by 20:36. So the dawn sky stays near night until the
   climate's sunrise, while the dusk sky is lit past sunset end. Nothing was taken at the
   horizon or between 05:32 and 06:02: observer check 5857-dawn-horizon-before-sunrise.
-- **Ours before** [observed, NVForever, NVWastelandClear, Physical lighting, 1280×720]: the
+- **Ours before** [observed, TES4Forever, NVWastelandClear, Physical lighting, 1280×720]: the
   physical sky's twilight glow (a band along the whole horizon in the weather's sunrise
   colours, `atmo_luts::twilight_glow`) opened with the sun 6.3° under the horizon, about
   05:39. 45° up over Lake Mead at 05:50 (59, 50, 55), the sky over the eastern hills
@@ -2074,7 +2074,7 @@ Code: `engine/nvforever/src/sky.rs` `dawn_glow_share`, `SkyState::twilight_colou
     `fnv_sim::World::setting_changes` and are visible live to `World::setting_f32`,
     `World::setting_value`, and script getters. Non-vanilla shader/injector settings
     authored for third-party D3D9 hooks (such as New Vegas Reloaded) are not ESM `GMST`
-    records and remain outside NVForever's clean-room charter; `SetNumericGameSetting`
+    records and remain outside TES4Forever's clean-room charter; `SetNumericGameSetting`
     returns `0` cleanly for unknown names.
 
 ## 7. Distant LOD
@@ -2232,7 +2232,7 @@ Textures2.bsa`, `Fallout - Misc.bsa`, DLC archives]:
   fTreeLoadDistance how far distant trees are drawn (0 at Low: none). uGridDistantCount
   and uGridDistantTreeRange look like the older distant-land settings (cell counts) that
   the new terrain system replaces. Which INI file wins when both set a value is not
-  known. What NVForever does with each: layer3.md "Distant LOD".
+  known. What TES4Forever does with each: layer3.md "Distant LOD".
 - **Terrain reach**: at one pose, the hill above Goodsprings (-65347, 5770, z 13970,
   heading 27°, night), the original shows a jagged mountain range along the whole
   horizon toward Vegas; with terrain chunks cut off at 125,000 ours shows a flat, low
@@ -2245,7 +2245,7 @@ Textures2.bsa`, `Fallout - Misc.bsa`, DLC archives]:
   chunks reach past any cut-off, so a smaller reach of its own could give the same
   skyline), and whether it is one fixed distance for every place and preset, is
   [hypothesis]. No key in `[TerrainManager]` of `Fallout_default.ini` or the four
-  presets gives 250,000 [observed: the files]. NVForever takes one fixed terrain reach
+  presets gives 250,000 [observed: the files]. TES4Forever takes one fixed terrain reach
   independent of fBlockLoadDistance, which then bounds only the object blocks
   [hypothesis]; nothing showed the object blocks' reach to be wrong.
 - **A chunk without its diffuse** (#3096): a player's report showed the distant hills
@@ -2586,7 +2586,7 @@ Textures2.bsa`, `Fallout - Misc.bsa`, DLC archives]:
   NIFs]), drew a long orange glossy streak on the shaded sidewalk toward the camera
   [observed: a tester's run, 2026-11-12]. The original, captured at the same spots by
   night and by day (3, 6 and 12 m, standing and crouched, from the north and from the
-  casino's arcade), shows no streak at any of them [observed 2026-11-13]. NVForever with
+  casino's arcade), shows no streak at any of them [observed 2026-11-13]. TES4Forever with
   Bevy's Fresnel drew it by day from the arcade side, crouched at 6 m [observed
   2026-11-13]. A test aid that switched off in turn the Fresnel rise (F = F0, or
   F90 = 0) or the whole GGX lobe (a Blinn-Phong lobe with the glossiness as exponent and
@@ -2595,7 +2595,7 @@ Textures2.bsa`, `Fallout - Misc.bsa`, DLC archives]:
   2026-11-13]. So the streak is Bevy's Fresnel rise: Schlick's curve towards
   f90 (saturate(49.5 × F0) for a grey F0) (bevy_pbr 0.20.1 `pbr_lighting.wesl` `fresnel`) lifts the
   sidewalk's faint highlight (reflectance 35/255, F0 ≈ 0.003, nif_spawn.rs
-  `UNMASKED_SPECULAR`) up to about 50 times at a low view. NVForever's lights.rs
+  `UNMASKED_SPECULAR`) up to about 50 times at a low view. TES4Forever's lights.rs
   `FRESNEL_EDIT` now keeps the Fresnel factor of the direct lights' isotropic highlight
   (the sun's included) at F0 in world views; the GGX distribution and visibility still
   vary with the angle [design]. Highlights the original may show at low angles on glass

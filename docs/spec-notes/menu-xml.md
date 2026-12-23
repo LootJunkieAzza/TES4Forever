@@ -1,6 +1,6 @@
 # Menu XML: the files the original builds its menus from
 
-How the game's menu files are written and how NVForever reads them into the tile tree
+How the game's menu files are written and how TES4Forever reads them into the tile tree
 (`crates/fnv-ui`, [design](../design/ui-tile-tree.md)). Written from the files in the
 owner's install (read with `fnvtool ui`, never copied into the repo), from mods' files in
 the owner's Mod Organizer folders, and from the GECK wiki export's UI function pages.
@@ -92,7 +92,7 @@ own rules are not known]:
   (empty) when cut short by a different start tag or enclosing end tag so following
   sibling traits/tiles are not swallowed [hypothesis];
 - an element opened inside 256 open ones is left out with everything in it, up to its own
-  end tag [design: `xml::MAX_DEPTH`, NVForever's own guard against running out of stack on
+  end tag [design: `xml::MAX_DEPTH`, TES4Forever's own guard against running out of stack on
   a broken or crafted file, #3156; no vanilla file comes near it];
 - an unquoted attribute value runs to a space or `>`, stray quotes dropped;
 - `<!-- -->` comments, `<?…?>` and `<!…>` are skipped; `&amp;` `&lt;` `&gt;` `&quot;`
@@ -122,7 +122,7 @@ case a mod uses it, hypothesis]
 - `src` names a file under `menus\prefabs\`, with a folder when it is in one
   (`MCM\MCM.xml`) [observed: every vanilla include names a bare file that is in
   `menus\prefabs\`; MCM's name files in its own folder there].
-- Includes nest (a prefab includes others). NVForever stops at 16 deep [design].
+- Includes nest (a prefab includes others). TES4Forever stops at 16 deep [design].
 - A missing file leaves nothing and a warning.
 
 ### 2.2 Templates
@@ -150,7 +150,7 @@ Entities without a minus are constants: 94 different names in the vanilla files
 - each menu's class (`&HUDMainMenu;`, `&BarterMenu;`, … in `<class>`);
 - `&does_not_stack;` `&no_click_past;` `&nosound;`.
 
-NVForever keeps each as a named constant (`Value::Sym`): two compare equal when
+TES4Forever keeps each as a named constant (`Value::Sym`): two compare equal when
 their names do, so `<eq> &center; </eq>` works without a number. The 40 menu class
 constants also read as numbers [documented: GECK wiki, Hardcoded UI Shortcuts,
 revision 39903 (2026-04-02; the same rows as revision 30746), only the "Menu class ID"
@@ -177,7 +177,7 @@ New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-24, `GSDocMitchellHous
 consulted]. Accordingly, `Value::Str` parses only numeric text in `Value::num()` (so
 `GetUIFloat` / `GetUIFloatAlt` return `0.0` for `"&true"` as well as `"&false"` and
 `"&center"`), while static XML entities parsed as `Value::Sym` keep their numeric values
-(`&true;` -> `1`, menu classes -> their IDs). NVForever still matches standalone `&name` /
+(`&true;` -> `1`, menu classes -> their IDs). TES4Forever still matches standalone `&name` /
 `&name;` ASCII identifier strings (excluding `&-sName;` game-string placeholders and mixed
 prose) against `Value::Sym` for `truthy()`, `eq`, `justify`, and suffix-`<copy>` lookup
 while keeping the written `Value::Str` verbatim for `GetUIString` [design: `fnv_ui::value`]. `GetUIString` on a numeric trait returns `""` rather than formatting the number [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_01_uifloat_alt_set_mod_and_missing_returns` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `str(Init,Plain,Ex9,Alt3,sa=1/0,num=[],mis=[])`; no DLL or source consulted].
@@ -218,7 +218,7 @@ labels the data files lack are written by the project, not transcribed from the
 original") [design]:
 
 - The load order's string game settings win.
-- Where the plugins define none, the text is an English label NVForever writes itself
+- Where the plugins define none, the text is an English label TES4Forever writes itself
   from two things only: the setting's name and where the menu files use it (the tile's
   kind, its menu, its neighbours, its place: a button row, a title, a prompt).
   `sCloseButton`, a button at the foot of the tutorial box, reads "Close"; `sNext` reads
@@ -235,19 +235,19 @@ original") [design]:
   comments are not copied into labels.
 - The two heading labels `sInventoryItems` ("ITEMS") and `sData` ("DATA") are in capitals:
   every use of them is a heading (the Pip-Boy's ITEMS and DATA pages, the repair page, the
-  weapon mod menu, the container menu, the barter menu's all-items heading), and NVForever's
+  weapon mod menu, the container menu, the barter menu's all-items heading), and TES4Forever's
   own hand-built Pip-Boy pages already write their headings so ("STATS", "ITEMS", "DATA",
   `pipboy::Page::title`); a page drawn from its file then reads as the hand-built one beside
   it. That is consistency with our own words, not a transcription of the original [design:
   #2212]. The buttons and cards beside them (`sInventoryMod`, `sInventoryRepair`,
   `sRepairItem`, `sRepairSkill` and the rest) keep their spelling.
 
-How NVForever answers `Source::game_string` (`fnv_ui::strings::GameStrings`, task T10)
+How TES4Forever answers `Source::game_string` (`fnv_ui::strings::GameStrings`, task T10)
 [design]:
 
 1. the load order's string settings, the last plugin's record winning (the form store's
    one value per setting, or a run-time change made before the files are read);
-2. `fnv_ui::strings::BUILT_IN`, NVForever's own labels under the rule above, each entry
+2. `fnv_ui::strings::BUILT_IN`, TES4Forever's own labels under the rule above, each entry
    with the name, the label and where the label came from (the setting's name and the
    file and place that use it). The two names the original leaves empty
    (`sModffects`, `sReputationSwap`) have no entry and read empty; `sMorphine` comes
@@ -270,7 +270,7 @@ Previously, `fnv_ui::expr::literal` turned any lone entity without `-` straight 
 `Value::Sym`, rendering raw `&saccept;` / `&scancel;`, and left unprefixed entities raw in
 compound text. [design: `fnv_ui::expr::literal_with`, `fnv_ui::tree::Ui::put_trait`] When
 an unprefixed entity is not a known numeric or menu-class constant (`sym_number`),
-NVForever checks `Source::game_string` (load-order GMSTs first, then `BUILT_IN`, without
+TES4Forever checks `Source::game_string` (load-order GMSTs first, then `BUILT_IN`, without
 case) for both lone entities and compound text; when found, it expands to that text and
 records the read in `game_strings_read` (and `built_in_label` for lone built-in labels).
 When no setting matches, stock constants and numeric symbols keep their `Value::Sym`
@@ -325,7 +325,7 @@ still take precedence.
 ## 3. Traits
 
 - A trait holds a number or a string; in the original it is both at once [documented:
-  AddTraitToTile notes]. NVForever holds one and reads it as the other on demand:
+  AddTraitToTile notes]. TES4Forever holds one and reads it as the other on demand:
   - text reads as a number when it is one, else 0;
   - a whole number reads as text without a point; a fractional number prints as the
     shortest text that reads back as the same single-precision float (`f32`), falling
@@ -409,7 +409,7 @@ docs/handoff/ui-tile-tree-tasks.md]: `x` `y` `width` `height` `depth` `alpha` `v
   [observed: #4685, a player's screenshot of the original's World Map] Not for the map's
   dotted line: `PathLineTemplate`'s line is a child of a `WaypointTemplate` node (about 17
   units, `clips` true) and is drawn from the arrow to the far marker, far outside the
-  node's box. As with list rows (pipboy.md, "List-row `<clips>`"), NVForever marks the
+  node's box. As with list rows (pipboy.md, "List-row `<clips>`"), TES4Forever marks the
   lines `OUTSIDE_CLIP`, so the map's window above the node cuts them and the node does
   not [design]. Whether `clips` crops children anywhere in the original is still open.
 - [observed] True `clipwindow` crops a tile's descendants to its rectangle in the
@@ -492,7 +492,7 @@ docs/handoff/ui-tile-tree-tasks.md]: `x` `y` `width` `height` `depth` `alpha` `v
 ### 3.1.2 Drawing interpretation (T5 part C)
 
 `nvf-play/src/tiles/draw.rs` draws the tiles mods added to `HUDMainMenu` over
-NVForever's own HUD, from the layout of §3.1.1. What it takes the traits to mean:
+TES4Forever's own HUD, from the layout of §3.1.1. What it takes the traits to mean:
 
 - [documented: hud.md §14] Places are interface units, 960 to the view's height at
   every size (`screen()` is 960 × width/height wide); [design] one unit is
@@ -532,15 +532,15 @@ NVForever's own HUD, from the layout of §3.1.1. What it takes the traits to mea
   centred or right inside the box by `justify`; [observed: hud_menus capture
   2026-10-31, fonts.md §3.1] the lines stand one pitch of their font apart
   (`draw::line_pitch`: 31, 35, 32, 36, 25, 38, 38, 52 for fonts 1-8), which for fonts 2,
-  3, 6 and 7 is not the font file's size (until this change NVForever set them the size
+  3, 6 and 7 is not the font file's size (until this change TES4Forever set them the size
   apart).
 - A text's first line stands under its top by its font. [observed: hud_textbase capture
   2026-10-31, hud.md §14.10] Measured from the capitals' ink in the original against
-  where NVForever's glyph pictures put it (fonts.md §3), the lines stand 24.9 units under
+  where TES4Forever's glyph pictures put it (fonts.md §3), the lines stand 24.9 units under
   the top in font 7, 30.5 in font 8 and 21.0 in font 1 (a tile with no `font`).
   [observed: hud_menus capture 2026-10-31, fonts.md §3.1] Every font, measured the same
   way at three window sizes: font 1 20.3, fonts 2-5 about 16.5, font 6 22.4, font 7
-  24.5, font 8 30.5. [design: NVForever's calibration, anchored on font 7]
+  24.5, font 8 30.5. [design: TES4Forever's calibration, anchored on font 7]
   `draw::text_base` keeps font 7 at the earlier readings' 24 and stands every other font
   as far from it as the hud_menus capture shows: font 1 20, fonts 2-5 16, font 6 22,
   font 8 30 (29.5 from hud_textbase until then; fonts.md §3.1 says why 30); font 9, which
@@ -556,7 +556,7 @@ NVForever's own HUD, from the layout of §3.1.1. What it takes the traits to mea
 - [observed: hud_textbase and hud_menus captures 2026-10-31] A text tile's `height`,
   read in the original, is its font's tallest glyph picture whatever its string, plus
   one pitch for each line after the first: one line 36, 32, 31, 37, 28, 38, 42, 64 for
-  fonts 1-8, two lines 67, 67, 63, 73, 53, 76, 80, 116 (fonts.md §3.1). NVForever's
+  fonts 1-8, two lines 67, 67, 63, 73, 53, 76, 80, 116 (fonts.md §3.1). TES4Forever's
   `draw::measure` gives that height (`tallest_glyph` + (lines - 1) × `line_pitch`; until
   this change lines × the font's size); the layout uses it for a text tile without its
   own `height` (§3.1.1). In the HUD's mod text sizing pass, the code publishes
@@ -595,7 +595,7 @@ NVForever's own HUD, from the layout of §3.1.1. What it takes the traits to mea
   `iSystemColorHUDAlt*`, radiation.md §6]. `brightness` (clamped to 0–255) scales the
   colour, `alpha` (§3.1.1's product) is its opacity.
 - [hypothesis] Stacking: the pieces draw in order of their summed `depth`, ties in
-  layout order; all over NVForever's HUD and its messages, under the dialogue menu and
+  layout order; all over TES4Forever's HUD and its messages, under the dialogue menu and
   the Pip-Boy [design: `GlobalZIndex` 60]. `clips` crops through a clipping node at the
   clip rectangle.
 - [observed: hud.md §14.1, the font files] The code writes three HUD text tiles' `width`
@@ -711,7 +711,7 @@ stands unchanged: every picture stretched, the shared atlas only.
   kept as read (`layout::Text::zoom`). Note: the HUD's separate mod-width pass
   (`tiles::draw::FontKit::write_mod_widths`) retains its own `#5471`/`#5803` `[design]`
   zero-on-empty rule (hud.md §14.10).
-- [design] NVForever opts mod text into scaling with its
+- [design] TES4Forever opts mod text into scaling with its
   `_NVFZoomScaleText` marker. `layout::mark_zoom_scaled_texts` marks a text tile
   under a `ConditionInfo` with a live `ConditionLabel`, `ConditionLabelDiv`, or
   `ConditionLabelMax` child. For a marked tile, the base scale is positive
@@ -736,7 +736,7 @@ stands unchanged: every picture stretched, the shared atlas only.
   (`crate::compass_strip`) [design: one image, no seams between parts].
 - [design] `nif` tiles (the HUD's one, the breath meter) are drawn with the whole menu:
   the `filename` under `meshes\`, its flat textured squares as turned pictures in the
-  tile's colour and alpha, the `animation` sequence's vis keys at the time NVForever's
+  tile's colour and alpha, the `animation` sequence's vis keys at the time TES4Forever's
   own `_NVFSequenceFraction` gives (hud.md §14.12, `tiles/model.rs`). [hypothesis] The
   model's origin stands at the tile's `x`, `y`, a model unit an interface unit; the
   tile's `width` and `height` do not scale it.
@@ -791,7 +791,7 @@ What the code does (`nvf-play/src/tiles/layout.rs` `Turn`, `tiles/draw.rs` `turn
 
 [documented: `menus\main\map_menu.xml`] Some images have no picture in their file and are
 given one by the original's code (the Local Map's `MM_LocalMap_ParentImage`; pipboy.md
-§5.3.1). NVForever's code makes such pictures itself (the Local Map's outline,
+§5.3.1). TES4Forever's code makes such pictures itself (the Local Map's outline,
 `nvf-play/src/pipboy/data/outline.rs`). What the code does (`nvf-play/src/tiles/runtime_images.rs`):
 
 - [design] A `filename` that starts with `nvf:` (any case) names a picture the code made,
@@ -880,7 +880,7 @@ Shiftclicked, Ref, Input, Hotrect, Wheelmoved pages and "Tutorial: Understanding
   of that `<id>` in the menu. [hypothesis] The first in file order when two share one.
 - [documented] Wheelmoved, Draggable (`dragx` …), Repeathorizontal: not built (T8 left
   them; `wheelable` is the next step for lists).
-- [design] NVForever: `fnv_ui::input::hit` (the tile under a pointer in interface units,
+- [design] TES4Forever: `fnv_ui::input::hit` (the tile under a pointer in interface units,
   960 to the view's height as the tile renderer draws), `Pointer::step` (one frame:
   pulses ended, the pointer followed, the press, the keys), `fnv_game::ui_input::step`
   (that and the JIP events); the engine feeds only the menus drawn from tiles that take
@@ -935,7 +935,7 @@ marked]:
 | `me()` | 1798 | the tile itself |
 | `sibling(name)` | 1660 | the tile of that name under the same parent |
 | `sibling()` | 2 | the tile just before it under the same parent |
-| `screen()` | 451 | the view: traits `width`, `height`, `cropx`, `cropy`, `resolutionconverter`, set by the engine. Width is 960 × window width/height, height 960 and `resolutionconverter` 960 / window height [observed: hud_menus capture 2026-10-31, three window sizes] (1280 x 720, 1920 x 1080 and 1280 x 1024). NVForever writes those interface units while `[UI] TileMenus` names a menu drawn from its file (`tiles::interface_screen`); otherwise the HUD's view in its own units, 960 / HUD scale high and as wide by the window's shape, with the converter divided by the scale (`tiles::write_hud_screen`): the units the HUD's mod tiles are drawn in, so a mod window placed by `screen()` keeps its corner and size on any window [design: #5767; before it, window pixels put such a window past the right edge and half as large again at 3440 x 1440]. It writes `cropx` and `cropy` only while `DialogMenu` draws a conversation (dialogue-menu.md §6.2) [design]. `fnvtool ui tree --screen` writes the size it is given [design] |
+| `screen()` | 451 | the view: traits `width`, `height`, `cropx`, `cropy`, `resolutionconverter`, set by the engine. Width is 960 × window width/height, height 960 and `resolutionconverter` 960 / window height [observed: hud_menus capture 2026-10-31, three window sizes] (1280 x 720, 1920 x 1080 and 1280 x 1024). TES4Forever writes those interface units while `[UI] TileMenus` names a menu drawn from its file (`tiles::interface_screen`); otherwise the HUD's view in its own units, 960 / HUD scale high and as wide by the window's shape, with the converter divided by the scale (`tiles::write_hud_screen`): the units the HUD's mod tiles are drawn in, so a mod window placed by `screen()` keeps its corner and size on any window [design: #5767; before it, window pixels put such a window past the right edge and half as large again at 3440 x 1440]. It writes `cropx` and `cropy` only while `DialogMenu` draws a conversation (dialogue-menu.md §6.2) [design]. `fnvtool ui tree --screen` writes the size it is given [design] |
 | `globals()` | 244 | `globals.xml`'s tile (`gloabls()`, once, read the same) |
 | `io()` | 242 | the menu the tile is in, whose traits the game's code reads and writes (barter reads `io()`'s `_IsContainerListSelected`, which its `<menu>` declares) |
 | `child(name)` | 148 | the child of that name; `child()` the first child |
@@ -976,7 +976,7 @@ Stock XML trait omissions were verified with `fnvtool bsa extract` on
   `tools/capture/nvse/catalogs/wave4_ui_trait_defaults.json`: `HUDMainMenu/XPMeter/XPAmount`
   `alpha=255`, `brightness=255`], `visible=1` [design: `XPAmount` explicitly authors
   `<visible>` in `menus\main\hud_main_menu.xml` so its live `0` reading is not an
-  omitted-trait default; `1.0` matches NVForever's existing visible-by-default
+  omitted-trait default; `1.0` matches TES4Forever's existing visible-by-default
   rendering for unauthored `<text>` tiles].
 - `<menu>`: `alpha` and `brightness` absent (`-999` -> `0`) [observed: same catalog
   (`HUDMainMenu` `brightness=-999`) and Fallout: New Vegas 1.4.0.525 (040020D0) +
@@ -1009,7 +1009,7 @@ Stock XML trait omissions were verified with `fnvtool bsa extract` on
 - `screen`, `strings`, `globals`: all absent (`-999` -> `0`) [observed:
   `wave4_ui_trait_defaults.json`].
 
-When `sibling(name)` names the tile's own case-insensitive name, NVForever searches only
+When `sibling(name)` names the tile's own case-insensitive name, TES4Forever searches only
 preceding siblings in reverse child order (so the first tile of that name resolves to
 `None` / `0`, and each later tile resolves to the nearest preceding sibling of the same
 name rather than forming a cycle with the next tile) [hypothesis]. Real mod case:
@@ -1140,7 +1140,7 @@ pages]
   and `SetUIFloatAlt "ContainerMenu/_ActiveCategoryID" defaultCategory`.
   In `menus/prefabs/BarterCategories/category_icon.xml`, both dimensions use
   `<copy src="io" trait="_BC_CategoryIconSize" />`. No DLL or C++ source was consulted.
-- [design: #5951] NVForever's SetUIFloat and SetUIFloatAlt initialize a missing
+- [design: #5951] TES4Forever's SetUIFloat and SetUIFloatAlt initialize a missing
   underscore-prefixed user trait when exactly one tile matches the full path, including
   wildcard paths. A recognized menu must be open or persistent. A closed menu may still
   have tiles during its close callback. Those tiles accept existing-trait writes only.
@@ -1164,7 +1164,7 @@ pages]
 
 ## 6. Updates
 
-The original's update order is not known. NVForever's: every trait with operators is
+The original's update order is not known. TES4Forever's: every trait with operators is
 worked out on load; after that, a trait is worked out again when a trait it read has
 changed since, until nothing changes (at most 32 passes; a loop of traits reading
 each other is reported) [design]. A value a script or the engine sets holds until
@@ -1313,13 +1313,13 @@ this change.
    (for example `vui+`, `vui+ || darn`, `vui+ && #..\ySI\ySI.xml`, and
    `!vui+ && !darn && #..\ySI\ySI.xml`). [hypothesis] UIO's Nexus Mods 57174 mod-author
    guide does not publish the built-in condition detection rules, and UIO's DLL and
-   source code were not consulted; NVForever evaluates `vui+` as true when
+   source code were not consulted; TES4Forever evaluates `vui+` as true when
    `Vanilla UI Plus.esp` is active or `menus\prefabs\vui+\settings.xml` or
    `menus\prefabs\vui+\hudcenteredtext.xml` exists, and evaluates `darn`/`darnui` as
    true when `DarNifiedUINV.esp` is active or `menus\prefabs\duinvsettings.xml` or
    `menus\prefabs\darn\text_box.xml` exists (excluding standalone font packs such as
    `menus\prefabs\DarN_Fonts\*`). Literal `false` evaluates false without warning
-   [design]. Any other unrecognized bare word remains `Condition::Unknown`: NVForever
+   [design]. Any other unrecognized bare word remains `Condition::Unknown`: TES4Forever
    treats the atom as false and logs it even in a short-circuited branch. No
    filename-based alias is assumed.
 
@@ -1328,7 +1328,7 @@ this change.
    entries pairing an include/target line and a condition line (such as `#JDC\JDC.xml`,
    `#JLM\JLM.xml`, or `!#VUI+\hudcenteredtext.xml`) with a trailing `true` line.
    [hypothesis] UIO's public Nexus Mods 57174 guide documents only the 2-line format
-   and UIO's DLL and source code were not consulted; NVForever consumes at most one
+   and UIO's DLL and source code were not consulted; TES4Forever consumes at most one
    optional trailing `true` line after a valid 2-line entry while retaining line 2's
    condition. Extra trailing lines beyond a single `true`, standalone `true` lines not
    following a valid entry, and unobserved 3rd-line tokens (such as `false`) still
@@ -1353,7 +1353,7 @@ this change.
    [design] `Ui::configure_uio` runs before loading menus. Menu entries apply after
    the file's ordinary includes; prefab entries modify the fragment before expansion,
    including template bodies. When a named menu entry does not match a live tile in the
-   menu, NVForever falls back to the first matching tile inside the menu's `<template>`
+   menu, TES4Forever falls back to the first matching tile inside the menu's `<template>`
    bodies in tree pre-order (expanding includes before splicing so later template
    instantiations inherit the injection, matching prefab template patching). Named
    targets use the first matching tile in file order
@@ -1468,7 +1468,7 @@ units in those files, and `fnv_ui` `a_trait_by_a_path_under_a_tile`
 rule are in the code beside it. Smoke: `ui-gradual-in-game`, `ui-string-dimensions`,
 `ui-cursor-inspection`, `ui-typewriter-tile-script`.
 
-| Functions | Page(s) | What NVForever does | Open |
+| Functions | Page(s) | What TES4Forever does | Open |
 |---|---|---|---|
 | SetUIFloatGradual | SetUIFloatGradual [documented] | modes 0-3 on real time; stop with the path, stop and set with a start; the engine steps them after the scripts, before `Ui::update` (`engine/nvf-play/src/tiles/mod.rs`) | linear in time [hypothesis]; a missing duration ends at once [hypothesis] |
 | GetUIFloatGradualActiveForTile, …ForTileTrait, …Mode, …Timer | the four SUP pages [documented] | read JIP's table; Mode -1 when none [documented] | Timer -1 when none, a repeating change's time left is its round's [hypothesis] |
@@ -1478,8 +1478,8 @@ rule are in the code beside it. Smoke: `ui-gradual-in-game`, `ui-string-dimensio
 | AddTraitToTile | AddTraitToTile [documented] | makes or sets the trait; an empty name makes none (0) [design] | the original's list of trait ids it allows is not known: any other name taken [hypothesis] |
 | GetUIValueType, GetUIElementType | the SUP pages [documented] | 1/2/3 and -1; 1-5 by tile kind; GetUIElementType uses the live cursor tile for a missing or nonexistent path, 0 with none [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN 57.30 + SUP NVSE Plugin 855, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_03_ui_inject_xml_loaded_valuetype_and_elementtype` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `et(m=5,r=1,t=3,i=2,x=0)`; no DLL or source consulted] | `nif` 4, other kinds 0 [hypothesis] |
 | SortUIListBox | SortUIListBox [documented] | keys `-`, `#`, `@`; `$destination$increment` (default `_y`, `height`); numeric keys in a total order, NaN keys at the ends (`total_cmp`) [design] | which children are items (those with the destination), the first value (the smallest), the case [hypothesis each] |
-| GetStringUIDimensions | GetStringUIDimensions [documented] | width, height and actual `Font::lines` count through the VM's output variables; owned metrics installed before startup/load scripts (`tiles::MenuFiles`, `script.rs`), using the renderer's localized `font_file`, font selection and wrapping [design] | unavailable metrics write three zeros; failed reads retry at most once a second on query, successful metrics are cached without GPU atlas uploads [design: NVForever policy, not documented original behavior] |
-| DumpTileInfo, DumpTileInfoALL, DumpTileInfoToArray | the three SUP pages [documented] | `[ Tilename ] : name` and `[ trait ] : value` lines (the ToArray page's example output) to the console, or to NVForever's log for DumpToFile (never `SUPNVSE.log` in the game folder); ToArray returns a string map with `Tilename` and traits for a live tile and `ar_Null` when the path names no tile [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN 57.30 + SUP NVSE Plugin 855, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_04_setuifloatmultiple_scope_filter_and_dumptileinfotoarray` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `dump(sz=10,ht=1,tn=[T1],msz=-1)`; no DLL or source consulted]; DumpTileInfo uses the live cursor tile for a missing or nonexistent path (path argument 1); ALL lists menus; ToArray still requires a path [design: `ui_more`] | none |
+| GetStringUIDimensions | GetStringUIDimensions [documented] | width, height and actual `Font::lines` count through the VM's output variables; owned metrics installed before startup/load scripts (`tiles::MenuFiles`, `script.rs`), using the renderer's localized `font_file`, font selection and wrapping [design] | unavailable metrics write three zeros; failed reads retry at most once a second on query, successful metrics are cached without GPU atlas uploads [design: TES4Forever policy, not documented original behavior] |
+| DumpTileInfo, DumpTileInfoALL, DumpTileInfoToArray | the three SUP pages [documented] | `[ Tilename ] : name` and `[ trait ] : value` lines (the ToArray page's example output) to the console, or to TES4Forever's log for DumpToFile (never `SUPNVSE.log` in the game folder); ToArray returns a string map with `Tilename` and traits for a live tile and `ar_Null` when the path names no tile [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN 57.30 + SUP NVSE Plugin 855, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_04_setuifloatmultiple_scope_filter_and_dumptileinfotoarray` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `dump(sz=10,ht=1,tn=[T1],msz=-1)`; no DLL or source consulted]; DumpTileInfo uses the live cursor tile for a missing or nonexistent path (path argument 1); ALL lists menus; ToArray still requires a path [design: `ui_more`] | none |
 | CacheUI, …Float, …String, …ModFloat, …GetFloat, …GetString, …Range, …RangeMod, …Erase, …Dump, …Gradual, …RangeGradual, …GradualDelay, …RangeGradualDelay, each with its Alt | the CacheUI pages (CacheUIModFloat's is `CacheUIMod`) [documented] | caches per calling plugin, Alt per key; delay pulls the value then, flags 0/1/2 and the lock, `match` ends a delay; modes 0-3, 5, 6 | mode 4 (rumble) mentioned but insufficiently specified: waveform, frequency, randomness, decay curve and final value are not given; remains refused (`ui_gradients::mode_built`); RangeMod's page and example differ in argument order, both taken [design]; the script runners' shared cache |
 | CUICreateQueue, CUIGetQueue, CUIGetQueueSize, CUIQueueCycle, CUIQueueFloat | the five pages [documented] | per plugin; toggle, forced add and remove, duplicates | cycle direction 0 [hypothesis] |
 | HudBar… (35 functions) | SUP HUD Bar Functions and each HudBar page [documented] | a `rect NVFHudBar<n>` with `Meter`, `Frame`, `Text`, `ImageEx` in `HUDMainMenu`, per plugin (console: first of the name), written after each change and after a load; types 0-5, value/max/percentage, text with prefix, postfix and max, alpha, colour, system colour, depth, zoom, rotation, size, indent, alt size, texture, text font and justify, auto position, bar and meter traits, all-bars arrays, element paths, debug lines to the log | bound values (ext-sup7.md §3), the visibility conditions 0 and 21-27 with their fades 41-44/61-64 and HudBarGetVisible's -1: hud-bars.md (#1834); reading a texture's size (`iCalculateSize`), the rotation on screen (the traits are written, the tile renderer turns no tile yet); the meter's width as indent plus the share of the rest, type 4 without a built-in `%`, the default max 100 and which elements show by default [hypothesis] |
@@ -1488,7 +1488,7 @@ rule are in the code beside it. Smoke: `ui-gradual-in-game`, `ui-string-dimensio
 ModFloat / Range / RangeMod (and their Alt forms), a HUD bar's place at creation and its
 element, bar, meter and text setters write 0 for a NaN or an infinity (`ui_more::finite`;
 a CacheUI sum that is one too); HudBarSetValueFloat, …Max and …Percentage refuse one with
--1. The pages say nothing about such numbers; these are NVForever's own safeguards.
+-1. The pages say nothing about such numbers; these are TES4Forever's own safeguards.
 
 [design] `ui_more::inspection_tile` resolves GetUIElementType and DumpTileInfo before
 flushing deferred HUD writes. The resolved tile's menu controls the flush, including a
@@ -1527,7 +1527,7 @@ Implemented consumers and remaining exclusions:
   left and the mask's edge texels over the rest; an atlas piece, whose coordinates are
   its part of the atlas (the index gives them as parts of the atlas, corner-messages.md
   §2.2), has the mask's same part over it [hypothesis: "same UVs" read for an atlas
-  piece]. NVForever reads no `cropoffsetX`, so no tile's coordinates start elsewhere.
+  piece]. TES4Forever reads no `cropoffsetX`, so no tile's coordinates start elsewhere.
   The image has the picture's texels, more where the mask is more detailed, up to a
   texel an interface unit of the drawn size (a 1 x 1 picture over a panel keeps the
   mask's detail). A masked `tile` box too large to bake at its repeats' texels is baked
@@ -1536,7 +1536,7 @@ Implemented consumers and remaining exclusions:
   Radial tiles stay undrawn. The compass strip's texels are moved on by the offset
   before the heading scrolls them (the two add up) and its window is baked under the
   mask stretched over it (`compass_strip::StripWindow::masked`) [design]: the documented
-  rule is not applied there, as NVForever's code, not a trait, scrolls the vanilla strip
+  rule is not applied there, as TES4Forever's code, not a trait, scrolls the vanilla strip
   (hud.md §14.4) and the coordinates of the original's window (which part of the strip,
   scrolled how) are not known [hypothesis]. Textures are decoded
   only up to `repeat::MAX_TEXELS`, read from the file's header first, by these bakes and
@@ -1575,7 +1575,7 @@ Implemented consumers and remaining exclusions:
   its exact name: an actor's skeleton node, or a node of the reference's own animated
   model, `nvf_play::RefNodes`; statics' baked shapes and worn or held models keep none)
   goes through the player's camera to the HUD's interface units (960 to the window's
-  height divided by NVForever's UI scale, as the HUD is drawn; the view taken to fill the
+  height divided by TES4Forever's UI scale, as the HUD is drawn; the view taken to fill the
   window), and the rect's `x`/`y` (its top left) are put on that point. When it is
   attached its `x`/`y` lose any expression and stay plain numbers (an authored constant as
   written, else 0) that scripts can read and write until the next placement; the
@@ -1697,7 +1697,7 @@ MCM 1.5 and Just Assorted Mods active, window 1280 x 720), with the pause menu o
   (MCM's stage 0 starts it). ResetQuest from a job script stopped a running `MCMList`
   and left the stopped `MCMList` and `MCMModList` stopped (as o41, layer5-captures.md
   §5.7).
-- **NVForever** (`nvf-play` `tiles::mods`, `script`) [design unless marked]:
+- **TES4Forever** (`nvf-play` `tiles::mods`, `script`) [design unless marked]:
   - when the Mods page opens it writes the column's code traits (`childcount` 8,
     `_alpha` 255, `_enabled` 1), StartMenu's `alpha` 255 (its fade-in done, as the VATS
     menu's) and one code `lb_item_hotrect` row (MCM reads only its `target`), then holds
@@ -1716,7 +1716,7 @@ MCM 1.5 and Just Assorted Mods active, window 1280 x 720), with the pause menu o
     start menu's texts as the code does (`MCM_ModList_Size`, 31 high; "Just Mods" 117
     wide, both as in the original), and writes `screen()` in interface units while it is
     up (MCM centres its window by it: `x` 353.33 on a 16:9 view in the original);
-  - MCM's trigger is not drawn (NVForever's column and its Mods entry stand for that
+  - MCM's trigger is not drawn (TES4Forever's column and its Mods entry stand for that
     row) and the pause menu's own Back is not drawn while MCM's window, which has its
     own Back and Defaults, is open.
   - Open: the list's `_count` read 1 here where the original's read 2 with the same
@@ -1803,7 +1803,7 @@ Found in the owner's runs with MCM 1.5, CASM with MCM, B42 Quickthrow and Projec
 ### 10.4 The MCM author's guide, item by item (#2298)
 
 The guide's contract for a mod's page (its traits, option types 0-9, lists, sliders,
-sub-menus, columns, colours) is checked against NVForever in mcm.md, with the faults the
+sub-menus, columns, colours) is checked against TES4Forever in mcm.md, with the faults the
 Blue Moon list showed: `*:N` counted from the last child, `_Has360Controller` never
 written (MCM took the pointer for a controller), bracket-less sources read as names
 (Vanilla UI Plus's option titles all at y 0), and JIP CCC's sub-menu lines with no mod
@@ -1829,7 +1829,7 @@ outermost `and` at the end of `_Render` (after `_ForceUpdate` and the `MapRender
 checks), so `_ToggleUpdate = 0` suppresses `_Render` even when `_ForceUpdate` is non-zero
 or `_MapOriginX` is `-999999`.
 
-NVForever [design] (`nvf_play::tiles::modern_minimap`, `nvforever::minimap_render`): while
+TES4Forever [design] (`nvf_play::tiles::modern_minimap`, `nvforever::minimap_render`): while
 `_Render` reads true, `_MapMode` is absent or non-zero, and `_ToggleUpdate` is absent or
 non-zero (defaulting absent traits to enabled so minimal XML and tests are unchanged), and
 while `waiting_for_initial_pose` does not see an uninitialized `(0, 0, 0)` centre with the
@@ -1850,7 +1850,7 @@ consulted]) using a BOM-, comment-, and UTF-8-safe byte parser [design]; positiv
 `[General] textureSize` values are clamped to `256..=2048` and snapped to the nearest
 power of two (`256`, `512`, `1024`, `2048`) [design], driving both the render-target
 `Image` extent and the size published to `RuntimeImages`. When the INI is absent, omits
-`textureSize`, or specifies a non-finite / `< 1` / invalid value, NVForever defaults to
+`textureSize`, or specifies a non-finite / `< 1` / invalid value, TES4Forever defaults to
 `1024` so unmodded vanilla behavior is unchanged [design].
 
 Placement on wide windows [design, #5767]: the window is laid out as the HUD's other mod
@@ -1866,12 +1866,12 @@ minimap: window at …"). Open: that this is the fault in report R-JF4JSXE5 is a
 tile's visibility and move it off-screen for a rendering path that depends on
 `Depth Resolve`. The third-party XML interaction is unverified in the original game.
 
-[design] While `Depth Resolve` is absent from NVForever's `PLUGINS` registry, startup
+[design] While `Depth Resolve` is absent from TES4Forever's `PLUGINS` registry, startup
 temporarily disables only an enabled UIO entry that matches all three identifiers:
 `stentorious\realtimepipboymap\modernminimap.xml` as the include,
 `menus\prefabs\stentorious\modernminimap\main.xml` as a prefab target, and
 `modernminimap` as the tile. The HUD prefab retains its layout and other injections
-still apply. This temporary compatibility exception is NVForever behavior, separate
+still apply. This temporary compatibility exception is TES4Forever behavior, separate
 from original-game behavior. No mod DLL or source code was consulted. The loader
 tests use synthetic XML and trait values.
 
@@ -1883,7 +1883,7 @@ are not read; the picture is the lit scene from above.
 ## 12. BookMenu layout variants and JIP TextInput layout (`BookMenu`, `TextEditMenu`)
 
 No third-party plugin DLL or source code was consulted; this section relies solely on
-NVForever's existing menu-index rules, public GECK wiki documentation, and public XML
+TES4Forever's existing menu-index rules, public GECK wiki documentation, and public XML
 menu layouts.
 
 ### 12.1 `BookMenu` layout variants (`fnv_ui::MenuIndex`)
@@ -1942,7 +1942,7 @@ menu layouts.
 - [hypothesis] Whether JIP LN's original plugin updates `TEM_InputText/string` on every
   keystroke immediately or on a deferred menu tick, and whether it uses additional internal
   `user*` traits on `TEM_InputText` for scrollbar line math (`user0`/`user1`/`user2`),
-  have not been observed in the original game; NVForever does not render `TextEditMenu`
+  have not been observed in the original game; TES4Forever does not render `TextEditMenu`
   from its XML tiles yet (the hand-built `chargen::name` box continues to draw it).
 
 ### 12.3 Shared `GenericMenu` class indexing (`fnv_ui::MenuIndex`)

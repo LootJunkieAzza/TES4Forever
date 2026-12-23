@@ -3,7 +3,7 @@
 //! Strictly gated on [`nvf_assets::data::oblivion_game`]. When running Fallout:
 //! New Vegas or TTW, every system in this plugin is idle and mutates nothing.
 //!
-//! Asset provenance (all verified in `obl-w7-asset-manifest.md`):
+//! Asset provenance `[hypothesis]`:
 //! - Every `.kf` spellcasting clip path comes from
 //!   [`fnv_combat::oblivion::spell_cast_anim_path`] (`castself.kf`, `casttouch.kf`,
 //!   `casttarget.kf`, and `onehandcast*.kf` for `_1stperson` and `_male`).
@@ -29,10 +29,10 @@ use fnv_game::oblivion_magic::{
     apply_feather_capped, armor_spell_effectiveness, capture_soul, cast_spell, cast_staff,
     execute_effect, recharge_weapon_with_gem, resolve_delivery, spell_dominant_school_and_base_cost,
     use_varla_stone, use_welkynd_stone, ActiveBoundItem, ActiveEffectRevert,
-    ActiveEffectSourceKind, BirthsignKind, BoundSlot, CastDelivery, CastError, CastOutcome,
+    ActiveEffectSourceKind, BoundSlot, CastDelivery, CastError, CastOutcome,
     DrinkPotionOutcome, EffectActorSnapshot, EffectExecOutcome, EffectItemDef, EffectShaderDef,
     EnchantmentDef, EnchantmentType, IncomingEffectOutcome, InventorySoulGem, MagicAiEvent,
-    MagicSchool, OblivionMagicData, OblivionMagicEffectDef, OblivionMagicState, PlayableRace,
+    MagicSchool, OblivionMagicData, OblivionMagicEffectDef, OblivionMagicState,
     PoisonHitOutcome, PotionDef, PotionError, RechargeOutcome, ResistKind, SoulLevel,
     SoulTrapResult, SpellDef, SpellType, SummonTargetKind, POISON_APPLY_SOUND_VFS,
     POTION_DRINK_SOUND_VFS,
@@ -54,8 +54,8 @@ use nvf_play::{PlaySet, PlayState, PlayWorld};
 /// `[design]`
 pub const MAX_PROJECTILE_LIFETIME_SECS: f32 = 10.0;
 
-/// Verified flat `sound\fx\spl\` cast fallback paths when a record omits `SOUN`.
-/// `[observed: Oblivion - Sounds.bsa / obl-w7-asset-manifest.md]`
+/// Flat `sound\fx\spl\` cast fallback paths when a record omits `SOUN`.
+/// `[hypothesis]`
 pub const fn school_cast_sfx(school: MagicSchool) -> &'static str {
     match school {
         MagicSchool::Alteration => r"sound\fx\spl\spl_alteration_cast.wav",
@@ -67,8 +67,8 @@ pub const fn school_cast_sfx(school: MagicSchool) -> &'static str {
     }
 }
 
-/// Verified flat `sound\fx\spl\` bolt/travel fallback paths when a record omits `SOUN`.
-/// `[observed: Oblivion - Sounds.bsa / obl-w7-asset-manifest.md]`
+/// Flat `sound\fx\spl\` bolt/travel fallback paths when a record omits `SOUN`.
+/// `[hypothesis]`
 pub const fn school_bolt_sfx(school: MagicSchool) -> &'static str {
     match school {
         MagicSchool::Alteration => r"sound\fx\spl\spl_alteration_travel_lp.wav",
@@ -80,8 +80,8 @@ pub const fn school_bolt_sfx(school: MagicSchool) -> &'static str {
     }
 }
 
-/// Verified flat `sound\fx\spl\` hit fallback paths when a record omits `SOUN`.
-/// `[observed: Oblivion - Sounds.bsa / obl-w7-asset-manifest.md]`
+/// Flat `sound\fx\spl\` hit fallback paths when a record omits `SOUN`.
+/// `[hypothesis]`
 pub const fn school_hit_sfx(school: MagicSchool) -> &'static str {
     match school {
         MagicSchool::Alteration => r"sound\fx\spl\spl_alteration_hit.wav",
@@ -93,8 +93,8 @@ pub const fn school_hit_sfx(school: MagicSchool) -> &'static str {
     }
 }
 
-/// Verified flat `sound\fx\spl\fail\` fail fallback paths.
-/// `[observed: Oblivion - Sounds.bsa / obl-w7-asset-manifest.md]`
+/// Flat `sound\fx\spl\fail\` fail fallback paths.
+/// `[hypothesis]`
 pub const fn school_fail_sfx(school: MagicSchool) -> &'static str {
     match school {
         MagicSchool::Alteration => r"sound\fx\spl\fail\spl_alteration_fail.wav",
@@ -106,8 +106,8 @@ pub const fn school_fail_sfx(school: MagicSchool) -> &'static str {
     }
 }
 
-/// Verified `meshes\magiceffects\*.nif` fallback paths when a record omits `MODL`.
-/// `[observed: Oblivion - Meshes.bsa / obl-w7-asset-manifest.md]`
+/// `meshes\magiceffects\*.nif` fallback paths when a record omits `MODL`.
+/// `[hypothesis]`
 pub const fn school_effect_nif(school: MagicSchool) -> &'static str {
     match school {
         MagicSchool::Alteration => r"meshes\magiceffects\alteration.nif",
@@ -119,7 +119,7 @@ pub const fn school_effect_nif(school: MagicSchool) -> &'static str {
     }
 }
 
-/// Verified poison hit and fail SFX paths `[observed: Oblivion - Sounds.bsa / obl-w7-asset-manifest.md]`.
+/// Poison hit and fail SFX paths `[hypothesis]`.
 pub const POISON_HIT_SOUND_VFS: &str = r"sound\fx\spl\spl_poison_hit.wav";
 pub const POISON_FAIL_SOUND_VFS: &str = r"sound\fx\spl\fail\spl_poison_fail.wav";
 pub const SPELL_EQUIP_SOUND_VFS: &str = r"sound\fx\spl\spl_equip.wav";
@@ -197,7 +197,7 @@ pub struct OblivionMagicProjectileSpawn {
     pub effect_sig: [u8; 4],
     pub school: MagicSchool,
     pub delivery: CastDelivery,
-    /// Verified `MGEF.MODL` NIF path (never a synthetic mesh primitive).
+    /// `MGEF.MODL` NIF path (never a synthetic mesh primitive).
     pub nif_path: String,
     pub origin: [f32; 3],
     pub velocity: [f32; 3],
@@ -215,7 +215,7 @@ pub struct OblivionMagicImpactEvent {
     pub position: [f32; 3],
     pub effect_sig: [u8; 4],
     pub school: MagicSchool,
-    /// Verified hit/area `MGEF.MODL` NIF path (`meshes\magiceffects\*.nif`).
+    /// Hit/area `MGEF.MODL` NIF path (`meshes\magiceffects\*.nif`).
     pub nif_path: String,
     pub efsh: Option<EffectShaderDef>,
     pub hit_sound_path: String,
@@ -232,7 +232,7 @@ pub enum EfshUsage {
     EnchantedWeapon,
 }
 
-/// Requests rendering a real `EFSH` shader using verified DDS fill/edge textures.
+/// Requests rendering a real `EFSH` shader using DDS fill/edge textures.
 #[derive(Message, Debug, Clone, PartialEq)]
 pub struct OblivionEfshVisualRequest {
     pub target: FormId,
@@ -314,25 +314,25 @@ pub struct OblivionMagicSfxRequest {
     pub at: Option<[f32; 3]>,
 }
 
-/// Request to drink a potion (`ALCH`) through the 4-potion cap runtime (`M5`).
+/// Request to drink a potion (`ALCH`) through the 4-potion cap runtime.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OblivionPotionDrinkRequest {
     pub potion_id: FormId,
 }
 
-/// Request to coat the equipped weapon with a 1-charge poison (`ALCH`) (`M5`).
+/// Request to coat the equipped weapon with a 1-charge poison (`ALCH`).
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OblivionPoisonApplyRequest {
     pub poison_id: FormId,
 }
 
-/// Request to recharge the equipped enchanted weapon with a filled soul gem (`M5`).
+/// Request to recharge the equipped enchanted weapon with a filled soul gem.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OblivionWeaponRechargeRequest {
     pub gem_index: usize,
 }
 
-/// Request to fire an equipped enchanted Staff (`C6` + `M5`).
+/// Request to fire an equipped enchanted Staff.
 #[derive(Message, Debug, Clone, PartialEq)]
 pub struct OblivionStaffCastRequest {
     pub origin: [f32; 3],
@@ -353,7 +353,7 @@ pub const fn is_custom_magic_id(id: u32) -> bool {
     (id & 0xFF00_0000) == 0xFD00_0000
 }
 
-/// Live per-actor magic effect state tracked for NPCs & creatures (`M3`: Soul Trap,
+/// Live per-actor magic effect state tracked for NPCs & creatures (Soul Trap,
 /// Paralyze, Illusion mind-control, Reanimate, Disintegrate, drained resources/stats).
 #[derive(Resource, Debug, Default, Clone)]
 pub struct OblivionMagicActorEffects {
@@ -595,7 +595,7 @@ pub struct OblivionMagicRuntime {
     /// Persistent per-item remaining weapon charge preserved across gear swaps.
     pub item_charges: BTreeMap<FormId, f32>,
     /// Persistent per-instance remaining weapon charge keyed by `(base_form_id, instance_key)`
-    /// so duplicate enchanted copies of the same base item track independent charges (`P1-B6`).
+    /// so duplicate enchanted copies of the same base item track independent charges.
     pub item_instance_charges: BTreeMap<(FormId, u32), f32>,
     /// Player-created enchantments attached to real inventory FormIDs.
     pub custom_item_enchants: BTreeMap<FormId, CustomEnchantAttachment>,
@@ -606,14 +606,10 @@ pub struct OblivionMagicRuntime {
     /// Versioned persistent table of player-created custom Enchanting definitions (`0xFD80_0001..`).
     pub custom_enchantments: BTreeMap<FormId, EnchantmentDef>,
     pub soul_gems: Vec<InventorySoulGem>,
-    pub race: Option<PlayableRace>,
-    pub birthsign: Option<BirthsignKind>,
-    /// Revision guard so racial/birthsign profile is applied once per origin change.
-    pub last_origin_applied: Option<(Option<PlayableRace>, Option<BirthsignKind>)>,
     pub one_hand_weapon_out: bool,
     /// Cached signature of last synced apparel + weapon equipment to avoid redundant recomputes.
     pub last_synced_equip_hash: u64,
-    /// Current carried weight synced for capped `Feather` calculation (`GAP-18`).
+    /// Current carried weight synced for capped `Feather` calculation.
     pub carried_weight: f32,
     /// Live potion cap synced from TES4 `iMagicMaxPotions*` (`OblivionGmsts`).
     pub max_active_potions: usize,
@@ -628,26 +624,6 @@ pub struct OblivionMagicRuntime {
 }
 
 impl OblivionMagicRuntime {
-    /// Applies verified passive racial & birthsign stats (including Atronach
-    /// stunted Magicka regen + 50% Spell Absorption + +150 Magicka bonus).
-    /// Guarded so identical `(race, birthsign)` pairs are applied once per revision change.
-    pub fn apply_race_and_birthsign(
-        &mut self,
-        character: &mut OblivionCharacterState,
-        race: Option<PlayableRace>,
-        birthsign: Option<BirthsignKind>,
-    ) {
-        let key = (race, birthsign);
-        if self.last_origin_applied == Some(key) {
-            return;
-        }
-        self.race = race;
-        self.birthsign = birthsign;
-        self.last_origin_applied = Some(key);
-        self.state.apply_race_and_birthsign(character, race, birthsign);
-        self.sync_actor_from_character(character);
-    }
-
     /// Merges all persistent player-created Spellmaking/Alchemy/Enchanting definitions into `self.data`.
     pub fn merge_custom_defs_into_data(&mut self) {
         if let Some(d) = self.data.as_mut() {
@@ -663,7 +639,7 @@ impl OblivionMagicRuntime {
         }
     }
 
-    /// Allocates and registers a persistent custom brewed Alchemy potion/poison (`P1-B4`)
+    /// Allocates and registers a persistent custom brewed Alchemy potion/poison
     /// with its exact crafted effects, weight, value, and poison flag into `custom_potions`
     /// and `self.data`.
     pub fn register_custom_potion(
@@ -753,7 +729,7 @@ impl OblivionMagicRuntime {
         max_charge.max(0.0)
     }
 
-    /// Updates the stored charge for one specific enchanted item instance (`P1-B6`).
+    /// Updates the stored charge for one specific enchanted item instance.
     pub fn set_instance_charge(
         &mut self,
         form_id: FormId,
@@ -962,7 +938,7 @@ fn build_efsh_request(
     }
 }
 
-/// Resolves the best verified NIF path for a magic effect (`MGEF.MODL` or school fallback).
+/// Resolves the best NIF path for a magic effect (`MGEF.MODL` or school fallback).
 fn resolve_effect_nif(mgef: Option<&OblivionMagicEffectDef>, school: MagicSchool) -> String {
     match mgef {
         Some(m) if !m.model_path.is_empty() => m.model_path.clone(),
@@ -970,7 +946,7 @@ fn resolve_effect_nif(mgef: Option<&OblivionMagicEffectDef>, school: MagicSchool
     }
 }
 
-/// Resolves verified SFX paths `(cast, bolt, hit, area)` for an effect.
+/// Resolves SFX paths `(cast, bolt, hit, area)` for an effect.
 fn resolve_effect_sfx(
     data: &OblivionMagicData,
     effect_sig: [u8; 4],
@@ -1005,7 +981,7 @@ fn resolve_effect_sfx(
 /// a timed `ActiveMagicEffect` with exact `ActiveEffectRevert` deltas whenever `duration_secs > 0`
 /// so temporary buffs/debuffs (`Fortify*`, `Drain*`, `Shield`, `Invisibility`, `Chameleon`,
 /// `Light`, `DetectLife`, `NightEye`, `WaterWalking`, `WaterBreathing`, `Paralyze`, `Silence`,
-/// `Reflect*`, `Absorb*`, `Resist*`, `Weakness*`) cleanly expire and revert (`M6`).
+/// `Reflect*`, `Absorb*`, `Resist*`, `Weakness*`) cleanly expire and revert.
 ///
 /// Set `include_caster_deltas` to `true` for `OnSelf` casts (where caster == target)
 /// and `false` for reflected hostile hits (where the original caster is only the target).
@@ -1023,7 +999,7 @@ fn apply_self_effect_outcome(
     let mut revert = ActiveEffectRevert::default();
     let timed = outcome.duration_secs > 0.0;
 
-    // M6 fix: FortifyHealth/Magicka/Fatigue raise max pool caps temporarily instead of
+    // FortifyHealth/Magicka/Fatigue raise max pool caps temporarily instead of
     // clamping to existing max, and revert cleanly on expiry!
     if outcome.max_health_delta != 0.0 {
         character.max_health = (character.max_health + outcome.max_health_delta).max(1.0);
@@ -1056,7 +1032,7 @@ fn apply_self_effect_outcome(
     }
 
     if outcome.max_fatigue_delta != 0.0 {
-        // Fatigue max is derived from attributes; allow over-cap Fortify Fatigue (`GAP-08`)!
+        // Fatigue max is derived from attributes; allow over-cap Fortify Fatigue!
         character.fatigue = (character.fatigue + outcome.max_fatigue_delta).max(0.0);
         revert.max_fatigue_delta = outcome.max_fatigue_delta;
     } else {
@@ -1139,7 +1115,7 @@ fn apply_self_effect_outcome(
         revert.armor_rating_delta = outcome.armor_rating_delta;
     }
     if outcome.encumbrance_bonus_delta != 0.0 {
-        // GAP-18: Feather caps at current carried weight when positive.
+        // Feather caps at current carried weight when positive.
         let eff_enc = if outcome.encumbrance_bonus_delta > 0.0 && runtime.carried_weight > 0.0 {
             apply_feather_capped(runtime.carried_weight, outcome.encumbrance_bonus_delta)
         } else {
@@ -1251,7 +1227,7 @@ fn apply_self_effect_outcome(
         }
     }
 
-    // M6 fix: Register timed ActiveMagicEffect so EVERY OnSelf/reflected duration effect expires!
+    // Register timed ActiveMagicEffect so EVERY OnSelf/reflected duration effect expires!
     if timed {
         // Same-spell recast replaces prior effect from the same source first (reverts prior delta).
         let replaced: Vec<_> = runtime
@@ -1309,7 +1285,7 @@ pub enum HostileHitResolution {
 }
 
 /// Authoritative hostile magic defense pipeline shared by both `OnTouch` and
-/// `OnTarget` projectile impacts (`GAP-12`, `P1-06`):
+/// `OnTarget` projectile impacts:
 /// 1. `Reflect Spell` (checks caster's 50% reflected Spell Absorption first).
 /// 2. `Spell Absorption` (restores Base Magicka Cost up to target `max_magicka`).
 /// 3. `execute_effect` (`Resist Magic` / elemental resistances / weaknesses).
@@ -1330,7 +1306,7 @@ pub fn resolve_hostile_magic_hit(
     if !disable_reflect_absorb && is_hostile {
         let target_refl = target_snap.resists.reflect_pct();
         if target_refl > 0.0 && roll_reflect * 100.0 < target_refl {
-            // Reflected back onto original caster: check caster's 50% reflected Spell Absorption (`GAP-12`).
+            // Reflected back onto original caster: check caster's 50% reflected Spell Absorption.
             let caster_refl_absorb = (caster_snap.resists.spell_absorb.max(0.0) * 0.5).clamp(0.0, 100.0);
             if caster_refl_absorb > 0.0 && roll_absorb * 100.0 < caster_refl_absorb {
                 let raw_cost = base_cost.max(0.0);
@@ -1411,7 +1387,7 @@ pub fn cast_oblivion_spell(
     }
     let data = runtime.data.clone().ok_or(RuntimeCastError::DataNotLoaded)?;
 
-    // Casting any spell breaks active Invisibility (`M6` + `GAP-18`).
+    // Casting any spell breaks active Invisibility.
     runtime.state.break_invisibility_on_action(false);
 
     let (_, spell_base_cost) = spell_dominant_school_and_base_cost(spell, &data);
@@ -1420,7 +1396,7 @@ pub fn cast_oblivion_spell(
     if spell.spell_type == SpellType::Power {
         runtime.state.trigger_greater_power(spell.form_id);
     }
-    // GAP-12: Telekinesis checks caster's own Spell Absorption (restoring Base Magicka Cost!).
+    // Telekinesis checks caster's own Spell Absorption (restoring Base Magicka Cost!).
     if spell.effects.iter().any(|e| e.effect_sig == *b"TELE") && !spell.disables_absorb_reflect() {
         let absorb = runtime.state.resists.absorb_pct();
         if absorb > 0.0 && roll_absorb * 100.0 < absorb {
@@ -1551,7 +1527,7 @@ pub fn cast_oblivion_spell(
                 };
 
                 // Check Reflect / Absorb on hostile OnTouch hits via the single authoritative
-                // defense pipeline shared with OnTarget projectiles (`GAP-12`, `P1-06`).
+                // defense pipeline shared with OnTarget projectiles.
                 let exec = if eff.delivery == CastDelivery::OnTouch {
                     match resolve_hostile_magic_hit(
                         eff,
@@ -1656,7 +1632,7 @@ pub fn cast_oblivion_spell(
                     execute_effect(eff, &data, &caster_snapshot, target_snap, outcome.effectiveness)
                 };
 
-                // M6 fix: For OnTouch AbsorbHealth/Magicka/Fatigue/Attribute/Skill, apply caster gains!
+                // For OnTouch AbsorbHealth/Magicka/Fatigue/Attribute/Skill, apply caster gains!
                 if eff.delivery == CastDelivery::OnTouch {
                     if exec.caster_health_delta != 0.0 {
                         character.health = (character.health + exec.caster_health_delta).clamp(0.0, character.max_health);
@@ -1828,7 +1804,7 @@ pub fn cast_oblivion_spell(
 
 /// Drinks a potion (`ALCH`), enforcing Oblivion's mastery-scaled active potion
 /// cap (`runtime.max_active_potions`, synced from `iMagicMaxPotions*`, defaulting
-/// to `4`; supports overrides above `4` per `T103 M1`) and emitting
+/// to `4`; supports overrides above `4`) and emitting
 /// [`POTION_DRINK_SOUND_VFS`].
 pub fn drink_oblivion_potion(
     runtime: &mut OblivionMagicRuntime,
@@ -2021,7 +1997,7 @@ pub fn advance_magic_timers(
     events.expired_effect_count = report.expired_effects.len();
     events.expired_potion_count = report.expired_potions.len();
 
-    // M6 fix: Revert all expired temporary buffs/debuffs/flags cleanly!
+    // Revert all expired temporary buffs/debuffs/flags cleanly!
     for expired_eff in &report.expired_effects {
         runtime.state.revert_expired_effect(expired_eff, character.as_deref_mut());
     }
@@ -2236,10 +2212,6 @@ pub struct OblivionMagicRuntimeSnapshot {
     pub ai_effect_actors: Vec<(u32, MagicAiEvent, f32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub target_resource_timers: Vec<(u32, f32)>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub race: Option<PlayableRace>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub birthsign: Option<BirthsignKind>,
     #[serde(default)]
     pub max_active_potions: usize,
     #[serde(default)]
@@ -2319,8 +2291,6 @@ pub fn snapshot_oblivion_magic_state_with_actors(
         paralyzed_actors,
         ai_effect_actors,
         target_resource_timers,
-        race: runtime.race,
-        birthsign: runtime.birthsign,
         max_active_potions: runtime.max_active_potions,
         recharge_gold_mult: runtime.recharge_gold_mult,
     }
@@ -2366,9 +2336,6 @@ pub fn hydrate_oblivion_magic_state(
         .map(|(id, att)| (FormId(*id), att.clone()))
         .collect();
     runtime.soul_gems = snap.soul_gems.clone();
-    runtime.race = snap.race;
-    runtime.birthsign = snap.birthsign;
-    runtime.last_origin_applied = Some((snap.race, snap.birthsign));
     if snap.max_active_potions > 0 {
         runtime.max_active_potions = snap.max_active_potions;
     }
@@ -2413,9 +2380,6 @@ pub fn reset_oblivion_magic_runtime(runtime: &mut OblivionMagicRuntime) {
     runtime.custom_potions.clear();
     runtime.custom_enchantments.clear();
     runtime.soul_gems.clear();
-    runtime.race = None;
-    runtime.birthsign = None;
-    runtime.last_origin_applied = None;
     runtime.last_synced_equip_hash = 0;
     runtime.carried_weight = 0.0;
     runtime.last_vitals_tick_secs = None;
@@ -2701,7 +2665,7 @@ fn read_tes4_item_enchant_id(lo: &fnv_esm::LoadOrder, item_id: FormId) -> (Optio
     (enam, anam)
 }
 
-/// Live equipment sync (`M5` + `GAP-01`): keeps `equipped_apparel_enchants` (including
+/// Live equipment sync: keeps `equipped_apparel_enchants` (including
 /// shield constant-effect enchants even when wielding 2H/Bow/Unarmed!), `equipped_weapon_enchant`,
 /// `soul_gems`, and `carried_weight` synchronized with `PLAYER_REF`'s live inventory.
 fn sync_oblivion_magic_equipment(
@@ -2843,7 +2807,7 @@ fn sync_oblivion_magic_equipment(
 }
 
 /// Processes live Potion drinking (max-4 cap), Poison coating, Soul Gem weapon recharging,
-/// and Staff cast-on-use requests (`C6` + `M5`).
+/// and Staff cast-on-use requests.
 #[allow(clippy::too_many_arguments)]
 fn process_oblivion_magic_item_requests(
     mut runtime: ResMut<OblivionMagicRuntime>,
@@ -2996,7 +2960,7 @@ fn process_oblivion_magic_item_requests(
         }
     }
 
-    // 4. Enchanted Staff Cast-on-Use (`C6`).
+    // 4. Enchanted Staff Cast-on-Use.
     for req in staff_reqs.read() {
         let Some(mut staff_item) = runtime.equipped_weapon_enchant.take() else {
             continue;
@@ -3094,7 +3058,7 @@ fn process_oblivion_magic_item_requests(
     }
 }
 
-/// Live timer tick (`M2` + `M6`): converts real `dt` to in-game seconds for
+/// Live timer tick: converts real `dt` to in-game seconds for
 /// 24h Greater Power cooldowns, reverts expired temporary buffs/debuffs, and ticks NPC timers.
 /// Note: Vitals regen is owned exclusively by the single pause-aware vitals tick (Blade14).
 fn tick_magic_timers(
@@ -3188,7 +3152,7 @@ pub fn try_capture_soul_once(
 
 /// Builds a target [`EffectActorSnapshot`] populated from live `SimState`,
 /// `ScriptState`, and `OblivionMagicActorEffects` records (level, creature/undead
-/// classification, live resource pools, defenses, and active statuses; `P1-06`/`P1-07`).
+/// classification, live resource pools, defenses, and active statuses).
 pub fn build_target_effect_snapshot(
     target_id: FormId,
     sim: Option<&SimState>,
@@ -3225,25 +3189,12 @@ pub fn build_target_effect_snapshot_with_effects(
                     snap.level = raw;
                     let is_creature = &def.sig == b"CREA";
                     snap.is_creature = is_creature;
-                    let edid_lc = sim_st
-                        .forms
-                        .get(base)
-                        .and_then(|b| b.edid.clone())
-                        .unwrap_or_default()
-                        .to_ascii_lowercase();
-                    snap.is_ghost = is_creature
-                        && (edid_lc.contains("ghost")
-                            || edid_lc.contains("wraith")
-                            || edid_lc.contains("specter")
-                            || edid_lc.contains("spectral")
-                            || edid_lc.contains("ethereal"));
+                    // Undead is the creature record's own type field
+                    // [documented: docs/spec-notes/oblivion-creature-type.md], not a word in
+                    // its EditorID (#54). What makes a creature a ghost is not known yet.
+                    snap.is_ghost = false;
                     snap.is_undead = is_creature
-                        && (snap.is_ghost
-                            || edid_lc.contains("zombie")
-                            || edid_lc.contains("skeleton")
-                            || edid_lc.contains("lich")
-                            || edid_lc.contains("vamp")
-                            || edid_lc.contains("undead"));
+                        && def.creature_type == Some(fnv_game::oblivion_systems::TES4_CREATURE_UNDEAD);
                     // Baseline max pools from actor record level & base health.
                     let max_hp = (def.base_health.max(1) as f32).max(20.0 + f32::from(raw) * 10.0);
                     let max_mp = (40.0 + f32::from(raw) * 8.0).max(40.0);
@@ -3299,7 +3250,7 @@ pub fn build_target_effect_snapshot_with_effects(
 }
 
 /// Applies a resolved MGEF outcome onto an NPC/creature target in the live world
-/// (`M2` + `M3` + `P1-06` + `P1-07`: health damage/healing via `apply_hit`,
+/// (health damage/healing via `apply_hit`,
 /// Soul Trap registration, Paralyze, Mind Control `MagicAiEvent`, Disintegrate,
 /// Reanimate, and `SEFF` script effect dispatch).
 #[allow(clippy::too_many_arguments)]
@@ -3459,7 +3410,7 @@ pub fn apply_magic_outcome_to_target_with_gmst(
     }
 }
 
-/// Real spell projectile collision & MGEF delivery (`M2` + `M3` + `GAP-12` + `GAP-18`):
+/// Real spell projectile collision & MGEF delivery:
 /// raycasts every in-flight projectile segment via `PhysState::ray`, resolves actor/world/lock
 /// hits immediately, applies AoE splash via `HitVolumes::living`, executes `apply_hit`,
 /// `Open Lock` (0 bounty), `Soul Trap`, `Paralyze`, `MagicAiEvent`, and awards school XP.
@@ -3538,7 +3489,7 @@ fn step_oblivion_projectiles(
                 }
             }
 
-            // Handle `Open Lock` (`OPEN`) on targeted locked door/container (0 crime bounty, `GAP-18`).
+            // Handle `Open Lock` (`OPEN`) on targeted locked door/container (0 crime bounty).
             if proj.effect.effect_sig == *b"OPEN" {
                 if let (Some(ref_id), Some(sim_st)) = (hit_ref, sim.as_deref_mut()) {
                     let power = (proj.effect.magnitude as f32 * proj.effectiveness).floor() as u8;
@@ -3770,7 +3721,7 @@ fn step_oblivion_projectiles(
 }
 
 /// Captures souls into player's smallest suitable Soul Gem (Black Soul Gems before
-/// Azura's Star per `GAP-17`) whenever a Soul-Trapped actor dies (`M3` + `M5`).
+/// Azura's Star) whenever a Soul-Trapped actor dies.
 /// Consumes each trap at most once using the actor's actual soul level.
 fn capture_souls_on_actor_deaths(
     mut runtime: ResMut<OblivionMagicRuntime>,
@@ -4269,30 +4220,6 @@ mod tests {
     }
 
     #[test]
-    fn atronach_stunts_magicka_regen_and_absorbs_50_percent() {
-        let (mut rt, mut ch) = make_runtime();
-        rt.apply_race_and_birthsign(&mut ch, Some(PlayableRace::Breton), Some(BirthsignKind::Atronach));
-        assert!(rt.state.stunted_magicka);
-        assert!((rt.state.resists.spell_absorb - 50.0).abs() < 1e-4);
-
-        ch.magicka = 50.0;
-        let _ = advance_magic_timers(&mut rt, Some(&mut ch), 5.0, 5.0, false);
-        assert!((ch.magicka - 50.0).abs() < 1e-4, "Atronach must not passively regen Magicka");
-
-        let incoming = EffectItemDef {
-            effect_sig: *b"FIDG",
-            magnitude: 20,
-            area: 0,
-            duration: 1,
-            delivery: CastDelivery::OnTarget,
-            actor_value: 0,
-        };
-        let absorbed = rt.receive_incoming_effect(Some(&mut ch), FormId(0x777), &incoming, 40.0, false, 0.99, 0.25);
-        assert_eq!(absorbed, IncomingEffectOutcome::Absorbed { magicka_restored: 40.0 });
-        assert!((ch.magicka - 90.0).abs() < 1e-4);
-    }
-
-    #[test]
     fn all_145_mgef_signatures_execute_through_runtime() {
         let base_data = make_test_magic_data();
         for (idx, &sig) in ALL_OBLIVION_MGEF_SIGS.iter().enumerate() {
@@ -4523,8 +4450,6 @@ mod tests {
     #[test]
     fn p0_5_magic_snapshot_hydrate_reset_and_alchemy_tier_gmst() {
         let mut rt = OblivionMagicRuntime {
-            race: Some(PlayableRace::HighElf),
-            birthsign: Some(BirthsignKind::Atronach),
             max_active_potions: 6,
             recharge_gold_mult: 1.5,
             ..Default::default()
@@ -4546,8 +4471,6 @@ mod tests {
 
         let mut rt2 = OblivionMagicRuntime::default();
         hydrate_oblivion_magic_state(&mut rt2, &back);
-        assert_eq!(rt2.race, Some(PlayableRace::HighElf));
-        assert_eq!(rt2.birthsign, Some(BirthsignKind::Atronach));
         assert_eq!(rt2.max_active_potions, 6);
         assert!((rt2.recharge_gold_mult - 1.5).abs() < 1e-4);
         assert_eq!(rt2.state.power_cooldowns.get(&FormId(0x0001_2345)), Some(&120.0));
@@ -4561,7 +4484,6 @@ mod tests {
         assert!(rt2.state.power_cooldowns.is_empty());
         assert!(!rt2.state.stunted_magicka);
         assert!(rt2.soul_gems.is_empty());
-        assert_eq!(rt2.race, None);
 
         assert_eq!(max_potions_gmst_for_skill(10), "iMagicMaxPotionsNovice");
         assert_eq!(max_potions_gmst_for_skill(30), "iMagicMaxPotionsApprentice");

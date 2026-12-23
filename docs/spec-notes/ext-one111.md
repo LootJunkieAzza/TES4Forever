@@ -1,6 +1,6 @@
 # The 1111 NVSE plugin's functions (2026-11-01, #1012)
 
-One111's 51 script functions as NVForever builds them, all on the game side
+One111's 51 script functions as TES4Forever builds them, all on the game side
 (`crates/fnv-game/src/nvse_one111.rs`, reached from `nvse::call`). Sources: the GECK
 wiki export [documented: the page named], and the probe set `one111` of
 `tools/capture/jip_probes.py` run in the game with OneOneOneOne.dll installed
@@ -8,10 +8,10 @@ wiki export [documented: the page named], and the probe set `one111` of
 (no page says one is saved). Tests: `crates/fnv-game/tests/one111.rs`.
 
 **Probe results** (`L5.ext.one111`, 118 rows, golden private): 117 match. The one that
-differs, `one.armor.doc.DT` (the game 2, NVForever 0), is not One111's: the headless
+differs, `one.armor.doc.DT` (the game 2, TES4Forever 0), is not One111's: the headless
 candidate (`fnvtool ext queries`) does not equip an NPC's inventory (Doc Mitchell's
 GetEquippedObject reads none in every slot there), so the sum has no worn piece to add.
-The first run changed NVForever in six places, each now `[observed]` below: the quest
+The first run changed TES4Forever in six places, each now `[observed]` below: the quest
 objective by place, an ability perk entry's pages (−1), GetOnDamageCalcAdditionalNumb
 and GetOnDamageCalcFlag outside an event (0 and −1), GetWeapAdditionalFlag (−1),
 GetWeapAdditionalVectorArray of an empty vector (no array), and SetConditionForm…Form's
@@ -39,7 +39,7 @@ GetConditionFormTwoCount, GetConditionFormThreeCount]:
 | FormTwo | actor effect and ingestible (an effect, by index), message (a button), terminal (a menu item) | `first` |
 | FormThree | quest (`first` −1: its own list; else the objective at place `first` (not its number), its target `second` [observed: one.count.three.quest.0.0]), perk (`first` −1: its requirements; else the entry `first`, its condition page `second`, 0–2; an ability or quest entry has none, −1 [observed: one.count.three.nerdperk.0.0]) | `first second` |
 
-| Functions | NVForever |
+| Functions | TES4Forever |
 |---|---|
 | GetConditionForm…Count | the list's length; −1 for a record or index without one [documented] |
 | GetConditionForm…Int `cond id` | 0 the function's opcode, 1/2 the parameters' types (−1 none, 0 int, 2 reference, 3 base form), 3 the flags (bit 0 OR, bit 2 Use Global), 4 the comparison (0 == … 5 <=), 5 the run-on type (0 Subject … 4 Linked Reference); INT_MIN when wrong [documented: GetConditionFormOneInt]. The split of the record types into references (`ptReference`, `ptActor`, `ptObjectReference`, `ptMapMarker`, `ptContainer`, `ptFurniture`) and base forms is ours [hypothesis]; no condition function of the catalogue takes a float, so 1 never comes back |
@@ -47,7 +47,7 @@ GetConditionFormTwoCount, GetConditionFormThreeCount]:
 | GetConditionForm…Form `cond id` | 0 the global, 1/2 the parameters that are forms, 3 the run-on reference [documented: GetConditionFormOneForm]; 0 when wrong |
 | SetConditionForm…Int `cond id value` | the opcode (an opcode with no condition function refused, other than GetVampire [hypothesis]; the parameters of the new function keep a value of the same kind, the rest are cleared [hypothesis]), the flags, the comparison, the run-on type (2 keeps the reference it had [hypothesis]); the parameter types cannot be set [documented: SetConditionFormOneInt]. Turning Use Global on or off clears the compared value [documented: the page warns to zero it first "or the game might crash"; hypothesis: done here instead] |
 | SetConditionForm…Float `cond id value` | the value only with Use Global off, except 0, which clears the global [documented: SetConditionFormOneFloat; hypothesis: what 0 does]; a parameter that is a number, or 0 into any parameter [documented] |
-| SetConditionForm…Form `cond id form` | the global (Use Global on, a GLOB [hypothesis: anything else refused]); a parameter that is a form, or any parameter of GetVampire (4136); the run-on reference: accepted whatever the run-on type [observed: one.set.one.recipe], kept by NVForever only with run-on type 2 [hypothesis] [documented: SetConditionFormOneForm] |
+| SetConditionForm…Form `cond id form` | the global (Use Global on, a GLOB [hypothesis: anything else refused]); a parameter that is a form, or any parameter of GetVampire (4136); the run-on reference: accepted whatever the run-on type [observed: one.set.one.recipe], kept by TES4Forever only with run-on type 2 [hypothesis] [documented: SetConditionFormOneForm] |
 | AddConditionForm… `[cond]` | GetVampire == 1 run on the subject, at the end (omitted or −1) or before the condition at `cond`, which must exist [documented: AddConditionFormOne] |
 | DeleteConditionForm…, SwapConditionForm… | [documented]; 0 for a position without a condition |
 | EvalConditionListForm… `action target` | 1 when the list passes with `action` as the subject and `target` as the target, the game's own condition evaluation (`Game::conditions_pass`) [documented]; an empty list passes [hypothesis: as the game's own lists] |
@@ -90,7 +90,7 @@ A vector of pairs (health 0–1, value) per weapon base and type, sorted by heal
 damage, 1 value, 2 min spread (replaces the weapon's), 3 after-armour damage, 4 DT, 5 DR,
 6 projectile speed [documented: GetWeapAdditionalVectorValue].
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | SetWeapAdditionalVectorValue `weapon type health value` | the pair, replacing one at the same health; a negative value refused [documented: "can only be a positive number or zero"]; a health outside 0–1, a type outside 0–6 or a form that is not a weapon refused [hypothesis] |
 | GetWeapAdditionalVectorValue | the value at exactly that health, −1 for none [documented] |
@@ -105,7 +105,7 @@ engine's damage, value, spread, DT/DR and projectile speed do not read it yet.
 
 ## 4. Armour, ammunition and weapon fields
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetActorTotalArmorDR, GetActorTotalArmorDT | the sum over the worn armour of each piece's DNAM DR or DT times its condition share (`Game::armor_condition_mult`: `1 − (0.5 − condition) × penalty` clamped at 0 below half, using SetArmorConditionPenalty's penalty else Stewie's `Tweaks::armor_condition_penalty`, default 1.0) [documented: "calculated DR of all armor"; hypothesis: the condition is part of it; design: docs/design/tweaks.md]. DR in the unit GetArmorArmorRating reads |
 | ApplyAmmoEffects `ammo type value` | the value through each of the ammo's effects (RCIL, record order) of that type: add, multiply, subtract [documented: the page's two examples, 2 → 3.5 with ×1.75, 30 → 20 with −10] |

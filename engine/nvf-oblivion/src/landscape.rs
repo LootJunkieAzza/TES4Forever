@@ -205,7 +205,7 @@ pub fn tes4_frond_standard_material(
 /// large-tree safety limits. An eighth-power smooth minimum approaches both
 /// limits without a size threshold or a floor that overwhelms small models.
 /// Convert back to local units once. The placement transform supplies scale.
-pub fn oblivion_leaf_card_size(_model_path: &str, tree_size: f32, raw_size: [f32; 2], tree_scale: f32) -> [f32; 2] {
+pub fn oblivion_leaf_card_size(tree_size: f32, raw_size: [f32; 2], tree_scale: f32) -> [f32; 2] {
     if !tree_scale.is_finite() || tree_scale <= 0.0 || !tree_size.is_finite() || tree_size <= 0.0 {
         return [0.0; 2];
     }
@@ -389,7 +389,7 @@ impl TreeGeometry {
         let tree_size = rec.size.unwrap_or(0.0);
         for l in &g.leaves {
             let [w, h] = if oblivion {
-                oblivion_leaf_card_size(&rec.model, tree_size, l.size, scale)
+                oblivion_leaf_card_size(tree_size, l.size, scale)
             } else {
                 l.size
             };
@@ -729,7 +729,7 @@ fn installed_tamriel_leaf_cards() {
         let mut max = 0.0f32;
         let cap = (size * 0.095).clamp(64.0, 240.0) + 0.01;
         for leaf in &geometry.leaves {
-            let card = oblivion_leaf_card_size(name, size, leaf.size, scale);
+            let card = oblivion_leaf_card_size(size, leaf.size, scale);
             max = max.max(leaf.size[0].max(leaf.size[1])*scale);
             assert!(card[0].max(card[1])*scale <= cap, "{name}");
         }

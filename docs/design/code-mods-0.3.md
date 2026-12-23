@@ -1,8 +1,8 @@
-# NVForever Code Mods 0.3 — Architecture & Pillar 1 (`coop-net`)
+# TES4Forever Code Mods 0.3 — Architecture & Pillar 1 (`coop-net`)
 
 ## 1. Overview & Versioning Policy
 
-Code Mods `0.3` (`api = "0.3"`) extends NVForever's sandboxed WebAssembly Component Model platform (`0.1` + `0.2`) into multiplayer synchronization, custom rendering, worldbuilding, and developer tooling while keeping **100% binary and behavioral backward compatibility** with `0.1` and `0.2` mods.
+Code Mods `0.3` (`api = "0.3"`) extends TES4Forever's sandboxed WebAssembly Component Model platform (`0.1` + `0.2`) into multiplayer synchronization, custom rendering, worldbuilding, and developer tooling while keeping **100% binary and behavioral backward compatibility** with `0.1` and `0.2` mods.
 
 - **Versioning & Stability:**
   - `schemas/codemod/wit/world.wit` (`nvforever:api@0.1.0`) is **frozen** (0 bytes changed).
@@ -156,7 +156,7 @@ Code Mods `0.3` (`api = "0.3"`) extends NVForever's sandboxed WebAssembly Compon
 
 ### Skinned & Animated `.glb`/`.gltf` Rigs (`codemod_gltf.rs` + `codemod_anim_ik.rs`)
 - Extends the sandboxed glTF 2.0 loader with strict budgets (`MAX_GLTF_SKINS = 16`, `MAX_GLTF_JOINTS = 128`/skin, `MAX_GLTF_ANIMATIONS = 32`, `MAX_GLTF_ANIM_CHANNELS = 256`, `MAX_GLTF_KEYFRAMES = 16_384`), parsing `skins` (`joints`, `inverseBindMatrices` `MAT4`/`f32`, `skeleton`), bounds-checked `JOINTS_0` (`u8`/`u16`), re-normalized `WEIGHTS_0`, and `animations` (`STEP`, `LINEAR`, `CUBICSPLINE` with monotonic non-decreasing timestamps).
-- Spawns real Bevy `SkinnedMesh` + `SkinnedMeshInverseBindposes` + `DynamicSkinnedMeshBounds` hierarchies upright in NVForever's `+Z`-up world space via conjugated root transforms.
+- Spawns real Bevy `SkinnedMesh` + `SkinnedMeshInverseBindposes` + `DynamicSkinnedMeshBounds` hierarchies upright in TES4Forever's `+Z`-up world space via conjugated root transforms.
 - **WIT surface:** `spawn-skinned-rig`, `set-rig-transform`, `play-rig-clip` (multi-clip blend trees up to `4` simultaneous active layers per rig with smooth weight ramps and shortest-arc quaternion slerp), `stop-rig-clip`, `set-rig-joint-override`, `clear-rig-joint-override`, `destroy-skinned-rig`.
 
 ### Procedural 2-Bone & FABRIK IK + Active Physics-Blended Ragdolls

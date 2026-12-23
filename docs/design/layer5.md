@@ -25,7 +25,7 @@ Status 2026-10-09 (evening): **5A, 5B, 5C and 5D merged**, with follow-ups.
   left for the player's own actions (menus' OK, two triggers, the couch, the psych test
   and farewell dialogue). VCG02 reaches stage 50 and VCG03 completes with stand-ins for
   dialogue, packages and combat (scripts.md §9, with the timeline against the capture).
-- **In the game** (#62): quest and object scripts run in `nvforever --play`
+- **In the game** (#62): quest and object scripts run in `tes4forever --play`
   (docs/design/layer5-play.md).
 
 What's left for M5 is mostly Layer 6: a dialogue screen, AI packages, combat, the
@@ -242,7 +242,7 @@ package done) and prints a trace plus final variable states.
    Every stage the game reaches is compared with a capture of the same inputs, as far as
    the original game can be driven unattended. A new game cannot be loaded by
    `load <save>`, so the capture plan for VCG01 is an open question (§6).
-5. **M5 done** when a person can start a new game in `nvforever --play` and finish the
+5. **M5 done** when a person can start a new game in `tes4forever --play` and finish the
    intro chain. Layer 6 (dialogue UI, AI packages) has to land for a person to do that, so
    the Layer 5 exit is items 1–4 passing, plus the engine running quest and object scripts
    (5D).

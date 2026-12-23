@@ -36,7 +36,7 @@ The ray uses the existing kill-camera static-world filtering: terrain and static
 collision, excluding actors, dynamic bodies and the same ignored collision layers.
 A hit returns its bounded finite distance; unobstructed space with a live caster
 returns the reach. Missing/malformed pose or caster data returns zero. These
-choices are explicit NVForever mappings, not a claimed native measurement policy.
+choices are explicit TES4Forever mappings, not a claimed native measurement policy.
 
 [design] CameraRoom, area_value and CPTH condition evaluation keep their existing
 meaning and values. Named queries neither overwrite them nor mutate World,

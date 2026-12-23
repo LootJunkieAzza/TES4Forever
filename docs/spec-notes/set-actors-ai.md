@@ -1,7 +1,7 @@
 # SetActorsAI 0 on a walking actor
 
 What an actor does while its AI is off (SetActorsAI 0, or for everyone the console's
-ToggleActorsAI), and how NVForever carries it out. Code: `fnv_ai::carry` (`Ai::coast`,
+ToggleActorsAI), and how TES4Forever carries it out. Code: `fnv_ai::carry` (`Ai::coast`,
 `Mover::coast`), the engine's `residents.rs` (`PhysMover::coast`). Smoke scenario
 `set-actors-ai-walk`.
 
@@ -26,7 +26,7 @@ ToggleActorsAI), and how NVForever carries it out. Code: `fnv_ai::carry` (`Ai::c
 So the documentation's "Havok or animation" does not stop the movement already under way.
 Package choice, steering and turning do stop.
 
-## 2. What NVForever does
+## 2. What TES4Forever does
 
 - **AI off, standing.** An actor that stands, or turns on the spot, stays as it is. Its
   package, goal, path and heading are kept. This is the behaviour from before this change.

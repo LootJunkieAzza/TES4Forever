@@ -98,10 +98,10 @@ of an array; `#` of an empty string.
   writes to game install or Saves), `w4d_03_eval_empty_str_lit`
   (`tools/capture/nvse/catalogs/wave4d_extenders.json`, #3802 / PR #3803):
   `PROBE|w4d_03_eval_empty_str_lit|lit0(cmp=1,val=0)|lit1(cmp=1,val=1)|con0Inline(cmp=0,val=-9)|c0=1,c1=1|v0=1,v1=1|saLit0(1:0)|saLit1(1:1)|saV0(1:1)`;
-  zero DLL, PDB, or third-party source consulted]. NVForever extends this truthiness rule to `while`, `||`,
+  zero DLL, PDB, or third-party source consulted]. TES4Forever extends this truthiness rule to `while`, `||`,
   uninitialised `string_var`, and non-var string temporaries [hypothesis]. For numeric inputs,
   `core_24_eval_string_var` observed standalone `eval 5 == 1`, `eval -3 == 1`,
-  `eval 0 == 0` in xNVSE 6.4.9, while NVForever passes numeric and ref results of
+  `eval 0 == 0` in xNVSE 6.4.9, while TES4Forever passes numeric and ref results of
   `(eval <expr>)` through unchanged [design: preserves `#2275`
   `AuxVarSetFlt "*x" (eval GetINIFloat_Cached ...) 5`]. The `&&`/`||` rule above shows
   each kind reduces to 1 or 0 [documented: NVSE Expressions].
@@ -132,7 +132,7 @@ example a call on a NULL reference, reported against the Let command) [documente
 Error]. Causes the page lists: arithmetic on array elements that are not numbers; a
 subscript on an uninitialised array; reading a missing key; writing a list key beyond its
 size; using a number-or-form function result in arithmetic; calling on an empty ref or
-the wrong kind of form; **division by zero** [documented: NVSE Error]. NVForever writes
+the wrong kind of form; **division by zero** [documented: NVSE Error]. TES4Forever writes
 the same messages to its own log, never to `nvse.log` in the game folder.
 
 - **A failing extender expression prints an extender error to the console naming the
@@ -188,4 +188,4 @@ error.
 ### Wave 6D-5 observations: string comparisons, mixed-type refusals, and `eval` truthiness
 
 - [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), fresh New Game, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 with the 10 official base masters, isolated clean-room staging copy, strictly read-only `PrintToConsole` probe in `tools/capture/nvse/catalogs/wave6d5_promote_observed.json`; zero DLL, PDB, or third-party source consulted (JIP LN NVSE 57.30), `w6d5p2_14_string_cmp_and_mixed_fixed`] String `==`, `!=`, `<`, and `>` are case-insensitive (`eq=1,ne=0,lt=1,gt=1`); `"5"+1`, `1+"5"`, `"5"==5`, `aList==0`, and `aNull==0` are rejected at compile time; `rDocRef == 1068047` and `Player == 20` evaluate to `0`: `PROBE|w6d5p2_14_string_cmp_and_mixed_fixed|str(eq=1,ne=0,lt=1,gt=1)|cmp(sn=0,ns=0,eqSN=0)|ref(rn=1:10,pl=1:10)|arr(an=0:-9,zn=0:-9)`.
-- [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), fresh New Game, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 with the 10 official base masters, isolated clean-room staging copy, strictly read-only `PrintToConsole` probe in `tools/capture/nvse/catalogs/wave6d5_promote_observed.json`; zero DLL, PDB, or third-party source consulted (JIP LN NVSE 57.30), `w6d5p3_12_eval_truthy_clean`] Parenthesized `if eval (svEmp)` (`1`), `while svEmp` (`1`), `svEmp && 7` (`7`), `eval (svEmp || 0)` (`1`), and `eval (0 || svEmp)` (`1`) all treat an allocated empty `string_var` as truthy while uninitialized `svUninit` is `0`; standalone `eval 5`/`-3`/`rDocRef` return `1` in xNVSE 6.4.9 (NVForever retains numeric/ref passthrough as `[design]` for `#2275`): `PROBE|w6d5p3_12_eval_truthy_clean|pIf=1,uIf=0,wCnt=1|logic(andL=7,orL=1,orR=1)|elem(0=0,1=0)|sa(5=1,m3=1,ref=1)`.
+- [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), fresh New Game, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 with the 10 official base masters, isolated clean-room staging copy, strictly read-only `PrintToConsole` probe in `tools/capture/nvse/catalogs/wave6d5_promote_observed.json`; zero DLL, PDB, or third-party source consulted (JIP LN NVSE 57.30), `w6d5p3_12_eval_truthy_clean`] Parenthesized `if eval (svEmp)` (`1`), `while svEmp` (`1`), `svEmp && 7` (`7`), `eval (svEmp || 0)` (`1`), and `eval (0 || svEmp)` (`1`) all treat an allocated empty `string_var` as truthy while uninitialized `svUninit` is `0`; standalone `eval 5`/`-3`/`rDocRef` return `1` in xNVSE 6.4.9 (TES4Forever retains numeric/ref passthrough as `[design]` for `#2275`): `PROBE|w6d5p3_12_eval_truthy_clean|pIf=1,uIf=0,wCnt=1|logic(andL=7,orL=1,orR=1)|elem(0=0,1=0)|sa(5=1,m3=1,ref=1)`.

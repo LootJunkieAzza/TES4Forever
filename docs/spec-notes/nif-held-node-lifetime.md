@@ -9,7 +9,7 @@
   retirement despawn loaded roots and children; `nif_mirror::Memory` keeps held
   transforms by reference/name. Returning can give the reference new entities.
   See `engine/nvforever/src/world.rs` and `engine/nvforever/src/nif_mirror.rs` at
-  that commit. This is a reading of NVForever source, not an original-game result.
+  that commit. This is a reading of TES4Forever source, not an original-game result.
 - [documented: repository source] Main `805454db`, `nif_mirror::mirror`, stores
   translation/rotation/scale in `held` before resolving a drawn root. The later
   held loop resolves by name each frame. A one-shot setter can therefore precede

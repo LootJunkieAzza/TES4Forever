@@ -2,7 +2,9 @@
 
 Thanks for helping. TES4Forever runs *The Elder Scrolls IV: Oblivion* natively on NVForever's
 clean-room engine and keeps NVForever's clean-room rules, so a few rules here are stricter
-than in most projects. Please read
+than in most projects. It still carries NVForever's *Fallout: New Vegas* support, and the
+rules hold for both games; `#n` above 100 in this file is an issue or pull request of
+[NVForever](https://github.com/LootJunkieAzza/NVForever), where the rule was made. Please read
 **[Clean-room rules](#clean-room-rules)** before you write any code. A pull request that
 breaks them can't be merged, however good it is.
 
@@ -14,23 +16,28 @@ breaks them can't be merged, however good it is.
   menu or launcher).
   Report security problems privately instead: see [SECURITY.md](SECURITY.md).
 - **Fix something or build something.** [docs/status.md](docs/status.md) says what is
-  built and what is partly built, and the open issues say what is left. Every pull
+  built and what is partly built (section 0 for Oblivion; the rest is the New Vegas map
+  inherited from NVForever), and the open issues say what is left. Every pull
   request starts from an issue: open one first (or use an open one) saying what you will
   add or fix, so we can agree on the approach before you spend time on it. Only a typo or
   broken link in the docs can go straight to a pull request.
 - **Document a format or a behaviour** in [docs/spec-notes/](docs/spec-notes/). Notes are
   worth contributing even without code, because they are what the code is written from.
+  Almost every note there today is about New Vegas; Oblivion's are still to be written
+  (#30), so this is where help counts most.
 
 ## Clean-room rules
 
 These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
 
 1. **Never use leaked or decompiled code.** No leaked Bethesda/Gamebryo source or debug
-   symbols from any platform. No disassembly or decompilation of the game, the G.E.C.K.
-   or the engine. If you have worked from such material for *Fallout* or Gamebryo, please
+   symbols from any platform. No disassembly or decompilation of the game, its editor (the
+   Construction Set, the G.E.C.K.) or the engine, and no script extender's source code
+   (OBSE, xOBSE, xNVSE): read their public documentation only. If you have worked from
+   such material for *The Elder Scrolls*, *Fallout* or Gamebryo, please
    don't contribute code for the same systems.
-2. **Don't circumvent DRM.** The Steam `FalloutNV.exe` code section is encrypted. It is
-   not unpacked.
+2. **Don't circumvent DRM.** No game or editor executable is unpacked, `Oblivion.exe`
+   included. (The Steam `FalloutNV.exe` code section is encrypted.)
 3. **Write it down first.** Formats and behaviour are described in plain language in
    `docs/spec-notes/`, and then the code is written from those notes. Tag every factual
    claim in a note:
@@ -40,7 +47,10 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    - `[observed]`: measured on your own install or in the running original game. Say how:
      the date, the game and extender versions, the start point and the steps. A claim
      from a probe names a **committed** probe (in a `tools/capture` catalog or in the same
-     pull request) whose printed output contains the values quoted.
+     pull request) whose printed output contains the values quoted. The probes and the
+     capture plugin exist for New Vegas only; an Oblivion `[observed]` fact is one read
+     from the data files and says how (rule 11), until there is a way to record the
+     running game (LEGAL.md, "Sources we use").
    - `[hypothesis]`: not yet verified.
 
    Never invent offsets, opcodes or field meanings. A `[hypothesis]` tag is fine. A guess
@@ -50,13 +60,18 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    - **nv-rs**: don't open it, not even for format facts. Its own policy admits leaked
      debug symbols and translated decompiled code.
    - **niftools `nif.xml`** and **xEdit's definitions**: read them as documentation. Don't
-     generate code from them.
+     generate code from them. xEdit's Oblivion (TES4) definitions fall under the same
+     terms as its New Vegas ones (owner decision 2026-12-23, #33).
+   - **UESP's pages on how the game plays** (formulas and the constants in them) are a
+     source, each use cited by page (owner decision 2026-12-23, #33; LEGAL.md, "Sources
+     we use"). That does not lift rules 5 and 8: game text, and tables of what the
+     records hold, are read from the load order, not from a wiki.
 5. **Take the original's text from the screen, never from the program.** Words the game
    shows that are not in its data files (built-in labels, a terminal's header) are read
    from the load order when it has them. Otherwise a word seen on the original's screen
    in the running game may be used, tagged `[observed: …]` with where it was seen and
    checked in game; or write TES4Forever's own wording. Never pull text out of
-   `FalloutNV.exe` or another game binary (strings tools, hex editors, disassemblers,
+   `Oblivion.exe`, `FalloutNV.exe` or another game binary (strings tools, hex editors, disassemblers,
    memory dumps) or dump the built-in game-setting values in bulk (LEGAL.md).
 6. **Commit no game data.** That means no `.esm`/`.esp`/`.bsa`, meshes, textures, audio,
    saves or executables, and no screenshots or frames rendered from game data. Goldens,
@@ -82,8 +97,21 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    code mod, which registers its own records and carries its logic
    ([docs/design/code-mods.md](docs/design/code-mods.md); TES4Forever's own content is a
    first-party code mod, #6540), never hard-coded in the engine.
-10. **Say how an `[observed: FalloutNV.esm …]` fact was read**: the tool (`fnvtool`, the
-   G.E.C.K., xEdit) and the record, so a reviewer can check it on their own copy.
+10. **The engine is data-driven: no quest or DLC logic in engine code** (owner decision
+   2026-12-22, #29). What a quest, a guild, a shrine, a house or a DLC does is in the
+   player's plugins: their records, scripts, packages and dialogue conditions. The engine
+   runs those. When a quest does not work, build the generic thing its script needs (a
+   script function, a block type, an event, a record field), which then serves every
+   plugin and mod. Don't write the quest's steps in Rust, and don't make the engine act
+   on one quest, NPC, item or place picked out by FormID, EditorID or name. Decide by
+   what the record says (its type, flags, fields, script), so that mods and translations
+   work. Test aids and pilot routes may name the records they drive; the game a player
+   runs may not. The exception is the handful of records in the reserved range below
+   FormID `0x800` that the original engine itself relies on (the player, the currency,
+   the lockpick and the like): those may be named, in both games (owner decision
+   2026-12-23, #29; LEGAL.md).
+11. **Say how an `[observed: Oblivion.esm …]` (or `FalloutNV.esm`) fact was read**: the
+   tool (`fnvtool`, the Construction Set or G.E.C.K., xEdit) and the record, so a reviewer can check it on their own copy.
 
 ### The parity lab
 
@@ -151,6 +179,9 @@ people building the same thing:
    (`python tools/smoke run …`) and the parity lab (`python -m fnvlab run`), and report
    the summaries in the pull request. You need your own copy of the game for these. If
    you don't have one, say so in the pull request and the maintainer will run them.
+   Both sets of scenarios are New Vegas's and need a New Vegas `Data` folder. For a
+   change to Oblivion code there is no scenario yet: say in the pull request what you
+   ran in your own copy of Oblivion and what you saw, or that you ran nothing.
 
    **Don't send player reports from development builds.** TES4Forever can send opt-in
    reports to the project's server (docs/design/player-reports.md); they are meant to
@@ -230,7 +261,8 @@ Sign off every commit (`git commit -s`). The `Signed-off-by:` line certifies the
 [Developer Certificate of Origin](https://developercertificate.org/): that you wrote the
 change or otherwise have the right to submit it under the project's licence.
 
-The capture plugin (`tools/capture/nvf_capture`) carries an extra permission under
+The capture plugin (`tools/capture/nvf_capture`, for *Fallout: New Vegas*; there is none
+for Oblivion) carries an extra permission under
 section 7 of the GPL that lets it be loaded into the game and xNVSE
 ([its README](tools/capture/nvf_capture/README.md#source-building-and-licence)). Contributions to it are
 made under the same permission.

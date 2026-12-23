@@ -19,7 +19,7 @@ listed the records]
   WWHolyFragGrenadeSoundScript` (0x00162B38), `--edid WWOwenBeruSoundScript` (0x00162B37).
   The generic one calls `Disable`; the other three keep a `doonce` variable.
 
-## What NVForever does [design]
+## What TES4Forever does [design]
 
 - The host tests every guest's stand-in actor against such perk triggers (those whose
   `OnTriggerEnter player` / `OnTrigger player` block asks `HasPerk` and names no story,

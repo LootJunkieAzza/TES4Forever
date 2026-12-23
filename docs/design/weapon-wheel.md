@@ -9,7 +9,7 @@ Red Dead Redemption 2's weapon wheel (the owner's reference picture is kept priv
 `C:\fnv-private\references\weapon_wheel\owner-reference.webp`, never committed).
 
 The original has hotkeys but no wheel on the HUD: its only hotkey "wheel" is the Pip-Boy's
-assignment panel (§3). So the wheel itself is NVForever's own design, like VATS mode
+assignment panel (§3). So the wheel itself is TES4Forever's own design, like VATS mode
 (docs/design/vats-mode.md); what the hotkeys hold and how slot 2 behaves follow the
 original.
 
@@ -81,7 +81,7 @@ replaced by a fixed `IM_AmmoSwap` image (`interface\icons\typeicons\hot_keys_ico
 - **Item gone** (sold, dropped, used up): the slot keeps the item and shows it at half
   strength with count 0; a tap does nothing [hypothesis: the original clears it; design
   until a capture says]. A new copy picked up fills it again.
-- **Saved** in NVForever's save (docs/design/save-load.md's "Hotkeys | not built" row):
+- **Saved** in TES4Forever's save (docs/design/save-load.md's "Hotkeys | not built" row):
   the slot's item form and, for a modded or damaged weapon, the stack it came from
   (`Extra`), so the same gun comes back.
 
@@ -103,7 +103,7 @@ weapon swap is visible, not instant.
 [design, #5419] If a different weapon is picked during a draw or holster, it
 equips after the previous weapon is put away. Attack and Aim Draws Weapon yield
 while that swap is pending. Ready Item can still draw the previous weapon and
-cancel the swap. A pending swap eases out NVForever's Sprint and a held Sprint
+cancel the swap. A pending swap eases out TES4Forever's Sprint and a held Sprint
 can resume when the swap finishes. An already holstered weapon swaps without
 pausing Sprint.
 

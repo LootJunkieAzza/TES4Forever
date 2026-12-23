@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/chargen/vigor.rs` (opening,
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/chargen/vigor.rs` (opening,
 keys, clicks, drawing), `chargen/vigor/model.rs` (pages, controls, which part shows
 what), `chargen/vigor/view.rs` (where the machine sits before the camera),
 `engine/nvforever/src/vigor_view.rs` (its camera and lights, the room behind); the rules
@@ -42,7 +42,7 @@ what), `chargen/vigor/view.rs` (where the machine sits before the camera),
   (`_xbox_button` `&xbuttonls;`), as in `menus\chargen\specialbookmenu.xml` (the same
   menu for Fallout 3's S.P.E.C.I.A.L. book, the same bindings). The file's `xright` /
   `xleft` say "right" and "left" without naming the stick or the D-pad; that the stick
-  gives them is a [hypothesis] the picture fits (not captured). NVForever takes both
+  gives them is a [hypothesis] the picture fits (not captured). TES4Forever takes both
   (§6, issue #2313).
 - The named parts are invisible click targets with placeholder positions and no
   picture: `next_page`, `previous_page`, `increase_value`, `decrease_value`,
@@ -50,7 +50,7 @@ what), `chargen/vigor/view.rs` (where the machine sits before the camera),
   1600 × 1200 hot rectangle `clickable` over the whole screen. Everything seen is
   drawn by the menu's class from the 3D model [hypothesis: clicks land on the model's
   buttons through the full-screen `clickable`].
-- No key of the PC is named. The keys NVForever gives the menu are [design] (§6).
+- No key of the PC is named. The keys TES4Forever gives the menu are [design] (§6).
 
 ## 3. The models [observed: the decoded files]
 
@@ -153,7 +153,7 @@ to Strength by itself [observed: the captures of 2026-11-06, §5].
   eye at model point (0, 78.4, 98.9) looking along −y, tipped 9.15° down, vertical
   field of view 48.4° [observed: fitted].
 
-## 6. NVForever's menu [design unless tagged]
+## 6. TES4Forever's menu [design unless tagged]
 
 - Drawn as the two models (`…_cabinet.nif` and `…_activate.nif`) below the player's
   camera, scaled by 0.13 about the eye, with the camera's field of view set to the fitted
@@ -184,7 +184,7 @@ to Strength by itself [observed: the captures of 2026-11-06, §5].
   another starts at once).
 - The bulbs 1…value are lit on an attribute's page, and Strength's on the first page, by
   showing their two glow shapes (`:5`, `:4` the halo); none on the review page. The view
-  has no bloom, so the halo is the sprite alone. NVForever's first page waits for a click
+  has no bloom, so the halo is the sprite alone. TES4Forever's first page waits for a click
   and does not turn by itself as §5's captures do (not changed).
 - Numbers: each review row's value and the two digits of the points remaining show the
   `BBNumber<n>.dds` picture.
@@ -265,7 +265,7 @@ Smoke: `vigor-tester-new-game`.
 - Does the ◄ of a row at 1 disappear as the ► does at 10 and at 0 points left?
 - Is a row chosen with the keys shown, and how?
 - Sounds (list 5 item 39): the menu file names none and the two models carry no sound
-  key [observed]. NVForever plays Fallout 3's S.P.E.C.I.A.L. book sounds, which the
+  key [observed]. TES4Forever plays Fallout 3's S.P.E.C.I.A.L. book sounds, which the
   masters keep with two records added for New Vegas [observed: FalloutNV.esm SOUN,
   files in `Fallout - Sound.bsa` under `sound\fx\obj\book\special\`; hypothesis:
   that the Vigor Tester plays them, by their names]: a page turn `OBJBookSpecialPageTurn`
@@ -277,7 +277,7 @@ Smoke: `vigor-tester-new-game`.
   of their own, and the repeat of a held Left/Right, D-pad or stick (`repeathorizontal`); a turn asked
   during another does not wait for it.
 - The original lights the machine and blurs the room [observed: §5]; what light it uses
-  is not known, and NVForever's rig (§6) is a stand-in tuned by eye. So are the strength of
+  is not known, and TES4Forever's rig (§6) is a stand-in tuned by eye. So are the strength of
   the blur and of the darkening: the captures' spot was too dark to judge them.
 - Does the original fade its menu at all, and from what? The file says 0.25 s, the first
   frames of the capture show none to speak of.

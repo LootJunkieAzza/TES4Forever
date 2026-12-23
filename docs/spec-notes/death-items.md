@@ -40,7 +40,7 @@ scenario `death-item-radroach`.
 - **As the actor dies**, once: the list is rolled and its items go into the body's
   inventory, where looting finds them [hypothesis: the time; nothing documents whether the
   original rolls at death or at spawn, but the masters put items that only a corpse
-  should hold in these lists]. In NVForever: `Game::kill`, before the OnDeath blocks run,
+  should hold in these lists]. In TES4Forever: `Game::kill`, before the OnDeath blocks run,
   so a script there sees the items [hypothesis: the order]. No OnAdd block runs, as the
   perk entry point's page says of its lists (§3) [hypothesis: the same for INAM].
 - **Level**: the list is read at the reference's leveled-list level, the one its carried
@@ -76,7 +76,7 @@ scenario `death-item-radroach`.
 - No perk of FalloutNV.esm has one; Old World Blues' `NVDLC03ThemsGoodEatingPerk` and
   Lonesome Road's `NVDLC04CertifiedTechPerk` do, each with function 8 (Add Leveled List)
   and EPFT 3, a leveled list in EPFD [observed: the add-on masters].
-- In NVForever: a kill by the player adds, after the death item, the list of each such
+- In TES4Forever: a kill by the player adds, after the death item, the list of each such
   entry of the player's perks whose conditions pass, tab 1 being the victim (the usual
   entry point rules, perk-entry-points.md §1).
 

@@ -14,7 +14,7 @@ inspectable SVG artwork. It does not lock the touch layout or change the install
 and joins. The manifest names each action and its legacy input index. Fire, circular aim,
 bracketed VATS, return/back and left navigation have deliberately distinct silhouettes.
 A generic wrist display represents the Pip-Boy action; no game artwork or logo is copied.
-All artwork is original NVForever work under GPL-3.0-or-later; the asset README records it.
+All artwork is original TES4Forever work under GPL-3.0-or-later; the asset README records it.
 
 ## Small SVG profile, compile-time consumption
 

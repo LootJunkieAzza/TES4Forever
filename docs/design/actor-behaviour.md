@@ -25,7 +25,7 @@ Wander, Use Item At, Use Weapon) are set aside until the owner captures them.
 | 2 | Typed reader `fnv_game::package`; `ai packages`, `ai show`, `ai observed` | done |
 | 3 | Package choice `fnv_game::ai`: schedules, list order, validity, flags, periodic choice; `ai day`, the replay in `ai observed` | done |
 | 4 | Carrying packages out, headless: crate `fnv-ai` (a package's goal, reachability with keys, the walk, arrival reported with `package_goal_met`, unreachable places); `ai run`, `ai reach` | done |
-| 4b | The same in the engine: `nvforever --npc-packages` (the named actors live by their packages, drawn and animated) | done |
+| 4b | The same in the engine: `tes4forever --npc-packages` (the named actors live by their packages, drawn and animated) | done |
 | 4c | Every actor of the loaded cells (`--npc-packages all`); the package choice in `--play`'s own game state; the character controller near the player; the sky on the game's clock | done |
 | 5 | Checks against the game: the observer timelines hour by hour, new captures | partly (the replay; `ai run --samples`) |
 
@@ -145,7 +145,7 @@ periodic choice.
 *Taken up afresh* (issue #2119). What the original shows: RingoRef, seated on his sandbox
 (procedure 48), read procedure 21 (GET_UP) one loop after ResetAI, then TRAVEL [observed:
 docs/spec-notes/owner-decision-captures.md od_06]. The capture records only that; which
-package he then ran, and whether he sat down again, it does not. What NVForever does
+package he then ran, and whether he sat down again, it does not. What TES4Forever does
 [design]:
 - An actor's package begins again (`Ai::step_actor`: goal, walk, sandbox, errand and
   furniture dropped, then begun) when the package chosen changes, after a restraint is
@@ -382,7 +382,7 @@ plays the run clip faster to match (up to its 2.5 rate limit), so the feet do no
 
 ### 5.4 In the engine (step 4b)
 
-`nvforever --npc-packages ACTOR[,ACTOR…]` (`engine/nvforever/src/residents.rs`) hands
+`tes4forever --npc-packages ACTOR[,ACTOR…]` (`engine/nvforever/src/residents.rs`) hands
 placed actors to `fnv_ai`. Each chooses its package by the hour, walks to where the
 package sends it through doors into other spaces, and stays until its package changes.
 
@@ -653,7 +653,7 @@ begins it on the first AI update [design: `Ai::settle`, `Ai::sandbox_step`; regr
 The GECK wiki documents a setting for this area, `iSandBoxPreventRepeatedActionTime`,
 default 30: a sandboxing NPC does not repeat an action on the same object until that many
 seconds have passed [documented: GECK wiki, iSandBoxPreventRepeatedActionTime;
-docs/spec-notes/packages.md §3]. NVForever does not read it. The two differ: the setting
+docs/spec-notes/packages.md §3]. TES4Forever does not read it. The two differ: the setting
 reads as a wait on every object (several objects could each come back after 30 s), with
 nothing said about when the seconds start; except for the idle-only exemption above,
 ours keeps the object just used out for as
