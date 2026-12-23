@@ -1167,6 +1167,9 @@ struct WeaponPart {
     on_bone: bool,
     /// Never shown: a mine's lit light while the mine is a held weapon.
     never: bool,
+    /// [design] Oblivion third-person scabbard shape (`Scb` / `Scb:*`), hidden whenever the
+    /// weapon is drawn in hand (`m.hands.in_hand`) and shown while sheathed on the hip/back.
+    scabbard: bool,
     /// The visibility last written to the entity.
     shown: Option<bool>,
 }
@@ -2798,16 +2801,6 @@ fn toggle_iron_sights(input: nvf_play::bindings::ControlInput, mut body: ResMut<
     }
 }
 
-/// Returns `true` for Oblivion `_1stperson` mesh shapes that should stay visible so
-/// forearms, sleeves, hands, and gauntlets remain drawn around `Camera01`.
-/// [observed: `Oblivion - Meshes.bsa` `_1stperson\skeleton.nif` / `obl-w7-asset-manifest.md`]
-pub fn oblivion_keeps_first_person_shape(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    ["arm", "hand", "forearm", "sleeve", "upperbody", "gauntlet", "glove", "cuff", "wrist"]
-        .iter()
-        .any(|needle| lower.contains(needle))
-}
-
 /// Tracks Oblivion's `R`-key camera toggle / hold-to-orbit state (strictly idle for FNV).
 /// [documented: Oblivion default control `R` toggles 1P/3P; hold `R` + mouse orbits 3P camera]
 #[derive(Resource, Debug, Clone, Default)]
@@ -3827,18 +3820,14 @@ fn ensure_body(
                     info!("player weapon model (First person): {}", if rig.sighting.is_some() { "a sighting node: aimed with the down-the-sights clips" } else { "no sighting node: aimed with the hip clips, the view zoomed" });
                 }
                 let mut shapes = 0usize;
-                let hide_oblivion_scb = nvf_assets::data::oblivion_game() && rig.view == View::First;
+                let oblivion = nvf_assets::data::oblivion_game();
                 for s in &pm.shapes {
-                    if hide_oblivion_scb {
-                        let is_scb = |n: &str| {
-                            let l = n.to_ascii_lowercase();
-                            l == "scb" || l.starts_with("scb:")
-                        };
-                        if s.name.as_deref().is_some_and(is_scb)
-                            || s.ancestors.iter().any(|a| is_scb(a))
-                        {
-                            continue;
-                        }
+                    use nvf_oblivion::combat_render::scabbard_node as is_scb;
+                    let scabbard = oblivion
+                        && (s.name.as_deref().is_some_and(is_scb)
+                            || s.ancestors.iter().any(|a| is_scb(a)));
+                    if scabbard && rig.view == View::First {
+                        continue;
                     }
                     let bone = s.ancestors.iter().find_map(|a| nvf_assets::actor::upb_bone(&bones, a, &skel.by_name));
                     if bone.is_some() && rig.view == View::First {
@@ -3848,7 +3837,7 @@ fn ensure_body(
                     let tags: Vec<(String, bool)> =
                         s.ancestors.iter().chain(s.name.as_ref()).filter(|n| n.starts_with("##")).map(|n| (n.clone(), true)).collect();
                     let never = mine && nvf_play::mines::lit_part(s.name.as_deref(), &s.ancestors);
-                    let shown = !never && (tags.is_empty() || in_hand);
+                    let shown = nvf_oblivion::combat_render::weapon_part_visible(never, scabbard, in_hand, tags.is_empty() || in_hand);
                     let visibility = if shown { Visibility::Inherited } else { Visibility::Hidden };
                     // On a bone of its own the shape keeps its place in the whole model;
                     // else it sits under its node, which the clips may move.
@@ -3880,7 +3869,7 @@ fn ensure_body(
                         extra.push(ExtraNode { name: name.clone(), entity: e, bind: place });
                     }
                     shapes += 1;
-                    rig.weapon_parts.push(WeaponPart { entity: e, tags, on_bone: bone.is_some(), never, shown: Some(shown) });
+                    rig.weapon_parts.push(WeaponPart { entity: e, tags, on_bone: bone.is_some(), never, scabbard, shown: Some(shown) });
                 }
                 rig.weapon_model = Some(holder);
                 rig.seen = None;
@@ -4304,6 +4293,81 @@ fn keep_light_glow(uses: &mut [(usize, PartUse)]) {
     }
 }
 
+/// Filter the per-instance shape arrays in lockstep before spawning. A name can
+/// be absent or repeated, so it cannot identify a draw or its material overrides.
+fn tes4_arm_draws(
+    u: &mut PartUse,
+    meshes: &mut Assets<Mesh>,
+    skel: &PreparedSkeleton,
+    first: bool,
+) -> Vec<bool> {
+    use nvf_oblivion::combat_render::{oblivion_arm_joint, oblivion_arm_shape, ArmMesh};
+    let count = u.part.shapes.len();
+    let mut flags = vec![false; count];
+    u.meshes.resize(count, None);
+    for si in 0..count {
+        let shape = &u.part.shapes[si];
+        if shape.cap {
+            continue;
+        }
+        if shape.skin.is_none() {
+            // Retain rigid attachments on a resolved arm node, never an
+            // unclassified rigid torso. Whole hand and weapon slots bypass this filter.
+            flags[si] = oblivion_arm_joint(skel, u.part.attach_bone())
+                || shape.ancestors.iter().filter_map(|(name, _)| name.as_deref())
+                    .find(|name| skel.by_name.contains_key(*name))
+                    .is_some_and(|name| oblivion_arm_joint(skel, name));
+            continue;
+        }
+        let mesh = part_mesh(u, si, meshes);
+        match oblivion_arm_shape(mesh, shape, skel) {
+            ArmMesh::All(arms) => {
+                flags[si] = true;
+                if !shape.partitions.is_empty() {
+                    u.meshes[si] = Some(meshes.add(*arms));
+                }
+            }
+            ArmMesh::Mixed { arms, body } if !first => {
+                // Third person needs both halves, each with its own visibility.
+                let mut sleeve = shape.clone();
+                sleeve.partitions = Arc::default();
+                sleeve.cpu = Arc::new(*arms);
+                sleeve.mesh = meshes.add((*sleeve.cpu).clone());
+                let shapes = &mut Arc::make_mut(&mut u.part).shapes;
+                shapes[si].partitions = Arc::default();
+                shapes[si].cpu = Arc::new(*body);
+                shapes[si].mesh = meshes.add((*shapes[si].cpu).clone());
+                shapes.push(sleeve);
+                u.meshes[si] = None;
+                u.meshes.push(None);
+                u.materials.push(u.materials[si].clone());
+                if !u.layers.is_empty() {
+                    u.layers.push(u.layers[si].clone());
+                }
+                flags.push(true);
+            }
+            ArmMesh::Mixed { arms, .. } => {
+                u.meshes[si] = Some(meshes.add(*arms));
+                flags[si] = true;
+            }
+            ArmMesh::NoArm | ArmMesh::Unreadable => {}
+        }
+    }
+    u.hidden_shapes.clear();
+    if first {
+        fn retain<T>(rows: &mut Vec<T>, flags: &[bool]) {
+            let mut decisions = flags.iter().copied();
+            rows.retain(|_| decisions.next().unwrap_or(false));
+        }
+        retain(&mut Arc::make_mut(&mut u.part).shapes, &flags);
+        retain(&mut u.materials, &flags);
+        retain(&mut u.meshes, &flags);
+        retain(&mut u.layers, &flags);
+        flags.retain(|visible| *visible);
+    }
+    flags
+}
+
 /// Spawn one rig of appearance `a` under `parent` (its transform set each frame).
 /// `shows` (first person): per part of `a`, how it shows.
 fn build_rig(commands: &mut Commands, parent: Entity, world: &ActorWorld, ctx: &mut ActorCtx, a: &Appearance, view: View, shows: Option<&[Show]>) -> Result<Rig, String> {
@@ -4324,6 +4388,10 @@ fn build_rig(commands: &mut Commands, parent: Entity, world: &ActorWorld, ctx: &
         // partitions (#4977), or when the model has no `Arms…` shape (#2457).
         for (i, u) in &mut uses {
             if shows[*i] == Show::Arms {
+                if world.actors.tes4 {
+                    tes4_arm_draws(u, &mut ctx.models.meshes, &skel, true);
+                    continue;
+                }
                 let p = &a.parts[*i];
                 let by_partition = first_person::arms_by_partition(u.part.shapes.iter().filter_map(|s| s.name.as_deref()));
                 let sleeved = if by_partition { Vec::new() } else { sleeved_limbs(u, &ctx.models.meshes) };
@@ -4372,12 +4440,10 @@ fn build_rig(commands: &mut Commands, parent: Entity, world: &ActorWorld, ctx: &
                 if by_partition {
                     info!("player First rig part {} {}: no Arms shape, the arm partitions of {cut:?} are drawn", p.form, p.model);
                 }
-                let oblivion = nvf_assets::data::oblivion_game();
                 let hide = u.part.shapes.iter().filter_map(|s| {
                     s.name.clone().filter(|n| {
                         !is_first_person_shape(n)
                             && !cut.contains(n)
-                            && !(oblivion && oblivion_keeps_first_person_shape(n))
                     })
                 });
                 u.hidden_shapes.extend(hide);
@@ -4403,7 +4469,11 @@ fn build_rig(commands: &mut Commands, parent: Entity, world: &ActorWorld, ctx: &
         .map(|(i, u)| {
             let p = &a.parts[*i];
             let show = (view == View::Third).then(|| first_person::show(&world.actors, p)).flatten();
-            body_arm_shapes(u, &mut ctx.models.meshes, show, p.role == "armor")
+            if world.actors.tes4 && show == Some(Show::Arms) {
+                tes4_arm_draws(u, &mut ctx.models.meshes, &skel, false)
+            } else {
+                body_arm_shapes(u, &mut ctx.models.meshes, show, p.role == "armor")
+            }
         })
         .collect();
     // Per shape, whether it is of the head: the head, the hair and headgear whole; of a
@@ -4986,6 +5056,9 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
     // arms-down idle showed through: the gun went down and came up again (seventh playtest).
     // Putting the weapon away the arms go to the arms-down pose under the clip instead (below).
     let holding = if first_inertia { f.hands.phase == WeaponPhase::Drawing || (f.hands.in_hand && f.hands.phase != WeaponPhase::Holstering) } else { f.hands.in_hand && f.hands.phase != WeaponPhase::Drawing };
+    // [design] A moving weapon stance supplies its own locomotion pose.
+    let moving_stance = nvf_assets::data::oblivion_game() && !f.aiming && f.dirs.is_some()
+        && want.iter().any(|(_, tag, _, _)| (TAG_MOVE..TAG_MOVE + 4).contains(tag));
     if portrait_idle && rig.view == View::Third {
         for tag in TAG_ATTACK..TAG_ATTACK + 3 {
             rig.animator.cut(tag);
@@ -4994,7 +5067,7 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
         if let Some(c) = rig.clip(ctx, ClipKey::Aim(Stance::Stand, f.prefix, Aim::Level, false)) {
             want.push((c, TAG_AIM, 1.0, Mode::Loop));
         }
-    } else if holding {
+    } else if holding && !moving_stance {
         if f.aiming && blocks(f.prefix) {
             if let Some(c) = rig.clip(ctx, ClipKey::Block(f.stance, f.prefix)) {
                 want.push((c, TAG_AIM, 1.0, Mode::Loop));
@@ -5025,6 +5098,13 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
                 want.push((c, TAG_GRIP, 1.0, Mode::Loop));
             }
         }
+    }
+    // [design] Avoid blending a full-body stance with a second idle. Keep
+    // the base pose if a custom rig supplies no stance clip.
+    if nvf_assets::data::oblivion_game()
+        && want.iter().any(|(_, tag, weight, _)| (TAG_AIM..TAG_AIM + 3).contains(tag) && *weight > 0.0)
+    {
+        want.retain(|(_, tag, _, _)| *tag != TAG_IDLE);
     }
     // With movement inertia in first person the arms-down pose is under the put-away clip all
     // through it, so the clip hands over to it as it ends (below).
@@ -6130,6 +6210,14 @@ fn show_rigs(body: &mut Body, commands: &mut Commands, visibility: &mut Query<&m
         }
         for p in &third.weapon_parts {
             commands.entity(p.entity).insert(Seen::layer(seen.weapon_part(p)));
+        }
+        if nvf_assets::data::oblivion_game() {
+            // Hide the third-person root with its attachments when the body is off so no
+            // torso, legs, or attached third-person shapes ever render when looking down.
+            let third_vis = if seen.body { Visibility::Inherited } else { Visibility::Hidden };
+            if let Ok(mut v) = visibility.get_mut(third.root) {
+                v.set_if_neq(third_vis);
+            }
         }
         third.seen = Some(seen);
         debug!("player body: the camera sees {seen:?} of the body");
@@ -7667,7 +7755,9 @@ fn drive_body(
                     *on = v;
                 }
             }
-            let shown = !p.never && p.tags.iter().all(|(_, on)| *on);
+            let shown = nvf_oblivion::combat_render::weapon_part_visible(
+                p.never, p.scabbard, m.hands.in_hand, p.tags.iter().all(|(_, on)| *on),
+            );
             if p.shown != Some(shown) {
                 if let Ok(mut v) = visibility.get_mut(p.entity) {
                     *v = if shown { Visibility::Inherited } else { Visibility::Hidden };
@@ -8200,7 +8290,7 @@ mod tests {
 
     /// A part of authored shapes (no game mesh): each `(name, body parts, bone)` a shape of
     /// one triangle per partition, every vertex on `bone` (index 0 of its skin).
-    fn fixture_part(shapes: &[(&str, &[u16], &str)]) -> PartUse {
+    pub(super) fn fixture_part(shapes: &[(&str, &[u16], &str)]) -> PartUse {
         use bevy::asset::RenderAssetUsages;
         use bevy::mesh::{Indices, PrimitiveTopology};
         let shapes = shapes
@@ -10164,13 +10254,27 @@ mod oblivion_player_body_tests {
 
     #[test]
     fn oblivion_keeps_first_person_forearms_and_sleeves() {
-        assert!(oblivion_keeps_first_person_shape("UpperBody:0"));
-        assert!(oblivion_keeps_first_person_shape("Bip01 L Forearm"));
-        assert!(oblivion_keeps_first_person_shape("Arms_Sleeve"));
-        assert!(oblivion_keeps_first_person_shape("IronGauntlets:0"));
-        assert!(oblivion_keeps_first_person_shape("Hand_Male"));
-        assert!(!oblivion_keeps_first_person_shape("Boots:0"));
-        assert!(!oblivion_keeps_first_person_shape("Helmet:0"));
+        let mut skel = PreparedSkeleton::default();
+        for name in ["Bip01 L Forearm", "Bip01 Spine"] {
+            skel.by_name.insert(name.into(), skel.names.len());
+            skel.names.push(Some(name.into()));
+        }
+        let mut part = super::tests::fixture_part(&[
+            ("UpperBody:0", &[0], "Bip01 Spine"),
+            ("UpperBody:0", &[0], "Bip01 L Forearm"),
+            ("Manche", &[0], "Bip01 L Forearm"),
+            ("", &[0], "Bip01 L Forearm"),
+            ("Arms_Sleeve", &[5], "Bip01 Spine"),
+        ]);
+        Arc::make_mut(&mut part.part).shapes[3].name = None;
+        let mut meshes = Assets::default();
+        let third = tes4_arm_draws(&mut part.clone(), &mut meshes, &skel, false);
+        assert_eq!(third, [false, true, true, true, false]);
+        tes4_arm_draws(&mut part, &mut meshes, &skel, true);
+        let kept: Vec<_> = part.part.shapes.iter().map(|s| s.name.as_deref()).collect();
+        assert_eq!(kept, [Some("UpperBody:0"), Some("Manche"), None]);
+        assert_eq!(part.materials.len(), 3);
+        assert_eq!(part.meshes.len(), 3);
     }
 
     #[test]

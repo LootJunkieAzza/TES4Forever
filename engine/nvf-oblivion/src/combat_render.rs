@@ -1,6 +1,9 @@
 //! Native Oblivion 3D combat render types, arrow/spark physics & cap helpers,
 //! standalone Bevy systems, and unit tests decoupled from `nvforever`.
 
+mod arms;
+pub use arms::{scabbard_node, weapon_part_visible, oblivion_arm_joint, oblivion_arm_only_mesh, oblivion_arm_shape, ArmMesh};
+
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
@@ -115,6 +118,7 @@ pub fn mesh_vertex_count_if_readable(mesh: &Mesh) -> Option<usize> {
     {
         return None;
     }
+    let _ = mesh.try_attributes().ok()?;
     Some(mesh.count_vertices())
 }
 

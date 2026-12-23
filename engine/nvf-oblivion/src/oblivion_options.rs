@@ -534,6 +534,7 @@ pub enum OptionId {
     MovementInertia,
     AnimationSmoothing,
     ThirdPersonMotion,
+    ShowFirstPersonBody,
 }
 
 pub const VIDEO_OPTIONS: [OptionId; 27] = [
@@ -590,7 +591,7 @@ pub const CONTROLS_OPTIONS: [OptionId; 3] = [
     OptionId::SwapStickControls,
 ];
 
-pub const FEATURES_OPTIONS: [OptionId; 48] = [
+pub const FEATURES_OPTIONS: [OptionId; 49] = [
     OptionId::UiLayout,
     OptionId::FieldOfView,
     OptionId::VSync,
@@ -643,6 +644,7 @@ pub const FEATURES_OPTIONS: [OptionId; 48] = [
     OptionId::MovementInertia,
     OptionId::AnimationSmoothing,
     OptionId::ThirdPersonMotion,
+    OptionId::ShowFirstPersonBody,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -748,6 +750,7 @@ impl OptionId {
             Self::MovementInertia => "Movement Inertia",
             Self::AnimationSmoothing => "Animation Smoothing",
             Self::ThirdPersonMotion => "Third-Person Motion",
+            Self::ShowFirstPersonBody => "Show first-person body",
         }
     }
 
@@ -846,6 +849,7 @@ impl OptionId {
             Self::MovementInertia => "Add realistic momentum and weight when starting, stopping, or turning.",
             Self::AnimationSmoothing => "Smoothly crossfade locomotion and combat animation state transitions.",
             Self::ThirdPersonMotion => "Enable modern 360-degree third-person character turning and body lean.",
+            Self::ShowFirstPersonBody => "Show your own torso and legs when looking down in first person (arms and weapons always stay visible).",
         }
     }
 
@@ -923,7 +927,8 @@ impl OptionId {
             | Self::Sprint
             | Self::MovementInertia
             | Self::AnimationSmoothing
-            | Self::ThirdPersonMotion => ControlWidget::Toggle,
+            | Self::ThirdPersonMotion
+            | Self::ShowFirstPersonBody => ControlWidget::Toggle,
 
             Self::Resolution
             | Self::TextureSize
@@ -1030,6 +1035,7 @@ impl OptionId {
             Self::MovementInertia => Some("movement-inertia"),
             Self::AnimationSmoothing => Some("animation-smoothing"),
             Self::ThirdPersonMotion => Some("third-person-motion"),
+            Self::ShowFirstPersonBody => Some("first-person-body"),
             _ => None,
         }
     }
@@ -4829,6 +4835,28 @@ mod tests {
     use nvf_play::settings_view::{project, rail, search, Folding, Found, SettingsScope, Visibility};
 
     #[test]
+    fn first_person_body_option_uses_the_registered_setting() {
+        #[derive(Resource, Default)]
+        struct BodyEnabled(bool);
+        let id = OptionId::ShowFirstPersonBody;
+        assert!(FEATURES_OPTIONS.contains(&id));
+        assert_eq!(id.engine_key(), Some("first-person-body"));
+        let mut app = App::new();
+        app.init_resource::<BodyEnabled>().init_resource::<OblivionExtraSettings>();
+        add_setting(&mut app, Setting {
+            key: "first-person-body", group: "Player", label: "Body", note: "", switches: "",
+            get: |w| w.resource::<BodyEnabled>().0,
+            set: |w, on| w.resource_mut::<BodyEnabled>().0 = on,
+            slider: None,
+        });
+        for enabled in [true, false] {
+            apply_option_command(app.world_mut(), OptionCommand::Toggle(id));
+            assert_eq!(app.world().resource::<BodyEnabled>().0, enabled);
+            assert_eq!(snapshot_option(app.world(), id).bool_val, enabled);
+        }
+    }
+
+    #[test]
     fn authentic_categories_match_2006_oblivion_screens_and_tes4f_features() {
         // Video: all 27 authentic 2006 Oblivion settings in exact order.
         assert_eq!(VIDEO_OPTIONS.len(), 27);
@@ -4853,7 +4881,7 @@ mod tests {
         assert_eq!(OblivionAction::ALL[19], OblivionAction::Grab);
 
         // TES4F Features & Tweaks: all 4 NVForever enhancement categories, Oblivion-clean.
-        assert_eq!(FEATURES_OPTIONS.len(), 48);
+        assert_eq!(FEATURES_OPTIONS.len(), 49);
         for opt in FEATURES_OPTIONS {
             let text = format!("{} {}", opt.label(), opt.description()).to_ascii_lowercase();
             for banned in ["pip-boy", "v.a.t.s", "vats", "hardcore", "stewie", "nvf features", "radio"] {
