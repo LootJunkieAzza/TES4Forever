@@ -2251,11 +2251,14 @@ fn walk_inner(
         // No walk without them: the way with the navmesh's drops and climbs (ledge links),
         // as a player jumps down a ledge. Lonesome Road's Divide is ten walkable areas
         // joined by ledges: from its east door to the Temple of the Union none other leads.
-        let route = |goal, params: &fnv_nav::PathParams| match grid {
-            Some(g) => nvf_oblivion::pilot::route(g, here, goal, params, &nav.graph),
+        let route = |phys: &mut PhysState, goal, params: &fnv_nav::PathParams| match grid {
+            Some(g) => nvf_oblivion::pilot::route_with_active_mode(
+                g, here, goal, params, &nav.graph, phys, &[],
+            )
+            .map(|(path, _)| path),
             None => nav.graph.find_path(here, goal, params),
         };
-        let found = match route(w.goal, &params) {
+        let found = match route(h.phys, w.goal, &params) {
             Err(e) if grid.is_some() => Err(e),
             Err(e) => match nav.graph.find_path(here, w.goal, &fnv_nav::PathParams { ledges: true, ..params.clone() }) {
                 Ok(path) => {
@@ -2332,7 +2335,7 @@ fn walk_inner(
                 // Through a locked door, perhaps: then up to that door, as a player goes.
                 let mut forced = params.clone();
                 forced.open_locked = true;
-                match route(w.goal, &forced) {
+                match route(h.phys, w.goal, &forced) {
                     // A long way up to the locked door: its stretch out of doors before the
                     // door is cut short as any long way is (from Goodsprings to the Nellis
                     // gate the player walked it all, fighting all the way).
@@ -7317,7 +7320,11 @@ fn say_info_route(h: &mut Hands, to: Place) -> bool {
     let mut params = fnv_nav::PathParams { opens_doors: true, keys, open_doors, ..Default::default() };
     if let Some(grid) = &nav.pathgrids {
         h.game(|g| nvf_oblivion::pilot::exclude_disabled(grid, &nav.graph, &g.world, &[], &mut params));
-        return nvf_oblivion::pilot::route(grid, h.here(), to, &params, &nav.graph).is_ok();
+        let here = h.here();
+        return nvf_oblivion::pilot::route_with_active_mode(
+            grid, here, to, &params, &nav.graph, h.phys, &[],
+        )
+        .is_ok();
     }
     nav.graph.find_path(h.here(), to, &params).is_ok_and(|path| path.goal_snap <= NEAR_TARGET)
 }

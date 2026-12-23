@@ -7,9 +7,10 @@ is documented in [oblivion-pathgrid.md](oblivion-pathgrid.md), where the origina
 routing behaviour remains `[hypothesis]`.
 
 Everything in this note is engine `[design]` infrastructure; none of it claims parity with
-the unmeasured original Oblivion executable. Live routing (`PathGrids::route_guided` and
-the active pilot/AI routers) is unchanged by this PR; the mode selector and settings row
-wait until live routers consume `OblivionNavMode`.
+the unmeasured original Oblivion executable. `OblivionNavMode` defaults to `ClassicPgrd`
+(preserving `main`'s exact `PathGrids::route_guided` baseline) and is wired into
+`nvf_oblivion::pilot::route_with_active_mode` (called by `engine/nvforever/src/pilot.rs`)
+and the `OptionId::OblivionNavigation` settings row.
 
 ## 1. `PathGrids` helpers (`crates/fnv-nav/src/pathgrid.rs`)
 
@@ -42,15 +43,19 @@ wait until live routers consume `OblivionNavMode`.
   - `snap_radius_horiz = 384.0`, `snap_radius_vert = 112.0`,
     `fallback_snap_radius_horiz = 768.0`, `wall_hug_penalty = 1.18`
 
-## 3. Navigation mode configuration (`engine/nvf-oblivion/src/nav.rs`)
+## 3. Navigation mode configuration (`engine/nvf-oblivion/src/nav.rs`, `engine/nvf-oblivion/src/pilot.rs`)
 
 - `OblivionNavMode` defines three enum variants (`ClassicPgrd`, `Hybrid`,
   `RuntimeNavMesh`) persisted under `[Oblivion] oblivion_nav_mode` in `NVForever.ini`
-  (writes guarded by `fnv_install::guard_write`) and overridable at startup via
-  `--oblivion-nav-mode` or `NVF_OBLIVION_NAV_MODE` (precedence: CLI > env > INI >
-  `ClassicPgrd`) [design].
-- Live routers do not yet switch on `OblivionNavMode`, so no in-game Options row is
-  exposed until a router reads the mode [design].
+  (writes guarded by `fnv_install::guard_write`), selectable via `OptionId::OblivionNavigation`
+  in the TES4F Features options page, and overridable at startup via `--oblivion-nav-mode`
+  or `NVF_OBLIVION_NAV_MODE` (precedence: CLI > env > INI > `ClassicPgrd`) [design].
+- `nvf_oblivion::pilot::route_with_active_mode` (called by `engine/nvforever/src/pilot.rs`)
+  dispatches on `current_oblivion_nav_mode()`: `ClassicPgrd` runs pure `PGRD` routing
+  (`pilot::route`), `Hybrid` applies `steering::shortcut_waypoints` over walkable physics
+  ground and falls back to `OblivionRuntimeNavCache::route_multi_space` when `PGRD` cannot
+  route, and `RuntimeNavMesh` routes via `OblivionRuntimeNavCache::route_multi_space`
+  [design].
 
 ## 4. Physics obstacle steering (`engine/nvf-oblivion/src/steering.rs`)
 
@@ -63,7 +68,7 @@ wait until live routers consume `OblivionNavMode`.
 
 ## 5. To settle
 
-- Wire `OblivionNavMode` into live Oblivion pilot/AI routers and expose the Options row
-  once switching has an observable effect.
+- Extend `OblivionNavMode` consumption to live NPC AI routing as well once AI pathing
+  changes land.
 - Compare `PGRD` snapping and door-transition behaviour against the running original
   Oblivion executable when captures are available ([oblivion-pathgrid.md](oblivion-pathgrid.md) §4).

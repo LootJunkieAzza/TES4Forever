@@ -10,6 +10,7 @@ use fnv_install::{guard_write, ini_get, ini_set};
 use nvf_play::settings::SettingsFile;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 /// INI section and key storing the user's preferred Oblivion navigation mode in `NVForever.ini`.
 pub const OBLIVION_INI_SECTION: &str = "Oblivion";
@@ -18,6 +19,30 @@ pub const OBLIVION_NAV_MODE_ENV: &str = "NVF_OBLIVION_NAV_MODE";
 
 static NAV_MODE_ATOMIC: AtomicU8 = AtomicU8::new(OblivionNavMode::ClassicPgrd.to_u8());
 static NAV_MODE_CLI_OVERRIDE: AtomicBool = AtomicBool::new(false);
+static NAV_MODE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+/// Test serialization guard for `NAV_MODE_ATOMIC` that restores the previous mode on drop.
+#[doc(hidden)]
+pub struct NavModeTestGuard {
+    _lock: MutexGuard<'static, ()>,
+    previous: OblivionNavMode,
+}
+
+impl Drop for NavModeTestGuard {
+    fn drop(&mut self) {
+        NAV_MODE_ATOMIC.store(self.previous.to_u8(), Ordering::Relaxed);
+    }
+}
+
+/// Serialize tests that mutate the global Oblivion navigation mode atomic and restore on drop.
+#[doc(hidden)]
+pub fn lock_nav_mode_for_test() -> NavModeTestGuard {
+    let lock = NAV_MODE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let previous = current_oblivion_nav_mode();
+    NavModeTestGuard { _lock: lock, previous }
+}
 
 /// Read the active Oblivion navigation mode globally (lock-free, usable by AI, Pilot, and UI).
 #[inline]

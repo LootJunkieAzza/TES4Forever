@@ -228,3 +228,116 @@ fn installed_oblivion_real_bsa_interiors_bake_connected_navmesh() {
         );
     }
 }
+
+#[test]
+fn live_router_switches_between_classic_hybrid_and_navmesh_modes() {
+    use fnv_nav::{PathParams, Place};
+    use fnv_world::pathgrid::{PathGrid, PathGridPoint};
+    use nvf_oblivion::nav::{
+        lock_nav_mode_for_test, set_oblivion_nav_mode, OblivionNavMode,
+    };
+    use nvf_oblivion::navmesh::clear_shared_nav_cache;
+    use nvf_oblivion::pilot::{route_for_mode, route_with_active_mode};
+
+    let _guard = lock_nav_mode_for_test();
+    clear_shared_nav_cache();
+
+    // 1. Interior with live walkable Rapier floor and NO PGRD points:
+    //    ClassicPgrd must fail while Hybrid and RuntimeNavMesh route via live geometry.
+    let mut phys = synthetic_multilevel_phys();
+    let space = Space::Interior(0x7777_0001);
+    let empty_grids = PathGrids::default();
+    let empty_nav = NavGraph::default();
+    let params = PathParams::default();
+    let from = Place { space, pos: [80.0, 140.0, 0.0] };
+    let goal = Place { space, pos: [540.0, 144.0, 0.0] };
+
+    set_oblivion_nav_mode(OblivionNavMode::ClassicPgrd);
+    assert!(
+        route_with_active_mode(&empty_grids, from, goal, &params, &empty_nav, &mut phys, &[])
+            .is_err(),
+        "ClassicPgrd must not invent a path without PGRD points"
+    );
+
+    set_oblivion_nav_mode(OblivionNavMode::Hybrid);
+    let (hybrid_path, hybrid_src) =
+        route_with_active_mode(&empty_grids, from, goal, &params, &empty_nav, &mut phys, &[])
+            .expect("Hybrid mode falls back to RuntimeNavMesh when PGRD cannot route");
+    assert_eq!(hybrid_src, "hybrid");
+    assert!(hybrid_path.legs[0].points.len() >= 2);
+
+    set_oblivion_nav_mode(OblivionNavMode::RuntimeNavMesh);
+    let (nav_path, nav_src) =
+        route_with_active_mode(&empty_grids, from, goal, &params, &empty_nav, &mut phys, &[])
+            .expect("RuntimeNavMesh mode routes directly over live physics geometry");
+    assert_eq!(nav_src, "runtime_navmesh");
+    assert!(nav_path.legs[0].points.len() >= 2);
+
+    // 2. Interior with a 3-point zig-zag PGRD over an open walkable floor:
+    //    ClassicPgrd keeps all 3 PGRD points while Hybrid shortcuts the redundant corner.
+    let mut flat_phys = PhysState::default();
+    flat_phys.world =
+        nvf_play::phys::deferred::DeferredWorld::new(PhysWorld::new(PhysParams::default()));
+    assert!(flat_phys.world.add_static_box(1, [200.0, 200.0, -8.0], [400.0, 400.0, 8.0]));
+    flat_phys.world.update_queries();
+
+    let zig_cell = 0x7777_0002;
+    let zig_space = Space::Interior(zig_cell);
+    let zig_grids = PathGrids::assemble(
+        std::collections::BTreeMap::from([(
+            zig_cell,
+            PathGrid {
+                form_id: 0x7777_0010,
+                cell: zig_cell,
+                points: vec![
+                    PathGridPoint { pos: [0.0, 0.0, 0.0], connection_count: 1, auto_generated: false, enabled: true },
+                    PathGridPoint { pos: [160.0, 160.0, 0.0], connection_count: 2, auto_generated: false, enabled: true },
+                    PathGridPoint { pos: [320.0, 0.0, 0.0], connection_count: 1, auto_generated: false, enabled: true },
+                ],
+                adjacency: vec![vec![1], vec![0, 2], vec![1]],
+                inter_cell: Vec::new(),
+                ref_links: Vec::new(),
+            },
+        )]),
+        |id| Some(Space::Interior(id)),
+    );
+    let z_from = Place { space: zig_space, pos: [0.0, 0.0, 0.0] };
+    let z_goal = Place { space: zig_space, pos: [320.0, 0.0, 0.0] };
+
+    let (classic_zig, classic_src) = route_for_mode(
+        OblivionNavMode::ClassicPgrd,
+        &zig_grids,
+        z_from,
+        z_goal,
+        &params,
+        &empty_nav,
+        &mut flat_phys,
+        &[],
+    )
+    .expect("ClassicPgrd routes along zig-zag PGRD");
+    assert_eq!(classic_src, "classic_pgrd");
+    assert!(
+        classic_zig.legs[0].points.iter().any(|p| (p[1] - 160.0).abs() < 1.0),
+        "ClassicPgrd must follow the authored PGRD middle corner"
+    );
+
+    let (hybrid_zig, hybrid_zig_src) = route_for_mode(
+        OblivionNavMode::Hybrid,
+        &zig_grids,
+        z_from,
+        z_goal,
+        &params,
+        &empty_nav,
+        &mut flat_phys,
+        &[],
+    )
+    .expect("Hybrid routes and shortcuts zig-zag PGRD");
+    assert_eq!(hybrid_zig_src, "hybrid");
+    assert_eq!(
+        hybrid_zig.legs[0].points.len(),
+        2,
+        "Hybrid mode must string-pull the redundant corner over open walkable floor"
+    );
+    assert!(hybrid_zig.length < classic_zig.length);
+    clear_shared_nav_cache();
+}
