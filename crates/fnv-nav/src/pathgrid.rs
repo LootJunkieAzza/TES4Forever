@@ -175,10 +175,6 @@ impl PathGrids {
     }
 
     pub fn connect(&mut self, source: Place, dest: Place, mut door: DoorEdge) {
-        self.transitions
-            .entry(source.space)
-            .or_default()
-            .push((source, dest.space, door));
         let Some(a) = self
             .nearest(source, 512., |_| true)
             .or_else(|| self.nearest(source, 1024., |_| true))
@@ -195,6 +191,10 @@ impl PathGrids {
         self.connected[a] = true;
         self.connected[b] = true;
         self.doors.entry(a).or_default().push(door);
+        self.transitions
+            .entry(source.space)
+            .or_default()
+            .push((source, dest.space, door));
     }
     pub fn load(lo: &LoadOrder, schema: &Schema, ix: &WorldIndex, nav: &mut NavGraph) -> Self {
         let space = |id| {
@@ -284,17 +284,18 @@ impl PathGrids {
         true
     }
 
-    /// Directed, usable load transitions at authored positions, even without snapped endpoints.
+    /// Directed, usable load transitions with their source grid points.
     pub fn portals<'a>(
         &'a self,
         p: &'a PathParams,
         nav: &'a NavGraph,
     ) -> impl Iterator<Item = (Place, Space, u32)> + 'a {
-        self.transitions
-            .values()
-            .flatten()
-            .filter(move |(_, _, d)| Self::allowed(d, p, nav))
-            .map(|&(src, dst, d)| (src, dst, d.door))
+        self.doors.iter().flat_map(move |(&i, doors)| {
+            doors
+                .iter()
+                .filter(move |d| Self::allowed(d, p, nav))
+                .map(move |d| (self.nodes[i], self.nodes[d.to as usize].space, d.door))
+        })
     }
 
     /// Directed, usable load door edges `(from_space, to_space, DoorEdge)` for cross-space
@@ -404,10 +405,17 @@ impl PathGrids {
         local: bool,
     ) -> Result<Path, PathError> {
         let snap = |q: Place, which| {
-            // In multi-level interiors (e.g. Cheydinhal Sanctuary upper floor `z=6344` directly
-            // above lower floor `z=6128`), prefer strict same-floor connected nodes (`|dz| <= 72u`,
-            // then `<= 128u`) so upper-story targets never snap through the ceiling or onto a
-            // mid-stair landing below the target level.
+            if !local {
+                // Keep live `route_guided` snapping identical to `main`.
+                return self
+                    .nearest(q, 512., |_| true)
+                    .or_else(|| self.nearest(q, 1024., |_| true))
+                    .ok_or(PathError::NoTriangle { which, at: q.pos });
+            }
+            // [design] For `local_approach` in a generic two-storey interior, prefer
+            // same-floor connected points (`|dz| <= 72u`, then `<= 128u`) before falling
+            // back to any connected or isolated point so upper-floor queries do not snap
+            // through a ceiling onto a lower floor.
             let same_floor = matches!(q.space, Space::Interior(_))
                 .then(|| {
                     self.nearest(q, 512., |i| {
@@ -753,5 +761,64 @@ mod tests {
         // to the nearest connected node rather than the isolated node.
         let far = Place { space, pos: [5000., 0., 0.] };
         assert_eq!(g.nearest_point_any(far).map(|p| p.pos), Some([400., 0., 0.]));
+    }
+
+    #[test]
+    fn unsnapped_portal_is_omitted_from_portals_portal_edges_and_outgoing() {
+        let a = Space::World(10);
+        let empty_b = Space::Interior(20);
+        let mut g = PathGrids::assemble(BTreeMap::from([(10, grid(10, 0.))]), |_| Some(a));
+        let door = DoorEdge {
+            door: 0x5555,
+            to_door: 0x5556,
+            to: 0,
+            arrival: [0., 0., 0.],
+            arrival_heading: 0.,
+            door_at: Some([0., 0., 0.]),
+        };
+        g.connect(at(a, 0.), at(empty_b, 0.), door);
+        let nav = NavGraph::default();
+        let params = PathParams::default();
+        assert_eq!(g.portals(&params, &nav).count(), 0);
+        assert_eq!(g.portal_edges(&params, &nav).count(), 0);
+        assert_eq!(g.outgoing(a, &params, &nav).count(), 0);
+    }
+
+    #[test]
+    fn route_guided_preserves_main_nearest_snapping_in_two_storey_interior() {
+        // Generic two-storey interior:
+        // - Upper point (0, 0, 80) connected to (100, 0, 80) — 80u away from (0, 0, 0)
+        // - Lower point (300, 0, 0) connected to (400, 0, 0) — 300u away at same Z
+        let pg = PathGrid {
+            cell: 30,
+            form_id: 130,
+            points: vec![
+                PathGridPoint { pos: [0., 0., 80.], connection_count: 1, auto_generated: false, enabled: true },
+                PathGridPoint { pos: [100., 0., 80.], connection_count: 1, auto_generated: false, enabled: true },
+                PathGridPoint { pos: [300., 0., 0.], connection_count: 1, auto_generated: false, enabled: true },
+                PathGridPoint { pos: [400., 0., 0.], connection_count: 1, auto_generated: false, enabled: true },
+            ],
+            adjacency: vec![vec![1], vec![0], vec![3], vec![2]],
+            inter_cell: vec![],
+            ref_links: vec![],
+        };
+        let interior = Space::Interior(30);
+        let g = PathGrids::assemble(BTreeMap::from([(30, pg)]), |_| Some(interior));
+        let nav = NavGraph::default();
+        let params = PathParams::default();
+        let from = Place { space: interior, pos: [0., 0., 0.] };
+        let upper_goal = Place { space: interior, pos: [100., 0., 80.] };
+        // `route_guided` keeps `main`'s nearest-point snap (picks (0,0,80) at 80u over (300,0,0) at 300u).
+        let guided = g
+            .route_guided(from, upper_goal, &params, &nav, |q| {
+                (0, (distance(q.pos, upper_goal.pos) * 24.) as u64)
+            })
+            .expect("route_guided must snap to nearest point as on main");
+        assert!(guided.legs[0].points.contains(&[0., 0., 80.]));
+        // `local_approach` uses its same-floor snap (snaps `from` onto the lower floor (300,0,0)).
+        let local = g
+            .local_approach(from, Place { space: interior, pos: [400., 0., 0.] }, &params, &nav)
+            .expect("local_approach routes on the same floor");
+        assert!(local.legs[0].points.contains(&[300., 0., 0.]));
     }
 }

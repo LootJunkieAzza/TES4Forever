@@ -51,6 +51,24 @@ pub fn parse_cli_nav_mode(raw: &str) -> Result<OblivionNavMode, String> {
     })
 }
 
+/// Pure startup precedence helper (testable without mutating process-global atomics):
+/// CLI flag > env var > `fallback`. Returns `(mode, overridden)`.
+pub fn resolve_startup_nav_mode(
+    cli_mode: Option<OblivionNavMode>,
+    env_raw: Option<&str>,
+    fallback: OblivionNavMode,
+) -> (OblivionNavMode, bool) {
+    if let Some(mode) = cli_mode {
+        return (mode, true);
+    }
+    if let Some(raw) = env_raw {
+        if let Some(mode) = OblivionNavMode::parse_str(raw) {
+            return (mode, true);
+        }
+    }
+    (fallback, false)
+}
+
 /// Apply CLI flag or `NVF_OBLIVION_NAV_MODE` environment variable at Oblivion startup.
 ///
 /// Precedence:
@@ -59,31 +77,29 @@ pub fn parse_cli_nav_mode(raw: &str) -> Result<OblivionNavMode, String> {
 /// 3. Persisted `[Oblivion] oblivion_nav_mode` in `NVForever.ini` (loaded in `PostStartup`)
 /// 4. Default: [`OblivionNavMode::ClassicPgrd`]
 pub fn apply_startup_nav_mode(cli_mode: Option<OblivionNavMode>) -> OblivionNavMode {
-    if let Some(mode) = cli_mode {
-        NAV_MODE_CLI_OVERRIDE.store(true, Ordering::Relaxed);
-        NAV_MODE_ATOMIC.store(mode.to_u8(), Ordering::Relaxed);
-        info!(
-            "oblivion nav mode: {} (cli override)",
-            mode.cli_name()
-        );
-        return mode;
-    }
-    if let Ok(raw) = std::env::var(OBLIVION_NAV_MODE_ENV) {
-        if let Some(mode) = OblivionNavMode::parse_str(&raw) {
-            NAV_MODE_CLI_OVERRIDE.store(true, Ordering::Relaxed);
-            NAV_MODE_ATOMIC.store(mode.to_u8(), Ordering::Relaxed);
-            info!(
-                "oblivion nav mode: {} (env {OBLIVION_NAV_MODE_ENV})",
-                mode.cli_name()
-            );
-            return mode;
+    let env_val = std::env::var(OBLIVION_NAV_MODE_ENV).ok();
+    if cli_mode.is_none() {
+        if let Some(raw) = env_val.as_deref() {
+            if OblivionNavMode::parse_str(raw).is_none() {
+                warn!(
+                    "oblivion nav: ignoring unrecognized {OBLIVION_NAV_MODE_ENV}='{raw}' (expected classic|hybrid|navmesh)"
+                );
+            }
         }
-        warn!(
-            "oblivion nav: ignoring unrecognized {OBLIVION_NAV_MODE_ENV}='{raw}' (expected classic|hybrid|navmesh)"
-        );
     }
-    NAV_MODE_CLI_OVERRIDE.store(false, Ordering::Relaxed);
-    current_oblivion_nav_mode()
+    let (mode, overridden) =
+        resolve_startup_nav_mode(cli_mode, env_val.as_deref(), current_oblivion_nav_mode());
+    NAV_MODE_CLI_OVERRIDE.store(overridden, Ordering::Relaxed);
+    if overridden {
+        NAV_MODE_ATOMIC.store(mode.to_u8(), Ordering::Relaxed);
+        let source = if cli_mode.is_some() {
+            "cli override"
+        } else {
+            "env override"
+        };
+        info!("oblivion nav mode: {} ({source})", mode.cli_name());
+    }
+    mode
 }
 
 /// Read persisted `[Oblivion] oblivion_nav_mode` from `path` (typically `NVForever.ini`).
@@ -253,9 +269,23 @@ mod tests {
         assert_eq!(parse_cli_nav_mode("navmesh"), Ok(OblivionNavMode::RuntimeNavMesh));
         assert!(parse_cli_nav_mode("invalid_mode").is_err());
 
-        // Restore default global atomic so parallel tests see clean default.
-        set_oblivion_nav_mode(OblivionNavMode::ClassicPgrd);
-        NAV_MODE_CLI_OVERRIDE.store(false, Ordering::Relaxed);
+        // Startup precedence is tested purely without mutating shared global atomics.
+        assert_eq!(
+            resolve_startup_nav_mode(
+                Some(OblivionNavMode::Hybrid),
+                Some("navmesh"),
+                OblivionNavMode::ClassicPgrd
+            ),
+            (OblivionNavMode::Hybrid, true)
+        );
+        assert_eq!(
+            resolve_startup_nav_mode(None, Some("navmesh"), OblivionNavMode::ClassicPgrd),
+            (OblivionNavMode::RuntimeNavMesh, true)
+        );
+        assert_eq!(
+            resolve_startup_nav_mode(None, Some("bogus"), OblivionNavMode::ClassicPgrd),
+            (OblivionNavMode::ClassicPgrd, false)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

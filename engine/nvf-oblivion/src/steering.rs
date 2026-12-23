@@ -10,20 +10,21 @@ pub const NEAR_GOAL_RAMP_DIST: f32 = 96.0;
 /// center chest ray strictly before the goal.
 pub const NEAR_GOAL_DIRECT_DIST: f32 = 48.0;
 
-/// Tuning parameters for multi-whisker physics obstacle avoidance.
+/// [design] Tuning parameters for multi-whisker physics obstacle avoidance.
+/// All defaults are engine `[design]` values.
 #[derive(Clone, Debug)]
 pub struct WhiskerParams {
-    /// Forward whisker probe length (game units).
+    /// [design] Forward whisker probe length in game units (default `68.0`).
     pub reach: f32,
-    /// Knee-height ray origin offset above actor feet (catches low tables, rocks, curbs).
+    /// [design] Knee-height ray origin offset above actor feet (default `26.0`).
     pub knee_z: f32,
-    /// Chest-height ray origin offset above actor feet (catches walls, pillars, doorframes).
+    /// [design] Chest-height ray origin offset above actor feet (default `74.0`).
     pub chest_z: f32,
-    /// Maximum vertical step height considered climbable without swerving away (stairs).
+    /// [design] Maximum vertical step height treated as climbable without swerving (default `36.0`).
     pub max_step_up: f32,
-    /// Minimum walkable surface normal Z when confirming a stair/step ahead.
+    /// [design] Minimum walkable surface normal Z when confirming a step ahead (default `0.62`).
     pub min_walkable_normal_z: f32,
-    /// Horizontal distance within which nearby actors exert soft separation steering.
+    /// [design] Horizontal distance within which nearby actors exert soft separation steering (default `56.0`).
     pub crowd_radius: f32,
     /// Optional horizontal distance to the final destination / target NPC / target door.
     /// When `< NEAR_GOAL_RAMP_DIST` (`96.0u`), whisker deflection and crowd separation

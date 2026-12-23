@@ -477,14 +477,15 @@ impl OblivionRuntimeNavCache {
             let (lo, hi) = compute_bake_bounds(key, phys, from, to)?;
             let config = match space {
                 Space::Interior(_) => BakeConfig {
-                    // 36u columns cleanly traverse 48° Oblivion house staircases within
-                    // `max_step_up = 44u` and center cleanly inside narrow 72u doorways.
+                    // [design] Finer interior column spacing (`36.0`) and headroom (`80.0`)
+                    // for narrow hallways, doorways, and stair runs.
                     cell_size: 36.0,
                     min_headroom: 80.0,
                     max_columns: 12_288,
                     ..BakeConfig::default()
                 },
                 Space::World(_) => BakeConfig {
+                    // [design] Coarser exterior chunk spacing (`64.0`) bounded by `3_072` columns.
                     cell_size: 64.0,
                     min_headroom: 80.0,
                     max_columns: 3_072,

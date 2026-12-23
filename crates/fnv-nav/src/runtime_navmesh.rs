@@ -11,16 +11,17 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
-/// Selectable navigation backend for Native Oblivion.
+/// [design] Selectable navigation backend for Oblivion (not yet read by live routers;
+/// original game `PGRD` routing behaviour is `[hypothesis]`, see `docs/spec-notes/oblivion-pathgrid.md`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum OblivionNavMode {
-    /// Faithful 2006 Oblivion `PGRD` waypoint routing (safe default & comparison baseline).
+    /// `PGRD` waypoint routing (default baseline).
     #[default]
     ClassicPgrd,
-    /// `PGRD` macro-routing + live physics obstacle avoidance, LOS string-pulling,
+    /// [design] `PGRD` macro-routing + live physics obstacle avoidance, LOS string-pulling,
     /// and off-grid physics bridging.
     Hybrid,
-    /// Cell-local 2.5D walkable NavMesh baked directly from live collision geometry,
+    /// [design] Cell-local 2.5D walkable NavMesh baked directly from live collision geometry,
     /// bridged across load doors via portal connectivity.
     RuntimeNavMesh,
 }
@@ -113,35 +114,35 @@ impl SurfaceHit {
     }
 }
 
-/// Parameters controlling 2.5D runtime NavMesh baking and path queries.
+/// [design] Parameters controlling 2.5D runtime NavMesh baking and path queries.
+/// All defaults are engine `[design]` choices (not derived from original game data).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BakeConfig {
-    /// Horizontal sample spacing in game units (default `48.0`, ~0.68 m).
+    /// [design] Horizontal sample spacing in game units (default `48.0`).
     pub cell_size: f32,
-    /// Maximum upward step height between neighboring spans (game units, default `44.0`,
-    /// climbing 42° Oblivion staircases over a 48u column step while blocking 54u+ tables).
+    /// [design] Maximum upward step height between neighboring spans (game units, default `44.0`).
     pub max_step_up: f32,
-    /// Maximum downward drop height between neighboring spans (game units, default `64.0`).
+    /// [design] Maximum downward drop height between neighboring spans (game units, default `64.0`).
     pub max_drop_down: f32,
-    /// Minimum clear vertical headroom above a walkable surface (game units, default `96.0`).
+    /// [design] Minimum clear vertical headroom above a walkable surface (game units, default `96.0`).
     pub min_headroom: f32,
-    /// Minimum upward normal Z for a surface to be walkable (default `0.62`, ~51.7°).
+    /// [design] Minimum upward normal Z for a surface to be walkable (default `0.62`).
     pub min_walkable_normal_z: f32,
-    /// Vertical tolerance within which coplanar walkable hits in one column are merged.
+    /// [design] Vertical tolerance within which coplanar walkable hits in one column are merged (default `16.0`).
     pub merge_z_eps: f32,
-    /// Vertical tolerance under which a non-walkable bevel/curb directly above a floor is
-    /// ignored instead of treated as a low ceiling.
+    /// [design] Vertical tolerance under which a non-walkable bevel/curb directly above a floor is
+    /// ignored instead of treated as a low ceiling (default `8.0`).
     pub floor_bevel_eps: f32,
-    /// Hard cap on sampled columns per bake to keep interior/exterior bakes fast.
+    /// [design] Hard cap on sampled columns per bake to keep interior/exterior bakes fast (default `4096`).
     pub max_columns: usize,
-    /// Primary horizontal snap radius when locating start/goal spans.
+    /// [design] Primary horizontal snap radius when locating start/goal spans (default `384.0`).
     pub snap_radius_horiz: f32,
-    /// Preferred vertical snap band so multi-story actors snap to their own floor.
+    /// [design] Preferred vertical snap band so multi-storey actors snap to their own floor (default `112.0`).
     pub snap_radius_vert: f32,
-    /// Extended horizontal snap fallback when a point sits slightly outside sampled bounds.
+    /// [design] Extended horizontal snap fallback when a point sits slightly outside sampled bounds (default `768.0`).
     pub fallback_snap_radius_horiz: f32,
-    /// Mild traversal cost multiplier for spans touching a missing/wall neighbor so actors
-    /// naturally center themselves in hallways and doorways.
+    /// [design] Mild traversal cost multiplier for spans touching a missing/wall neighbor so actors
+    /// center themselves in hallways and doorways (default `1.18`).
     pub wall_hug_penalty: f32,
 }
 
@@ -256,7 +257,7 @@ impl RuntimeNavMesh {
             let scale = (est_cols as f32 / config.max_columns as f32).sqrt();
             config.cell_size = (config.cell_size * scale).ceil().max(config.cell_size);
         }
-        // Keep 42° Oblivion staircases climbable if `cell_size` expanded past 48u.
+        // [design] Scale step/drop caps proportionally if `cell_size` expanded to fit `max_columns`.
         if config.cell_size > orig_cell_size && orig_cell_size > 0.0 {
             let ratio = config.cell_size / orig_cell_size;
             config.max_step_up = (config.max_step_up * ratio).min(72.0);
