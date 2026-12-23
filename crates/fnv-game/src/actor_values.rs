@@ -551,9 +551,8 @@ impl<'a> Game<'a> {
                     } else {
                         actor::inspect_actor_value(self, r, STRENGTH).unwrap_or(0.0).max(0.0)
                     };
-                    // [documented: UESP Oblivion:Encumbrance / fActorStrengthEncumbranceMult;
-                    // observed 2026-12-22: 5.0 in 2006 GOG GOTY Deluxe Oblivion.esm.]
-                    setting(self, "fActorStrengthEncumbranceMult", 5.0) * str_val
+                    // [documented] Construction Set Wiki, FActorStrengthEncumbranceMult.
+                    setting(self, "fActorStrengthEncumbranceMult", 0.0) * str_val
                 } else {
                     setting(self, "fAVDCarryWeightsBase", 150.0) + setting(self, "fAVDCarryWeightMult", 10.0) * self.formula_input(r, STRENGTH)
                 }
@@ -674,10 +673,18 @@ mod tests {
         raw.extend_from_slice(&0u32.to_le_bytes());
         raw.extend_from_slice(&hbody);
 
-        // Winning fActorStrengthEncumbranceMult = 7.5 + an NPC with Strength 40.
-        let mut gmst = sub(b"EDID", b"fActorStrengthEncumbranceMult\0");
-        gmst.extend_from_slice(&sub(b"DATA", &7.5f32.to_le_bytes()));
-        raw.extend_from_slice(&grup(b"GMST", &rec(b"GMST", 0x0000_0100, &gmst)));
+        let mut settings = Vec::new();
+        for (i, (name, value)) in [
+            ("fActorStrengthEncumbranceMult", 7.5_f32),
+            ("fActorSwimBreathBase", 3.25),
+            ("fActorSwimBreathMult", 0.5),
+            ("fActorSwimBreathDamage", 0.125),
+        ].into_iter().enumerate() {
+            let mut gmst = sub(b"EDID", format!("{name}\0").as_bytes());
+            gmst.extend_from_slice(&sub(b"DATA", &value.to_le_bytes()));
+            settings.extend_from_slice(&rec(b"GMST", 0x100 + i as u32, &gmst));
+        }
+        raw.extend_from_slice(&grup(b"GMST", &settings));
 
         const NPC_ID: u32 = 0x0000_6100;
         let mut npc = sub(b"EDID", b"CarryNpc\0");
@@ -705,5 +712,10 @@ mod tests {
         assert_eq!(game.base_actor_value(npc_ref, CARRY_WEIGHT).unwrap(), 300.0);
         assert_eq!(game.world.formula_capacity(npc_ref).unwrap(), 300.0);
         assert_eq!(game.world.encumbrance(npc_ref).unwrap().capacity, 300.0);
+        let rules = game.breath_rules(npc_ref);
+        assert_eq!(rules.seconds, 18.25);
+        assert_eq!(rules.damage, game.max_health(npc_ref) as f32 * 0.125);
+        game.world.change_setting("fActorSwimBreathBase", fnv_sim::settings::Setting::Float(8.0)).unwrap();
+        assert_eq!(game.breath_rules(npc_ref).seconds, 23.0);
     }
 }

@@ -100,18 +100,13 @@ impl Game<'_> {
         let rate = self.tweaks.breath_regain;
         let recover = if r == FormId::PLAYER_REF && rate > 0.0 { rate } else { f32::INFINITY };
         if self.is_oblivion() {
-            // TES4 breath formula [documented: CS Wiki / UESP fActorSwimBreathBase,
-            // fActorSwimBreathMult, fActorSwimBreathDamage; observed 2026-12-22 in 2006
-            // GOG GOTY Deluxe Oblivion.esm: Base = 4.0, Mult = 0.30, Damage absent].
-            // [design: fallback Endurance 40.0 represents the baseline TES4 attribute scale
-            // when an actor lacks an Endurance value, and DROWN_SHARE provides the fallback
-            // per-second damage fraction when fActorSwimBreathDamage is absent from master.]
-            let end = actor::actor_value(self, r, crate::actor_values::ENDURANCE).unwrap_or(40.0) as f32;
-            let base = self.world.setting_f32("fActorSwimBreathBase").unwrap_or(4.0);
-            let mult = self.world.setting_f32("fActorSwimBreathMult").unwrap_or(0.30);
-            let dmg_share = self.world.setting_f32("fActorSwimBreathDamage").unwrap_or(DROWN_SHARE);
+            // [hypothesis] See oblivion-crime-actors.md and Construction Set Wiki FActorSwimBreathMult.
+            let end = actor::actor_value(self, r, crate::actor_values::ENDURANCE).unwrap_or(0.0) as f32;
+            let base = self.world.setting_f32("fActorSwimBreathBase").unwrap_or_default();
+            let mult = self.world.setting_f32("fActorSwimBreathMult").unwrap_or_default();
+            let dmg_share = self.world.setting_f32("fActorSwimBreathDamage").unwrap_or_default();
             return BreathRules {
-                seconds: (base + end * mult).max(1.0),
+                seconds: (base + end * mult).max(0.0),
                 damage: dmg_share * self.max_health(r) as f32,
                 recover,
             };

@@ -163,13 +163,12 @@ fn encumbrance_selects_formula_and_fractional_rule_by_format_never_gmst_absence(
     let e_frac = w.encumbrance(actor).unwrap();
     assert!(e_frac.over, "fractional load above TES4 capacity is over-encumbered");
 
-    // 2. TES4 with missing carry GMST falls back to 5.0 * Strength (5.0 * 10 = 50.0),
-    //    even if Fallout carry GMSTs are absent.
+    // The TES4 multiplier is absent, including in the live world.
     let mut tes4_missing = build_store(true, &[]);
     add_actor(&mut tes4_missing, ACTOR_BASE, 10);
     let mut w = World::new(&tes4_missing, &placed, SimConfig::default());
     let actor = w.place(ACTOR_BASE, None, [0.0; 3], [0.0; 3], 1).unwrap();
-    assert_eq!(w.formula_capacity(actor).unwrap(), 50.0);
+    assert_eq!(w.formula_capacity(actor).unwrap(), 0.0);
 
     // 3. Fallout with BOTH Fallout and TES4 carry GMSTs present: uses Fallout formula
     //    (150 + 10 * 5 = 200.0) and floor comparison (200.5 -> floor 200 <= 200 -> NOT over,
@@ -179,7 +178,7 @@ fn encumbrance_selects_formula_and_fractional_rule_by_format_never_gmst_absence(
         &[
             ("fAVDCarryWeightsBase", 150.0),
             ("fAVDCarryWeightMult", 10.0),
-            ("fActorStrengthEncumbranceMult", 5.0),
+            ("fActorStrengthEncumbranceMult", 6.25),
         ],
     );
     add_actor(&mut fnv_forms, ACTOR_BASE, 5);
@@ -195,7 +194,7 @@ fn encumbrance_selects_formula_and_fractional_rule_by_format_never_gmst_absence(
 
     // 4. Fallout with missing Fallout carry GMSTs MUST preserve MissingSetting error even
     //    when TES4 fActorStrengthEncumbranceMult is present!
-    let mut fnv_missing = build_store(false, &[("fActorStrengthEncumbranceMult", 5.0)]);
+    let mut fnv_missing = build_store(false, &[("fActorStrengthEncumbranceMult", 6.25)]);
     add_actor(&mut fnv_missing, ACTOR_BASE, 5);
     let mut w = World::new(&fnv_missing, &placed, SimConfig::default());
     let actor = w.place(ACTOR_BASE, None, [0.0; 3], [0.0; 3], 1).unwrap();

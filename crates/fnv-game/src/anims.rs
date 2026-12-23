@@ -216,7 +216,7 @@ impl Game<'_> {
 
     // TES4 equipment transitions occupy slots 17/18 rather than FNV's 24/25
     // (where 17/18 are Aim/AimUp) [observed: 2026-12-22, GOG GOTY Deluxe 1.2.0416
-    // Oblivion.esm alone; read-only SCPT SCTX/SCDA 0x1013 (fnv-script/data/encodings.json:13)
+    // Oblivion.esm alone; read-only SCPT SCTX/SCDA 0x1013 (fnv-script/data/encodings.json, PlayGroup)
     // byte-pattern cross-check: 7 Equip=17 and 39 Unequip=18 single-call matches including
     // 0x1564A and 0x954B9; 24 and 57 equal-count matches; byte-pattern cross-check, not
     // runtime capture].

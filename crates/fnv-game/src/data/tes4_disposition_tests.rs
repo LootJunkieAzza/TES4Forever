@@ -151,6 +151,27 @@ fn tes4_authored_personality_is_kept_and_missing_falls_back_to_neutral() {
 }
 
 #[test]
+fn tes4_get_disposition_keeps_low_autocalc_personality() {
+    use fnv_script::vm::{ArgValue, Value};
+    let base = plugin("Oblivion.esm", true, &[], &[
+        tes4_npc(NPC_LOW_AUTO, "Source", ACBS_AUTOCALC, Some(22)),
+        tes4_npc(NPC_LOW_SET, "Peer", 0, Some(22)),
+    ]);
+    let (data, forms, refs) = build(true, vec![base]);
+    let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+    let actor = world.place(FormId(NPC_LOW_AUTO), None, [0.0; 3], [0.0; 3], 1).unwrap();
+    let peer = world.place(FormId(NPC_LOW_SET), None, [1.0; 3], [0.0; 3], 1).unwrap();
+    let mut game = crate::Game::new(&data, world, Default::default());
+    let ctx = crate::functions::Ctx {
+        unit: "disposition".into(), opcode: 0x104C, on: Some(actor), self_ref: None,
+        action_ref: None, quest: None, inst: None, in_condition: false,
+    };
+    // Matching personalities neutralize the target modifier.
+    let actual = game.call_function(&ctx, &[ArgValue::Value(Value::Ref(peer.0))]);
+    assert_eq!(actual, Value::Num(disposition(&data, NPC_LOW_AUTO) as f64));
+}
+
+#[test]
 fn tes4_winning_override_replaces_base_personality() {
     let base = plugin("Oblivion.esm", true, &[], &[tes4_npc(NPC_LOW_AUTO, "SynthLowAuto", ACBS_AUTOCALC, Some(22))]);
     let over = plugin(

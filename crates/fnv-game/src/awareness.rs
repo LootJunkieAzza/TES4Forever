@@ -984,6 +984,7 @@ impl Game<'_> {
                         format!("it holds a grudge against {other_name} (stayed inside its aggro radius)")
                     }
                     Some(crate::provocation::Why::Ambush) => format!("it ambushed {other_name}"),
+                    Some(crate::provocation::Why::Intervention) => format!("{other_name} intervened in a fight it started"),
                     Some(crate::provocation::Why::Assault) | None => {
                         format!("it holds a grudge against {other_name} (it was attacked)")
                     }

@@ -539,7 +539,7 @@ impl Game<'_> {
                 continue;
             }
             // In TES4, essential NPCs recover after `fEssentialDeathTime` even while
-            // combat continues nearby [documented: CS Wiki fEssentialDeathTime]; FNV
+            // combat continues nearby [hypothesis: Construction Set Wiki, FEssentialDeathTime]; FNV
             // holds them down until the fight ends.
             if k.cause == Cause::Essential && !self.is_oblivion() && self.fight_near(r) {
                 if !k.held {
@@ -635,7 +635,7 @@ impl Game<'_> {
     ///   use that tweak duration.
     /// - In TES4, honors the active winning `fEssentialDeathTime` GMST via
     ///   [`fnv_sim::World::setting_value`] (`Setting::Float`, finite and non-negative),
-    ///   falling back to [`ESSENTIAL_DOWN`] when absent or invalid `[design]`.
+    ///   using zero when absent or invalid [design].
     /// - In Fallout, preserves [`ESSENTIAL_DOWN`] unchanged.
     fn essential_down(&self, r: FormId) -> f64 {
         let t = f64::from(self.tweaks.revive_down_seconds);
@@ -648,8 +648,7 @@ impl Game<'_> {
                     return f64::from(*v);
                 }
             }
-            // [design: fallback to ESSENTIAL_DOWN when fEssentialDeathTime is absent or invalid.]
-            return ESSENTIAL_DOWN;
+            return 0.0;
         }
         ESSENTIAL_DOWN
     }
@@ -761,6 +760,11 @@ mod tests {
     #[test]
     fn tes4_essential_recovery_honors_winning_fessentialdeathtime_during_combat_and_preserves_fallout() {
         let cell = FormId(0x0000_6299);
+
+        let (forms, refs, data) = build_essential_world(true, None);
+        let world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let game = crate::Game::new(&data, world, Default::default());
+        assert_eq!(game.essential_down(FormId::PLAYER_REF), 0.0);
 
         // 1. TES4 with winning fEssentialDeathTime = 25.0s during active nearby combat:
         //    stays down past 10.0s (default) and 24.0s, recovers at 25.0s while combat continues.

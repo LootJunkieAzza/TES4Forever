@@ -566,12 +566,6 @@ pub struct ActorDef {
     /// AIDT "Buys/Sells and Services" flags (`crate::services`) [documented: xEdit
     /// wbAIDT, wbServiceFlags; schema `gameplay.json` ServiceFlags].
     pub services: u32,
-    /// TES4 `AIDT.train_skill` (`0..=20` skill index; `255` = none)
-    /// [documented: UESP Tes4Mod:Mod File Format/NPC_].
-    pub train_skill: Option<u8>,
-    /// TES4 `AIDT.train_level` maximum skill level taught (`40`, `70`, or `100`)
-    /// [documented: UESP Tes4Mod:Mod File Format/NPC_].
-    pub train_level: Option<u8>,
     /// ACBS "Autocalc Service" (NPC_ only): the class's services stand for the AIDT ones
     /// (`crate::services`) [documented: xEdit ACBS flag bit 23].
     pub autocalc_service: bool,
@@ -1358,8 +1352,6 @@ pub struct GameData {
     pub class_services: HashMap<FormId, u32>,
     /// `CLAS.DATA` flags (bit 1 = `CLASS_FLAG_GUARD` in Oblivion `IsGuard`).
     pub class_flags: HashMap<FormId, u32>,
-    /// TES4 `CLAS.DATA` training `(teaches, maximum_training_level)` for `Autocalc Service` NPCs.
-    pub class_training: HashMap<FormId, (Option<u8>, Option<u8>)>,
     pub issues: Issues,
     pub read_issues: ReadIssues,
     /// What the compile of mods' source text made of each unit it picked
@@ -1791,7 +1783,6 @@ struct Read {
     casino: Option<crate::casino::CasinoDef>,
     class_services: Option<u32>,
     class_flags: Option<u32>,
-    class_training: Option<(Option<u8>, Option<u8>)>,
     caravan_card: Option<crate::caravan::CardDef>,
     caravan_deck: Option<crate::caravan::DeckDef>,
     need_stage: Option<(u16, u32, FormId)>,
@@ -2396,7 +2387,6 @@ impl GameData {
             placed_actors_by_cell,
             class_services: HashMap::new(),
             class_flags: HashMap::new(),
-            class_training: HashMap::new(),
             issues: Issues::default(),
             read_issues: ReadIssues::default(),
             source_units: Vec::new(),
@@ -2702,9 +2692,6 @@ impl GameData {
                 }
                 if let Some(v) = r.class_flags {
                     d.class_flags.insert(id, v);
-                }
-                if let Some(v) = r.class_training {
-                    d.class_training.insert(id, v);
                 }
                 if let Some(v) = r.caravan_card {
                     d.caravan_cards.insert(id, v);
@@ -3766,11 +3753,6 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
         let data = subs.iter().find(|s| &s.sig == b"DATA").and_then(&mut val);
         out.class_services = data.as_ref().and_then(|v| v.get("services").map(|f| flag_bits(Some(f))));
         out.class_flags = data.as_ref().and_then(|v| v.get("flags").map(|f| flag_bits(Some(f))));
-        out.class_training = data.as_ref().and_then(|v| {
-            let sk = v.get("teaches").and_then(Json::as_u64).and_then(|n| u8::try_from(n).ok());
-            let lv = v.get("maximum_training_level").and_then(Json::as_u64).and_then(|n| u8::try_from(n).ok());
-            (sk.is_some() || lv.is_some()).then_some((sk, lv))
-        });
     }
     if &sig == b"CSNO" {
         out.casino = Some(crate::casino::CasinoDef::from_raw(&subs, &map));
@@ -4320,16 +4302,6 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                         a.aggro_radius_behavior = v.as_ref().and_then(|v| v.get("aggro_radius_behavior")).is_some_and(|b| b.as_str() == Some("True") || b.as_bool() == Some(true) || b.as_u64().is_some_and(|n| n != 0));
                         a.aggro_radius = v.as_ref().and_then(|v| v.get("aggro_radius")).and_then(Json::as_u64).map_or(0, |n| n.min(u64::from(u32::MAX)) as u32);
                         a.services = flag_bits(v.as_ref().and_then(|v| v.get("services")));
-                        a.train_skill = v
-                            .as_ref()
-                            .and_then(|v| v.get("train_skill").or_else(|| v.get("teaches")))
-                            .and_then(Json::as_u64)
-                            .and_then(|n| u8::try_from(n).ok());
-                        a.train_level = v
-                            .as_ref()
-                            .and_then(|v| v.get("train_level").or_else(|| v.get("maximum_training_level")))
-                            .and_then(Json::as_u64)
-                            .and_then(|n| u8::try_from(n).ok());
                     }
                     b"ACBS" => {
                         let f = v.as_ref().and_then(|v| v.get("flags"));
@@ -4389,8 +4361,8 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                 // Personality byte [documented: UESP Tes4Mod:Mod File Format/NPC_ DATA
                 // subrecord layout] as-is, for auto-calc and hand-set NPCs alike; race,
                 // faction, fame and player modifiers are applied later by their own consumers
-                // [hypothesis: authored personality seeds base disposition directly, from
-                // external observation of 2006 GOG GOTY Deluxe v1.2.0416 dialogue; re-verify].
+                // [hypothesis: authored Personality seeds base disposition directly,
+                // see docs/spec-notes/oblivion-crime-actors.md].
                 // A missing `DATA` subrecord or zero byte falls back to the neutral midpoint
                 // `50` [design].
                 a.disposition_base = match tes4_personality {
@@ -4533,7 +4505,7 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                         field_code(schema, &sig, b"DATA", Some("resistance_type"), t)
                             .or_else(|| t.as_i64())
                     });
-                // [documented: schemas/oblivion/gameplay.json:2305,2365 — TES4 `MGEF.DATA`
+                // [documented: TES4 `MGEF.DATA`
                 // defines `casting_sound`.]
                 // [hypothesis: `casting_sound` is a one-shot cast sound rather than a
                 // continuous looping `ActiveEffect` ambient sound (`effect_sound`).]
@@ -4632,7 +4604,7 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
             out.effects = Some(list);
         }
         b"RACE" => {
-            // [documented: schemas/oblivion/gameplay.json:248,1765-1771 — TES4 RACE.XNAM
+            // [documented: TES4 RACE.XNAM
             // uses the 8-byte FactionRelation layout whose `faction` FormID holds the
             // target RACE and `modifier` holds the signed i32 reaction.]
             if lo.plugins[pi].format == fnv_esm::raw::HeaderFormat::Tes4

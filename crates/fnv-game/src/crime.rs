@@ -1000,35 +1000,33 @@ impl Game<'_> {
         self.player_kills_karma(victim, true);
     }
 
-    /// In TES4, an actor forced into combat via `StartCombat` or actively fighting a
-    /// non-hostile third party without a player grudge/crime is a hostile combat
-    /// aggressor: defending allies against them does not attribute assault or murder
-    /// crimes to the player [design].
+    /// [design] A target is not proof of initiation. Honor prior provocation
+    /// before looking at directed orders, including orders issued after a hit.
     pub(crate) fn is_oblivion_combat_aggressor(&mut self, actor: FormId) -> bool {
-        if !self.is_oblivion() || actor == FormId::PLAYER_REF {
+        use crate::provocation::Why;
+        let player = FormId::PLAYER_REF;
+        if !self.is_oblivion() || actor == player || self.player.crime_enemies.contains(&actor) {
             return false;
         }
-        if self.player.crime_enemies.contains(&actor) {
-            return false;
+        let reason = |a, b| self.provocations.grudges.get(&(a, b)).map(|g| g.why);
+        if let Some(why) = reason(actor, player) {
+            return matches!(why, Why::Intervention | Why::Ambush | Why::Aggro);
         }
-        if self.awareness.forced.iter().any(|&(a, _)| a == actor) {
+        let started = |other| match reason(actor, other) {
+            Some(Why::Assault | Why::Assist { .. }) => false,
+            Some(_) => true,
+            None => self.awareness.forced.contains(&(actor, other))
+                || reason(other, actor) == Some(Why::Assault),
+        };
+        let target = self.awareness.get(actor).filter(|a| a.state.in_combat())
+            .and_then(|a| a.combat_target()).map(|(target, _)| target);
+        let ordered = self.awareness.forced.iter()
+            .any(|&(source, other)| source == actor && started(other));
+        if ordered {
             return true;
         }
-        let target = self
-            .awareness
-            .get(actor)
-            .filter(|a| a.state.in_combat())
-            .and_then(|a| a.combat_target())
-            .map(|(t, _)| t)
-            .or_else(|| self.combat_target_of(actor));
-        let Some(target) = target else {
-            return false;
-        };
-        if target == FormId::PLAYER_REF {
-            return !self.provocations.holds(actor, FormId::PLAYER_REF);
-        }
-        // Fighting another actor who is not hostile to the player.
-        !self.would_attack(target, FormId::PLAYER_REF)
+        let Some(target) = target else { return false };
+        started(target) && (target == player || !self.would_attack(target, player))
     }
 
     /// [`Game::player_kills`], giving back the karma change the kill earns. With
@@ -1050,7 +1048,7 @@ impl Game<'_> {
         let fights_player = self.awareness.get(victim).is_some_and(|a| a.state.in_combat() && a.targets.contains_key(&FormId::PLAYER_REF));
         let obl_aggressor = self.is_oblivion_combat_aggressor(victim);
         let aggressor = obl_aggressor
-            || self.awareness.forced.contains(&(victim, FormId::PLAYER_REF))
+            || (!self.is_oblivion() && self.awareness.forced.contains(&(victim, FormId::PLAYER_REF)))
             || (!grudge && (fights_player || self.would_attack(victim, FormId::PLAYER_REF)));
         let murder = npc && !alignment.evil() && (!aggressor || self.player.crime_enemies.contains(&victim));
         // Its Evil faction's members in the area turn on the player (`crate::provocation`),
@@ -1779,105 +1777,154 @@ mod tests {
         assert!(!CellDef::from_raw(&[sub(b"DATA", vec![0x01])], 0, &Some).matters());
     }
 
-    #[test]
-    fn tes4_forced_combat_aggressor_exempts_assault_and_murder_while_prior_grudge_does_not() {
+    fn combat_fixture(tes4: bool) -> (fnv_sim::FormStore, fnv_sim::RefTable, crate::GameData) {
         use fnv_esm::{LoadOrder, Plugin, Schema};
         use fnv_script::FunctionTable;
         use std::path::Path;
 
-        let build = |tes4: bool| {
-            let sub = |sig: &[u8; 4], data: &[u8]| {
-                let mut out = Vec::with_capacity(6 + data.len());
-                out.extend_from_slice(sig);
-                out.extend_from_slice(&(data.len() as u16).to_le_bytes());
-                out.extend_from_slice(data);
-                out
-            };
-            let rec = |sig: &[u8; 4], id: u32, body: &[u8]| {
-                let mut out = Vec::new();
-                out.extend_from_slice(sig);
-                out.extend_from_slice(&(body.len() as u32).to_le_bytes());
-                out.extend_from_slice(&0u32.to_le_bytes());
-                out.extend_from_slice(&id.to_le_bytes());
-                out.extend_from_slice(&0u32.to_le_bytes());
-                if !tes4 {
-                    out.extend_from_slice(&0u32.to_le_bytes());
-                }
-                out.extend_from_slice(body);
-                out
-            };
-            let grup = |label: &[u8; 4], body: &[u8]| {
-                let hdr_len = if tes4 { 20 } else { 24 };
-                let mut out = Vec::new();
-                out.extend_from_slice(b"GRUP");
-                out.extend_from_slice(&((hdr_len + body.len()) as u32).to_le_bytes());
-                out.extend_from_slice(label);
-                out.extend_from_slice(&0u32.to_le_bytes());
-                out.extend_from_slice(&0u32.to_le_bytes());
-                if !tes4 {
-                    out.extend_from_slice(&0u32.to_le_bytes());
-                }
-                out.extend_from_slice(body);
-                out
-            };
-            let mut hedr = Vec::new();
-            hedr.extend_from_slice(&(if tes4 { 1.0f32 } else { 1.34f32 }).to_le_bytes());
-            hedr.extend_from_slice(&1u32.to_le_bytes());
-            hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
-            let hbody = sub(b"HEDR", &hedr);
-            let mut raw = Vec::new();
-            raw.extend_from_slice(b"TES4");
-            raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
-            raw.extend_from_slice(&1u32.to_le_bytes());
-            raw.extend_from_slice(&0u32.to_le_bytes());
-            raw.extend_from_slice(&0u32.to_le_bytes());
-            if !tes4 {
-                raw.extend_from_slice(&15u16.to_le_bytes());
-                raw.extend_from_slice(&0u16.to_le_bytes());
-            }
-            raw.extend_from_slice(&hbody);
-
-            let npc = |id: u32, edid: &str| {
-                let mut body = sub(b"EDID", format!("{edid}\0").as_bytes());
-                let acbs = vec![0u8; if tes4 { 16 } else { 24 }];
-                body.extend_from_slice(&sub(b"ACBS", &acbs));
-                rec(b"NPC_", id, &body)
-            };
-            let npcs = [
-                npc(0x0000_6301, "ForcedAggressor"),
-                npc(0x0000_6302, "AllyTarget"),
-                npc(0x0000_6303, "ProvokedNpc"),
-            ];
-            raw.extend_from_slice(&grup(b"NPC_", &npcs.concat()));
-
-            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-            let schema = Schema::load_dir(root.join(if tes4 { "schemas/oblivion" } else { "schemas/fnv" })).unwrap();
-            let table = FunctionTable::builtin().unwrap();
-            let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
-            let plugins = [Plugin::parse(&raw, if tes4 { "CrimeTes4.esm" } else { "CrimeFnv.esm" }.into()).unwrap()];
-            let lo = LoadOrder::new(&plugins).unwrap();
-            let forms = fnv_sim::FormStore::build(&lo, &schema);
-            let refs = fnv_sim::RefTable::build(&lo, &schema);
-            let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
-            (forms, refs, data)
+        let sub = |sig: &[u8; 4], data: &[u8]| {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
         };
+        let rec = |sig: &[u8; 4], id: u32, body: &[u8]| {
+            let mut out = Vec::new();
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                out.extend_from_slice(&0u32.to_le_bytes());
+            }
+            out.extend_from_slice(body);
+            out
+        };
+        let grup = |label: &[u8; 4], body: &[u8]| {
+            let hdr_len = if tes4 { 20 } else { 24 };
+            let mut out = Vec::new();
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((hdr_len + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                out.extend_from_slice(&0u32.to_le_bytes());
+            }
+            out.extend_from_slice(body);
+            out
+        };
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&(if tes4 { 1.0f32 } else { 1.34f32 }).to_le_bytes());
+        hedr.extend_from_slice(&1u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let hbody = sub(b"HEDR", &hedr);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"TES4");
+        raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        if !tes4 {
+            raw.extend_from_slice(&15u16.to_le_bytes());
+            raw.extend_from_slice(&0u16.to_le_bytes());
+        }
+        raw.extend_from_slice(&hbody);
 
+        let npc = |id: u32, edid: &str| {
+            let mut body = sub(b"EDID", format!("{edid}\0").as_bytes());
+            let acbs = vec![0u8; if tes4 { 16 } else { 24 }];
+            body.extend_from_slice(&sub(b"ACBS", &acbs));
+            rec(b"NPC_", id, &body)
+        };
+        let npcs = [
+            npc(0x0000_6301, "ForcedAggressor"),
+            npc(0x0000_6302, "AllyTarget"),
+            npc(0x0000_6303, "ProvokedNpc"),
+        ];
+        raw.extend_from_slice(&grup(b"NPC_", &npcs.concat()));
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let schema = Schema::load_dir(root.join(if tes4 { "schemas/oblivion" } else { "schemas/fnv" })).unwrap();
+        let table = FunctionTable::builtin().unwrap();
+        let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+        let plugins = [Plugin::parse(&raw, if tes4 { "CrimeTes4.esm" } else { "CrimeFnv.esm" }.into()).unwrap()];
+        let lo = LoadOrder::new(&plugins).unwrap();
+        let forms = fnv_sim::FormStore::build(&lo, &schema);
+        let refs = fnv_sim::RefTable::build(&lo, &schema);
+        let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+        (forms, refs, data)
+    }
+
+    #[test]
+    fn tes4_absent_breath_and_capacity_settings_are_zero() {
+        let (forms, refs, data) = combat_fixture(true);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let actor = world.place(FormId(0x6301), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        let rules = g.breath_rules(actor);
+        assert_eq!((rules.seconds, rules.damage), (0.0, 0.0));
+        assert_eq!(g.base_actor_value(actor, crate::actor_values::CARRY_WEIGHT).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn tes4_prior_assault_survives_later_start_combat() {
+        let (forms, refs, data) = combat_fixture(true);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let victim = world.place(FormId(0x6301), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let other = world.place(FormId(0x6302), None, [1.0; 3], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        assert!(g.attacked_by(victim, FormId::PLAYER_REF));
+        assert!(g.start_combat(victim, other));
+        g.player_kills(victim);
+        assert!(g.crimes.notes.iter().any(|n| matches!(n,
+            Note::Crime { kind: Kind::Murder, victim: Some(id), .. } if *id == victim)));
+    }
+
+    #[test]
+    fn tes4_defending_against_a_non_hostile_attacker_is_not_initiation() {
+        let (forms, refs, data) = combat_fixture(true);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let victim = world.place(FormId(0x6301), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let other = world.place(FormId(0x6302), None, [1.0; 3], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        assert!(g.start_combat(other, victim));
+        assert!(g.attacked_by(victim, other));
+        assert!(!g.would_attack(other, FormId::PLAYER_REF));
+        let aw = g.awareness.actors.entry(victim).or_default();
+        aw.state = crate::awareness::State::Combat;
+        aw.targets.insert(other, crate::awareness::Target {
+            band: crate::detection::Band::Detected, value: 100.0, at: [0.0; 3],
+            detected: Some(0.0), hidden_since: None,
+        });
+        assert!(!g.is_oblivion_combat_aggressor(victim));
+        g.player_kills(victim);
+        assert!(g.player.murderer);
+    }
+
+    #[test]
+    fn tes4_forced_combat_aggressor_exempts_assault_and_murder_while_prior_grudge_does_not() {
         // 1. TES4 forced-combat aggressor fighting an ally: hitting and killing it does NOT
         //    create assault crime-enemy state or record murder.
-        let (forms, refs, data) = build(true);
+        let (forms, refs, data) = combat_fixture(true);
         let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
         let cell = FormId(0x0000_6399);
         let aggressor = world.place(FormId(0x0000_6301), Some(cell), [0.0; 3], [0.0; 3], 1).unwrap();
         let ally = world.place(FormId(0x0000_6302), Some(cell), [10.0, 0.0, 0.0], [0.0; 3], 1).unwrap();
         let provoked = world.place(FormId(0x0000_6303), Some(cell), [20.0, 0.0, 0.0], [0.0; 3], 1).unwrap();
         let mut g = Game::new(&data, world, Default::default());
-        g.awareness.forced.insert((aggressor, ally));
+        assert!(g.start_combat(aggressor, ally));
         assert!(g.is_oblivion_combat_aggressor(aggressor));
         g.attacked_by(aggressor, FormId::PLAYER_REF);
         assert!(
             !g.player.crime_enemies.contains(&aggressor),
             "defending against a forced-combat TES4 aggressor must not flag assault crime-enemy"
         );
+        let snapshot = g.snapshot();
+        let mut g = Game::restore(&data, g.world, Default::default(), &snapshot).unwrap();
+        assert!(g.is_oblivion_combat_aggressor(aggressor));
         g.player_kills(aggressor);
         assert!(
             !g.crimes.notes.iter().any(|n| matches!(n, Note::Crime { kind: Kind::Murder, .. })),
@@ -1915,7 +1962,7 @@ mod tests {
         );
 
         // 3. Fallout control: forced combat against a third party never activates the TES4 branch.
-        let (forms, refs, data) = build(false);
+        let (forms, refs, data) = combat_fixture(false);
         let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
         let aggressor = world.place(FormId(0x0000_6301), Some(cell), [0.0; 3], [0.0; 3], 1).unwrap();
         let ally = world.place(FormId(0x0000_6302), Some(cell), [10.0, 0.0, 0.0], [0.0; 3], 1).unwrap();

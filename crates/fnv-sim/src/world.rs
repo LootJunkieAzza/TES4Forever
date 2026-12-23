@@ -1661,7 +1661,7 @@ impl<'a> World<'a> {
     /// Whether putting on `item` takes `other` off ([`World::equip_at`]): a weapon replaces
     /// the equipped weapon, armour replaces equipped armour sharing an effective biped slot,
     /// and in TES4 a carriable light (`LIGH`) replaces another light or a left-hand shield
-    /// (biped slot 13 = `0x2000` [documented: schemas/oblivion/objects.json:1399,2491]).
+    /// (biped slot 13 = `0x2000` [documented: TES4 ARMO.BMDT Shield flag]).
     fn equip_clashes_item(&self, item: FormId, other: FormId) -> bool {
         const TES4_SHIELD_SLOT: u32 = 1 << 13;
         let (Some(it), Some(o)) = (self.resolve_item(item), self.resolve_item(other)) else { return false };
@@ -2438,9 +2438,8 @@ impl<'a> World<'a> {
     pub fn formula_capacity(&mut self, actor: FormId) -> Result<f32, SimError> {
         let strength = self.actor_value(actor, "strength")?;
         if self.forms.is_tes4() {
-            // [documented: UESP Oblivion:Encumbrance / fActorStrengthEncumbranceMult;
-            // observed 2026-12-22: 5.0 in 2006 GOG GOTY Deluxe Oblivion.esm].
-            let mult = self.setting_f32("fActorStrengthEncumbranceMult").unwrap_or(5.0);
+            // [documented] Construction Set Wiki, FActorStrengthEncumbranceMult.
+            let mult = self.setting_f32("fActorStrengthEncumbranceMult").unwrap_or_default();
             Ok(mult * strength)
         } else {
             Ok(self.setting("fAVDCarryWeightsBase")? + self.setting("fAVDCarryWeightMult")? * strength)

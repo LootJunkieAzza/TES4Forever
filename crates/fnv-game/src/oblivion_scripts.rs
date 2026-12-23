@@ -1262,7 +1262,7 @@ pub fn effective_disposition(g: &Game<'_>, actor: FormId, target: FormId) -> f64
     }
     let def = g.traits_def(actor);
     let raw_base = def.map_or(50, |d| d.disposition_base);
-    let base = if raw_base <= 0 || (def.is_some_and(|d| d.autocalc) && raw_base < 35) {
+    let base = if raw_base <= 0 {
         50.0
     } else {
         raw_base as f64
