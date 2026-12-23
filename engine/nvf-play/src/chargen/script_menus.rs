@@ -104,25 +104,21 @@ fn script_requests_reach_loaded_chargen_menus_and_release_game_mode() {
         in_condition: false,
     };
     use fnv_script::vm::{ArgValue, Value};
-    for pick in [None, Some(1)] {
-        rt.game.call_function(
-            &ctx(0x1000),
-            &[
-                ArgValue::Str("Lens".into()),
-                ArgValue::Vars(vec![]),
-                ArgValue::Str("Left".into()),
-                ArgValue::Str("Right".into()),
-            ],
-        );
-        assert!(rt.answer(pick));
-        assert!(!rt.answer(Some(0)));
-        rt.finish_answer();
-        assert_eq!(
-            rt.game.call_function(&ctx(0x101f), &[]),
-            Value::Num(pick.unwrap_or(-1) as f64)
-        );
-        assert_eq!(rt.game.call_function(&ctx(0x101f), &[]), Value::Num(-1.0));
-    }
+    rt.game.call_function(
+        &ctx(0x1000),
+        &[
+            ArgValue::Str("Lens".into()),
+            ArgValue::Vars(vec![]),
+            ArgValue::Str("Left".into()),
+            ArgValue::Str("Right".into()),
+        ],
+    );
+    assert!(!rt.answer(None), "no default choice for a multi-button box");
+    assert!(rt.answer(Some(1)));
+    assert!(!rt.answer(Some(0)));
+    rt.finish_answer();
+    assert_eq!(rt.game.call_function(&ctx(0x101f), &[]), Value::Num(1.0));
+    assert_eq!(rt.game.call_function(&ctx(0x101f), &[]), Value::Num(-1.0));
     let game = &mut rt.game;
     game.player.oblivion = Some(Default::default());
     for (opcode, kind) in [
@@ -156,5 +152,40 @@ fn script_requests_reach_loaded_chargen_menus_and_release_game_mode() {
             }
             assert!(!game.in_menu());
         }
+    }
+}
+
+#[test]
+fn escape_keeps_a_script_choice_open_until_a_button_is_pressed() {
+    use bevy::ecs::system::RunSystemOnce;
+    use fnv_script::vm::{ArgValue, Value};
+    let mut header = 1f32.to_le_bytes().to_vec();
+    header.extend([0; 8]);
+    let bytes = record(b"TES4", 0, &[field(b"HEDR", &header)]);
+    let plugin = fnv_esm::Plugin::parse(&bytes, "Oblivion.esm".into()).unwrap();
+    let mut state = ScriptState::over_plugins(&[plugin]);
+    let ctx = |opcode| fnv_game::functions::Ctx {
+        unit: "Choice".into(), opcode, on: None, self_ref: None, action_ref: None,
+        quest: None, inst: None, in_condition: false,
+    };
+    state.rt.as_mut().unwrap().game.call_function(&ctx(0x1000), &[
+        ArgValue::Str("Direction".into()), ArgValue::Vars(vec![]),
+        ArgValue::Str("Nord".into()), ArgValue::Str("Sud".into()),
+    ]);
+    let mut world = bevy::prelude::World::new();
+    world.insert_resource(state);
+    world.init_resource::<crate::script_hud::ScriptHud>();
+    world.init_resource::<crate::message_menu::MessagePanel>();
+    for (key, expected) in [(KeyCode::Escape, -1.0), (KeyCode::Digit2, 1.0)] {
+        let mut keys = ButtonInput::default();
+        keys.press(key);
+        world.insert_resource(keys);
+        world.run_system_once(crate::script_hud::menu_keys).unwrap();
+        let mut state = world.resource_mut::<ScriptState>();
+        let rt = state.rt.as_mut().unwrap();
+        rt.finish_answer();
+        assert_eq!(rt.game.front_box_state().is_some_and(|b| b.waiting()), key == KeyCode::Escape);
+        assert_eq!(rt.game.call_function(&ctx(0x101f), &[]), Value::Num(expected));
+        assert_eq!(rt.game.call_function(&ctx(0x101f), &[]), Value::Num(-1.0));
     }
 }

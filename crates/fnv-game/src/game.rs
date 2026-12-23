@@ -1582,9 +1582,10 @@ pub mod menus {
     pub const MESSAGE: u16 = 1001;
     /// The race menu (ShowRaceMenu) [observed: layer5-captures.md §10.3].
     pub const RACE: u16 = 1036;
-    // [hypothesis] TES4-specific menu identifiers, pending original menu-code traces.
-    pub const OBL_CLASS: u16 = 1020;
-    pub const OBL_BIRTHSIGN: u16 = 1037;
+    /// [design] Private TES4 chargen dispatch codes shared with the play UI.
+    /// These do not claim native MenuMode numbers.
+    pub const OBL_CLASS: u16 = 0xE002;
+    pub const OBL_BIRTHSIGN: u16 = 0xE003;
     /// The tag-skill menu (SetTagSkills).
     pub const TAG_SKILLS: u16 = 1048;
     /// The name menu (GetPlayerName).
@@ -4926,44 +4927,20 @@ impl<'a> Game<'a> {
                         } else {
                             format!("Quest Updated: {log}")
                         };
-                        let show_modal = self.cfg.modal_message_boxes && !self.cfg.answer_ok_boxes;
                         self.oblivion_scripts.messages.push(
                             crate::oblivion_scripts::OblivionMessage {
                                 text: banner.clone(),
-                                buttons: if show_modal { vec!["Continue".into()] } else { Vec::new() },
-                                is_box: show_modal,
+                                buttons: Vec::new(),
+                                is_box: false,
                                 owner: format!("quest:{q}"),
                             },
                         );
-                        if show_modal {
-                            let labels = vec!["Continue".to_string()];
-                            let state = MessageBox {
-                                message: FormId(0),
-                                buttons: 1,
-                                pressed: None,
-                                owner: Some(format!("quest:{q}")),
-                                hidden: Vec::new(),
-                            };
-                            self.emit(EventKind::MessageShown {
-                                message: FormId(0),
-                                text: Some(banner.clone()),
-                                buttons: labels.clone(),
-                                hidden: Vec::new(),
-                            });
-                            self.enqueue_box(
-                                FormId(0),
-                                1,
-                                Some(FormlessBox { state, labels }),
-                                None,
-                            );
-                        } else {
-                            self.queue_corner_message(&banner, "", 5.0);
-                            self.emit(EventKind::NoteShown {
-                                text: banner,
-                                icon: None,
-                                seconds: 5.0,
-                            });
-                        }
+                        self.queue_corner_message(&banner, "", 5.0);
+                        self.emit(EventKind::NoteShown {
+                            text: banner,
+                            icon: None,
+                            seconds: 5.0,
+                        });
                     }
                 }
             }
@@ -8761,6 +8738,14 @@ impl<'a> Game<'a> {
     }
 
     pub fn close_menu(&mut self) -> Option<u16> {
+        // [design] Keep an unanswered TES4 script choice and its owner together.
+        // Explicit queue removal during teardown uses close_menu_impl(false).
+        if self.menu == Some(menus::MESSAGE) && self.is_oblivion()
+            && self.front_box().is_some_and(|q| q.formless.is_some())
+            && self.front_box_state().is_some_and(|state| state.waiting() && state.buttons > 1)
+        {
+            return None;
+        }
         self.close_menu_impl(true)
     }
 
@@ -8793,11 +8778,7 @@ impl<'a> Game<'a> {
         }
         if m == menus::MESSAGE && answer_box && !self.boxes.is_empty() {
             self.align_queued();
-            // TES4 script choices require an explicit press. Dismissal has no reply.
-            if !(self.is_oblivion() && self.front_box().is_some_and(|q| q.formless.is_some())
-                && self.front_box_state().is_some_and(|state| state.buttons > 1)) {
-                self.record_front_box_button(0);
-            }
+            self.record_front_box_button(0);
             let q = self.queued.remove(0);
             if let Some(state) = &mut self.code_mod_events {
                 state.remove_box(q.serial);

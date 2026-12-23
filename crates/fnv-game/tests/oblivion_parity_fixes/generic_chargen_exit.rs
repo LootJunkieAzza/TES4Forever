@@ -197,7 +197,11 @@ end"#
                 (answer == Some(0)).then_some(if patch { 37 } else { 23 })
             );
             assert_eq!(g.oblivion_scripts.crime_gold, if travel { 0 } else { 150 });
-            assert!(g.front_box_state().is_none());
+            if answer.is_some() {
+                assert!(g.front_box_state().is_none());
+            } else {
+                assert!(g.front_box_state().is_some_and(|b| b.waiting()));
+            }
         }
     }
 }

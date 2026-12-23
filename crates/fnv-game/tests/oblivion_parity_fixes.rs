@@ -1003,7 +1003,7 @@ fn real_oblivion_esm_decodes_all_1228_qsta_targets_ctdt_and_pkdt_cast_magic() {
 }
 
 #[test]
-fn translated_chargen_quest_uses_configured_modal_policy() {
+fn translated_chargen_journal_update_is_always_nonblocking() {
     let id = FormId(0x7312);
     for modal in [false, true] {
         let mut quest = sub(b"EDID", b"PrismRoute\0");
@@ -1027,8 +1027,8 @@ fn translated_chargen_quest_uses_configured_modal_policy() {
         assert!(g.set_stage(id, 17));
         let update = g.oblivion_scripts.messages.last().expect("quest update");
         assert!(update.text.contains("Le prisme vert"));
-        assert_eq!(update.is_box, modal);
-        assert_eq!(g.in_menu(), modal);
+        assert!(!update.is_box && update.buttons.is_empty());
+        assert!(!g.in_menu() && g.front_box().is_none());
     }
 }
 

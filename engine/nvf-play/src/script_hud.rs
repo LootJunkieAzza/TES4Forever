@@ -554,17 +554,8 @@ pub fn menu_keys(
     }
     let clicked = clicks.iter().find(|(i, _)| **i == PointerState::Pressed).map(|(_, b)| b.0).or(tile_click);
     let enter = keys.any_just_pressed([Enter, NumpadEnter]);
-    if game.is_oblivion() {
-        if matches!(code, menus::RACE | menus::OBL_CLASS | menus::OBL_BIRTHSIGN) {
-            return;
-        }
-        if code == MENU_MESSAGE && keys.just_pressed(Escape)
-            && game.front_box_state().is_some_and(|state| state.waiting() && state.buttons > 1)
-            && game.front_box().is_some_and(|q| q.formless.is_some())
-        {
-            script.answer(None, "Escape");
-            return;
-        }
+    if game.is_oblivion() && matches!(code, menus::RACE | menus::OBL_CLASS | menus::OBL_BIRTHSIGN) {
+        return;
     }
     if code == menus::TUTORIAL || code == menus::BOOK || crate::chargen::has_own_menu(code) || crate::levelup::draws(code) || crate::script_quantity::draws(code) || crate::creator::draws(code, creator.is_some()) {
         return;

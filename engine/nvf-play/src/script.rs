@@ -1215,10 +1215,6 @@ impl Runtime {
         if g.is_oblivion() && effective.opening_quest.is_empty() {
             if let Some((quest, stage)) = effective.inferred_stage(g) {
                 g.set_stage(quest, stage);
-                // [design] An inferred chargen start can request creation implicitly.
-                if g.player.in_chargen && g.oblivion_scripts.menu_requests.is_empty() && !g.in_menu() {
-                    fnv_game::oblivion_chargen::open_race_creator(g);
-                }
             }
             return;
         }
@@ -1273,10 +1269,11 @@ impl Runtime {
                 .or_else(|| self.game.front_box_state().map(|m| m.buttons))
                 .or_else(|| self.game.data.messages.get(&message).map(|m| m.buttons.len()));
             // A box without buttons shows OK alone: button 0 (#2925).
-            let dismiss = self.game.is_oblivion() && button.is_none() && count.is_some_and(|n| n > 1)
-                && self.game.front_box().is_some_and(|q| q.formless.is_some());
+            if self.game.is_oblivion() && button.is_none() && count.is_some_and(|n| n > 1) {
+                return false;
+            }
             if b < 0 || count.is_some_and(|n| b as usize >= n.max(1))
-                || (!dismiss && self.game.set_front_box_button(b).is_err())
+                || self.game.set_front_box_button(b).is_err()
             {
                 return false;
             }
@@ -4949,8 +4946,7 @@ mod game_start_synthetic {
         [b"GRUP".as_slice(), &(20 + data.len() as u32).to_le_bytes(), &label, &kind.to_le_bytes(), &[0; 4], &data].concat()
     }
 
-    #[test]
-    fn only_the_selected_opening_runs() {
+    fn opening_plugin(inferred: bool, extra_arrival: bool) -> fnv_esm::Plugin {
         let mut header = 1f32.to_le_bytes().to_vec();
         header.extend([0; 8]);
         let mut plugin = record(b"TES4", 0, field(b"HEDR", &header));
@@ -4971,16 +4967,65 @@ mod game_start_synthetic {
             field(b"SCHR", &header), field(b"SCDA", &code),
             field(b"SCRO", &FormId::PLAYER_REF.0.to_le_bytes()), field(b"SCRO", &820u32.to_le_bytes()),
         ].concat());
+        if !inferred {
+            quests.clear();
+        }
         quests.extend(record(b"QUST", 811, [field(b"EDID", b"Other\0"), field(b"DATA", &[0, 20])].concat()));
         plugin.extend(group(*b"QUST", 0, quests));
         let mut cells = record(b"CELL", 830, [field(b"EDID", b"Port\0"), field(b"DATA", &[1])].concat());
-        let marker = record(b"REFR", 820, [field(b"NAME", &840u32.to_le_bytes()), field(b"DATA", &[0; 24])].concat());
+        let base = if extra_arrival { crate::player::safe::COC_MARKER } else { 840 };
+        let marker = record(b"REFR", 820, [field(b"NAME", &base.to_le_bytes()), field(b"DATA", &[0; 24])].concat());
         cells.extend(group(830u32.to_le_bytes(), 6, group(830u32.to_le_bytes(), 8, marker)));
         cells.extend(record(b"CELL", 831, [field(b"EDID", b"Harbour\0"), field(b"DATA", &[1])].concat()));
         let spot = record(b"REFR", 821, [field(b"NAME", &crate::player::safe::COC_MARKER.to_le_bytes()), field(b"DATA", &[0; 24])].concat());
         cells.extend(group(831u32.to_le_bytes(), 6, group(831u32.to_le_bytes(), 8, spot)));
         plugin.extend(group(*b"CELL", 0, cells));
-        let plugins = [fnv_esm::Plugin::parse(&plugin, "Oblivion.esm".into()).unwrap()];
+        fnv_esm::Plugin::parse(&plugin, "Oblivion.esm".into()).unwrap()
+    }
+
+    #[test]
+    fn named_quest_without_a_move_uses_only_the_default_position() {
+        let plugins = [opening_plugin(true, false)];
+        let lo = fnv_esm::LoadOrder::new(&plugins).unwrap();
+        let schemas = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
+        let schema = fnv_esm::Schema::load_dir(fnv_esm::schema::schema_dir_for(&schemas, plugins[0].format)).unwrap();
+        let index = WorldIndex::build(&lo, &schema);
+        for name in ["Other", "0000032B"] {
+            let start = GameStart::parse_for(&format!("[General]\nsCharGenQuest={name}"), true);
+            let entry = start.tes4_location(&lo, &schema, &index).unwrap();
+            assert_eq!(entry.interior, 830);
+            let mut state = ScriptState::over_plugins(&plugins);
+            let rt = state.rt.as_mut().unwrap();
+            rt.start = start;
+            rt.start_opening();
+            assert!(rt.game.quest_state(FormId(811)).running);
+            assert!(!rt.game.quest_state(FormId(810)).running);
+            assert!(rt.game.oblivion_scripts.menu_requests.is_empty());
+        }
+        let explicit = GameStart::parse_for("[General]\nsCharGenQuest=Other\nSStartingCell=Harbour", true);
+        assert_eq!(explicit.tes4_location(&lo, &schema, &index).unwrap().interior, 831);
+    }
+
+    #[test]
+    fn configured_quest_can_use_a_unique_interior_arrival_without_an_inferred_stage() {
+        let plugins = [opening_plugin(false, false)];
+        let lo = fnv_esm::LoadOrder::new(&plugins).unwrap();
+        let schemas = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
+        let schema = fnv_esm::Schema::load_dir(fnv_esm::schema::schema_dir_for(&schemas, plugins[0].format)).unwrap();
+        let index = WorldIndex::build(&lo, &schema);
+        let start = GameStart::parse_for("[General]\nsCharGenQuest=Other", true);
+        assert_eq!(start.tes4_location(&lo, &schema, &index).unwrap().interior, 831);
+        assert!(GameStart::parse_for("", true).tes4_location(&lo, &schema, &index).is_err());
+
+        let ambiguous = [opening_plugin(false, true)];
+        let lo = fnv_esm::LoadOrder::new(&ambiguous).unwrap();
+        let index = WorldIndex::build(&lo, &schema);
+        assert!(start.tes4_location(&lo, &schema, &index).unwrap_err().contains("SStartingCell"));
+    }
+
+    #[test]
+    fn only_the_selected_opening_runs() {
+        let plugins = [opening_plugin(true, false)];
         let lo = fnv_esm::LoadOrder::new(&plugins).unwrap();
         let schemas = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
         let schema = fnv_esm::Schema::load_dir(fnv_esm::schema::schema_dir_for(&schemas, plugins[0].format)).unwrap();
@@ -5007,22 +5052,19 @@ mod game_start_synthetic {
             rt.start_opening();
             assert_eq!(rt.game.quest_state(FormId(810)).stages_done.contains(&37), expected == Some(810), "{settings}");
             assert_eq!(rt.game.quest_state(FormId(811)).running, expected == Some(811), "{settings}");
-            let expected_menus: Vec<&str> = if expected == Some(810) {
-                vec!["RaceMenu"]
-            } else {
-                vec![]
-            };
-            assert_eq!(
-                rt.game.oblivion_scripts.menu_requests,
-                expected_menus,
-                "{settings}: inferred TES4 opening calling SetInCharGen 1 must queue RaceMenu once"
-            );
+            assert!(rt.game.oblivion_scripts.menu_requests.is_empty(), "{settings}: no script menu call");
+            assert!(!rt.game.in_menu());
             if expected == Some(810) {
                 let game = &mut rt.game;
                 let ctx = fnv_game::functions::Ctx {
                     unit: "Opening".into(), opcode: 0x1024, on: None, self_ref: None,
                     action_ref: None, quest: None, inst: None, in_condition: false,
                 };
+                assert!(game.player.in_chargen);
+                assert_eq!(game.race_menu, fnv_game::game::RaceMenu::Surgeon);
+                assert!(game.race_menu_studio);
+                game.call_function(&fnv_game::functions::Ctx { opcode: 0x10da, ..ctx.clone() }, &[]);
+                assert_eq!(game.oblivion_scripts.menu_requests, ["RaceMenu"]);
                 assert_eq!(game.open_menu_code(), Some(menus::RACE));
                 assert_eq!(game.race_menu, fnv_game::game::RaceMenu::Creator);
                 assert!(!game.race_menu_studio);

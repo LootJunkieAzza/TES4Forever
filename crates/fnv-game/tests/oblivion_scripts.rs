@@ -596,16 +596,18 @@ fn scripted_chargen_race() {
 
 #[test]
 fn scripted_chargen_class() {
+    assert_eq!(fnv_game::game::menus::OBL_CLASS, 0xE002);
     check_scripted_menu(obl::OP_SHOW_CLASS_MENU, "ClassMenu");
 }
 
 #[test]
 fn scripted_chargen_birthsign() {
+    assert_eq!(fnv_game::game::menus::OBL_BIRTHSIGN, 0xE003);
     check_scripted_menu(obl::OP_SHOW_BIRTHSIGN_MENU, "BirthsignMenu");
 }
 
 #[test]
-fn scripted_chargen_reply_is_optional_and_single_use() {
+fn scripted_chargen_choices_require_a_reply_and_consume_it_once() {
     let (data, forms, refs) = synthetic_game_data(true);
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
@@ -616,16 +618,16 @@ fn scripted_chargen_reply_is_optional_and_single_use() {
         ArgValue::Str("Jade".into()),
     ];
     let poll = test_ctx(0x101f);
-    for answer in [None, Some(1)] {
+    for answer in [0, 1] {
         g.call_function(&test_ctx(obl::OP_MESSAGE_BOX), &args);
         assert!(g.front_box_state().is_some_and(|b| b.waiting()));
         assert_eq!(g.call_function(&poll, &[]), Value::Num(-1.0));
-        if let Some(index) = answer {
-            g.set_front_box_button(index).unwrap();
-            let _ = g.set_front_box_button(0); // duplicate delivery must not replace the answer
-        }
-        g.close_menu();
-        assert_eq!(g.call_function(&poll, &[]), Value::Num(answer.unwrap_or(-1) as f64));
+        assert_eq!(g.close_menu(), None);
+        assert!(g.front_box_state().is_some_and(|b| b.waiting()));
+        g.set_front_box_button(answer).unwrap();
+        let _ = g.set_front_box_button(1 - answer);
+        assert!(g.close_menu().is_some());
+        assert_eq!(g.call_function(&poll, &[]), Value::Num(answer as f64));
         assert_eq!(g.call_function(&poll, &[]), Value::Num(-1.0));
     }
 }

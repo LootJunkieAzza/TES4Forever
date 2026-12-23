@@ -358,7 +358,11 @@ impl GameStart {
             index.cell_by_name(name).filter(|c| c.world.is_none()).ok_or_else(|| format!("no interior cell {name}"))
         }).transpose()?;
         let (_, table) = crate::script::function_catalogue()?;
+        let configured = !self.opening_quest.is_empty();
+        let quest_id = self.quest_id();
+        let mut selected_quest = false;
         let mut candidates = Vec::new();
+        let mut defaults = Vec::new();
         for (&id, defs) in &lo.index {
             let Some(last) = defs.last() else { continue };
             let pi = last.plugin as usize;
@@ -366,6 +370,13 @@ impl GameStart {
             if rec.header.sig != *b"QUST" || rec.header.flags & fnv_esm::raw::record_flags::DELETED != 0 {
                 continue;
             }
+            let selected = configured && quest_id.map_or_else(
+                || fnv_world::fields::Fields::new(rec, pi, schema).ok()
+                    .and_then(|f| f.string(b"EDID"))
+                    .is_some_and(|s| s.eq_ignore_ascii_case(&self.opening_quest)),
+                |q| q == FormId(id),
+            );
+            selected_quest |= selected;
             let units = fnv_script::unit::read_record(rec, &lo.plugins[pi].name, &|local| lo.to_global(pi, local), schema, &mut Default::default());
             for unit in units {
                 if !matches!(unit.owner, fnv_script::UnitOwner::QuestStage { .. }) { continue }
@@ -375,16 +386,56 @@ impl GameStart {
                 if parent.world.is_some() || requested.is_some_and(|c| c.form_id != parent.form_id) { continue }
                 let Some(p) = fnv_world::placed::placement(lo, schema, marker) else { continue };
                 if p.flags & fnv_esm::raw::record_flags::DELETED != 0 { continue }
-                let named = fnv_world::fields::Fields::new(rec, pi, schema).ok().and_then(|f| f.string(b"EDID"));
-                let selected = named.is_some_and(|s| s.eq_ignore_ascii_case(&self.opening_quest))
-                    || self.quest_id() == Some(FormId(id));
-                candidates.push((selected, NewGameStart { interior: parent.form_id, feet: p.position,
-                    heading_deg: crate::activate::outcome::heading_deg(p.rotation) }));
+                let entry = NewGameStart {
+                    interior: parent.form_id, feet: p.position,
+                    heading_deg: crate::activate::outcome::heading_deg(p.rotation),
+                };
+                if !configured || selected {
+                    candidates.push(entry);
+                } else {
+                    defaults.push(entry);
+                }
             }
         }
-        let prefer = !self.opening_quest.is_empty();
-        if let Some((_, entry)) = unique(candidates.into_iter().filter(|(selected, _)| *selected == prefer)) {
-            return Ok(entry);
+        if candidates.len() == 1 {
+            return Ok(candidates[0]);
+        }
+        // [design] A configured quest need not move the player itself. Reuse
+        // only the default position, never the other quest's stage or scripts.
+        if requested.is_none() && selected_quest && candidates.is_empty() {
+            let fallback = if defaults.is_empty() {
+                // [design] A standalone plugin can have no opening move at all.
+                // Only an unambiguous center-on-cell marker supplies a position.
+                unique(index.refs.iter().filter_map(|(&id, r)| {
+                    let cell = index.cells.get(&r.cell)?;
+                    if r.sig != *b"REFR" || cell.world.is_some() || !cell.is_interior() {
+                        return None;
+                    }
+                    let (pi, record) = fnv_world::fields::winner(lo, id)?;
+                    let fields = fnv_world::fields::Fields::new(record, pi, schema).ok()?;
+                    if fields.formid(b"NAME", lo) != Some(crate::player::safe::COC_MARKER) {
+                        return None;
+                    }
+                    fields.get(b"DATA")?;
+                    let p = fnv_world::placed::placement(lo, schema, id)?;
+                    if p.flags & fnv_esm::raw::record_flags::DELETED != 0
+                        || !p.position.iter().chain(&p.rotation).all(|v| v.is_finite())
+                    {
+                        return None;
+                    }
+                    Some(NewGameStart {
+                        interior: cell.form_id, feet: p.position,
+                        heading_deg: crate::activate::outcome::heading_deg(p.rotation),
+                    })
+                }))
+            } else {
+                unique(defaults.into_iter())
+            };
+            if let Some(entry) = fallback {
+                bevy::log::warn!("new game: {CHARGEN_KEY} has no starting move, using the unique opening position");
+                return Ok(entry);
+            }
+            return Err(format!("{CHARGEN_KEY} has no unambiguous start position. Specify SStartingCell."));
         }
         let cell = requested.ok_or("no unique character generation destination")?;
         let refs = cell.refs.iter().filter_map(|&id| {
