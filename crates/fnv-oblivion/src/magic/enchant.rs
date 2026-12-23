@@ -66,7 +66,7 @@ pub fn capture_soul(
         return SoulTrapResult::NoSuitableGem;
     }
 
-    // GAP-17: Pick smallest empty gem that fits; at equal Grand capacity, Black Soul Gems
+    // Pick smallest empty gem that fits; at equal Grand capacity, Black Soul Gems
     // fill BEFORE Azura's Star (reusable) even for creature souls!
     // `[documented: UESP Oblivion:Soul Trap]`
     let mut best: Option<(usize, SoulLevel, bool)> = None;
@@ -276,10 +276,10 @@ pub struct CreatedEnchantment {
     pub uses: u32,
     pub gold_cost: u32,
     pub constant_effect: bool,
-    /// Enchanting launders stolen items (`GAP-17`).
+    /// Enchanting launders stolen items.
     #[serde(default)]
     pub clears_stolen_flag: bool,
-    /// Enchanting resets item condition to `100%` (even from `125%` Expert over-repair, `GAP-17`).
+    /// Enchanting resets item condition to `100%` (even from `125%` Expert over-repair).
     #[serde(default)]
     pub resets_condition_to_full: bool,
 }
@@ -350,7 +350,7 @@ pub fn enchant_item(
             }
             let max_charge = soul.charge_value() as f32;
             let cost_per_use = if constant_effect { 0.0 } else { total_cost.max(1.0) };
-            // GAP-17: Custom weapons at Altar of Enchanting cap at 85 Magicka per strike.
+            // Custom weapons at Altar of Enchanting cap at 85 Magicka per strike.
             if !constant_effect && cost_per_use > MAX_WEAPON_ENCHANT_STRIKE_COST + 1e-4 {
                 return Err(EnchantingError::ExceedsMaxStrikeCost);
             }

@@ -68,7 +68,7 @@ pub struct QuestDef {
     pub objective_order: Vec<i32>,
     /// Top-level quest targets (`QSTA` without a parent `QOBJ`): TES4 Oblivion quests
     /// store all targets directly on `QUST` with optional following `CTDA`/`CTDT`
-    /// conditions [observed: `Oblivion.esm` 1,228 `QSTA` subrecords].
+    /// conditions [hypothesis].
     pub targets: Vec<Target>,
     pub next_quest: Option<FormId>,
 }

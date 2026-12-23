@@ -1,10 +1,10 @@
-//! Wave 14.2 (`T106`) targeted integration tests for:
-//! - `L1`: `DLCMehrunesRazor.esp` secondary disease FormID resolution (`resolve_beating_heart_disease_id`)
-//! - `M2`/`P1-19`: Unified idempotent Phase B DLC & chapel dispatch APIs
-//! - `P1-13`: `tick_oblivion_vitals_guarded` single-owner monotonic regen clock guard
-//! - `P1-14`: `evaluate_theft_crime` unwitnessed vs witnessed alarm/bounty behavior
-//! - `P1-15`/`P1-18`: `Game::is_horse_stolen` (CTDA `282`) and `Game::used_item_level` (CTDA `258`)
-//! - `P1-16`: `CellRespawnTracker` departure clock (`mark_departed` / `should_respawn_after_departure`)
+//! Targeted integration tests for:
+//! - `DLCMehrunesRazor.esp` secondary disease FormID resolution (`resolve_beating_heart_disease_id`)
+//! - Unified idempotent Phase B DLC & chapel dispatch APIs
+//! - `tick_oblivion_vitals_guarded` single-owner monotonic regen clock guard
+//! - `evaluate_theft_crime` unwitnessed vs witnessed alarm/bounty behavior
+//! - `Game::is_horse_stolen` (CTDA `282`) and `Game::used_item_level` (CTDA `258`)
+//! - `CellRespawnTracker` departure clock (`mark_departed` / `should_respawn_after_departure`)
 //! - Strict FNV/TTW isolation guards (`!is_oblivion()` returns `false` / `0.0` / `None`).
 
 use fnv_game::oblivion_living_world::CellRespawnTracker;

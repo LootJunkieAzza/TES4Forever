@@ -28,7 +28,7 @@ pub const XP_LOCKPICK_SUCCESS: f32 = 0.0;
 use fnv_sim::FormId;
 use serde::{Deserialize, Serialize};
 
-/// Oblivion CS `PACK` types (observed in `Oblivion.esm` `0..=11`, plus `Dialogue` / `CombatController`).
+/// Oblivion CS `PACK` types (codes `0..=11`, plus `Dialogue` / `CombatController`) `[hypothesis]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum OblivionPackageType {
     Find,
@@ -48,7 +48,7 @@ pub enum OblivionPackageType {
 }
 
 impl OblivionPackageType {
-    /// Maps a TES4 `PKDT.type` byte to an [`OblivionPackageType`].
+    /// Maps a TES4 `PKDT.type` byte to an [`OblivionPackageType`] `[hypothesis]`.
     pub const fn from_oblivion_code(code: u8) -> Option<Self> {
         match code {
             0 => Some(Self::Find),
@@ -88,7 +88,7 @@ impl OblivionPackageType {
         }
     }
 
-    /// True for packages whose daily schedule commonly allows merchant/service offers.
+    /// True for packages whose daily schedule commonly allows merchant/service offers `[hypothesis]`.
     pub const fn allows_services(self) -> bool {
         matches!(self, Self::Wander | Self::Travel | Self::Eat | Self::UseItemAt | Self::Dialogue)
     }
@@ -108,7 +108,8 @@ pub enum CrimeKind {
 }
 
 impl CrimeKind {
-    /// Canonical Oblivion bounty added when this crime is witnessed.
+    /// Bounty added when this crime is witnessed: the stand-ins above, and half the item's
+    /// value for theft `[hypothesis]`.
     pub fn bounty(self, item_value: i32) -> i32 {
         match self {
             Self::Trespass => BOUNTY_TRESPASS,
@@ -179,7 +180,7 @@ pub enum ArrestOutcome {
 
 
 /// Computes the probability (`0.0..=1.0`) that a guard accepts the player's Yield
-/// (Block + Activate), scaled by guard disposition and bounty severity.
+/// (Block + Activate), scaled by guard disposition and bounty severity `[hypothesis]`.
 pub fn yield_chance(disposition: u8, bounty: i32, fame: i32, infamy: i32) -> f32 {
     let disp = f32::from(disposition.min(100));
     let severity_penalty = (bounty.max(0) as f32 / 1500.0).min(0.65);
@@ -212,6 +213,7 @@ pub enum ReactionLevel {
 }
 
 impl ReactionLevel {
+    /// Weight of the reaction in the disposition change `[hypothesis]`.
     pub const fn weight(self) -> i32 {
         match self {
             Self::Hate => -2,
@@ -276,14 +278,14 @@ pub struct BribeResult {
     pub new_disposition: u8,
 }
 
-/// Canonical disposition ceiling reachable via Speechcraft / Personality.
+/// Disposition ceiling reachable via Speechcraft / Personality `[hypothesis]`.
 pub fn dialogue_disposition_ceiling(speechcraft: u8, personality: u8) -> u8 {
     let cap = 60.0 + f32::from(speechcraft.min(100)) * 0.30 + f32::from(personality.min(100)) * 0.15;
     cap.round().clamp(50.0, 100.0) as u8
 }
 
 /// Price multiplier modifier derived from NPC disposition (`0..=100`).
-/// High disposition improves prices (`< 1.0` for buying), low disposition worsens them.
+/// High disposition improves prices (`< 1.0` for buying), low disposition worsens them `[hypothesis]`.
 pub fn disposition_price_modifier(disposition: u8) -> f32 {
     let d = f32::from(disposition.min(100));
     (1.25 - 0.005 * d).clamp(0.75, 1.25)
@@ -317,7 +319,7 @@ impl PersuasionWheel {
     }
 
     /// Selects a wedge, applies the disposition delta (clamped `0..=100` and ceiling),
-    /// rotates the 4 wedges clockwise by 1 slot, and returns earned Speechcraft XP.
+    /// rotates the 4 wedges clockwise by 1 slot, and returns earned Speechcraft XP `[hypothesis]`.
     pub fn pick(
         &mut self,
         action: PersuasionAction,
@@ -355,7 +357,7 @@ impl PersuasionWheel {
         }
     }
 
-    /// Offers a gold bribe raising disposition up to `max_disposition` (capped at `100`).
+    /// Offers a gold bribe raising disposition up to `max_disposition` (capped at `100`) `[hypothesis]`.
     pub fn bribe(&mut self, gold_available: i32, bribe_amount: i32, personality: u8) -> BribeResult {
         let cost = bribe_amount.max(10);
         if gold_available < cost || self.disposition >= self.max_disposition {
@@ -381,7 +383,7 @@ impl PersuasionWheel {
 }
 
 
-/// Oblivion lock difficulty tiers and tumbler counts.
+/// Oblivion lock difficulty tiers and tumbler counts `[hypothesis]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum LockTier {
     VeryEasy,
@@ -393,7 +395,8 @@ pub enum LockTier {
 }
 
 impl LockTier {
-    /// Maps a TES4 `XLOC.level` byte (`0..=100`, `255`) to an Oblivion [`LockTier`].
+    /// Maps a TES4 `XLOC.level` byte (`0..=100`, `255`) to an Oblivion [`LockTier`]; the
+    /// tier boundaries are `[hypothesis]`.
     pub const fn from_xloc_level(level: u8) -> Self {
         match level {
             0..=7 => Self::VeryEasy,
@@ -405,6 +408,7 @@ impl LockTier {
         }
     }
 
+    /// Tumblers in a lock of this tier `[hypothesis]`.
     pub const fn tumbler_count(self) -> usize {
         match self {
             Self::VeryEasy => 1,
@@ -416,6 +420,8 @@ impl LockTier {
         }
     }
 
+    /// How much harder this tier makes a pick break or an auto-attempt fail: our own
+    /// scale, not the game's `[hypothesis]`.
     pub const fn difficulty_factor(self) -> f32 {
         match self {
             Self::VeryEasy => 1.0,
@@ -491,14 +497,14 @@ impl LockpickSession {
         security.saturating_add(bonus).min(BASE_SKILL_MAX)
     }
 
-    /// Timing window half-width (normalized `0.0..=1.0`) for catching a tumbler at its apex.
+    /// Timing window half-width (normalized `0.0..=1.0`) for catching a tumbler at its apex `[hypothesis]`.
     pub fn timing_window(security: u8, has_skeleton_key: bool) -> f32 {
         let eff = f32::from(Self::effective_security(security, has_skeleton_key));
         (0.10 + eff * 0.004).clamp(0.10, 0.50)
     }
 
     /// Pick-break chance (`0.0..=1.0`) when missing a tumbler timing window.
-    /// Always `0.0` when holding the Skeleton Key.
+    /// Always `0.0` when holding the Skeleton Key. The curve is `[hypothesis]`.
     pub fn break_chance(security: u8, tier: LockTier, has_skeleton_key: bool) -> f32 {
         if has_skeleton_key {
             return 0.0;
@@ -511,7 +517,7 @@ impl LockpickSession {
         (base * (tier.difficulty_factor() * 0.55)).clamp(0.08, 0.95)
     }
 
-    /// Probability (`0.0..=100.0`) of an Auto-Attempt succeeding.
+    /// Probability (`0.0..=100.0`) of an Auto-Attempt succeeding `[hypothesis]`.
     pub fn auto_attempt_chance(security: u8, tier: LockTier, has_skeleton_key: bool, luck: u8) -> f32 {
         if tier == LockTier::NeedsKey {
             return 0.0;
@@ -529,7 +535,8 @@ impl LockpickSession {
     }
 
     /// Attempts to snap tumbler `index` with normalized `timing_error` (`0.0` = dead center).
-    /// `rng_roll` is a uniform sample in `[0.0, 1.0)`.
+    /// `rng_roll` is a uniform sample in `[0.0, 1.0)`. The experience per tumbler and the
+    /// tumblers kept on a break are `[hypothesis]`.
     pub fn attempt_tumbler(
         &mut self,
         index: usize,
@@ -629,7 +636,7 @@ impl LockpickSession {
 }
 
 
-/// Buy price multiplier (`>= 1.0` typically; clamped `[0.55, 2.50]`).
+/// Buy price multiplier (`>= 1.0` typically; clamped `[0.55, 2.50]`) `[hypothesis]`.
 pub fn buy_price_mult(
     player_mercantile: u8,
     merchant_mercantile: u8,
@@ -643,7 +650,7 @@ pub fn buy_price_mult(
     (base * haggle).clamp(0.55, 2.50)
 }
 
-/// Sell price multiplier (clamped `[0.15, 1.00]`).
+/// Sell price multiplier (clamped `[0.15, 1.00]`) `[hypothesis]`.
 pub fn sell_price_mult(
     player_mercantile: u8,
     merchant_mercantile: u8,
@@ -657,7 +664,7 @@ pub fn sell_price_mult(
     (base * haggle).clamp(0.15, 1.00)
 }
 
-/// Whether a merchant accepts a haggle slider percentage (`0..=50`%).
+/// Whether a merchant accepts a haggle slider percentage (`0..=50`%) `[hypothesis]`.
 pub fn haggle_accepted(
     player_mercantile: u8,
     player_personality: u8,
@@ -686,7 +693,7 @@ pub struct BarterQuote {
     pub mercantile_xp: f32,
 }
 
-/// Evaluates a buy or sell barter transaction with the Oblivion haggle slider.
+/// Evaluates a buy or sell barter transaction with the Oblivion haggle slider `[hypothesis]`.
 #[allow(clippy::too_many_arguments)]
 pub fn evaluate_barter(
     base_value: i32,
@@ -724,7 +731,8 @@ pub fn evaluate_barter(
     }
 }
 
-/// Oblivion training gold cost scaled by the target skill level (`skill * 10..skill * 100` tiers).
+/// Training gold cost scaled by the target skill level (`skill * 10..skill * 100` tiers)
+/// `[hypothesis]`.
 pub const fn training_cost(current_skill: u8) -> i32 {
     let target = (current_skill as i32) + 1;
     let mult = match target {
@@ -791,7 +799,7 @@ pub struct HorseDef {
     pub speed_mult: f32,
 }
 
-/// Effective movement speed multiplier while riding a horse.
+/// Effective movement speed multiplier while riding a horse `[hypothesis]`.
 pub fn mounted_speed_multiplier(horse_speed_mult: f32, player_speed: u8) -> f32 {
     let base = horse_speed_mult.clamp(1.0, 3.0);
     let bonus = 1.0 + f32::from(player_speed.min(100)) * 0.002;
@@ -822,7 +830,7 @@ pub enum FastTravelBlockReason {
 }
 
 /// Evaluates Oblivion fast-travel eligibility. Riding a horse is explicitly permitted
-/// (mounted fast travel transports the player's mount with them).
+/// (mounted fast travel transports the player's mount with them) `[hypothesis]`.
 pub const fn can_fast_travel(check: &FastTravelCheck) -> Result<(), FastTravelBlockReason> {
     if check.in_oblivion_gate_interior {
         return Err(FastTravelBlockReason::OblivionGate);

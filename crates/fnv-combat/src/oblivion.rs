@@ -1321,7 +1321,7 @@ impl AnimPerspective {
         }
     }
 
-    /// [design] Skeleton NIF path candidate.
+    /// Skeleton NIF path. [hypothesis]
     pub const fn skeleton_nif(self) -> &'static str {
         match self {
             Self::FirstPerson => r"meshes\characters\_1stperson\skeleton.nif",
@@ -1338,7 +1338,7 @@ pub enum SpellCastRange {
     Target,
 }
 
-/// Logical combat animation slot resolved to a `.kf` path.
+/// Logical combat animation slot resolved to a `.kf` path. [hypothesis]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatAnimSlot {
     Idle,
@@ -1697,7 +1697,7 @@ const fn combat_anim_path_3p(kind: OblivionWeaponKind, slot: CombatAnimSlot, sne
     }
 }
 
-/// Resolves a candidate Oblivion spellcasting `.kf` path.
+/// Resolves an Oblivion spellcasting `.kf` path. [hypothesis]
 pub const fn spell_cast_anim_path(
     perspective: AnimPerspective,
     range: SpellCastRange,
@@ -1736,9 +1736,10 @@ pub const fn shield_block_anim_path(perspective: AnimPerspective, slot: CombatAn
     }
 }
 
-// ---- `AMMO.MODL` Arrow NIFs --------------------------------
+// ---- `AMMO.MODL` Arrow NIFs --------------------------------------------------
 
-/// [design] Legacy arrow model candidates. Availability depends on the active VFS.
+/// The distinct Oblivion `AMMO.MODL` NIF paths. [hypothesis]
+/// ZERO synthetic mesh primitives are ever allowed.
 pub const AMMO_ARROW_NIFS: &[&str] = &[
     r"meshes\weapons\amber\arrow.nif",
     r"meshes\weapons\bone\arrow.nif",
@@ -1759,19 +1760,19 @@ pub const AMMO_ARROW_NIFS: &[&str] = &[
     r"meshes\weapons\steel\keyshapedarrow.nif",
 ];
 
-/// [design] Default arrow model candidate.
+/// Default iron arrow NIF path. [hypothesis]
 pub const DEFAULT_ARROW_NIF: &str = r"meshes\weapons\iron\arrow.nif";
 
 /// Returns `true` if `path` (case-insensitive, `/` normalized to `\`) matches one
-/// of the 17 Oblivion `AMMO.MODL` NIF paths.
+/// of the Oblivion `AMMO.MODL` NIF paths in [`AMMO_ARROW_NIFS`].
 pub fn is_verified_arrow_nif(path: &str) -> bool {
     let normalized = path.replace('/', "\\").to_ascii_lowercase();
     AMMO_ARROW_NIFS.iter().any(|p| *p == normalized)
 }
 
-// ---- Combat SFX Helpers ------------------------------------
+// ---- Combat SFX Helpers ------------------------------------------------------
 
-/// [design] Weapon swing `swish` SFX path candidate.
+/// Weapon swing `swish` SFX path [hypothesis]
 /// (`sound\fx\wpn\swish\{hand,small,medium,large}\...` — NOT `swing`!).
 pub const fn weapon_swish_sfx(kind: OblivionWeaponKind, variant: u8) -> &'static str {
     match kind {
@@ -1794,7 +1795,7 @@ pub const fn weapon_swish_sfx(kind: OblivionWeaponKind, variant: u8) -> &'static
     }
 }
 
-/// [design] Weapon impact SFX path candidate.
+/// Weapon impact SFX path. [hypothesis]
 pub const fn weapon_hit_sfx(kind: OblivionWeaponKind, flesh: bool, enchanted: bool, variant: u8) -> &'static str {
     match (kind, flesh, enchanted) {
         (OblivionWeaponKind::Blade1H | OblivionWeaponKind::Blade2H, true, true) => match variant % 3 {
@@ -1847,7 +1848,7 @@ pub const fn weapon_hit_sfx(kind: OblivionWeaponKind, flesh: bool, enchanted: bo
     }
 }
 
-/// [design] Weapon draw / unsheathe SFX path candidate.
+/// Weapon draw / unsheathe SFX path. [hypothesis]
 pub const fn weapon_draw_sfx(kind: OblivionWeaponKind, enchanted: bool) -> &'static str {
     match (kind, enchanted) {
         (OblivionWeaponKind::Blade1H, true) => r"sound\fx\wpn\wpn_blade1hand_equip_enchanted.wav",
@@ -1864,7 +1865,7 @@ pub const fn weapon_draw_sfx(kind: OblivionWeaponKind, enchanted: bool) -> &'sta
     }
 }
 
-/// [design] Weapon sheathe / unequip SFX path candidate.
+/// Weapon sheathe / unequip SFX path. [hypothesis]
 pub const fn weapon_sheathe_sfx(kind: OblivionWeaponKind) -> &'static str {
     match kind {
         OblivionWeaponKind::Blade1H => r"sound\fx\wpn\longbladaway.wav",
@@ -1877,7 +1878,7 @@ pub const fn weapon_sheathe_sfx(kind: OblivionWeaponKind) -> &'static str {
     }
 }
 
-/// [design] Block clang SFX path candidate.
+/// Block clang SFX path. [hypothesis]
 pub const fn block_clang_sfx(block_kind: BlockKind, heavy_shield: bool, variant: u8) -> &'static str {
     match (block_kind, heavy_shield) {
         (BlockKind::Shield, true) => match variant % 3 {
@@ -1903,7 +1904,7 @@ pub const fn block_clang_sfx(block_kind: BlockKind, heavy_shield: bool, variant:
     }
 }
 
-/// [design] Armor hit SFX path candidate.
+/// Armor hit SFX path. [hypothesis]
 pub const fn armor_hit_sfx(heavy: bool, variant: u8) -> &'static str {
     if heavy {
         match variant % 6 {
@@ -1926,17 +1927,17 @@ pub const fn armor_hit_sfx(heavy: bool, variant: u8) -> &'static str {
     }
 }
 
-/// [design] Bow draw SFX path candidate.
+/// Bow draw SFX path. [hypothesis]
 pub const fn bow_draw_sfx() -> &'static str {
     r"sound\fx\wpn\wpn_bowdraw.wav"
 }
 
-/// [design] Bow release SFX path candidate.
+/// Bow release SFX path. [hypothesis]
 pub const fn bow_release_sfx() -> &'static str {
     r"sound\fx\wpn\wpn_bowshoot.wav"
 }
 
-/// [design] Arrow impact SFX path candidate.
+/// Arrow impact SFX path. [hypothesis]
 pub const fn bow_impact_sfx(variant: u8) -> &'static str {
     match variant % 3 {
         0 => r"sound\fx\wpn\weaponhit\arrow\wpn_hit_arrow_01.wav",
@@ -1945,7 +1946,7 @@ pub const fn bow_impact_sfx(variant: u8) -> &'static str {
     }
 }
 
-/// [design] Bodyfall / knockdown SFX path candidate.
+/// Bodyfall / knockdown SFX path. [hypothesis]
 pub const fn bodyfall_sfx(heavy: bool, variant: u8) -> &'static str {
     if heavy {
         match variant % 3 {
@@ -1962,7 +1963,7 @@ pub const fn bodyfall_sfx(heavy: bool, variant: u8) -> &'static str {
     }
 }
 
-/// [design] Repair hammer SFX path candidate.
+/// Repair hammer SFX path. [hypothesis]
 pub const fn repair_hammer_sfx(hammer_broke: bool) -> &'static str {
     if hammer_broke {
         r"sound\fx\ui\ui_armorweapon_repairbreak.wav"
@@ -1971,7 +1972,7 @@ pub const fn repair_hammer_sfx(hammer_broke: bool) -> &'static str {
     }
 }
 
-/// [design] Poison application / impact SFX path candidate.
+/// Poison application / impact SFX path. [hypothesis]
 pub const fn poison_apply_sfx() -> &'static str {
     r"sound\fx\spl\spl_poison_cast.wav"
 }
