@@ -1,5 +1,10 @@
 # Design: script extender compatibility (xNVSE, JIP LN, JohnnyGuitar) as native engine code
 
+> **New Vegas's extenders.** This design is for xNVSE, JIP LN and JohnnyGuitar. Oblivion's
+> extender (OBSE, xOBSE) is not designed or built yet; the same line holds for it: its
+> functions as engine code written from its public documentation, no DLL loaded, and its
+> source never read (CLAUDE.md, the charter).
+
 **Status: approved by the owner 2026-10-25, core first.** Written 2026-10-20. The work goes in
 phases on their own branches; the core (compiler, values, registry, events, saves) is broken
 into tasks in `docs/handoff/extender-core-tasks.md`. §8's decisions other than go/no-go are

@@ -2,7 +2,9 @@
 
 Thanks for helping. TES4Forever runs *The Elder Scrolls IV: Oblivion* natively on NVForever's
 clean-room engine and keeps NVForever's clean-room rules, so a few rules here are stricter
-than in most projects. Please read
+than in most projects. It still carries NVForever's *Fallout: New Vegas* support, and the
+rules hold for both games; `#n` above 100 in this file is an issue or pull request of
+[NVForever](https://github.com/LootJunkieAzza/NVForever), where the rule was made. Please read
 **[Clean-room rules](#clean-room-rules)** before you write any code. A pull request that
 breaks them can't be merged, however good it is.
 
@@ -14,12 +16,15 @@ breaks them can't be merged, however good it is.
   menu or launcher).
   Report security problems privately instead: see [SECURITY.md](SECURITY.md).
 - **Fix something or build something.** [docs/status.md](docs/status.md) says what is
-  built and what is partly built, and the open issues say what is left. Every pull
+  built and what is partly built (section 0 for Oblivion; the rest is the New Vegas map
+  inherited from NVForever), and the open issues say what is left. Every pull
   request starts from an issue: open one first (or use an open one) saying what you will
   add or fix, so we can agree on the approach before you spend time on it. Only a typo or
   broken link in the docs can go straight to a pull request.
 - **Document a format or a behaviour** in [docs/spec-notes/](docs/spec-notes/). Notes are
   worth contributing even without code, because they are what the code is written from.
+  Almost every note there today is about New Vegas; Oblivion's are still to be written
+  (#30), so this is where help counts most.
 
 ## Clean-room rules
 
@@ -42,7 +47,10 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    - `[observed]`: measured on your own install or in the running original game. Say how:
      the date, the game and extender versions, the start point and the steps. A claim
      from a probe names a **committed** probe (in a `tools/capture` catalog or in the same
-     pull request) whose printed output contains the values quoted.
+     pull request) whose printed output contains the values quoted. The probes and the
+     capture plugin exist for New Vegas only; an Oblivion `[observed]` fact is one read
+     from the data files and says how (rule 11), until there is a way to record the
+     running game (LEGAL.md, "Sources we use").
    - `[hypothesis]`: not yet verified.
 
    Never invent offsets, opcodes or field meanings. A `[hypothesis]` tag is fine. A guess
@@ -52,7 +60,9 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    - **nv-rs**: don't open it, not even for format facts. Its own policy admits leaked
      debug symbols and translated decompiled code.
    - **niftools `nif.xml`** and **xEdit's definitions**: read them as documentation. Don't
-     generate code from them.
+     generate code from them. (Whether xEdit's TES4 definitions and UESP's gameplay pages,
+     as a source of values, are allowed for Oblivion is with the owner: #33. Ask on the
+     issue before building on either.)
 5. **Take the original's text from the screen, never from the program.** Words the game
    shows that are not in its data files (built-in labels, a terminal's header) are read
    from the load order when it has them. Otherwise a word seen on the original's screen
@@ -163,6 +173,9 @@ people building the same thing:
    (`python tools/smoke run …`) and the parity lab (`python -m fnvlab run`), and report
    the summaries in the pull request. You need your own copy of the game for these. If
    you don't have one, say so in the pull request and the maintainer will run them.
+   Both sets of scenarios are New Vegas's and need a New Vegas `Data` folder. For a
+   change to Oblivion code there is no scenario yet: say in the pull request what you
+   ran in your own copy of Oblivion and what you saw, or that you ran nothing.
 
    **Don't send player reports from development builds.** TES4Forever can send opt-in
    reports to the project's server (docs/design/player-reports.md); they are meant to
@@ -242,7 +255,8 @@ Sign off every commit (`git commit -s`). The `Signed-off-by:` line certifies the
 [Developer Certificate of Origin](https://developercertificate.org/): that you wrote the
 change or otherwise have the right to submit it under the project's licence.
 
-The capture plugin (`tools/capture/nvf_capture`) carries an extra permission under
+The capture plugin (`tools/capture/nvf_capture`, for *Fallout: New Vegas*; there is none
+for Oblivion) carries an extra permission under
 section 7 of the GPL that lets it be loaded into the game and xNVSE
 ([its README](tools/capture/nvf_capture/README.md#source-building-and-licence)). Contributions to it are
 made under the same permission.

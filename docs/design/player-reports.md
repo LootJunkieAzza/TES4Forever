@@ -75,7 +75,7 @@ What exists already and is reused, not rewritten:
 menu, on a player's start only (not with `--data`, `TES4FOREVER_DATA`, a test aid or MO2's
 `--no-dialogs`-style scripted start). Our own words, not the original's:
 
-> **Help fix NVForever?**
+> **Help fix TES4Forever?**
 > NVForever can send a report after each session: the build, your PC's hardware and
 > settings, your mod list, how it ran, the game's log and any problems it noticed.
 > No personal details, no saves.
