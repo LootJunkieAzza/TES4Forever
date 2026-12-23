@@ -143,6 +143,8 @@ TES4Forever follows a clean-room process, in the spirit of OpenMW.
    source too, each use cited by page (owner decision 2026-12-23, #33). That does not
    lift the rules below on game text and on tables of record values: what the load
    order holds is read from the load order.
+   The ruling on xEdit's definitions above holds for its Oblivion (TES4) definitions as it
+   does for New Vegas's (owner decision 2026-12-23, #33).
 2. *The data files of a lawfully purchased copy.* We read the game's own archives and
    plugins and record what is in them: counts, layouts that decode with nothing left
    over, files that can be rewritten byte for byte.
