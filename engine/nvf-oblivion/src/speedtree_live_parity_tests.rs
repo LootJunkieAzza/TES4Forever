@@ -268,6 +268,8 @@ fn corners(cards: &CardMesh, transform: Transform) -> Vec<[f32; 3]> {
         .collect()
 }
 
+type FrondStripIndices = (Vec<u32>, Vec<u32>, Vec<u32>, [u32; 6]);
+
 #[derive(PartialEq)]
 struct Capture {
     positions: Vec<u32>,
@@ -277,7 +279,7 @@ struct Capture {
     bounds: [u32; 6],
     texture: String,
     pixels: Vec<u8>,
-    strip: Option<(Vec<u32>, Vec<u32>, Vec<u32>, [u32; 6])>,
+    strip: Option<FrondStripIndices>,
 }
 
 fn capture(tree: &TreeGeometry, data: &GameData, trim: bool) -> Capture {
@@ -597,7 +599,7 @@ fn fallout_tree_preserves_raw_cards_and_legacy_generator() {
         let cards = parts.cards.unwrap();
         let offsets = uv(&cards.mesh, Mesh::ATTRIBUTE_UV_1);
         assert_eq!(cards.cards.len(), legacy.leaves.len());
-        for (quad, leaf) in offsets.chunks_exact(4).zip(&legacy.leaves) {
+        for (quad, leaf) in offsets.as_chunks::<4>().0.iter().zip(&legacy.leaves) {
             let [w, h] = leaf.size;
             let [x, y] = leaf.pivot;
             assert_eq!(quad[0], [-x * w, -y * h]);
