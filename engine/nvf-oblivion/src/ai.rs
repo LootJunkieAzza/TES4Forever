@@ -383,7 +383,7 @@ pub struct OblivionAiSystemState {
     pub world_initialized: bool,
     pub wander_tick_counter: u64,
     pub clock: Clock,
-    /// Calendar day identity (`days_passed.floor()`) for `completed_daily_packages` (`P2-A2`).
+    /// Calendar day identity (`days_passed.floor()`) for `completed_daily_packages`.
     pub completed_daily_day: Option<i64>,
     /// Live authoritative calendar day synced from the world clock each frame.
     pub current_calendar_day: Option<i64>,
@@ -464,7 +464,7 @@ pub const GUARD_ARREST_PURSUIT_DISTANCE: f32 = 2048.0;
 pub const GUARD_ARREST_COOLDOWN_SECS: f32 = 15.0;
 
 impl OblivionAiSystemState {
-    /// Synchronizes the authoritative calendar day before schedule evaluation (`P2-A2`).
+    /// Synchronizes the authoritative calendar day before schedule evaluation.
     ///
     /// - If `completed_daily_day` is `None` (fresh world or legacy save without day identity),
     ///   adopts `calendar_day` without clearing existing completions (backward-compatible restore).
@@ -990,7 +990,7 @@ pub fn step_scripted_ai(
         }
         npc.combat_target_player = false;
 
-        // P1-A1: Only classified guards (`is_guard == true`) pursue and initiate bounty arrest
+        // Only classified guards (`is_guard == true`) pursue and initiate bounty arrest
         // when the player carries an active bounty in the same cell; civilians never arrest.
         if npc.is_guard
             && state.player_bounty > 0
@@ -1563,11 +1563,11 @@ mod tests {
         sys.player_pos = [320.0, 0.0, 0.0];
         sys.pathgrids.insert(0x200, sample_pathgrid());
 
-        // Baurus starts with an authored Escort package targeting PLAYER_REF in cell 0x100,
+        // The escort starts with an authored Escort package targeting PLAYER_REF in cell 0x100,
         // NOT the synthetic Wander+Sleep schedule.
-        let baurus = FormId(0x0002_3999);
+        let escort = FormId(0x0000_2B21);
         let mut npc = OblivionNpcAiState {
-            form_id: baurus,
+            form_id: escort,
             cell_id: 0x100,
             pos: [0.0, 0.0, 0.0],
             is_guard: true,
@@ -1583,7 +1583,7 @@ mod tests {
             None,
         );
         npc.last_escort_cell = Some(0x100);
-        sys.npcs.insert(baurus, npc);
+        sys.npcs.insert(escort, npc);
 
         // Travel NPC with authored destination must steer toward destination even without Wander.
         let traveler = FormId(0x000A_0002);
@@ -1608,20 +1608,20 @@ mod tests {
         sys.player_bounty = GUARD_BOUNTY_HOSTILE_THRESHOLD;
         step_oblivion_ai_state(&mut sys, 0.25);
 
-        assert_eq!(sys.pending_escort_transitions, vec![(baurus, 0x100, 0x200)]);
-        assert_eq!(sys.pending_dispositions.get(&baurus), Some(&OblivionCombatDisposition::Hostile));
+        assert_eq!(sys.pending_escort_transitions, vec![(escort, 0x100, 0x200)]);
+        assert_eq!(sys.pending_dispositions.get(&escort), Some(&OblivionCombatDisposition::Hostile));
         assert_eq!(sys.npcs[&traveler].current_package, Some(OblivionPackageType::Travel));
         assert!(sys.npcs[&traveler].pos[0] > 1.0, "authored Travel must move toward destination");
 
         // Consume pending outputs and confirm queues are drained and NPC state updated.
         let consumed = consume_pending_ai_outputs(&mut sys);
-        assert_eq!(consumed.escort_transitions, vec![(baurus, 0x100, 0x200)]);
-        assert_eq!(consumed.dispositions.get(&baurus), Some(&OblivionCombatDisposition::Hostile));
+        assert_eq!(consumed.escort_transitions, vec![(escort, 0x100, 0x200)]);
+        assert_eq!(consumed.dispositions.get(&escort), Some(&OblivionCombatDisposition::Hostile));
         assert!(sys.pending_escort_transitions.is_empty());
         assert!(sys.pending_dispositions.is_empty());
         assert!(sys.pending_chatter.is_empty());
-        assert_eq!(sys.npcs[&baurus].current_disposition, OblivionCombatDisposition::Hostile);
-        assert_eq!(sys.npcs[&baurus].current_package, Some(OblivionPackageType::Escort));
+        assert_eq!(sys.npcs[&escort].current_disposition, OblivionCombatDisposition::Hostile);
+        assert_eq!(sys.npcs[&escort].current_package, Some(OblivionPackageType::Escort));
 
         // Verify all required package types map cleanly.
         for ty in [

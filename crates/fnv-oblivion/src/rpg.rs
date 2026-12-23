@@ -6,8 +6,7 @@
 //! stays `None` for FNV).
 //!
 //! Record layouts follow `schemas/oblivion/gameplay.json` (`BSGN`, `CLAS`, `SKIL`)
-//! and match the empirical `Oblivion.esm` sweep from W1.2 (20-byte TES4 headers,
-//! 13 `BSGN`, 111 `CLAS` in `Oblivion.esm` + 1 in `DLCMehrunesRazor.esp`, 21 `SKIL`).
+//! (20-byte TES4 headers) `[hypothesis]`.
 
 use fnv_esm::decode::{decode_sub, DecodeCtx, SubStatus};
 use fnv_esm::raw::Record;
@@ -336,7 +335,7 @@ impl OblivionSkill {
         }
     }
 
-    /// Canonical specialization for this skill [observed: `Oblivion.esm` `SKIL.DATA`].
+    /// Canonical specialization for this skill [hypothesis].
     pub const fn specialization(self) -> OblivionSpecialization {
         match self {
             Self::Armorer
@@ -363,7 +362,7 @@ impl OblivionSkill {
         }
     }
 
-    /// Canonical governing attribute for this skill [observed: `Oblivion.esm` `SKIL.DATA`].
+    /// Canonical governing attribute for this skill [hypothesis].
     pub const fn governing_attribute(self) -> OblivionAttribute {
         match self {
             Self::Blade | Self::Blunt | Self::HandToHand => OblivionAttribute::Strength,
@@ -834,7 +833,8 @@ pub fn starting_health(endurance: u8) -> f32 {
     f32::from(endurance) * STARTING_HEALTH_ENDURANCE_MULT
 }
 
-/// Per-level Health gain = `Endurance * fStatsHealthLevelMult` (`0.1`).
+/// Per-level Health gain = `Endurance * fStatsHealthLevelMult`; the multiplier here is the
+/// neutral stand-in `F_STATS_HEALTH_LEVEL_MULT` until the load order's setting is read (#28).
 pub fn health_gain_per_level(endurance: u8) -> f32 {
     f32::from(endurance) * F_STATS_HEALTH_LEVEL_MULT
 }
@@ -1057,7 +1057,7 @@ impl OblivionCharacterState {
     }
 }
 
-/// Complete serializable Oblivion character RPG state (designed for W1.6 save persistence).
+/// Complete serializable Oblivion character RPG state (designed for save persistence).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OblivionCharacterState {
     pub level: u32,

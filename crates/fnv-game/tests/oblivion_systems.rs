@@ -1,4 +1,4 @@
-//! Comprehensive tests for Oblivion (TES4) Wave 2.4 gameplay systems:
+//! Comprehensive tests for Oblivion (TES4) gameplay systems:
 //! Radiant AI schedules, `PGRD` linked-pathpoint toggles, Crime/Bounty/Arrest,
 //! Persuasion Wheel, Tumbler Lockpicking, Mercantile Barter/Haggle, Training,
 //! Sleep/Wait level-up trigger, Horses, Fast Travel, and FNV zero-regression.

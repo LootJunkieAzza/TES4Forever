@@ -1,4 +1,4 @@
-//! Authentic TES IV: Oblivion Options Menus — supporting BOTH:
+//! TES IV: Oblivion Options Menus — supporting BOTH:
 //! - **Classic (2006) Parchment Layout** (`OblivionUiLayout::Classic`), matching the
 //!   original 2006 Oblivion Video, Audio, Gameplay, Controls, and Keyboard/Mouse/Joystick
 //!   Remapping screens plus our dedicated **TES4F Features & Tweaks** page; and
@@ -40,7 +40,7 @@ use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use nvf_assets::GameData;
 
 // =============================================================================
-// Verified Gate-2 Oblivion BSA Textures (zero guessed paths, zero fake shapes)
+// Oblivion BSA Textures [hypothesis] (zero fake shapes)
 // =============================================================================
 
 const OPTIONS_BSA_PATHS: &[&str] = &[
@@ -108,7 +108,7 @@ pub use nvf_play::oblivion_options_filter::{
 };
 
 // =============================================================================
-// Authentic Oblivion Options Model (Shared by Classic 2006 + Remastered Views)
+// Oblivion Options Model (Shared by Classic 2006 + Remastered Views)
 // =============================================================================
 
 /// Where Options was opened from — governs Return/Esc routing and bottom prompt wording.
@@ -128,7 +128,7 @@ impl OptionsOrigin {
     }
 }
 
-/// Active screen within the authentic Oblivion Options menu.
+/// Active screen within the Oblivion Options menu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OptionsPage {
     /// Classic 2006 parchment Options Hub (`Video`, `Audio`, `Gameplay`, `Controls`,
@@ -228,7 +228,7 @@ impl RemasteredTab {
     }
 }
 
-/// Device page on the authentic Oblivion Controls Remapping screen.
+/// Device page on the Oblivion Controls Remapping screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RemapDevice {
     #[default]
@@ -298,7 +298,7 @@ impl HubAction {
     }
 }
 
-/// All 20 authentic 2006 Oblivion remappable control actions in exact vanilla order.
+/// All 20 2006 Oblivion remappable control actions in vanilla order `[hypothesis]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OblivionAction {
     Forward,
@@ -424,11 +424,11 @@ impl OblivionAction {
     }
 }
 
-/// Unique identifier for every setting row across all 5 authentic Oblivion categories
+/// Unique identifier for every setting row across all 5 Oblivion categories
 /// plus `TES4F Features & Tweaks`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OptionId {
-    // ---- Video / Display (27 authentic 2006 Oblivion rows) ----
+    // ---- Video / Display (27 2006 Oblivion rows) ----
     Resolution,
     Brightness,
     TextureSize,
@@ -457,7 +457,7 @@ pub enum OptionId {
     BloodDecals,
     AntiAliasing,
 
-    // ---- Gameplay (7 authentic 2006 Oblivion rows) ----
+    // ---- Gameplay (7 2006 Oblivion rows) ----
     Difficulty,
     GeneralSubtitles,
     DialogueSubtitles,
@@ -466,7 +466,7 @@ pub enum OptionId {
     SaveOnWait,
     SaveOnTravel,
 
-    // ---- Audio (5 authentic 2006 Oblivion sliders) ----
+    // ---- Audio (5 2006 Oblivion sliders) ----
     MasterVolume,
     VoiceVolume,
     EffectVolume,
@@ -1220,7 +1220,7 @@ pub enum OptionCommand {
     ClearBinding(OblivionAction, RemapDevice),
 }
 
-/// Main state resource for the authentic Oblivion Options UI.
+/// Main state resource for the Oblivion Options UI.
 #[derive(Resource, Default)]
 pub struct OblivionOptionsState {
     pub open: bool,
@@ -3293,7 +3293,7 @@ fn draw_options(
 }
 
 // =============================================================================
-// Classic (2006) Authentic Parchment UI
+// Classic (2006) Parchment UI
 // =============================================================================
 
 fn draw_classic_options(
@@ -3658,7 +3658,7 @@ fn draw_classic_setting_list(
     });
 }
 
-/// Authentic 2006 Oblivion Controls layout: centered Mouse Sensitivity slider,
+/// 2006 Oblivion Controls layout: centered Mouse Sensitivity slider,
 /// Invert Y toggle, Swap Stick Controls (Left Stick: Move / Right Stick: Look), and
 /// bottom-left `Controls` (Remapping) + bottom-right `Return` buttons.
 fn draw_classic_controls(
@@ -3808,7 +3808,7 @@ fn draw_classic_controls(
     });
 }
 
-/// Authentic 2006 Oblivion Controls Remapping table (`< Keyboard >` / `< Mouse >` /
+/// 2006 Oblivion Controls Remapping table (`< Keyboard >` / `< Mouse >` /
 /// `< Joystick >`, all 20 Oblivion actions, vertical gold scrollbar, `Defaults` / `Return`).
 fn draw_classic_remap(
     body: &mut ChildSpawnerCommands,
@@ -4130,7 +4130,7 @@ fn draw_remastered_options(
                         }
                     });
 
-                    // Section subheader with verified BSA filigree accents and gold rule
+                    // Section subheader with BSA filigree accents and gold rule
                     left.spawn((
                         Node {
                             width: Val::Percent(100.0),
@@ -4540,7 +4540,7 @@ fn spawn_remastered_action(
 }
 
 // =============================================================================
-// Shared Authentic Verified-BSA Controls (Gold Sliders, Arrows, Vertical Scrollbar)
+// Shared BSA Controls (Gold Sliders, Arrows, Vertical Scrollbar)
 // =============================================================================
 
 fn spawn_hscroll_arrow(
@@ -4817,7 +4817,7 @@ fn spawn_interactive_vscroll(
 }
 
 // =============================================================================
-// Unit Tests (All 5 Authentic Screens + TES4F Features + Dual Layout + FNV Hiding)
+// Unit Tests (All 5 Screens + TES4F Features + Dual Layout + FNV Hiding)
 // =============================================================================
 
 #[cfg(test)]
@@ -4830,17 +4830,17 @@ mod tests {
 
     #[test]
     fn authentic_categories_match_2006_oblivion_screens_and_tes4f_features() {
-        // Video: all 27 authentic 2006 Oblivion settings in exact order.
+        // Video: all 27 2006 Oblivion settings in exact order.
         assert_eq!(VIDEO_OPTIONS.len(), 27);
         assert_eq!(VIDEO_OPTIONS[0], OptionId::Resolution);
         assert_eq!(VIDEO_OPTIONS[26], OptionId::AntiAliasing);
 
-        // Gameplay: all 7 authentic 2006 Oblivion settings.
+        // Gameplay: all 7 2006 Oblivion settings.
         assert_eq!(GAMEPLAY_OPTIONS.len(), 7);
         assert_eq!(GAMEPLAY_OPTIONS[0], OptionId::Difficulty);
         assert_eq!(GAMEPLAY_OPTIONS[6], OptionId::SaveOnTravel);
 
-        // Audio: all 5 authentic 2006 Oblivion sliders.
+        // Audio: all 5 2006 Oblivion sliders.
         assert_eq!(AUDIO_OPTIONS.len(), 5);
         assert_eq!(AUDIO_OPTIONS[0], OptionId::MasterVolume);
         assert_eq!(AUDIO_OPTIONS[4], OptionId::MusicVolume);
