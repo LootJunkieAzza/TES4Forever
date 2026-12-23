@@ -188,6 +188,17 @@ pub fn read_snapshot_bsa(
     snap
 }
 
+/// The spells to list: each source in order, a spell once.
+fn known_spell_ids(sources: &[&[FormId]]) -> Vec<FormId> {
+    let mut ids: Vec<FormId> = Vec::new();
+    for &id in sources.iter().flat_map(|s| s.iter()) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
 /// Gather known spells & active effects from `Game` + cached `OblivionMagicData`.
 pub fn read_snapshot(
     script: Option<&nvf_play::script::ScriptState>,
@@ -211,21 +222,19 @@ pub fn read_snapshot(
         ch_ref.skill(OblivionSkill::LightArmor),
     );
 
-    let mut ids: Vec<FormId> = Vec::new();
-    if let Some(c) = ch {
-        for &id in &c.known_spells {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-    }
-    if let Some(actor) = g.data.actors.get(&PLAYER_BASE) {
-        for &id in &actor.spells {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-    }
+    let character_spells = ch.map(|c| c.known_spells.as_slice()).unwrap_or_default();
+    let runtime_spells = g
+        .extra
+        .get(&FormId::PLAYER_REF)
+        .map(|e| e.spells.as_slice())
+        .unwrap_or_default();
+    let base_spells = g
+        .data
+        .actors
+        .get(&PLAYER_BASE)
+        .map(|a| a.spells.as_slice())
+        .unwrap_or_default();
+    let ids = known_spell_ids(&[character_spells, runtime_spells, base_spells]);
 
     for id in ids {
         if let Some(sp) = cache.magic.spells.get(&id) {
@@ -729,7 +738,21 @@ pub fn draw_spell_popup(
 
 #[cfg(test)]
 mod tests {
-    use super::format_active_effect_remaining;
+    use super::{format_active_effect_remaining, known_spell_ids};
+    use fnv_sim::FormId;
+
+    #[test]
+    fn known_spells_merge_in_source_order_without_repeats() {
+        let a = [FormId(0x0100_0001), FormId(0x0100_0002)];
+        let b = [FormId(0x0100_0002), FormId(0x0200_0003)];
+        let c = [FormId(0x0100_0001), FormId(0x0300_0004)];
+        let ids = known_spell_ids(&[&a, &b, &c]);
+        assert_eq!(
+            ids,
+            vec![FormId(0x0100_0001), FormId(0x0100_0002), FormId(0x0200_0003), FormId(0x0300_0004)]
+        );
+        assert!(known_spell_ids(&[&[], &[]]).is_empty());
+    }
 
     #[test]
     fn active_effect_duration_formats_cleanly() {
