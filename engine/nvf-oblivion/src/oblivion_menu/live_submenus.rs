@@ -192,7 +192,7 @@ pub struct BarterLive {
     /// Haggle slider position in `0..=40` (`0` = base prices, `40` = max haggle).
     pub haggle_slider: u8,
     pub selected: usize,
-    /// Stable selected row identity validated before debit (`P1-B2`).
+    /// Stable selected row identity validated before debit.
     pub selected_key: Option<BarterRowKey>,
     pub disposition: u8,
     pub status: Option<String>,
@@ -349,9 +349,9 @@ pub enum SubmenuAction {
     BarterHaggleDelta(i8),
     BarterSelect(usize),
     BarterTransact,
-    // Scrollable list viewport controls (`P1-B7`)
+    // Scrollable list viewport controls
     ScrollList { column: u8, delta: i32 },
-    // Guard arrest response (`P1-A1`)
+    // Guard arrest response
     GuardArrestChoice(ArrestChoice),
     // Spell Purchase
     SpellBuy(FormId, String, i32),
@@ -448,7 +448,7 @@ struct OblUiTestAid {
 
 /// Splits cleaned book text into balanced facing pages using a measured line budget
 /// (`max_chars_per_line` × `max_lines_per_page`, reserving space for paragraph breaks and
-/// the title heading on page 1) instead of arbitrary raw character cuts (`ref_31.jpg`, `T107`).
+/// the title heading on page 1) instead of arbitrary raw character cuts (`ref_31.jpg`).
 fn split_book_pages(text: &str, _max_chars_legacy: usize) -> Vec<String> {
     const LINE_CHARS: usize = 36;
     const LINES_PER_PAGE: usize = 16;
@@ -1476,14 +1476,14 @@ fn open_submenus(
     overlay.bump();
 }
 
-/// Shared Persuasion wheel rotation command used by BOTH `KeyR` and the `Rotate` button (`P1-B1`).
+/// Shared Persuasion wheel rotation command used by BOTH `KeyR` and the `Rotate` button.
 fn apply_persuasion_rotate(p: &mut PersuasionLive, ui_sfx: &mut MessageWriter<PlayOblivionUiSfx>) {
     p.wheel.wedges.rotate_right(1);
     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::PersuasionRotate));
     p.status = Some("Rotated wheel".to_string());
 }
 
-/// Hover observer tracking active Persuasion quadrant highlight (`P1-B1`).
+/// Hover observer tracking active Persuasion quadrant highlight.
 fn on_submenu_hover(
     over: On<PointerOver>,
     btns: Query<&SubmenuAction>,
@@ -1873,7 +1873,7 @@ fn on_submenu_action_click(
             if let Some(ActiveOblivionSubmenu::Persuasion(p)) = overlay.active.as_mut() {
                 let cost = uesp_bribe_cost_with_gmst(p.npc_level, p.speechcraft, bribe_g);
                 let have = player_gold_peek(sim.as_deref());
-                // Apply bribe on a copy and commit to `p.wheel` ONLY after gold debit succeeds (`P1-B1`).
+                // Apply bribe on a copy and commit to `p.wheel` ONLY after gold debit succeeds.
                 let mut wheel_copy = p.wheel.clone();
                 let res = wheel_copy.bribe(have, cost, p.personality);
                 if res.accepted {
@@ -1986,7 +1986,7 @@ fn on_submenu_action_click(
                 } else if let Some(s) = sim.as_deref_mut() {
                     let source = if b.buy_tab { b.actor } else { FormId::PLAYER_REF };
                     let dest = if b.buy_tab { FormId::PLAYER_REF } else { b.actor };
-                    // Rebuild stable sorted rows and validate selected identity before debit (`P1-B2`).
+                    // Rebuild stable sorted rows and validate selected identity before debit.
                     let rows = build_barter_rows(
                         s,
                         b.buy_tab,
@@ -2359,7 +2359,7 @@ fn on_submenu_action_click(
                     return;
                 };
                 // Validate Mortar & Pestle, skill-tier ingredient count, and shared effects WITHOUT
-                // awarding Alchemy XP before the output item is persisted (`P1-09`).
+                // awarding Alchemy XP before the output item is persisted.
                 let crafted = match preview_craft_alchemy(obl, &ing_defs, &loadout, &cache.magic) {
                     Ok(c) => c,
                     Err(err) => {
@@ -2370,7 +2370,7 @@ fn on_submenu_action_click(
                     }
                 };
                 // Persist an exact generated potion/poison with ALL crafted effects, magnitudes,
-                // durations, and poison flag through `OblivionMagicRuntime` (`P1-B4`).
+                // durations, and poison flag through `OblivionMagicRuntime`.
                 // Never substitute an unrelated vanilla ALCH template!
                 let Some(rt_magic) = magic_rt.as_deref_mut() else {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -3031,7 +3031,7 @@ fn on_submenu_action_click(
                             slot.soul = SoulLevel::None;
                         }
                     }
-                    // Commit strictly against the selected weapon instance (`P1-B6`).
+                    // Commit strictly against the selected weapon instance.
                     rt.set_instance_charge(
                         item.key.form_id,
                         item.key.instance_key,
@@ -3310,7 +3310,7 @@ fn draw_submenu_overlay(
                 spawn_persuasion_wheel_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Barter(b) => {
-                // Stable sorted row model — NEVER substitutes player stock when merchant is empty (`P1-B2`).
+                // Stable sorted row model — NEVER substitutes player stock when merchant is empty.
                 let p_merc = script
                     .as_deref()
                     .and_then(|s| s.rt.as_ref())
@@ -3428,7 +3428,7 @@ fn draw_submenu_overlay(
                     .iter()
                     .filter_map(|s| s.as_ref().map(|(id, _)| *id))
                     .collect();
-                // Route preview through the same `preview_craft_alchemy` recipe result as commit (`P1-B4`).
+                // Route preview through the same `preview_craft_alchemy` recipe result as commit.
                 let (shared_effects, all_harmful) = {
                     let crafted_preview = sim.as_deref().and_then(|s| {
                         let obl = script
@@ -3516,7 +3516,7 @@ fn draw_submenu_overlay(
                     result_effects: shared_effects,
                     status: al.status.clone(),
                 };
-                // All Alchemy controls (`ToggleIngredient`, `Create`, `Exit`) live inside the frame — no duplicate bottom strip (`T113 P0`).
+                // All Alchemy controls (`ToggleIngredient`, `Create`, `Exit`) live inside the frame — no duplicate bottom strip.
                 spawn_alchemy_panel_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Spellmaking(sm) => {
@@ -3606,7 +3606,7 @@ fn draw_submenu_overlay(
                 spawn_enchanting_altar_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Recharge(rc) => {
-                // Per-item enchanted weapon list with individual charge ratios (`P1-B6`).
+                // Per-item enchanted weapon list with individual charge ratios.
                 let rows = sim
                     .as_deref()
                     .map(|s| collect_rechargeable_items(s, magic_rt.as_deref(), &cache.magic, lo))
@@ -3675,7 +3675,7 @@ fn draw_submenu_overlay(
                 );
             }
             ActiveOblivionSubmenu::GuardArrest(ga) => {
-                // Authentic transparent full-screen Oblivion Guard Arrest Dialogue:
+                // Transparent full-screen Oblivion Guard Arrest Dialogue:
                 // zero opaque card covering the guard's face, floating arrest subtitle
                 // at bottom-center, choices at bottom-left, guard name at bottom-right.
                 root.spawn(Node {

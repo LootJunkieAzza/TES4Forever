@@ -1,4 +1,4 @@
-//! Unit tests for Oblivion (TES4) Wave 9.1 chargen hooks, crafting/service
+//! Unit tests for Oblivion (TES4) chargen hooks, crafting/service
 //! wrappers, Dark Fissure Black Soul Gem altar, and console command parity.
 
 use std::collections::BTreeSet;
@@ -19,13 +19,13 @@ use fnv_game::oblivion_chargen::{
     MISC_REPAIR_HAMMER, MISC_VARLA_STONE, SLGM_AZURAS_STAR, SLGM_BLACK_EMPTY,
     };
 // Made-up records for the fixture: the engine no longer names the game's own (#28, #29).
-const QUEST_MQ01: FormId = FormId(0x0000_2A02);
-const QUEST_MG11_NECRO_MOON: FormId = FormId(0x0000_2A08);
+const QUEST_START: FormId = FormId(0x0000_2A02);
+const QUEST_ALTAR: FormId = FormId(0x0000_2A08);
 const SLGM_EMPTY_GRAND: FormId = FormId(0x0000_2A0A);
 const SLGM_FILLED_GRAND: FormId = FormId(0x0000_2A0B);
-const MQ01_EXIT_STAGE: i32 = 10;
-const MG11_PRE_ALTAR_STAGE: i32 = 20;
-const MG11_POST_ALTAR_STAGE: i32 = 30;
+const START_EXIT_STAGE: i32 = 10;
+const PRE_ALTAR_STAGE: i32 = 20;
+const POST_ALTAR_STAGE: i32 = 30;
 
 use fnv_game::oblivion_magic::{
     ApparatusLoadout, CastDelivery, EffectItemDef, EnchantSource, EnchantTarget, InventorySoulGem, MagicSchool, OblivionMagicData,
@@ -47,8 +47,8 @@ const TEST_DOOR_BASE: FormId = FormId(0x0000_6000);
 const TEST_DOOR_REF: FormId = FormId(0x0000_6001);
 const TEST_ITEM: FormId = FormId(0x0000_7001);
 const TEST_RACE: FormId = FormId(0x0000_0D19);
-const TEST_CLASS: FormId = FormId(0x0002_378A);
-const TEST_BIRTHSIGN: FormId = FormId(0x0002_2A63);
+const TEST_CLASS: FormId = FormId(0x0000_2B17);
+const TEST_BIRTHSIGN: FormId = FormId(0x0000_2B19);
 const TEST_SPELL: FormId = FormId(0x0000_8001);
 
 fn push_record(
@@ -187,32 +187,32 @@ fn synthetic_plugin_bytes(tes4: bool) -> Vec<u8> {
     );
     push_grup(&mut out, b"NPC_", 0, tes4, &npc_body);
 
-    // QUST records for MQ01 (stage 88) and MG11NecroMoon (stages 50, 60)
+    // Two made-up quests with stages
     let mut qust_body = Vec::new();
     if tes4 {
         push_record(
             &mut qust_body,
             b"QUST",
-            QUEST_MQ01.0,
+            QUEST_START.0,
             true,
             &[
-                (b"EDID", b"MQ01\0"),
+                (b"EDID", b"TestStartQuest\0"),
                 (b"DATA", &[1u8, 50u8]),
-                (b"INDX", &(MQ01_EXIT_STAGE as i16).to_le_bytes()),
+                (b"INDX", &(START_EXIT_STAGE as i16).to_le_bytes()),
                 (b"QSDT", &[0u8]),
             ],
         );
         push_record(
             &mut qust_body,
             b"QUST",
-            QUEST_MG11_NECRO_MOON.0,
+            QUEST_ALTAR.0,
             true,
             &[
-                (b"EDID", b"MG11NecroMoon\0"),
+                (b"EDID", b"TestAltarQuest\0"),
                 (b"DATA", &[1u8, 50u8]),
-                (b"INDX", &(MG11_PRE_ALTAR_STAGE as i16).to_le_bytes()),
+                (b"INDX", &(PRE_ALTAR_STAGE as i16).to_le_bytes()),
                 (b"QSDT", &[0u8]),
-                (b"INDX", &(MG11_POST_ALTAR_STAGE as i16).to_le_bytes()),
+                (b"INDX", &(POST_ALTAR_STAGE as i16).to_le_bytes()),
                 (b"QSDT", &[0u8]),
             ],
         );
@@ -580,7 +580,7 @@ fn chargen_race_class_birthsign_validation_and_pools() {
     apply_class_menu(
         &mut game,
         ClassSelection {
-            class: Some(FormId(0x0002_378B)),
+            class: Some(FormId(0x0000_2B18)),
             specialization: OblivionSpecialization::Combat,
             favored_attributes: [OblivionAttribute::Endurance, OblivionAttribute::Intelligence],
             major_skills: [
@@ -651,8 +651,8 @@ fn chargen_magicka_bonus_stacks_both_orders_and_preserves_effects() {
     assert_eq!(sb.magicka_bonus, 275.0);
     assert_eq!(sb.max_magicka(), 375.0);
 
-    // Re-picking Birthsign (+150 -> +50 Mage) replaces ONLY the sign bonus
-    apply_birthsign_menu(&mut game_b, FormId(0x0001_FD93), 50.0).expect("re-sign B");
+    // Re-picking Birthsign (+150 -> +50) replaces ONLY the sign bonus
+    apply_birthsign_menu(&mut game_b, FormId(0x0000_2B11), 50.0).expect("re-sign B");
     let sb2 = game_b.player.oblivion.as_ref().expect("state B2");
     assert_eq!(sb2.magicka_bonus, 175.0);
     assert_eq!(sb2.max_magicka(), 275.0);

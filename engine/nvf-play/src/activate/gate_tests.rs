@@ -95,10 +95,10 @@ fn deceptive_and_renamed_activators_never_dispatch_by_edid_and_run_on_activate_s
     }
 
     let cases = [
-        (0x0000_1001u32, 0x0000_2001u32, "AyleidWell01"),
-        (0x0000_1002u32, 0x0000_2002u32, "DoomstoneTower01"),
-        (0x0000_1003u32, 0x0000_2003u32, "RunestoneHestra01"),
-        (0x0000_1004u32, 0x0000_2004u32, "ARTrapSwingBladeONCE01"),
+        (0x0000_1001u32, 0x0000_2001u32, "AyleidWellSyntheticA"),
+        (0x0000_1002u32, 0x0000_2002u32, "DoomstoneSyntheticB"),
+        (0x0000_1003u32, 0x0000_2003u32, "RunestoneSyntheticC"),
+        (0x0000_1004u32, 0x0000_2004u32, "ARTrapSyntheticD"),
         (0x0000_1005u32, 0x0000_2005u32, "SynthRenamedPillar01"),
     ];
     let mut actis = Vec::new();

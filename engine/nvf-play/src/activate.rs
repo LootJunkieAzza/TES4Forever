@@ -74,20 +74,25 @@ pub enum OblivionActivateKind {
     Horse,
     WelkyndStone,
     VarlaStone,
-    DungeonTrap,
     Pickpocket,
 }
 
 /// Bevy message emitted by [`activate`] when the player activates an Oblivion-specific
-/// interactable (flora, bed or pickpocket target).
-/// Generic `ACTI` records fall through to their winning `OnActivate` script.
-/// Never emitted in FNV/TTW.
+/// interactable (a plant, a bed, a horse, or a
+/// pickpocket target). Never emitted for New Vegas.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct OblivionActivateEvent {
     pub reference: u32,
     pub base: u32,
     pub kind: OblivionActivateKind,
     pub name: String,
+}
+
+/// Whether a creature can be ridden: its `CREA` record's own type field says horse
+/// [documented: docs/spec-notes/oblivion-creature-type.md]. No FormID or Editor ID decides it.
+fn is_oblivion_horse_base(game: Option<&fnv_game::Game>, base_id: FormId) -> bool {
+    game.and_then(|g| g.data.actors.get(&base_id))
+        .is_some_and(|d| &d.sig == b"CREA" && d.creature_type == Some(fnv_game::oblivion_systems::TES4_CREATURE_HORSE))
 }
 
 /// Classifies an activation target into an [`OblivionActivateKind`].
@@ -129,6 +134,9 @@ fn classify_oblivion_target_inner(
         })
     {
         return Some(OblivionActivateKind::Bed);
+    }
+    if sig == Some(*b"CREA") && is_oblivion_horse_base(game, base_id) {
+        return Some(OblivionActivateKind::Horse);
     }
     None
 }
@@ -763,6 +771,12 @@ impl TargetPicker<'_,'_,'_>{
                         // An actor's shown name, never its base's Editor ID (#3445): one with no
                         // name in its template chain is prompted for without one.
                         let name = sim.ref_shown_name(rt.as_deref().map(|rt| &rt.game), id).unwrap_or_default().to_string();
+                        if nvf_assets::data::oblivion_game()
+                            && sim.is_creature(id)
+                            && sim.base_of(id).is_some_and(|b| is_oblivion_horse_base(rt.as_deref().map(|rt| &rt.game), b))
+                        {
+                            return (name, Action::Custom("Ride".into()));
+                        }
                         // The player's tweak marks someone not yet spoken to [design: docs/design/tweaks.md].
                         let unspoken = rt.as_deref().is_some_and(|rt| rt.game.tweaks.mark_unspoken && !rt.game.extra.get(&FormId(id)).is_some_and(|e| e.talked_to_pc));
                         let name = if unspoken { format!("{name} *") } else { name };
@@ -1550,7 +1564,8 @@ pub(crate) fn activate(
         info!("activate 0x{:08X} {}: nothing to do (an inaccessible door)", t.form_id, t.name);
         return;
     }
-    // Native Oblivion interactables. Scripted doors continue to the normal activation path.
+    // Oblivion interactable dispatch (plants, horses, beds).
+    // Scripted doors and generic activators continue to the normal activation path.
     if nvf_assets::data::oblivion_game() {
         let game_ref = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
         if let Some(kind) = classify_oblivion_target(&sim, game_ref, t.form_id, &t.action) {

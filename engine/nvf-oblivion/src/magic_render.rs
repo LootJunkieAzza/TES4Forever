@@ -67,7 +67,7 @@ pub const OBLIVION_IMPACT_SEQUENCES: &[&str] = &[
 /// for Oblivion spell cast visuals.
 pub const OBLIVION_CAST_SEQUENCES: &[&str] = &["SpecialIdle_Cast", "Cast"];
 
-/// Summon AI combat & follow tuning constants (`M4`).
+/// Summon AI combat & follow tuning constants.
 pub const SUMMON_AGGRO_RADIUS: f32 = 900.0;
 pub const SUMMON_MELEE_REACH: f32 = 110.0;
 pub const SUMMON_FOLLOW_DISTANCE: f32 = 115.0;
@@ -158,7 +158,7 @@ pub fn summon_spawn_position(feet: [f32; 3], heading: f32) -> [f32; 3] {
     ]
 }
 
-/// Returns preferred player skeleton bone candidates for attaching a `BoundSlot` (`M4`).
+/// Returns preferred player skeleton bone candidates for attaching a `BoundSlot`.
 pub const fn bound_slot_bone_candidates(slot: BoundSlot) -> &'static [&'static str] {
     match slot {
         BoundSlot::Weapon => &["Weapon", "Bip01 R Hand"],
@@ -275,7 +275,7 @@ pub fn efsh_tinted_material(
     out
 }
 
-/// Applies translucent alpha fade for `Invisibility` / `Chameleon` (`M3`).
+/// Applies translucent alpha fade for `Invisibility` / `Chameleon`.
 pub fn stealth_cloak_material(base_mat: &NifMaterial, alpha: f32) -> NifMaterial {
     let mut out = base_mat.clone();
     let a = alpha.clamp(0.08, 1.0);
@@ -481,27 +481,27 @@ impl ActiveOblivionEfshOverlays {
     }
 }
 
-/// Live Night-Eye state tracked for M3 (`NEYE`).
+/// Live Night-Eye state (`NEYE`).
 #[derive(Resource, Debug, Default)]
 pub struct OblivionNightEyeState {
     pub active: bool,
     pub light_entity: Option<Entity>,
 }
 
-/// Live orbiting `Light` (`LGHT`) spell entity tracked for M3.
+/// Live orbiting `Light` (`LGHT`) spell entity.
 #[derive(Resource, Debug, Default)]
 pub struct OblivionSpellLightState {
     pub light_entity: Option<Entity>,
     pub phase_secs: f32,
 }
 
-/// Live `Telekinesis` (`TELE`) extra grab reach exposed for activation (`M3`).
+/// Live `Telekinesis` (`TELE`) extra grab reach exposed for activation.
 #[derive(Resource, Debug, Default)]
 pub struct OblivionTelekinesisState {
     pub extra_reach_units: f32,
 }
 
-/// Tracks non-destructive player material alpha cloak for `Invisibility` / `Chameleon` (`M3`).
+/// Tracks non-destructive player material alpha cloak for `Invisibility` / `Chameleon`.
 #[derive(Resource, Debug, Default)]
 pub struct OblivionPlayerCloakState {
     pub applied_alpha: Option<f32>,

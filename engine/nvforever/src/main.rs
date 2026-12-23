@@ -1383,7 +1383,7 @@ fn parse_vec<const N: usize>(s: &str) -> Option<[f32; N]> {
 }
 
 /// Resolves an exterior `--cell` argument to a grid coordinate, switching `world` to a
-/// matching cell's worldspace or Oblivion child worldspace when needed (`T115 P0 R49/R51/R55/R60`).
+/// matching cell's worldspace or Oblivion child worldspace when needed.
 /// Keeps exact FNV/TTW lookup behavior first.
 fn resolve_exterior_cell_or_world(world: &mut WorldData, name: &str) -> Option<(i32, i32)> {
     let trimmed = name.trim();

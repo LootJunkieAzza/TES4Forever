@@ -1,4 +1,4 @@
-//! Oblivion (TES4) Sleep / Wait interactive pointer controls (`T141` / `P1-B3`).
+//! Oblivion (TES4) Sleep / Wait interactive pointer controls.
 //!
 //! Included as a private submodule of `nvf_play::wait` so it can attach the existing
 //! `SliderTrack`, `WaitButton(Command::Accept / Cancel)`, `ui_pointer::Button`, and

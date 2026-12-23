@@ -197,7 +197,7 @@ pub const OBLIVION_ELEMENT_CODES: &[(&str, u16)] = &[
 
 /// Complete PC list of Oblivion XML entities and numerical values
 /// `[documented: UESP CS List of XML Entities]` plus `&nothing;` and `&DownloadsMenu;`
-/// `[observed: Oblivion - Misc.bsa menus\options\video_menu.xml, downloads_menu.xml]`.
+/// `[hypothesis]`.
 pub const OBLIVION_XML_ENTITIES: &[(&str, u16)] = &[
     ("AlchemyMenu", 0x0410),
     ("AudioMenu", 0x03F9),

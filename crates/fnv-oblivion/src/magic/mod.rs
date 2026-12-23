@@ -9,7 +9,7 @@
 //!    `(1.4 - 0.012 * skill).max(0.2)`, mastery tier gating, armor
 //!    spell-effectiveness (`85%..=95%` armored, `100%` unarmored), and skill XP.
 //! 2. Delivery modes (`OnSelf`, `OnTouch`, `OnTarget`) returning projectile /
-//!    reach / AoE specs for W2.5 VFX & combat hit hooks.
+//!    reach / AoE specs for VFX & combat hit hooks.
 //! 3. Active magic effect tracker with duration timers, refresh/stacking,
 //!    `Dispel`, `SpellReflect %`, `SpellAbsorb %` (restores Magicka), and
 //!    `ResistMagic` / elemental resistances clamped to `0..=100%`.
@@ -18,15 +18,15 @@
 //! 5. Alchemy potion & poison crafting with the 4-apparatus system
 //!    (Mortar & Pestle required, Calcinator, Retort, Alembic), 2–4 ingredient
 //!    effect matching (1 at Master 100), perk visibility (1/2/3/4), and
-//!    Potion vs Poison classification feeding W2.1 `weapon_poison`.
+//!    Potion vs Poison classification feeding `weapon_poison`.
 //! 6. Soul Trap capture (Petty 150 .. Grand 1600, Black Soul Gems for NPCs,
 //!    reusable Azura's Star), weapon recharging, Varla Stone, and Welkynd Stone.
 //! 7. Spellmaking & Enchanting altars (Soul Gem or Sigil Stone), plus
 //!    single-use Scrolls and charge-consuming Staves.
 //!
 //! TES4 record decoders (`MGEF`, `SPEL`, `ENCH`, `ALCH`, `INGR`, `APPA`,
-//! `SLGM`, `SGST`, `EFIT`) match the byte layouts empirically verified against
-//! `Oblivion.esm` (where `EFID`/`EFIT` reference 4-byte `MGEF` editor IDs,
+//! `SLGM`, `SGST`, `EFIT`) assume these byte layouts for
+//! `Oblivion.esm` `[hypothesis]` (where `EFID`/`EFIT` reference 4-byte `MGEF` editor IDs,
 //! `MGEF.DATA` is 36 or 64 bytes, `EFIT` is 24 bytes, `APPA.DATA` is 13 bytes
 //! with quality `10..=100`, and `SGST.DATA` is 9 bytes).
 
@@ -43,14 +43,14 @@ pub const SPELL_COST_MULT_BASE: f32 = 1.4;
 /// Spell-cost multiplier slope per skill level (`-0.012`).
 pub const SPELL_COST_MULT_PER_SKILL: f32 = 0.012;
 
-/// Minimum spell effectiveness while wearing armor (80% at low armor skill, `GAP-11`).
+/// Minimum spell effectiveness while wearing armor (80% at low armor skill).
 /// [documented: UESP Oblivion:Magic Overview]
 pub const ARMOR_SPELL_EFFECTIVENESS_MIN: f32 = 0.80;
 /// Maximum spell effectiveness while wearing armor (hard-capped at 95% at armor skill 50–100).
 /// [documented: UESP Oblivion:Magic Overview]
 pub const ARMOR_SPELL_EFFECTIVENESS_MAX: f32 = 0.95;
 
-/// Maximum Magicka cost per strike for a custom enchanted weapon at an Altar of Enchanting (`GAP-17`).
+/// Maximum Magicka cost per strike for a custom enchanted weapon at an Altar of Enchanting.
 /// [documented: UESP Oblivion:Enchanting]
 pub const MAX_WEAPON_ENCHANT_STRIKE_COST: f32 = 85.0;
 
@@ -103,7 +103,7 @@ pub const AV_RESIST_PARALYSIS: i32 = 66;
 pub const AV_RESIST_POISON: i32 = 67;
 pub const AV_RESIST_SHOCK: i32 = 68;
 
-/// TES4 `MGEF.DATA.flags` bit masks [observed: `Oblivion.esm`].
+/// TES4 `MGEF.DATA.flags` bit masks [hypothesis].
 pub const MGEF_FLAG_HOSTILE: u32 = 1 << 0;
 pub const MGEF_FLAG_RECOVER: u32 = 1 << 1;
 pub const MGEF_FLAG_DETRIMENTAL: u32 = 1 << 2;
@@ -133,10 +133,10 @@ pub const ENCHANTING_GOLD_MULT: f32 = 10.0;
 /// Maximum simultaneously active potions in Oblivion (`[documented: UESP Oblivion Potions]`).
 pub const MAX_ACTIVE_POTIONS: usize = 4;
 
-/// Verified potion drinking SFX VFS path (`[observed: Oblivion - Sounds.bsa]`).
+/// Potion drinking SFX VFS path (`[hypothesis]`).
 pub const POTION_DRINK_SOUND_VFS: &str = "sound\\fx\\itm\\itm_potion_down.wav";
 
-/// Verified poison application/cast SFX VFS path (`[observed: Oblivion - Sounds.bsa]`).
+/// Poison application/cast SFX VFS path (`[hypothesis]`).
 pub const POISON_APPLY_SOUND_VFS: &str = "sound\\fx\\spl\\spl_poison_cast.wav";
 
 // ---- Core Enums --------------------------------------------------------------

@@ -81,13 +81,13 @@ fn oblivion_messagebox_message_menus_and_ctda_224_228_229() {
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
 
-    let mage = FormId(0x0001_FD93);
-    let warrior = FormId(0x0001_FD9D);
-    let acrobat = FormId(0x0002_37A8);
-    let barbarian = FormId(0x0002_3788);
+    let sign_a = FormId(0x0000_2B11);
+    let sign_b = FormId(0x0000_2B12);
+    let class_a = FormId(0x0000_2B13);
+    let class_b = FormId(0x0000_2B14);
     let obl_state = OblivionCharacterState {
-        birthsign: Some(mage),
-        class: Some(acrobat),
+        birthsign: Some(sign_a),
+        class: Some(class_a),
         specialization: OblivionSpecialization::Stealth,
         ..Default::default()
     };
@@ -135,10 +135,10 @@ fn oblivion_messagebox_message_menus_and_ctda_224_228_229() {
         params: p1,
         rhs: Operand::Value(1.0),
     };
-    assert!(eval_one(&mut g, cond(obl::CTDA_GET_IS_BIRTHSIGN, vec![ArgValue::Value(Value::Ref(mage.0))]), "t"));
-    assert!(!eval_one(&mut g, cond(obl::CTDA_GET_IS_BIRTHSIGN, vec![ArgValue::Value(Value::Ref(warrior.0))]), "t"));
-    assert!(eval_one(&mut g, cond(obl::CTDA_GET_IS_CLASS, vec![ArgValue::Value(Value::Ref(acrobat.0))]), "t"));
-    assert!(!eval_one(&mut g, cond(obl::CTDA_GET_IS_CLASS, vec![ArgValue::Value(Value::Ref(barbarian.0))]), "t"));
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_IS_BIRTHSIGN, vec![ArgValue::Value(Value::Ref(sign_a.0))]), "t"));
+    assert!(!eval_one(&mut g, cond(obl::CTDA_GET_IS_BIRTHSIGN, vec![ArgValue::Value(Value::Ref(sign_b.0))]), "t"));
+    assert!(eval_one(&mut g, cond(obl::CTDA_GET_IS_CLASS, vec![ArgValue::Value(Value::Ref(class_a.0))]), "t"));
+    assert!(!eval_one(&mut g, cond(obl::CTDA_GET_IS_CLASS, vec![ArgValue::Value(Value::Ref(class_b.0))]), "t"));
     let spec_cond = Condition {
         cmp: Cmp::Eq,
         or: false,
@@ -167,7 +167,7 @@ fn fnv_mode_keeps_0x10db_and_ctda_224_unmodified() {
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
     let obl_state = OblivionCharacterState {
-        birthsign: Some(FormId(0x0001_FD93)),
+        birthsign: Some(FormId(0x0000_2B11)),
         ..Default::default()
     };
     g.player.oblivion = Some(obl_state);
@@ -182,7 +182,7 @@ fn fnv_mode_keeps_0x10db_and_ctda_224_unmodified() {
         or: false,
         run_on: RunOn::Subject,
         function: 224,
-        params: vec![ArgValue::Value(Value::Ref(0x0001_FD93))],
+        params: vec![ArgValue::Value(Value::Ref(0x0000_2B11))],
         rhs: Operand::Value(1.0),
     };
     assert!(!eval_one(&mut g, c, "fnv"));
@@ -209,16 +209,16 @@ fn env_gated_headless_chargen_smoke() {
     let data = GameData::build(&lo, &schema, table, &functions, &refs);
     assert!(data.is_oblivion());
 
-    let chargen_quest = FormId(0x0002_466E);
-    let chargen_script = FormId(0x0002_480B);
+    let chargen_quest = FormId(0x0000_2B15);
+    let chargen_script = FormId(0x0000_2B16);
     assert!(data.quests.contains_key(&chargen_quest), "CharacterGen quest present");
     assert!(data.scripts.contains_key(&chargen_script), "CharGenQuest script present");
 
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
     let obl_state = OblivionCharacterState {
-        birthsign: Some(FormId(0x0001_FD93)), // The Mage
-        class: Some(FormId(0x0002_37A8)),     // Acrobat
+        birthsign: Some(FormId(0x0000_2B11)),
+        class: Some(FormId(0x0000_2B13)),
         specialization: OblivionSpecialization::Stealth,
         ..Default::default()
     };
@@ -257,8 +257,8 @@ fn env_gated_headless_chargen_smoke() {
         }
     }
     eprintln!("Headless CharacterGen INFO matches: CTDA224={matched_224} CTDA228={matched_228} CTDA229={matched_229}");
-    assert!(matched_224 >= 1, "Mage birthsign INFO condition must pass");
-    assert!(matched_228 >= 1, "Acrobat class INFO condition must pass");
+    assert!(matched_224 >= 1, "The birthsign INFO condition must pass");
+    assert!(matched_228 >= 1, "The class INFO condition must pass");
     assert!(matched_229 >= 1, "Stealth specialization INFO condition must pass");
 
     // Verify none of the 6 CharacterGen blocker opcodes landed in unhandled.
@@ -309,8 +309,8 @@ fn oblivion_w2_3_all_14_collisions_and_p0_p1_state() {
     let mut g = Game::new(&data, world, GameConfig::default());
     g.player.oblivion = Some(OblivionCharacterState::default());
 
-    let faction = FormId(0x0002_228F);
-    let faction2 = FormId(0x0002_2290);
+    let faction = FormId(0x0000_2B1A);
+    let faction2 = FormId(0x0000_2B1B);
     let gate = FormId(0x0003_C001);
     let horse = FormId(0x0004_1001);
     let shader = FormId(0x0005_2001);
@@ -463,14 +463,14 @@ fn oblivion_w3_3_p2_opcodes_hidden_collisions_and_ctdas() {
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
     g.player.oblivion = Some(OblivionCharacterState {
-        class: Some(FormId(0x0002_37A8)),
+        class: Some(FormId(0x0000_2B13)),
         ..Default::default()
     });
 
-    let faction = FormId(0x0002_228F);
+    let faction = FormId(0x0000_2B1A);
     let victim = FormId(0x0001_0100);
     let npc = FormId(0x0001_0200);
-    let warrior_class = FormId(0x0002_3784);
+    let other_class = FormId(0x0000_2B1E);
 
     let cond = |func, params, cmp, rhs| Condition {
         cmp,
@@ -508,12 +508,12 @@ fn oblivion_w3_3_p2_opcodes_hidden_collisions_and_ctdas() {
     // 0x10F0 SetClass per-actor override read by GetIsClass / GetPCIsClass
     let mut set_cls_ctx = test_ctx(obl::OP_SET_CLASS);
     set_cls_ctx.on = Some(npc);
-    let _ = g.call_function(&set_cls_ctx, &[ArgValue::Value(Value::Ref(warrior_class.0))]);
-    assert_eq!(g.oblivion_scripts.actor_class_overrides.get(&npc), Some(&warrior_class));
+    let _ = g.call_function(&set_cls_ctx, &[ArgValue::Value(Value::Ref(other_class.0))]);
+    assert_eq!(g.oblivion_scripts.actor_class_overrides.get(&npc), Some(&other_class));
     let mut get_cls_ctx = test_ctx(obl::OP_GET_IS_CLASS);
     get_cls_ctx.on = Some(npc);
-    assert_eq!(g.call_function(&get_cls_ctx, &[ArgValue::Value(Value::Ref(warrior_class.0))]), Value::Num(1.0));
-    assert_eq!(g.call_function(&test_ctx(obl::OP_GET_PC_IS_CLASS), &[ArgValue::Value(Value::Ref(warrior_class.0))]), Value::Num(0.0));
+    assert_eq!(g.call_function(&get_cls_ctx, &[ArgValue::Value(Value::Ref(other_class.0))]), Value::Num(1.0));
+    assert_eq!(g.call_function(&test_ctx(obl::OP_GET_PC_IS_CLASS), &[ArgValue::Value(Value::Ref(other_class.0))]), Value::Num(0.0));
 
     // 0x10AB IsPlayerInJail & 0x116D GetPlayerInSEWorld
     assert_eq!(g.call_function(&test_ctx(obl::OP_IS_PLAYER_IN_JAIL), &[]), Value::Num(0.0));
@@ -549,7 +549,7 @@ fn oblivion_w3_3_p2_opcodes_hidden_collisions_and_ctdas() {
     let g2 = Game::restore(&data, restored_world, GameConfig::default(), &snap).expect("restore");
     assert!(g2.oblivion_scripts.closed_gates.contains(&FormId(0x0003_C099)));
     assert_eq!(g2.oblivion_scripts.faction_steal.get(&faction), Some(&1));
-    assert_eq!(g2.oblivion_scripts.actor_class_overrides.get(&npc), Some(&warrior_class));
+    assert_eq!(g2.oblivion_scripts.actor_class_overrides.get(&npc), Some(&other_class));
     assert_eq!(g2.oblivion_scripts.investment_gold, 500);
     assert!(g2.oblivion_scripts.in_se_world);
     assert!(g2.oblivion_scripts.player_in_jail);

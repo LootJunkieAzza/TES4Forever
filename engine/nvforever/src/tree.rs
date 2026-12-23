@@ -508,7 +508,7 @@ fn build(
         let tree_size = rec.size.unwrap_or(0.0);
         for l in &g.leaves {
             let [w, h] = if oblivion {
-                nvf_oblivion::landscape::oblivion_leaf_card_size(&rec.model, tree_size, l.size, scale)
+                nvf_oblivion::landscape::oblivion_leaf_card_size(tree_size, l.size, scale)
             } else {
                 l.size
             };

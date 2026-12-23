@@ -1,6 +1,6 @@
 //! Authentic TES IV: Oblivion 8-slot brass Hotkey Wheel matching `ref_13.jpg`.
 //!
-//! Uses verified Gate-2 BSA textures:
+//! Uses these BSA textures `[hypothesis]`:
 //! - `textures\menus\quick-keys\background_paper.dds` (`WHEEL_PAPER`)
 //! - `textures\menus\quick-keys\metal_wheel.dds` (`WHEEL_METAL`)
 //! - `textures\menus\quick-keys\pc_background_paper_numbers.dds` (`WHEEL_NUMBERS`)
@@ -116,7 +116,7 @@ pub fn slot_center_offset(slot: usize, radius_px: f32) -> (f32, f32) {
 #[derive(Component, Clone, Copy, Debug)]
 pub struct HotkeySlotButton(pub usize);
 
-/// Render the authentic 8-slot brass Hotkey Wheel beside the left parchment book
+/// Render the 8-slot brass Hotkey Wheel beside the left parchment book
 /// (matching `ref_13.jpg`).
 pub fn draw_hotkey_wheel(
     p: &mut ChildSpawnerCommands,
