@@ -529,6 +529,7 @@ definitions once.
 (60, 80 and 100 before the damage). Which is right needs the game's files.
 
 Nothing here changes what the game does: the water loader takes the damage from the last
-two bytes of the raw data, which is where xEdit has it, and nothing reads the magic
-effect flags by name through the schema [checked by search, as `EFID` was not: the tests
-are the proof].
+two bytes of the raw data, which is where xEdit has it. One reader takes a magic effect
+flag by name through the schema: the New Vegas stats page looks for "Detrimental". An
+Oblivion effect's bit 2 now carries that name, with the same meaning in xEdit's TES4
+definition, so that page would mark such an effect where before it could not.
