@@ -75,7 +75,10 @@ The engine is data-driven. What a quest, a guild or a DLC does is in the player'
 plugins (records, scripts, packages, dialogue conditions), and the engine runs them: it
 holds no quest or DLC logic of its own and does not single out a quest, character, item
 or place by FormID, EditorID or name (maintainer's decision, 2026-12-22, #29). Code that
-still does so is being removed (#29).
+still does so is being removed (#29). The exception is the handful of records in the
+reserved range below FormID `0x800` that the original engine itself relies on (the player,
+the currency, the lockpick and the like): those may be named, in both games (maintainer's
+decision, 2026-12-23, #29).
 
 `.gitignore` blocks these file types so they cannot be committed by accident.
 
