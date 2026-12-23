@@ -50,7 +50,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | The original's saves (`.ess`) | [save-files.md](save-files.md) mentions it | To do: the code cites UESP and says no save was at hand | `crates/fnv-save/src/ess.rs` |
 | Attributes, skills, levelling | none | To do | `crates/fnv-oblivion/src/rpg.rs`, `crates/fnv-game/src/oblivion_rpg.rs` |
 | Magic: effects, casting, enchanting, alchemy | none | To do | `crates/fnv-oblivion/src/magic/`, `crates/fnv-game/src/oblivion_magic/` |
-| Combat: melee, blocking, bows, armour | none | To do | `crates/fnv-combat/src/oblivion.rs`, `engine/nvf-oblivion/src/oblivion_combat.rs` |
+| Combat: melee, blocking, bows, armour | [oblivion-combat-movement.md](oblivion-combat-movement.md) | Jump fatigue, fall damage, bow timer and surfaced breath hooks written (`[documented]` UESP/CS + `[hypothesis]`/`[design]`); melee, blocking and armour to do | `crates/fnv-combat/src/oblivion.rs`, `engine/nvf-oblivion/src/oblivion_combat.rs`, `engine/nvf-play/src/{falls,drowning,player/jump_event}.rs` |
 | Economy, persuasion, disposition, training | none | To do; `systems.rs` and `economy_social.rs` hold two versions of some formulas | `crates/fnv-oblivion/src/economy_social.rs`, `systems.rs` |
 | Crime, bounties, jail | none | To do | `crates/fnv-oblivion/src/systems.rs` |
 | AI packages, schedules | [packages.md](packages.md) is New Vegas's | To do: what differs | `crates/fnv-oblivion/src/living_world.rs`, `engine/nvf-oblivion/src/ai.rs` |

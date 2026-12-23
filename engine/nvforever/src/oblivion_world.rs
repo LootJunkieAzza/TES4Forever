@@ -11,9 +11,9 @@ use crate::world::WorldData;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use fnv_game::oblivion_living_world::{
-    acrobatics_jump_fatigue_cost, apply_skill_use_event, can_mount_while_encumbered,
+    apply_skill_use_event, can_mount_while_encumbered,
     compute_oblivion_movement_speed, compute_stealth_detection,
-    decode_leveled_list_with_plugin_index, evaluate_mastery_perks, fall_damage,
+    decode_leveled_list_with_plugin_index, evaluate_mastery_perks,
     horse_effective_speed, pickpocket_effective_chance, record_oblivion_skill_xp_on_game,
     resolve_leveled_list, steal_horse_bounty, stealth_alert_tier,
     try_dismount_horse, try_mount_horse, use_varla_stone, use_welkynd_stone, tick_oblivion_vitals_guarded,
@@ -1141,31 +1141,11 @@ fn tick_oblivion_rpg_and_stealth(
             stunted_magicka,
         );
 
-        // Acrobatics jump XP + Expert (75+) 50% jump Fatigue reduction (15 vs 30).
+        // Acrobatics jump XP (setting-driven jump fatigue debit runs once in
+        // `nvf_play::player::jump_event`; height-based fall damage runs once in
+        // `nvf_play::falls`).
         if jump_pressed && !progression.was_jumping && !horse.mounted {
-            let cost = acrobatics_jump_fatigue_cost(obl.skill(OblivionSkill::Acrobatics));
-            progression.last_jump_fatigue_cost = cost;
-            obl.fatigue = (obl.fatigue - cost).max(0.0);
             let _ = apply_skill_use_event(obl, SkillUseEvent::AcrobaticsJump);
-            progression.air_time_secs = 0.01;
-        } else if progression.air_time_secs > 0.0 {
-            if !jump_pressed {
-                let fall_secs = progression.air_time_secs;
-                let max_f = obl.max_fatigue().max(1.0);
-                let dmg = fall_damage(
-                    fall_secs,
-                    obl.skill(OblivionSkill::Acrobatics),
-                    (obl.fatigue / max_f).clamp(0.0, 1.0),
-                );
-                progression.last_fall_damage = dmg;
-                if dmg > 0.0 {
-                    obl.health = (obl.health - dmg).max(0.0);
-                    let _ = apply_skill_use_event(obl, SkillUseEvent::AcrobaticsFall);
-                }
-                progression.air_time_secs = 0.0;
-            } else {
-                progression.air_time_secs += dt;
-            }
         }
         progression.was_jumping = jump_pressed;
     }

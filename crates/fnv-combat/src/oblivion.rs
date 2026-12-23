@@ -31,10 +31,11 @@ pub const MAX_ARMOR_RATING: f32 = 85.0;
 /// Minimum fatigue damage multiplier at 0% Fatigue.
 pub const FATIGUE_DAMAGE_MIN: f32 = 0.5;
 
-/// [hypothesis] Animation duration in seconds when no bow timer is supplied.
-pub const BOW_FULL_DRAW_SECS: f32 = 1.5;
+/// [design] Full bow draw duration in seconds used by live bow callers until
+/// settings-driven draw (`bow_draw_tension_with_settings`) is wired in.
+pub const BOW_FULL_DRAW_SECS: f32 = 1.0;
 
-/// [hypothesis] Minimum tension for a tapped release.
+/// [design] Minimum tension for an instant/tapped release.
 pub const BOW_MIN_TENSION: f32 = 0.15;
 
 /// Default gravity acceleration in game units/sec² (matches 9.81 m/s² at 70 units/m).
@@ -372,14 +373,19 @@ pub const fn can_midair_attack(acrobatics_skill: u8, power: bool) -> bool {
     }
 }
 
-/// [hypothesis] Effective acceleration in game units per second squared and
-/// corresponding safe interval when converting measured height to time.
-pub const OBLIVION_FALL_GRAVITY: f32 = 515.77;
-pub const OBLIVION_FALL_SAFE_TIME_SECS: f32 = 1.1723;
+/// [design] Gravity acceleration in game units/s² used to convert measured fall
+/// height to elapsed fall time (`9.81 m/s² × 70 units/m = 686.7`, matching
+/// `fnv_phys::PhysParams::default().gravity` and [`ARROW_GRAVITY`]).
+pub const OBLIVION_FALL_GRAVITY: f32 = ARROW_GRAVITY;
 
 /// [documented: UESP CS FJumpFallTimeMult, FJumpFallSkillMult] The skill
 /// term uses a fraction of the skill. [hypothesis] Measure excess time
-/// after reaching the threshold velocity, with a separate minimum time gate.
+/// after reaching `fJumpFallVelocityMin` under [`OBLIVION_FALL_GRAVITY`],
+/// gated by `fJumpFallTimeMin`.
+///
+/// [design] Missing GMST settings use neutral stand-ins (`0.0` for additive
+/// terms, time/velocity thresholds, and skill slope; `1.0` for multiplicative
+/// `fJumpFallSkillBase`) so no built-in Oblivion setting values live in code.
 pub fn fall_damage_oblivion_height(
     height: f32,
     acrobatics: u8,
@@ -391,13 +397,17 @@ pub fn fall_damage_oblivion_height(
     let get = |key| setting(key).filter(|v| v.is_finite());
     let safe = get("fJumpFallVelocityMin")
         .filter(|v| *v >= 0.0)
-        .map_or(OBLIVION_FALL_SAFE_TIME_SECS, |v| v / OBLIVION_FALL_GRAVITY);
+        .map_or(0.0, |v| v / OBLIVION_FALL_GRAVITY);
     let time = (height / OBLIVION_FALL_GRAVITY * 2.0).sqrt() - safe;
-    // [design] Missing time coefficients contribute no damage. Preserve
-    // the elapsed-time API's skill curve and minimum for partial records.
-    fall_curve(time, acrobatics, get("fJumpFallTimeMin").unwrap_or(0.2),
-        get("fJumpFallTimeBase").unwrap_or(0.0), get("fJumpFallTimeMult").unwrap_or(0.0),
-        get("fJumpFallSkillBase").unwrap_or(1.25), get("fJumpFallSkillMult").unwrap_or(-0.01))
+    fall_curve(
+        time,
+        acrobatics,
+        get("fJumpFallTimeMin").unwrap_or(0.0),
+        get("fJumpFallTimeBase").unwrap_or(0.0),
+        get("fJumpFallTimeMult").unwrap_or(0.0),
+        get("fJumpFallSkillBase").unwrap_or(1.0),
+        get("fJumpFallSkillMult").unwrap_or(0.0),
+    )
 }
 
 fn fall_curve(time: f32, skill: u8, minimum: f32, base: f32, scale: f32, factor: f32, slope: f32) -> f32 {
@@ -416,15 +426,18 @@ pub fn fall_damage_oblivion(fall_time_secs: f32, acrobatics_skill: u8, uop_patch
         if uop_patch { -0.4902 } else { -0.01 })
 }
 
-/// [hypothesis] Expert Acrobatics reduces the combined jump cost.
-/// [design] Missing cost components add nothing. A missing perk multiplier
-/// retains the existing half-cost Expert rule (UESP Oblivion:Acrobatics).
+/// [documented: UESP Oblivion:Acrobatics] Jump fatigue scales with base cost,
+/// carry load, and an Expert Acrobatics (`75+`) multiplier read from the load order.
+/// [hypothesis] Expert Acrobatics multiplies the combined `(base + load * mult)` cost.
+/// [design] Missing settings use neutral stand-ins (`0.0` for additive cost terms,
+/// `1.0` for `fPerkJumpFatigueExpertMult`) so no built-in Oblivion setting values
+/// live in code.
 pub fn jump_fatigue_cost(skill: u8, load: f32, setting: impl Fn(&str) -> Option<f32>) -> f32 {
     let get = |key| setting(key).filter(|v| v.is_finite());
     let ratio = if load.is_finite() { load.clamp(0.0, 1.0) } else { 0.0 };
     let base = get("fFatigueJumpBase").unwrap_or(0.0);
     let cost = base + ratio * get("fFatigueJumpMult").unwrap_or(0.0);
-    let expert = if skill >= 75 { get("fPerkJumpFatigueExpertMult").unwrap_or(0.5) } else { 1.0 };
+    let expert = if skill >= 75 { get("fPerkJumpFatigueExpertMult").unwrap_or(1.0) } else { 1.0 };
     let result = cost.max(0.0) * expert.max(0.0);
     if result.is_finite() { result } else { 0.0 }
 }
@@ -2710,13 +2723,15 @@ mod movement_tests {
     use super::*;
 
     #[test]
-    fn bow_default_draw_is_still_partial_after_one_second() {
-        assert!(bow_draw_tension(1.0, BOW_FULL_DRAW_SECS) < 1.0);
-        assert_eq!(bow_draw_tension(1.5, BOW_FULL_DRAW_SECS), 1.0);
+    fn bow_default_draw_stays_one_second() {
+        assert_eq!(BOW_FULL_DRAW_SECS, 1.0);
+        assert!(bow_draw_tension(0.5, BOW_FULL_DRAW_SECS) < 1.0);
+        assert_eq!(bow_draw_tension(1.0, BOW_FULL_DRAW_SECS), 1.0);
     }
 
     #[test]
-    fn fall_curve_accepts_loaded_coefficients_and_rejects_invalid_motion() {
+    fn fall_curve_accepts_loaded_coefficients_uses_neutral_stand_ins_and_rejects_invalid_motion() {
+        assert_eq!(OBLIVION_FALL_GRAVITY, ARROW_GRAVITY);
         let settings = |key: &str| match key {
             "fJumpFallVelocityMin" | "fJumpFallTimeMin" => Some(0.),
             "fJumpFallTimeMult" => Some(12.),
@@ -2730,13 +2745,18 @@ mod movement_tests {
         assert_eq!(fall_damage_oblivion_height(height, 50, settings), 8.);
         assert_eq!(fall_damage_oblivion_height(height, 255, settings), 0.);
         assert_eq!(fall_damage_oblivion_height(800., 0, |_| None), 0.);
+        // Missing velocity/time/skill settings use neutral stand-ins (0.0 / 1.0),
+        // not built-in Oblivion setting values (no 0.2, 1.25, -0.01, or 1.1723).
+        let partial = |key: &str| (key == "fJumpFallTimeMult").then_some(10.);
+        assert!((fall_damage_oblivion_height(height, 0, partial) - 10.).abs() < 1e-5);
+        assert!((fall_damage_oblivion_height(height, 100, partial) - 10.).abs() < 1e-5);
         for h in [-1., 0., f32::NAN, f32::INFINITY] {
             assert_eq!(fall_damage_oblivion_height(h, 0, settings), 0.);
         }
     }
 
     #[test]
-    fn jump_cost_uses_load_and_expert_settings() {
+    fn jump_cost_uses_load_and_expert_settings_with_neutral_missing_defaults() {
         let settings = |key: &str| match key {
             "fFatigueJumpBase" => Some(12.),
             "fFatigueJumpMult" => Some(8.),
@@ -2748,6 +2768,10 @@ mod movement_tests {
         assert_eq!(jump_fatigue_cost(255, f32::NAN, settings), 3.);
         assert_eq!(jump_fatigue_cost(0, -1., |_| None), 0.);
         assert_eq!(jump_fatigue_cost(0, 0., |_| Some(f32::NAN)), 0.);
+        // Without fPerkJumpFatigueExpertMult in the load order, Expert Acrobatics uses
+        // the neutral 1.0 multiplier (no built-in 0.5 default).
+        let no_perk_setting = |key: &str| (key == "fFatigueJumpBase").then_some(12.);
+        assert_eq!(jump_fatigue_cost(75, 0.0, no_perk_setting), 12.);
     }
 
     #[test]
