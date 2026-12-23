@@ -40,10 +40,13 @@ Game: *The Elder Scrolls IV: Oblivion*. Code: `crates/fnv-oblivion/src/magic/`
   magnitude-only) and the `4.0` duration factor are tagged `[hypothesis]` until
   `fMagicCostScale` is threaded from the load order.
 - [design] Duration-only effects are clamped to a `600.0`-second safety ceiling.
-  Explicit-multiplier potion gold values in `preview_craft_alchemy_with_gmst`
-  and `preview_craft_alchemy_with_settings` call the same shared helper as
-  `economy_social::brew_oblivion_mixture` (`shared_potion_gold_value`, flooring
-  `(eff_alc + mortar_strength * mortar_mult * 100.0) * fPotionGoldValueMult`
-  with minimum `0`; non-finite or non-positive multipliers yield `0`).
+  `preview_craft_alchemy_with_settings` delegates both effective skill
+  (`economy_social::effective_alchemy_skill`, reading `iActorLuckSkillBase`,
+  `fActorLuckSkillMult`, and `skill_bonus`) and potion gold value
+  (`economy_social::shared_potion_gold_value`, reading `fPotionMortPestleMult`
+  and `fPotionGoldValueMult`, floored with minimum `0`) to the exact same
+  helpers as `economy_social::brew_oblivion_mixture`. The single-multiplier
+  `preview_craft_alchemy_with_gmst` wrapper uses a neutral `0.0` mortar factor
+  `[design]` rather than a hardcoded removed-default constant.
 - [design] Enchanting gold scaling uses the repository's `fEnchantmentGoldMult`
   setting name.

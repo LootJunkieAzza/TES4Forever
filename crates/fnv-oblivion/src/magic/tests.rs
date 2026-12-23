@@ -1499,7 +1499,7 @@ fn winning_settings_drive_recipes_and_projectile_speed() {
     raw_fast.projectile_speed = 800.0;
     assert_eq!(resolve_delivery(&bolt, Some(&raw_fast), false).projectile_speed, 800.0);
 
-    for (count, expected) in [(1, (52, 6, 9, 450.)), (2, (105, 21, 27, 705.))] {
+    for (count, expected) in [(1, (40, 6, 9, 450.)), (2, (80, 21, 27, 705.))] {
         let order = fnv_esm::LoadOrder::new(&plugins[..count]).unwrap();
         let settings = OblivionGmstTable::load_from_load_order(&order).unwrap();
         let brew = preview_craft_alchemy_with_gmst(
@@ -1608,25 +1608,35 @@ fn preview_and_brew_oblivion_mixture_share_potion_gold_value() {
         is_positive: true,
         kind: AlchemyEffectKind::Standard,
     }];
-    for (mortar_mult, gold_mult) in [(0.25, 0.0), (0.25, 2.0), (0.6, 1.5), (1.0, 0.0)] {
+    for (mortar_mult, gold_mult, luck_base, luck_mult, skill_bonus, luck) in [
+        (0.37, 0.0, -13, 0.27, 0.0, 50),
+        (0.37, 2.0, -13, 0.27, 0.0, 50),
+        (0.61, 1.5, -13, 0.27, 0.0, 50),
+        (0.83, 0.0, -13, 0.27, 0.0, 50),
+        // Non-default loaded luck override + non-50 luck + altar bonus must match identically.
+        (0.61, 1.5, 7, 0.63, 5.0, 62),
+    ] {
+        state.attributes[OblivionAttribute::Luck.index()] = luck;
         let mut gmst = OblivionGmstTable::default();
         gmst.set_override("fPotionMortPestleMult", GmstValue::Float(mortar_mult));
         gmst.set_override("fPotionGoldValueMult", GmstValue::Float(gold_mult));
-        gmst.set_override("iActorLuckSkillBase", GmstValue::Int(-20));
-        gmst.set_override("fActorLuckSkillMult", GmstValue::Float(0.4));
+        gmst.set_override("iActorLuckSkillBase", GmstValue::Int(luck_base));
+        gmst.set_override("fActorLuckSkillMult", GmstValue::Float(luck_mult));
         let preview = preview_craft_alchemy_with_settings(
             &state,
             &[&a, &b],
             &loadout,
             &data,
-            mortar_mult,
-            gold_mult,
+            skill_bonus,
+            &gmst,
         )
         .unwrap();
-        let brewed = brew_oblivion_mixture(40, 50, 0.0, &kit, &effects, &[1.0, 1.0], &gmst).unwrap();
+        let brewed =
+            brew_oblivion_mixture(40, luck, skill_bonus, &kit, &effects, &[1.0, 1.0], &gmst)
+                .unwrap();
         assert_eq!(
             preview.value, brewed.gold_value,
-            "mismatch for mortar_mult={mortar_mult} gold_mult={gold_mult}"
+            "mismatch for mortar_mult={mortar_mult} gold_mult={gold_mult} luck_base={luck_base} luck_mult={luck_mult}"
         );
         if gold_mult == 0.0 {
             assert_eq!(preview.value, 0);

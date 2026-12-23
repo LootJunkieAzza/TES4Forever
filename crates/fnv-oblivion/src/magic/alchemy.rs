@@ -103,8 +103,9 @@ pub fn preview_craft_alchemy(
 
 /// Validates and computes a Potion or Poison using an explicit caller-supplied
 /// `potion_gold_value_mult` (read from winning `fPotionGoldValueMult` `GMST`)
-/// and the `[hypothesis]` `0.25` mortar scaling factor, sharing the gold-value
-/// calculation with `economy_social::brew_oblivion_mixture`.
+/// and a neutral `0.0` mortar multiplier `[design]` (use
+/// [`preview_craft_alchemy_with_settings`] to pass loaded `fPotionMortPestleMult`
+/// and luck settings matching `economy_social::brew_oblivion_mixture`).
 pub fn preview_craft_alchemy_with_gmst(
     state: &OblivionCharacterState,
     ingredients: &[&IngredientDef],
@@ -112,21 +113,43 @@ pub fn preview_craft_alchemy_with_gmst(
     magic_data: &OblivionMagicData,
     potion_gold_value_mult: f32,
 ) -> Result<CraftedAlchemyItem, AlchemyError> {
-    preview_recipe(state, ingredients, loadout, magic_data, Some((0.25, potion_gold_value_mult)))
+    preview_recipe(
+        state,
+        ingredients,
+        loadout,
+        magic_data,
+        Some(AlchemyPricing::Simple(potion_gold_value_mult)),
+    )
 }
 
-/// As [`preview_craft_alchemy_with_gmst`], using explicit loaded
-/// `fPotionMortPestleMult` and `fPotionGoldValueMult` settings so gold value
-/// matches `economy_social::brew_oblivion_mixture` exactly.
+/// As [`preview_craft_alchemy_with_gmst`], using the loaded
+/// [`crate::gmst::OblivionGmstTable`] and `skill_bonus` so both effective skill
+/// (loaded `iActorLuckSkillBase` / `fActorLuckSkillMult`) and potion gold value
+/// (loaded `fPotionMortPestleMult` / `fPotionGoldValueMult`) match
+/// `economy_social::brew_oblivion_mixture` exactly.
 pub fn preview_craft_alchemy_with_settings(
     state: &OblivionCharacterState,
     ingredients: &[&IngredientDef],
     loadout: &ApparatusLoadout,
     magic_data: &OblivionMagicData,
-    mortar_pestle_mult: f32,
-    potion_gold_value_mult: f32,
+    skill_bonus: f32,
+    gmst: &crate::gmst::OblivionGmstTable,
 ) -> Result<CraftedAlchemyItem, AlchemyError> {
-    preview_recipe(state, ingredients, loadout, magic_data, Some((mortar_pestle_mult, potion_gold_value_mult)))
+    preview_recipe(
+        state,
+        ingredients,
+        loadout,
+        magic_data,
+        Some(AlchemyPricing::Loaded { skill_bonus, gmst }),
+    )
+}
+
+enum AlchemyPricing<'a> {
+    Simple(f32),
+    Loaded {
+        skill_bonus: f32,
+        gmst: &'a crate::gmst::OblivionGmstTable,
+    },
 }
 
 fn preview_recipe(
@@ -134,7 +157,7 @@ fn preview_recipe(
     ingredients: &[&IngredientDef],
     loadout: &ApparatusLoadout,
     magic_data: &OblivionMagicData,
-    pricing_settings: Option<(f32, f32)>,
+    pricing_settings: Option<AlchemyPricing<'_>>,
 ) -> Result<CraftedAlchemyItem, AlchemyError> {
     let Some(mortar_raw) = loadout.mortar_and_pestle else {
         return Err(AlchemyError::MissingMortarAndPestle);
@@ -256,13 +279,20 @@ fn preview_recipe(
         .sum::<f32>()
         / (ingredients.len().max(1) as f32);
     let weight = raw_avg_weight;
-    // Delegate explicit-multiplier potion pricing to the single shared helper
-    // used by `crate::economy_social::brew_oblivion_mixture` (same mortar scaling,
-    // floor rounding, and 0 minimum). Legacy preview keeps its separate linear path.
+    // Delegate explicit-multiplier potion pricing and loaded-GMST effective skill
+    // directly to the shared helpers used by `crate::economy_social::brew_oblivion_mixture`
+    // (same loaded luck base/mult, skill bonus, mortar scaling, floor rounding, and 0 minimum).
+    // Legacy preview keeps its separate linear path.
     let value = match pricing_settings {
         None => legacy_value.round().max(1.0) as i32,
-        Some((mortar_mult, gold_mult)) => {
-            crate::economy_social::shared_potion_gold_value(eff_alchemy, mortar_q, mortar_mult, gold_mult)
+        Some(AlchemyPricing::Simple(gold_mult)) => {
+            crate::economy_social::shared_potion_gold_value(eff_alchemy, mortar_q, 0.0, gold_mult)
+        }
+        Some(AlchemyPricing::Loaded { skill_bonus, gmst }) => {
+            let shared_eff = crate::economy_social::effective_alchemy_skill(skill, luck, skill_bonus, gmst);
+            let mortar_mult = gmst.float_or("fPotionMortPestleMult", 1.0);
+            let gold_mult = gmst.float_or("fPotionGoldValueMult", 1.0);
+            crate::economy_social::shared_potion_gold_value(shared_eff, mortar_q, mortar_mult, gold_mult)
         }
     };
 
