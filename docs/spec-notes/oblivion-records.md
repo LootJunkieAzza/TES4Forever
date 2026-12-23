@@ -462,4 +462,47 @@ layout; `[hypothesis]` that the bytes were ever non-zero in the game's files]. A
 
 That closes the comparison of §9: of the 311 entries, 26 are New Vegas leftovers kept as
 `hypothesis`, 11 are not settled, and the rest agree with xEdit's TES4 definitions or
-were changed to. `common.json`'s other shared subrecords are still to be compared.
+were changed to. `common.json`'s other shared subrecords: §14.
+
+## 14. The shared subrecords of `common.json` (#31, seventh change)
+
+The 77 subrecords the schema keeps once for all records, each held against every use of
+the signature in xEdit's TES4 definitions (the script of §9, then by hand for those behind
+helpers).
+
+**36 agree** [documented]: the Editor ID, name, icon and description strings; the model
+file names with their bound radii and texture hashes (`MODL`, `MODT`, `MOD2` to `MOD4`,
+`MO2B` to `MO4B`, `MO2T` to `MO4T`); `SCRI`; the script's compiled bytes, source,
+variable names and references (`SCDA`, `SCTX`, `SCVR`, `SCRO`, `SCRV`); ownership (`XOWN`,
+`XRNK`); `XSCL`, `XLCM`, `XMRC`, `XCNT`, `XACT`, `XLOD`, `XRGD`; `CNTO`; `ICO2`; the
+effect item `EFIT` and `SCIT`; and the two condition forms after §13.
+
+**Five fixed:**
+
+| Entry | Was | Is, by xEdit's TES4 definitions |
+|---|---|---|
+| `MODB` | four unknown bytes | the model's bound radius, one float |
+| `EFID` | a FormID | the magic effect's four-character code |
+| `XESP` | two flags | the parent and one yes/no (the opposite of the parent's state) |
+| `SCHR` | a 16-bit type and 16 bits of flags ("Enabled") | a 32-bit type: object, quest or effect |
+| `SLSD` | variable types 0 to 5 (the higher ones the New Vegas script extender's) | one yes/no byte: the variable is an integer |
+
+None of these changes what the game does: the model loader and the magic code read `MODB`
+and `EFID` from the raw bytes; the script reader finds the same type names as before; and
+the loader already treats every Oblivion script as enabled, in code, because the flag is
+New Vegas's. An Oblivion reference's "pop in" flag now always reads as off.
+
+**36 are not in xEdit's TES4 definitions of any record** and are New Vegas's: object
+bounds `OBND`, the destruction data (`DEST`, `DSTD`, `DMDL`, `DMDT`, `DSTF`), the
+alternate texture lists and FaceGen model flags (`MODS`, `MO2S` to `MO4S`, `MODD`,
+`MOSD`), the small icons (`MICO`, `MIC2`), `ETYP`, `EITM`, `REPL`, `BIPL`, `COED`, `DODT`,
+and the placed-reference group (`XEZN`, `XRGB`, `XPRD`, `XPPA`, `XRDS`, `XHLP`, `XDCR`,
+`XLKR`, `XCLP`, `XAPD`, `XAPR`, `XATO`, `XEMI`, `XMBR`, `XIBS`, `XPWR`). They are
+`hypothesis` and say so in their notes. They are kept, not removed, because the schema
+holds no count of them in Oblivion's files: for the per-record subrecords of §8 two
+sources agreed before one was removed, and here there is only one. A run of
+`fnvtool esm coverage` over the official plugins that shows none of them occurs is what
+lets them go [the command a reviewer with the game can run; schemas/README.md].
+
+With this, every entry of `schemas/oblivion` has been held against xEdit's TES4
+definitions once.
