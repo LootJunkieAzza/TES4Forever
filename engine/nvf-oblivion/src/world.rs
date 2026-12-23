@@ -1934,3 +1934,96 @@ fn scripted_objects_apply_once_and_reject_nonfinite_mass() {
     assert_eq!(changes, [true, false]);
     assert_eq!(world.peek(id).and_then(|s| s.actor_values.get("mass")), Some(&25.));
 }
+
+/// Hanging / swinging fixtures are recognised only from generic record and physics
+/// traits: a base record type that may carry a constrained Havok rig
+/// (`havok_objects::is_oblivion_constrained_base`) whose model mixes at least one
+/// fixed/keyframed anchor body with at least one dynamic body joined by at least one
+/// Havok constraint. No FormID, EditorID, or model-path matching.
+pub fn is_hanging_fixture(
+    record_sig: &[u8; 4],
+    dynamic_bodies: usize,
+    anchor_bodies: usize,
+    constraints: usize,
+) -> bool {
+    crate::havok_objects::is_oblivion_constrained_base(record_sig)
+        && crate::havok_objects::should_auto_release_oblivion_rig(dynamic_bodies, anchor_bodies, constraints)
+}
+
+/// [`is_hanging_fixture`] read from a decoded model rig: dynamic bodies with mass, every
+/// other body an anchor, and the rig's constraint count.
+pub fn is_hanging_fixture_rig(record_sig: &[u8; 4], rig: &fnv_collide::ragdoll::Ragdoll) -> bool {
+    let dynamic = rig
+        .bodies
+        .iter()
+        .filter(|b| b.object.motion == fnv_collide::Motion::Dynamic && b.object.mass > 0.0)
+        .count();
+    is_hanging_fixture(record_sig, dynamic, rig.bodies.len() - dynamic, rig.joints.len())
+}
+
+/// Release decision for an Oblivion constrained Havok rig (`swing_traps.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OblivionRigReleaseKind {
+    /// Keep held in place (cocked scripted trap waiting for trigger, or non-fixture rig).
+    Hold,
+    /// Release as a triggered mechanical trap (`release_oblivion_trap_ragdoll`).
+    TrapRelease,
+    /// Auto-release on stream-in as an ambient hanging fixture (`prepare_oblivion_hanging_ragdoll`).
+    AmbientHangingFixture,
+}
+
+/// Decides whether an Oblivion Havok rig should release as a triggered trap, auto-release
+/// as an ambient hanging fixture, or stay held — strictly from verified engine script
+/// trigger operations (`PlayGroup Unequip`, `SetDestroyed`), base record signature, and
+/// Havok rig physics traits (zero model-path substrings and zero script-variable-name
+/// heuristics).
+pub fn decide_oblivion_rig_release(
+    base_sig: Option<&[u8; 4]>,
+    rag: &fnv_collide::ragdoll::Ragdoll,
+    unequip_asked: bool,
+    destroyed: bool,
+) -> OblivionRigReleaseKind {
+    if (unequip_asked || destroyed)
+        && crate::havok_objects::has_releasable_trap_bodies(rag)
+    {
+        return OblivionRigReleaseKind::TrapRelease;
+    }
+    let has_cocked_keyframed_mass = rag
+        .bodies
+        .iter()
+        .any(|b| b.object.motion == fnv_collide::Motion::Keyframed && b.object.mass > 0.0);
+    if !has_cocked_keyframed_mass
+        && base_sig.is_some_and(|sig| is_hanging_fixture_rig(sig, rag))
+    {
+        return OblivionRigReleaseKind::AmbientHangingFixture;
+    }
+    OblivionRigReleaseKind::Hold
+}
+
+/// Evaluates the live release decision for a placed Oblivion Havok rig directly from
+/// authoritative [`fnv_game::Game`] state (`PlayGroup Unequip` animation requests,
+/// `SetDestroyed` flag, base record signature) and the decoded Havok [`fnv_collide::ragdoll::Ragdoll`].
+pub fn evaluate_oblivion_rig_release(
+    game: &fnv_game::Game<'_>,
+    fid: FormId,
+    rag: &fnv_collide::ragdoll::Ragdoll,
+) -> OblivionRigReleaseKind {
+    let unequip_asked = game
+        .anims
+        .asked(fid)
+        .is_some_and(|(_, n)| n.eq_ignore_ascii_case("Unequip"))
+        || game.anims.requests.iter().any(|req| {
+            req.on == fid
+                && req
+                    .name
+                    .as_deref()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("Unequip"))
+        });
+    let destroyed = game.extra.get(&fid).is_some_and(|e| e.destroyed);
+    let base_sig = game
+        .world
+        .placed
+        .get(fid)
+        .and_then(|r| game.world.forms.sig(r.base));
+    decide_oblivion_rig_release(base_sig.as_ref(), rag, unequip_asked, destroyed)
+}

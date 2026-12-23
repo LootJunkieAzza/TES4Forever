@@ -112,6 +112,8 @@ pub struct PreparedModel {
     /// a hanging lamp): its rig is built though no sequence moves it, so that the bodies
     /// can move its nodes (nvforever `swing_traps.rs`).
     pub jointed: bool,
+    /// Source NIF block for each jointed rig node, in spawn_indexed order.
+    pub jointed_blocks: Vec<usize>,
     /// The file has two or more dynamic Havok bodies and no constraints: loose parts, a
     /// destroyed car's doors, hood and trunk (`vehicles\carhulk01.nif`) modelled where
     /// the blast throws them. Its rig is built too, so that the bodies can move its nodes
@@ -352,7 +354,7 @@ pub fn node_path(nodes: &[ModelNode], names: &[&str]) -> Option<Vec<usize>> {
 
 /// A node of a [`Rig`]; node 0 is the model root, whose own transform a placed
 /// reference replaces (so it is the identity here).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct RigNode {
     pub name: Option<String>,
     pub parent: Option<usize>,
@@ -2464,6 +2466,9 @@ fn prepare_unguarded(sink: &mut impl ModelSink, path: &str, asked: Asked<'_>, sh
                 }
             })
             .collect();
+        if jointed {
+            out.jointed_blocks = order;
+        }
         Some((Rig { nodes, shapes: Vec::new(), idle, door, groups, effect }, index))
         })
         .flatten();
