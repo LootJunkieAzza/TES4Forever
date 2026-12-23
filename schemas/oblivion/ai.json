@@ -132,7 +132,7 @@
             ]
           },
           "confidence": "observed",
-          "note": "Agrees with xEdit's TES4 definition: flags and a type, in a 4-byte and an 8-byte form; flag and type names not compared (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
+          "note": "Agrees with xEdit's TES4 definition: flags and a type, in a 4-byte and an 8-byte form; flag and type names not compared (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13). The schema gives the flags and the type no names, so there is nothing to disagree with xEdit's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "PLDT": {
           "name": "Location 1",

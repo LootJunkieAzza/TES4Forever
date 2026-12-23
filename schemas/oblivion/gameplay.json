@@ -1013,7 +1013,8 @@
         "NIFT": {
           "name": "NIF Hash/Flags",
           "type": "u32",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "xEdit's TES4 definition has a counted list of models, each a list of texture hashes; a subrecord of four bytes is that list's count of zero, which is what this entry reads (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         }
       }
     },
@@ -1396,7 +1397,31 @@
                 "name": "flags",
                 "type": {
                   "flags": "u32",
-                  "bits": {}
+                  "bits": {
+                    "0": "Hostile",
+                    "1": "Recover",
+                    "2": "Detrimental",
+                    "3": "Magnitude %",
+                    "4": "Self",
+                    "5": "Touch",
+                    "6": "Target",
+                    "7": "No duration",
+                    "8": "No magnitude",
+                    "9": "No area",
+                    "10": "FX persist",
+                    "11": "Spellmaking",
+                    "12": "Enchanting",
+                    "13": "No Ingredient",
+                    "16": "Use weapon",
+                    "17": "Use armor",
+                    "18": "Use creature",
+                    "19": "Use skill",
+                    "20": "Use attribute",
+                    "24": "Use actor value",
+                    "25": "Spray projectile type",
+                    "26": "Bolt projectile type",
+                    "27": "No hit effect"
+                  }
                 }
               },
               {
@@ -1475,7 +1500,8 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition field for field; the flag names are xEdit's. The associated item is a weapon, armour, creature or actor value by the flags (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "ESCE": {
           "name": "Counter Effects",

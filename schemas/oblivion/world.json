@@ -471,7 +471,7 @@
             "array": "u32"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWorldOffsetData; rows of u32 cell offsets, flattened (row width is derived from bounds)"
+          "note": "xEdit wbDefinitionsCommon.pas wbWorldOffsetData; rows of u32 cell offsets, flattened (row width is derived from bounds) Raw bytes in xEdit's definition; read here as 32-bit offsets (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "SNAM": {
           "name": "Sound/Music",
@@ -573,7 +573,7 @@
             "array": "LandAlphaCell"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers Agrees with xEdit's TES4 definition: a position, two unused bytes, an opacity (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "VTEX": {
           "name": "Vertex Textures",

@@ -438,7 +438,7 @@
             "array": "ByteColor"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWeatherColors/wbWeatherTimeOfDay: 10 colour types (sky upper, fog, unused, ambient, sunlight, sun, stars, sky lower, horizon, effect lighting), each one colour per time of day (sunrise, day, sunset, night[, high noon, midnight]); observed 240 bytes (x 6) in 90 records, 160 (x 4) in 8. Expressed as a flat list because schema v1 has no size-selected union"
+          "note": "xEdit wbDefinitionsCommon.pas wbWeatherColors/wbWeatherTimeOfDay: 10 colour types (sky upper, fog, unused, ambient, sunlight, sun, stars, sky lower, horizon, effect lighting), each one colour per time of day (sunrise, day, sunset, night[, high noon, midnight]); observed 240 bytes (x 6) in 90 records, 160 (x 4) in 8. Expressed as a flat list because schema v1 has no size-selected union The same bytes as xEdit's TES4 definition: ten groups (sky upper, fog, clouds lower, ambient, sunlight, sun, stars, sky lower, horizon, clouds upper) of four colours (sunrise, day, sunset, night), 160 bytes; written here as one list of colours (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "FNAM": {
           "name": "Fog Distance",
@@ -531,12 +531,196 @@
                 "type": "u16"
               },
               {
+                "size": 102,
+                "type": {
+                  "struct": [
+                    {
+                      "name": "wind_velocity",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "wind_direction",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "wave_amplitude",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "wave_frequency",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "sun_power",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "reflectivity_amount",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "fresnel_amount",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "scroll_x_speed",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "scroll_y_speed",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "fog_near",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "fog_far",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "shallow_color",
+                      "type": {
+                        "struct": [
+                          {
+                            "name": "red",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "green",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "blue",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "unused",
+                            "type": {
+                              "array": "u8",
+                              "count": 1
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "deep_color",
+                      "type": {
+                        "struct": [
+                          {
+                            "name": "red",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "green",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "blue",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "unused",
+                            "type": {
+                              "array": "u8",
+                              "count": 1
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "reflection_color",
+                      "type": {
+                        "struct": [
+                          {
+                            "name": "red",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "green",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "blue",
+                            "type": "u8"
+                          },
+                          {
+                            "name": "unused",
+                            "type": {
+                              "array": "u8",
+                              "count": 1
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "texture_blend",
+                      "type": "u8"
+                    },
+                    {
+                      "name": "unused",
+                      "type": {
+                        "array": "u8",
+                        "count": 3
+                      }
+                    },
+                    {
+                      "name": "rain_force",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "rain_velocity",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "rain_falloff",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "rain_dampner",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "rain_starting_size",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "displacement_force",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "displacement_velocity",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "displacement_falloff",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "displacement_dampner",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "displacement_starting_size",
+                      "type": "f32"
+                    },
+                    {
+                      "name": "damage",
+                      "type": "u16"
+                    }
+                  ]
+                }
+              },
+              {
                 "type": "bytes"
               }
             ]
           },
           "confidence": "observed",
-          "note": "TES4 WATR DATA: 2-byte damage or legacy 42/62/86/102-byte visual data."
+          "note": "TES4 WATR DATA: 2-byte damage or legacy 42/62/86/102-byte visual data. The 102-byte form has xEdit's layout: eleven floats, three colours, a blend byte, two groups of five floats (xEdit's 'rain simulator' and 'displacement simulator'), the damage. The shorter old forms stay raw bytes: the sizes noted here (42, 62, 86) are not where xEdit's optional groups end (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "GNAM": {
           "name": "Related Waters",

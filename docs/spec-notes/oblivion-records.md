@@ -508,3 +508,27 @@ lets them go [the command a reviewer with the game can run; schemas/README.md].
 
 With this, every entry of `schemas/oblivion` has been held against xEdit's TES4
 definitions once.
+
+## 15. The 11 entries §13 left unsettled (#31, eighth change)
+
+| Entry | Result |
+|---|---|
+| `EFSH` `DATA` | The 224-byte form agrees with xEdit's TES4 definition field for field [documented]. The optional fields the schema had after it were New Vegas's and could never be read in a record of exactly 224 bytes; removed. The 96-byte old form stays raw |
+| `MGEF` `DATA` | Agrees field for field [documented]. The schema named none of the flags; it now has xEdit's 23 names. The associated item is a weapon, armour, creature or actor value, chosen by the flags |
+| `WATR` `DATA` | xEdit's full form is 102 bytes: eleven floats (wind, waves, sun power, reflectivity, fresnel, scroll speeds, fog near and far), three colours, a blend byte, two groups of five floats, the damage as the last 16 bits. The schema now reads a 102-byte record that way and still keeps the 2-byte form (the damage alone) and the other old sizes as they were |
+| `WTHR` `NAM0` | The same 160 bytes: ten groups (sky upper, fog, clouds lower, ambient, sunlight, sun, stars, sky lower, horizon, clouds upper) of four colours (sunrise, day, sunset, night). The schema writes them as one list of colours; left so |
+| `CREA` `NIFT` | xEdit has a counted list of models, each a list of texture hashes. The schema reads four bytes as one number, which is that list's count when it is zero. Left so [hypothesis that no creature has a non-empty list; the earlier count gives one size] |
+| `LAND` `VTXT` | Agrees: a position, two unused bytes, an opacity |
+| `WRLD` `OFST` | Raw bytes in xEdit; 32-bit offsets here. Left so |
+| `PACK` `PKDT` | The schema names neither the flags nor the type, so nothing disagrees. The names are still to be added, with the package note |
+| `SOUN` `SNDD` | The same fields as `SNDX` in xEdit; kept as raw bytes, since the schema has no count of its sizes |
+| `REFR` `XLOC`, 20-byte form; `REFR` `TNAM`, 4-byte form | Not in xEdit's TES4 definition. They stay in the schema's unions as `hypothesis` |
+
+**One disagreement kept visible.** The schema's earlier note says old water records of 42,
+62 and 86 bytes were seen. Those are not the sizes at which xEdit's optional groups end
+(60, 80 and 100 before the damage). Which is right needs the game's files.
+
+Nothing here changes what the game does: the water loader takes the damage from the last
+two bytes of the raw data, which is where xEdit has it, and nothing reads the magic
+effect flags by name through the schema [checked by search, as `EFID` was not: the tests
+are the proof].

@@ -305,111 +305,6 @@
                     {
                       "name": "color_key_3_time",
                       "type": "f32"
-                    },
-                    {
-                      "name": "initial_speed_along_normal_range",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "initial_rotation_deg",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "initial_rotation_deg_range",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "rotation_speed_deg",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "rotation_speed_deg_range",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "addon_models",
-                      "type": "formid",
-                      "optional": true
-                    },
-                    {
-                      "name": "holes_start_time",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "holes_end_time",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "holes_start_value",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "holes_end_value",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "edge_width_alpha_units",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "edge_color_2",
-                      "type": "ByteColor",
-                      "optional": true
-                    },
-                    {
-                      "name": "explosion_wind_speed",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "texture_count_u",
-                      "type": "u32",
-                      "optional": true
-                    },
-                    {
-                      "name": "texture_count_v",
-                      "type": "u32",
-                      "optional": true
-                    },
-                    {
-                      "name": "addon_models_fade_in_time",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "addon_models_fade_out_time",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "addon_models_scale_start",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "addon_models_scale_end",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "addon_models_scale_in_time",
-                      "type": "f32",
-                      "optional": true
-                    },
-                    {
-                      "name": "addon_models_scale_out_time",
-                      "type": "f32",
-                      "optional": true
                     }
                   ]
                 }
@@ -420,7 +315,7 @@
             ]
           },
           "confidence": "observed",
-          "note": "TES4 EFSH DATA: 224 bytes (106 records) or legacy 96 bytes (2 records)."
+          "note": "TES4 EFSH DATA: 224 bytes (106 records) or legacy 96 bytes (2 records). The 224-byte form agrees with xEdit's TES4 definition field for field; the optional fields after it were New Vegas's and could never be read in a 224-byte record (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         }
       }
     }
