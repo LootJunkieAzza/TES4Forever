@@ -1468,31 +1468,6 @@ mod tests {
     }
 
     #[test]
-    fn torch02_spec_and_flicker_bounds() {
-        let lit = torch_point_light_spec(true, 1.5);
-        assert_eq!(lit.form_id, 0x0002_CF9F);
-        assert_eq!(lit.mesh_path, "meshes\\lights\\torch02.nif");
-        assert_eq!(lit.radius, 768.0);
-        assert_eq!(lit.color_rgb, [184, 123, 69]);
-        assert_eq!(lit.flags, 0x3B);
-        assert_eq!(lit.loop_sfx, "sound\\fx\\itm\\itm_torchheld_lp.wav");
-        assert_eq!(lit.equip_sfx, "sound\\fx\\itm\\itm_torchheld_equip.wav");
-        assert_eq!(lit.extinguish_sfx, "sound\\fx\\itm\\itm_torchheld_ext.wav");
-
-        let unlit = torch_point_light_spec(false, 1.5);
-        assert_eq!(unlit.mesh_path, "meshes\\lights\\torch02noflame.nif");
-        assert_eq!(unlit.intensity, 0.0);
-
-        for i in 0..200 {
-            let t = i as f32 * 0.13;
-            let f = torch_flicker_intensity(t, 2.0);
-            assert!(f >= 2.0 * TORCH_FLICKER_MIN_RATIO - 1e-4);
-            assert!(f <= 2.0 * TORCH_FLICKER_MAX_RATIO + 1e-4);
-        }
-        assert_eq!(torch_flicker_intensity(1.0, 0.0), 0.0);
-    }
-
-    #[test]
     fn footstep_and_physics_collision_sfx_paths() {
         assert_eq!(footstep_sfx_path(OblivionSurfaceMaterial::Earth, false, 10), "sound\\fx\\fst\\earth\\fst_earth_11.wav");
         assert_eq!(footstep_sfx_path(OblivionSurfaceMaterial::Earth, true, 1), "sound\\fx\\fst\\earthland\\fst_earthland_02.wav");

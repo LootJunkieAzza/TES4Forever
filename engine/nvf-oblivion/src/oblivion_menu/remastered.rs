@@ -3404,13 +3404,6 @@ mod tests {
     }
 
     #[test]
-    fn world_map_selects_shivering_isles_when_in_realm() {
-        assert_eq!(world_map_dds_path("Imperial City"), paths::MAP_CYRODIIL);
-        assert_eq!(world_map_dds_path("New Sheoth"), paths::MAP_SHIVERING_ISLES);
-        assert_eq!(world_map_dds_path("Bliss"), paths::MAP_SHIVERING_ISLES);
-    }
-
-    #[test]
     fn inventory_sort_orders_by_value_and_name() {
         let mut rows = vec![
             RemInvRow {

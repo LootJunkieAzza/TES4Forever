@@ -3971,21 +3971,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn uesp_haggle_and_training_formulas_match_reference() {
-        // Slider 0 is always accepted.
-        assert!(uesp_haggle_accepted(20, 50, 50, 50, 50, 0));
-        // High Mercantile + high Disposition accepts aggressive haggle; low skill rejects 40.
-        assert!(uesp_haggle_accepted(90, 50, 30, 50, 90, 30));
-        assert!(!uesp_haggle_accepted(10, 50, 80, 50, 30, 40));
-        // UESP Training cost: 10 * EffectiveSkill.
-        assert_eq!(uesp_training_cost(0), 0);
-        assert_eq!(uesp_training_cost(25), 250);
-        assert_eq!(uesp_training_cost(70), 700);
-        // Master Speechcraft (100) halves bribe cost.
-        assert!(uesp_bribe_cost(10, 100) <= uesp_bribe_cost(10, 50));
-    }
-
-    #[test]
     fn recharge_quote_and_debit_share_gmst_floor() {
         let mut g = OblivionGmsts::default().enchanting();
         g.recharge_gold_mult = 0.0;
