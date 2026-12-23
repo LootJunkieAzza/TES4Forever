@@ -284,8 +284,47 @@ Each needs a look before its fields are used.
   the FaceGen data, the land data, `CTDT`, `SCHD`) sit behind helpers the script did not
   follow and need a look by hand.
 
-### 9.5 What is left for #31
+### 9.5 What was left after this pass
 
-Fix the entries of §9.1 and §9.3 (first bullet) with the code that reads them; decide
-§9.2 one by one; compare groups D and N by hand; the shared subrecords of `common.json`
-were not part of this pass.
+The entries of §9.1 and §9.3 (first bullet): fixed in §10. §9.2, the rest of §9.3 and
+groups D and N: still open. The shared subrecords of `common.json` were not part of this
+pass.
+
+## 10. The differences of §9, fixed (#31, third change)
+
+Each entry below now follows xEdit's TES4 definition [documented] and says so in its
+note. No engine code changed: the code reads these by number or by subrecord, or reads
+a name that Oblivion's entry no longer carries and so finds nothing, as it should.
+
+| Entry | Now |
+|---|---|
+| `AIDT` services flags (`NPC_`, `CREA`) | Oblivion's names: 0 weapons, 1 armour, 2 clothing, 3 books, 4 ingredients, 7 lights, 8 apparatus, 10 miscellaneous, 11 spells, 12 magic items, 13 potions, 14 training, 16 recharge, 17 repair. The engine reads these flags by number, and the numbers it uses for weapons, armour, books, miscellaneous, training, recharge and repair are the same in both games. Its constants for alcohol, food, chems and stimpaks (bits 2, 4, 5, 6) mean other things in Oblivion [a caution for code that uses them on an Oblivion actor; none was found] |
+| `CREA` `CSDT` | types 0 to 9 only |
+| `CELL` `XCMT` | "Music", one byte (it was an unused byte) |
+| `FACT` `CNAM` | "Crime Gold Multiplier" |
+| `DOOR` `FNAM` | 0 Oblivion gate, 1 automatic door, 2 hidden, 3 minimal use |
+| `WRLD` `DATA` | 0 small world, 1 no fast travel, 2 Oblivion-plane worldspace, 4 no LOD water |
+| `EYES` `DATA`, `RACE` `DATA` flags, `QUST` `QSDT` | one named bit each (playable; playable; completes the quest) |
+| `LVLI` `LVLF`, `REFR` `FNAM` | bits 0 and 1 only |
+| `LTEX` `HNAM` | material types 15 to 29 (the stair form of each of 0 to 14) and 30 (elevator) added |
+| `CELL` `XCLC` | two coordinates, 8 bytes |
+| `CELL` `XCLL` | nine fields, 36 bytes |
+| `DIAL` `DATA` | one byte, types 0 to 6 |
+| `FACT` `DATA` | one byte of flags |
+| `QUST` `DATA` | flags (bits 0, 2, 3) and priority, 2 bytes |
+| `INFO` `TRDT` | 16 bytes, emotions 0 to 6 |
+
+For the last six, the removed fields were optional ones after Oblivion's, so a file of
+the documented size decodes as before. If Oblivion's files do hold a longer form
+somewhere, the decoder will now report the extra bytes instead of naming them with New
+Vegas's names [hypothesis that they never do; the earlier counts in the schema's notes
+give one size each, the documented one, for `XCLL`, `DIAL` `DATA`, `FACT` `DATA`, `QUST`
+`DATA` and `TRDT`].
+
+**Not changed, and why:**
+
+- `AIDT`'s skill-taught byte stays an unsigned number in the schema (xEdit: signed, with
+  the skill names), and `NPC_` and `CREA` `DATA` stay as they are (§9.1, last row): their
+  shape is what the actor loader reads, so they change with that code.
+- Group E (§9.2), the raw-bytes entries and lists of §9.3, and groups D and N: still to
+  be looked at one by one.

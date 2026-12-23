@@ -6,12 +6,15 @@
       "bits": {
         "0": "Weapons",
         "1": "Armor",
-        "2": "Alcohol",
+        "2": "Clothing",
         "3": "Books",
-        "4": "Food",
-        "5": "Chems",
-        "6": "Stimpaks",
+        "4": "Ingredients",
+        "7": "Lights",
+        "8": "Apparatus",
         "10": "Miscellaneous",
+        "11": "Spells",
+        "12": "Magic Items",
+        "13": "Potions",
         "14": "Training",
         "16": "Recharge",
         "17": "Repair"
@@ -179,12 +182,11 @@
             "flags": "u8",
             "bits": {
               "0": "Calculate from all levels <= player's level",
-              "1": "Calculate for each item in count",
-              "2": "Use All"
+              "1": "Calculate for each item in count"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 LVLI.LVLF (1474 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 LVLI.LVLF (1474 occurrences across official Oblivion plugins, 1 byte) Flag names; no bit 2 (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "LVLO": {
           "name": "Leveled List Entry",
@@ -259,36 +261,17 @@
                     "2": "Special Combat"
                   }
                 }
-              },
-              {
-                "name": "flags2",
-                "type": {
-                  "flags": "u8",
-                  "bits": {
-                    "0": "Track Crime",
-                    "1": "Allow Sell"
-                  }
-                },
-                "optional": true
-              },
-              {
-                "name": "unused",
-                "type": {
-                  "array": "u8",
-                  "count": 2
-                },
-                "optional": true
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 FACT.DATA (496 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 FACT.DATA (496 occurrences across official Oblivion plugins, 1 byte) One byte of flags; the optional second flags byte and padding were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "CNAM": {
-          "name": "Unused",
+          "name": "Crime Gold Multiplier",
           "type": "f32",
-          "confidence": "hypothesis",
-          "note": "TES4 FACT.CNAM (367 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 FACT.CNAM (367 occurrences across official Oblivion plugins, 4 bytes) A crime gold multiplier (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "RNAM": {
           "name": "Rank#",
@@ -402,32 +385,18 @@
                   "bits": {
                     "0": "Start game enabled",
                     "2": "Allow repeated conversation topics",
-                    "3": "Allow repeated stages",
-                    "4": "Default Script Processing Delay"
+                    "3": "Allow repeated stages"
                   }
                 }
               },
               {
                 "name": "priority",
                 "type": "u8"
-              },
-              {
-                "name": "unused",
-                "type": {
-                  "array": "u8",
-                  "count": 2
-                },
-                "optional": true
-              },
-              {
-                "name": "quest_delay",
-                "type": "f32",
-                "optional": true
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 QUST.DATA (416 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 QUST.DATA (416 occurrences across official Oblivion plugins, 2 bytes) Flags and priority, two bytes; the optional delay was New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "INDX": {
           "name": "Stage Index",
@@ -440,12 +409,11 @@
           "type": {
             "flags": "u8",
             "bits": {
-              "0": "Complete Quest",
-              "1": "Fail Quest"
+              "0": "Complete Quest"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 QUST.QSDT (3245 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 QUST.QSDT (3245 occurrences across official Oblivion plugins, 1 byte) One yes/no: the stage completes the quest (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "CNAM": {
           "name": "Log Entry",
@@ -515,26 +483,14 @@
                     "3": "Persuasion",
                     "4": "Detection",
                     "5": "Service",
-                    "6": "Miscellaneous",
-                    "7": "Radio"
+                    "6": "Miscellaneous"
                   }
                 }
-              },
-              {
-                "name": "flags",
-                "type": {
-                  "flags": "u8",
-                  "bits": {
-                    "0": "Rumors",
-                    "1": "Top-level"
-                  }
-                },
-                "optional": true
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 DIAL.DATA (4126 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 DIAL.DATA (4126 occurrences across official Oblivion plugins, 1 byte) One byte, the topic's type; the optional flags byte was New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "INOM": {
           "name": "INFO Order (Masters only)",
@@ -648,8 +604,7 @@
                     "3": "Fear",
                     "4": "Sad",
                     "5": "Happy",
-                    "6": "Surprise",
-                    "7": "Pained"
+                    "6": "Surprise"
                   }
                 }
               },
@@ -674,29 +629,11 @@
                   "array": "u8",
                   "count": 3
                 }
-              },
-              {
-                "name": "sound",
-                "type": "formid",
-                "optional": true
-              },
-              {
-                "name": "use_emotion_animation",
-                "type": "BoolU8",
-                "optional": true
-              },
-              {
-                "name": "unused3",
-                "type": {
-                  "array": "u8",
-                  "count": 3
-                },
-                "optional": true
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 INFO.TRDT (25193 occurrences across official Oblivion plugins, 16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 INFO.TRDT (25193 occurrences across official Oblivion plugins, 16 bytes) Sixteen bytes; the optional sound and animation fields were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "NAM1": {
           "name": "Response Text",
@@ -771,7 +708,8 @@
         "AIDT": {
           "name": "AI Data",
           "type": "ActorAIData",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Service flag names: xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), the Oblivion branch of wbServiceFlags. The skill taught is a signed byte numbered as the Skill type, the next byte the highest level trained."
         },
         "PKID": {
           "name": "Package",
@@ -916,7 +854,8 @@
         "AIDT": {
           "name": "AI Data",
           "type": "ActorAIData",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Service flag names: xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), the Oblivion branch of wbServiceFlags. The skill taught is a signed byte numbered as the Skill type, the next byte the highest level trained."
         },
         "PKID": {
           "name": "Package",
@@ -1025,24 +964,11 @@
               "6": "Attack",
               "7": "Hit",
               "8": "Death",
-              "9": "Weapon",
-              "10": "Movement Loop",
-              "11": "Conscious Loop",
-              "12": "Auxiliary 1",
-              "13": "Auxiliary 2",
-              "14": "Auxiliary 3",
-              "15": "Auxiliary 4",
-              "16": "Auxiliary 5",
-              "17": "Auxiliary 6",
-              "18": "Auxiliary 7",
-              "19": "Auxiliary 8",
-              "20": "Auxiliary 8 (duplicate entry in xEdit)",
-              "21": "Jump",
-              "22": "PlayRandom/Loop"
+              "9": "Weapon"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.CSDT (771 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.CSDT (771 occurrences across official Oblivion plugins, 4 bytes) Sound types 0 to 9 as xEdit's TES4 definition lists them; the higher numbers were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "CSDI": {
           "name": "Sound",
@@ -1147,15 +1073,14 @@
                 "type": {
                   "flags": "u32",
                   "bits": {
-                    "0": "Playable",
-                    "2": "Child"
+                    "0": "Playable"
                   }
                 }
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.DATA (15 occurrences across official Oblivion plugins, 36 bytes; layout inherited from shared Gamebryo schema and size-matched) Skill numbers are actor value numbers (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), wbMajorSkillEnum)."
+          "confidence": "documented",
+          "note": "TES4 RACE.DATA (15 occurrences across official Oblivion plugins, 36 bytes) Skill numbers are actor value numbers (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), wbMajorSkillEnum). The last field is one yes/no: playable (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "DNAM": {
           "name": "Default Hair Styles",
@@ -1331,13 +1256,11 @@
           "type": {
             "flags": "u8",
             "bits": {
-              "0": "Playable",
-              "1": "Not Male",
-              "2": "Not Female"
+              "0": "Playable"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 EYES.DATA (13 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 EYES.DATA (13 occurrences across official Oblivion plugins, 1 byte) One yes/no: playable (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         }
       }
     },

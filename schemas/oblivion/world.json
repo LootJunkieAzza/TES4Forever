@@ -207,32 +207,11 @@
               {
                 "name": "y",
                 "type": "i32"
-              },
-              {
-                "name": "land_flags",
-                "type": {
-                  "flags": "u8",
-                  "bits": {
-                    "0": "Hide - Quad 1",
-                    "1": "Hide - Quad 2",
-                    "2": "Hide - Quad 3",
-                    "3": "Hide - Quad 4"
-                  }
-                },
-                "optional": true
-              },
-              {
-                "name": "unused",
-                "type": {
-                  "array": "u8",
-                  "count": 3
-                },
-                "optional": true
               }
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbCellGrid; SetOptionalFrom(2); land flag names from wbLandFlags (non-FO4 bits)"
+          "note": "Two 32-bit grid coordinates; the optional land flags after them were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "XCLL": {
           "name": "Lighting",
@@ -275,16 +254,11 @@
                 "name": "fog_clip_dist",
                 "type": "f32",
                 "optional": true
-              },
-              {
-                "name": "fog_power",
-                "type": "f32",
-                "optional": true
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 CELL.XCLL (1898 occurrences across official Oblivion plugins, 36 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CELL.XCLL (1898 occurrences across official Oblivion plugins, 36 bytes) Nine fields, 36 bytes; the optional fog power after them was New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "LNAM": {
           "name": "Light Template Inherit Flags",
@@ -332,13 +306,10 @@
           "note": "TES4 CELL.XCWT (178 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "XCMT": {
-          "name": "Unused",
-          "type": {
-            "array": "u8",
-            "count": 1
-          },
-          "confidence": "hypothesis",
-          "note": "TES4 CELL.XCMT (1972 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "name": "Music",
+          "type": "u8",
+          "confidence": "documented",
+          "note": "TES4 CELL.XCMT (1972 occurrences across official Oblivion plugins, 1 byte) The cell's music type, one byte (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "XGLB": {
           "name": "Global",
@@ -445,14 +416,12 @@
             "bits": {
               "0": "Small World",
               "1": "Can't Fast Travel",
-              "4": "No LOD Water",
-              "5": "No LOD Noise",
-              "6": "Don't Allow NPC Fall Damage",
-              "7": "Needs Water Adjustment"
+              "2": "Oblivion worldspace",
+              "4": "No LOD Water"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 WRLD.DATA (103 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WRLD.DATA (103 occurrences across official Oblivion plugins, 1 byte) Flag names (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "NAM0": {
           "name": "Worldspace Bounds Min",
@@ -668,7 +637,23 @@
                     "11": "HEAVY METAL",
                     "12": "HEAVY WOOD",
                     "13": "CHAIN",
-                    "14": "SNOW"
+                    "14": "SNOW",
+                    "15": "STONE STAIRS",
+                    "16": "CLOTH STAIRS",
+                    "17": "DIRT STAIRS",
+                    "18": "GLASS STAIRS",
+                    "19": "GRASS STAIRS",
+                    "20": "METAL STAIRS",
+                    "21": "ORGANIC STAIRS",
+                    "22": "SKIN STAIRS",
+                    "23": "WATER STAIRS",
+                    "24": "WOOD STAIRS",
+                    "25": "HEAVY STONE STAIRS",
+                    "26": "HEAVY METAL STAIRS",
+                    "27": "HEAVY WOOD STAIRS",
+                    "28": "CHAIN STAIRS",
+                    "29": "SNOW STAIRS",
+                    "30": "ELEVATOR"
                   }
                 }
               },
@@ -683,7 +668,7 @@
             ]
           },
           "confidence": "observed",
-          "note": "TES4 LTEX Havok data (3 bytes: material_type, friction, restitution; 218/229 in Oblivion.esm)"
+          "note": "TES4 LTEX Havok data (3 bytes: material_type, friction, restitution; 218/229 in Oblivion.esm) Material types 15 to 30 (the stair forms and the elevator): xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6)."
         },
         "SNAM": {
           "name": "Texture Specular Exponent",
@@ -795,12 +780,11 @@
             "flags": "u8",
             "bits": {
               "0": "Visible",
-              "1": "Can Travel To",
-              "2": "\"Show All\" Hidden"
+              "1": "Can Travel To"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 REFR.FNAM (527 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REFR.FNAM (527 occurrences across official Oblivion plugins, 1 byte) Flag names; no bit 2 (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "XTRG": {
           "name": "Target",

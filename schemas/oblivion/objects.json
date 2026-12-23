@@ -73,14 +73,14 @@
           "type": {
             "flags": "u8",
             "bits": {
+              "0": "Oblivion Gate",
               "1": "Automatic Door",
               "2": "Hidden",
-              "3": "Minimal Use",
-              "4": "Sliding Door"
+              "3": "Minimal Use"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 DOOR.FNAM (537 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 DOOR.FNAM (537 occurrences across official Oblivion plugins, 1 byte) Flag names (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
         "TNAM": {
           "name": "Random Teleport Destination",
