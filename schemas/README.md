@@ -49,13 +49,17 @@ subrecords on records with old form versions (probably a legacy layout [hypothes
 `docs/spec-notes/esm.md`).
 
 **Oblivion (`oblivion/*.json`).** These files began as copies of the New Vegas schemas.
-No layout in them has yet been re-derived from a TES4 source (xEdit's TES4 definitions
-read as documentation, UESP's format pages, or the data, written up in a spec note). So
+They are being held against xEdit's TES4 definitions (`Core/wbDefinitionsTES4.pas`, branch
+`dev-4.1.6`, read as documentation) in `docs/spec-notes/oblivion-records.md`, which says
+what has been compared: the record types and subrecords (the New Vegas-only ones are
+removed), the actor value and skill lists, and a few structs. Entries taken from it are
+`documented` and name the definition in their note. Every entry has been compared field
+by field; those that differ from xEdit, or could not be compared, are listed there and
+keep their earlier mark. So
 every entry whose note says its layout is inherited or unused, and every `documented`
 entry with no note, is marked `hypothesis` (#31): a subrecord that has the same size in
 both games need not hold the same fields. Raise an entry to `documented` or `observed`
-only with its source in the `note`. The New Vegas-only record types and the New Vegas
-`ActorValue` enum in `common.json` are still there and are wrong for Oblivion (#31).
+only with its source in the `note` (#31).
 
 **Rules for editing** (also apply to agents):
 - Never change a layout just to make the coverage numbers go up. A layout change needs a

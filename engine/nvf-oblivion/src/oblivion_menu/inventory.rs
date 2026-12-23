@@ -8,8 +8,8 @@
 //!   with guaranteed fallback icons (ZERO blank squares!).
 //! - Real equipped highlight (`INV_HILITE_EQUIPPED`).
 //! - Right-side floating hover tooltip card (`MAGIC_POPUP_BG`).
-//! - Fixes Wave 4 `M1` (unified `80/80` default HP fallback matching `stats.rs`) and
-//!   Wave 4 `L1` (`"1 septim"` vs `"{v} septims"` singular/plural).
+//! - Unified `80/80` default HP fallback matching `stats.rs`, and
+//!   `"1 septim"` vs `"{v} septims"` singular/plural.
 
 use super::assets::{
     normalize_icon_path, paths, spawn_bsa_image, OblivionBsaAssets,
@@ -188,7 +188,7 @@ pub struct InventorySnapshot {
 
 impl Default for InventorySnapshot {
     fn default() -> Self {
-        // Wave 4 M1: unified fallback matching `OblivionCharacterState::default()` (80/80).
+        // Unified fallback matching `OblivionCharacterState::default()` (80/80).
         let def = OblivionCharacterState::default();
         Self {
             rows: Vec::new(),
@@ -274,7 +274,7 @@ pub fn read_snapshot(
 ) -> (InventorySnapshot, Vec<InvItemRow>) {
     let mut snap = InventorySnapshot::default();
 
-    // Wave 4 M1: Always source HP from `OblivionCharacterState` (default 80/80 when `None`),
+    // Always source HP from `OblivionCharacterState` (default 80/80 when `None`),
     // never falling back to FNV's 45/45 `player_hp`.
     if let Some(ch) = script
         .as_deref()
@@ -756,7 +756,7 @@ pub fn draw_bsa(
 }
 
 /// Floating right-side item tooltip card (`MAGIC_POPUP_BG`) anchored close to the
-/// active row and kept compact (`ref_13.jpg` / `D125`).
+/// active row and kept compact (`ref_13.jpg`).
 pub fn draw_item_popup(
     root: &mut ChildSpawnerCommands,
     bsa: &OblivionBsaAssets,

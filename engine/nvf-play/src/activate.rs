@@ -74,13 +74,12 @@ pub enum OblivionActivateKind {
     Horse,
     WelkyndStone,
     VarlaStone,
-    DungeonTrap,
     Pickpocket,
 }
 
 /// Bevy message emitted by [`activate`] when the player activates an Oblivion-specific
-/// interactable (Flora, Bed, Horse, Ayleid Well, Doomstone, Runestone, Welkynd/Varla
-/// stone, Dungeon Trap, or Pickpocket target). Never emitted in FNV/TTW.
+/// interactable (a plant, a bed, a horse, one of the two reserved stones, or a
+/// pickpocket target). Never emitted for New Vegas.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct OblivionActivateEvent {
     pub reference: u32,
@@ -89,18 +88,11 @@ pub struct OblivionActivateEvent {
     pub name: String,
 }
 
-/// Whether a creature is a horse is the `CREA` record's own type field. The lists of FormIDs and
-/// Editor ID prefixes that stood here are gone (#29); until that field is read nothing is a mount.
-fn is_oblivion_horse_base(base_id: FormId, edid: Option<&str>) -> bool {
-    let _ = (base_id, edid);
-    false
-}
-
-/// Traps were told apart by words in their Editor IDs (#29). Until they are driven by their
-/// own records and scripts no activator is classified as one.
-fn classify_oblivion_activator_edid(edid: &str) -> Option<OblivionActivateKind> {
-    let _ = edid;
-    None
+/// Whether a creature can be ridden: its `CREA` record's own type field says horse
+/// [documented: docs/spec-notes/oblivion-creature-type.md]. No FormID or Editor ID decides it.
+fn is_oblivion_horse_base(game: Option<&fnv_game::Game>, base_id: FormId) -> bool {
+    game.and_then(|g| g.data.actors.get(&base_id))
+        .is_some_and(|d| &d.sig == b"CREA" && d.creature_type == Some(fnv_game::oblivion_systems::TES4_CREATURE_HORSE))
 }
 
 /// Classifies an activation target into an [`OblivionActivateKind`].
@@ -138,17 +130,8 @@ pub fn classify_oblivion_target(
     {
         return Some(OblivionActivateKind::Bed);
     }
-    let base_form = sim.forms.get(base_id);
-    let edid = base_form.as_deref().and_then(|b| b.edid.as_deref());
-    if sig == Some(*b"CREA") && is_oblivion_horse_base(base_id, edid) {
+    if sig == Some(*b"CREA") && is_oblivion_horse_base(game, base_id) {
         return Some(OblivionActivateKind::Horse);
-    }
-    if sig == Some(*b"ACTI") {
-        if let Some(e) = edid {
-            if let Some(kind) = classify_oblivion_activator_edid(e) {
-                return Some(kind);
-            }
-        }
     }
     None
 }
@@ -785,11 +768,7 @@ impl TargetPicker<'_,'_,'_>{
                         let name = sim.ref_shown_name(rt.as_deref().map(|rt| &rt.game), id).unwrap_or_default().to_string();
                         if nvf_assets::data::oblivion_game()
                             && sim.is_creature(id)
-                            && sim.base_of(id).is_some_and(|b| {
-                                let base_form = sim.forms.get(b);
-                                let edid = base_form.as_deref().and_then(|f| f.edid.as_deref());
-                                is_oblivion_horse_base(b, edid)
-                            })
+                            && sim.base_of(id).is_some_and(|b| is_oblivion_horse_base(rt.as_deref().map(|rt| &rt.game), b))
                         {
                             return (name, Action::Custom("Ride".into()));
                         }
@@ -1580,10 +1559,8 @@ pub(crate) fn activate(
         info!("activate 0x{:08X} {}: nothing to do (an inaccessible door)", t.form_id, t.name);
         return;
     }
-    // Native Oblivion interactable dispatch (Flora, Horses, Ayleid Wells, Doomstones,
-    // Runestones, Welkynd/Varla stones, Dungeon Traps, Beds, Sigil Stones, and the
-    // Sewer Exit revision gate). Strictly gated on `nvf_assets::data::oblivion_game()`
-    // so FNV/TTW behavior is completely untouched.
+    // Oblivion interactable dispatch (plants, horses, the two reserved stones, beds).
+    // Gated on `nvf_assets::data::oblivion_game()`, so New Vegas is untouched.
     if nvf_assets::data::oblivion_game() {
         let game_ref = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
         if let Some(kind) = classify_oblivion_target(&sim, game_ref, t.form_id, &t.action) {

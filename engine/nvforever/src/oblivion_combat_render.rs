@@ -150,7 +150,7 @@ fn pose_first_bow(
 /// pose sync). Strictly gated on [`nvf_assets::data::oblivion_game`].
 pub struct OblivionCombatRenderPlugin;
 
-/// Currently nocked (drawn) arrow entity held on the player's bow before release (`T113 P0 R34`).
+/// Currently nocked (drawn) arrow entity held on the player's bow before release.
 #[derive(Resource, Debug, Default)]
 pub struct NockedBowArrow {
     pub entity: Option<Entity>,
@@ -246,8 +246,8 @@ fn spawn_real_arrow_nif(
     Some(holder)
 }
 
-/// Drives the visible nocked arrow pose in 1P/3P from active `bow_draw_secs` BEFORE release
-/// (`T113 P0 R34`). Transfers cleanly into flight when `handle_arrow_spawns` consumes the release.
+/// Drives the visible nocked arrow pose in 1P/3P from active `bow_draw_secs` BEFORE release.
+/// Transfers cleanly into flight when `handle_arrow_spawns` consumes the release.
 #[allow(clippy::too_many_arguments)]
 fn sync_nocked_bow_arrow(
     mut commands: Commands,
@@ -412,7 +412,7 @@ fn handle_arrow_impacts(
             let imp = [0.0, 0.0, 120.0];
             let _ = p.world.push_ref(target_raw, req.position, imp, 320.0);
         }
-        // P1-11: Commit Marksman Expert/Master paralysis result onto the live target.
+        // Commit Marksman Expert/Master paralysis result onto the live target.
         if req.paralyzed {
             if let (Some(target_raw), Some(ae)) = (req.target, actor_effects.as_deref_mut()) {
                 let entry = ae.paralyzed.entry(fnv_sim::FormId(target_raw)).or_insert(0.0);

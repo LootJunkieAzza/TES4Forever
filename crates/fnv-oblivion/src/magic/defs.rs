@@ -1,7 +1,7 @@
 //! TES4 magic record definitions and binary subrecord decoders
 //! (`MGEF`, `EFSH`, `SOUN`, `SPEL`, `ENCH`, `ALCH`, `INGR`, `APPA`, `SLGM`, `SGST`).
 //!
-//! Byte offsets verified empirically against `Oblivion.esm` (`[observed: Oblivion.esm/BSA]`).
+//! Byte offsets: `[hypothesis]`.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +17,7 @@ use super::{
 };
 use crate::rpg::{DecodeError, MasteryTier};
 
-// ---- Verified VFS Path Normalization Helpers [observed: Oblivion BSAs] --------
+// ---- VFS Path Normalization Helpers [hypothesis] ------------------------------
 
 /// Lowercases and converts `/` to `\`, trimming leading slashes.
 pub fn normalize_vfs_path(raw: &str) -> String {
@@ -188,7 +188,7 @@ fn zero_form_id() -> FormId {
 /// Decoded Oblivion base magic effect (`MGEF`).
 ///
 /// Supports both legacy 36-byte `DATA` (e.g. deprecated `DARK`) and full
-/// 64-byte `DATA` (`[observed: Oblivion.esm]`).
+/// 64-byte `DATA` (`[hypothesis]`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OblivionMagicEffectDef {
     pub form_id: FormId,
@@ -293,7 +293,7 @@ impl OblivionMagicEffectDef {
         let projectile_speed = read_f32(&d, 28).unwrap_or(0.0);
         let enchant_effect_id = FormId(read_u32(&d, 32).unwrap_or(0));
 
-        // Full 64-byte MGEF.DATA layout [observed: Oblivion.esm].
+        // Full 64-byte MGEF.DATA layout [hypothesis].
         let (
             enchant_shader_id,
             casting_sound_id,
@@ -348,7 +348,7 @@ impl OblivionMagicEffectDef {
 
 /// Decoded Oblivion effect shader (`EFSH`).
 ///
-/// Handles both 96-byte and 224-byte `DATA` layouts `[observed: Oblivion.esm]`.
+/// Handles both 96-byte and 224-byte `DATA` layouts `[hypothesis]`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EffectShaderDef {
     pub form_id: FormId,
@@ -545,8 +545,8 @@ impl SoundRefDef {
 
 /// Kind of record referenced by a Conjuration summon `MGEF.associated_item`.
 ///
-/// `[observed: Oblivion.esm]` 39 summon `MGEF`s target 33 `CREA`, 4 `NPC_`
-/// (`Z009`, `Z010`, `ZDRE`, `ZDRL`), and 2 `LVLC` (`Z004`, `Z011`).
+/// `[hypothesis]` Summon `MGEF`s target `CREA`, `NPC_`
+/// (`Z009`, `Z010`, `ZDRE`, `ZDRL`) and `LVLC` (`Z004`, `Z011`) records.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SummonTargetKind {
     #[default]
@@ -586,7 +586,7 @@ pub struct BoundItemDef {
     pub model_paths: Vec<String>,
 }
 
-/// Owned, resolved VFS cue bundle attached to effect execution outcomes for W7.2.
+/// Owned, resolved VFS cue bundle attached to effect execution outcomes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpellCuePaths {
     pub model_path: String,
@@ -746,7 +746,7 @@ pub struct PotionDef {
 }
 
 impl PotionDef {
-    /// `ALCH.ENIT.flags` bit 1 marks food items (`[observed: Oblivion.esm]`).
+    /// `ALCH.ENIT.flags` bit 1 marks food items (`[hypothesis]`).
     pub const fn is_food(&self) -> bool {
         self.flags & 0x02 != 0
     }

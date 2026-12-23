@@ -17,7 +17,7 @@ use fnv_game::oblivion_living_world::{
     horse_effective_speed, pickpocket_effective_chance, record_oblivion_skill_xp_on_game,
     resolve_leveled_list, steal_horse_bounty, stealth_alert_tier,
     try_dismount_horse, try_mount_horse, use_varla_stone, use_welkynd_stone, tick_oblivion_vitals_guarded,
-    AyleidTrapState, FloraNode, HorseState,
+    FloraNode, HorseState,
     OblivionMovementInputs, SkillUseEvent, SneakAttackKind,
     StealthEyeInputs, StealthStatus, DEFAULT_HOURS_TO_RESPAWN_CELL,
 };
@@ -56,8 +56,6 @@ struct SavedOblivionWorldCaches {
     flora_nodes: std::collections::BTreeMap<FormId, FloraNode>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     harvested_refs: std::collections::BTreeSet<u32>,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    traps: std::collections::BTreeMap<FormId, AyleidTrapState>,
     #[serde(default)]
     sneaking: bool,
     #[serde(default)]
@@ -87,7 +85,6 @@ impl From<OblivionWorldCacheSnapshot> for SavedOblivionWorldCaches {
             active_cell_id: s.active_cell_id,
             flora_nodes: s.flora_nodes,
             harvested_refs: s.harvested_refs,
-            traps: s.traps,
             sneaking: s.sneaking,
             detection_level: s.detection_level,
             pickpocket_cooldowns: s.pickpocket_cooldowns,
@@ -108,7 +105,6 @@ impl From<SavedOblivionWorldCaches> for OblivionWorldCacheSnapshot {
             active_cell_id: s.active_cell_id,
             flora_nodes: s.flora_nodes,
             harvested_refs: s.harvested_refs,
-            traps: s.traps,
             sneaking: s.sneaking,
             detection_level: s.detection_level,
             pickpocket_cooldowns: s.pickpocket_cooldowns,
@@ -121,7 +117,7 @@ impl From<SavedOblivionWorldCaches> for OblivionWorldCacheSnapshot {
 }
 
 /// Save hook persisting live Oblivion world caches (horse, respawn timers,
-/// flora/harvested refs, traps, Nirnroot/wells/doomstones/runestones, stealth, torch burn).
+/// flora/harvested refs, stealth, torch burn).
 /// Strictly gated on `oblivion_game()` and never serializes Bevy `Entity` IDs.
 pub const SAVE_HOOK: nvf_play::save::SaveHook = nvf_play::save::SaveHook {
     key: "oblivion_world_v1",
@@ -352,7 +348,7 @@ fn sync_flora_visibility(
     }
 }
 
-/// Disjoint synthetic `SOUN` FormID range for Oblivion looping ambient/torch/Nirnroot beds.
+/// Disjoint synthetic `SOUN` FormID range for Oblivion looping ambient and torch beds.
 /// Disjoint from plugin indices (`0x00..=0xFD`), JG9 (`0xFFF0_0000..`), and `PlaySoundPath` (`0xFFF1_0000..`).
 const OBLIVION_LOOP_SOUND_BASE: u32 = 0xFFF2_0000;
 const OBLIVION_TORCH_LOOP_ID: FormId = FormId(OBLIVION_LOOP_SOUND_BASE);
@@ -472,7 +468,6 @@ fn tick_oblivion_world(
     mut water: ResMut<OblivionWaterEnvState>,
     mut weather: ResMut<OblivionWeatherState>,
     mut horse: ResMut<OblivionHorseMountState>,
-    mut interactables: ResMut<OblivionInteractablesState>,
     sky: Option<Res<SkyState>>,
     magic: Option<Res<OblivionMagicRuntime>>,
     player: Option<Res<Player>>,
@@ -512,7 +507,7 @@ fn tick_oblivion_world(
     let (body_submerged, eye_submerged, in_lava) =
         sample_live_water_contact(player.as_deref(), &mut water_sources);
 
-    // Sync Torch02 equipped state (both equip and unequip) from SimState (`18-torch-dusk`, P2-23).
+    // Sync Torch02 equipped state (both equip and unequip) from SimState.
     // Preserves burn time per torch instance so re-equipping an exhausted torch never refills it.
     if let Some(s) = sim.as_deref() {
         if let Some(p) = s.world.peek(FormId::PLAYER_REF) {
@@ -591,8 +586,8 @@ fn tick_oblivion_world(
 
     step_weather_state(&mut weather, dt);
 
-    // P2-22 / T103 M3: Play real mixer one-shot SFX for thunder and ambient weather loop beds
-    // using verified BSA paths (zero log-only stubs).
+    // Play real mixer one-shot SFX for thunder and ambient weather loop beds
+    // using BSA paths (zero log-only stubs).
     if let Some(thunder_path) = weather.pending_thunder_sfx.take() {
         audio.play_sfx.write(PlaySoundPath {
             path: strip_sound_prefix(thunder_path),
@@ -627,10 +622,6 @@ fn tick_oblivion_world(
         audio.locals.last_weather_beds = next_beds;
     }
 
-    // Advance timed trap reset timers.
-    for trap in interactables.traps.values_mut() {
-        let _ = trap.tick_reset(dt);
-    }
     if horse.mounted {
         horse.active_kf = horse_locomotion_kf(horse.speed_ratio, horse.airborne, horse.swimming);
     } else {
@@ -639,7 +630,7 @@ fn tick_oblivion_world(
 }
 
 /// Spawns/updates real `Torch02` (`meshes\lights\torch02.nif`), an additive flickering
-/// billboard flame quad using verified `textures\fire\fireflameparticle.dds` at the tip,
+/// billboard flame quad using `textures\fire\fireflameparticle.dds` at the tip,
 /// and its warm flickering Bevy `PointLight` in canonical `lights.rs` display units.
 type TorchVisualQuery<'w, 's> = Query<
     'w,
@@ -819,8 +810,8 @@ fn sync_oblivion_torch_visuals(
     }
 }
 
-/// Spawns/updates Secunda (second moon with verified `textures\sky\secunda_*.dds`) and
-/// verified BSA Rain/Snow weather VFX NIFs (`rainlight.nif`/`rainheavy.nif`/`snow.nif`).
+/// Spawns/updates Secunda (second moon with `textures\sky\secunda_*.dds`) and
+/// BSA Rain/Snow weather VFX NIFs (`rainlight.nif`/`rainheavy.nif`/`snow.nif`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn sync_oblivion_sky_and_weather_vfx(
     mut commands: Commands,
@@ -1010,7 +1001,7 @@ fn sync_oblivion_cell_leveled_spawns(
     let game_hours = sky.as_deref().map_or(0.0, |s| {
         f64::from(s.days_passed.max(0.0)) * 24.0 + f64::from(s.hour.rem_euclid(24.0))
     });
-    // P1-16: Stamp departure time on the cell we are exiting so respawn counts from departure.
+    // Stamp departure time on the cell we are exiting so respawn counts from departure.
     if let Some(prev_cell) = leveled.active_cell_id {
         leveled.respawn_tracker.mark_departed(FormId(prev_cell), game_hours);
     }
@@ -1089,9 +1080,9 @@ fn sync_oblivion_cell_leveled_spawns(
     leveled.cell_spawns.insert(cell_id, resolved_spawns);
 }
 
-/// Live 21-skill XP mutations onto `game.player.oblivion`, GAP-19 vitals (zero passive HP
-/// regen, constant 10/s Fatigue regen), GAP-09 movement speed (`WornWeight` + `RaceHeight`),
-/// 84 Mastery Perk runtime consumers, and GAP-23 17-GMST Stealth Detection.
+/// Live 21-skill XP mutations onto `game.player.oblivion`, vitals (zero passive HP
+/// regen, constant 10/s Fatigue regen), movement speed (`WornWeight` + `RaceHeight`),
+/// 84 Mastery Perk runtime consumers, and 17-GMST Stealth Detection.
 #[allow(clippy::too_many_arguments)]
 fn tick_oblivion_rpg_and_stealth(
     time: Res<Time>,
@@ -1134,7 +1125,7 @@ fn tick_oblivion_rpg_and_stealth(
     let jump_pressed = intent.as_deref().is_some_and(|i| i.jump);
     let stunted_magicka = magic.as_deref().is_some_and(|m| m.state.stunted_magicka);
 
-    // 1. P1-13: Single monotonic simulation clock owner for vitals regen
+    // 1. Single monotonic simulation clock owner for vitals regen
     //    (`tick_oblivion_vitals_guarded`), preventing duplicate HP/Magicka/Fatigue regen.
     {
         let obl = rt
@@ -1196,7 +1187,7 @@ fn tick_oblivion_rpg_and_stealth(
         }
     }
 
-    // 2. Live 84 Mastery Perk runtime snapshot + GAP-09 WornWeight/RaceHeight speed.
+    // 2. Live 84 Mastery Perk runtime snapshot + WornWeight/RaceHeight speed.
     let (carry_weight, worn_light, worn_heavy, worn_other, boot_weight, wearing_boots) = sim
         .as_deref()
         .and_then(|s| s.world.peek(FormId::PLAYER_REF).and_then(|p| p.inventory.as_ref().map(|inv| (s, inv))))
@@ -1270,7 +1261,7 @@ fn tick_oblivion_rpg_and_stealth(
         speed_inputs.heavy_armor_skill,
     );
 
-    // 3. Live GAP-23 17-GMST Stealth Detection against nearby Oblivion AI NPCs.
+    // 3. Live 17-GMST Stealth Detection against nearby Oblivion AI NPCs.
     let exterior = sky.as_deref().is_some_and(|s| s.interior.is_none());
     let base_light: f32 = if exterior {
         let h = sky.as_deref().map_or(12.0, |s| s.hour.rem_euclid(24.0));
@@ -1353,8 +1344,7 @@ fn tick_oblivion_rpg_and_stealth(
 }
 
 /// Consumes `OblivionActivateEvent` from `nvf_play::activate` for Flora, Beds -> Sleep-to-Level-Up,
-/// Horses, Welkynd/Varla stones, 35 Ayleid Wells, 20 Doomstones, 3 Runestones, Dungeon Traps,
-/// and Oblivion Pickpocketing.
+/// horses, the two reserved stones and pickpocketing.
 /// Extracts winning TES4 `FLOR.PFIG` yield ingredient FormID resolved to the load order.
 fn resolve_flora_ingredient(world_data: Option<&WorldData>, base_fid: FormId) -> Option<FormId> {
     let wd = world_data?;
@@ -1371,32 +1361,6 @@ fn resolve_flora_ingredient(world_data: Option<&WorldData>, base_fid: FormId) ->
     });
     let raw = raw_pfig?;
     wd.lo.to_global(pi, raw).map(FormId)
-}
-
-/// Extracts `(EDID, MODL)` strings from the winning load-order record for typed classification.
-fn record_edid_and_model(
-    world_data: Option<&WorldData>,
-    base_fid: FormId,
-) -> (Option<String>, Option<String>) {
-    let Some(wd) = world_data else {
-        return (None, None);
-    };
-    let Some((_, rec)) = wd.lo.winner(base_fid.0) else {
-        return (None, None);
-    };
-    let mut edid = None;
-    let mut modl = None;
-    let _ = rec.visit_subrecords(|sig, data| {
-        let s = String::from_utf8_lossy(data).trim_end_matches('\0').to_string();
-        if !s.is_empty() {
-            if sig == b"EDID" {
-                edid = Some(s);
-            } else if sig == b"MODL" {
-                modl = Some(s);
-            }
-        }
-    });
-    (edid, modl)
 }
 
 
@@ -1555,7 +1519,7 @@ fn handle_oblivion_world_activations(
                         .map_or(40.0, |o| f32::from(o.attribute(OblivionAttribute::Strength)));
                     let carry_weight = player_inventory_carry_weight(sim.as_deref());
                     if progression.over_encumbered || !can_mount_while_encumbered(carry_weight, strength) {
-                        let msg = "You are over-encumbered and cannot mount.".to_string();
+                        let msg = "Carrying too much to mount.".to_string();
                         interactables.last_activated_summary = Some(msg.clone());
                         if let Some(h) = hud.as_deref_mut() {
                             h.show(msg);
@@ -1576,7 +1540,7 @@ fn handle_oblivion_world_activations(
                         false
                     };
                     if !mounted_ok {
-                        let msg = "You cannot mount this horse right now.".to_string();
+                        let msg = "This mount cannot be ridden now.".to_string();
                         interactables.last_activated_summary = Some(msg.clone());
                         if let Some(h) = hud.as_deref_mut() {
                             h.show(msg);
@@ -1605,7 +1569,7 @@ fn handle_oblivion_world_activations(
                     .as_deref_mut()
                     .is_some_and(|s| s.world.remove_item(FormId::PLAYER_REF, fnv_game::oblivion_chargen::MISC_WELKYND_STONE, 1).is_ok());
                 if !removed {
-                    let msg = "No Welkynd Stone in inventory.".to_string();
+                    let msg = "You carry none of these stones.".to_string();
                     interactables.last_activated_summary = Some(msg.clone());
                     if let Some(h) = hud.as_deref_mut() {
                         h.show(msg);
@@ -1618,7 +1582,7 @@ fn handle_oblivion_world_activations(
                         .get_or_insert_with(OblivionCharacterState::default);
                     let restored = use_welkynd_stone(obl);
                     ref_changed.write(RefChanged::new(ev.reference));
-                    let msg = format!("Welkynd Stone restored {:.0} Magicka", restored);
+                    let msg = format!("The stone restored {:.0} magicka", restored);
                     interactables.last_activated_summary = Some(msg.clone());
                     if let Some(h) = hud.as_deref_mut() {
                         h.show(msg);
@@ -1631,7 +1595,7 @@ fn handle_oblivion_world_activations(
                     .as_deref_mut()
                     .is_some_and(|s| s.world.remove_item(FormId::PLAYER_REF, fnv_game::oblivion_chargen::MISC_VARLA_STONE, 1).is_ok());
                 if !removed {
-                    let msg = "No Varla Stone in inventory.".to_string();
+                    let msg = "You carry none of these stones.".to_string();
                     interactables.last_activated_summary = Some(msg.clone());
                     if let Some(h) = hud.as_deref_mut() {
                         h.show(msg);
@@ -1648,31 +1612,7 @@ fn handle_oblivion_world_activations(
                         }
                     }
                     ref_changed.write(RefChanged::new(ev.reference));
-                    let msg = format!("Varla Stone recharged {count} enchanted item(s)");
-                    interactables.last_activated_summary = Some(msg.clone());
-                    if let Some(h) = hud.as_deref_mut() {
-                        h.show(msg);
-                    }
-                }
-            }
-            OblivionActivateKind::DungeonTrap => {
-                let (edid, modl) = record_edid_and_model(world_data.as_deref(), base_fid);
-                let trap_kind = classify_ayleid_trap_kind(edid.as_deref(), modl.as_deref());
-                let trap = interactables
-                    .traps
-                    .entry(fid)
-                    .or_insert_with(|| AyleidTrapState::new(trap_kind, 35.0, 5.0));
-                if let Some(dmg) = trap.trigger() {
-                    if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-                        let obl = rt
-                            .game
-                            .player
-                            .oblivion
-                            .get_or_insert_with(OblivionCharacterState::default);
-                        // Traps bypass Difficulty Slider (GAP-03) and deal direct damage.
-                        obl.health = (obl.health - dmg).max(0.0);
-                    }
-                    let msg = format!("Triggered {} ({dmg:.0} damage)", ev.name);
+                    let msg = format!("The stone recharged {count} enchanted item(s)");
                     interactables.last_activated_summary = Some(msg.clone());
                     if let Some(h) = hud.as_deref_mut() {
                         h.show(msg);
@@ -1685,7 +1625,7 @@ fn handle_oblivion_world_activations(
                     .pickpocket_cooldowns
                     .is_blocked_until_midnight(fid, current_day)
                 {
-                    let msg = format!("{} will not let you pickpocket until midnight.", ev.name);
+                    let msg = format!("{} is wary of you until midnight.", ev.name);
                     interactables.last_activated_summary = Some(msg.clone());
                     if let Some(h) = hud.as_deref_mut() {
                         h.show(msg);
@@ -1720,7 +1660,7 @@ fn handle_oblivion_world_activations(
                         let _ = apply_skill_use_event(obl, SkillUseEvent::SneakPickpocket);
                         c
                     };
-                    // P1-14: Separate pickpocket open from caught!
+                    // Separate pickpocket open from caught!
                     // Opening the pocket menu is NOT a theft crime and must not fine the player
                     // (actual caught theft rolls report crime once in `nvf_play::pickpocket::results`).
                     let reverse_eligible = sim
