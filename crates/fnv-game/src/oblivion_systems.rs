@@ -207,9 +207,6 @@ fn next_lcg(state: &mut u64) -> u64 {
     *state
 }
 
-/// Imperial City Prison interior `CELL` FormID `[observed: Oblivion.esm]`.
-pub const CELL_IC_PRISON: FormId = FormId(0x0003_8EE7);
-
 /// Confiscates all tracked stolen items from `FormId::PLAYER_REF` into the canonical
 /// `game.oblivion_world.evidence_chest`, returning the number of confiscated item stacks.
 pub fn confiscate_stolen_to_evidence(game: &mut Game<'_>) -> usize {
@@ -238,26 +235,14 @@ pub fn confiscate_stolen_to_evidence(game: &mut Game<'_>) -> usize {
     removed_stacks
 }
 
-/// Resolves the destination `(cell, pos, rot_z)` for `GoToJail` / `OP_GOTO_JAIL`:
-/// 1. Explicit `game.oblivion_scripts.jail_cell_override`
-/// 2. Placed `"PrisonMarker"` / `"ICPrisonMarker"` reference in the loaded data
-/// 3. `CELL_IC_PRISON` (`0x00038EE7`) if present in `world.placed`
+/// Resolves the destination `(cell, pos, rot_z)` for `GoToJail` / `OP_GOTO_JAIL`: the
+/// explicit `game.oblivion_scripts.jail_cell_override`, else none.
 pub fn resolve_jail_destination(game: &Game<'_>) -> Option<(FormId, [f32; 3], f32)> {
     if let Some(cell) = game.oblivion_scripts.jail_cell_override {
         return Some((cell, [0.0, 0.0, 0.0], 0.0));
     }
-    for edid in ["ICPrisonMarker", "PrisonMarker", "ICPrisonPlayerMarker"] {
-        if let Some(marker) = game.data.by_edid(edid) {
-            if let Some(placed) = game.world.placed.get(marker) {
-                if let Some(cell) = placed.cell {
-                    return Some((cell, placed.pos, placed.rot[2]));
-                }
-            }
-        }
-    }
-    if game.world.placed.by_cell.contains_key(&CELL_IC_PRISON) {
-        return Some((CELL_IC_PRISON, [0.0, 0.0, 0.0], 0.0));
-    }
+    // No jail is named here by FormID or EditorID (#53): where an arrest leads is the
+    // load order's to say. Which record says it is not written down yet `[hypothesis]`.
     None
 }
 

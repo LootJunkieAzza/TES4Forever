@@ -139,7 +139,7 @@ impl CrimeKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ArrestChoice {
     PayGold,
-    /// Thieves Guild half-bounty payoff (`0x107C` `PayFineThief`), keeping stolen goods.
+    /// The half-bounty payoff (`0x107C` `PayFineThief`), keeping stolen goods.
     PayFineThief,
     GoToJail,
     ResistArrest,
@@ -484,9 +484,10 @@ impl LockpickSession {
         }
     }
 
-    /// Effective Security skill including the Skeleton Key's `+40` bonus (capped at `100`).
+    /// Effective Security skill with the skeleton key's bonus (capped at `100`). The bonus
+    /// is not kept here (#28, #55): a stand-in of 0 until it is read from the load order.
     pub fn effective_security(security: u8, has_skeleton_key: bool) -> u8 {
-        let bonus = if has_skeleton_key { 40 } else { 0 };
+        let bonus = if has_skeleton_key { crate::economy_social::SKELETON_KEY_SECURITY_BONUS } else { 0 };
         security.saturating_add(bonus).min(BASE_SKILL_MAX)
     }
 
@@ -786,7 +787,7 @@ pub enum SleepWaitResult {
 pub struct HorseDef {
     pub form_id: FormId,
     pub name: String,
-    /// Relative movement speed multiplier (e.g., `1.8` Shadowmere / Paint Horse).
+    /// Relative movement speed multiplier.
     pub speed_mult: f32,
 }
 

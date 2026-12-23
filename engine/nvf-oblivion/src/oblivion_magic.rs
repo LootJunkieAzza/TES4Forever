@@ -3189,25 +3189,11 @@ pub fn build_target_effect_snapshot_with_effects(
                     snap.level = raw;
                     let is_creature = &def.sig == b"CREA";
                     snap.is_creature = is_creature;
-                    let edid_lc = sim_st
-                        .forms
-                        .get(base)
-                        .and_then(|b| b.edid.clone())
-                        .unwrap_or_default()
-                        .to_ascii_lowercase();
-                    snap.is_ghost = is_creature
-                        && (edid_lc.contains("ghost")
-                            || edid_lc.contains("wraith")
-                            || edid_lc.contains("specter")
-                            || edid_lc.contains("spectral")
-                            || edid_lc.contains("ethereal"));
-                    snap.is_undead = is_creature
-                        && (snap.is_ghost
-                            || edid_lc.contains("zombie")
-                            || edid_lc.contains("skeleton")
-                            || edid_lc.contains("lich")
-                            || edid_lc.contains("vamp")
-                            || edid_lc.contains("undead"));
+                    // Ghost and undead were guessed from words in the creature's EditorID
+                    // (#54). The creature record's own type field says it; its TES4 layout
+                    // is not written down yet (#30, #31), so neither is set here.
+                    snap.is_ghost = false;
+                    snap.is_undead = false;
                     // Baseline max pools from actor record level & base health.
                     let max_hp = (def.base_health.max(1) as f32).max(20.0 + f32::from(raw) * 10.0);
                     let max_mp = (40.0 + f32::from(raw) * 8.0).max(40.0);

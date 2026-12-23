@@ -248,14 +248,6 @@ pub enum EnchantTarget {
     Apparel,
 }
 
-/// Returns `true` when `game_day` (1-indexed) falls on the **Shade of the Revenant**
-/// (every 8 days starting Day 1: Days 1, 9, 17, 25, ...) for Black Soul Gem creation
-/// at the 4 Necromancer Altars (`GAP-17`).
-/// `[documented: UESP Oblivion:Black Soul Gem]`
-pub const fn is_shade_of_the_revenant_day(game_day: u32) -> bool {
-    game_day >= 1 && (game_day - 1).is_multiple_of(8)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum EnchantingError {
     #[error("an Enchanting Altar is required when enchanting with a Soul Gem")]

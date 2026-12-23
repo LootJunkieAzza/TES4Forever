@@ -206,19 +206,7 @@ fn select_live_spell<'a>(
     }
     data.spells
         .values()
-        .find(|s| s.edid.eq_ignore_ascii_case("StandardFireDamageTarget1Novice"))
-        .or_else(|| {
-            data.spells.values().find(|s| {
-                s.effects
-                    .iter()
-                    .any(|e| e.delivery == CastDelivery::OnTarget && &e.effect_sig == b"FIDG")
-            })
-        })
-        .or_else(|| {
-            data.spells
-                .values()
-                .find(|s| s.edid.eq_ignore_ascii_case("StandardRestoreHealth1Novice"))
-        })
+        .find(|s| s.effects.iter().any(|e| e.delivery == CastDelivery::OnTarget && &e.effect_sig == b"FIDG"))
         .or_else(|| data.spells.values().next())
 }
 
@@ -1726,7 +1714,7 @@ fn sync_oblivion_mgef_world_effects(
                 if dist_sq(p.feet, feet) <= max_r2 {
                     efsh_out.write(OblivionEfshVisualRequest {
                         target: FormId(fid),
-                        shader_id: FormId(0x0000_D7C7),
+                        shader_id: FormId(0), // the effect record names its shader; none is named here (#54)
                         usage: nvf_oblivion::oblivion_magic::EfshUsage::Hit,
                         fill_texture: String::new(),
                         edge_texture: String::new(),
@@ -1751,7 +1739,7 @@ fn sync_oblivion_mgef_world_effects(
                 }
                 efsh_out.write(OblivionEfshVisualRequest {
                     target: fid,
-                    shader_id: FormId(0x0000_BA4A),
+                    shader_id: FormId(0), // the effect record names its shader; none is named here (#54)
                     usage: nvf_oblivion::oblivion_magic::EfshUsage::Hit,
                     fill_texture: String::new(),
                     edge_texture: String::new(),

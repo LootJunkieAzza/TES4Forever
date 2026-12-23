@@ -55,13 +55,15 @@ pub const F_FATIGUE_RUN_BASE: f32 = 0.0;
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_FATIGUE_RUN_MULT: f32 = 1.0;
 
-/// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const F_SKILL_USE_EXP: f32 = 1.0;
+/// A constant of the formula for the experience a skill level needs
+/// `[documented: UESP Oblivion:Increasing_Skills]` (owner ruling on UESP as a source,
+/// LEGAL.md).
+pub const F_SKILL_USE_EXP: f32 = 1.5;
 
-/// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const F_SKILL_USE_FACTOR: f32 = 1.0;
+/// A constant of the formula for the experience a skill level needs
+/// `[documented: UESP Oblivion:Increasing_Skills]` (owner ruling on UESP as a source,
+/// LEGAL.md).
+pub const F_SKILL_USE_FACTOR: f32 = 0.35;
 
 /// The game's value is not kept here (#28): it is read from the load order. Until that
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.

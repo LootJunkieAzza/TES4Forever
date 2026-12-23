@@ -351,13 +351,12 @@ fn run_obl_desktop_ui_aid(
                     });
                 }
             }
-            "race_only" | "birthsign" | "class" | "sewer_review" => {
+            "race_only" | "birthsign" | "class" => {
                 use fnv_game::oblivion_chargen::OblivionMenuKind;
                 if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
                     let kind = match screen.as_str() {
                         "birthsign" => OblivionMenuKind::BirthsignMenu,
                         "class" => OblivionMenuKind::ClassMenu,
-                        "sewer_review" => OblivionMenuKind::SewerExitReview,
                         _ => OblivionMenuKind::RaceMenu,
                     };
                     let _ = fnv_game::oblivion_chargen::enqueue_oblivion_menu(&mut rt.game, kind);
