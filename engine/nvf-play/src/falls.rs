@@ -361,6 +361,21 @@ pub(crate) fn hurt(
         let leg = fall_leg(roll);
         let info = fnv_game::combat::HitInfo { location: -1, limb: Some(leg_hit(leg, dmg)), ..Default::default() };
         let r = apply_hit(script.as_deref_mut(), &mut sim, f.actor, dmg, info, &mut stats, &mut feedback, hud.as_deref_mut(), &mut messages, &[], false, None);
+        // [documented: UESP Oblivion:Acrobatics] Taking fall damage on landing awards
+        // Acrobatics skill XP (`SkillUseEvent::AcrobaticsFall`) for the TES4 player.
+        if f.actor == FormId::PLAYER_REF && r.as_ref().is_none_or(|h| !h.immune) {
+            if let Some(obl) = script
+                .as_deref_mut()
+                .and_then(|s| s.rt.as_mut())
+                .filter(|rt| rt.game.is_oblivion())
+                .and_then(|rt| rt.game.player.oblivion.as_mut())
+            {
+                let _ = fnv_game::oblivion_living_world::apply_skill_use_event(
+                    obl,
+                    fnv_game::oblivion_living_world::SkillUseEvent::AcrobaticsFall,
+                );
+            }
+        }
         match &r {
             Some(r) => info!(
                 "falls: {} lands from {:.0} units: {dmg:.1} fall damage, {:.1} dealt, health {:.0}/{:.0}{}",
@@ -564,4 +579,52 @@ fn fall_and_bow_inputs_follow_loaded_layers_on_repeat() {
         let damage = landing_damage(Some(&mut script), &mut sim, FormId::PLAYER_REF, rules, 800., 1.);
         assert_eq!(damage.to_bits(), rules.damage(800.).to_bits());
     }
+}
+
+#[test]
+fn oblivion_damaging_fall_awards_acrobatics_xp_and_safe_drop_awards_none() {
+    use fnv_game::oblivion_rpg::OblivionSkill;
+
+    let run_landing = |layers: &[(&str, u32, f32)], height: f32| -> f32 {
+        let (script, sim) = movement_fixture(layers);
+        let mut app = App::new();
+        app.insert_resource(script)
+            .insert_resource(sim)
+            .init_resource::<Falls>()
+            .init_resource::<CombatStats>()
+            .init_resource::<HitFeedback>()
+            .add_message::<Fell>()
+            .add_message::<ActorHit>()
+            .add_message::<PlaySound>()
+            .add_systems(
+                Startup,
+                move |mut out: MessageWriter<Fell>| {
+                    out.write(Fell { actor: FormId::PLAYER_REF, height, air_time: 1.5, feet: [0.; 3] });
+                },
+            )
+            .add_systems(Update, hurt);
+        app.update();
+        app.world()
+            .resource::<ScriptState>()
+            .rt
+            .as_ref()
+            .and_then(|rt| rt.game.player.oblivion.as_ref())
+            .map_or(0.0, |obl| obl.skill_xp[OblivionSkill::Acrobatics.index()])
+    };
+
+    let layers = [("Atlas.esm", 4001, 80.)];
+    assert_eq!(
+        run_landing(&layers, 200.),
+        0.0,
+        "a safe drop below the documented velocity/time threshold deals no damage and awards no fall XP"
+    );
+    assert!(
+        run_landing(&layers, 800.) > 0.0,
+        "a damaging TES4 fall landing must award AcrobaticsFall XP"
+    );
+    assert_eq!(
+        run_landing(&[], 800.),
+        0.0,
+        "New Vegas landings must not award Oblivion Acrobatics XP"
+    );
 }

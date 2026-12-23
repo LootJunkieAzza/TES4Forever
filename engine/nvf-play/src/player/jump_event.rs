@@ -34,12 +34,16 @@ pub(super) fn dispatch(mut jumps: MessageReader<JumpStarted>, mut script: Option
                 if let Some(state) = rt.game.player.oblivion.as_mut() {
                     use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionSkill};
                     let world = &mut sim.world;
-                    // [design] Avoid an inventory walk if load cannot affect cost.
-                    // Missing encumbrance multiplier yields a neutral 0.0 load ratio
-                    // (no built-in GMST fallback).
+                    // [design] Avoid an inventory walk if `fFatigueJumpMult` is absent or zero
+                    // (a non-zero positive or negative multiplier scales cost with carry load).
+                    // [documented: UESP CS FActorStrengthEncumbranceMult; UESP Oblivion:Encumbrance]
+                    // Default encumbrance multiplier is 5.0 when omitted by the load order.
                     let ratio = if world.setting_f32("fFatigueJumpMult").is_some_and(|v| v.is_finite() && v != 0.) {
                         let strength = f32::from(state.attribute(OblivionAttribute::Strength));
-                        let capacity = strength * world.setting_f32("fActorStrengthEncumbranceMult").unwrap_or(0.);
+                        let capacity = strength * world
+                            .setting_f32("fActorStrengthEncumbranceMult")
+                            .filter(|v| v.is_finite())
+                            .unwrap_or(fnv_combat::oblivion::F_ACTOR_STRENGTH_ENCUMBRANCE_MULT);
                         if capacity > 0. {
                             world.carried_weight(actor).unwrap_or_default() as f32 / capacity
                         } else {
@@ -92,7 +96,7 @@ fn jump_dispatch_debits_only_tes4_player_once() {
 }
 
 #[test]
-fn jump_dispatch_uses_neutral_defaults_when_expert_and_encumbrance_settings_absent() {
+fn jump_dispatch_uses_documented_defaults_when_expert_setting_absent() {
     fn impulse(mut events: JumpEvents) {
         let step = CharacterStep {
             feet: [0.; 3], grounded: false, sliding: false, landed_speed: None,
@@ -113,7 +117,7 @@ fn jump_dispatch_uses_neutral_defaults_when_expert_and_encumbrance_settings_abse
         .add_systems(Update, dispatch);
     app.update();
     let rt = app.world().resource::<ScriptState>().rt.as_ref().unwrap();
-    // Without fPerkJumpFatigueExpertMult in the load order, Expert Acrobatics keeps the
-    // neutral 1.0 multiplier (full 10.0 base cost, no built-in 0.5 default or double debit).
-    assert_eq!(rt.game.player.oblivion.as_ref().unwrap().fatigue, 40.);
+    // Without fPerkJumpFatigueExpertMult in the load order, Expert Acrobatics (75+)
+    // applies the documented CS Wiki 0.5 multiplier (10.0 * 0.5 = 5.0, no double debit).
+    assert_eq!(rt.game.player.oblivion.as_ref().unwrap().fatigue, 45.);
 }
