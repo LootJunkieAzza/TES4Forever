@@ -194,9 +194,9 @@ pub const OBLIVION_HAIR_COLORS: [([u8; 3], &str); 12] = [
     ([54, 88, 118], "Deep Indigo"),
 ];
 
-/// Active Oblivion chargen / sewer-exit review state driven by the single typed
+/// Active Oblivion chargen state driven by the single typed
 /// `fnv_game::oblivion_chargen` queue (`ShowClassMenu`, `ShowBirthsignMenu`,
-/// `RaceMenu`, and `SewerExitReview`).
+/// and `RaceMenu`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OblivionChargenMenu {
     pub player_name: String,
@@ -224,9 +224,6 @@ pub struct OblivionChargenMenu {
     pub hair_options: Vec<(FormId, String)>,
     /// Available `(FormId, name)` eye colors for the active race & sex.
     pub eye_options: Vec<(FormId, String)>,
-    /// Selected row when `kind == OblivionMenuKind::SewerExitReview`
-    /// (`0=EditRace, 1=EditBirthsign, 2=EditClass, 3=ExitSewers`).
-    pub sewer_choice_idx: usize,
     /// Whether the user toggled Custom Class validation mode.
     pub draft: Option<ClassDraft>,
     pub custom_class: Option<fnv_game::oblivion_chargen::ClassSelection>,
@@ -238,7 +235,6 @@ impl OblivionChargenMenu {
     const CODE_RACE: u16 = 0xE001;
     const CODE_CLASS: u16 = 0xE002;
     const CODE_BIRTHSIGN: u16 = 0xE003;
-    const CODE_SEWER_EXIT: u16 = 0xE004;
 
     pub fn menu_code(&self) -> u16 {
         use fnv_game::oblivion_chargen::OblivionMenuKind;
@@ -246,7 +242,6 @@ impl OblivionChargenMenu {
             OblivionMenuKind::RaceMenu => Self::CODE_RACE,
             OblivionMenuKind::ClassMenu => Self::CODE_CLASS,
             OblivionMenuKind::BirthsignMenu => Self::CODE_BIRTHSIGN,
-            OblivionMenuKind::SewerExitReview => Self::CODE_SEWER_EXIT,
             _ => Self::CODE_RACE,
         }
     }
@@ -300,7 +295,6 @@ impl OblivionChargenMenu {
             face_sliders: [0.0; 6],
             hair_options: Vec::new(),
             eye_options: Vec::new(),
-            sewer_choice_idx: 3, // default cursor on Exit Sewers
             draft: None,
             custom_class: None,
             last_error: None,
@@ -437,9 +431,6 @@ impl OblivionChargenMenu {
             OblivionMenuKind::BirthsignMenu => {
                 self.selected_birthsign = wrap(self.selected_birthsign, self.birthsigns.len(), delta);
             }
-            OblivionMenuKind::SewerExitReview => {
-                self.sewer_choice_idx = wrap(self.sewer_choice_idx, 4, delta);
-            }
             _ => {}
         }
     }
@@ -449,7 +440,7 @@ impl OblivionChargenMenu {
         self.custom_class = Some(sel);
     }
 
-    /// Commits the active Oblivion chargen or sewer-exit choice into `game`.
+    /// Commits the active Oblivion chargen choice into `game`.
     /// Returns `Ok(true)` when the menu should close, or `Err(msg)` on validation failure.
     pub fn commit(&mut self, game: &mut Game<'_>) -> Result<bool, String> {
         use fnv_game::oblivion_chargen::{
@@ -516,11 +507,9 @@ impl OblivionChargenMenu {
         res
     }
 
-    /// Cancels the active Oblivion chargen or sewer-exit menu without mutating `game`.
+    /// Cancels the active Oblivion chargen menu without mutating `game`.
     pub fn cancel(&mut self, game: &mut Game<'_>) {
-        if self.kind == fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview {
-            game.oblivion_scripts.sewer_exit_review_open = false;
-        }
+        let _ = game;
         self.last_error = None;
     }
 }
@@ -602,7 +591,7 @@ impl ChargenMenus {
                     match o {
                         OpenMenu::Name(m) => (Some(m.text.as_str()), None, None),
                         OpenMenu::List(m) => (None, Some((&m.sheet, m.selected, m.scroll)), None),
-                        OpenMenu::Oblivion(m) => (None, None, Some((m.selected_race, m.selected_class, m.selected_birthsign, m.sewer_choice_idx))),
+                        OpenMenu::Oblivion(m) => (None, None, Some((m.selected_race, m.selected_class, m.selected_birthsign))),
                     },
                 ),
             )
@@ -804,14 +793,10 @@ fn click_card(
                     }
                     OblivionMenuKind::ClassMenu => menu.selected_class = i,
                     OblivionMenuKind::BirthsignMenu => menu.selected_birthsign = i,
-                    OblivionMenuKind::SewerExitReview => menu.sewer_choice_idx = i,
                     _ => return,
                 }
-                if menu.kind != OblivionMenuKind::SewerExitReview {
-                    menus.dirty = true;
-                    return;
-                }
-                Op::Done
+                menus.dirty = true;
+                return;
             }
         }
     };
@@ -913,7 +898,7 @@ fn sync(
 ) {
     let (Some(mut script), Some(mut sim)) = (script, sim) else { return };
     // Native Oblivion typed menu queue (`fnv_game::oblivion_chargen`): RaceMenu,
-    // ClassMenu, BirthsignMenu, and SewerExitReview consume straight from
+    // ClassMenu and BirthsignMenu consume straight from
     // `Game::oblivion_scripts.menu_requests` (SpellMaking/Enchantment are forwarded in `nvf_oblivion`).
     if nvf_assets::data::oblivion_game() {
         if main_menu.is_some_and(|m| m.open) {
@@ -935,7 +920,6 @@ fn sync(
                             fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu
                                 | fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu
                                 | fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu
-                                | fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview
                         )
                     )
                 })?;

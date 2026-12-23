@@ -496,11 +496,9 @@ pub(super) fn draw_oblivion_chargen(
                 fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => "Race",
                 fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu => "Class",
                 fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu => "Birthsign",
-                fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview => "Sewer Exit Review",
                 _ => "Character Chronicle",
             };
-            let sewer_cursor = (m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview)
-                .then_some(m.sewer_choice_idx);
+            let sewer_cursor: Option<usize> = None;
             let race = menu_label == "Race";
             commands
                 .spawn((

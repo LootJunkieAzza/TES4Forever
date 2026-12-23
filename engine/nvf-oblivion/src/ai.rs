@@ -8,10 +8,11 @@ use fnv_sim::FormId;
 use fnv_world::pathgrid::PathGrid;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Default Oblivion shop opening hour (`08:00`).
-pub const SHOP_OPEN_HOUR: f64 = 8.0;
-/// Default Oblivion shop closing hour (`20:00`).
-pub const SHOP_CLOSE_HOUR: f64 = 20.0;
+/// When a shop opens, where nothing in the data says: a stand-in (open all day), not the
+/// game's hours `[hypothesis]` (#55). A merchant's hours are their packages' to say.
+pub const SHOP_OPEN_HOUR: f64 = 0.0;
+/// When a shop closes: see [`SHOP_OPEN_HOUR`].
+pub const SHOP_CLOSE_HOUR: f64 = 24.0;
 /// Seconds an Essential NPC remains unconscious before recovering.
 #[allow(dead_code)]
 /// Default unconscious duration for knocked-out essential NPCs [design].
@@ -22,9 +23,10 @@ pub const DEFAULT_CHATTER_COOLDOWN_SECS: f32 = 18.0;
 pub const CHATTER_MAX_DISTANCE: f32 = 384.0;
 /// Default arrival distance (game units) when advancing along `PGRD` waypoints [design].
 pub const WAYPOINT_ARRIVAL_RADIUS: f32 = 48.0;
-/// Minimum bounty at which guards treat the player as hostile on sight
-/// (`iCrimeGoldAttackMin`, `0x000C4A27`) [observed: `Oblivion.esm` GMST].
-pub const GUARD_BOUNTY_HOSTILE_THRESHOLD: i32 = 500;
+/// Minimum bounty at which guards treat the player as hostile on sight. The game's value
+/// is the load order's `iCrimeGoldAttackMin` and is not kept here (#28, #55): until it is
+/// read from there this stand-in means "never", not the game's number `[hypothesis]`.
+pub const GUARD_BOUNTY_HOSTILE_THRESHOLD: i32 = i32::MAX;
 
 
 
@@ -640,9 +642,12 @@ pub fn evaluate_npc_combat_disposition(
 
     let min_reaction = faction_reaction_modifier(&npc.factions, target_factions, reactions);
     let effective_aggression = i32::from(npc.aggression).saturating_sub(min_reaction);
+    // The threshold is a stand-in until the game setting is read; the comparison stays
+    // written for the real value.
+    #[allow(clippy::absurd_extreme_comparisons)]
     let guard_hostile = npc.is_guard && player_bounty >= GUARD_BOUNTY_HOSTILE_THRESHOLD;
     // Aligned with `fnv_game::oblivion_living_world::evaluate_hostility` (`<= -25` faction
-    // hostility modifier, `>= iCrimeGoldAttackMin` guard bounty) [documented: CS Wiki].
+    // hostility modifier, `>= iCrimeGoldAttackMin` guard bounty) `[hypothesis]`.
     let hostile = npc.provoked
         || guard_hostile
         || min_reaction <= -25

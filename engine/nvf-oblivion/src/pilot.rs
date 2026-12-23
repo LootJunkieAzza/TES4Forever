@@ -682,7 +682,6 @@ fn pilot_auto_confirm_leaves_real_player_chargen_open() {
         face_sliders: [0.0; 6],
         hair_options: Vec::new(),
         eye_options: Vec::new(),
-        sewer_choice_idx: 0,
         draft: None,
         custom_class: None,
         last_error: None,
