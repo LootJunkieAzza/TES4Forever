@@ -159,7 +159,7 @@ work in New Vegas.
   The data has overlaps all the same [observed: `fnvtool esm decode`, 2026-12-08]: in
   RocketLabBasement (0x0007EA61) the catwalk's room 0x000CD148 (z 8364 ± 276) reaches
   down into the hall's 0x0008D54B (z 7940 ± 420) for y -2855 to -2372, and the catwalk
-  has no portal to the hall. NVForever takes a camera in several boxes to be in all of
+  has no portal to the hall. TES4Forever takes a camera in several boxes to be in all of
   them, each seen whole with its portals followed [design, #6938; how the original picks
   a room there is not known].
 - **Moving objects keep their room.** An object belongs to the room it was placed in.
@@ -230,7 +230,7 @@ work in New Vegas.
   quaternion: `(0, 0, 1, a)` or `(0, 0, −1, 2π − a)` for a `DATA` z turn of `a`
   (0x000CD793: z 3.14, `(0, 0, 1, 3.142)`; 0x000CD790: z 4.71, `(0, 0, −1, 1.571)`), and
   `(1, 0, 0, 0)` unturned. All 44 planes are turned about z only and have scale 1.
-- **NVForever's rule** (#1434; `engine/nvforever/src/occlusion.rs`, `rooms.rs`): a plane
+- **TES4Forever's rule** (#1434; `engine/nvforever/src/occlusion.rs`, `rooms.rs`): a plane
   is the rectangle of its `DATA` position and rotation and `XPRM` half extents, thin axis
   left out (as a portal's; `XOCP` and `XORD` are not read). Each frame, for each plane not
   edge-on to the eye (within 1 unit), the volume it hides from the eye is built (beyond
@@ -246,7 +246,7 @@ work in New Vegas.
   runs along a retaining wall (rwstraightstonenosidewalk02_nv, scale 0.75, base z 5,744)
   whose mesh reaches z 6,168 [observed: the NIF's vertices], so 88 units of the plane
   stand above the wall, and with per-mesh tests the letters of a roof sign seen over it
-  were hidden [observed: NVForever screenshots with and without, 2026-11-06]. Its length
+  were hidden [observed: TES4Forever screenshots with and without, 2026-11-06]. Its length
   matches the wall's corner stones only as half extents, so the reading is not in doubt.
   The original tests multibounds only, so that sign would stay unless it belonged to
   one; per-mesh tests are not safe outdoors. `--occlusion-planes-outdoors` uses the
@@ -328,7 +328,7 @@ work in New Vegas.
   (Sloan's `QJSnufflesCrippleTrigger`, 0x00140C37, whose only script block is OnLoad).
   Old World Blues and Lonesome Road add one pipe trigger each. The trigger was made by
   copying an activator, and the copy kept its model and name.
-- **NVForever's rule** (#1599): a reference with `XPRM` is not drawn (render streaming
+- **TES4Forever's rule** (#1599): a reference with `XPRM` is not drawn (render streaming
   and script Enable), gets no collision from its base model (only CollisionMarker boxes
   collide, physics.md §4), and is not offered under the crosshair, whatever FULL its
   activator has. Its trigger shape is the primitive (`script_events.rs`, T2). Code:
@@ -503,7 +503,7 @@ scripts, so picking one up is detected from a trigger with `GetHasNote`
 | T4 | Trigger scripts and cell loading | trigger scripts run only while their cell is loaded [Basic Quest] | candidates are scripted references of loaded cells | script_trigger.rs | agrees |
 | T5 | Trigger flags | ActorZone and Projectile flags on the primitive [Primitives] | `XTRI 23` (`Projectile Zone`) scripted primitives (`OnHit`/`OnHitWith`) are crossed by flying and hitscan shot segments without stopping the shot (`script_trigger::projectile_zones`, `combat::fly` -> `Game::hit_object`) [hypothesis: #3662]; ActorZone still unread (no `XTRI` in FalloutNV.esm) | `crates/fnv-phys/src/primitive.rs`, `engine/nvf-play/src/script_trigger.rs`, `engine/nvf-play/src/combat.rs` | Projectile Zone built (hypothesis); ActorZone open |
 | T6 | "Physics sensors (5D)" | detection is the physics engine's collision | layer5.md §3.4 table already says physics sensors; the implementation is geometric | docs/design/layer5.md §3.4 vs layer5-play.md §3 | consistent with the plan, not with the interim code |
-| C1 | Room/portal culling | rooms, portals, unbounded space, portal frusta (§3.1) | built (#606): in interiors only the rooms seen through portals are drawn; membership by box overlap grown by 32 units, the narrower frustum a screen rectangle, everything drawn with the camera in no room (never the void); portals wholly behind an occlusion plane are not followed (C3); `--no-room-culling` turns it off | `engine/nvforever/src/rooms.rs`, smoke `rooms-repconn` | simplified (performance; the original can show "the void" where portals are missing, NVForever does not) |
+| C1 | Room/portal culling | rooms, portals, unbounded space, portal frusta (§3.1) | built (#606): in interiors only the rooms seen through portals are drawn; membership by box overlap grown by 32 units, the narrower frustum a screen rectangle, everything drawn with the camera in no room (never the void); portals wholly behind an occlusion plane are not followed (C3); `--no-room-culling` turns it off | `engine/nvforever/src/rooms.rs`, smoke `rooms-repconn` | simplified (performance; the original can show "the void" where portals are missing, TES4Forever does not) |
 | C2 | Moved objects and rooms | a settled object is drawn only with its original room [Optimization] | dropped items, actors and effects are never room-culled; moved objects are always drawn | `engine/nvf-play/src/dropped.rs`, world.rs | difference (fidelity edge case) |
 | C3 | Multibounds and occlusion planes | per-frame occlusion test of multibounds against plane frusta [Occlusion] | built (#1434): occlusion planes in interiors hide the placed objects' meshes wholly behind one plane, each by its own bounds, and stop portals wholly behind one; outdoors only with `--occlusion-planes-outdoors` (a Primm plane pokes above its wall, §3.2); multibounds are not used (§13 question 8); `--no-occlusion-planes` turns it off | `engine/nvforever/src/occlusion.rs`, `rooms.rs`, smoke `occlusion-planes-vault21` | simplified (performance only; per-mesh bounds instead of multibounds) |
 | C4 | XPRM bounds | (room edges must meet; portals snap to faces) | physics.md §4.1: half extents [hypothesis] | `crates/fnv-phys/src/primitive.rs`, physics.md §4.1 | **settled by our data**: 1,298 of 1,341 portal centres on a room face as half extents, 0 as full extents (§3.1) |

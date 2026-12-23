@@ -1,6 +1,6 @@
 # Android touch aiming settings
 
-[design] These are NVForever touch-input choices, not claims about the original game.
+[design] These are TES4Forever touch-input choices, not claims about the original game.
 They extend `touch-controls.json` version 1 with an optional `aiming` object. Existing
 files retain the current defaults: look and ADS scale 1, movement dead zone 0.18 of
 stick radius on each axis, hold-to-aim, and tap-to-toggle sneak. Values are bounded and

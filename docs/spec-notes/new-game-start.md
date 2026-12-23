@@ -1,8 +1,8 @@
 # Spec note: the new-game start
 
-NVForever's own reading of two public settings. This is not a claim copied from another
+TES4Forever's own reading of two public settings. This is not a claim copied from another
 program. The game files it cites are the ones the player provides in their own game folder
-(`Fallout_default.ini` and the file names in `Data\Video`); none is copied into NVForever.
+(`Fallout_default.ini` and the file names in `Data\Video`); none is copied into TES4Forever.
 
 ## Quest
 
@@ -22,13 +22,13 @@ A new game's start quest, when `sCharGenQuest` is not set to something else, is 
   quest Tale of Two Wastelands' install guide gives (`TTW_QUEST` in
   `crates/nvf-launcher/src/start.rs`). The observation is recorded at `not_a_quest` in
   `engine/nvf-play/src/game_start.rs`.
-- Without the key, NVForever starts `VCG00` (code: `DEFAULT_CHARGEN_QUEST` in
+- Without the key, TES4Forever starts `VCG00` (code: `DEFAULT_CHARGEN_QUEST` in
   `engine/nvf-play/src/game_start.rs`).
 
 ## Film
 
 The intro a new game plays is `Data\Video\FNVIntro.bik`. It is the base game's own file,
-in the game folder the player provides, not a mod's; NVForever ships no film.
+in the game folder the player provides, not a mod's; TES4Forever ships no film.
 
 - [documented: Fallout Wiki, "Fallout: New Vegas intro"] The opening cinematic plays before
   the first playable part. That page does not name the file.
@@ -41,12 +41,12 @@ in the game folder the player provides, not a mod's; NVForever ships no film.
   data's layers, through `Vfs::loose_path`).
 - [documented: `Fallout_default.ini` in the player's game folder; GECK Wiki, "INI Settings"]
   `sIntroMovie` is `Fallout INTRO Vsk.bik`. The `Data\Video` above has no such file.
-- [owner, 2026-10-15] Without the key NVForever plays `FNVIntro.bik`, not the original's
+- [owner, 2026-10-15] Without the key TES4Forever plays `FNVIntro.bik`, not the original's
   default `Fallout INTRO Vsk.bik`, which is Fallout 3's film; New Vegas does not ship it and
   TTW brings it (the module doc of `engine/nvf-play/src/game_start.rs`).
 - [hypothesis] The opening's own call for `FNVIntro.bik` (VCG00 stage 0, a PlayBink) is a
   script's film and plays whatever `sIntroMovie` names, as in the original (same module doc).
-- With no `sIntroMovie` line, NVForever plays `video\fnvintro.bik`, and an empty
+- With no `sIntroMovie` line, TES4Forever plays `video\fnvintro.bik`, and an empty
   `sIntroMovie=` plays no film (code: `DEFAULT_INTRO` and `film_path` in
   `engine/nvf-play/src/game_start.rs`).
 

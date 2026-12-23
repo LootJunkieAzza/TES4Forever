@@ -1,19 +1,19 @@
 # The ITR NVSE plugin's functions (2026-11-01, #1011)
 
-ITR's (itr-nvse's) script functions as NVForever builds them: the pure ones in the
+ITR's (itr-nvse's) script functions as TES4Forever builds them: the pure ones in the
 script VM (`crates/fnv-script/src/vm/itr.rs`), the ones on the game in
 `crates/fnv-game/src/nvse_itr1.rs` (batch 1) and `nvse_itr2.rs` (batch 2). Sources: the
 GECK wiki export [documented: the page named], then the probe set `itr`
 (`tools/capture/jip_probes.py`, run in the original with itr-nvse.dll installed, from the
 owner's save; lab `L5.ext.itr`, §13) [observed]: where a probe confirmed a page the row
-says `[observed]`, where it contradicted one NVForever follows the game and says so. What
+says `[observed]`, where it contradicted one TES4Forever follows the game and says so. What
 neither a page nor a probe settles stays `[hypothesis]`. Four names have no page
 (Duplicate, Sv_Join, Sv_Reverse, Sv_TrimStr): Sv_Join, Sv_Reverse and Sv_TrimStr are
 observed now; Duplicate is chosen from the name and the catalogue's parameters
 `[hypothesis]`.
 
 ITR keeps most of its state in the plugin, not the save: a load clears it [documented:
-the pages that say so; hypothesis for the others]. NVForever keeps it in
+the pages that say so; hypothesis for the others]. TES4Forever keeps it in
 `Game::other.itr` (a load builds a new game state, so it goes). Three settings are kept
 "in static memory" until the game is restarted [documented: SetFallDamageMult,
 SetNoWeaponSearch, SetPreventWeaponSwitch]: they ride across a load with the event
@@ -21,7 +21,7 @@ handlers (`ItrKept` in `Game::take_session`).
 
 ## 1. Strings (the VM)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Sv_Join `array [delimiter]` | the array's values in its order, each as ToString writes it, the delimiter between them; no delimiter joins them as they are [observed: itr probes, "a-b-c" and "abc"; no page] |
 | Sv_Reverse `text` | the characters in reverse order [observed: "abc d" gives "d cba"; no page] |
@@ -29,14 +29,14 @@ handlers (`ItrKept` in `Game::take_session`).
 
 ## 2. Actors (batch 1)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetFallDamageMult `[actor]`, SetFallDamageMult `mult [actor]`, ClearFallDamageMult `[actor]` | the actor's override, else the global multiplier, 1 when unset; below 0 kept at 0; an actor's 1 clears its override; ClearFallDamageMult with no actor at all clears every override and the global one [documented; observed: itr probes, 2 global, 0.5 the player, -3 read back 0, all 1 after the clear]. The engine's falls (`nvf-play` `falls.rs`) multiply the damage by it. Kept across a load [documented] |
 | DisableCrouching `disable`, ForceCrouch `crouch` | `Game::sneaks` (read by IsSneaking and the engine's NPC stance) answers ForceCrouch's word, else DisableCrouching's "no", before every other rule [documented: "regardless of what the combat AI, follower behaviour, or movement packages request"; ForceCrouch "bypasses DisableCrouching"]; a new DisableCrouching call drops a forced stance [hypothesis]. 0 on a non-actor [documented] |
 | Set/GetNoWeaponSearch, Set/GetPreventWeaponSwitch `flag` | the switch, kept across a load [documented; observed: each setter returns 1 and the getter reads it back]. The combat AI reads them (#7379): NoWeaponSearch: no weapon or ammunition fetched (`fnv_ai::rearm`; a fetch under way is dropped) and no stimpak used (`npc_stimpaks`) [documented: SetNoWeaponSearch, as #7379 reads the page: the combat item search covers weapons and aid]. PreventWeaponSwitch: no swap of its own, by combat style (`style_weapon`), by distance or into an empty hand (`rearm`), nor a creature's body-weapon switch (`body_weapons.rs`: the drawn arm stays, a spent gun reloads; its first arm is still chosen) [documented: SetPreventWeaponSwitch, as #7379 reads it]; EquipItem and the outfitting still equip [documented]. The companion wheel's orders go through the style rule, so they are held too [hypothesis] |
 | Set/GetOnContactWatch `flag` | the switch [documented; observed]; see Contact events below |
 | SetAlertNS `toggle [seconds]`, GetAlertNS | alert for the seconds (at most 86400) or until cleared; 0 clears it and its timer; a timer that runs out while the actor fights holds until combat ends [documented]. GetIsAlerted reads it (`Game::is_alerted`). GetAlertNS: seconds left, -1 with no timer, 0 untracked [documented; observed: 10, -1, GetIsAlerted 1, 0 after clearing] |
-| GetHairColorAlt `[channel] [npc]`, SetHairColorAlt `r g b [npc]` | the NPC base's HCLR: channel 1-3 red, green, blue, else red + green·256 + blue·65536 (GetHairColor's packing) [documented; the packing observed for GetHairColor]; the setter keeps each channel's low 8 bits [documented; observed: red 300 reads 44, Doc Mitchell's packed 12040127]; 0 for no NPC. The NPC given as an argument raised a script error in the game for both a base and a reference [observed]; the calling reference works. NVForever still reads the argument [decision: a superset that harms nothing] |
+| GetHairColorAlt `[channel] [npc]`, SetHairColorAlt `r g b [npc]` | the NPC base's HCLR: channel 1-3 red, green, blue, else red + green·256 + blue·65536 (GetHairColor's packing) [documented; the packing observed for GetHairColor]; the setter keeps each channel's low 8 bits [documented; observed: red 300 reads 44, Doc Mitchell's packed 12040127]; 0 for no NPC. The NPC given as an argument raised a script error in the game for both a base and a reference [observed]; the calling reference works. TES4Forever still reads the argument [decision: a superset that harms nothing] |
 | SetCreatureCombatSkill `value [creature]` | the creature base's DATA combat skill, at most 255 (below 0: 0 [hypothesis]); GetCreatureCombatSkill reads it [documented] |
 
 ### ITR:OnFrenzy (#5770)
@@ -101,9 +101,9 @@ itr-nvse.dll and plugin implementation source code were not consulted.
 
 ## 3. Camera, keys, eyes (batch 1)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
-| Set/GetAimZoomFirstPersonOnly | the switch; SetAimZoom… returns the new setting [documented; observed]; the INI's start value is not read (no ITR INI in NVForever), so off [decision] |
+| Set/GetAimZoomFirstPersonOnly | the switch; SetAimZoom… returns the new setting [documented; observed]; the INI's start value is not read (no ITR INI in TES4Forever), so off [decision] |
 | SetCameraAngle `enable x y z` | the override in degrees, 0 releases it [documented]; returns 0 (the page's type is None) [hypothesis]; an angle that is not a finite number changes nothing [decision] |
 | SetDialogueCameraEnabled, …Mode `0-3`, …FixedAngle `0-11`, …Angle `-1/0-11`, …AngleEnabled `angle on`, …Dolly `speed max [once]`, …Shake `amplitude` | the settings (`DialogueCamera`): out-of-range values return 0 [observed: mode 9, fixed angle 12, angle 15], FixedAngle returns the angle, Angle the angle chosen (-1 picks one of the allowed angles at random), Shake -1 the default 3 [documented]; AngleEnabled returns 1 done / 0 out of range [hypothesis]; Dolly and Shake refuse a value that is not a finite number, 0 [decision] |
 | DisableKeyEx `key [mask]`, EnableKeyEx `key [mask]` | DisableKey/EnableKey with mask groups: a key stays disabled while a group holds it; EnableKeyEx without a mask releases it outright [observed: itr probes, key 87 held by groups 1 and 2 stays disabled when 1 lets go, comes free when 2 does; the page says only that the mask "releases keys that were disabled under the matching group mask"]; each fires ITR:OnKeyDisabled / ITR:OnKeyEnabled with the key and mask [documented: the events; hypothesis: their parameters, no page]; any code 1-65535 is taken [observed: 300 returns 1]; vanilla EnableKey frees the key and drops its groups too [hypothesis: the groups sit on DisableKey's one switch] |
@@ -129,7 +129,7 @@ itr-nvse.dll and plugin implementation source code were not consulted.
   history when neither event is registered at a sample.
 
 **Engine follow-ups**: the aim zoom switch, the camera angle override and the whole
-dialogue camera (NVForever's dialogue view has no ITR camera yet), eye meshes, contact
+dialogue camera (TES4Forever's dialogue view has no ITR camera yet), eye meshes, contact
 events.
 
 ### VATS playback events
@@ -152,7 +152,7 @@ No itr-nvse.dll or C++ source code was consulted for these events.
 - [design] Emit Leave once when firing playback ends, including interruptions.
   Send the player's kill count minus the baseline captured at firing start,
   as a nonnegative integer. A missing baseline yields zero.
-- [hypothesis] Use NVForever's firing state as the transition boundary and
+- [hypothesis] Use TES4Forever's firing state as the transition boundary and
   dispatch these as global events without an implicit calling reference.
 
 ### Actor landings
@@ -180,7 +180,7 @@ itr-nvse.dll and plugin implementation source code were not consulted.
 
 ## 4. Records (batch 1)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetCasinoBan `casino`, SetCasinoBan `casino banned` | banned when the player's earnings there reached the casino's max winnings; SetCasinoBan 1 sets the earnings to the max (making the entry) and the winnings level 4, 0 drops them to max − 1 where there is an entry, level 3 [documented]; 0 for a non-casino [observed: 0 for the five casinos (the save has no ban) and for an NPC] |
 | ModChallenge `challenge amount` | forwards in steps of what the threshold takes, so one call crosses a recurring challenge's threshold more than once [documented: "Handles overflow"]; backwards lowers the progress, not below 0 and not undoing a completion [hypothesis] |
@@ -247,7 +247,7 @@ itr-nvse.dll and plugin implementation source code were not consulted.
 
 ## 5. The radio (batch 1)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | IsRadioPlaying, GetPlayingRadioTrack, GetPlayingRadioTrackFileName, GetPlayingRadioText | what plays: a station's line from its start to its end (`Game::radio_line_begins`/`_ends`), or what the engine reports (`Game::set_radio_playing`); the track is the line's info (or a song's sound), the text the info's first response, "" for a song [documented]. The engine does not report songs and file names yet: follow-up |
 | ChangeRadioTrack | a skip for the engine; 0 with nothing playing [documented] |
@@ -267,7 +267,7 @@ No itr-nvse.dll or C++ source code was consulted for these events.
   measure the payload.
 - [documented] The Start page lists “the actor passed to StartKillcamForActor” and
   describes a start only when the kill camera actually begins.
-- [hypothesis] In NVForever, begin at the first playing kill-camera shot and end
+- [hypothesis] In TES4Forever, begin at the first playing kill-camera shot and end
   when that sequence clears, including early exits after it has begun. Declined
   and disabled requests, unplayable sequences, and ordinary attack cameras emit
   neither event.
@@ -297,7 +297,7 @@ itr-nvse.dll and plugin implementation source code were not consulted.
 
 ## 6. UI and items (batch 1)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | WatchTileValue `tile trait`, UnwatchTileValue `id` | a positive id (the same for a trait already watched; 0 when 48 are watched) [documented]; a trait that is not there is watched too while its menu is [observed: HUDMainMenu `_nvfnone` returns an id, against the page's 0], 0 without the menu [hypothesis]; UnwatchTileValue 1, then 0 [observed]; each frame a changed value fires ITR:OnTileValueChange (numbers) or ITR:OnTileStrValueChange (text); a watch whose trait is gone (its menu closed) is dropped [documented]; the events' parameters (id, path, value) [hypothesis: no page] |
 | SetUIAlphaMap `tile texture`, SetUITexOffset `tile x y` | kept by tile (its id: an unloaded or replaced tile drops them) for the tile renderer; the offsets wrapped into 0-1, image and radial tiles only [documented]; the mask's path relative to `Data\Textures\`, sampled at the base texture's coordinates, clamped, not moved by the offset, its alpha the mask [documented: SetUIAlphaMap]; 1 on success, 0 when the tile is not found or the texture fails to load [documented], a texture not in the data (loose or archived) being the failure the script side sees [hypothesis] (none while the host gives no archive answer [decision]); 0 for an offset that is not a finite number or an empty texture [decision]. Drawn by the engine's tile renderer since #1833 (menu-xml.md §9, `tiles/texmod.rs`) |
@@ -325,7 +325,7 @@ itr-nvse.dll and plugin implementation source code were not consulted.
 
 ## 7. The dialogue menu, speech, gestures (batch 2)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | SetDialogueTopicHidden `topicOrInfo flag`, SetDialogueTopicOrder `topicOrInfo order`, ClearDialogueTopicOverrides | rules on the next list built (`Game::build_choices` → `Game::itr_menu`): hidden topics and lines dropped; ordered entries first by their order, the rest after, ties as they were; at most 32 of each; Clear returns how many it removed [documented; observed: 4, then 0]. Any form is taken, not only topics and lines [observed: a reference returns 1 and is counted] A rule on an info wins over one on its topic [hypothesis] |
 | AddDialogueTopicEntry `prompt id`, SetDialogueTopicEntryAlpha `index alpha` | each list build drops the last list's entries and alphas and fires ITR:OnDialogueMenuBuild (the speaker [hypothesis: no event page]), where scripts add them: ids 0-16777215, 16 entries, only while the menu is open or being built [documented; observed: 0 with the menu closed]. The engine's menu draws them and calls `Game::itr_topic_selected(id)` when one is chosen (ITR:OnDialogueTopicSelected with the speaker and id): follow-up |
@@ -375,12 +375,12 @@ Neither `itr-nvse.dll` nor any C++ source code was consulted for this change.
 
 ## 8. Combat (batch 2)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | FakeHit `[attacker] [damage] [weapon] [location] [flags] [skipOnHit]`, FakeHitEx `[attacker] [damage] [fatigue] [limb] [weapon] [location] [flags] [skipOnHit]` | the damage, else the weapon's base damage, else 1; dealt as a combat hit (`Game::hit`: difficulty, OnHit, OnHitWith, kill, challenges) or with skipOnHit the bare health damage (`Game::effect_health_damage`); FakeHitEx's fatigue damage and, on locations 1-6, limb damage [documented]. The location table (0 torso … 6 brain) maps to GetHitLocation's 0, 1, 3, 5, 7, 10, 13 and the limb conditions 26, 25, 27, 28, 29, 30, 31; limb damage is taken as condition points [hypothesis]. `flags` is not documented and not read; blood, decals and the crime alarm are the engine's (follow-up) |
 | FakeImpact `weapon [material]` | kept for the engine's impact effects (follow-up); 1 for a weapon [hypothesis: the return] |
 | ForceCombatTarget `[target]` | the actor starts combat with the target (`Game::start_combat`) and GetCombatTarget names it while the target lives (`Game::combat_target_of`); no target clears it [documented]. Kept for the session (a load clears it) [documented] |
-| GetTargetDetectedLocation, …InitialLocation, …LastFullyVisibleLocation, …LastSeenLocation `target` | [x, y, z] of where the actor's awareness last measured the target; 0 with no data [documented: the arrays and the 0]. NVForever keeps one place per target, so the four read the same [hypothesis] |
+| GetTargetDetectedLocation, …InitialLocation, …LastFullyVisibleLocation, …LastSeenLocation `target` | [x, y, z] of where the actor's awareness last measured the target; 0 with no data [documented: the arrays and the 0]. TES4Forever keeps one place per target, so the four read the same [hypothesis] |
 | ForceReload | kept for the engine's reload (follow-up); 0 with no weapon in hand [hypothesis] |
 | RefillAmmo `count` | that many rounds of the weapon's ammo (NAM0) added; the player's magazine topped up to the clip, not past the count; refused for the dead, no weapon, or a weapon with a regeneration rate [documented] |
 | UseAidItem `item` | `Game::consume`: one removed, its effects applied; 0 without it or for a non-ALCH [documented; observed: 0 for a weapon] |
@@ -482,7 +482,7 @@ No plugin DLL or C++ source code was consulted.
   Pick the containing triangle with the nearest surface
   within 64 game units vertically and use its zero-based record index.
   With no matching triangle, return a null navmesh and triangle -1.
-- [design] NVForever does not keep an ITR-compatible cover procedure state.
+- [design] TES4Forever does not keep an ITR-compatible cover procedure state.
   Report no cover and no procedure with state -1. A missing or non-actor
   caller returns state -1 and an empty StringMap.
 
@@ -493,7 +493,7 @@ lender (`crate::nav_ask`, built as `crate::ray`'s ray caster): the engine lends 
 for a script tick; without one (headless, and until the engine lends it: follow-up) there
 is no path, no navmesh and no cover.
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | CanPathToRef, GetPathDistanceToRef, GetPathNodeCount, GetPathToRef, GetNthPathNode `target [index]`; GetPathLength `target [source]` | the path from the calling reference (GetPathLength: the source actor, else the calling one) to the target: 1/0; its length along the points, -1 without one; its point count (0 without); its points as [x, y, z] arrays; the n-th point (0 without) [documented] |
 | IsPointOnNavmesh `x y z [anchor]` | the anchor, the player when none [documented] |
@@ -524,7 +524,7 @@ is no path, no navmesh and no cover.
 
 ## 10. Perks (batch 2)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetPerkEligibility `perk [delta] [flags]` | the string map perk, name, ownedRank, nextRank, maxRank, eligible, status, blockers, indeterminate [documented]. Status: owned_max (every rank owned, without flag 8), blocked (a failed requirement, or a data gate: a trait, hidden, not playable or least level 0 without its flag 4, 1, 2, 16), unknown, takeable [documented: the names; observed: Toughness and Action Boy blocked by level, Wild Wasteland (a trait) blocked, its one blocker of kind Trait]. The page's "scripted" is never given: no probe showed when the plugin gives it [decision] |
 | GetPerkBlockers `perk [delta] [flags]` | the blockers: kind, function, comparison, currentValue, requiredValue, missingValue (≥: required − current; >: one more), argForm, argValue, text [documented; hypothesis: the text "Guns >= 45, have 30" and the missing value of >] |
@@ -612,12 +612,12 @@ Neither `itr-nvse.dll` nor any C++ source code was consulted for this change.
 
 ## 11. Recipes, containers, references, menus (batch 2)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetAvailableRecipes `[category]` | the recipes whose conditions pass for the player and whose skill and ingredients the player has (`crafting::missing`); a recipe category filters, another form does not [documented] |
-| GetVisibleContainerInventoryCount | how many kinds of item the container holds; NVForever rolls a container's leveled lists when it fills it, so what it holds is what it shows [hypothesis] |
+| GetVisibleContainerInventoryCount | how many kinds of item the container holds; TES4Forever rolls a container's leveled lists when it fills it, so what it holds is what it shows [hypothesis] |
 | Duplicate `[count]` | no page: that many copies of the calling reference's base placed at it (PlaceAtMe), the last returned [hypothesis: the name and the catalogue's Ref result] |
-| SetRaceAlt `race` | that NPC reference alone takes the race (`Game::actor_race` reads it first), its look rebuilt; not saved [documented]. NVForever keeps the race per reference instead of cloning the base [design: the same result for every reader] |
+| SetRaceAlt `race` | that NPC reference alone takes the race (`Game::actor_race` reads it first), its look rebuilt; not saved [documented]. TES4Forever keeps the race per reference instead of cloning the base [design: the same result for every reader] |
 | ShowBarterMenuBlacklist, ShowBarterMenuWhitelist `list [flag]` | the barter menu with the merchant, the list's items barred from (or alone allowed for) sale in `Itr2State::barter_filter` for the engine's menu (follow-up); the flag as ShowBarterMenu's discount [hypothesis] |
 | StartNewGame | `Itr2State::start_new_game` for the engine (follow-up) [documented] |
 | CenterOnCellAlt `cell` (COCA) | CenterOnCell; 0 when the cell is not found [hypothesis]; the main menu's new session is the engine's |
@@ -695,13 +695,13 @@ Lab `L5.ext.itr`: 91 of 92 rows match, one extra row. Its candidate starts in GS
 [observed: GetRefExteriorDoor on the player].
 
 The first run differed in 13 rows (two were the Sunny hair rows, whose NPC argument erred in
-the game; the probe now calls on the reference). NVForever now follows the game in the
+the game; the probe now calls on the reference). TES4Forever now follows the game in the
 others (the rows above say how). What still differs, explained:
 
-- `navmesh.player`: the game 1, NVForever 0. The lab's candidate is headless and has no
+- `navmesh.player`: the game 1, TES4Forever 0. The lab's candidate is headless and has no
   navmesh answerer (`nav_ask`, §9); in a game run the engine's navmesh answers.
 - `perkblockers.wildwasteland.kind.1`: an index past the end is a script error in the game
-  (no row) and 0 in NVForever's VM (an extra row): the VM's array reads, not ITR.
+  (no row) and 0 in TES4Forever's VM (an extra row): the VM's array reads, not ITR.
 
 ## 14. Active magic effect events (#5698)
 
@@ -766,7 +766,7 @@ No plugin DLL or C++ source code was consulted.
 - [design] SetDismLimbVel is an alias. Keep the last finite three-axis velocity
   for each gone limb in session state and clear it when resurrection restores
   the limb. Accept the optional integer arguments and leave their effects
-  undefined in NVForever. The session record is available to a physics
+  undefined in TES4Forever. The session record is available to a physics
   consumer. This patch does not apply it to rendered debris.
 
 ## SpawnTempParticle (#5737)

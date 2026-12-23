@@ -28,7 +28,7 @@ original-game parity remain unverified.
   in the loaded area except the player, knocking out essential actors instead;
   the optional `Killer` reference takes credit for the kill.
 
-## NVForever mapping and open questions
+## TES4Forever mapping and open questions
 
 - Advance uses `levelup::advance`, also called by `experience::level_up`, leaving
   XP unchanged. As in `chargen::SpecialSheet::apply`, attribute changes shift the
@@ -85,7 +85,7 @@ original-game parity remain unverified.
   `str(p0=5,d0=4|afterDoc:ok=1,p=6,d=4|afterDoor:ok=1,p=7|afterNull:ok=1,p=8)`; no DLL or
   source consulted] `ModPCAttribute` ignores both valid explicit receivers (an NPC or a
   non-actor door) and an explicit null receiver (`rNull = 0`), continues script execution
-  (`ok=1`), and mutates the player rather than the explicit receiver. [hypothesis] NVForever
+  (`ok=1`), and mutates the player rather than the explicit receiver. [hypothesis] TES4Forever
   applies the same explicit-null-receiver dispatch to the sibling player-source commands in
   `functions::player_source` (`AdvancePCLevel`, `AdvLevel`, `RemoveReputationExact`,
   `SetPCExpelled`, `ShowNameMenu`, `KillAllActors`, `KillAll`) while continuing to reject
@@ -159,7 +159,7 @@ the game exited normally with code 0 and every launch process ended. Source, ind
 physical inputs and the image remained unchanged.
 
 The earlier QA image with a 1 MiB stack overflowed before reaching the query. The
-successful runtime case uses the 16 MiB reserve above. This is NVForever
+successful runtime case uses the 16 MiB reserve above. This is TES4Forever
 implementation evidence, not an original-game observation or native bytecode golden.
 Other game-log warnings remain; zero errors here describes the query result.
 Optimized release and performance qualification, native parameter encoding, profile

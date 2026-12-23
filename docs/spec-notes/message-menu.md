@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/message_menu.rs` (the
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/message_menu.rs` (the
 box), `script_hud.rs` (what it holds, its keys), `crates/fnv-font` (the fonts,
 `fonts.md`).
 
@@ -90,14 +90,14 @@ From these, all [hypothesis] fitted to this one screenshot:
 - The box's width is the text's widest line and the two free 40s, within 200 to 700
   (the screenshot only shows the full 700).
 - The background is nearly opaque: the room behind the box can hardly be made out.
-  NVForever uses the Wait menu's 0.93 (`wait-menu.md` §2).
+  TES4Forever uses the Wait menu's 0.93 (`wait-menu.md` §2).
 - The text is left-aligned, the buttons centred, the title at the left.
 - The colour is amber; the brightest letters are near (255, 182, 66).
 
 The small picture agrees where it can be read: no title and a whole top line, the text
 at the left, three buttons one under the other about 50 apart, centred.
 
-## 4. What NVForever does
+## 4. What TES4Forever does
 
 - [design] A script's modal message can cover the open Pip-Boy. The message
   gets the input, and both its menu and the covered Pip-Boy page match

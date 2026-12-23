@@ -17,7 +17,7 @@ registered by any loaded plugin, and calling `ySIGetTrait "filename"` on an item
 configured with a tag and icon filename (`FalloutNV.esm` `00000F`) returns the
 configured icon filename string while passing a string tag instead of a form fails
 script compilation [observed: original FNV 1.4.0.525 with xNVSE 6.4.9 and yUI 140].
-Accordingly, `ySIGetTagTrait` is left out of NVForever, and the bounded configuration
+Accordingly, `ySIGetTagTrait` is left out of TES4Forever, and the bounded configuration
 reader below is wired to `ySIGetTrait "filename"` while preserving the existing
 in-memory `ySIGetTrait` / `ySISetTrait` `"tag"` and `"icon"` behavior.
 
@@ -38,7 +38,7 @@ remain [hypothesis] until an interactive-desktop multi-rule capture runs.
   [hypothesis] `form` is the hexadecimal local FormID in the named plugin,
   `formlist: 1` tests membership in the referenced `FLST` (reading live `FLST`
   contents including runtime `AddFormToFormList` changes). Non-`FLST` mode-1 targets
-  were previously treated as unknown in NVForever. NVForever now compares a resolved
+  were previously treated as unknown in TES4Forever. TES4Forever now compares a resolved
   non-`FLST` target directly against the item and its uncloned original, and treats an
   absent local ID in a loaded plugin as `Match::No`, allowing lower-priority rules to
   run. Both choices remain [hypothesis] pending observer check 295. Modes outside

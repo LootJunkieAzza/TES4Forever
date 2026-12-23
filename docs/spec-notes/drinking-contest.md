@@ -1,6 +1,6 @@
-# The drinking contest (NVForever's own bar game)
+# The drinking contest (TES4Forever's own bar game)
 
-The original game has no drinking contest. It is NVForever's own game [design], so almost
+The original game has no drinking contest. It is TES4Forever's own game [design], so almost
 everything here is a design choice, tagged so. Tags: `[design]` a choice made here,
 `[observed: <source>]` something read from the game's records or seen in game, `[hypothesis]`
 a guess that play should confirm. Numbers live in the code and are tuned by play; this page

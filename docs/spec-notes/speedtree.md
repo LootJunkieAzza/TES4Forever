@@ -15,7 +15,7 @@ when the game runs: branch levels described by numbers and curves, leaf cards, t
 and wind settings [observed: files are 5-8 KB, contain 25-41 curves written as text and
 no vertex arrays; documented in general terms for SpeedTree: the runtime library builds
 the tree from the parameters]. The generation algorithm is the tree library's own and is
-not documented; NVForever generates its own geometry from the parameters (§5), so trees
+not documented; TES4Forever generates its own geometry from the parameters (§5), so trees
 match the original by eye, not exactly.
 
 ## 2. Layout [observed]
@@ -124,7 +124,7 @@ WastelandShrub01 has a 0.1 trunk carrying about 40 stems (400 per unit), each wi
 5-12 twigs, each with 2-6 leaf cards 0.09-0.11 of the tree size wide (about 2,000
 cards, each a picture of a whole twig cluster).
 
-## 5. NVForever's generator (implementation choice, not the original algorithm)
+## 5. TES4Forever's generator (implementation choice, not the original algorithm)
 
 `crates/fnv-spt` builds a tree from §3-§4 with its own deterministic random numbers seeded
 by tag 2005: tube branches (segments along and around from 6008/6009, at least 3 sides),
@@ -172,7 +172,7 @@ the linear renderer). Branch dimming does the same for bark, by vertex height. T
 cube root is fitted: the square root gave a WastelandShrub01 render 0.36 bottom ÷ top
 against the billboard's 0.47, the cube root 0.42 (the rest of the gradient there comes
 from the sun). Leaf normals point horizontally out of the crown, tilted up 45°, so the
-top-to-bottom darkening is not counted twice. Under NVForever's Physical lighting row only
+top-to-bottom darkening is not counted twice. Under TES4Forever's Physical lighting row only
 (graphics-enhanced.md §3.25), a dome around the crown's lowered core replaces that rule:
 out from the core, with an upward part of three quarters of the leaf's height above it plus a
 quarter of the crown's reach (`canopy_normals`) [design, chosen by eye]; the default look keeps
@@ -184,7 +184,7 @@ The records give a wind strength and two speeds, not the motion: WTHR DATA wind 
 (0-255; 50 for most weathers, 127 HVDustStorm, 130 NVHooverFinalBattle [observed]) and
 TREE CNAM rock speed and rustle speed (WastelandShrub01 0.07 and 0.35; EuonymusBush01
 and WhiteOak01 1.0 and 1.0 [observed]). No record gives a wind direction [observed:
-WTHR DATA has none]; NVForever uses a fixed one. NVForever's motion (tree.wesl): the
+WTHR DATA has none]; TES4Forever uses a fixed one. TES4Forever's motion (tree.wesl): the
 whole tree leans along the wind and swings about that lean, the offset growing with
 the square of the height in the tree, up to a quarter of the tree's height at full
 strength (wind speed 255); each leaf card also tilts (up to 0.35 rad) and flutters
@@ -292,7 +292,7 @@ Tenpenny Tower or Citadel planter, the same view in both games.
 Separate from the aspect: the renderer sets the tree's larger side to the whole BNAM size
 (§5), while the billboards' opaque part covers 0.85-0.99 of the square (§4). If the
 billboard shows the tree at the BNAM size, the original bush is about 0.85 × BNAM wide,
-so NVForever's would be about 18 % larger [hypothesis].
+so TES4Forever's would be about 18 % larger [hypothesis].
 
 ### TES4 recipe archive inventory and geometry calibration
 

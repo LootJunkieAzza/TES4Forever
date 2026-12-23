@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/dialogue_menu.rs` (the
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/dialogue_menu.rs` (the
 menu), `dialogue.rs` (what it holds, its keys; docs/design/dialogue-play.md),
 `interface.rs` (fonts, pictures, units; `message-menu.md`, `fonts.md`).
 
@@ -93,7 +93,7 @@ From these, all [hypothesis] fitted to the pictures:
 - A line of font 6 is 38 high (its tallest glyph; the font's own size says 34), and its
   letters stand 23.3 under its top.
 - The rows stand 7.2 higher in the list than the file puts them (Trudy's frame and
-  letters agree on it); the cause is not known. NVForever draws them so and cuts the
+  letters agree on it); the cause is not known. TES4Forever draws them so and cuts the
   rows at the brackets' lines.
 - The list grows to 290 at most (Veronica's list) and then shows as many whole choices
   as fit (Trudy's 250 with a hidden fourth); the file gives no maximum. That height, the
@@ -111,11 +111,11 @@ From these, all [hypothesis] fitted to the pictures:
 - The frame of a selected check the player falls short of is red, its fill dark red;
   other frames are the interface's colour. Seen once (Trudy); what makes the game choose
   red is not in the files.
-- The marker's length: about 30 and 43 in the two pictures; NVForever draws it 40 long
+- The marker's length: about 30 and 43 in the two pictures; TES4Forever draws it 40 long
   on a track from 60 under the list's top to 52 above its bottom, placed by the first
   choice shown.
 
-## 4. What NVForever does
+## 4. What TES4Forever does
 
 - Draws the menu by §2 and §3 with the game's fonts 6 and 7 and the pictures of §1, read
   from the owner's archives at run time. Without them the same layout is drawn with
@@ -130,7 +130,7 @@ From these, all [hypothesis] fitted to the pictures:
   (`dialogue::shown_text`: "{questioning}You know how to play Caravan?" reads "You know
   how to play Caravan?") [owner statement 2026-10-11: the original shows no `{…}`
   content; observed: 5,634 of FalloutNV.esm's response texts carry such a note, 4,617 at
-  the start, 4 closed by ")" instead of "}", which NVForever ends there; design]. Square
+  the start, 4 closed by ")" instead of "}", which TES4Forever ends there; design]. Square
   brackets stay ("[SUCCEEDED]", "[You hear static.]"): the statement names braces only.
   The subtitles and radio subtitles are shown the same way (corner-messages.md §8); the
   log's `dialogue:` lines keep the record's text.
@@ -202,7 +202,7 @@ untouched (because `publish_system` runs before scripts, a script whose first an
 comes during a conversation sees the tree on the next frame; a hook registered at load latches
 early enough) [design, #6541]. This section is
 the contract between the file and the code. It says what code has to give the file, in
-NVForever's words, not how the file is laid out: the file itself places the rest, read at
+TES4Forever's words, not how the file is laid out: the file itself places the rest, read at
 run time from the player's archives. Everything named below was read with `fnvtool ui tree
 --menu menus\dialog\dialog_menu.xml` and `fnvtool bsa extract` [observed: the vanilla
 files, by fnvtool, 2026-11-04]; **the only run of the original looked at for this section is
@@ -223,7 +223,7 @@ Names the file reads and never sets a meaningful value for, or marks as code's:
 |---|---|---|
 | the menu (`io()`) | `_DialogVisible` | the whole menu shown |
 | the menu | `_ShowingText` | the actor's line is up, not the choices |
-| the menu | `_ShowSubtitles` | the subtitles setting; NVForever has none yet, and also clears it for an empty line, so that no band stands behind nothing [design] |
+| the menu | `_ShowSubtitles` | the subtitles setting; TES4Forever has none yet, and also clears it for an empty line, so that no band stands behind nothing [design] |
 | `DM_SpeakerNameLabel` | `string` | the speaker |
 | `DM_SpeakerText` | `string` | the line |
 | every text tile | `width`, `height` | measured with the fonts; no expression in the file sets them (`menus::write_text_sizes`, message-menu.md) [design] |
@@ -234,10 +234,10 @@ Names the file reads and never sets a meaningful value for, or marks as code's:
 | `lb_scrollbar` | `_jump_size` | the page: the whole rows that fit in the window from the first row, at least 1, written on every frame [design] |
 | a row (`DM_TopicTemplate`, under `DM_TopicList`) | `string`, `listindex`, `height`, `_y`, `_line_alpha` | the label; the choice's number (the file hides a row with a negative one); its text and `_VerticalSpacing`; its place with nothing scrolled; the text's strength |
 
-Names NVForever reads from the file, not code's: `_VerticalSpacing`, `_MinListHeight`, and
+Names TES4Forever reads from the file, not code's: `_VerticalSpacing`, `_MinListHeight`, and
 `_scroll_delta` after code's write at open (a script's own value is read: the bar's value and
 counts are written in its units). `id`s 0 to 3 on the click area, the name, the line and the list suggest
-the original's code finds them by number; NVForever finds them by path [hypothesis]. The
+the original's code finds them by number; TES4Forever finds them by path [hypothesis]. The
 click area's `target` follows `_ShowingText`, so a click on it skips only while the actor
 speaks.
 
@@ -245,10 +245,10 @@ The file reads `screen()`'s `cropx` and `cropy`. No other vanilla menu with a ti
 does (message, quantity, sleep/wait, tutorial, HUD) [observed: the vanilla files, by
 fnvtool]. While `DialogMenu` is on the code writes them, in interface units: `cropy` is
 `iSafeZoneY`'s 15 [documented: `Fallout_default.ini`, hud.md §3], and `cropx` 15 too (§6.6). `dialog_menu.xml` has no hint for Tab, no red, and no fill picture for
-the frame [observed: the vanilla files, by fnvtool]: those three are NVForever's own tiles
+the frame [observed: the vanilla files, by fnvtool]: those three are TES4Forever's own tiles
 and writes (§6.4).
 
-### 6.3 What stays NVForever's choice, not the file's
+### 6.3 What stays TES4Forever's choice, not the file's
 
 Kept from §4, with the rules still in `crate::dialogue`:
 
@@ -258,7 +258,7 @@ Kept from §4, with the rules still in `crate::dialogue`:
 - the list drawn from the file scrolls by whole rows, as §4's hand-built list [owner choice
   2026-11-05: whole rows, as the hand-built menu; the original's 56-unit steps and mid-glyph
   clipping, observed in the capture, read as a jump]. The original's steps are kept in §6.6 as
-  what the capture read, not what NVForever does. The scroll is the first row shown, which
+  what the capture read, not what TES4Forever does. The scroll is the first row shown, which
   starts at the window's top, so no row is cut there; it shows whole unless it is taller than
   the window, when its foot is cut below. The rows move by its place (code writes `_scroll_delta` 1 and that place as
   the bar's `_current_value`, so the file's own `_current_value × _scroll_delta` moves them).
@@ -288,10 +288,10 @@ Kept from §4, with the rules still in `crate::dialogue`:
 Rows stand where the file puts them, §3's lift **not** applied (§6.6). The hand-built view keeps
 the lift and clips at the brackets.
 
-### 6.4 NVForever's own tiles
+### 6.4 TES4Forever's own tiles
 
 Code-made under the menu, named `NVF_…` so nobody takes them for the file's, from templates
-NVForever writes itself (`tiles/dialog_menu.rs`):
+TES4Forever writes itself (`tiles/dialog_menu.rs`):
 
 - `NVF_GoodbyeHint`: the Tab hint and its dark box, placed from the file's worked-out band
   and bottom bracket. Its wording and whether it shows come from the same model and the
@@ -357,7 +357,7 @@ view drawn from the file; the hand-built menu is unchanged.
   first row, then the next: `_highlight_y` 0, 58, 116. A pointer on a row does the same.
 - The keys scroll as little as shows the framed row whole, in steps: going down `_current_value` 0,
   2, 3 … 10 with `_highlight_y` 62, 102, 104 … 116; going up 10, 8, 7 … 0. The list's height holds.
-  The top row is then cut part way, mid-glyph. NVForever scrolls by whole rows instead (§6.3,
+  The top row is then cut part way, mid-glyph. TES4Forever scrolls by whole rows instead (§6.3,
   owner choice 2026-11-05); these steps are what the capture read.
 - The bar's arrows moved `_current_value` by 1 and its page areas by 3, the value in
   `_jump_size`'s place; `_highlight_y` went with it, off the top to -336: the view scrolled and

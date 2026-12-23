@@ -35,7 +35,7 @@ The line's speaker (ANAM) counts as a `GetIsID`.
 something to choose, the sweep follows the lines the speaker may say after it: the lines
 of its choice topics (TCLT), then the lines of the topics linked to it by Link From
 (`Game::links_after`, dialogue.md §3.5). A line ends the search when it has the Goodbye
-flag or offers nothing (the player gets the topic list back, which NVForever lets them
+flag or offers nothing (the player gets the topic list back, which TES4Forever lets them
 leave, #1595). A line from which no chain of choices reaches either is a trap. The
 speaker is the first actor the line names with `GetIsID`; without one, any speaker.
 
@@ -50,8 +50,8 @@ for the actor and finds passing (here an undecided condition fails). The actors 
 none are listed (#1595's shape), each with up to three Goodbyes open to it only if an
 undecided condition passes (`exits_behind_undecided_conditions`). A line's quest's
 dialogue conditions count as the line's own [documented: GECK wiki Quest Data Tab;
-docs/spec-notes/dialogue.md §4]. NVForever's topic list can be left with Tab, so this is a
-"how does the original let you out" list rather than a soft lock in NVForever.
+docs/spec-notes/dialogue.md §4]. TES4Forever's topic list can be left with Tab, so this is a
+"how does the original let you out" list rather than a soft lock in TES4Forever.
 
 ## 2. Controls taken by one script and given back by another (`controls`)
 

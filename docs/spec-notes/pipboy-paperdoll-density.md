@@ -2,7 +2,7 @@
 
 The hand-built condition producer keeps piece positions and six hit regions in
 logical units (`pipboy/stats/mod.rs`, HEAD/TORSO/LIMB_PIECES). `Ctx::image_cut`
-samples `w / zoom` source texels. These are NVForever source/layout contracts,
+samples `w / zoom` source texels. These are TES4Forever source/layout contracts,
 not observations of the original engine.
 
 [observed: own installed DDS headers, read on 2026-11-14 without decoding artwork]

@@ -1,6 +1,6 @@
 # Terminal and companion touch adapters
 
-[design] These input and accessibility choices are NVForever additions. They do not
+[design] These input and accessibility choices are TES4Forever additions. They do not
 change puzzle attempts, password/bracket outcomes, companion eligibility or scripts.
 
 [documented: engine/nvf-play/src/terminal.rs and crates/fnv-game/src/hacking.rs]
@@ -30,7 +30,7 @@ their existing routes. The parent HUD captures generic touches using WheelScreen
 focus/suspend/session changes, cancel multi-touch ambiguity and never activate on
 hover or cancellation. A touch while saved input is Controller only restores device
 selection through the parent's controller bridge; the next touch acts. Options are
-persisted in separate owned JSON files under NVForever's engine home, with desktop
+persisted in separate owned JSON files under TES4Forever's engine home, with desktop
 defaults disabled. The [R9 hosted CPU run](https://github.com/LootJunkieAzza/NVForever/actions/runs/43669164991/job/132675180379)
 passed all eighteen `terminal::touch` and ten `companion_wheel::touch` cases at
 source `28d5469`, including real command outcomes, ownership/cancellation,

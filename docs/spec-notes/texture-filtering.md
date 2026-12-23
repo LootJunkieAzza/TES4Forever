@@ -13,7 +13,7 @@ permitted GECK/original-game probe; they are not inferred from GPU sampler behav
 1, 2, 4, 8 and 16 (the engine's own anisotropy steps, not a claim about the native
 table). Other values refuse before changing the queued request. This is an
 intentionally partial mapping: it does not guess a sixth native level or reproduce
-undocumented/default/out-of-range rounding. The refusal message is NVForever's own
+undocumented/default/out-of-range rounding. The refusal message is TES4Forever's own
 wording. No native opcode or provider/version advertisement is added.
 
 [hypothesis] The command returns 0 like other commands without a documented result;

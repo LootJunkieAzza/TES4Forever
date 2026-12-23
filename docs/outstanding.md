@@ -1,5 +1,8 @@
 # What is left (2026-10-18, brought up to main 2026-10-25)
 
+> **New Vegas.** This snapshot was written for NVForever and is about *Fallout: New Vegas*
+> only. For Oblivion see [status.md](status.md), section 0, and the open issues. (TES4Forever carries New Vegas support from NVForever, the code it started from; `#n` above 100 is an NVForever issue or pull request.)
+
 > **A snapshot**: rows below are struck or marked as later PRs closed them up to #800
 > (2026-10-25) and are not kept up after that. The state of each system now is in
 > [status.md](status.md), whose rows each pull request edits, and the open work in the

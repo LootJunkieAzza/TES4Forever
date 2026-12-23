@@ -91,13 +91,13 @@ live key returns 1 [observed: refmap.*]. The wiki's own loop example uses a `*` 
 ("*SomeRefMap") [documented: RefMapArrayGetNext], so the prefix rule of §1 probably
 applies to RefMaps too [hypothesis].
 
-## 3. For NVForever (J5)
+## 3. For TES4Forever (J5)
 
 - One store per save, per owner form ID, per lower-cased name. Keep the `*`
-  (temporary) entries out of the save, and save the others in NVForever's own save
-  section. Never write JIP's co-save: NVForever writes no files the original game reads
+  (temporary) entries out of the save, and save the others in TES4Forever's own save
+  section. Never write JIP's co-save: TES4Forever writes no files the original game reads
   (install-layout.md).
-- Iteration order of RefMap keys, GetAll and GetKeys is not documented. NVForever uses
+- Iteration order of RefMap keys, GetAll and GetKeys is not documented. TES4Forever uses
   insertion order [decision; not observed: each probe used one or two keys].
 - The not-probed setters AuxiliaryVariableSetFromArray, AuxiliaryVariableEraseAll and
   RefMapArrayErase follow their pages.
@@ -114,5 +114,5 @@ applies to RefMaps too [hypothesis].
   (presumably) return 0 if the variable is not defined"; observed: Fallout: New Vegas
   1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters, clean-room
   script probe jip_51_auxvar_no_owner_fallback (AuxVarGetFlt): 0.000; no DLL or source
-  consulted]. Before, NVForever stopped the statement, so a
+  consulted]. Before, TES4Forever stopped the statement, so a
   `let` kept its old value: Blue Moon's FOV scripts (`*_EFOV_VFO` with no weapon).

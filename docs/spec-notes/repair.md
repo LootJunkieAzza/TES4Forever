@@ -41,7 +41,7 @@ runtime or Android device coverage.
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own, `[owner]` a rule the owner set.
+what is TES4Forever's own, `[owner]` a rule the owner set.
 
 Two ways to repair a weapon or a piece of armour: a vendor does it for caps (the repair
 services menu, §2–§4), or the player takes parts from a like item in the Pip-Boy (§5).
@@ -105,7 +105,7 @@ screen's height):
   sheet would end (x about 324, 62 pixels left of the frame) the brightness runs
   smoothly (56, 48, 33 of 255 at x 300, 330, 360, y 950); just under the frame's bottom
   line the middle stays as dark as inside (8 to 23) because the shape behind is dark,
-  so the darker look inside the frame is the scene, not a fill. NVForever draws the sheet
+  so the darker look inside the frame is the scene, not a fill. TES4Forever draws the sheet
   at the file's 32 of 255 black (it was the other menus' 0.75, a hard box well past the
   frame). The blur is not built; whether the blur also darkens the world is not known
   [hypothesis, owner-review].
@@ -139,7 +139,7 @@ screen's height):
 - The words: the title; the skill and the caps, each with its figure two spaces after
   it; Repair All with its total in brackets and its key hint; Done with its hint; the
   condition and damage cards; the gains ("+66 %", the percent sign small; "+3"); the
-  cost with its figure. NVForever's hand-built page writes the settings the menu files
+  cost with its figure. TES4Forever's hand-built page writes the settings the menu files
   name for the title, skill, caps and buttons (`sRepairServicesTitle`, `sRepairSkill`,
   `sInventoryCaps`, `sRepairAllItems`, `sDone`), and its own "Cost: N caps" [design,
   #4495: in place of the words read from the screen].
@@ -190,7 +190,7 @@ table [design: `crates/fnv-ui/src/strings.rs`], so the line reads the setting an
 for the settings above.
 
 **A title wider than its place**: the file's meter stands 85 in, which leaves room for a short
-word, and the label NVForever supplies for `sInventoryCondition` is longer. The meter then
+word, and the label TES4Forever supplies for `sInventoryCondition` is longer. The meter then
 starts 10 past the title and keeps its right end, so it is shorter than the original's while
 that label is in use; a plugin's shorter setting leaves the file's place. It gives up at most half its
 width: a title that would leave it less leaves the file's place, as one that leaves none did,
@@ -330,7 +330,7 @@ epairmenuPlayer, Repair 17]:
   for the armour, "+10 %" and "+1" (DAM 8 → 9) for the rifle.
 - After the repair the ITEMS list comes back, the part gone (weight 217 → 191).
 
-**What NVForever does**:
+**What TES4Forever does**:
 
 - R on the ITEMS page opens the list for the selected weapon or armour; nothing happens
   without a part, or at full condition [owner: "an item at 100% condition can't be
@@ -519,4 +519,4 @@ geometry checks do not establish a phone outcome.
 
 ## Wave 6D-9 `SetWeaponHealthPerc` cap formula
 
-- **`SetWeaponHealthPerc 100` caps at `(base_health - 1) / base_health`** [observed: 2026-11-25, Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730), 10 official base masters, GSDocMitchellHouse (0x00103DF9), isolated clean-room staging (read-only PrintToConsole; zero writes to game install or Saves), committed catalog `tools/capture/nvse/catalogs/wave6d9_dialogue_quests_containers_barter.json`, `w6d9_41_weapon_health_perc_set_mod_and_unarmed_cap`: `PROBE|w6d9_41_weapon_health_perc_set_mod_and_unarmed_cap|unarm=100.00|eq50=50.00|s100=98.75|s50=50.00|m+25=75.00|mLo=100.00|mHi=100.00` and `w6d9p2_41_weapon_health_cap_formula`: `PROBE|w6d9p2_41_weapon_health_cap_formula|cap(80=98.75,200=99.50,600=99.83,1000=99.90)|mod(-40=10.00,-60=100.00)`; no DLL, PDB, or third-party source consulted]: rather than a fixed `99.83%` constant (which was only `599/600` on a 600-HP weapon), `SetWeaponHealthPerc 100` caps at 1 HP below the weapon's base health (`79/80 = 98.75%`, `199/200 = 99.50%`, `599/600 = 99.83%`, `999/1000 = 99.90%`). `[design]`: when base health is missing or `<= 1`, NVForever keeps `0.9983` as a fallback cap.
+- **`SetWeaponHealthPerc 100` caps at `(base_health - 1) / base_health`** [observed: 2026-11-25, Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730), 10 official base masters, GSDocMitchellHouse (0x00103DF9), isolated clean-room staging (read-only PrintToConsole; zero writes to game install or Saves), committed catalog `tools/capture/nvse/catalogs/wave6d9_dialogue_quests_containers_barter.json`, `w6d9_41_weapon_health_perc_set_mod_and_unarmed_cap`: `PROBE|w6d9_41_weapon_health_perc_set_mod_and_unarmed_cap|unarm=100.00|eq50=50.00|s100=98.75|s50=50.00|m+25=75.00|mLo=100.00|mHi=100.00` and `w6d9p2_41_weapon_health_cap_formula`: `PROBE|w6d9p2_41_weapon_health_cap_formula|cap(80=98.75,200=99.50,600=99.83,1000=99.90)|mod(-40=10.00,-60=100.00)`; no DLL, PDB, or third-party source consulted]: rather than a fixed `99.83%` constant (which was only `599/600` on a 600-HP weapon), `SetWeaponHealthPerc 100` caps at 1 HP below the weapon's base health (`79/80 = 98.75%`, `199/200 = 99.50%`, `599/600 = 99.83%`, `999/1000 = 99.90%`). `[design]`: when base health is missing or `<= 1`, TES4Forever keeps `0.9983` as a fallback cap.

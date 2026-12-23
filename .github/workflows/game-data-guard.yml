@@ -25,10 +25,13 @@ jobs:
             ':(icase)*.nif' ':(icase)*.kf' ':(icase)*.dds' ':(icase)*.egm' \
             ':(icase)*.egt' ':(icase)*.tri' ':(icase)*.lip' ':(icase)*.ogg' \
             ':(icase)*.wav' ':(icase)*.mp3' ':(icase)*.fos' ':(icase)*.spt' \
+            ':(icase)*.ess' ':(icase)*.obse' ':(icase)*.nvse' ':(icase)*.kfm' \
+            ':(icase)*.ctl' ':(icase)*.psa' ':(icase)*.vso' ':(icase)*.pso' \
+            ':(icase)*.lod' ':(icase)*TES4Forever *.png' \
             ':(icase)*.bik' ':(icase)*.fnt' ':(icase)*.sdp' ':(icase)*.nam' \
             ':(icase)*.exe' ':(icase)*.dll' ':(icase)*.bundle' \
             'goldens/*' 'parity-lab/goldens/*' '*lab.local.json' '*baseline.json' \
-            ':(icase)*nvforever-*.png' ':(icase)*nvf-screenshot-*.png' 'pr-pictures/*')
+            ':(icase)*tes4forever-*.png' ':(icase)*nvforever-*.png' ':(icase)*nvf-screenshot-*.png' 'pr-pictures/*')
           if [ -n "$found" ]; then
             echo "::error::These files must not be committed (game data, goldens, lab baselines, screenshots or binaries):"
             echo "$found"
@@ -37,7 +40,7 @@ jobs:
       # LEGAL.md promises no screenshots or frames rendered from game data, and a texture
       # taken out of an archive can be saved as any image type. Images are refused
       # everywhere except the app's own icons and the vendored Bevy sources; add a new
-      # image of NVForever's own here by its path, in the pull request that adds it.
+      # image of TES4Forever's own here by its path, in the pull request that adds it.
       # Verified Apache-2.0 winit 0.30.13 crate demo art (examples/window.rs),
       # retained exactly; two cursor crosses, a gradient and the winit mascot icon.
       # Archive SHA256 a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d.

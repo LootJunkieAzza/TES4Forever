@@ -7,9 +7,9 @@ use fnv_sim::FormId;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    execute_effect, BirthsignKind, BoundSlot, CastDelivery, EffectActorSnapshot,
+    execute_effect, BoundSlot, CastDelivery, EffectActorSnapshot,
     EffectExecOutcome, EffectItemDef, EnchantmentDef, EnchantmentType, MagicSchool,
-    OblivionMagicData, OblivionMagicEffectDef, PlayableRace, PotionDef, ResistKind, SpellDef,
+    OblivionMagicData, OblivionMagicEffectDef, PotionDef, ResistKind, SpellDef,
     SpellType, SummonTargetKind, ARMOR_SPELL_EFFECTIVENESS_MAX, ARMOR_SPELL_EFFECTIVENESS_MIN,
     DEFAULT_PROJECTILE_SPEED, DEFAULT_TOUCH_REACH, GREATER_POWER_COOLDOWN_SECS,
     MAX_ACTIVE_POTIONS, MGEF_FLAG_NO_AREA, MGEF_FLAG_NO_DURATION, MGEF_FLAG_NO_MAGNITUDE,
@@ -1337,105 +1337,6 @@ impl OblivionMagicState {
             remaining_charge: *current_charge,
             outcomes,
         })
-    }
-
-    /// Applies verified passive racial bonuses and birthsign bonuses (including
-    /// Atronach `stunted_magicka = true`, `50%` Spell Absorption, `+150` Magicka)
-    /// `[observed: Oblivion.esm RACE/BSGN/SPLO]`.
-    ///
-    /// Idempotent: subtracts the previously applied origin bonus before applying
-    /// the new selection so repeated calls never double-stack `[design]`.
-    pub fn apply_race_and_birthsign(
-        &mut self,
-        character: &mut OblivionCharacterState,
-        race: Option<PlayableRace>,
-        birthsign: Option<BirthsignKind>,
-    ) {
-        // Revert prior origin bonus before applying the new race/birthsign.
-        let prev = std::mem::take(&mut self.applied_origin_bonus);
-        character.magicka_bonus -= prev.magicka_bonus;
-        self.resists.magic -= prev.resists.magic;
-        self.resists.fire -= prev.resists.fire;
-        self.resists.frost -= prev.resists.frost;
-        self.resists.shock -= prev.resists.shock;
-        self.resists.disease -= prev.resists.disease;
-        self.resists.poison -= prev.resists.poison;
-        self.resists.spell_absorb -= prev.resists.spell_absorb;
-        self.weaknesses.magic -= prev.weaknesses.magic;
-        self.weaknesses.fire -= prev.weaknesses.fire;
-        self.weaknesses.frost -= prev.weaknesses.frost;
-        self.weaknesses.shock -= prev.weaknesses.shock;
-        for (idx, delta) in prev.attribute_deltas.into_iter().enumerate() {
-            if delta > 0 {
-                character.attributes[idx] = character.attributes[idx].saturating_sub(delta);
-            }
-        }
-        self.race_id = None;
-        self.birthsign_id = None;
-
-        let mut next = OriginBonusSummary::default();
-        if let Some(r) = race {
-            self.race_id = Some(r.form_id());
-            let p = r.profile();
-            next.magicka_bonus += p.magicka_bonus;
-            next.resists.magic += p.resist_magic;
-            next.resists.fire += p.resist_fire;
-            next.resists.frost += p.resist_frost;
-            next.resists.shock += p.resist_shock;
-            next.resists.disease += p.resist_disease;
-            next.resists.poison += p.resist_poison;
-            next.weaknesses.fire += p.weakness_fire;
-            next.weaknesses.frost += p.weakness_frost;
-            next.weaknesses.shock += p.weakness_shock;
-            if p.water_breathing {
-                next.water_breathing = true;
-            }
-        }
-        if let Some(b) = birthsign {
-            self.birthsign_id = Some(b.form_id());
-            let p = b.profile();
-            next.magicka_bonus += p.magicka_bonus;
-            next.resists.spell_absorb += p.spell_absorb;
-            next.weaknesses.magic += p.weakness_magic;
-            next.weaknesses.fire += p.weakness_fire;
-            if p.stunted_magicka {
-                next.stunted_magicka = true;
-            }
-            for &(attr, bonus) in p.attribute_bonuses {
-                let idx = attr.index();
-                let before = character.attribute(attr);
-                let after = before.saturating_add(bonus);
-                character.set_attribute(attr, after);
-                next.attribute_deltas[idx] =
-                    next.attribute_deltas[idx].saturating_add(character.attribute(attr) - before);
-            }
-        }
-
-        character.magicka_bonus += next.magicka_bonus;
-        self.resists.magic += next.resists.magic;
-        self.resists.fire += next.resists.fire;
-        self.resists.frost += next.resists.frost;
-        self.resists.shock += next.resists.shock;
-        self.resists.disease += next.resists.disease;
-        self.resists.poison += next.resists.poison;
-        self.resists.spell_absorb += next.resists.spell_absorb;
-        self.weaknesses.magic += next.weaknesses.magic;
-        self.weaknesses.fire += next.weaknesses.fire;
-        self.weaknesses.frost += next.weaknesses.frost;
-        self.weaknesses.shock += next.weaknesses.shock;
-
-        let has_active_wb = self.active_effects.iter().any(|e| e.effect_sig == *b"WABR");
-        self.innate_water_breathing = next.water_breathing;
-        self.water_breathing =
-            self.innate_water_breathing || self.apparel_summary.water_breathing || has_active_wb;
-
-        let has_active_stma = self.active_effects.iter().any(|e| e.effect_sig == *b"STMA");
-        let non_origin_stunted = has_active_stma || (self.stunted_magicka && !prev.stunted_magicka);
-        self.stunted_magicka = non_origin_stunted || next.stunted_magicka;
-
-        self.applied_origin_bonus = next;
-        character.magicka = character.max_magicka();
-        character.clamp_pools();
     }
 
     /// Advances character Magicka and Fatigue regen, blocking passive Magicka

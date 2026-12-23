@@ -4,7 +4,7 @@
 is a JIP LN NVSE function taking no arguments (`reference.IsInAir`) and returning `1` when
 the calling actor is airborne (not standing on solid ground) or `0` otherwise.
 
-[design] NVForever already tracks character grounding and swimming in `nvf_play::phys::PhysState`
+[design] TES4Forever already tracks character grounding and swimming in `nvf_play::phys::PhysState`
 and uses `!grounded && !swimming` as the airborne predicate for fast travel
 (`nvf_play::pipboy::data::travel`) and combat (`nvf_play::combat`). This change adds
 `in_air: bool` to `fnv_game::functions::senses::Motion` and routes `IsInAir` in

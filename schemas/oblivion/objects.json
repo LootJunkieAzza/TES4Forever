@@ -491,12 +491,12 @@
   "records": {
     "STAT": {
       "name": "Static",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "25": "Obstacle"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 STAT header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
@@ -519,80 +519,80 @@
               "11": "Unknown 11"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 STAT.BRUS (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RNAM": {
           "name": "Sound - Looping/Random",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 STAT.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "ACTI": {
       "name": "Activator",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "25": "Obstacle"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 ACTI header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "SNAM": {
           "name": "Sound - Looping",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 ACTI.SNAM (57 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "VNAM": {
           "name": "Sound - Activation",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ACTI.VNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "INAM": {
           "name": "Radio Template",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ACTI.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RNAM": {
           "name": "Radio Station",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ACTI.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNAM": {
           "name": "Water Type",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ACTI.WNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "DOOR": {
       "name": "Door",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "SNAM": {
           "name": "Sound - Open",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 DOOR.SNAM (450 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ANAM": {
           "name": "Sound - Close",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 DOOR.ANAM (440 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "BNAM": {
           "name": "Sound - Looping",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 DOOR.BNAM (20 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "FNAM": {
@@ -606,7 +606,7 @@
               "4": "Sliding Door"
             }
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 DOOR.FNAM (537 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "TNAM": {
@@ -618,12 +618,12 @@
     },
     "CONT": {
       "name": "Container",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "25": "Obstacle"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 CONT header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
@@ -646,113 +646,113 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CONT.DATA (956 occurrences across official Oblivion plugins, 5 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SNAM": {
           "name": "Sound - Open",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CONT.SNAM (949 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "QNAM": {
           "name": "Sound - Close",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 CONT.QNAM (948 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Sound - Random/Looping",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 CONT.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "MISC": {
       "name": "Misc. Item",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 MISC header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 MISC.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 MISC.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
           "type": "ValueWeight",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 MISC.DATA (427 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Sound - Random/Looping",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 MISC.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "KEYM": {
       "name": "Key",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 KEYM header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 KEYM.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 KEYM.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Data",
           "type": "ValueWeight",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 KEYM.DATA (473 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Sound - Random/Looping",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 KEYM.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "LIGH": {
       "name": "Light",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item",
           "16": "Random Anim Start",
           "25": "Obstacle"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 LIGH header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
@@ -816,254 +816,254 @@
         "FNAM": {
           "name": "Fade value",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LIGH.FNAM (1645 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 LIGH.SNAM (81 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "FURN": {
       "name": "Furniture",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "MNAM": {
           "name": "Marker Flags",
           "type": "bytes",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 FURN.MNAM (188 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "WEAP": {
       "name": "Weapon",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 WEAP header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "EAMT": {
           "name": "Enchantment Capacity",
           "type": "u16",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.EAMT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM0": {
           "name": "Ammo",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.NAM0 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "EFSD": {
           "name": "Scope Effect",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.EFSD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD1": {
           "name": "Model - Mod 1",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.MWD1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD2": {
           "name": "Model - Mod 2",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.MWD2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD3": {
           "name": "Model - Mod 1 and 2",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.MWD3 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD4": {
           "name": "Model - Mod 3",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.MWD4 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD5": {
           "name": "Model - Mod 1 and 3",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.MWD5 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD6": {
           "name": "Model - Mod 2 and 3",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.MWD6 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "MWD7": {
           "name": "Model - Mod 1, 2 and 3",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.MWD7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "VANM": {
           "name": "VATS Attack Name",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.VANM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NNAM": {
           "name": "Embedded Weapon Node",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.NNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "INAM": {
           "name": "Impact DataSet",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.INAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNAM": {
           "name": "1st Person Model",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM1": {
           "name": "1st Person Model - Mod 1",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WNM1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM2": {
           "name": "1st Person Model - Mod 2",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WNM2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM3": {
           "name": "1st Person Model - Mod 1 and 2",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WNM3 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM4": {
           "name": "1st Person Model - Mod 3",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WNM4 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM5": {
           "name": "1st Person Model - Mod 1 and 3",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WNM5 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM6": {
           "name": "1st Person Model - Mod 2 and 3",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WNM6 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WNM7": {
           "name": "1st Person Model - Mod 1, 2 and 3",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WNM7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMI1": {
           "name": "Weapon Mod 1",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WMI1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMI2": {
           "name": "Weapon Mod 2",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WMI2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMI3": {
           "name": "Weapon Mod 3",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WMI3 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "SNAM": {
           "name": "Sound - Gun - Shoot 3D / Shoot Dist",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.SNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "XNAM": {
           "name": "Sound - Gun - Shoot 2D",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.XNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM7": {
           "name": "Sound - Gun - Shoot 3D Looping",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.NAM7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TNAM": {
           "name": "Sound - Melee - Swing / Gun - No Ammo",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.TNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM6": {
           "name": "Sound - Block",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.NAM6 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "UNAM": {
           "name": "Sound - Idle",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.UNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM9": {
           "name": "Sound - Equip",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.NAM9 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "NAM8": {
           "name": "Sound - Unequip",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.NAM8 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMS1": {
           "name": "Sound - Mod 1 - Shoot 3D / Shoot Dist",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WMS1 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "WMS2": {
           "name": "Sound - Mod 1 - Shoot 2D",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.WMS2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
@@ -1124,7 +1124,7 @@
         "DNAM": {
           "name": "Weapon Data",
           "type": "WeaponDNAM",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.DNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "CRDT": {
@@ -1168,7 +1168,7 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.CRDT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "VATS": {
@@ -1211,13 +1211,13 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.VATS (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "VNAM": {
           "name": "Sound Level",
           "type": "SoundLevel",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 WEAP.VNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
@@ -1234,7 +1234,7 @@
     },
     "ARMA": {
       "name": "Armor Addon",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "BMDT": {
           "name": "Biped Data",
@@ -1293,7 +1293,7 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of ARMA across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
@@ -1314,7 +1314,7 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of ARMA across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
@@ -1357,20 +1357,20 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of ARMA across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "ARMO": {
       "name": "Armor",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item",
           "19": "Has Platform Specific Textures"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 ARMO header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
@@ -1413,19 +1413,19 @@
         "BMCT": {
           "name": "Ragdoll Constraint Template",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ARMO.BMCT (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ARMO.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ARMO.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
@@ -1492,13 +1492,13 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ARMO.DNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "BNAM": {
           "name": "Overrides Animation Sounds",
           "type": "BoolU32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ARMO.BNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "SNAM": {
@@ -1536,13 +1536,13 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ARMO.SNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "TNAM": {
           "name": "Animation Sounds Template",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ARMO.TNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
@@ -1559,7 +1559,7 @@
     },
     "AMMO": {
       "name": "Ammunition",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item"
@@ -1571,13 +1571,13 @@
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 AMMO.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 AMMO.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
@@ -1648,25 +1648,25 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 AMMO.DAT2 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ONAM": {
           "name": "Short Name",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 AMMO.ONAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "QNAM": {
           "name": "Abbrev.",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 AMMO.QNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "RCIL": {
           "name": "Ammo Effect",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 AMMO.RCIL (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ANAM": {
@@ -1683,31 +1683,31 @@
     },
     "ALCH": {
       "name": "Ingestible",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 ALCH header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ALCH.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 ALCH.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
           "name": "Weight",
           "type": "f32",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 ALCH.DATA (269 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ENIT": {
@@ -1748,25 +1748,25 @@
     },
     "BOOK": {
       "name": "Book",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "TES4 BOOK header metadata (inherited from base schema; re-verify flag bits against TES4 if changing)"
       },
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 BOOK.YNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 BOOK.ZNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
@@ -1797,7 +1797,7 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 BOOK.DATA (1249 occurrences across official Oblivion plugins, 10 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ANAM": {
@@ -1814,18 +1814,18 @@
     },
     "NOTE": {
       "name": "Note",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
@@ -1839,73 +1839,73 @@
               "3": "Voice"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "ONAM": {
           "name": "Quest",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "XNAM": {
           "name": "Texture",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "TNAM": {
           "name": "Text / Topic",
           "type": "bytes",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Sound / NPC",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of NOTE across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "TXST": {
       "name": "Texture Set",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "TX00": {
           "name": "Base Image / Transparency",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX01": {
           "name": "Normal Map / Specular",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX02": {
           "name": "Environment Map Mask / ?",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX03": {
           "name": "Glow Map / Unused",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX04": {
           "name": "Parallax Map / Unused",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "TX05": {
           "name": "Environment Map / Unused",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
@@ -1916,25 +1916,25 @@
               "0": "No Specular Map"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TXST across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "SOUN": {
       "name": "Sound",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "FNAM": {
           "name": "Sound FileName",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 SOUN.FNAM (1191 occurrences across official Oblivion plugins, 13..=80 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "RNAM": {
           "name": "Random Chance %",
           "type": "u8",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 SOUN.RNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "SNDD": {
@@ -2001,7 +2001,7 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 SOUN.SNDX (1189 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ANAM": {
@@ -2010,26 +2010,26 @@
             "array": "i16",
             "count": 5
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 SOUN.ANAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "GNAM": {
           "name": "Reverb Attenuation Control",
           "type": "i16",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 SOUN.GNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "HNAM": {
           "name": "Priority",
           "type": "i32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 SOUN.HNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         }
       }
     },
     "CSNO": {
       "name": "Casino",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
@@ -2077,32 +2077,32 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CSNO across official Oblivion plugins; retained from shared base schema)"
         },
         "MODT": {
           "name": "BlackJack Table Model related",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CSNO across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "SCOL": {
       "name": "Static Collection",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "25": "Obstacle"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "Unused in TES4 Oblivion (0 occurrences of SCOL across official Oblivion plugins; retained from shared base schema)"
       },
       "subrecords": {
         "ONAM": {
           "name": "Static",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of SCOL across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
@@ -2110,21 +2110,21 @@
           "type": {
             "array": "StaticPlacement"
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of SCOL across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "TREE": {
       "name": "Tree",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "SNAM": {
           "name": "SpeedTree Seeds",
           "type": {
             "array": "u32"
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 TREE.SNAM (140 occurrences across official Oblivion plugins, 4..=28 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "CNAM": {
@@ -2165,7 +2165,7 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 TREE.CNAM (142 occurrences across official Oblivion plugins, 32 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "BNAM": {
@@ -2182,14 +2182,14 @@
               }
             ]
           },
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 TREE.BNAM (142 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "IMOD": {
       "name": "Item Mod",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item"
@@ -2201,13 +2201,13 @@
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMOD across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMOD across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
@@ -2224,117 +2224,117 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IMOD across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "CHIP": {
       "name": "Casino Chip",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CHIP across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CHIP across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "CCRD": {
       "name": "Caravan Card",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "TX00": {
           "name": "High Res Image - Face",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "TX01": {
           "name": "High Res Image - Back",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "INTV": {
           "name": "Card - Suit / Value",
           "type": "u32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Value",
           "type": "u32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CCRD across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "CMNY": {
       "name": "Caravan Money",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "YNAM": {
           "name": "Sound - Pick Up",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CMNY across official Oblivion plugins; retained from shared base schema)"
         },
         "ZNAM": {
           "name": "Sound - Drop",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CMNY across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
           "name": "Absolute Value",
           "type": "u32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CMNY across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "TERM": {
       "name": "Terminal",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "10": "Quest Item",
           "16": "Random Anim Start"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
       },
       "subrecords": {
         "SNAM": {
           "name": "Sound - Looping",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "PNAM": {
           "name": "Password Note",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
@@ -2378,19 +2378,19 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "ITXT": {
           "name": "Item Text",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "RNAM": {
           "name": "Result Text",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "ANAM": {
@@ -2402,19 +2402,19 @@
               "1": "Force Redraw"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "INAM": {
           "name": "Display Note",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         },
         "TNAM": {
           "name": "Sub Menu",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TERM across official Oblivion plugins; retained from shared base schema)"
         }
       }

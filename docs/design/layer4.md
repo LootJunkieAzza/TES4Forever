@@ -215,7 +215,7 @@ until captured; the outcome is a value, not a side channel, so the trace shows i
    and worldspace changes and are taken back with E (whether the game's dropped items
    fall is open, simulation.md §5). Scripted doors (the Strip gate) open through their own
    scripts since Layer 5 (layer5-play.md §6). Dialogue and barter are Layer 6.
-   **Played by hand (2026-10-09, coordinator)** [observed]: `nvforever --play --cell
+   **Played by hand (2026-10-09, coordinator)** [observed]: `tes4forever --play --cell
    Goodsprings` on `main` 9be35d7, driven with real OS keyboard and mouse input (Windows
    `SendInput`, the same path as a person's keys) for about six minutes: mouse look, WASD
    (2.5 s of W covered about 845 units, the run speed), Space jump (+51 units at 0.25 s),

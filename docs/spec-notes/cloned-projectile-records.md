@@ -35,7 +35,7 @@ the source `PROJ` carry onto the clone, subsequent mutations on the source `PROJ
 not bleed into already-created clones, and a clone-of-clone remains isolated from later
 parent-clone mutations. Verbatim printed probe output:
 `proj(0002CD5F:t1=3.00,t2=27520.0,t4=0.0|cl1=1234.5/0.75|afterSrc=5678.5:cl2=1234.5/0.75|cl2sub=1234.5)`.
-NVForever snapshots all active `PROJ` overrides (`Game::snapshot_projectile_traits`) at
+TES4Forever snapshots all active `PROJ` overrides (`Game::snapshot_projectile_traits`) at
 `TempCloneForm` creation time and reads untouched fields directly from the authored
 record rather than falling back to the original's post-clone `field_overrides`.
 Save/reload, scene placement, rendering, projectile physics and complete consumers

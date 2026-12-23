@@ -24,7 +24,7 @@ from the game. Tags as the charter asks.
 - FINGERPRINT is CRC-32 (gzip's) over everything before it, XOR 0x5354554E. The header length
   already counts the FINGERPRINT attribute, and the attribute comes last [documented: section 14.7].
 - Resends: 500 ms, doubling, the same transaction id, 7 sends at most [documented: section
-  6.2.1]. NVForever stops at 3 s [design].
+  6.2.1]. TES4Forever stops at 3 s [design].
 - Two servers that see the same public address mean one public port for every destination.
   Different ports mean a new port per destination (a "symmetric" NAT) [design, the method of
   RFC 4787's terms].
@@ -46,7 +46,7 @@ from the game. Tags as the charter asks.
   multiple of 4 [documented: section 8.3].
 - Result 1 means an unsupported version [documented: section 7.4].
 - Renew from half the lifetime [documented: section 11.2.1]. Lifetime 0 removes the mapping.
-- RFC 6887 asks for 3 s before the first resend [documented: section 8.1.1]. NVForever resends
+- RFC 6887 asks for 3 s before the first resend [documented: section 8.1.1]. TES4Forever resends
   at 250 ms, doubling, and gives up at 2 s, so a router without PCP does not hold a join up
   [design].
 

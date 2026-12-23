@@ -1,6 +1,6 @@
 # The drinking contest in the world
 
-NVForever's own mini-game [design; the original game has no drinking contest], one of the Extra
+TES4Forever's own mini-game [design; the original game has no drinking contest], one of the Extra
 co-op games. The rules and the stake are in [the spec note](../spec-notes/drinking-contest.md);
 this page covers where its pieces stand in the Prospector Saloon (`goodsprings`).
 

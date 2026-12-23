@@ -12,7 +12,7 @@ smoke scenario `jg9-script-sounds-moves`.
 
 ## 1. Sounds from files
 
-A path is "relative to the New Vegas folder" [documented: PlaySoundFile]. NVForever plays
+A path is "relative to the New Vegas folder" [documented: PlaySoundFile]. TES4Forever plays
 Data's files only: `Data\` is taken off and the rest is looked up as the archives spell
 it, in any case; a path outside Data, with a drive or `..`, plays nothing and returns 1
 [design]. `PlaySoundFile` returns 1 even when the file does not exist [observed: Fallout:
@@ -31,7 +31,7 @@ default curve and a reach of 100 to 2,000 units [engineering choice: the pages n
 reach], and from then on plays it as a script's SOUN: IsSoundPlaying, StopSound and the
 engine's answers work for it.
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | PlaySoundFile `path [forcePlay] [shouldLoop] [playInMainMenu]` | plays the file, not placed; forcePlay and playInMainMenu let it play in menu mode too [hypothesis] |
 | StopSoundFile | stops what PlaySoundFile plays [documented]; returns `1` even when no file sound is playing [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JohnnyGuitarNVSE 528, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, `tools/capture/nvse/catalogs/wave6d3_jg9_sound_path_and_fade_returns.json`, `w6d3_39_jg9_sound_paths_fade_and_3d`: `file=1,st=1/1\|path=1/0\|3d=1,1,bare=1,sPfx=0\|fade=1/0\|loop=0/0`, no DLL or source consulted] |
@@ -40,7 +40,7 @@ engine's answers work for it.
 | StopSoundFromPath `path [fadeTime]` | stops "all instances" of the file [documented], fading out over fadeTime; 0 [observed: with the file just played, §7; `w6d3_39`: `path=1/0`] |
 | StopSound3DFromPath `path [fadeTime]` | those from the calling reference [documented]; returns `0` on directory prefix `"Data\sound\fx\ui\"` [observed: `w6d3_39`: `sPfx=0`]; returning `0` on other paths [hypothesis] |
 | PlaySoundFade `sound fadeTime` | a `SOUN` at the calling reference, the player without one [documented], faded in; returns `1` for a `SOUN` and `0` for non-`SOUN` forms [observed: `w6d3_39_jg9_sound_paths_fade_and_3d`: `fade=1/0`]; resolving `TempCloneForm` sound records via `g.unclone(s)` [design] |
-| StopSoundLooping `sound` | the page stops it "by triggering its Loop End point"; NVForever plays no loop points, so what a script plays of it stops [hypothesis] |
+| StopSoundLooping `sound` | the page stops it "by triggering its Loop End point"; TES4Forever plays no loop points, so what a script plays of it stops [hypothesis] |
 
 A fade raises or lowers the playing's volume in a straight line [hypothesis: the pages
 give no curve] (`ScriptFade`); a sound faded out is gone at its end.
@@ -74,11 +74,11 @@ The engine's music reads every audio marker from the plugins (REFR MMRK, XRDS, C
 NNAM; `fnv_world::audio`), tells the game their values once, and tells it every frame
 which marker's music plays (`nvf-play` music.rs `script_markers`).
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | AudioMarkerGetController (AMKGetCtrl) | the marker's media location controller [documented] |
 | AudioMarkerGetCurrent (AMKGetCur) | the marker whose music plays now [documented] |
-| AudioMarkerGetProperty (AMKGetProp) `n` | 0 radius, 1 layer 2 trigger %, 2 layer 3 trigger % [documented]; layer 2/3 triggers read back as stored fractions (`0.33`, `0.67`), and OOB property `3` read `1.0` in the original [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 + JohnnyGuitarNVSE 528, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, `tools/capture/nvse/catalogs/wave6d3_audio_marker_setter_returns_zero.json`, `w6d3p2_38_jg9_audio_markers_and_holotapes`: `curZ=1,ctrl0=001694BB\|p=2500.0,0.33,0.67,1.0\|sp=0->1234.5,oob=0\|sc=0(eq=1)\|ht=0,1,st=1,1\|rtm=0`, no DLL or source consulted]; NVForever currently returns `0` for out-of-range properties [design: follow-up] |
+| AudioMarkerGetProperty (AMKGetProp) `n` | 0 radius, 1 layer 2 trigger %, 2 layer 3 trigger % [documented]; layer 2/3 triggers read back as stored fractions (`0.33`, `0.67`), and OOB property `3` read `1.0` in the original [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 + JohnnyGuitarNVSE 528, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, `tools/capture/nvse/catalogs/wave6d3_audio_marker_setter_returns_zero.json`, `w6d3p2_38_jg9_audio_markers_and_holotapes`: `curZ=1,ctrl0=001694BB\|p=2500.0,0.33,0.67,1.0\|sp=0->1234.5,oob=0\|sc=0(eq=1)\|ht=0,1,st=1,1\|rtm=0`, no DLL or source consulted]; TES4Forever currently returns `0` for out-of-range properties [design: follow-up] |
 | AudioMarkerSetController (AMKSetCtrl) `controller`, AudioMarkerSetProperty (AMKSetProp) `n value` | for the session; the music picks from the changed markers from then on; `AudioMarkerSetController` and `AudioMarkerSetProperty` (probed on property `0` and OOB `3`) return `0` even on success while applying the mutation [observed: same catalog/run as `AudioMarkerGetProperty` above (`tools/capture/nvse/catalogs/wave6d3_audio_marker_setter_returns_zero.json`, `w6d3p2_38_jg9_audio_markers_and_holotapes`: `sp=0->1234.5,oob=0\|sc=0(eq=1)`)]; `AudioMarkerSetProperty` returning `0` for properties `1` and `2` [hypothesis] |
 
 A loaded game starts with the plugins' values again (a script's changes last the
@@ -86,7 +86,7 @@ session, as the other batches' state). Without the engine (fnvtool) no marker is
 
 ## 5. Moves
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Jump | the actor jumps [documented]: the player as with its Jump key, another actor as for a ledge hop, both only from the ground |
 | SetAutoMove `0/1` | the player's Auto Move [documented]; returns `1` and updates `GetAutoMove` in the same frame [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN 57.30 + JohnnyGuitarNVSE 528 + ShowOffNVSE Plugin 184, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_30_movement_flags_moving_turning_air_swim_automove_fall` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `am(0,r=1,1,0)`; no DLL or source consulted] |
@@ -100,7 +100,7 @@ controls are read.
 
 ## 6. Values the engine tells
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetPlayerKarmaTitle `0/1` | the title or the tier [documented], as the Pip-Boy's stats page shows them; the table and functions moved to `fnv_game::karma_titles` |
 | GetItemEffectString `item` | the item card's effect line for the player [documented]: an aid item's changes as taking it would make them, else its enchantment's (apparel); the Pip-Boy's text, moved to `fnv_game::item_text`; returns non-empty effect strings for aid/apparel/weapon (`sv_Length` character lengths `st=6,ve=11,ra=13,wf=9`) and empty (`0`) for non-magic items (`ca=0`) [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730) + JohnnyGuitarNVSE 528, 10 official base masters, read-only `PrintToConsole` probe `w6d12_09_modnthtempeffecttimeleft_hashealthdamage_and_itemeffectstr` (`tools/capture/nvse/catalogs/wave6d12_magic_effects_explosions_proj.json`): `mod(idx=0,l0=239.9,d0=240.0,+60=1:299.9,-9k=1:-1.0,oob=0,0)\|hd(0=0,buf=0,poi=1,flm=1)\|ies(st=6,ve=11,ra=13,wf=9,ca=0)\|type(0,1,4,5,10,en=-1,al=-1,ca=-1)`; no DLL or source consulted] |

@@ -69,7 +69,7 @@ reachable (the wiki's IDs start at 1).
 3 impact data set 093BA4 (DATA light, sound_1, sound_2, impact_dataset), 4 placed
 impact object (none), 5 enchantment (none), **6 image-space modifier 019CED**
 [observed: expltraitform.*]. The page gives the range as 0–4 but lists 5 and 6, and 6
-returns a form [documented: GetExplosionTraitForm; observed]. NVForever accepts 0–6.
+returns a form [documented: GetExplosionTraitForm; observed]. TES4Forever accepts 0–6.
 
 Session overrides (`SetExplosionTraitForm`, `SetExplosionFlag`, `SetExplosionTraitNumeric`,
 `SetExplosionSound`) are kept in `Game::field_overrides` and exposed through the typed
@@ -164,7 +164,7 @@ no BMCT → "" [observed: armorrct.t45d, armorrct.metal; decoded]. In FalloutNV.
 power armor (and a few Enclave outfits) carry a BMCT, all with that same path [observed:
 a byte search of FalloutNV.esm for `.rdt`, 16 records].
 
-## 6. For NVForever (J5)
+## 6. For TES4Forever (J5)
 
 All of the above are pure record lookups on fnv-esm's decoded records (with overrides
 from later plugins). Flag getters test bit n of the flags field. A trait number outside

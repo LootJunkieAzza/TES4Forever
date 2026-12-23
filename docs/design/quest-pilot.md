@@ -17,7 +17,7 @@ same chains in the running game with the player character and leaves those stand
 ## 2. Running it
 
 ```
-TES4FOREVER_HOME=<a folder of its own> nvforever --data <Data> --play --new-game \
+TES4FOREVER_HOME=<a folder of its own> tes4forever --data <Data> --play --new-game \
   --pilot <chain> [--pilot <chain> ...] [--pilot-expect <headless trace> ...] \
   [--pilot-campaign] [--pilot-given] [--pilot-no-god] [--pilot-out <report.json>]
 ```

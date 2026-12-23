@@ -40,7 +40,7 @@ delta within a tick. Verbatim probe output:
 - `PROBE|w4g_03_jip_callback_getsecondspassed|cb_d5(tick=1,r1=0.016000,r2=0.016000,nest=0.016000)`
 - `PROBE|w4g_03_jip_callback_getsecondspassed|cb_d5(tick=2,r1=0.016000,r2=0.016000,nest=0.016000)`
 
-[design] NVForever supplies `Game::stateless_udf_seconds()` (`0.0` while paused in
+[design] TES4Forever supplies `Game::stateless_udf_seconds()` (`0.0` while paused in
 menus, loading, or `FreezeTime`, otherwise the current frame step `cfg.frame_seconds`)
 to `SetGameMainLoopCallback`, `run_function` (including `CallAfterSeconds` and nested
 `Call`), and `run_query`, captured at UDF entry so repeated reads and nested `Call`s

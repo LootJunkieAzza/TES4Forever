@@ -31,7 +31,7 @@ Part of #2387. The initial contract preceded the provisional implementation.
   (`IsPC1stPerson=1` -> omitted `Player.GetChildBlocks "Bip01 Head"` returned `-1`,
   matching `pcModel=2` `-1` rather than `pcModel=1` `12`; `IsPC1stPerson=0` -> omitted
   `Player.GetChildBlocks "Bip01 Head"` returned `12`, matching `pcModel=1` `12`).
-  NVForever resolves this through `Game::senses.first_person` (driven by
+  TES4Forever resolves this through `Game::senses.first_person` (driven by
   `Game::set_first_person`). Unselected JohnnyGuitar/SUP mirror callers keep the
   third-person mirror default when separate player models are published, and legacy
   single-tree hosts continue using `ModelView::Reference`. `ModelHasBlock` on

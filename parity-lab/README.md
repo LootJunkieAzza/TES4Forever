@@ -1,5 +1,10 @@
 # fnv-parity-lab
 
+> **New Vegas only, for now.** Every scenario and golden of the lab was made from
+> *Fallout: New Vegas* data and the running New Vegas game; there is no Oblivion scenario
+> yet (docs/status.md, section 0). The lab's rules ([AGENT.md](AGENT.md)) hold unchanged
+> for any that is added. (TES4Forever carries New Vegas support from NVForever, the code it started from; `#n` above 100 is an NVForever issue or pull request.)
+
 Differential-testing lab: compares recorded behaviour of the original game (the
 **oracle**, stored as JSON goldens) with this engine (the **candidate**, the `fnvtool`
 CLI) and writes reports an agent or a human acts on. Python 3.11+, standard library only,

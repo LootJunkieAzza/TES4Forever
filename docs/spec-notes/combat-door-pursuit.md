@@ -2,7 +2,7 @@
 
 Clean-room description in plain language. Tags: **[documented]** cites a public source,
 **[observed]** was seen in the original game (the capture is cited), **[hypothesis]** is a
-reading not yet checked, **[design]** / **[our choice]** is NVForever's own decision. The
+reading not yet checked, **[design]** / **[our choice]** is TES4Forever's own decision. The
 code: `crates/fnv-game/src/door_pursuit.rs` (the bookkeeping and the move) and
 `crates/fnv-ai/src/alert.rs` (`Ai::door_pursuit_step`, the walk to the door).
 
@@ -24,14 +24,14 @@ code: `crates/fnv-game/src/door_pursuit.rs` (the bookkeeping and the move) and
     the door to count as the way its target went [hypothesis: the setting's name].
   - The other three (a moving distance, a moving time, a count of failures) are read as
     belonging to a door *search* of a target that was not seen to leave [hypothesis: the
-    names]; NVForever does not use them (§3).
+    names]; TES4Forever does not use them (§3).
 - **Combat style data has no door field.** The CSTY record's fields (dodging, blocking,
   attack chances, timers, rushing attacks, the flags) carry nothing about doors
   [documented: `schemas/fnv/ai.json` CSTY, after xEdit `wbDefinitionsFNV.pas`]. Nor does a
   package: the Continue During Combat flag is what holds a fighter to its package
   [documented: GECK wiki "Combat Package Flags"; docs/design/alert.md §5.2].
 
-## 2. What NVForever does
+## 2. What TES4Forever does
 
 When the player goes through a load door behind a loading screen (by hand or by a script's
 Activate: where `Game::bring_teammates` brings the teammates and followers along),

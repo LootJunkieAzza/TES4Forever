@@ -208,7 +208,7 @@ stopped on it (smoke `shot-passes-collision-marker`).
 session that made the change, so the quote is the issue's]. TTW's load order has 57
 references with XTRI Actor Zone (§4.1) [observed: `fnvtool esm fields`, 2026-11-12].
 
-Before #7227 NVForever did the reverse: `layers::character_ignores` let the character
+Before #7227 TES4Forever did the reverse: `layers::character_ignores` let the character
 through Actor Zone colliders, and loose bodies met every placed collider whatever its
 layer, because `PhysWorld::insert_ref` set no contact groups on them. In Calvert
 Mansion's breaking floor (Point Lookout, `DLC04Mansion01`) the Actor Zone planes
@@ -593,7 +593,7 @@ solver at the skin's edge]. Test `clutter_on_the_terrain_shell_falls_asleep`. Si
 2026-11-13 the distance is widened only while the world holds terrain: indoors the wider
 one kept clutter trembling awake (§5.5).
 
-In our engine [observed, `nvforever --play`, 2026-10-08]: a stimpak (one dynamic Clutter
+In our engine [observed, `tes4forever --play`, 2026-10-08]: a stimpak (one dynamic Clutter
 object) dropped 30 units above Doc Mitchell's floor (z 7360) came to rest on its side at
 z 7360.97, 29.7 lower and 8.7 units from the drop point, 1.58 s after the menu closed
 (its body asleep); dropped just outside the front door (the drop point the game reported
@@ -1139,7 +1139,7 @@ the list (`fnv_phys::quarantine`):
     before every step.
   - A body with no finite pose to go back to, and a collider with bad geometry, stay
     disabled (nothing sensible to draw or collide); the report says so.
-- Nothing NVForever does is known to make NaN state; the reports are there so that one
+- Nothing TES4Forever does is known to make NaN state; the reports are there so that one
   would be seen [observed: tests `a_body_gone_nan_is_reported_once_and_frozen_in_place`,
   `a_corpse_gone_nan_is_held_at_rest`, `a_collider_gone_nan_is_reported_once`, NaN set by
   hand].
@@ -1497,7 +1497,7 @@ means someone at the game.
 drops, §6.2) under ceilings whose height `fnvtool phys cell --ray` gives, twice each
 [observed]:
 
-| Spot (x, y) | Ceiling at the axis | Game apex (GetPos z) | Ceiling − apex | NVForever (128.9, cone top) |
+| Spot (x, y) | Ceiling at the axis | Game apex (GetPos z) | Ceiling − apex | TES4Forever (128.9, cone top) |
 |---|---|---|---|---|
 | open room (1536, 1340) | 7616 | 7425.54 / 7425.37 (rise 61.5) | — | rise 59.2 from 7360.7 (not limited) |
 | doorway beam (1536, 1468) | 7536.1 | 7405.61 / 7405.61 | 130.5 | 7406.48 (+0.87) |
@@ -1506,7 +1506,7 @@ drops, §6.2) under ceilings whose height `fnvtool phys cell --ray` gives, twice
 | sloping (1896, 2116) | 7522.6 | 7392.64 / 7392.66 | 130.0 | 7391.79 (−0.86) |
 
 The head stops 130.0–130.5 below the ceiling (at the axis), whatever the slope: the
-player is about 130 units tall including the ceiling's shell. NVForever's character is
+player is about 130 units tall including the ceiling's shell. TES4Forever's character is
 now 128.9 tall with its top a mirror of the bottom cone (`fnv_phys::character::HEIGHT`);
 the old flat top at 128 overshot the beam by 1.8, a flat top fitted to the beam
 stopped 5–8 units low under the slope. The editor documentation says the player "stands
@@ -1519,9 +1519,9 @@ not take before the beam jump), so sneaking keeps the standing shape. Walking un
 **Pushing clutter** (capture `pc_push`, same house, a lane of flat floor at x 1536):
 the player runs (Always Run) or walks into an item lying on the floor 150 / 100 units
 ahead, forward held 40 loops running or 150 walking, positions sampled every loop
-[observed]; NVForever: the same trials in `fnvtool phys walk` with the item as a prop (§7):
+[observed]; TES4Forever: the same trials in `fnvtool phys walk` with the item as a prop (§7):
 
-| Trial | Game | NVForever (push mass 80) |
+| Trial | Game | TES4Forever (push mass 80) |
 |---|---|---|
 | tin can, running (3 runs) | carried ahead at the player's speed while touching (84, 78, 106 units in the first 0.26 s), then rolls on at about 290 units/s; 372–451 units in all, through the doorway | carried at the player's speed (77 in 0.25 s), then slows from 260 to 160 units/s; stopped at the wall 198 units on |
 | tin can, walking (2 runs) | pushed along at the walking speed: 41 and 30 units | 46 units |
@@ -1553,7 +1553,7 @@ which is not read (charter). Questions for the owner:
 
 ### 6.1 The player in the game (`engine/nvf-play`, Layer 4 Part P)
 
-`nvforever --play` drives the controller above with the default `CharacterParams`. Values
+`tes4forever --play` drives the controller above with the default `CharacterParams`. Values
 it adds:
 
 | Value | Used | Status |
@@ -1587,7 +1587,7 @@ Disabled flag does not count [design: `engine/nvf-play/src/phys.rs` `in_world`; 
 original's collision follows `GetDisabled` here is [hypothesis], simulation.md §1], while
 `fnvtool phys` still lets the flag win [design: `crates/fnvtool/src/phys_cmd.rs`]. In
 Goodsprings' 3×3 that gives 839
-references with collision against `fnvtool phys cell`'s 849 [observed: `nvforever --play`
+references with collision against `fnvtool phys cell`'s 849 [observed: `tes4forever --play`
 debug log: 18 references not in the world, the 8 that `fnvtool` also counts as Initially
 Disabled and 10 that the simulation disables through their enable parents].
 
@@ -1610,7 +1610,7 @@ reference and its squares [design, #2795]. The index's
 build time and size are logged (`physics: worldspace …: N references reach beyond their own
 square`) and not measured yet [hypothesis: well under a second for WastelandNV].
 
-Seen in NVForever, not in the game [observed]: walking east into the rock 0x000EDE82
+Seen in TES4Forever, not in the game [observed]: walking east into the rock 0x000EDE82
 (layer Terrain) at about (-31043, -18055) the capsule jittered in place (about 85 units/s
 of back-and-forth path) and crept up 0.2 units/s; `fnvtool phys walk` from
 (-31455, -18200) at velocity (600, 0) reproduced it to the unit, so it was the
@@ -1711,7 +1711,7 @@ Facts:
   under the destination rested 3.853 and 3.857 above the south-west → north-east split
   and 5.85 / 5.46 above the other [observed: `dt_teleport_rest` p11, p12].
 
-**Rule** (`fnv_phys::arrival`, used by `fnvtool sim run` and `nvforever --play`'s door
+**Rule** (`fnv_phys::arrival`, used by `fnvtool sim run` and `tes4forever --play`'s door
 travel): a vertical ray from half a capsule above the destination to four capsules below
 finds the support; the feet rest on its **contact shell**: `z = surface + shell`, with
 the shell of a model's collision object = its largest stored `radius` × 7 × the
@@ -2619,8 +2619,8 @@ limit and the speed along steep slopes) and are left to that work; nothing here 
 the swim rules.
 
 **Walking in again** (2026-10-18). The owner reports that in the game the player swims
-once it wades in deep enough, and that NVForever's player walks along the bed instead
-[observed: the owner's play of the game and of NVForever]. That contradicts `sw_trial`'s
+once it wades in deep enough, and that TES4Forever's player walks along the bed instead
+[observed: the owner's play of the game and of TES4Forever]. That contradicts `sw_trial`'s
 walk-in, which had god mode on, so job `sw_walkin` (`make_swim_jobs.py` `walkin()`) walked
 and ran in from the same shore with god mode **off** and Health raised by 5000, then ran
 in once more with god mode on [observed, 2026-10-18, second run; the first run and that
@@ -2762,7 +2762,7 @@ with the cone-bottomed body of §6.4.1.
 
 ### 6.7 Interior starts and falls: safe spots (`engine/nvf-play`, `player/safe.rs`)
 
-Problem [observed 2026-10-08, `nvforever --play --cell GSGasStation`]: Ringo's cash box
+Problem [observed 2026-10-08, `tes4forever --play --cell GSGasStation`]: Ringo's cash box
 0x001629C0 (CaravanCashRingo, at 681.9, −4815.7, 7552.3) stands outside the gas station's
 room (the game reaches it through barter). A start 60 units beside it (`--pos
 681.9,-4755,7552.3 --eye-height 112`) found nothing below and fell for ever (feet 7552 →
@@ -2899,7 +2899,7 @@ while an attack holds the block in place. This preserves both creatures' widths
 when either stops to fight; the posed torso's narrower block cannot replace one
 side of the pair. Standing pushes and attack anchoring retain their existing rules.
 
-[observed: the main session's runs of NVForever, 2026-11-15, reproduction on
+[observed: the main session's runs of TES4Forever, 2026-11-15, reproduction on
 Searchlight Airport's runway: the Radscorpion + Giant Radscorpion pair against
 a god-mode player who backs away from 16 s to 28 s; pair distance read once
 a second; three runs of upstream main 99faa23b7 and six of this branch]
@@ -2925,7 +2925,7 @@ beside another near its path's end grows by twice its extra width. Since #3341
 end of its walk, so a chasing pair meets the widened blocks; the 7–39 unit dips
 and 62–64 unit chase above were measured before both changes. Whether a chasing
 pair now holds about 113 units in the running game is not measured yet: observer
-check 2535-wide-creatures-moving-apart asks the original, and a NVForever run of
+check 2535-wide-creatures-moving-apart asks the original, and a TES4Forever run of
 the `radscorpions-spacing-cadence` spot with the player backing away answers ours.
 
 [observed: FalloutNV.esm and Fallout - Meshes.bsa, fnvtool esm decode / nif decode,
@@ -2934,7 +2934,7 @@ half sizes (70.56, 125.84, 30.21). Other skeleton half sizes: `characters\_male`
 (23.10, 17.64, 66.22), centre (0, 0, 66.22); deathclaw (50.00, 95.14, 76.18);
 dog (29.56, 62.75, 35.51); brahmin (40, 80, 40). The pair in combat-rules.md §10
 has base scales 0.6 and 1.0, giving radii 42.336 and 70.56, sum 112.896 (about
-113). Before #2535 NVForever's pair settled only 62–84 units centre to centre,
+113). Before #2535 TES4Forever's pair settled only 62–84 units centre to centre,
 despite drawn widths 85/141 [observed: main session's measured Searchlight runway
 run on 63db0209c, 2026-11-15].
 
@@ -3268,7 +3268,7 @@ In the mobile home `MobileHomeASNV` 0x000BB9A2 the plank `WoodPlanksGroup01` 0x0
 into the doorway; its top end lies 19 units over the floor (6864 on 6845), right under the
 door's header, whose lower edge is about 6990 [observed: `fnvtool phys walk`, vertical rays].
 With the player's measured height (§ "Capsule height", 130 below a ceiling) the doorway is a
-few units too low once the plank lifts the player: NVForever's character gets out in 4 of 51
+few units too low once the plank lifts the player: TES4Forever's character gets out in 4 of 51
 walks [observed: `fnvtool phys walk`, 2026-12-05].
 
 **The original lets the player through** [observed: capture job `o37f_trailer_walk_6053`, save
@@ -3291,10 +3291,10 @@ So the original's player passes under the header with the feet at 6865–6870, a
 about 130 units reaching 6995–7000, above the header's measured lower edge (about 6990).
 Either the header's collision lies higher than the vertical rays found, or the original's
 character leaves the head some give over a ledge it is stepping up [hypothesis; neither is
-measured]. NVForever should let a character through the middle of this doorway in every gait;
+measured]. TES4Forever should let a character through the middle of this doorway in every gait;
 the engine change is #6053.
 
-**Cause in NVForever** [observed: `fnvtool phys walk` with a debug trace of `plan_move`,
+**Cause in TES4Forever** [observed: `fnvtool phys walk` with a debug trace of `plan_move`,
 2026-12-13]. Measured more finely with `fnvtool phys cell --ray`, the header is a sawtooth: its
 inner face slopes down outwards to a lip about 6994.7 high, about 63 out from (4176, −49106) along
 heading 135. Beyond the lip the outer eave starts again at 7045. The trailer's floor ends about 2

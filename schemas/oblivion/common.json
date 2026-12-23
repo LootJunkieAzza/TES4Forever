@@ -736,19 +736,19 @@
     "EDID": {
       "name": "Editor ID",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo EDID subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "FULL": {
       "name": "Name",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo FULL subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MODL": {
       "name": "Model FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MODL subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MODB": {
@@ -757,7 +757,7 @@
         "array": "u8",
         "count": 4
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MODB subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MODT": {
@@ -774,7 +774,7 @@
         "array": "AlternateTexture",
         "count": "u32"
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MODS subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MODD": {
@@ -788,31 +788,31 @@
           "3": "Left Hand"
         }
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MODD subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "ICON": {
       "name": "Large Icon FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo ICON subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MICO": {
       "name": "Small Icon FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MICO subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SCRI": {
       "name": "Script",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo SCRI subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "DESC": {
       "name": "Description",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo DESC subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "OBND": {
@@ -824,19 +824,19 @@
     "XSCL": {
       "name": "Scale",
       "type": "f32",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XSCL subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "ETYP": {
       "name": "Equipment Type",
       "type": "EquipType",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo ETYP subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "EITM": {
       "name": "Unarmed Attack Effect",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo EITM subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XESP": {
@@ -866,7 +866,7 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XESP subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XOWN": {
@@ -911,7 +911,7 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo DEST subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "DSTD": {
@@ -959,13 +959,13 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo DSTD subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "DMDL": {
       "name": "Destruction Stage Model FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo DMDL subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "DMDT": {
@@ -979,61 +979,61 @@
     "DSTF": {
       "name": "Destruction Stage End Marker",
       "type": "Empty",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo DSTF subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "CTDA": {
       "name": "Condition",
       "type": "Condition",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo CTDA subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SCHR": {
       "name": "Basic Script Data",
       "type": "ScriptHeader",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo SCHR subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SCDA": {
       "name": "Compiled Script",
       "type": "bytes",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo SCDA subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SCTX": {
       "name": "Script Source",
       "type": "string",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo SCTX subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SLSD": {
       "name": "Local Variable Data",
       "type": "ScriptLocalVar",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo SLSD subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SCVR": {
       "name": "Local Variable Name",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo SCVR subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SCRO": {
       "name": "Global Reference",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo SCRO subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SCRV": {
       "name": "Local Variable Reference",
       "type": "u32",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo SCRV subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XEZN": {
       "name": "Encounter Zone",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XEZN subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XRGD": {
@@ -1053,43 +1053,43 @@
     "XPRD": {
       "name": "Patrol Idle Time",
       "type": "f32",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XPRD subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XPPA": {
       "name": "Patrol Script Marker",
       "type": "Empty",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XPPA subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XLCM": {
       "name": "Level Modifier",
       "type": "i32",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XLCM subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XMRC": {
       "name": "Merchant Container",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XMRC subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XCNT": {
       "name": "Count",
       "type": "i32",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XCNT subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XRDS": {
       "name": "Radius",
       "type": "f32",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XRDS subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XHLP": {
       "name": "Health",
       "type": "f32",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XHLP subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XDCR": {
@@ -1106,13 +1106,13 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XDCR subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XLKR": {
       "name": "Linked Reference",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XLKR subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XCLP": {
@@ -1129,13 +1129,13 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XCLP subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XAPD": {
       "name": "Parent Activate Only",
       "type": "BoolU8",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XAPD subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XAPR": {
@@ -1152,31 +1152,31 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XAPR subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XATO": {
       "name": "Activation Prompt",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XATO subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XEMI": {
       "name": "Emittance",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XEMI subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XMBR": {
       "name": "MultiBound Reference",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XMBR subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XIBS": {
       "name": "Ignored By Sandbox",
       "type": "Empty",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XIBS subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XPWR": {
@@ -1199,7 +1199,7 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo XPWR subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "XACT": {
@@ -1228,19 +1228,19 @@
     "MOD2": {
       "name": "Model 2 FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MOD2 subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MOD3": {
       "name": "Model 3 FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MOD3 subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MOD4": {
       "name": "Model 4 FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MOD4 subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MO2S": {
@@ -1249,7 +1249,7 @@
         "array": "AlternateTexture",
         "count": "u32"
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MO2S subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MO3S": {
@@ -1258,7 +1258,7 @@
         "array": "AlternateTexture",
         "count": "u32"
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MO3S subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MO4S": {
@@ -1267,7 +1267,7 @@
         "array": "AlternateTexture",
         "count": "u32"
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MO4S subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MO2T": {
@@ -1305,31 +1305,31 @@
           "3": "Left Hand"
         }
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MOSD subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "ICO2": {
       "name": "Icon 2 FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo ICO2 subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "MIC2": {
       "name": "Message Icon 2 FileName",
       "type": "zstring",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo MIC2 subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "REPL": {
       "name": "Repair List",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo REPL subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "BIPL": {
       "name": "Biped Model List",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo BIPL subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "CNTO": {
@@ -1346,7 +1346,7 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo CNTO subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "COED": {
@@ -1367,13 +1367,13 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo COED subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "EFID": {
       "name": "Base Effect",
       "type": "formid",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo EFID subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "EFIT": {
@@ -1442,7 +1442,7 @@
           }
         ]
       },
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "Shared Gamebryo DODT subrecord (inherited from base schema; re-verify against TES4 if changing)"
     },
     "SCIT": {

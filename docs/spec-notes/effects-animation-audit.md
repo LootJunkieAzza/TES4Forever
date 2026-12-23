@@ -1,7 +1,7 @@
 # Effects animation audit (2026-10-19)
 
 Everything in the base game's models and records that animates a model or its material by
-itself, how much of it there is, and whether NVForever plays it. Started from the owner's
+itself, how much of it there is, and whether TES4Forever plays it. Started from the owner's
 report that the Securitron face lacks its CRT look (§2). Tags as in CLAUDE.md.
 
 **Sources.** `crates/fnv-nif/examples/effect_anim_survey.rs` over `Fallout - Meshes.bsa`,
@@ -22,7 +22,7 @@ its values change:
 
 ## 1. Gap table
 
-Files are counts of base-archive files; "plays" says what NVForever does after this
+Files are counts of base-archive files; "plays" says what TES4Forever does after this
 change (claude/effects-animation-audit). Shot effects (muzzle flashes, beams, impacts)
 belong to the "Animate laser beams" session and are listed only.
 

@@ -19,7 +19,7 @@ roughly 69–75 game units above the neighboring navmesh vertices. This checks t
 floor. Screenshots check foreground geometry, which can extend above the terrain
 or around the navmesh.
 
-[observed] Static NVForever captures from the stock install were reviewed from the
+[observed] Static TES4Forever captures from the stock install were reviewed from the
 authored keys. They show the road below Doc Mitchell's hill, the Saloon exterior
 and the Goodsprings horizon, the signs at Gomorrah, the Tops and Lucky 38, the
 Freeside perimeter, the aisle behind the Saloon bar, and Hoover Dam's wall,

@@ -44,7 +44,7 @@ An actor value is a base value and three pools added to it [documented: ActorVal
   empty so older pre-fix saves still drain cleanly [design].
 - `DamageActorValue` on Health at 0 or less kills, or knocks out an essential actor
   [hypothesis: unconscious.md §2.2].
-- NVForever keeps the base override, the permanent modifier, the temporary modifier and
+- TES4Forever keeps the base override, the permanent modifier, the temporary modifier and
   the damage. Active effects (aid items, spells cast or added) feed the temporary pool and
   the damage as aid-items.md §3 says; worn enchantments do not yet (the Pip-Boy adds them
   itself), and the abilities in an actor's SPLO list are not applied.
@@ -235,7 +235,7 @@ gives one [documented], else the masters' value [observed].
   +10) read 20 with a base of 10, `MQ08Fawkes` (MQ08FawkesDR, +50) 100 with a base of
   50. Restraining it, turning its AI off, moving it or setting its Health changed
   nothing. An ability's Damage Threshold counts once: the alpha deathclaw
-  (AlphaMotherDeathclawDT, +15) read 15 with a base of 0. NVForever: the base value of
+  (AlphaMotherDeathclawDT, +15) read 15 with a base of 0. TES4Forever: the base value of
   Damage Resistance is what the actor's active abilities give, for everyone but the
   player [hypothesis: the player, an actor with two such abilities and the other
   resistances were not measured].
@@ -335,7 +335,7 @@ With one worn piece set to DR 10 (`SetArmorAR 1000`), `GetArmorRating` reads the
 PROBE|w6d6p3_10b_armor_rating_dr1000|getAR=1000.0|100(ar=10.00,dr=10.00)|+mod15(ar=25.00,dr=25.00)|25(ar=8.00,dr=8.00)
 ```
 
-NVForever (`functions::fighting::get_armor_rating`): each worn piece's DR times its
+TES4Forever (`functions::fighting::get_armor_rating`): each worn piece's DR times its
 condition's share (`Game::armor_condition_mult`; 25 % gives 10 × (1 − 0.25 × 0.8) = 8.0
 at the original's armour condition slope [observed: #7272, docs/spec-notes/combat-rules.md
 § item condition], which matches the reported 8.00 with no rounding; the documented

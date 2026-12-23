@@ -15,21 +15,21 @@ console only while the console echo is on (SetConsoleEcho) [documented: Con Inv,
 ShowVars, Con SQV, "requires console echo"]. A command that refuses is reported as a
 script error in the console and the script goes on [hypothesis].
 
-| Function | Console command | NVForever |
+| Function | Console command | TES4Forever |
 |---|---|---|
 | Con_Inv | ShowInventory | the calling reference's items |
 | Con_ShowVars | ShowVars | the reference's script variables |
 | Con_SQV | ShowQuestVars | a quest's variables |
 | Con_SetGameSetting | SetGameSetting | changes the setting for the session |
 | con_CloseAllMenus, con_QuitGame | CloseAllMenus, QuitGame | as the console |
-| con_Save, con_LoadGame | SaveGame, LoadGame | NVForever's own saves; Save's optional dump file is not written [decision: NVForever writes nothing beside the game] |
+| con_Save, con_LoadGame | SaveGame, LoadGame | TES4Forever's own saves; Save's optional dump file is not written [decision: TES4Forever writes nothing beside the game] |
 | con_SetCameraFOV, Con_SetUFOCamSpeedMult, Con_TCL, Con_TFC, Con_ToggleMenus | SetCameraFOV, SetUFOCamSpeedMult, ToggleCollision, ToggleFlyCam, ToggleMenus | the engine's console commands |
 | con_GetINISetting, con_SetINISetting | GetINISetting, SetINISetting | the extender's INI store (`nvse_settings`); Get prints `name = value`, or "No INI setting name" [design: the console's line is not documented]; Set takes a number as a number, anything else as text |
 | con_RefreshINI | RefreshINI | the store reads the files again, so the session's changes go [documented: Con RefreshINI, "Refresh INI settings from files"] |
-| con_SaveINI | SaveINI | does nothing [decision: NVForever never writes the game's INI files] |
+| con_SaveINI | SaveINI | does nothing [decision: TES4Forever never writes the game's INI files] |
 | Con_SCOF | SCOF (console output to a file) | keeps the file name only, for GetConsoleOutputFilename; nothing is written [decision, as above] |
 | Con_TFIK | ToggleFootIK | switches the feet's placing on the ground, the settings page's switch (`--no-foot-ik`) |
-| Con_TDT, con_SetVel | ToggleDebugText, SetVel | do nothing [hypothesis: NVForever has no debug text; SetVel's physics hook is not built] |
+| Con_TDT, con_SetVel | ToggleDebugText, SetVel | do nothing [hypothesis: TES4Forever has no debug text; SetVel's physics hook is not built] |
 
 Every one returns 0. What a script's command asks of the engine (quit, save, load, close
 the menus) is taken the same frame, as a typed console line's is.
@@ -42,7 +42,7 @@ opens the repair services menu, MenuMode 1058, from the next frame on; Chet's
 `con_CloseAllMenus`, or by JIP's `CloseActiveMenu`, neither menu ever showed: MenuMode and
 GetActiveMenuMode read 0 in every one of the next 40 frames. `ShowRepairMenu` in one frame
 and `con_CloseAllMenus` in the next: 1058 is open in between and closed from the frame
-after. NVForever does the same (`Game::drop_undrawn_menus`: requests the engine has not
+after. TES4Forever does the same (`Game::drop_undrawn_menus`: requests the engine has not
 drawn go; a drawn menu closes with the console's CloseAllMenus).
 
 ## 2. The base actor's animation list (4)

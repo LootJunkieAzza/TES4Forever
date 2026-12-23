@@ -11,9 +11,7 @@ use nvf_play::{player::Player, script::ScriptState, sim::SimState};
 #[derive(Default, Clone)]
 pub(super) struct Sample {
     quests: BTreeMap<FormId, (bool, i32)>,
-    tomes: std::collections::BTreeSet<FormId>,
     pub(super) spells: Vec<FormId>,
-    gate: Option<FormId>,
     render: Option<(u64, u64, u64)>,
     created: Option<i64>,
     reverb: Option<u32>,
@@ -96,9 +94,6 @@ impl Sample {
                 .iter()
                 .map(|(id, q)| (*id, (q.running, q.stage())))
                 .collect();
-            s.tomes
-                .clone_from(&rt.game.oblivion_world.dlc.spell_tomes.used_tomes);
-            s.gate = rt.game.oblivion_world.gates.active_gate_ref;
             if let Some(o) = &rt.game.player.oblivion {
                 s.spells.clone_from(&o.known_spells);
                 s.level = Some(i64::from(o.level));
@@ -391,14 +386,6 @@ pub(super) fn observe(world: &mut World, id: &str, out: &mut Map<String, Value>)
         .get_resource::<ScriptState>()
         .and_then(|s| s.rt.as_ref())
     {
-        if id.starts_with("mq01_")
-            && rt
-                .game
-                .quests
-                .contains_key(&fnv_game::oblivion_chargen::QUEST_MQ01)
-        {
-            put!("quest", "MQ01");
-        }
         if let Some(d) = &rt.game.dialogue {
             put!("topics", d.choices.len());
             put!("speaker", format!("{:08X}", d.actor.0));
@@ -892,90 +879,16 @@ pub(super) fn activate(world: &mut World) -> bool {
     })
 }
 
+/// The gate and DLC probes read state of the quest and DLC code that was removed from the
+/// engine (#29): they report nothing until the plugins' own scripts drive those quests.
 pub(super) fn quest_events(
-    world: &World,
-    id: &str,
-    initial: &Sample,
-    now: &Sample,
-    gate: &mut Option<FormId>,
-    out: &mut Map<String, Value>,
+    _world: &World,
+    _id: &str,
+    _initial: &Sample,
+    _now: &Sample,
+    _gate: &mut Option<FormId>,
+    _out: &mut Map<String, Value>,
 ) {
-    use fnv_game::oblivion_dlc::*;
-    let Some(rt) = world
-        .get_resource::<ScriptState>()
-        .and_then(|s| s.rt.as_ref())
-    else {
-        return;
-    };
-    let game = &rt.game;
-    let gates = &game.oblivion_world.gates;
-    if id == "gate" {
-        *gate = now.gate;
-        let plane = world
-            .get_resource::<nvf_play::Location>()
-            .is_some_and(|l| gates.active_world == Some(FormId(l.world)));
-        out.insert("plane".into(), json!(plane));
-        out.insert(
-            "entered".into(),
-            json!(plane && now.gate.is_some() && initial.gate != now.gate),
-        );
-    }
-    if id == "return" {
-        if let Some(loc) = world.get_resource::<nvf_play::Location>() {
-            if let Some(ws) = world
-                .get_resource::<nvf_play::PlayWorld>()
-                .and_then(|p| p.0.index.worldspaces.get(&loc.world))
-            {
-                out.insert("world".into(), json!(ws.edid));
-            }
-        }
-        out.insert(
-            "gate_closed".into(),
-            json!(gate.is_some_and(|key| gates.closed_gates.contains(&key))),
-        );
-    }
-    let Some(stem) = id.strip_prefix("dlc_") else {
-        return;
-    };
-    let Some(i) = dlc_mod_index(game.data, &format!("{stem}.esp")) else {
-        return;
-    };
-    let plugin = &game.data.load_order[usize::from(i)];
-    out.insert("plugin".into(), json!(plugin));
-    if plugin.eq_ignore_ascii_case(PLUGIN_SPELL_TOMES) {
-        let used = now.tomes.difference(&initial.tomes).next().is_some();
-        out.insert("event_observed".into(), json!(used));
-        out.insert(
-            "tome_learned".into(),
-            json!(used && now.spells.iter().any(|s| !initial.spells.contains(s))),
-        );
-        return;
-    }
-    let quest = if plugin.eq_ignore_ascii_case("DLCShiveringIsles.esp") {
-        Some(QUST_SE01_DOOR)
-    } else {
-        [
-            QUST_ND_PILGRIM,
-            QUST_BATTLEHORN,
-            QUST_FROSTCRAG,
-            QUST_HORSE_ARMOR,
-            QUST_MEHRUNES_RAZOR,
-            QUST_ORRERY,
-            QUST_THIEVES_DEN,
-            QUST_VILE_LAIR,
-        ]
-        .into_iter()
-        .find(|q| q.plugin.eq_ignore_ascii_case(plugin))
-        .and_then(|q| q.resolve_in(game.data))
-    };
-    if let Some(key) = quest {
-        let active = now.quests.get(&key);
-        out.insert("quest_active".into(), json!(active.is_some_and(|v| v.0)));
-        out.insert(
-            "event_observed".into(),
-            json!(active.is_some() && active != initial.quests.get(&key)),
-        );
-    }
 }
 
 #[test]

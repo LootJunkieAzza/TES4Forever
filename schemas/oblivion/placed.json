@@ -184,44 +184,44 @@
   "records": {
     "MSTT": {
       "name": "Moveable Static",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "header_flags": {
         "bits": {
           "25": "Obstacle"
         },
-        "confidence": "documented",
+        "confidence": "hypothesis",
         "note": "Unused in TES4 Oblivion (0 occurrences of MSTT across official Oblivion plugins; retained from shared base schema)"
       },
       "subrecords": {
         "DATA": {
           "name": "On Local Map",
           "type": "BoolU8",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MSTT across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of MSTT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "GRAS": {
       "name": "Grass",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "GrassData",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 GRAS.DATA (108 occurrences across official Oblivion plugins, 32 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "PWAT": {
       "name": "Placeable Water",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DNAM": {
           "name": "Data",
@@ -259,25 +259,25 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of PWAT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "ADDN": {
       "name": "Addon Node",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Node Index",
           "type": "i32",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of ADDN across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of ADDN across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
@@ -297,85 +297,85 @@
               }
             ]
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of ADDN across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "ANIO": {
       "name": "Animated Object",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Animation",
           "type": "formid",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 ANIO.DATA (34 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         }
       }
     },
     "IPCT": {
       "name": "Impact",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "ImpactData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IPCT across official Oblivion plugins; retained from shared base schema)"
         },
         "DNAM": {
           "name": "Texture Set",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IPCT across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Sound 1",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IPCT across official Oblivion plugins; retained from shared base schema)"
         },
         "NAM1": {
           "name": "Sound 2",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IPCT across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "IPDS": {
       "name": "Impact DataSet",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Impacts",
           "type": "ImpactDataSet",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of IPDS across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "TACT": {
       "name": "Talking Activator",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "SNAM": {
           "name": "Looping Sound",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TACT across official Oblivion plugins; retained from shared base schema)"
         },
         "VNAM": {
           "name": "Voice Type",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TACT across official Oblivion plugins; retained from shared base schema)"
         },
         "INAM": {
           "name": "Radio Template",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of TACT across official Oblivion plugins; retained from shared base schema)"
         }
       }

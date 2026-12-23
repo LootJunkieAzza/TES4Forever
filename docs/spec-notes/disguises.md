@@ -170,7 +170,7 @@ at the gate again afterwards and in the HQ.
 
 ## 4. Alarms and the disguise [design]
 
-Ours passes an alarm to an actor's allies when it starts fighting and (NVForever's own
+Ours passes an alarm to an actor's allies when it starts fighting and (TES4Forever's own
 addition) when it only notices a hostile, so a camp wakes as one (combat-groups.md §1,
 `combat_group.rs` `raise_alarms`). A hearer that would not attack the foe itself joins
 with a grudge, but never against its own ally or friend (`comrades`). A soldier the

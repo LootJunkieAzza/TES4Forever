@@ -48,7 +48,7 @@ with the row they belong to:
 - Misc › Controller and Keys: Left/Right Stick Dead Zone (`iControllerDeadzone`,
   `iControllerDeadzoneRS`), Left/Right Trigger Press Point (`iDeadzoneLT`, `iDeadzoneRT`),
   under Controller Dead Zones and Trigger Dead Zones.
-- Misc › Camera: Kill Camera Outside V.A.T.S. (NVForever's own row; its note names
+- Misc › Camera: Kill Camera Outside V.A.T.S. (TES4Forever's own row; its note names
   `bUseHitLocationInCinematicKillcams`, a Misc key).
 
 **Open points for the owner**:
@@ -95,7 +95,7 @@ Group (rows) › category (rows): row labels in the page's order.
 - **Messages and Sounds** (8): Mark Strangers; No Active Quest After Completing One; No Active Quest From New Objectives; No Message for Spent Books; Quiet Landings in God Mode; Quiet Reputation; XP Sound at the Level Cap; Less Frequent Pain Sounds
 - **Conversations and Radio** (4): Click to Continue Dialogue; Keep Stations Out of Range; Music While Talking; Radio While Talking
 - **Screen and Camera** (12): Faster Controller Camera Circling; Move During V.A.T.S. Camera; No Chem Wore-Off Effect; No Explosion Blur; No Interior Fog; Scale Explosion Shake; ↳ Scale Explosion Shake: Camera; Shift Screenshot Hides the HUD; Skip Death Camera; ↳ Skip Death Camera: By Attacking After; Skip Kill Camera; Blood Only on Big Hits
-- **Flashlight** (10, NVForever's own rows, not #1892's: `flashlight.rs`, registered in `settings.rs` `register_flashlight`; the switch, the lists, then the sliders): Shadows; Type; Colour; Red; Green; Blue; Range; Brightness; Beam Width; Beam Softness
+- **Flashlight** (10, TES4Forever's own rows, not #1892's: `flashlight.rs`, registered in `settings.rs` `register_flashlight`; the switch, the lists, then the sliders): Shadows; Type; Colour; Red; Green; Blue; Range; Brightness; Beam Width; Beam Softness
 
 ### HUD (76)
 

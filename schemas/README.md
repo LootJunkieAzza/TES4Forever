@@ -3,9 +3,11 @@
 (`script/` holds the script-function catalogue, not record layouts; see
 `script/README.md`.)
 
-`fnv/*.json` describe Fallout: New Vegas record layouts in the `fnv.schema/1` format
+`fnv/*.json` describe Fallout: New Vegas record layouts and `oblivion/*.json` The Elder
+Scrolls IV: Oblivion's, both in the `fnv.schema/1` format
 (documented at the top of `crates/fnv-esm/src/schema.rs`). They are loaded at runtime,
-so a wrong layout is fixed by editing JSON, not code.
+so a wrong layout is fixed by editing JSON, not code. What follows describes `fnv/`, down
+to the paragraph headed **Oblivion**; the rules for editing at the end hold for both.
 
 - `common.json` — shared types and subrecords whose layout is identical everywhere
 - `world.json` — CELL, WRLD, LAND, LTEX, REFR, ACHR, ACRE
@@ -46,6 +48,15 @@ zero subrecords decode with leftover bytes, and the only errors are two 2-byte Q
 subrecords on records with old form versions (probably a legacy layout [hypothesis]; see
 `docs/spec-notes/esm.md`).
 
+**Oblivion (`oblivion/*.json`).** These files began as copies of the New Vegas schemas.
+No layout in them has yet been re-derived from a TES4 source (xEdit's TES4 definitions
+read as documentation, UESP's format pages, or the data, written up in a spec note). So
+every entry whose note says its layout is inherited or unused, and every `documented`
+entry with no note, is marked `hypothesis` (#31): a subrecord that has the same size in
+both games need not hold the same fields. Raise an entry to `documented` or `observed`
+only with its source in the `note`. The New Vegas-only record types and the New Vegas
+`ActorValue` enum in `common.json` are still there and are wrong for Oblivion (#31).
+
 **Rules for editing** (also apply to agents):
 - Never change a layout just to make the coverage numbers go up. A layout change needs a
   cited source or an observation that is written up in `docs/spec-notes/`.
@@ -54,7 +65,9 @@ subrecords on records with old form versions (probably a legacy layout [hypothes
   length-prefixed strings, string arrays) are left out and listed in
   `docs/design/layer1.md`; they show up as `unknown` in coverage.
 
-Check after editing:
+Check after editing (the coverage run is the New Vegas one; the same command with
+`<Data>/Oblivion.esm --schema schemas/oblivion` has not been run by a session, and its
+numbers say only that sizes fit, not that the fields mean what the entries say, #31):
 
 ```
 fnvtool esm coverage <Data>/FalloutNV.esm --schema schemas/fnv --max-rows 50

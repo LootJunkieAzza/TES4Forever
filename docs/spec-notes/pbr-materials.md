@@ -1,8 +1,8 @@
 # Authored PBR material maps (`textures\pbr\`)
 
-NVForever's own file format for texture packs that give a surface physically based material
+TES4Forever's own file format for texture packs that give a surface physically based material
 maps: occlusion, roughness and metallic, a normal map and a height map, beside the game's
-diffuse texture (#2981). It is **NVForever's own format**: it describes no behaviour of the
+diffuse texture (#2981). It is **TES4Forever's own format**: it describes no behaviour of the
 original game, and no file the base game or its add-ons ship is known to lie under
 `textures\pbr\` [hypothesis: not checked against the archives]. Every rule below is our
 choice, marked **[design]**; facts about the texture formats cite their source
@@ -393,7 +393,7 @@ game beyond the field test below [documented: `engine/nvf-assets/src/authored.rs
   too.
 - [design] **The game's own height maps** (#2979; docs/spec-notes/nif.md §6 "Parallax height
   maps", which keeps the format, the asset-survey counts and what is not known of the
-  original apart from this). What NVForever implements: a NIF shape whose
+  original apart from this). What TES4Forever implements: a NIF shape whose
   BSShaderPPLightingProperty sets BSShaderFlags bit 11 and names a texture in slot 3 draws
   it as a height map through the same march, with the same method and layers (and their
   switches), **on by default** at the game depth 0.015. That default and the method are
@@ -553,7 +553,7 @@ game beyond the field test below [documented: `engine/nvf-assets/src/authored.rs
 - **The normal prepass.** Bevy's normal prepass samples the normal map at the unshifted
   coordinates, and a single-sampled view with `NORMAL_PREPASS` may reuse that normal in the
   main pass (`LOAD_PREPASS_NORMALS`, vendored `pbr_fragment.wesl`, `pbr_prepass_functions.wesl`).
-  NVForever's views never ask for a normal or deferred prepass: the cameras carry only
+  TES4Forever's views never ask for a normal or deferred prepass: the cameras carry only
   `DepthPrepass` and, with an upscaler, `MotionVectorPrepass` (`engine/nvforever/src/main.rs`,
   `graphics.rs`, `scope_view.rs`, `fsr.rs`, `upscaler.rs`), so a NIF surface's main pass
   always samples its normal itself, at the shifted coordinates. A view that ever adds
@@ -632,7 +632,7 @@ What holds for a texture swap and overlapping fades (#3105):
 ## Reflections on authored materials
 
 [design] Surfaces shaded from an authored set reflect a small cube of the world camera's
-surroundings, blurred by their roughness, and the `_orm`'s metallic channel acts. NVForever's
+surroundings, blurred by their roughness, and the `_orm`'s metallic channel acts. TES4Forever's
 own rendering: the original draws no ambient reflection. Legacy materials, terrain, trees,
 grass and water get no direct contribution from the cube (the gate below keeps it from their
 shaders) [documented: `engine/vendor/bevy_pbr/src/render/pbr_functions.wesl`, its `NVF_LIGHTS_DISPLAY` reflection gate]; that is parity of
@@ -649,7 +649,7 @@ It is read once at the start
 it acts only with Authored materials on, and changes no picture without a pack.
 
 - **Who reflects.** [design; documented: the files named] Bevy adds a view's environment map light (its `EnvironmentMapLight`
-  cube) to every lit shader of that view. NVForever patches bevy_pbr's `pbr_functions` at run
+  cube) to every lit shader of that view. TES4Forever patches bevy_pbr's `pbr_functions` at run
   time so both environment blocks compile only for a fragment that opts in with the shader
   def `NVF_PBR_REFLECT`, which only the NIF surface's main pass sets while the setting is on
   (`engine/vendor/bevy_pbr/src/render/pbr_functions.wesl` under `NVF_LIGHTS_DISPLAY`, `engine/nvf-assets/src/nif_material.rs`).
@@ -713,7 +713,7 @@ it acts only with Authored materials on, and changes no picture without a pack.
     each hemisphere mixes toward its mean by level / 5, the edge between sky and ground
     widens from 0.05 to 0.5 (sine of elevation), and the glow's power, 16 at level 0, halves
     per level with its total kept. Bevy reads level = perceptual roughness x 5.
-  [design] Every constant is NVForever's choice, chosen by reasoning; none was tuned against
+  [design] Every constant is TES4Forever's choice, chosen by reasoning; none was tuned against
   pictures.
 - **Units.** [design; the renderer's units documented in the files named] Linear texels and intensity `light_unit()` (Bevy's default exposure's inverse),
   so a white perfect mirror writes texel x intensity x exposure = the texel into the HDR
@@ -921,7 +921,7 @@ start that asked for it and has none says why in one line, `scene cube: off (...
   sky or lamp reflected in a dark metal can come out brighter than a clipped original
   would. With eye adaptation on, the main view's exposure differs, as for the synthetic
   cube.
-- **When.** [documented: `scene_cube.rs` `refresh_reason`; the constants are NVForever's
+- **When.** [documented: `scene_cube.rs` `refresh_reason`; the constants are TES4Forever's
   choices, not tuned] After a room is loaded (the first, an interior, a door's travel, once
   its cells are in and, indoors, once the synthetic cube was filled for it), again 2 s later
   (models and pipelines that came in after the first capture), and then at most twice a
@@ -1078,7 +1078,7 @@ at `8a9abf4a9`, then with the experiment's gains at `8e1f196c6`].
 [design] Indoors, where a lamp is in reach or a room box is known, the world camera's cube
 holds a lit box around the camera instead of stage 1's ambient, ground and fog band, so an
 authored metal in a room shows the room's lamp-lit walls, floor and ceiling and where the
-lamps are. NVForever's own rendering, nothing of the original's (whose look has no ambient
+lamps are. TES4Forever's own rendering, nothing of the original's (whose look has no ambient
 reflection); computed on the CPU from what the renderer already lights the room with
 (`engine/nvf-assets/src/reflection_room.rs`, gathered by `engine/nvforever/src/reflection_sky.rs`).
 
@@ -1219,7 +1219,7 @@ degrees while strafing in 4-unit steps, the painted stones and cracks moved as o
 pattern with the ground, no highlight or shadow slid across them and no bump hid texture,
 even at a grazing view [observed: the maintainer's run of observer check 268, 2026-11-22, by
 eye; judged from stills, not measured]. Terrain parallax is therefore an enhancement of
-NVForever's own: it acts only with an authored ground pack (an authored set's `_p`, below)
+TES4Forever's own: it acts only with an authored ground pack (an authored set's `_p`, below)
 and is off by default and in both presets [design].
 
 - [design] **Source.** A landscape layer's height map is the `_p` of the set the index finds
@@ -1551,7 +1551,7 @@ and is off by default and in both presets [design].
   survey there). Ground packs for the original's terrain parallax shaders keep the height map
   in the landscape diffuse's alpha, as DXT5 (Sandstone Desert: 64 of the 67 LTEX diffuses it
   replaces; Tale of Two Landscapes 70 of 72 [observed: jojokengly, #3486]), with the specular mask left
-  in the `_n`'s alpha. This is a reader of packs that exist, no part of NVForever's own format:
+  in the `_n`'s alpha. This is a reader of packs that exist, no part of TES4Forever's own format:
   nothing here is promised to pack authors, and it can be taken out without touching the
   authored path. The rules:
   - *An authored set always wins.* Where the index knows an active set for the diffuse
@@ -1644,7 +1644,7 @@ and is off by default and in both presets [design].
 ## Load order: per file, so ship complete sets
 
 [design] Each file resolves on its own through the virtual file system, like every other
-texture: plugin archives in load order, then `Data`'s loose files, then NVForever's mods
+texture: plugin archives in load order, then `Data`'s loose files, then TES4Forever's mods
 folder or a Mod Organizer 2 profile's mods (docs/design/mod-folders.md). Two packs can
 therefore mix, one's `_orm` with another's `_n`. **Ship complete sets**, and use
 `fnvtool pbr list` to see which pack supplies each file.
@@ -1655,7 +1655,7 @@ What is true of archives today (`Vfs::archive_order_in`, `Vfs::archive_files_lay
 - Loose files always load, from `Data`, the mods folder or a Mod Organizer 2 mod.
 - A pack in a `.bsa` is mounted only when the archive belongs to an **active plugin** by
   name (`<plugin>.bsa`, `<plugin> - <anything>.bsa`, or its numbered pieces), lying in
-  `Data`, in NVForever's mods folder or in a Mod Organizer 2 mod; when the archive list
+  `Data`, in TES4Forever's mods folder or in a Mod Organizer 2 mod; when the archive list
   names it (`[Archive] SArchiveList` in TES4Forever.ini, for an archive in `Data`; or a Mod
   Organizer 2 profile's ticked archives, in any of its layers); or when it is `Update.bsa`,
   which is mounted after the base list (from `Data`, or under Mod Organizer 2 from the

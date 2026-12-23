@@ -141,7 +141,7 @@ StartCombat is called 938 times in the masters' scripts: quest fights now start 
 - Unit tests: `npc_combat` engage distances and the settling aim; the fnv-ai and
   awareness tests of alert.md.
 - In the game, Violet (hunting rifle) and the player at 3,000 units, `NVF_PLAY_TEST_GOD=1`:
-  `nvforever --data <Data> --cell Goodsprings --pos=-43900,64896,7000 --play --hour 12 --no-voice --npc-packages FiendVioletRef --run-seconds 45`
+  `tes4forever --data <Data> --cell Goodsprings --pos=-43900,64896,7000 --play --hour 12 --no-voice --npc-packages FiendVioletRef --run-seconds 45`
   [observed 2026-10-11]: `npc combat: FiendVioletRef 0x000F570B fights the player with
   WeapHuntingRifle (gun)`, `runs at the player, 2650 units away`, `stops and faces the
   player, 1598 units away`, about 15 shots with 3 reloads, about 12 `Violet hits the
@@ -608,7 +608,7 @@ main points from geck wiki for functionality we can add more modern designs to c
 This can be extended to detection and cautious state an npc and its allies are in, e.g.
 spreading out to find the enemy, alerting their friends when they sense an enemy
 presence." The wiki's points come first and are tagged [documented: page]; what
-NVForever adds on top is [design]. Where it lives:
+TES4Forever adds on top is [design]. Where it lives:
 
 | Part | Where |
 |---|---|
@@ -1018,7 +1018,7 @@ The fix [design]:
 
 ### 12.6.3 Diagonal strafes: the legs turn to the way (NPC diagonal movement, #6536)
 
-**What the strafing above does at an angle** [design: read from NVForever's own code; checked
+**What the strafing above does at an angle** [design: read from TES4Forever's own code; checked
 by smoke `npc-diagonal-movement` with the row off]. A person's locomotion plays one walk or run clip
 of four ways: `fnv_actor::locomotion::direction` takes the way within 45° of the travel in
 the body's axes (forward, back, left, right) and `choose` its walk or run, and
@@ -1103,7 +1103,7 @@ and the field's bits are not one nibble per edge in edge order [observed: Fallou
 `fnvtool nav survey` "cover": 15,791 listed triangles, all nonzero; nonzero nibbles at
 bits 8–11 mostly on internal edges]. The GECK's Find Cover Edges marks edges by the height
 of what stands there [documented: GECK wiki Getting started, "Cover edges store data such
-as the height of a piece of cover"]. NVForever takes a listed triangle's outline edges
+as the height of a piece of cover"]. TES4Forever takes a listed triangle's outline edges
 (those leading nowhere) as **cover edges**, the cover standing beyond them
 (`NavGraph::cover_edges_near`, `CoverEdge`) [hypothesis]; the height in the field is not
 read, so cover is confirmed with a ray (§12.6).
@@ -1199,7 +1199,7 @@ The owner's list 4, items 14, 18, 19 and 20 (`docs/handoff/archive/playtest-list
   the player, Aggro Radius Behavior on, radius 650 [observed]. Their package list starts
   with VCrGeckoFindFood (Once Per Day, 2 hours, Skip Fallout Behavior with no behaviour
   flag, so no aggro while it runs); after it they patrol and sandbox, which allow it.
-  NVForever chooses VCrGeckoFindFood all day (`fnvtool ai day`): a Once Per Day package
+  TES4Forever chooses VCrGeckoFindFood all day (`fnvtool ai day`): a Once Per Day package
   that is running is kept and a Find package never completes here, so these two do not
   aggro yet (owner-review.md, "Playtest list 4: creature data").
 - Log: `provocation: … warns the player inside its aggro radius (warning n; d of r
@@ -1218,7 +1218,7 @@ The owner's list 4, items 14, 18, 19 and 20 (`docs/handoff/archive/playtest-list
   [observed; the split hypotheses]: the attack comes 15 s after the first warning (the
   second warning at 5 s, the attack two timers after it); inside half the aggro radius
   the actor attacks without warning. The original's warners drew and put away their
-  weapon or stance every 2-2.5 s; the owner judged that a quirk (2026-10-25): NVForever's
+  weapon or stance every 2-2.5 s; the owner judged that a quirk (2026-10-25): TES4Forever's
   draw once and hold it, and say a GuardTrespass line at each warning (the Detection
   lines' cooldown does not hold warnings back).
 - **Spawned actors do not warn** (#1341, built 2026-11-06) [observed: capture
@@ -1260,7 +1260,7 @@ Confidence page) is not built (§11, "Avoiding threats out of combat").
 The prompt on a living actor (`activate::actor_action`): one hostile to the player (it
 would attack the player, or it is fighting the player) shows no prompt at all
 (`Action::Hostile`, `Targeted::prompted`; issue #2536) [observed: a player's report that
-the original shows none over radscorpions and hostile humans, where NVForever wrote the
+the original shows none over radscorpions and hostile humans, where TES4Forever wrote the
 name each time the crosshair crossed one; not captured]. Until #2536 it showed its name.
 It stays the target, so E does nothing (`activate 0x… …: nothing to do (hostile)`) unless
 the player's perks offer a choice on it (Robotics Expert's, #3479: perk-activation.md §2),
@@ -1998,7 +1998,7 @@ the combat AI then fights with it as an NPC does (melee or gun; attack and reloa
 from its folder). A creature whose folder lacks the stance keeps its own attack (log
 `creature weapons: … has no stance for it`). In the Jacobstown run every armed mutant
 took up its hunting rifle, sledgehammer, nail board or Lily's sword [observed in
-NVForever, 2026-10-23]. Not built: dropping a creature's weapon on death or a crippled
+TES4Forever, 2026-10-23]. Not built: dropping a creature's weapon on death or a crippled
 arm (NPCs only), the CREA "Weapon & Shield" flag (the clips decide).
 
 ### 18.5 No minimum firing distance (item 40)
