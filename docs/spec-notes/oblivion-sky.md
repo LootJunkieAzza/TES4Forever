@@ -80,8 +80,11 @@ the original does.
   read so far says otherwise (#54 removed a choice by worldspace name).
 - **Transitions, sun glare, precipitation fades, wind:** read from `DATA` under the same
   names New Vegas uses, and applied by New Vegas's sky code.
-- The HDR settings of `HNAM`, sun damage and the lightning fields are decoded and not
-  used.
+- **Lightning:** the fade bytes, the frequency and the colour drive New Vegas's lightning
+  code (`engine/nvforever/src/weather_fx.rs`), in a weather with a thunder sound or the
+  rainy class.
+- The HDR settings of `HNAM` and sun damage are decoded and not used by the sky or
+  weather code.
 
 ## 5. Water types (`WATR`)
 
@@ -115,7 +118,7 @@ is `XCLW` [documented].
 ## 6. To settle
 
 - With the game: a count of `WATR` `DATA` sizes and of weathers by which subrecords
-  they have, with the command in the pull request; that settles the old water forms.
+  they have; that settles the old water forms.
 - From UESP's pages (read in a browser): how the game picks a weather from the climate
   and the region lists, what volatility and the transition delta do, and the units of
   the cloud and wind speeds.
