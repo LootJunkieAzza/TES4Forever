@@ -72,17 +72,17 @@ so the written lines match a fresh game (code: `GameStart::parse` in
 
 1. **Engine operation** [design] Resolve an interior placement before streaming and
    dispatch the opening through the normal quest interpreter after `NewGame`.
-2. **Data-file observations** [observed: 2026-12-22, TES IV: Oblivion GOTY Deluxe
-   1.2.0416 (GOG), read-only generic INI text read and TES4 ESM record walk;
+2. **Data-file observations** [observed: 2026-12-23, TES IV: Oblivion GOTY Deluxe
+   1.2.0416 (GOG), read-only inspection of `Oblivion_default.ini` and
+   `fnvtool esm decode --schema schemas/oblivion --formid 0002466E Oblivion.esm`;
    no executables or DLLs inspected]:
-   - Reading `[General]` from the shipped `Oblivion_default.ini` yields empty values
-     for `SStartingCell`, `SStartingCellX`, `SStartingCellY`, and `SStartingWorld`,
-     and no `sCharGenQuest` key.
-   - Walking `Oblivion.esm` alone (single-master load order) finds `QUST`
-     `0x0002466E` (`EDID` `Charactergen`) with `DATA` bytes `00 5A` (start-game-enabled
-     bit `0x01` is `0`). Its `INDX` stage 5 result script (`SCDA`, 153 bytes) contains
-     the little-endian opcodes `0x10E7` (`SetInCharGen`) and `0x109E` (`MoveTo`)
-     alongside matching `SCTX` calls (`setinchargen` and `player.moveto`).
+   - In the shipped `Oblivion_default.ini` `[General]` section, `SStartingCell`,
+     `SStartingCellX`, `SStartingCellY`, and `SStartingWorld` are empty, and no
+     `sCharGenQuest` key is present.
+   - In `Oblivion.esm`, quest `QUST` `0x0002466E` (`EDID` `Charactergen`) has its
+     start-game-enabled flag clear. Its stage 5 result script invokes `SetInCharGen`
+     (opcode `0x10E7`) and `MoveTo` (opcode `0x109E`) on the player in both compiled
+     bytecode (`SCDA`) and source (`SCTX`).
 3. **Engine ownership policy** [design] All subsequent gameplay effects, dialogue,
    quest progression, and rewards belong to the loaded plugin records and scripts,
    never to engine-side quest rules. An unresolved explicit `sCharGenQuest` starts
