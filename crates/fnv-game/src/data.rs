@@ -1358,7 +1358,10 @@ pub struct GameData {
     pub class_services: HashMap<FormId, u32>,
     /// `CLAS.DATA` flags (bit 1 = `CLASS_FLAG_GUARD` in Oblivion `IsGuard`).
     pub class_flags: HashMap<FormId, u32>,
-    /// TES4 `CLAS.DATA` training `(teaches, maximum_training_level)` for `Autocalc Service` NPCs.
+    /// TES4 `CLAS.DATA` training `(teaches, maximum_training_level)` decoded when present.
+    /// TES4 `NPC_.ACBS` defines no `Autocalc Service` flag (`schemas/oblivion/common.json`,
+    /// UESP, xEdit), so `Game::trainer_spec` reads `NPC_.AIDT` atomically without falling
+    /// back to or mixing this map.
     pub class_training: HashMap<FormId, (Option<u8>, Option<u8>)>,
     pub issues: Issues,
     pub read_issues: ReadIssues,

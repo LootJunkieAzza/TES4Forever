@@ -89,12 +89,19 @@ impl Level {
     /// every call; first inclusive bound wins; above the highest requires a key).
     ///
     /// Fallout retains [`Level::of`] unchanged (`100 = VeryHard`, `255 = RequiresKey`).
-    /// For TES4, absent keys use the documented CS Wiki defaults above while valid
-    /// winning plugin or runtime `SetGameSetting` overrides always win; malformed or
-    /// descending supplied configurations fall back to the documented defaults.
+    /// For TES4, `level >= 100` always returns [`Level::RequiresKey`] before checking tier
+    /// bounds [documented: CS Wiki ILockLevelMaxVeryEasy]. For levels below `100`, absent
+    /// keys use the documented CS Wiki defaults above while valid winning plugin or runtime
+    /// `SetGameSetting` overrides always win; malformed or descending supplied
+    /// configurations fall back to the documented defaults.
     pub fn of_world(level: u8, world: &fnv_sim::World, is_oblivion: bool) -> Level {
         if !is_oblivion {
             return Self::of(level);
+        }
+        // [documented: CS Wiki ILockLevelMaxVeryEasy] 100+ is the key-required sentinel
+        // and must not be overridden by configurable iLockLevelMax* bounds.
+        if level >= 100 {
+            return Level::RequiresKey;
         }
         let bounds = Self::tes4_bounds(world);
         for (&(_, tier, _), &max) in Self::TES4_LEVEL_MAX_SETTINGS.iter().zip(&bounds) {
@@ -1027,7 +1034,33 @@ mod tests {
             );
         }
 
-        // 4. Fallout format ignores TES4 lock GMSTs and preserves 100 = VeryHard, 255 = RequiresKey.
+        // 4. Key-required sentinel (level >= 100) stays RequiresKey even when a valid-looking
+        //    winning override raises iLockLevelMaxVeryHard to 100, 101, or 254.
+        for high in [100_i32, 101, 254] {
+            let overrides = [("iLockLevelMaxVeryHard", Setting::Int(high))];
+            let (forms, refs, data) = test_world_and_game(true, &overrides, 100);
+            let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+            world.add_item(FormId::PLAYER_REF, BOBBY_PIN, 3).unwrap();
+            let mut game = crate::Game::new(&data, world, Default::default());
+            game.tweaks.skip_easy_locks = true;
+            assert_eq!(
+                Level::of_world(100, &game.world, true),
+                Level::RequiresKey,
+                "TES4 level 100 sentinel must not be overridden by iLockLevelMaxVeryHard={high}"
+            );
+            assert_eq!(
+                Level::of_world(99, &game.world, true),
+                Level::VeryHard,
+                "configurable levels below 100 still follow iLockLevelMaxVeryHard={high}"
+            );
+            assert_eq!(
+                opening(&mut game, CHEST, 100.0),
+                Opening::Refused(Refusal::RequiresKey),
+                "opening() must refuse TES4 level 100 even with iLockLevelMaxVeryHard={high}"
+            );
+        }
+
+        // 5. Fallout format ignores TES4 lock GMSTs and preserves 100 = VeryHard, 255 = RequiresKey.
         let (forms, refs, data) = test_world_and_game(false, &custom, 100);
         let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
         world.add_item(FormId::PLAYER_REF, BOBBY_PIN, 3).unwrap();

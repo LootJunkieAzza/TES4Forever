@@ -721,8 +721,11 @@ mod tests {
         game.world.change_setting("fActorSwimBreathBase", fnv_sim::settings::Setting::Float(8.0)).unwrap();
         assert_eq!(game.breath_rules(npc_ref).seconds, 23.0);
 
-        // With all GMSTs omitted (as in vanilla Oblivion.esm), documented UESP/CS Wiki
-        // formula defaults keep encumbrance and drowning functional.
+        // Vanilla Oblivion.esm defines 3 of the 10 settings (fActorStrengthEncumbranceMult,
+        // fActorSwimBreathBase, fActorSwimBreathMult) and omits the other 7
+        // (fActorSwimBreathDamage, the five iLockLevelMax* bounds, fEssentialDeathTime).
+        // With all GMSTs omitted, documented UESP/CS Wiki formula defaults keep
+        // encumbrance and drowning functional.
         let mut raw_empty = header.clone();
         raw_empty.extend_from_slice(&grup(b"NPC_", &rec(b"NPC_", NPC_ID, &npc)));
         let plugins_empty = [Plugin::parse(&raw_empty, "EmptyGmst.esm".into()).unwrap()];

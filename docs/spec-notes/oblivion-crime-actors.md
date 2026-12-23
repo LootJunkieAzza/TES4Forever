@@ -5,8 +5,11 @@ actor values, lockpicking, breathing and disposition, and fnv-sim capacity.
 No original-game run is claimed. Bounty amounts and jail remain unverified.
 
 - [documented] Winning `GMST` records and session overrides always take precedence.
-  Because vanilla `Oblivion.esm` omits engine-default `GMST` records, zeroing absent
-  settings breaks lockpicking, drowning, encumbrance, and essential-NPC recovery.
+  Vanilla `Oblivion.esm` defines 3 of the 10 settings referenced here
+  (`fActorStrengthEncumbranceMult`, `fActorSwimBreathBase`, `fActorSwimBreathMult`)
+  and omits 7 (`fActorSwimBreathDamage`, the five `iLockLevelMax*` thresholds, and
+  `fEssentialDeathTime`). Zeroing absent settings breaks lockpicking, drowning, and
+  essential-NPC recovery (and encumbrance if omitted by a plugin).
   When a setting is omitted, fall back to its documented UESP / Construction Set Wiki
   formula constant:
   - Encumbrance: [Oblivion:Encumbrance](https://en.uesp.net/wiki/Oblivion:Encumbrance)
@@ -19,13 +22,16 @@ No original-game run is claimed. Bounty amounts and jail remain unverified.
     (`DROWN_SHARE = 0.2` per second when omitted).
     [hypothesis] Breath duration = `base + Endurance * mult` (clamped `>= 1.0 s`),
     and drowning damage = `dmg_share * max_health` per second.
+    [design] When an actor lacks an Endurance value, use `40.0`.
 - [documented] Lock difficulty thresholds
   ([ILockLevelMaxVeryEasy](https://cs.uesp.net/wiki/ILockLevelMaxVeryEasy)):
   `iLockLevelMaxVeryEasy = 7`, `iLockLevelMaxEasy = 20`, `iLockLevelMaxAverage = 40`,
   `iLockLevelMaxHard = 80`, `iLockLevelMaxVeryHard = 99` (`100+` requires a key).
-  [design] First inclusive match wins; valid winning plugin/session overrides always
-  replace these defaults, and malformed or descending supplied bounds fall back to
-  the documented defaults.
+  [design] Enforce `level >= 100 => RequiresKey` before checking configurable
+  `iLockLevelMax*` bounds so no plugin override can make key-only locks pickable.
+  For levels below `100`, first inclusive match wins; valid winning plugin/session
+  overrides replace these defaults, and malformed or descending supplied bounds fall
+  back to the documented defaults.
 - [documented] Essential NPC recovery:
   [FEssentialDeathTime](https://cs.uesp.net/wiki/FEssentialDeathTime) (`10.0 s`
   default, `ESSENTIAL_DOWN`, when omitted or invalid; loaded finite non-negative
@@ -44,10 +50,15 @@ No original-game run is claimed. Bounty amounts and jail remain unverified.
   same base. See UESP [Oblivion:Disposition](https://en.uesp.net/wiki/Oblivion:Disposition).
   RACE XNAM is a directional reaction, independent of combat initiation.
   Stored training fields alone do not establish a training service:
-  `Game::trainer_spec` requires the `TRAINING` service flag (`NPC_.AIDT` or
-  `CLAS.DATA` under `Autocalc Service`) before returning the decoded skill and
-  maximum training level, and is consumed live by
-  `engine/nvf-oblivion/src/oblivion_menu/live_submenus.rs`.
+  `Game::trainer_spec` requires the `TRAINING` service flag and reads both the
+  skill index (`0..=20`, preserving `0` and rejecting `255`) and a positive
+  maximum training level atomically from `NPC_.AIDT` (following `template_ai`),
+  returning `Option<(u8, u8)>`. TES4 `NPC_.ACBS` defines no `Autocalc Service`
+  flag in `schemas/oblivion/common.json` or UESP/xEdit references, so `CLAS.DATA`
+  is not mixed into or substituted for incomplete `NPC_.AIDT` data. The live
+  Training submenu in `engine/nvf-oblivion/src/oblivion_menu/live_submenus.rs`
+  offers, displays, and charges for training only when `trainer_spec` returns
+  a valid `(skill, cap)` pair, with no ID arithmetic or invented level caps.
 - [hypothesis] A carried LIGH conflicts with a shield in the ARMO BMDT
   shield slot. MGEF DATA casting and effect sounds serve different events.
   See the [TES4 record comparison](oblivion-records.md) for format limits.

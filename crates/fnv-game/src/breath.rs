@@ -103,9 +103,11 @@ impl Game<'_> {
             // [documented: CS Wiki FActorSwimBreathBase
             // (https://cs.uesp.net/wiki/FActorSwimBreathBase), FActorSwimBreathMult
             // (https://cs.uesp.net/wiki/FActorSwimBreathMult), and FActorSwimBreathDamage
-            // (https://cs.uesp.net/wiki/FActorSwimBreathDamage); Oblivion swimming breath
-            // formula: 4.0 + 0.30 * Endurance seconds, and DROWN_SHARE (0.2) per second
-            // when the damage GMST is omitted]. Loaded plugin settings always win.
+            // (https://cs.uesp.net/wiki/FActorSwimBreathDamage): individual defaults 4.0,
+            // 0.30, and DROWN_SHARE (0.2) when omitted; loaded plugin settings always win.]
+            // [hypothesis: combined breath duration = (base + end * mult).max(1.0) seconds
+            // and drowning damage = dmg_share * max_health per second.]
+            // [design: fallback Endurance 40.0 when an actor lacks an Endurance value.]
             let end = actor::actor_value(self, r, crate::actor_values::ENDURANCE).unwrap_or(40.0) as f32;
             let base = self.world.setting_f32("fActorSwimBreathBase").unwrap_or(4.0);
             let mult = self.world.setting_f32("fActorSwimBreathMult").unwrap_or(0.30);
