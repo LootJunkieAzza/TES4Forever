@@ -910,11 +910,10 @@ fn grab_cursor(
     mut wanted_before: Local<Option<(bool, bool)>>,
     switches: Option<Res<crate::script_switches::ScriptSwitches>>,
     pad_pointer: Option<Res<crate::pad::pointer::PadPointer>>,
-    (glance, phase3f, phase3g, external_modal): (
+    (glance, phase3f, phase3g): (
         Option<Res<crate::pipboy::glance::Glance>>,
         Option<Res<crate::codemod_p3f::Phase3fBridge>>,
         Option<Res<crate::codemod_p3g::Phase3gBridge>>,
-        Option<Res<crate::ExternalModalOverlay>>,
     ),
     #[cfg(target_os = "ios")] mut ios_capture: ResMut<IosMouseCapture>,
 ) {
@@ -924,8 +923,7 @@ fn grab_cursor(
     let glanced = glance.is_some_and(|g| g.open());
     // A modal API 0.3 `ui-menus` panel or the Code Mod DevTools panel unlocks the cursor cleanly.
     let codemod_modal = phase3f.is_some_and(|b| b.has_modal_open())
-        || phase3g.is_some_and(|b| b.is_devtools_open())
-        || crate::ExternalModalOverlay::held(external_modal.as_deref());
+        || phase3g.is_some_and(|b| b.is_devtools_open());
     // A script's HUD cursor (ToggleHUDCursor, `crate::script_switches`): the pointer shows
     // over the world, free.
     let hud_cursor = switches.is_some_and(|s| s.hud_cursor) && *state.get() == PlayState::Playing;

@@ -328,18 +328,6 @@ pub const HELP: &str =
 #[derive(Resource, Clone, Copy, Deref)]
 pub struct PlayWorld(pub PlayData);
 
-/// Set while an overlay drawn outside this crate holds the menu state with a free, visible
-/// cursor, so the player systems never recapture the pointer.
-#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ExternalModalOverlay(pub bool);
-
-impl ExternalModalOverlay {
-    /// Whether an overlay holds the cursor; an absent resource means none does.
-    pub fn held(this: Option<&Self>) -> bool {
-        this.is_some_and(|m| m.0)
-    }
-}
-
 /// Whether the player is in the world, in a menu (no movement or looking in menus), in
 /// a conversation or behind a loading screen.
 #[derive(States, Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -773,13 +761,6 @@ impl Plugin for PlayPlugin {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn external_modal_overlay_is_closed_unless_set() {
-        assert!(!crate::ExternalModalOverlay::default().0);
-        assert!(!crate::ExternalModalOverlay::held(None));
-        assert!(!crate::ExternalModalOverlay::held(Some(&crate::ExternalModalOverlay(false))));
-        assert!(crate::ExternalModalOverlay::held(Some(&crate::ExternalModalOverlay(true))));
-    }
     use super::*;
 
     const MOJAVE: u32 = 0xDA726;

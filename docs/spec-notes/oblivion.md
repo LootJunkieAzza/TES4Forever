@@ -56,7 +56,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | AI packages, schedules | [packages.md](packages.md) is New Vegas's | To do: what differs | `crates/fnv-oblivion/src/living_world.rs`, `engine/nvf-oblivion/src/ai.rs` |
 | Faces, hair, body parts, animation sounds | none | To do | `crates/fnv-actor/src/oblivion_facegen.rs`, `oblivion_biped.rs`, `oblivion_anim_sounds.rs` |
 | Collision layers | none | To do | `crates/fnv-collide/src/oblivion_layers.rs` |
-| Menus (the interface XML), HUD | none | To do; what may come from Oblivion Remastered waits on #32 | `crates/fnv-ui/src/oblivion_xml.rs`, `engine/nvf-oblivion/src/oblivion_menu/` |
+| Menus (the interface XML), HUD | [oblivion-menus-hud.md](oblivion-menus-hud.md) | Castable spell filtering and runtime potion rows written; interface XML and HUD still to do (what may come from Oblivion Remastered waits on #32) | `crates/fnv-ui/src/oblivion_xml.rs`, `engine/nvf-oblivion/src/oblivion_menu/` |
 | Distant land and objects (LOD) | none | To do | `engine/nvforever/src/oblivion_world.rs` |
 
 A new note is added to this table by the pull request that adds it.

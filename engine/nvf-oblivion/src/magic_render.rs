@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use bevy::prelude::*;
-use fnv_game::oblivion_magic::{BoundSlot, MagicSchool};
+use fnv_game::oblivion_magic::{
+    BoundSlot, CastDelivery, MagicSchool, MgefKind, OblivionMagicData, SpellDef, SpellType,
+};
 use fnv_sim::FormId;
 use nvf_assets::nif_material::NifMaterial;
 use nvf_play::space;
@@ -73,6 +75,142 @@ pub const SUMMON_MELEE_REACH: f32 = 110.0;
 pub const SUMMON_FOLLOW_DISTANCE: f32 = 115.0;
 pub const SUMMON_MOVE_SPEED: f32 = 165.0;
 pub const SUMMON_ATTACK_COOLDOWN_SECS: f32 = 1.25;
+
+/// Returns `true` for TES4 `SPEL.SPIT.type` values that can be actively cast
+/// from the Magic Menu or cast key (`Spell`, `Power`, `LesserPower`), excluding
+/// passive `Ability`, `Disease`, and `Poison` records.
+#[inline]
+pub const fn is_castable_spell_type(spell_type: SpellType) -> bool {
+    matches!(spell_type, SpellType::Spell | SpellType::Power | SpellType::LesserPower)
+}
+
+/// Merges spell FormIDs from ordered sources without duplicates, keeping only
+/// records present in `data.spells` whose `SpellType` is actively castable
+/// (`Spell`, `Power`, or `LesserPower`).
+pub fn player_castable_spell_ids_from_sources(
+    sources: &[&[FormId]],
+    data: &OblivionMagicData,
+) -> Vec<FormId> {
+    let mut ids = Vec::new();
+    for &id in sources.iter().flat_map(|s| s.iter()) {
+        if ids.contains(&id) {
+            continue;
+        }
+        if data
+            .spells
+            .get(&id)
+            .is_some_and(|sp| is_castable_spell_type(sp.spell_type))
+        {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// Resolves the player's castable spells across character state (`known_spells`),
+/// runtime `AddSpell` grants (`extra[PLAYER_REF].spells`), and base actor records
+/// (`data.actors[PLAYER_BASE].spells`), deduplicated in source order and filtered
+/// to castable `SpellType`s (`Spell`, `Power`, `LesserPower`).
+///
+/// Shared by both the Oblivion Magic Menu (`oblivion_menu::magic`) and live casting
+/// (`oblivion_magic_render::live_cast_and_summon_hotkeys`).
+pub fn player_castable_spell_ids(
+    game: &fnv_game::game::Game<'_>,
+    data: &OblivionMagicData,
+) -> Vec<FormId> {
+    let character_spells = game
+        .player
+        .oblivion
+        .as_ref()
+        .map(|c| c.known_spells.as_slice())
+        .unwrap_or_default();
+    let runtime_spells = game
+        .extra
+        .get(&FormId::PLAYER_REF)
+        .map(|e| e.spells.as_slice())
+        .unwrap_or_default();
+    let base_spells = game
+        .data
+        .actors
+        .get(&FormId::PLAYER_BASE)
+        .map(|a| a.spells.as_slice())
+        .unwrap_or_default();
+    player_castable_spell_ids_from_sources(&[character_spells, runtime_spells, base_spells], data)
+}
+
+/// Selects the active castable spell for live `C` / `Shift+C` casting.
+///
+/// Reads `known_spells` produced by [`player_castable_spell_ids`] so menu selection
+/// and casting share the exact same set of castable spells and powers.
+pub fn select_live_spell<'a>(
+    data: &'a OblivionMagicData,
+    selected_id: Option<FormId>,
+    known_spells: &[FormId],
+    shift_summon: bool,
+) -> Option<&'a SpellDef> {
+    let debug_summon = std::env::var("NVF_OBL_DEBUG_SUMMON").is_ok_and(|v| v == "1");
+    select_live_spell_with_debug(data, selected_id, known_spells, shift_summon, debug_summon)
+}
+
+/// Pure testable core of [`select_live_spell`] with explicit `debug_summon` control.
+pub fn select_live_spell_with_debug<'a>(
+    data: &'a OblivionMagicData,
+    selected_id: Option<FormId>,
+    known_spells: &[FormId],
+    shift_summon: bool,
+    debug_summon: bool,
+) -> Option<&'a SpellDef> {
+    if shift_summon {
+        // Gate full-library Shift+C summon fallback behind explicit debug env;
+        // normal gameplay restricts Shift+C to castable spells the player actually knows.
+        let eligible = |sp: &&SpellDef| {
+            is_castable_spell_type(sp.spell_type)
+                && (debug_summon || known_spells.contains(&sp.form_id))
+        };
+        return data
+            .spells
+            .values()
+            .filter(eligible)
+            .filter(|s| {
+                s.effects.iter().any(|e| {
+                    MgefKind::from_sig(e.effect_sig).is_some_and(MgefKind::is_summon)
+                        && &e.effect_sig == b"ZSKE"
+                })
+            })
+            .min_by_key(|s| (s.cost, s.form_id.0))
+            .or_else(|| {
+                data.spells
+                    .values()
+                    .filter(eligible)
+                    .filter(|s| {
+                        s.effects
+                            .iter()
+                            .any(|e| MgefKind::from_sig(e.effect_sig).is_some_and(MgefKind::is_summon))
+                    })
+                    .min_by_key(|s| (s.cost, s.form_id.0))
+            });
+    }
+    if let Some(id) = selected_id {
+        if let Some(sp) = data.spells.get(&id) {
+            if is_castable_spell_type(sp.spell_type)
+                && (debug_summon || known_spells.contains(&id))
+            {
+                return Some(sp);
+            }
+        }
+    }
+    // Only allow silent starter fire/healing fallback when explicit debug flag is set.
+    if !debug_summon {
+        return known_spells
+            .iter()
+            .find_map(|id| data.spells.get(id).filter(|sp| is_castable_spell_type(sp.spell_type)));
+    }
+    data.spells
+        .values()
+        .filter(|s| is_castable_spell_type(s.spell_type))
+        .find(|s| s.effects.iter().any(|e| e.delivery == CastDelivery::OnTarget && &e.effect_sig == b"FIDG"))
+        .or_else(|| data.spells.values().find(|s| is_castable_spell_type(s.spell_type)))
+}
 
 // ============================================================================
 // Pure Colour / Transform / Clip-Selection Helpers (directly unit-testable)
@@ -617,5 +755,135 @@ mod tests {
         assert!(skip_passive_effect_shader(false, true));
         assert!(skip_passive_effect_shader(true, true));
         assert!(!skip_passive_effect_shader(false, false));
+    }
+
+    fn synth_spell(id: u32, name: &str, spell_type: SpellType) -> SpellDef {
+        SpellDef {
+            form_id: FormId(id),
+            edid: format!("SynthSpell{id:08X}"),
+            name: name.to_string(),
+            spell_type,
+            cost: 12,
+            mastery: fnv_game::oblivion_rpg::MasteryTier::Novice,
+            flags: 0,
+            effects: Vec::new(),
+        }
+    }
+
+    fn empty_tes4_game_data() -> fnv_game::data::GameData {
+        let lo = fnv_esm::LoadOrder::new(&[]).unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
+        let schema = fnv_esm::schema::Schema::load_dir(root.join("oblivion")).unwrap();
+        let functions = root.join("script/functions.json");
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&functions).unwrap()).unwrap();
+        let refs: &'static fnv_sim::RefTable = Box::leak(Box::new(fnv_sim::RefTable::default()));
+        let mut data = fnv_game::data::GameData::build(
+            &lo,
+            &schema,
+            fnv_script::FunctionTable::load(&functions).unwrap(),
+            &json,
+            refs,
+        );
+        data.header_format = fnv_esm::raw::HeaderFormat::Tes4;
+        data
+    }
+
+    #[test]
+    fn runtime_add_spell_and_base_spells_are_listed_and_selected_for_casting() {
+        let known_id = FormId(0x0200_1001);
+        let runtime_id = FormId(0x0200_1002);
+        let base_id = FormId(0x0200_1003);
+        let absent_id = FormId(0x0200_9999);
+
+        let mut magic = OblivionMagicData::default();
+        magic.spells.insert(known_id, synth_spell(known_id.0, "Lueur de Depart", SpellType::Spell));
+        magic.spells.insert(runtime_id, synth_spell(runtime_id.0, "Etincelle Accordee", SpellType::Spell));
+        magic.spells.insert(base_id, synth_spell(base_id.0, "Souffle Natal", SpellType::Power));
+
+        let mut game_data = empty_tes4_game_data();
+        game_data.actors.insert(
+            FormId::PLAYER_BASE,
+            fnv_game::data::ActorDef {
+                spells: vec![base_id, absent_id],
+                ..Default::default()
+            },
+        );
+        let forms: &'static fnv_sim::FormStore = Box::leak(Box::new(fnv_sim::FormStore::default()));
+        let refs: &'static fnv_sim::RefTable = Box::leak(Box::new(fnv_sim::RefTable::default()));
+        let world = fnv_sim::World::new(forms, refs, fnv_sim::SimConfig::default());
+        let mut game = fnv_game::game::Game::new(&game_data, world, fnv_game::game::GameConfig::default());
+        let mut ch = fnv_game::oblivion_rpg::OblivionCharacterState::default();
+        ch.known_spells.push(known_id);
+        game.player.oblivion = Some(ch);
+        game.extra.entry(FormId::PLAYER_REF).or_default().spells.push(runtime_id);
+
+        let castable = player_castable_spell_ids(&game, &magic);
+        assert_eq!(castable, vec![known_id, runtime_id, base_id]);
+
+        // Selecting the runtime AddSpell grant must cast that exact spell, not fall back to known_id.
+        let picked_runtime =
+            select_live_spell_with_debug(&magic, Some(runtime_id), &castable, false, false);
+        assert_eq!(picked_runtime.map(|s| s.form_id), Some(runtime_id));
+
+        // Selecting a base-actor power must also resolve to that power.
+        let picked_base =
+            select_live_spell_with_debug(&magic, Some(base_id), &castable, false, false);
+        assert_eq!(picked_base.map(|s| s.form_id), Some(base_id));
+    }
+
+    #[test]
+    fn abilities_diseases_and_poisons_are_excluded_from_castable_list_and_selection() {
+        let spell_id = FormId(0x0300_0001);
+        let power_id = FormId(0x0300_0002);
+        let lesser_power_id = FormId(0x0300_0003);
+        let ability_id = FormId(0x0300_0004);
+        let disease_id = FormId(0x0300_0005);
+        let poison_id = FormId(0x0300_0006);
+
+        let mut magic = OblivionMagicData::default();
+        magic.spells.insert(spell_id, synth_spell(spell_id.0, "Spark", SpellType::Spell));
+        magic.spells.insert(power_id, synth_spell(power_id.0, "Greater Boon", SpellType::Power));
+        magic.spells.insert(
+            lesser_power_id,
+            synth_spell(lesser_power_id.0, "Minor Boon", SpellType::LesserPower),
+        );
+        magic.spells.insert(ability_id, synth_spell(ability_id.0, "Passive Trait", SpellType::Ability));
+        magic.spells.insert(disease_id, synth_spell(disease_id.0, "Swamp Fever", SpellType::Disease));
+        magic.spells.insert(poison_id, synth_spell(poison_id.0, "Venom", SpellType::Poison));
+
+        let game_data = empty_tes4_game_data();
+        let forms: &'static fnv_sim::FormStore = Box::leak(Box::new(fnv_sim::FormStore::default()));
+        let refs: &'static fnv_sim::RefTable = Box::leak(Box::new(fnv_sim::RefTable::default()));
+        let world = fnv_sim::World::new(forms, refs, fnv_sim::SimConfig::default());
+        let mut game = fnv_game::game::Game::new(&game_data, world, fnv_game::game::GameConfig::default());
+        game.extra.entry(FormId::PLAYER_REF).or_default().spells.extend([
+            ability_id,
+            spell_id,
+            disease_id,
+            power_id,
+            poison_id,
+            lesser_power_id,
+            spell_id,
+        ]);
+
+        let castable = player_castable_spell_ids(&game, &magic);
+        assert_eq!(castable, vec![spell_id, power_id, lesser_power_id]);
+
+        // Even if an Ability or Disease is explicitly passed as selected_id, select_live_spell
+        // must never cast it; it falls back to the first castable spell instead.
+        assert_eq!(
+            select_live_spell_with_debug(&magic, Some(ability_id), &castable, false, false)
+                .map(|s| s.form_id),
+            Some(spell_id)
+        );
+        assert_eq!(
+            select_live_spell_with_debug(&magic, Some(disease_id), &castable, false, false)
+                .map(|s| s.form_id),
+            Some(spell_id)
+        );
+        // When only non-castable records exist, casting returns None.
+        let only_passive = [ability_id, disease_id, poison_id];
+        assert!(select_live_spell_with_debug(&magic, Some(ability_id), &only_passive, false, false).is_none());
     }
 }

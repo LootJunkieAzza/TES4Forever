@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use fnv_combat::oblivion::AnimPerspective;
 use fnv_game::oblivion_magic::{
     armor_spell_effectiveness, BoundSlot, CastDelivery, MagicAiEvent,
-    MagicSchool, OblivionMagicData, SpellDef, SummonTargetKind, UNITS_PER_FOOT,
+    MagicSchool, SummonTargetKind, UNITS_PER_FOOT,
 };
 use fnv_phys::{Filter, Owner};
 use fnv_sim::FormId;
@@ -155,61 +155,6 @@ impl Plugin for OblivionMagicRenderPlugin {
 // Live `C` / `Shift+C` Casting via Real `cast_oblivion_spell`
 // ============================================================================
 
-fn select_live_spell<'a>(
-    data: &'a OblivionMagicData,
-    selected_id: Option<FormId>,
-    known_spells: &[FormId],
-    shift_summon: bool,
-) -> Option<&'a SpellDef> {
-    let debug_summon = std::env::var("NVF_OBL_DEBUG_SUMMON").is_ok_and(|v| v == "1");
-    if shift_summon {
-        // Gate full-library Shift+C summon fallback behind explicit debug env;
-        // normal gameplay restricts Shift+C to spells the player actually knows.
-        let eligible = |sp: &&SpellDef| {
-            debug_summon || known_spells.contains(&sp.form_id)
-        };
-        return data
-            .spells
-            .values()
-            .filter(eligible)
-            .filter(|s| {
-                s.effects.iter().any(|e| {
-                    fnv_game::oblivion_magic::MgefKind::from_sig(e.effect_sig)
-                        .is_some_and(fnv_game::oblivion_magic::MgefKind::is_summon)
-                        && &e.effect_sig == b"ZSKE"
-                })
-            })
-            .min_by_key(|s| (s.cost, s.form_id.0))
-            .or_else(|| {
-                data.spells
-                    .values()
-                    .filter(eligible)
-                    .filter(|s| {
-                        s.effects.iter().any(|e| {
-                            fnv_game::oblivion_magic::MgefKind::from_sig(e.effect_sig)
-                                .is_some_and(fnv_game::oblivion_magic::MgefKind::is_summon)
-                        })
-                    })
-                    .min_by_key(|s| (s.cost, s.form_id.0))
-            });
-    }
-    if let Some(id) = selected_id {
-        if let Some(sp) = data.spells.get(&id) {
-            if debug_summon || known_spells.contains(&id) {
-                return Some(sp);
-            }
-        }
-    }
-    // Only allow silent starter fire/healing fallback when explicit debug flag is set.
-    if !debug_summon {
-        return known_spells.iter().find_map(|id| data.spells.get(id));
-    }
-    data.spells
-        .values()
-        .find(|s| s.effects.iter().any(|e| e.delivery == CastDelivery::OnTarget && &e.effect_sig == b"FIDG"))
-        .or_else(|| data.spells.values().next())
-}
-
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn live_cast_and_summon_hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
@@ -274,8 +219,7 @@ fn live_cast_and_summon_hotkeys(
     let known_spells: Vec<FormId> = script
         .as_deref()
         .and_then(|s| s.rt.as_ref())
-        .and_then(|rt| rt.game.player.oblivion.as_ref())
-        .map(|c| c.known_spells.clone())
+        .map(|rt| player_castable_spell_ids(&rt.game, &data))
         .unwrap_or_default();
     let Some(spell) = select_live_spell(&data, selected_id, &known_spells, shift_held).cloned() else {
         return;
