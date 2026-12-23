@@ -1,6 +1,6 @@
 # Co-op proximity voice chat
 
-Feature issue: #5224. Every choice below is NVForever's own [design] unless a line says
+Feature issue: #5224. Every choice below is TES4Forever's own [design] unless a line says
 otherwise. This page has two halves: the **Lane** (the network: `nvf_coop::voice`, written
 here) and the audio half (capture, Opus, jitter buffer, positioned playback, settings),
 which builds on the Lane's API and is described in its own section by its own session.
@@ -65,7 +65,7 @@ Single player is unchanged. The audio half decides who hears whom (distance, rev
 
 ## Audio
 
-The audio half is `engine/nvf-play/src/coop_voice/`. Every number is NVForever's own [design]; the
+The audio half is `engine/nvf-play/src/coop_voice/`. Every number is TES4Forever's own [design]; the
 original has no voice chat, and nothing here is read from it.
 
 - **Off by default.** Voice Chat starts off; with it off the microphone is never opened and nothing

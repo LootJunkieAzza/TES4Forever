@@ -415,7 +415,7 @@ compiled by the game, so plain `set`/`if` statements in a job behave as vanilla.
   quest scripts can run at the title screen. Sources:
   <https://geckwiki.com/index.php?title=MenuMode> and
   <https://geckwiki.com/index.php/MenuMode_%28Function%29>.
-- [design] NVForever's existing `came_through_start_menu` startup frames admit
+- [design] TES4Forever's existing `came_through_start_menu` startup frames admit
   source-compiled group-4 blocks as well as their retained 1013 and unparameterized
   blocks. `MenuMode 4` is true during that temporary startup context. A normal
   pause menu or held pause page does not acquire the title context. There is no

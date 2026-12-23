@@ -1,5 +1,8 @@
 # Contested rules: the original's behaviour that flipped on a hypothesis
 
+> **New Vegas.** Every rule in this register is about the original *Fallout: New Vegas*.
+> A contested Oblivion rule is entered the same way and names the game. (TES4Forever carries New Vegas support from NVForever, the code it started from; `#n` above 100 is an NVForever issue or pull request.)
+
 Issue #7902 (the repo audit of 2026-12-13). Some rules for what the original game does were
 changed back and forth, each time on a new reading, and the unit test that pins the rule
 was rewritten with each change, so the test protected nothing. This register lists those

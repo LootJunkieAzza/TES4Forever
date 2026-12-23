@@ -6,7 +6,7 @@ online codes, relays, join approval and Kick/Ban) goes on top of this part once 
 protocol here stays; only the transport underneath is replaced by #3910's, through the transport
 seam below.
 
-Tags as the charter asks. Everything here is `[design]`: co-op is NVForever's own, and the
+Tags as the charter asks. Everything here is `[design]`: co-op is TES4Forever's own, and the
 original game has nothing to compare it with.
 
 ## Landing independent wire changes (#7432)

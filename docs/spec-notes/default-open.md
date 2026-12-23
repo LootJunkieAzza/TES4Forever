@@ -13,7 +13,7 @@ Part of #2271.
   state (`1` = open by default, `0` = closed by default), matching the "Open By
   Default" flag on a placed reference.
 
-## NVForever mapping and open questions
+## TES4Forever mapping and open questions
 
 - [design] Runtime default-open overrides live in `fnv_sim::World::default_open`
   (persisted in `fnv_sim::Snapshot::default_open`, omitted when empty, pruned

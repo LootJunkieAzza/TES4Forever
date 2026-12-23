@@ -1,10 +1,10 @@
 # Spec note: optional quantity-select shortcuts (`quantity-select-short-keys`, #3799)
 
-Covers the optional, off-by-default NVForever setting `quantity-select-short-keys`
+Covers the optional, off-by-default TES4Forever setting `quantity-select-short-keys`
 (`Gameplay › Menus`), implementing the player-facing Shift/Ctrl quantity-select shortcuts
 and weightless container quantity prompt per the 2026-11-24 owner ruling on `#3607`
 (`docs/design/extender-compat.md` §2 and §8: JIP LN `[GamePatches]` are not read from
-`jip_nvse.ini`; wanted patches become individual named NVForever options, off by default).
+`jip_nvse.ini`; wanted patches become individual named TES4Forever options, off by default).
 
 ## 1. Documented plugin behaviour
 
@@ -15,17 +15,17 @@ consulted]
 > `bQttSelectShortKeys=1`
 > `; If enabled, (a) when selecting an item stack in either the inventory, container, or barter menus, holding SHIFT will transfer/drop the entire stack, whilst holding CTRL will transfer/drop a single item from the stack - thus skipping the quantity-select menu. (b) Picking up from a container a stack of items that are weightless (such as ammo on non-hardcore mode) will bring up the quantity-select menu, instead of automatically picking the entire stack.`
 
-JIP LN ships `bQttSelectShortKeys=1` (enabled by default in `jip_nvse.ini`). NVForever
-does **not** read `jip_nvse.ini` for this option; it exposes a named NVForever setting
+JIP LN ships `bQttSelectShortKeys=1` (enabled by default in `jip_nvse.ini`). TES4Forever
+does **not** read `jip_nvse.ini` for this option; it exposes a named TES4Forever setting
 that defaults to **Off** (`false`) so unmodded vanilla behaviour is unchanged unless the
 player opts in.
 
-## 2. NVForever design choices
+## 2. TES4Forever design choices
 
-All items below are NVForever's own engineering choices (`[design]`, not behaviour claimed
+All items below are TES4Forever's own engineering choices (`[design]`, not behaviour claimed
 from JIP LN's plugin) or unobserved edge cases (`[hypothesis]`):
 
-- **[design] Setting identity, placement, and default:** named NVForever switch
+- **[design] Setting identity, placement, and default:** named TES4Forever switch
   `quantity-select-short-keys` (`Quantity select shortcuts`), registered in
   `engine/nvf-play/src/menu.rs` (`QuantitySelectShortKeys` resource), placed under
   `Gameplay › Menus` in `crates/nvf-settings-layout/src/lib.rs`, persisted in
@@ -45,7 +45,7 @@ from JIP LN's plugin) or unobserved edge cases (`[hypothesis]`):
     tiled Drop button and Q key always emit `Command::Drop` and Ctrl has no override on any
     route.
 - **[design] Weightless container pickup rule & threshold:** `MenuModel::asks_quantity`
-  keeps NVForever's existing `ASK_QUANTITY_ABOVE = 5` threshold for all ordinary transfers
+  keeps TES4Forever's existing `ASK_QUANTITY_ABOVE = 5` threshold for all ordinary transfers
   and drops. When `quantity-select-short-keys` is enabled and the player takes a stack from
   a container (`Mode::Container(_)`, `Side::Container`, `Command::One`), any stack with
   `count > 1` whose effective player weight is zero (ammo when Hardcore ammo weight is off,

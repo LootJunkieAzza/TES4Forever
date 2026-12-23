@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading nothing has confirmed yet, `[design]` marks what is
-NVForever's own. Rules: `crates/fnv-game/src/lockpick.rs` (who may pick, the sweet spot,
+TES4Forever's own. Rules: `crates/fnv-game/src/lockpick.rs` (who may pick, the sweet spot,
 torque, wear, Force Lock, what opening and breaking do). Engine:
 `engine/nvf-play/src/lockpick.rs` (opening, keys, the game's frame, the test aid),
 `lockpick/screen.rs` (the menu's text and buttons), `engine/nvforever/src/lockpick_view.rs`
@@ -56,7 +56,7 @@ torque, wear, Force Lock, what opening and breaking do). Engine:
   the player's skill (`&-sLockpickSkillText;`), the picks left (`&-sPicksRemainingText;`)
   and the lock's level (`&-sLockLevelText;`), titles on the left, values right-aligned
   at 80 short of the box's width. The three strings are the executable's own settings,
-  not in the plugins [observed: no such GMST in FalloutNV.esm]; NVForever reads them by
+  not in the plugins [observed: no such GMST in FalloutNV.esm]; TES4Forever reads them by
   name from its game strings table (the load order's string settings over its own
   labels, menu-xml.md §2.4; the maintainer's decision 2026-10-30) [design].
 - The buttons: right-aligned 50 from the main rectangle's right, the first 72 under the
@@ -65,13 +65,13 @@ torque, wear, Force Lock, what opening and breaking do). Engine:
   buffer of 9. The PC key hint (`&-sPCMenuHintF;`, `&-sPCMenuHintE;`, from the same table)
   is drawn after the text as the barter menu does [design].
 - A status line, font 7, right-aligned with the buttons, 450 down, hidden until code shows
-  it: "Displays message on pick break / success". The words are NVForever's: "Your bobby
+  it: "Displays message on pick break / success". The words are TES4Forever's: "Your bobby
   pin broke", "Lock picked", "Lock forced open", "The lock is broken", "You have no bobby
   pins left" [hypothesis].
 - A detect area in which the pointer is not shown ("Cursor is invisible in this area"):
   as wide as the main rectangle, placed 30 into it (the file centres it on the screen's
   width inside the main rectangle, so it reaches the screen's right edge), from 80 above
-  the main rectangle's top for 720. NVForever hides the pointer there while picking (not
+  the main rectangle's top for 720. TES4Forever hides the pointer there while picking (not
   under the help box, not while the menu leaves) [documented; observed: the pointer at
   the screen's left edge on a screenshot, never over the lock].
 - Debug displays, shown only in debug mode: a meter 50 down the main rectangle, as wide,
@@ -79,7 +79,7 @@ torque, wear, Force Lock, what opening and breaking do). Engine:
   showing area in which the lock turns", a template of the file); an arrow (the XP bar's
   pointer, 38 x 24, 20 down) over the pin's place; the pin's health (font 7,
   right-aligned with the buttons, 240 down); a tuning box at (10, 100), 350 wide, with
-  "Sweet Spot" and "Concentric" and buttons to raise and lower them. NVForever shows them
+  "Sweet Spot" and "Concentric" and buttons to raise and lower them. TES4Forever shows them
   with the debug switch `NVF_PLAY_DEBUG_LOCKPICK=1` (off unless set): the sweet spot
   bright, the ring around it dim, the arrow at the pin's angle, "Pin health ...%" with how
   far the lock can turn, and the two values without their buttons [design: colours,
@@ -87,7 +87,7 @@ torque, wear, Force Lock, what opening and breaking do). Engine:
   a ring around it (§3).
 
 The lock itself is not in the menu file: the game draws the two models (§2.1) behind it,
-the room dim behind them [observed: screenshots]. NVForever draws the lock on black: a
+the room dim behind them [observed: screenshots]. TES4Forever draws the lock on black: a
 see-through shade let the interface under the menu (corner and quest messages) show
 through [design; open].
 
@@ -95,7 +95,7 @@ through [design; open].
 
 The first time the menu opens, the message `HelpLockpicking` (§1) comes up over it in the
 tutorial box [observed: screenshot; documented: tutorial_menu.xml], and E closes it
-(`_PCButton_E` of Close); while it is up nothing is picked. NVForever keeps whether it has been shown
+(`_PCButton_E` of Close); while it is up nothing is picked. TES4Forever keeps whether it has been shown
 in the game state (`Locks::help_shown`, saved with the snapshot) and shows it once per
 game [hypothesis: "Auto Display" shows a help message once]. The box [documented:
 tutorial_menu.xml]: 0.8 of the screen, centred, black at the globals' fill alpha 32;
@@ -104,10 +104,10 @@ font 6 after the left corner, a line on to the right corner; the text in the def
 from the title's left plus 5, 21 under the corners' fading lines; at the bottom the same
 corners fading up, the VDSG symbol, the manual's words (`&-sVDSGManual;`) and the line
 on; Close (`&-sCloseButton;`, its hint `&-sPCMenuHintE;`) right-aligned 81 from the right.
-Those three words are read by name from NVForever's game strings table (menu-xml.md §2.4;
+Those three words are read by name from TES4Forever's game strings table (menu-xml.md §2.4;
 the maintainer's decision 2026-10-30) [design]. The message's text writes keys as
 executable strings: `&-sUActnForward;` and the other three movement controls, `&sKBF;`;
-NVForever writes the key bound to each control and the letter after `sKB` [design]. The
+TES4Forever writes the key bound to each control and the letter after `sKB` [design]. The
 width of the Next/Previous column (175) and the VDSG symbol file's width (128) are
 [hypothesis], fitted so the text wraps and the manual's words stand where the screenshot
 has them.
@@ -128,7 +128,7 @@ has them.
   its `Backward` (0.97 s) twists `bobbypin` back and forth by up to about 80° and ends
   where `Left` (0.47 s) starts; `Left` holds `bobbypin` and sends `Pin2` off sideways and
   towards the viewer, turning it.
-- NVForever plays the lock's `Forward` as the menu opens and holds its end; the pin's
+- TES4Forever plays the lock's `Forward` as the menu opens and holds its end; the pin's
   `Forward` as each pin goes in; for a broken pin `Backward` then `Left`, hiding `Pin2`
   at the end and leaving `bobbypin`, the short piece, in the keyhole until the next pin
   [hypothesis: by the keys; observed: a short piece in the keyhole after a break on a
@@ -153,7 +153,7 @@ has them.
   `Forward`) [observed: same decode], so turned about the cylinder the pin's end swung
   round the keyhole and cut into the cylinder, as the owner's screenshot shows; in the
   original the pin turns about the keyhole's middle [observed: the owner's
-  `lockpickmisaligned` screenshots]. NVForever moves the whole pin across the cylinder's
+  `lockpickmisaligned` screenshots]. TES4Forever moves the whole pin across the cylinder's
   axis by that offset (`lockpick_view::keyhole_shift`) before turning it, so it turns
   about its own end [hypothesis: that the two files were meant to share one space and the
   offset is the original's own correction is not known].
@@ -164,14 +164,14 @@ has them.
 
 ### 2.2 A controller (#5255)
 
-What the original's controller does in this menu is not in the files NVForever reads: the
+What the original's controller does in this menu is not in the files TES4Forever reads: the
 help message names the keyboard's movement controls only (§2.0), and the menu file's
 buttons are PC buttons [documented: lockpick_menu.xml]. Players expected the right stick
 to turn the pin and the left stick to turn the screwdriver [observed: issue #5255 and its
 comments, three players on 0.8.1 to 0.9.2]. Observer check 5255-lockpick-controller-sticks
 asks the original.
 
-NVForever [design, #5255; `engine/nvf-play/src/lockpick/stick.rs`]: the right stick's push
+TES4Forever [design, #5255; `engine/nvf-play/src/lockpick/stick.rs`]: the right stick's push
 left or right turns the pin at a rate, the push squared, a full push 90° a second (the
 arrow keys' rate); let go, the pin stays. The right trigger past 0.55 holds torque, as do
 the movement controls (the left stick). The right stick's dead zone is the game's for that
@@ -210,7 +210,7 @@ pin and the left stick holds no torque (the touch controls, #2436).
   (`nvf-play activate` → `OpenLockpick`). The menu does not open, and a line says why,
   when the lock is level 255 ("Requires Key") or broken, when the player's Lockpick is
   below what the level needs, or with no bobby pin [the owner; the words are
-  NVForever's, the original's are executable settings: §2]. `DRSLocked` plays
+  TES4Forever's, the original's are executable settings: §2]. `DRSLocked` plays
   [hypothesis].
 - A script's `Activate` with the player as action ref goes the same way (#6146):
   a door whose OnActivate ends in `Activate` (a common pattern, e.g. Fallout3.esm's
@@ -232,8 +232,8 @@ pin and the left stick holds no torque (the touch controls, #2436).
   password (hacking.md).
 - A broken lock stays locked: only its key opens it [documented: the help message].
   Broken locks are kept in the game state (`fnv_game::lockpick::Locks`), which is part of
-  the save-agnostic snapshot (`GameSnapshot.locks`, absent when empty), so they are kept in NVForever's save files.
-- **Crime hook.** Picking or forcing an owned lock is a crime in the original; NVForever
+  the save-agnostic snapshot (`GameSnapshot.locks`, absent when empty), so they are kept in TES4Forever's save files.
+- **Crime hook.** Picking or forcing an owned lock is a crime in the original; TES4Forever
   sends `LockOpened { reference, owner, forced }` and logs "lockpick: crime hook: …"
   with the owner (the reference's XOWN, else its cell's as `SetCellOwnership` set it).
   No crime rules: that is the karma and crime workstream's.

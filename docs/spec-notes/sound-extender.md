@@ -1,6 +1,6 @@
 # SoundExtender (`Data/NVSE/Plugins/SoundExtender/*.json`, `*.txt`, `*INTERIOR` Weapon Sounds)
 
-NVForever natively loads SoundExtender JSON per-form collision sound configs
+TES4Forever natively loads SoundExtender JSON per-form collision sound configs
 (`crates/fnv-game/src/sound_extender.rs`), resolves dedicated `<base_edid>INTERIOR`
 weapon firing sounds (`engine/nvf-play/src/combat.rs`), and consumes per-form collision
 overrides in dynamic loose-body physics knocks (`engine/nvf-play/src/world_sounds.rs`),
@@ -13,7 +13,7 @@ October 2022, **Created by / Uploaded by `lStewieAl`**). The `<edid>INTERIOR` / 
 convention in §4 is `[observed: 2026-12-07, fnvtool esm inventory]` on `JSRS.esp`
 (**JSRS Sound Mod 2.0**, v2.21, Nexus mod 81585), `HitExplosives.esp` (**Hit -
 Explosives**, v1.03, Nexus mod 89503), and `FalloutNV.esm`. Neither SoundExtender's compiled DLL binary
-nor its separate source download was opened, disassembled, or consulted. NVForever's own
+nor its separate source download was opened, disassembled, or consulted. TES4Forever's own
 discovery, validation, matching/fallback, and consumer wiring choices across §1–§4 are
 tagged `[design]`; uncaptured native plugin runtime details (such as collision conflict
 rules in §3 and exact native DLL slot/case rules in §4) remain `[hypothesis]`.
@@ -24,7 +24,7 @@ rules in §3 and exact native DLL slot/case rules in §4) remain `[hypothesis]`.
   Custom per-form collision sound JSON files live in `Data\NVSE\Plugins\SoundExtender`:
   > "To use this feature, simply create a JSON file with a name of your choice, place it in
   > the folder `Data\NVSE\Plugins\SoundExtender`, and type away!"
-- `[design]` / `[hypothesis]` NVForever discovers direct `*.json` (`[documented: Nexus
+- `[design]` / `[hypothesis]` TES4Forever discovers direct `*.json` (`[documented: Nexus
   Mods "Sound Extender" mod 78637 v1.0, "a JSON file with a name of your choice"]`) and
   `*.txt` (`[hypothesis: community mods also ship SoundExtender JSON configs with a .txt
   extension, e.g. NovaArizona.txt]`) children under `nvse\plugins\soundextender\`

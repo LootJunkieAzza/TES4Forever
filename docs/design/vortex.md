@@ -1,6 +1,6 @@
 # Vortex-deployed mods (#7951)
 
-How NVForever reads a game folder whose mods were set up with the Vortex mod manager, and
+How TES4Forever reads a game folder whose mods were set up with the Vortex mod manager, and
 what it says about it. Code: `crates/fnv-vfs/src/data_setup.rs`, the mount in
 `crates/fnv-vfs/src/lib.rs`, the start log in `engine/nvforever/src/main.rs`. Player page:
 docs/vortex.md.
@@ -22,7 +22,7 @@ docs/vortex.md.
 - Its load order goes to the original game's `plugins.txt` [hypothesis: not read in
   Vortex's source].
 
-## What NVForever does with it
+## What TES4Forever does with it
 
 - **Links.** A hard link is an ordinary file. A symbolic link or junction, to a file or a
   folder, is followed by the archive lookup (`top_archives`, `Archive::open`) and the loose
@@ -31,14 +31,14 @@ docs/vortex.md.
   `Data`: base archives hard-linked from a staging folder, a TTW-like mod's master and
   archive symlinked, its loose folder a linked folder; Windows falls back to hard links
   where a file symlink needs developer mode).
-- **Load order.** NVForever loads the plugins on in its own `plugins.txt`, never the
+- **Load order.** TES4Forever loads the plugins on in its own `plugins.txt`, never the
   original game's (install-layout.md, owner decision 2026-10-16). A mod turned on in Vortex
-  is off in NVForever until the player turns it on (the launcher's Mods page), and its
+  is off in TES4Forever until the player turns it on (the launcher's Mods page), and its
   archives (`<plugin> - *.bsa`) are not mounted until then. The #6085 log's `archives:`
   line has no TTW archive: this is the likely reason [hypothesis].
-- **The INIs.** NVForever does not read the original's `Fallout.ini`, so Vortex's
+- **The INIs.** TES4Forever does not read the original's `Fallout.ini`, so Vortex's
   redirection archive is not mounted. It holds only a placeholder [documented, above], so
-  nothing is lost; NVForever has no archive invalidation to need it (loose files always win,
+  nothing is lost; TES4Forever has no archive invalidation to need it (loose files always win,
   lib.rs "Precedence").
 - **Replaced base archives.** A base archive with a `.vortex_backup` beside it is a mod's
   copy (for example a rewritten archive from a BSA tool installed as a Vortex mod). The run
@@ -53,7 +53,7 @@ At start (`vfs:` lines, only when there is something to say):
 - `Data was set up by Vortex (<the files that show it>)`;
 - `warning: <archive> in Data is a mod's copy, not the game's own (...)`, with the fix;
 - `<archive> in Data is a link to <target>`, for a symbolically linked base archive;
-- `warning: N plugin(s) in Data are off in NVForever's own load order (...)`, with Vortex's
+- `warning: N plugin(s) in Data are off in TES4Forever's own load order (...)`, with Vortex's
   signs only (without them an off plugin is the player's own choice).
 
 Once the log is up, `base archive files: <archive> <files>, ...`: how many files each base

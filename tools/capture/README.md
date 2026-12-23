@@ -1,5 +1,10 @@
 # Capture tools (ground truth for the parity lab)
 
+> **New Vegas only.** These tools, the capture plugin `nvf_capture` (an xNVSE plugin) and
+> the probes read *Fallout: New Vegas* data and run in the original New Vegas game. There
+> is no capture tool for Oblivion; whether and how the running Oblivion is observed is not
+> settled (#33, LEGAL.md "Sources we use"). (TES4Forever carries New Vegas support from NVForever, the code it started from; `#n` above 100 is an NVForever issue or pull request.)
+
 These tools produce **goldens**: JSON documents describing the user's own game files, which
 the parity lab (`parity-lab/`) compares against the candidate `fnvtool` output. All JSON
 shapes are defined in [`docs/cli-contract.md`](../../docs/cli-contract.md).

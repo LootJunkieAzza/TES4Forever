@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` and
-`[engineering choice]` mark what is NVForever's own. Implementation:
+`[engineering choice]` mark what is TES4Forever's own. Implementation:
 `engine/nvf-play/src/wait.rs` and `wait/model.rs`; what scripts see and ask,
 `crates/fnv-game/src/rest.rs`; the people during a wait, `fnv_ai::Ai::pass_time` and
 `engine/nvforever/src/residents.rs`.
@@ -94,7 +94,7 @@ In the interface file [documented: `menus\sleep_wait_menu.xml` and the files it 
   (the setting is named `sSleep`), the singular of "hours", the other six day names as
   the game writes them, and what `sHowManyWait` holds exactly (the whole title, or a
   pattern the verb is put into).
-- NVForever writes "How long would you like to sleep?" and "Sleep" [hypothesis: the
+- TES4Forever writes "How long would you like to sleep?" and "Sleep" [hypothesis: the
   wait title with the other verb], "1 hour" [hypothesis] and the English day names. A
   plugin that sets `sHowManyWait`, `sWait`, `sSleep`, `sCancel` or a `sDay…` setting is
   followed.
@@ -118,7 +118,7 @@ In the interface file [documented: `menus\sleep_wait_menu.xml` and the files it 
   days since 13 October 2281, which is then a Sunday, modulo 7. One screenshot fits it;
   whether the game counts whole GameDaysPassed (which would change the weekday at the
   hour of day the count started, noon in an untouched new game) or dates (changing at
-  midnight) is not known. NVForever counts dates, on the game's calendar of 365-day
+  midnight) is not known. TES4Forever counts dates, on the game's calendar of 365-day
   years.]
 - This disagrees with `fnv-game`'s `GetDayOfWeek`, which uses the Gregorian weekday
   [hypothesis there]. That function also decides AI packages scheduled by weekday. It is
@@ -129,7 +129,7 @@ In the interface file [documented: `menus\sleep_wait_menu.xml` and the files it 
 - Menu code 1012 is this menu: six scripts in FalloutNV.esm have `Begin MenuMode 1012`
   blocks, among them a medicine timer whose comment speaks of the rest menu starting
   [observed: `fnvtool script decompile`]. (The wiki's table of menu codes is missing
-  from the export.) NVForever opens and closes menu 1012 in the script runtime with the
+  from the export.) TES4Forever opens and closes menu 1012 in the script runtime with the
   menu, so those blocks run while it is open.
 - `ShowSleepWaitMenu isSleep [checkPreconditions]` opens it from a script: 0 the Wait
   menu, 1 the Sleep menu [documented: GECK wiki ShowSleepWaitMenu].
@@ -153,7 +153,7 @@ In the interface file [documented: `menus\sleep_wait_menu.xml` and the files it 
   `IsPCSleeping` 0x10AF, `WakeUpPC` 0x10AE, `SetPCSleepHours` 0x10BD,
   `ShowSleepWaitMenu` 0x1279 (all four observed in compiled scripts), `IsTimePassing`
   0x1109 (from its condition index). `GetPCSleepHours` has no opcode in the catalogue.
-- NVForever (`fnv_game::rest`):
+- TES4Forever (`fnv_game::rest`):
   - `IsPCSleeping` is 1 from the moment a sleep's hours are accepted until the menu
     closes [hypothesis: nothing says when it starts; the beds' script reads it in menu
     mode to learn that the player slept, which fits]. `IsTimePassing` is 1 for the same
@@ -189,7 +189,7 @@ In the interface file [documented: `menus\sleep_wait_menu.xml` and the files it 
   with a hint text; the screenshot shows the hints as "E)" for accept and "X)" for
   cancel [observed].
 - Which keyboard keys move the slider is not documented in any source read.
-- NVForever [engineering choice where not marked]: E accepts and X cancels
+- TES4Forever [engineering choice where not marked]: E accepts and X cancels
   [hypothesis: the hints are the keys]; Enter also accepts; Esc and the Wait control
   itself also cancel; Left / Right and A / D move the slider one hour, Page Down / Page
   Up six [the file's step and jump sizes], Home and End go to 1 and 24; the wheel moves
@@ -204,7 +204,7 @@ In the interface file [documented: `menus\sleep_wait_menu.xml` and the files it 
   whether actors are moved to where their schedules have them).
 - A sleep can be stopped part-way: `WakeUpPC` does it "as if the player had pressed the
   Cancel button" [documented]. For a wait nothing is documented.
-- NVForever [engineering choice]:
+- TES4Forever [engineering choice]:
   - After accepting, one hour passes every half second of real time: a day takes twelve
     seconds. Each hour is added to the one play clock, the simulation's calendar (the
     GameHour, GameDaysPassed, GameDay, GameMonth and GameYear globals,
@@ -230,7 +230,7 @@ In the interface file [documented: `menus\sleep_wait_menu.xml` and the files it 
     part-way by a wait that ran MenuMode blocks only. The Strip's street-light show
     (VStreetLighting) sets `LightsOn` only after its last stage, and by day turns the
     lamps off only when `LightsOn` is 1, so a wait begun during the dusk show left the
-    beams on by day until the next night [observed: NVForever before the change, #5766].
+    beams on by day until the next night [observed: TES4Forever before the change, #5766].
     Now the show's stages finish in the first waited hours of the night and the day
     branch turns the lamps off [hypothesis: the original's wait runs quest scripts
     during the waited hours; observer check 5766-strip-lights-after-a-wait settles it,
@@ -277,13 +277,13 @@ What the sources say the original has beyond the wording:
 - **Hardcore mode** has a sleep need [observed: FalloutNV.esm]: the setting
   `fHCSleepDeprivationRate` (50.0), five "Sleep Deprivation" spells with rising
   penalties, and messages for its level changing. How sleeping lowers it is not in the
-  sources read; NVForever's guess (100 a slept hour) and the needs over waited hours are
+  sources read; TES4Forever's guess (100 a slept hour) and the needs over waited hours are
   in aid-items.md §6 and §11.
 - A statistic "Times Slept" [documented: GECK wiki GetPCMiscStat].
 - Healing per hour of plain sleep, the rule for beds someone owns (only the name of a
   refusal text, §9), and being woken by an attack: not found in any source read.
 
-NVForever [owner request 2026-10-11]: while the player lies on a bed (from lying down
+TES4Forever [owner request 2026-10-11]: while the player lies on a bed (from lying down
 until getting up starts; `nvf_play::furniture::PlayerSeat::bed`), the Wait control opens
 the same menu as a Sleep menu: its title and accept button say so, and the log says
 "sleep". Time passes exactly as for waiting. Once the hours of a sleep are accepted the
@@ -303,7 +303,7 @@ activation and the menu would clear the variable, so in the original the menu mu
 come up with the activation [hypothesis: the default activation of a bed opens the
 Sleep menu at once; no capture].
 
-NVForever [engineering choice, put to the owner in docs/owner-review.md]: the player
+TES4Forever [engineering choice, put to the owner in docs/owner-review.md]: the player
 lies down first [owner request 2026-10-10], and the Sleep menu opens by itself once
 they lie. Cancel leaves them lying; the Wait control opens the menu again; a movement
 control or Activate gets them up, as before. Because seconds of play pass between the
@@ -358,7 +358,7 @@ More from the sources, read 2026-10-11:
   sounding is; whether each refusal applies to waiting, to sleeping or to both where the
   setting's name names only one.
 
-NVForever (`nvf_play::wait::refusal`): a request by the player (the Wait control, lying
+TES4Forever (`nvf_play::wait::refusal`): a request by the player (the Wait control, lying
 down on a bed) or by a script that asks for the check is answered with a line on the
 screen instead of the menu, in this order [engineering choice: the order]:
 
@@ -368,11 +368,11 @@ screen instead of the menu, in this order [engineering choice: the order]:
    character's swimming state].
 3. **In the air** (jumping or falling: the character controller is not on the ground,
    not swimming, and no furniture holds the player) [owner request 2026-10-17]: an
-   NVForever line, no setting being known for it.
+   TES4Forever line, no setting being known for it.
 4. **Taking radiation damage** [owner request 2026-10-17]: the player takes rads from
    the world now (radiation markers, irradiated water, explosions' zones: rads a second
    after Rad Resistance above 0, [radiation](radiation.md) §4); rads from aid items do
-   not count. Its line is NVForever's.
+   not count. Its line is TES4Forever's.
 5. **A hostile actor near**: the enemies-near line for waiting or for sleeping
    (the two texts FalloutNV.esm has). An actor is hostile when it is drawn, alive,
    enabled, not a teammate, not unconscious or restrained, and, by its Aggression:
@@ -382,11 +382,11 @@ screen instead of the menu, in this order [engineering choice: the order]:
    anyone]. Near is within 2048 units outdoors and 1024 indoors [engineering choice:
    the two settings have no record and no source gives their values]; a plugin that
    sets `fHostileActorExteriorDistance` or `fHostileActorInteriorDistance` is followed.
-   NVForever's actors do not fight on their own yet, so this is "would attack", not "is
+   TES4Forever's actors do not fight on their own yet, so this is "would attack", not "is
    attacking".
 6. **Trespassing** [owner request 2026-10-17]: the player is in an owned cell, not
    public, that is not theirs (`fnv_game::crime`'s trespass cell, the one owners warn
-   the player in): an NVForever line, no setting being known for it.
+   the player in): an TES4Forever line, no setting being known for it.
 7. **Someone else's bed** (sleeping only): the bed reference has an owner that is an
    actor other than the player, or a faction the player is not in: the
    `sNoSleepInOwnedBed` line [hypothesis: the reference's own owner, as `IsOwner` reads
@@ -400,11 +400,11 @@ or alert list, which blocked outdoor Wait in Goodsprings (`wait-after-coyote-fig
 while a distant coyote remained in combat/search beyond the hostile radius.
 
 Where a text's setting has no record (all but the two about enemies), the line is
-NVForever's own wording; a plugin that sets the setting is followed.
+TES4Forever's own wording; a plugin that sets the setting is followed.
 
 Known gaps of rule 3 [observed 2026-10-11]: an actor whose factions come from its
 template (the template flag "Factions"; most creatures the wasteland spawns, whose
-template is a leveled list) has no factions in NVForever's game data, and the Fiend
+template is a leveled list) has no factions in TES4Forever's game data, and the Fiend
 tested (FiendVioletRef) came out neutral to the player by its factions. Such actors
 refuse a wait only when Very Aggressive or Frenzied: two coyotes 300 units away
 (Aggressive) did not, the Fiend (Very Aggressive) did.
@@ -458,7 +458,7 @@ hand-built drawing is not spawned; the menu's rules stay the ones above [design]
   word is the file's `&-sCancel;`. The background's opacity is the other T15 menus'.
 - **The slider**: 24 items, one visible, a step of 1 and a jump of 6 [documented]; hour
   `h` is value `h - 1`. The code writes `_current_value` and pokes `_SetInCode`, as the
-  prefab's comment asks [documented: scrollbar_horiz.xml]. In NVForever's tree an
+  prefab's comment asks [documented: scrollbar_horiz.xml]. In TES4Forever's tree an
   expression starts from 0, so the prefab's own `_current_value` counts the arrows' and
   page areas' clicks from 0 and cannot follow a value code set [observed: unit test
   `a_click_counted_by_the_file_is_put_back_to_the_models_value`]; the clicks on the
@@ -467,7 +467,7 @@ hand-built drawing is not spawned; the menu's rules stay the ones above [design]
   them [design]. Whether the original's expression starts from the trait's last value is
   not known [hypothesis].
 - **Keys**: the file binds W to Wait and E to Cancel [documented: `_PCButton_W`,
-  `_PCButton_E`]. NVForever keeps its own keys (§6: E accepts, X cancels); W, which they
+  `_PCButton_E`]. TES4Forever keeps its own keys (§6: E accepts, X cancels); W, which they
   do not use, presses Wait through the file [design]. The mouse wheel stays the hand-built
   menu's.
 - **Not changed**: while the hours pass, the hand-built Wait button is shaded faint; the
@@ -483,7 +483,7 @@ weekday and date over midnight, a month's end and a year's end, the test aid.
 Unattended runs (`NVF_PLAY_TEST_WAIT`, wait.rs), each expecting exit 0:
 
 - Standing: `NVF_PLAY_TEST_WAIT=16:open,17:hours=22,19:accept` with
-  `nvforever --data <Data> --cell Goodsprings --play --hour 10.5 --run-seconds 36`:
+  `tes4forever --data <Data> --cell Goodsprings --play --hour 10.5 --run-seconds 36`:
   "wait menu: open as wait at …", 22 lines "wait: hour N of 22 passed: …" with the
   weekday and date changing at midnight, "wait menu: 22 hour(s) passed; closed", and
   "wait summary: the menu was opened 1 times (0 as sleep), 22 hours passed, 0 requests

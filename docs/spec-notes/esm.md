@@ -29,7 +29,7 @@ different things per record type. xEdit gives each record type its own list of n
 bits (`wbRecord(<sig>, …, wbFlags(wbFlagsList([bit, name, …])))`, bit numbers counted
 from 0 [documented: wbDefinitionsFNV.pas and wbInterface.pas `wbFlagsList`, dev-4.1.6]);
 the GECK wiki's GetFormFlag/SetFormFlag pages print one merged table of all of them
-[documented: GECK wiki GetFormFlag, owner export 2026-10-07]. NVForever keeps these
+[documented: GECK wiki GetFormFlag, owner export 2026-10-07]. TES4Forever keeps these
 names as data: a record entry in `schemas/fnv` may carry `header_flags` (format in
 `schemas/README.md`), read through `Schema::header_flag` and printed by `fnvtool esm
 decode` as `flag_names`. The container-level bits the reader itself needs (master,
@@ -78,7 +78,7 @@ WRLD offset table].
 **Text** is Windows-1252, usually NUL-terminated (`zstring`) [observed]. FNV has no
 localized-string tables [observed: no TES4 localized flag, strings are inline]. A
 localized install is assumed to carry its text inline the same way in its own code page
-(Windows-1251 for Russian) [hypothesis: not looked at]; NVForever reads text in the
+(Windows-1251 for Russian) [hypothesis: not looked at]; TES4Forever reads text in the
 code page set for the run (`fonts.md` §2.1).
 
 ## TES4 header record
@@ -193,7 +193,7 @@ report what the file holds and the export shows xEdit's own normalisation:
 the master list is the plugin itself. Index master-count + 1 is the capture above; a far
 larger one is observed too: `CM4A1.esp` (a Colt M4A1 mod, one master) stores all its own
 records as 0x12xxxxxx, and the original game places its rifle in `GSDocMitchellHouse`
-(owner's screenshot 2026-10-15), which NVForever dropped under the old rule. The change
+(owner's screenshot 2026-10-15), which TES4Forever dropped under the old rule. The change
 adds GRA's reference to `TestMentats` (98 instead of 97), so `L3.world.cells.interiors` /
 `L3.world.refs.interiors` fail by that one reference: their golden comes from
 `oracle_world.py`, which drops such records like our old rule. Updating the oracle and

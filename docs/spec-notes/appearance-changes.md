@@ -4,7 +4,7 @@ Clean-room description in plain language. Tags: **[documented]** cites a public 
 **[observed]** was read from the owner's install (FNV 1.4.0.525, the masters' records and
 compiled scripts, read privately with `fnvtool esm decode` and `fnvtool script decompile`;
 nothing quoted beyond names and FormIDs), **[hypothesis]** needs verification, **[design]**
-is NVForever's choice. Sources: the function catalogue (`schemas/script/functions.json`,
+is TES4Forever's choice. Sources: the function catalogue (`schemas/script/functions.json`,
 the GECK wiki's AgeRace, SexChange, SetLevel and SetPCCanUsePowerArmor pages as
 summarised there), xEdit's record definitions (`schemas/fnv`).
 
@@ -15,7 +15,7 @@ player::refuse_power_armor`; the engine's `appearance.rs` (drawing anew), `playe
 `crates/fnv-game/tests/appearance.rs`. Smoke: `agerace-sexchange-npc`,
 `sexchange-player-reset`, `setlevel-npc-reroll`, `power-armor-training`. Capture jobs:
 `tools/capture/probes/actor_changes.toml` batches ac1–ac3, run 2026-10-18 on nvftest: every
-answer of ac2 (AgeRace, SexChange) and ac3 (power armour) matched NVForever's; ac1 showed
+answer of ac2 (AgeRace, SexChange) and ac3 (power armour) matched TES4Forever's; ac1 showed
 that SetLevel keeps the inventory (§3).
 
 ## 1. Who calls them [observed]
@@ -46,7 +46,7 @@ So the NPC cases below are built for mods and the console; the quests need the p
 - **SexChange [sex] [reset]**: no sex flips it; no calling reference is the player
   [documented]. Reset applies only on the player and only when the sex really changes
   [documented: catalogue notes]: the face becomes "the default preset for that race and
-  gender" [documented], which NVForever takes to be the character creator's first
+  gender" [documented], which TES4Forever takes to be the character creator's first
   starting face for that race and sex, with its hair, eyes and head parts
   [hypothesis].
 - **What is drawn**: the new race's head, body and its FaceGen with the actor's own

@@ -1,6 +1,6 @@
 # Caravan between two players (co-op)
 
-NVForever's own addition to the co-op interaction wheel (`engine/nvf-play/src/coop_social.rs`):
+TES4Forever's own addition to the co-op interaction wheel (`engine/nvf-play/src/coop_social.rs`):
 Play Caravan, the card game of `docs/spec-notes/caravan.md` against another player in the
 session instead of a character. The original game has no such mode, so everything below is
 design unless it says otherwise; the rules of the game itself are the single-player ones.

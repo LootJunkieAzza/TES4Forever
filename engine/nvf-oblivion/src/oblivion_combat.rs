@@ -5,16 +5,15 @@
 //!
 //! Asset provenance:
 //! - Every `.kf` animation clip path comes from [`fnv_combat::oblivion::combat_anim_path`]
-//!   and [`fnv_combat::oblivion::spell_cast_anim_path`] (verified verbatim in
-//!   `obl-w7-asset-manifest.md`).
-//! - Every arrow projectile uses a real `AMMO.MODL` NIF verified by
+//!   and [`fnv_combat::oblivion::spell_cast_anim_path`] `[hypothesis]`.
+//! - Every arrow projectile uses a real `AMMO.MODL` NIF checked by
 //!   [`fnv_combat::oblivion::is_verified_arrow_nif`] (zero synthetic mesh primitives).
-//! - Every combat SFX event emits a manifest-verified `sound\fx\...` `.wav` path
-//!   (`swish`, NOT `swing`).
+//! - Every combat SFX event emits a `sound\fx\...` `.wav` path
+//!   (`swish`, NOT `swing`) `[hypothesis]`.
 //!
 //! Note: `OblivionCombatPlugin` is registered in `engine/nvf-play/src/lib.rs`.
-//! Every combat SFX event emits a manifest-verified `sound\fx\...` `.wav` path
-//! (`swish`, NOT `swing`) `[observed: Oblivion - Sounds.bsa]`.
+//! Every combat SFX event emits a `sound\fx\...` `.wav` path
+//! (`swish`, NOT `swing`) `[hypothesis]`.
 
 use bevy::prelude::*;
 use fnv_combat::melee::PowerDir;
@@ -181,13 +180,13 @@ pub struct EquippedOblivionShield {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct EquippedOblivionAmmo {
     pub form_id: FormId,
-    /// Lowercase manifest-verified `AMMO.MODL` path (never a synthetic primitive).
+    /// Lowercase `AMMO.MODL` path (never a synthetic primitive).
     pub nif_path: String,
     pub base_damage: f32,
     pub count: u32,
     /// True if the arrow ignores Resist Normal Weapons (Silver/Daedric/Enchanted).
     pub bypasses_normal_resist: bool,
-    /// True if the arrow is enchanted (`GAP-06`: cannot be recovered).
+    /// True if the arrow is enchanted (cannot be recovered).
     pub enchanted: bool,
 }
 
@@ -251,7 +250,7 @@ pub struct OblivionArrowImpact {
     pub nif_path: String,
 }
 
-/// Request to play a manifest-verified Oblivion combat SFX (`sound\fx\...`).
+/// Request to play an Oblivion combat SFX (`sound\fx\...`).
 #[derive(Message, Debug, Clone, PartialEq)]
 pub struct OblivionCombatSfxRequest {
     pub path: &'static str,
@@ -259,7 +258,7 @@ pub struct OblivionCombatSfxRequest {
     pub tag: &'static str,
 }
 
-/// Request to spawn shield-block spark VFX and clang feedback (consumed by W7.2).
+/// Request to spawn shield-block spark VFX and clang feedback.
 #[derive(Message, Debug, Clone, PartialEq)]
 pub struct OblivionShieldSparkRequest {
     pub at: [f32; 3],
@@ -267,7 +266,7 @@ pub struct OblivionShieldSparkRequest {
     pub bash: bool,
 }
 
-/// Request to play a manifest-verified Oblivion combat `.kf` animation clip.
+/// Request to play an Oblivion combat `.kf` animation clip.
 #[derive(Message, Debug, Clone, PartialEq)]
 pub struct OblivionAnimRequest {
     pub perspective: AnimPerspective,
@@ -315,7 +314,7 @@ pub struct OblivionActiveArrows {
 #[derive(Debug, Clone, PartialEq)]
 pub struct OblivionIncomingHitResult {
     pub final_damage: f32,
-    /// Damage reflected back onto a melee attacker via `Reflect Damage` (`GAP-05`).
+    /// Damage reflected back onto a melee attacker via `Reflect Damage`.
     pub reflected_damage: f32,
     pub blocked: bool,
     pub resisted_normal: bool,
@@ -446,7 +445,7 @@ impl OblivionCombatState {
     }
 
     /// True when the equipped shield is actively usable (1H Blade/Blunt equipped).
-    /// Per Original 2006 Oblivion (`GAP-01`): equipping a 2H weapon, Bow, Staff, or
+    /// `[hypothesis]` In the original, equipping a 2H weapon, Bow, Staff, or
     /// going Unarmed hides the shield visually and disables its AR, blocking, and
     /// Armor Spell Effectiveness penalty, while KEEPING the shield equipped in the
     /// slot so its constant-effect enchantment stays active!
@@ -454,7 +453,7 @@ impl OblivionCombatState {
         self.shield.is_some() && shield_contributes_ar_and_block(self.active_weapon_kind())
     }
 
-    /// Returns `(wears_heavy, wears_light)` for Armor Spell Effectiveness (`GAP-01` + `GAP-11`):
+    /// Returns `(wears_heavy, wears_light)` for Armor Spell Effectiveness `[hypothesis]`:
     /// shields worn with 2H/Bow/Staff/Unarmed impose 0% Spell Effectiveness penalty!
     pub fn armor_classes_for_spell_effectiveness(&self) -> (bool, bool) {
         let mut heavy = self.armor.iter().any(|p| p.heavy);
@@ -471,8 +470,8 @@ impl OblivionCombatState {
         (heavy, light)
     }
 
-    /// Equips `weapon`, clearing any poison on the old weapon. Per `GAP-01` (Original
-    /// 2006 Oblivion), equipping a 2H weapon, Bow, or Staff does NOT unequip a worn
+    /// Equips `weapon`, clearing any poison on the old weapon. `[hypothesis]` In the
+    /// original, equipping a 2H weapon, Bow, or Staff does NOT unequip a worn
     /// shield (its constant-effect enchantment stays active with 0 AR and 0% spell
     /// penalty, while hiding visually); returns `None` to preserve the shield slot.
     pub fn equip_weapon(&mut self, weapon: EquippedOblivionWeapon) -> Option<EquippedOblivionShield> {
@@ -494,7 +493,7 @@ impl OblivionCombatState {
     }
 
     /// Computes total equipped Armor Rating (strictly capped at `85.0`), excluding
-    /// shields suppressed by 2H/Bow/Staff/Unarmed (`GAP-01`) and adding Shield spells.
+    /// shields suppressed by 2H/Bow/Staff/Unarmed and adding Shield spells.
     pub fn current_armor_rating(&self) -> f32 {
         let mut pieces = self.armor.clone();
         if self.shield_is_active_for_combat() {
@@ -684,7 +683,7 @@ impl OblivionCombatState {
         let mut poison_sfx = None;
         if !out.resisted_ethereal && !out.weapon_broken {
             if let Some(w) = self.weapon.as_mut() {
-                // GAP-07: Exact 0.06 * BaseWeaponDamage degradation per strike.
+                // 0.06 * BaseWeaponDamage degradation per strike [hypothesis].
                 let (next_cond, broke) =
                     degrade_weapon_on_hit(w.condition, w.max_health, w.base_damage, w.unbreakable);
                 w.condition = next_cond;
@@ -696,7 +695,7 @@ impl OblivionCombatState {
                     }
                 }
             }
-            // GAP-07: Broken weapon auto-unequips back to Hand-to-Hand!
+            // Broken weapon auto-unequips back to Hand-to-Hand!
             if weapon_broken {
                 self.weapon = None;
             }
@@ -750,7 +749,7 @@ impl OblivionCombatState {
             };
         }
 
-        // GAP-05: Reflect Damage (`REDG`) applies to melee ONLY, BEFORE Armor Rating!
+        // Reflect Damage (`REDG`) applies to melee ONLY, BEFORE Armor Rating!
         let is_melee_incoming = attacker_kind.is_melee();
         let reflect = apply_reflect_damage(after_resist, self.reflect_damage_pct, is_melee_incoming);
         let mut damage = reflect.remaining_damage;
@@ -812,7 +811,7 @@ impl OblivionCombatState {
         let any_heavy = self.armor.iter().any(|p| p.heavy && p.condition > 0.0);
         if !self.armor.is_empty() && !reflect.negates_armor_wear_and_xp {
             sfx_paths.push(armor_hit_sfx(any_heavy, self.swing_variant));
-            // GAP-07: 6-slot hit lottery degrades ONLY the rolled slot by 4.5 × AbsorbedDamage.
+            // 6-slot hit lottery degrades ONLY the rolled slot by 4.5 × AbsorbedDamage.
             let _ = degrade_armor_slot_roll(
                 &mut self.armor,
                 usize::from(self.swing_variant),
@@ -918,7 +917,6 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
         return None;
     }
     let subs = rec.subrecords().ok()?;
-    let mut edid = String::new();
     let mut kind = OblivionWeaponKind::Blade1H;
     let mut speed = 1.0f32;
     let mut reach = 1.0f32;
@@ -928,10 +926,6 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
     let mut enchanted = false;
     for s in &subs {
         match &s.sig {
-            b"EDID" => {
-                let end = s.data.iter().position(|&b| b == 0).unwrap_or(s.data.len());
-                edid = String::from_utf8_lossy(&s.data[..end]).to_ascii_lowercase();
-            }
             b"ENAM" if s.data.len() >= 4 => {
                 let fid = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
                 if fid != 0 {
@@ -957,13 +951,9 @@ pub(crate) fn decode_tes4_weapon(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Op
             _ => {}
         }
     }
-    let material = if edid.contains("bound") {
-        OblivionWeaponMaterial::Bound
-    } else if edid.contains("daedric") || edid.contains("dremora") {
-        OblivionWeaponMaterial::Daedric
-    } else if edid.contains("silver") {
-        OblivionWeaponMaterial::Silver
-    } else if enchanted {
+    // Material is no longer guessed from words in the Editor ID (#29): only the record's own
+    // enchantment and its "ignores normal weapon resistance" flag decide.
+    let material = if enchanted {
         OblivionWeaponMaterial::Enchanted
     } else if ignores_normal {
         OblivionWeaponMaterial::Magic
@@ -1058,7 +1048,7 @@ pub(crate) fn decode_tes4_ammo(lo: &fnv_esm::LoadOrder, form_id: FormId) -> Opti
     Some((nif_path, base_damage, bypasses_normal || enchanted, enchanted))
 }
 
-/// Live C1 sync: populates `OblivionCombatState` every frame from `SimState`
+/// Live sync: populates `OblivionCombatState` every frame from `SimState`
 /// (`PLAYER_REF` equipped weapon/shield/armor/arrows/carry weight), `ScriptState`
 /// (`OblivionCharacterState` skills, attributes, fatigue), and `OblivionMagicRuntime`
 /// (magic Shield AR bonus, Reflect Damage, Feather/Burden encumbrance, bound gear).
@@ -1134,7 +1124,7 @@ fn sync_oblivion_combat_from_world(
         .filter(|&(id, n)| n > 0 && decode_tes4_ammo(pw.lo, id).is_some())
         .fold(0u64, |acc, (id, n)| acc.rotate_left(7) ^ u64::from(id.0) ^ (n as u64));
     hash ^= arrow_count_hash;
-    // P1-08: Include magic-only bound equipment slots and active poison in the
+    // Include magic-only bound equipment slots and active poison in the
     // invalidation hash so conjured weapons/armor and poison expiry always refresh!
     if let Some(m) = magic.as_deref() {
         for (&slot, item) in &m.state.bound_items {
@@ -1263,7 +1253,7 @@ fn sync_oblivion_combat_from_world(
         }
     }
 
-    // Add any active Bound Armor pieces (`GAP-15`: Cuirass/Greaves Heavy, others Light).
+    // Add any active Bound Armor pieces (Cuirass/Greaves Heavy, others Light).
     if let Some(m) = magic.as_deref() {
         for (&slot, item) in &m.state.bound_items {
             use fnv_game::oblivion_magic::BoundSlot;
@@ -1323,27 +1313,21 @@ fn sync_oblivion_combat_from_world(
 }
 
 /// Checks if a target actor is an ethereal Ghost/Wraith/Will-o-the-Wisp immune to
-/// normal weapons (`C2` + `GAP-04`).
+/// normal weapons.
 pub(crate) fn is_target_ethereal(sim: Option<&SimState>, script: Option<&ScriptState>, target: FormId) -> bool {
     if let Some(rt) = script.and_then(|s| s.rt.as_ref()) {
         if rt.game.is_ghost(target) {
             return true;
         }
     }
-    if let Some(sim_st) = sim {
-        if let Some(name) = sim_st.ref_name(script.and_then(|s| s.rt.as_ref()).map(|r| &r.game), target.0) {
-            let lower = name.to_ascii_lowercase();
-            if lower.contains("ghost") || lower.contains("wraith") || lower.contains("will-o-the-wisp") {
-                return true;
-            }
-        }
-    }
+    // Not by words in the shown name (#29): the ghost flag above is the data's answer.
+    let _ = sim;
     false
 }
 
 /// Sweeps a 3-ray horizontal melee arc (center, -14°, +14°) via `PhysState::ray`
 /// plus line-of-sight occluded close-range living actor fallback to find the
-/// nearest struck actor without hitting through walls (`C2`, `P1-11`).
+/// nearest struck actor without hitting through walls.
 pub(crate) fn detect_melee_target(
     origin: [f32; 3],
     look_dir: [f32; 3],
@@ -1382,7 +1366,7 @@ pub(crate) fn detect_melee_target(
 
     // Fallback cone check against `HitVolumes::living` for adjacent actors whose capsule
     // starts inside the ray origin, occluded by a direct physics LOS ray so melee never
-    // strikes through solid walls or closed doors (`P1-11`).
+    // strikes through solid walls or closed doors.
     let drawn = hitvols.into_iter().flat_map(|hv| hv.living.iter().copied());
     let created = sim.into_iter().flat_map(|w| {
         let cell = w.peek(FormId::PLAYER_REF).and_then(|r| r.cell);
@@ -1517,7 +1501,7 @@ fn step_oblivion_player_combat(
             at: None,
             tag: if control.weapon_out { "weapon_draw" } else { "weapon_sheathe" },
         });
-        // GAP-15: Sheathing a Bound Weapon immediately terminates the spell!
+        // Sheathing a Bound Weapon immediately terminates the spell!
         if !control.weapon_out {
             if let Some(m) = magic.as_deref_mut() {
                 if let Some(expired) = m.state.vanish_bound_weapon_on_sheathe() {
@@ -1584,7 +1568,7 @@ fn step_oblivion_player_combat(
         }
     }
 
-    // C6: Enchanted Staff cast-on-use (never falls through to melee swing!).
+    // Enchanted Staff cast-on-use (never falls through to melee swing!).
     if kind == OblivionWeaponKind::Staff {
         if trigger_just_pressed {
             let clip_path = combat_anim_path(perspective, OblivionWeaponKind::Staff, CombatAnimSlot::AttackRight, control.sneak);
@@ -1604,7 +1588,7 @@ fn step_oblivion_player_combat(
         if control.trigger {
             if state.bow_draw_secs.is_none() {
                 state.bow_draw_secs = Some(0.0);
-                // T113 P0: Drive held 1P/3P bow draw pose immediately when draw begins (before release!).
+                // Drive held 1P/3P bow draw pose immediately when draw begins (before release!).
                 let draw_clip = combat_anim_path(
                     perspective,
                     OblivionWeaponKind::Bow,
@@ -1649,7 +1633,7 @@ fn step_oblivion_player_combat(
                 let bow_damage = state.weapon.as_ref().map_or(0.0, |w| w.base_damage);
                 let release_bow_condition = state.weapon.as_ref().map_or(1.0, |w| w.condition);
                 let release_bow_id = state.weapon.as_ref().map(|w| w.form_id);
-                // GAP-07: Bows degrade on every shot fired (0.06 * base_damage) + writeback via set_condition_one.
+                // Bows degrade on every shot fired (0.06 * base_damage) + writeback via set_condition_one.
                 if let Some(w) = state.weapon.as_mut() {
                     let (nc, broke) = degrade_weapon_on_hit(w.condition, w.max_health, w.base_damage, w.unbreakable);
                     w.condition = nc;
@@ -1670,12 +1654,12 @@ fn step_oblivion_player_combat(
                     }
                     if broke {
                         if let Some(h) = hud.as_deref_mut() {
-                            h.show("Your bow broke!".to_string());
+                            h.show("The bow is broken.".to_string());
                         }
                     }
                 }
                 let base_mat = state.weapon.as_ref().map_or(OblivionWeaponMaterial::Normal, |w| w.material);
-                // GAP-04 / P1-12: Consume weapon poison ONCE across bow & melee!
+                // Consume weapon poison ONCE across bow & melee!
                 // Clear BOTH `state.weapon.poison` AND `magic.state.active_poison` so switching
                 // weapons after firing can never reuse the same poison dose.
                 let mut poison = state
@@ -1744,7 +1728,7 @@ fn step_oblivion_player_combat(
         return;
     }
 
-    // Melee light tap vs 4-directional charged power attack (`C2` + `GAP-10`),
+    // Melee light tap vs 4-directional charged power attack,
     // gated by UESP weapon-speed swing cooldown so clicks cannot spam infinite instant swings.
     if state.attack_cooldown_secs > 0.0 {
         state.attack_hold_secs = None;
@@ -1760,7 +1744,7 @@ fn step_oblivion_player_combat(
         }
     } else if let Some(held_secs) = state.attack_hold_secs.take() {
         let power = (held_secs >= POWER_ATTACK_HOLD_SECS).then_some(state.attack_dir);
-        // GAP-10: Mid-air Acrobatics attack gate (<25 blocked, 25..49 normal only, 50+ power).
+        // Mid-air Acrobatics attack gate (<25 blocked, 25..49 normal only, 50+ power).
         let airborne = phys
             .as_deref()
             .and_then(|p| p.player.as_ref())
@@ -1785,7 +1769,7 @@ fn step_oblivion_player_combat(
         anims.write(OblivionAnimRequest { perspective, clip_path: swing.clip_path, looping: false });
         sfx.write(OblivionCombatSfxRequest { path: swing.swish_sfx, at: None, tag: "melee_swish" });
 
-        // C2: Real melee arc/ray hit detection against live world actors!
+        // Real melee arc/ray hit detection against live world actors!
         let reach = (110.0 * state.weapon_reach_mult).clamp(64.0, 190.0);
         if let Some((target_fid, hit_pos)) = detect_melee_target(
             player.eye(),
@@ -1822,7 +1806,7 @@ fn step_oblivion_player_combat(
             );
             if hit_res.resisted_ethereal {
                 if let Some(h) = hud.as_deref_mut() {
-                    h.show("Your weapon has no effect!".to_string());
+                    h.show("This weapon cannot harm it.".to_string());
                 }
                 return;
             }
@@ -1840,7 +1824,7 @@ fn step_oblivion_player_combat(
             }
             if hit_res.weapon_broken {
                 if let Some(h) = hud.as_deref_mut() {
-                    h.show("Your weapon broke!".to_string());
+                    h.show("The weapon is broken.".to_string());
                 }
             }
             // Write melee weapon wear delta back to the authoritative inventory instance.
@@ -1858,80 +1842,7 @@ fn step_oblivion_player_combat(
                     }
                 }
             }
-            // P1-19 / P1-12: Mehrunes' Razor Luck-scaled banish roll on Razor strike
-            // (checks all DLCMehrunesRazor.esp leveled tiers, both extra & base essential flags,
-            // immune/ethereal/Oblivion-creature targets, and uses an advancing RNG roll).
-            let mut razor_banished = false;
-            if let (Some(wid), Some(sc)) = (weapon_id, script.as_deref_mut()) {
-                let base_opt = sim.as_deref().and_then(|s| s.base_of(target_fid.0));
-                let target_name_immune = base_opt
-                    .and_then(|b| sim.as_deref()?.forms.get(b))
-                    .is_some_and(|f| {
-                        let el = f.edid.as_deref().unwrap_or("").to_ascii_lowercase();
-                        let nl = f.name.as_deref().unwrap_or("").to_ascii_lowercase();
-                        el.contains("mehrunes")
-                            || el.contains("dagon")
-                            || el.contains("oblivion")
-                            || nl.contains("mehrunes dagon")
-                    });
-                let weapon_is_razor_edid = sim
-                    .as_deref()
-                    .and_then(|s| s.forms.get(wid))
-                    .is_some_and(|f| {
-                        let el = f.edid.as_deref().unwrap_or("").to_ascii_lowercase();
-                        let nl = f.name.as_deref().unwrap_or("").to_ascii_lowercase();
-                        el.contains("mehrunesrazor")
-                            || el.contains("mehrunes_razor")
-                            || nl.contains("mehrunes' razor")
-                    });
-                if let Some(rt) = sc.rt.as_mut() {
-                    let is_razor = fnv_game::oblivion_dlc::dlc_mod_index(
-                        rt.game.data,
-                        fnv_game::oblivion_dlc::PLUGIN_MEHRUNES_RAZOR,
-                    )
-                    .is_some_and(|mi| {
-                        let same_mod = (wid.0 >> 24) as u8 == mi;
-                        let exact_base =
-                            wid == fnv_game::oblivion_dlc::WEAP_MEHRUNES_RAZOR_01.with_mod_index(mi);
-                        exact_base || (same_mod && weapon_is_razor_edid)
-                    });
-                    if is_razor && !target_ethereal {
-                        let actor_def = base_opt.and_then(|b| rt.game.data.actors.get(&b));
-                        let base_essential = actor_def.is_some_and(|d| d.essential);
-                        let is_essential = rt
-                            .game
-                            .extra
-                            .get(&target_fid)
-                            .and_then(|e| e.essential)
-                            .unwrap_or(base_essential);
-                        let is_daedra_type =
-                            actor_def.is_some_and(|d| d.creature_type == Some(1));
-                        let is_creature_immune = is_daedra_type || target_name_immune;
-                        let luck = state.luck;
-                        let roll = if let Ok(dur) =
-                            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                        {
-                            let seed = dur.subsec_nanos()
-                                ^ (u32::from(state.swing_variant).wrapping_mul(0x9E37_79B9))
-                                ^ target_fid.0.rotate_left(11);
-                            ((seed ^ (seed >> 16)) % 10_000) as f32 / 100.0
-                        } else {
-                            ((u32::from(state.swing_variant).wrapping_mul(2654435761)) % 10_000)
-                                as f32
-                                / 100.0
-                        };
-                        razor_banished = fnv_game::oblivion_quests_dlc::dispatch_mehrunes_razor_strike(
-                            &mut rt.game,
-                            is_essential,
-                            is_creature_immune,
-                            luck,
-                            roll,
-                        );
-                    }
-                }
-            }
-
-            // Deliver authoritative damage scaled by live GMST difficulty multiplier (`P1-11`).
+            // Deliver authoritative damage scaled by live GMST difficulty multiplier.
             let slider = crate::oblivion_magic::live_difficulty_slider();
             let diff_mult = difficulty_damage_mult_with_gmst(
                 slider,
@@ -1940,11 +1851,7 @@ fn step_oblivion_player_combat(
                 state.difficulty_damage_mult,
             );
             let mut target_died = false;
-            let hit_damage = if razor_banished {
-                100_000.0
-            } else {
-                hit_res.health_damage * diff_mult
-            };
+            let hit_damage = hit_res.health_damage * diff_mult;
             if hit_damage > 0.0 {
                 if let (Some(sim_st), Some(st), Some(fb)) =
                     (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
@@ -1977,11 +1884,11 @@ fn step_oblivion_player_combat(
                 }
             }
 
-            // M5: Fire live `on_weapon_strike_magic` (1-charge poison, on-strike weapon
+            // Fire live `on_weapon_strike_magic` (1-charge poison, on-strike weapon
             // enchantment charge drain, single-consume Soul Trap capture using actual soul level!).
             if let Some(m) = magic.as_deref_mut() {
                 // Consume Soul Trap timer atomically here so `capture_souls_on_actor_deaths`
-                // never double-captures the same kill (`P1-07`/`P1-08`).
+                // never double-captures the same kill.
                 let consumed_trap = target_died
                     && actor_effects
                         .as_deref_mut()
@@ -2014,7 +1921,7 @@ fn step_oblivion_player_combat(
                     m.state.active_poison = None;
                 }
                 // Apply poison & enchantment bonus HP damage (poison is 1.0x difficulty-exempt
-                // and has no murder bounty per GAP-03 & GAP-04!).
+                // and has no murder bounty!).
                 let bonus_poison_dmg: f32 = strike_m
                     .poison_outcome
                     .as_ref()
@@ -2037,7 +1944,7 @@ fn step_oblivion_player_combat(
                         (sim.as_deref_mut(), stats.as_deref_mut(), feedback.as_deref_mut())
                     {
                         let info = fnv_game::combat::HitInfo {
-                            // GAP-04: Pure poison damage carries `attacker: None` so poison kills
+                            // Pure poison damage carries `attacker: None` so poison kills
                             // never incur murder bounty!
                             attacker: if bonus_ench_dmg > 0.0 { Some(FormId::PLAYER_REF) } else { None },
                             weapon: weapon_id,
@@ -2085,10 +1992,10 @@ fn step_oblivion_player_combat(
     }
 }
 
-/// C3: Real swept arrow ballistics + physics raycast collision against world geometry
-/// and live actors, impact-time sneak evaluation (`GAP-02`, `P1-12`), arrow poison
-/// application (`1.0x` difficulty-exempt), live difficulty slider scaling (`P1-11`),
-/// `apply_hit` damage/essential knockout, 50% non-enchanted arrow recovery (`GAP-06`),
+/// Real swept arrow ballistics + physics raycast collision against world geometry
+/// and live actors, impact-time sneak evaluation, arrow poison
+/// application (`1.0x` difficulty-exempt), live difficulty slider scaling,
+/// `apply_hit` damage/essential knockout, 50% non-enchanted arrow recovery,
 /// and Marksman XP gain!
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn step_oblivion_arrows(
@@ -2184,7 +2091,7 @@ fn step_oblivion_arrows(
                 );
                 continue;
             }
-            // GAP-02 / P1-12: Arrow sneak multiplier is evaluated strictly at IMPACT time!
+            // Arrow sneak multiplier is evaluated strictly at IMPACT time!
             let impact_sneak = sneaking_now;
             let recovery_roll = ((arrow.age_secs * 17.31 + hit.point[0] * 0.013).abs()).fract();
             let perk_roll = ((arrow.age_secs * 31.7 + hit.point[1] * 0.019).abs()).fract();
@@ -2218,7 +2125,7 @@ fn step_oblivion_arrows(
                 final_damage = after_ghost;
                 if resisted {
                     if let Some(h) = hud.as_deref_mut() {
-                        h.show("Your weapon has no effect!".to_string());
+                        h.show("This weapon cannot harm it.".to_string());
                     }
                 } else {
                     if final_damage > 0.0 {
@@ -2246,7 +2153,7 @@ fn step_oblivion_arrows(
                                 false,
                                 None,
                             );
-                            // GAP-06: 50% recoverable non-enchanted arrows added to target inventory for looting!
+                            // 50% recoverable non-enchanted arrows added to target inventory for looting!
                             if outcome.recoverable {
                                 let _ = sim_st.world.add_item(target_fid, arrow.ammo_id, 1);
                             }
@@ -2259,8 +2166,8 @@ fn step_oblivion_arrows(
                             let _ = ch.add_skill_xp(OblivionSkill::Marksman, 0.8);
                         }
                     }
-                    // P1-12: Preserve & deliver arrow poison on impact (1.0x difficulty-exempt,
-                    // `attacker: None` so poison kills incur no murder bounty per GAP-04).
+                    // Preserve & deliver arrow poison on impact (1.0x difficulty-exempt,
+                    // `attacker: None` so poison kills incur no murder bounty).
                     if let Some(poison_id) = arrow.poison {
                         if let Some(data) = magic.as_deref().and_then(|m| m.data.as_ref()) {
                             if let Some(pot) = data.potions.get(&poison_id) {
@@ -2474,7 +2381,7 @@ mod tests {
         assert!(st.current_armor_rating() > 0.0);
         assert_eq!(st.armor_classes_for_spell_effectiveness(), (true, false));
 
-        // GAP-01: 2H / Bow / Staff keep shield equipped in slot for constant-effect enchant,
+        // 2H / Bow / Staff keep shield equipped in slot for constant-effect enchant,
         // while suppressing AR to 0, blocking to false, and Spell Effectiveness penalty to 0%!
         assert!(st.equip_weapon(make_w(OblivionWeaponKind::Blade2H)).is_none());
         assert!(st.shield.is_some());
@@ -2547,7 +2454,7 @@ mod tests {
         assert!(resisted.swish_sfx.contains(r"\swish\"));
         assert_eq!(resisted.consumed_poison, None);
 
-        // GAP-04: Coating normal weapon with poison lets it bypass Resist Normal Weapons on Ghosts!
+        // Coating normal weapon with poison lets it bypass Resist Normal Weapons on Ghosts!
         assert!(st.coat_weapon_poison(FormId(0x400)).is_ok());
         let hit = st.resolve_player_melee(AnimPerspective::FirstPerson, false, Some(PowerDir::Forward), true, true, 1.0);
         assert!(!hit.resisted_ethereal);

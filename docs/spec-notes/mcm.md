@@ -1,18 +1,18 @@
-# MCM: the mod author's contract, checked against NVForever (issue #2298)
+# MCM: the mod author's contract, checked against TES4Forever (issue #2298)
 
 The Mod Configuration Menu (MCM) is a mod: its own menu files (`menus\prefabs\MCM\*.xml`,
 included into `StartMenu`) and its own scripts (`The Mod Configuration Menu.esp`) draw
 the window and run it. A mod that wants a page talks to MCM only through traits of the
 `StartMenu/MCM` tile tree, with the extender's UI functions, as MCM's author describes in
-his guide for mod authors. NVForever does not reimplement MCM: it runs MCM's files and
+his guide for mod authors. TES4Forever does not reimplement MCM: it runs MCM's files and
 scripts (menu-xml.md §10) and has to give them, and the mods' scripts, what the original
 engine and extender give. This note lists what the guide asks of a menu, item by item, and
-says where NVForever stands on each.
+says where TES4Forever stands on each.
 
 Sources: [documented: MCM Guide v6 (Pelinor, 2012-05-10), the owner's copy, kept
 private, cited by section]; MCM 1.5's own files and scripts as installed in the owner's
 Blue Moon list [observed: the files; the scripts' source text in the plugin]; runs of
-NVForever on that list (§5). No extender or MCM DLL code was read. Nothing of the guide
+TES4Forever on that list (§5). No extender or MCM DLL code was read. Nothing of the guide
 is copied here; it is described.
 
 ## 1. How a mod's page works [documented: the guide, "The Basics"]
@@ -46,13 +46,13 @@ The Mods page's physical key-event producer is tracked in
 [mcm-page-key-events.md](mcm-page-key-events.md). Its authored regressions do not
 qualify the installed MCM Extender wheel/search profile until executed.
 
-Status: **ok** (works as the guide says, by MCM's own files and scripts on NVForever's
+Status: **ok** (works as the guide says, by MCM's own files and scripts on TES4Forever's
 tree and functions), **fixed** (wrong before #2298, right now), **partly**, **open**.
-"MCM's" means the behaviour comes from MCM's files or scripts, which NVForever runs.
+"MCM's" means the behaviour comes from MCM's files or scripts, which TES4Forever runs.
 
 ### 2.1 Paths and functions
 
-| Guide item | NVForever | Status |
+| Guide item | TES4Forever | Status |
 |---|---|---|
 | GetUIFloat, SetUIFloat, SetUIString, SetUIStringEx on `StartMenu/MCM/…` | `fnv_game::ui_functions` | ok |
 | `*:N` is the N-th child from 1 (Introduction, The Options Panel, Using Lists, The Mouse-over Panel, Sub-Menus) | the extender's four count from the first child (`fnv_ui::Count::FromFirst`: 1 the first, 0 the last); before, every UI function counted from the last child from 0, as JIP's `…Alt` functions were measured to (hud.md §14.8), so `*:1/*:4/_value` reached a tile near the end of MCM's tree and a mod's page stayed empty or kept old values | fixed |
@@ -60,13 +60,13 @@ tree and functions), **fixed** (wrong before #2298, right now), **partly**, **op
 | Names without case; `_` prefixes kept | `fnv_ui::Ui::find_trait` | ok |
 | SetUIStringEx's format codes (`%g`, `%.1f`, `%.2f`, `%q`) | the VM's formatter | ok |
 | `%k`: a key's display for type 3 options | the key's name from GetKeyName's observed table (`fnv_script::keys`; code 18 gives "E") [hypothesis: `%k` gives GetKeyName's text] | fixed (c3429025e on #2276) |
-| GetModINISetting / SetModINISetting `ini/section/key` under `Data\Config` (Variable Storage) | `fnv_game::mod_files`: read and written in NVForever's own mod-files store (never the game folder) | ok |
+| GetModINISetting / SetModINISetting `ini/section/key` under `Data\Config` (Variable Storage) | `fnv_game::mod_files`: read and written in TES4Forever's own mod-files store (never the game folder) | ok |
 | The short names GetModINI / SetModINI | aliases in the function table (`schemas/script/functions.json`) | ok |
 | MCM's own log of those calls (`mcm.log`) | not written | open (not needed by any script) |
 
 ### 2.2 Registering and the list (Getting Started, Multiple Menus, Sub-Menus)
 
-| Guide item | NVForever | Status |
+| Guide item | TES4Forever | Status |
 |---|---|---|
 | A start-enabled quest's `MenuMode 1013` block runs while MCM is open | the pause menu's Mods page runs the start menu's MenuMode blocks every frame (`nvf_play::tiles::mods`, menu-xml.md §10.1) | ok |
 | Low script processing delay | MenuMode blocks run every frame there | ok |
@@ -80,7 +80,7 @@ tree and functions), **fixed** (wrong before #2298, right now), **partly**, **op
 
 ### 2.3 The options panel (The Options Panel, option types)
 
-| Guide item | NVForever | Status |
+| Guide item | TES4Forever | Status |
 |---|---|---|
 | `_columns` 1: one list over the panel's width; 2: odd options left, even right | MCM's OptionRect `_x1`/`_x2` and `y` by `_optionID / _columns`; `src="me"` read as the tile itself (#2270, menu-xml.md §10.3) | ok |
 | Default columns | Options.xml `_columns` 1 | ok |
@@ -101,7 +101,7 @@ tree and functions), **fixed** (wrong before #2298, right now), **partly**, **op
 
 ### 2.4 The list, slider and info windows
 
-| Guide item | NVForever | Status |
+| Guide item | TES4Forever | Status |
 |---|---|---|
 | List: `*:3/_title`, `*:3/*:N/_enable`, `*:3/*:N/text/string`, `_Value` 1-10 the item shown chosen | by `*:N` since the fix; MCM's list script sizes and shows it | fixed |
 | A list item clicked becomes `_Value`, `_NewValue` 1 | MCM's list script (`_active` of MCM_List) | ok (by the files) |
@@ -123,7 +123,7 @@ tree and functions), **fixed** (wrong before #2298, right now), **partly**, **op
 
 ### 2.5 Drawing
 
-| Guide / MCM item | NVForever | Status |
+| Guide / MCM item | TES4Forever | Status |
 |---|---|---|
 | The mod list's lines one under another (`y` from ArrowUp, `MCM_ModList_Size` height, `_spacing`), a chosen mod's sub-menus under it | MCM's files and list script; laid out by the `locus` rule | ok (CCC's lines: §4) |
 | Vanilla UI Plus's traits named with `+` (`_VUI+brightness`, `_VUI+OverwriteVerify`, …) | the reader cut names at the `+`, so they all became one `_VUI`: option titles lost their brightness and VUI+'s self-check showed its "installation error" text over the panel; `+` is part of a name now | fixed |
@@ -132,7 +132,7 @@ tree and functions), **fixed** (wrong before #2298, right now), **partly**, **op
 | Texts drawn with the load order's fonts | a font whose picture is not read is drawn with a stand-in that lost the spaces between words ("ExtraHUD", "Selectamodto…"); and a text's leading spaces (a suffix " seconds" drawn as "6seconds" [observed: Immersive HUD's page, Blue Moon run 2026-11-13]); both are kept now (`fnv_font::Line::text_spaced`) | fixed (the stand-in) |
 | MCM Extender's JSON menus in MCM's list | its handler for the start menu's opening (`SetOnMenuOpenEventHandler … 1013`, OnPauseMenuOpen.gek) adds a temporary clone of Caps001 per menu to MCMMods, from names its Script Runner file kept in private auxiliary variables; MCM marks each listed mod by adding it to the container MCMModsListed. Three faults kept them out: the Mods page sent no opening of 1013, the Script Runner file and CompileScript's functions each had their own private variables, and a container refused a clone [observed: Begin Again list 2026-11-13, 3 of 27 mods listed; MCM's script source; MCM Extender's files] | fixed: the page sends 1013's opening and closing (`Game::page_menu_event`), runtime scripts share their private names, a clone of an item goes into containers (`World::add_clone_item`) |
 | A JSON menu's options panel | the same handler starts `MCMExtender\MenuLoop.gek` with `SGMLC … 1 1 10` (flag 2: menu mode); while `_ActiveMod` is 255 (a clone's mod index) that loop reads the menu's JSON and answers MCM's `_Reset` by filling the options (MenuReset.gek), and its `_NewValue`, `_ShowList` and `_ShowScale` too. The Mods page's frames (`Game::page_tick`) ran no main-loop callback and no delayed call, so the loop never ran: the mod was listed and chosen, `_Reset` stayed 1 and the panel empty [observed: MCM Extender's files; the owner's VNV profile 2026-12-04, radical! and Into the Rough - NVSE; player report in #5767] | fixed (#5900): `page_tick` runs the menu-mode main-loop callbacks and the delayed calls that run in menus, before the blocks, as `Game::tick` does; test a_page_tick_runs_menu_mode_main_loop_callbacks_and_delayed_calls |
-| A mod's place in MCM's list after a load | a mod adds itself to MCMMods from its own MenuMode 1013 block (Just Assorted Mods: half a second of GetSecondsPassed, then ListAddForm); ListAddForm's changes are not saved [documented: ListAddForm], but the original keeps them in memory through a load and loads from its main menu, the start menu, whose MenuMode 1013 frames run before the save is read with the mod's timer at its start. NVForever ran its start-menu frames after the restore and dropped list edits in it: JAM's saved timer (fTimerStart 1) skipped registering, the list was empty, and MCM's install check, made once on its first MenuMode 1013 frame after a load, stopped at 'No MCM Mods' [observed: JAM's and MCM's script source, the owner's run 2026-11-17] | fixed (#2944): a run that begins in a save runs the start menu's frames before the save is read (`nvf_play::script::start_menu_frames`), list edits last through a load (`Game::take_session`), and the Mods page's click waits for MCMMods to have members, at most 180 frames (`tiles::mods::click_now`); smoke pause-mods-save-jam / pause-mods-load-jam |
+| A mod's place in MCM's list after a load | a mod adds itself to MCMMods from its own MenuMode 1013 block (Just Assorted Mods: half a second of GetSecondsPassed, then ListAddForm); ListAddForm's changes are not saved [documented: ListAddForm], but the original keeps them in memory through a load and loads from its main menu, the start menu, whose MenuMode 1013 frames run before the save is read with the mod's timer at its start. TES4Forever ran its start-menu frames after the restore and dropped list edits in it: JAM's saved timer (fTimerStart 1) skipped registering, the list was empty, and MCM's install check, made once on its first MenuMode 1013 frame after a load, stopped at 'No MCM Mods' [observed: JAM's and MCM's script source, the owner's run 2026-11-17] | fixed (#2944): a run that begins in a save runs the start menu's frames before the save is read (`nvf_play::script::start_menu_frames`), list edits last through a load (`Game::take_session`), and the Mods page's click waits for MCMMods to have members, at most 180 frames (`tiles::mods::click_now`); smoke pause-mods-save-jam / pause-mods-load-jam |
 | MCM added to a game already under way | MCM's quest is start-game-enabled; a save from before MCM was in the load order has no entry for it. Game::restore took the save's quest table whole, so the quest never started: its GameMode and MenuMode blocks never ran and the Mods page stayed empty [observed: the owner's saves of 2026-11-11 to 13, GetQuestRunning MCM 0 after the load; hypothesis: the original starts a newly added plugin's start-game-enabled quests on a load] | fixed (#2944): a load starts each start-game-enabled quest the save has no entry for (`Game::restore`); test a_load_starts_the_start_game_quests_of_plugins_added_since_the_save, smoke pause-mods-added-save / pause-mods-added-load |
 | More than 23 mods in MCM's list | MCM's loop calls SetMCMModList for every mod in MCMMods, past Mod23 too; a row past 23 wrote mod names into SubMenu1 and on, drawn over the top of the list [observed: Begin Again's 27 mods, 2026-11-13; MCM's script source] | fixed: SetMCMModList changes rows 1 to 23 only [hypothesis] |
 | MCM Extender's names that are translation keys ("$modDisplayName") | its Script Runner file translates a name whose first character is `$` from `..\MCM\Translations\<mod>.ini` (GetINIString_Cached, a path from Data\Config); the `$` test runs, but the file's path was refused for its `..` part [observed: Begin Again list 2026-11-13, the real gr_MCMExtender.txt run in a test] | fixed on PR #2336 (an INI path's `.` and `..` worked out inside Data) |
@@ -150,7 +150,7 @@ from `io()`'s `_controller`, which its StartMenu patch copies from the same glob
 [observed: the files]. Vanilla UI Plus's `globals.xml` gives `_Has360Controller` 1 with
 the note that, unlike `&xbox;`, the game updates it while playing, and its start menu
 uses it to follow a controller plugged in or out [observed: the file's comments].
-NVForever never wrote it, so the file's 1 stood: MCM was in controller mode and every
+TES4Forever never wrote it, so the file's 1 stood: MCM was in controller mode and every
 click on a mod's line or an option did nothing [observed: run base2, `_AltInput 1`, a
 click on "Just Mods" left `_selected` -1]. The engine now writes it each frame on
 `globals()` where a file gave it, 1 while a controller is connected and 0 otherwise
@@ -165,7 +165,7 @@ were laid over the first mod lines (MCM places sub-menu lines under the chosen m
 `_selected` 0 under none). The global is now written with CCC's own load index when a
 game is made [hypothesis: what JIP LN does; the comparison works with no other value].
 `iJIPCCCStartup` is left alone (at its ready value CCC calls JIP's own `CCC…` functions,
-which NVForever lacks, issue #2271).
+which TES4Forever lacks, issue #2271).
 
 ## 5. Runs
 

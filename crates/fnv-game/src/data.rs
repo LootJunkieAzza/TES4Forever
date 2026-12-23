@@ -4347,7 +4347,12 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                         a.cant_open_doors = &sig == b"CREA" && has_flag(f, "Can't Open Doors");
                         a.no_low_level = has_flag(f, "No Low Level Processing");
                         a.respawn = has_flag(f, "Respawn");
-                        a.pc_level_mult = has_flag(f, "PC Level Mult");
+                        // Oblivion's schema names bit 7 "PC Level Offset" [documented: xEdit's TES4
+                        // definitions, docs/spec-notes/oblivion-records.md §5]. It is read into the
+                        // same field so that the Oblivion code behaves as before; that code still
+                        // treats the level as New Vegas's multiplier, which the name contradicts
+                        // [hypothesis, #31].
+                        a.pc_level_mult = has_flag(f, "PC Level Mult") || has_flag(f, "PC Level Offset");
                         a.autocalc = &sig == b"NPC_" && has_flag(f, "Auto-calc stats");
                         a.autocalc_service = &sig == b"NPC_" && has_flag(f, "Autocalc Service");
                         a.no_vats_melee = has_flag(f, "No VATS Melee");
@@ -4560,7 +4565,10 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                             // pass it through `lo.to_global` (which would strip the top byte!).
                             // `GameData::build` resolves these FourCCs to their canonical `MGEF`
                             // `FormId`s once all `MGEF` `EDID`s are indexed.
-                            v.as_ref().and_then(hexid).map(FormId)
+                            // The Oblivion schema gives it as a plain 32-bit number [documented:
+                            // xEdit's TES4 EFID, docs/spec-notes/oblivion-records.md §14]; the
+                            // hex form is what a schema that calls it a FormID yields.
+                            v.as_ref().and_then(|v| hexid(v).or_else(|| v.as_u64().and_then(|n| u32::try_from(n).ok()))).map(FormId)
                         } else {
                             fid(v)
                         };
@@ -4777,10 +4785,18 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
             let mut unread = Issues::default();
             let conds: Vec<Option<Condition>> = decoded.iter().filter(|(s, _)| *s == b"CTDA").map(|(_, v)| cond(v, &mut unread)).collect();
             let field = |sub: &[u8; 4]| decoded.iter().find(|(s, _)| *s == sub).and_then(|(_, v)| v.as_ref());
-            let mut i = IdleDef::from_fields(field(b"MODL").and_then(Json::as_str), field(b"DATA"));
+            // Oblivion keeps the two the other way round [documented: xEdit's TES4 IDLE
+            // definition, docs/spec-notes/oblivion-records.md §11]: ANAM is the one
+            // animation group section byte, DATA the parent and previous idle. It has no
+            // loop counts, replay delay or flags, which then read 0 (played once).
+            let section_only = field(b"ANAM").filter(|a| a.is_number()).map(|a| serde_json::json!({ "animation_group_section": a }));
+            let mut i = IdleDef::from_fields(field(b"MODL").and_then(Json::as_str), section_only.as_ref().or(field(b"DATA")));
             i.conditions = conds.into_iter().collect();
-            // ANAM: parent and previous IDLE, file-local FormIDs (null: none).
-            let link = |k: &str| field(b"ANAM").and_then(|a| a.get(k)).and_then(hexid).filter(|l| *l != 0).and_then(map).map(FormId);
+            // ANAM (Oblivion: DATA): parent and previous IDLE, file-local FormIDs (null: none).
+            let link = |k: &str| {
+                let of = |sub: &[u8; 4]| field(sub).and_then(|a| a.get(k));
+                of(b"ANAM").or_else(|| of(b"DATA")).and_then(hexid).filter(|l| *l != 0).and_then(map).map(FormId)
+            };
             i.parent = link("parent");
             i.previous = link("previous");
             out.idle = Some(i);

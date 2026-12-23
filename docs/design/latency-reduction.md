@@ -5,7 +5,7 @@ card, which is meant to bring input to the screen sooner [hypothesis: not yet me
 either vendor's GPU]. It is the first half of #1778; FSR 3.1 frame generation, which adds
 latency that this offsets, turns it on while it runs ([frame-generation](frame-generation.md)).
 One switch, two driver techniques, each through a public Vulkan extension and with no vendor
-code in NVForever:
+code in TES4Forever:
 
 | GPU | Technique | Extension | Code |
 |---|---|---|---|
@@ -164,7 +164,7 @@ structures used, the marker values and the three commands].
   should call this function before input sampling, and exactly once between presents"
   [documented]. It goes where Anti-Lag's input call goes: right after the hand-off and the
   frame cap's wait, before the next frame's input. The semaphore is a timeline semaphore of
-  NVForever's own (`VUID-VkLatencySleepInfoNV-signalSemaphore-09361`), its value one higher
+  TES4Forever's own (`VUID-VkLatencySleepInfoNV-signalSemaphore-09361`), its value one higher
   each frame. The wait is given 100 ms [engineering choice: a driver that never signals must
   not stop the game; the line above says when that happened].
 - **The markers.** `vkSetLatencyMarkerNV` gives the driver the frame's stages, and "correct

@@ -213,7 +213,7 @@ Errors: `syntax`, `unknown_block`, `unknown_function`, `unresolved_name`,
 `unresolved_remote_variable`, `remote_variable_on_local_ref`, `bad_set_target`,
 `unknown_enum_name`, `bad_axis`, `end_without_begin`, `nested_too_deep` (an expression
 whose tree reaches `fnv_script::MAX_NESTING` = 128 levels, or a block opened inside 128
-open ones; NVForever's own limit so a mod's script cannot overflow the stack, not the
+open ones; TES4Forever's own limit so a mod's script cannot overflow the stack, not the
 editor's [decision: #7909]). Warnings: `line_too_long`,
 `variable_added`, `reference_added`, `variable_type_differs`, `unmatched_marker`,
 `stray_punctuation`. Which of these the editor really refuses is to be checked with the
@@ -227,7 +227,7 @@ that call the extender's functions at opcodes the extender assigned. Our functio
 has no such opcodes, so those bytes would not run. Rule: a unit whose bytes call an
 opcode above the highest one in the function table, or that the decoder cannot read (the
 extender's own statements have byte forms of their own [hypothesis]), and that has source,
-runs from its source compiled by NVForever, seeded with its own lists [decision; no shipped unit calls
+runs from its source compiled by TES4Forever, seeded with its own lists [decision; no shipped unit calls
 such an opcode, so the shipped game is unchanged in `auto`]. The rule agrees with the
 documented opcode ranges: the base game's run to 0x13FF, the extenders' start at 0x1400
 (xNVSE 0x1400–0x1FFF, JIP LN 0x2200–0x2FFF, JohnnyGuitar 0x3100–0x35FF [documented: NVSE
@@ -260,7 +260,7 @@ starts the game this way.
 
 **What a mod's source may hold that nothing here knows** (2026-11-12). The catalogue is the
 wiki's function pages, and mods call plugin functions that have no page. One such name
-used to fail the whole unit, which then kept bytes NVForever cannot run [observed:
+used to fail the whole unit, which then kept bytes TES4Forever cannot run [observed:
 `fnvtool ext report` over The Mod Configuration Menu 1.5 and JustAssortedMods.esp 4.6, 8 of
 63 picked units kept their bytes: MCM's main menu script, and JAM's sprint, bullet-time
 and loot-menu handlers]. In the game's compile of a unit's source (`Seed::unknown_calls`;
@@ -301,8 +301,8 @@ the editor-parity and runtime compiles keep their errors) [decision]:
   only the names seen in compiled scripts (scripts.md §2).
 
 What a load order's units came to is kept (`GameData::source_units`): the game's log
-names the functions not in NVForever (`scripts: N functions the plugins' scripts call are
-not in NVForever … `), and `fnvtool ext report <Data> <plugins…> --schema schemas/fnv`
+names the functions not in TES4Forever (`scripts: N functions the plugins' scripts call are
+not in TES4Forever … `), and `fnvtool ext report <Data> <plugins…> --schema schemas/fnv`
 prints, per plugin, the units run from source, the units that kept their bytes with the
 line and kind of their first error, and those functions with the number of units calling
 each (fnv.ext.report/1; `--detail` adds the compiler's words, which may quote the mod's
@@ -311,7 +311,7 @@ script and so stay private). A plugin outside the Data folder is given by its fu
 For a played run, the test aid `NVF_PLAY_TEST_MOD_LOG=1` (`nvf_play::mod_log`) writes the
 same per plugin into the game's log in lines that start with `mods:` [design]: the load
 order; each mod's scripts (how many use the extender and run from source, which do not
-compile, the functions and names not in NVForever); then, each once, what a mod's scripts
+compile, the functions and names not in TES4Forever); then, each once, what a mod's scripts
 ask about plugins and read (IsPluginInstalled, GetPluginVersion, IsDLLLoaded, IsModLoaded,
 GetModIndex: `fnv_game::plugin_questions`, kept only under the aid) and the first of each
 failure in a mod's script; at exit the counts per mod. The lines quote no script text.
@@ -345,7 +345,7 @@ expression parser), `vm.rs` (`xeval`).
   `expr.Function args` calls a function on a result or an element [documented: NVSE
   Expressions `.`].
 - **User-defined functions** (A11): `Begin Function {a, b}` is a block of event code
-  0x7F00, NVForever's own (`ir::FUNCTION_BLOCK`), whose parameter block lists the
+  0x7F00, TES4Forever's own (`ir::FUNCTION_BLOCK`), whose parameter block lists the
   parameter variables [documented: User Defined Function: an object script holding only
   that block, up to 15 parameters]. `Call udf args…` takes the function and up to 15
   arguments [documented: Call]; a `ref` local holding a function is passed as the
@@ -353,7 +353,7 @@ expression parser), `vm.rs` (`xeval`).
   `{params} => expr` [documented: Lambda], both an `XExpr::Lambda` whose parameters and
   variables are the enclosing script's; the block form's statements are compiled with the
   unit's own lists. [design, #2985] The block lambda's `(` may directly follow the command
-  name: `Call(begin function {params} … end) args` in NVForever has the same argument
+  name: `Call(begin function {params} … end) args` in TES4Forever has the same argument
   structure as `Call (begin function {params} … end) args`.
   [hypothesis] The original extender parses the joined form the same way; this has not been observed.
   Running them (calls, the 30-call nesting limit, SetFunctionValue) is B7/B8.
@@ -406,9 +406,9 @@ expression parser), `vm.rs` (`xeval`).
   `break` or `continue` warns and still emits its opcode so the VM leaves the block as
   `return` does [hypothesis].
 
-**NVForever's own byte forms.** The extender's own byte encodings are not known here
+**TES4Forever's own byte forms.** The extender's own byte encodings are not known here
 (extender-compat.md §5.2), and none is needed: the compiler writes the extended statements
-in a form of NVForever's own, which only its decoder reads. These forms never go into a
+in a form of TES4Forever's own, which only its decoder reads. These forms never go into a
 plugin or a save:
 
 | Form | Bytes |
@@ -521,7 +521,7 @@ From the Begin Again list (Tale of Two Wastelands, 203 plugins, smoke scenario
   Damage Fix's gr_CondDamFix.txt ships `… 0 f`]. Any other undeclared word there failed
   the whole script's compile in the original (`AuxVarSetRef "*_r" BobbyPin -1`; MCM
   Extender's gr_MCMExtender.txt line 76, and no plugin of the list has that Editor ID).
-  NVForever keeps it as its own text, so only that statement is skipped (#2275).
+  TES4Forever keeps it as its own text, so only that statement is skipped (#2275).
 
 Left with their bytes, as the source cannot be compiled to them: five result scripts whose
 classic `if` has a surplus argument (`GetObjectiveDisplayed Q 30 1 && …`), which stop the
@@ -583,15 +583,15 @@ tagged:
 
 `fnv_script::vm::XVal` is a value of the extended expressions: a number, a form, a string
 (its text) or an array (by id, B3). docs/spec-notes/ext-values.md has the documented
-rules; what NVForever decides where they are open is tagged here.
+rules; what TES4Forever decides where they are open is tagged here.
 
 - **Storage.** A `string_var` slot holds the id of the variable's own string in the
   game's `ExtStore` (`Game::ext`); 0 is none [documented: a string_var or array_var holds
   a number underneath, Array Variable; for strings hypothesis]. Assigning a string copies
   its text into the variable's string [documented: NVSE Expressions]. A string keeps at
   most 16,384 characters [documented: String Variable]. Strings and arrays are kept in
-  NVForever's save (`GameSnapshot::ext`, F1), as the original keeps them in its co-save
-  [documented: ext-save.md]; NVForever never reads or writes the original's `.nvse`
+  TES4Forever's save (`GameSnapshot::ext`, F1), as the original keeps them in its co-save
+  [documented: ext-save.md]; TES4Forever never reads or writes the original's `.nvse`
   file. Lambdas are saved with their unit's key and the instance whose variables they
   share; one whose unit is gone after a load keeps its place and fails when called.
 - **Conversions.** `$x` / ToString: a number's text (whole numbers without decimals,
@@ -674,7 +674,7 @@ rules; what NVForever decides where they are open is tagged here.
   `%.Ne` (`1.230E+005`), the `+` ` ` `-` `0` switches, `%%`, `%a`, `%i`, `%n`, `%v`,
   `%x` with its width digit, `%z`, `%{ … %}` [documented: String Formatting]. `%g` rounds
   half away from zero [hypothesis]. `%B`/`%b` write nothing [decision: no colours in
-  NVForever's console]. `%k` writes the scancode's number until the scancode table is
+  TES4Forever's console]. `%k` writes the scancode's number until the scancode table is
   in hand [hypothesis]; `%c` and `%po`/`%pp`/`%ps` take their values and write nothing
   yet. `%q`, `%r` and a bare `%e` work in every string literal [documented].
 - **String functions** (D1; ext-strings.md's table): Sv_Construct, Sv_Length (−1 for no
@@ -689,7 +689,7 @@ rules; what NVForever decides where they are open is tagged here.
 - **What the engine reports** (C5; ext-version.md): GetNVSEVersion 6, GetNVSERevision 4,
   GetNVSEBeta 0 [decision: the xNVSE 6.4 behaviour these tasks follow; how a version
   splits into the three numbers is open]. IsPluginInstalled gives 0 and GetPluginVersion
-  −1 for every plugin until NVForever has that plugin's functions [documented: −1 when
+  −1 for every plugin until TES4Forever has that plugin's functions [documented: −1 when
   absent; decision]. The `[Extenders]` switch per module is C2's.
 
 - **Events** (E1–E3; docs/spec-notes/ext-events.md). SetEventHandler (`"first"::`,
@@ -715,7 +715,7 @@ rules; what NVForever decides where they are open is tagged here.
   `engine/nvf-play/src/script.rs`, `run_scripts`) to `<stem>.fos` while leaving `GetSaveName`
   (`ext-sup4.md`) untouched [design: pending a committed original-game probe]. A firing
   point costs nothing while no handler is registered.
-- **Sessions.** NVForever starts the engine again to load a save, so every load begins a
+- **Sessions.** TES4Forever starts the engine again to load a save, so every load begins a
   new session: SetEventHandler registrations end there, and GetGameRestarted is true
   again for every script, which is when mods register them [documented: SetEventHandler,
   "register again in a GetGameRestarted test"]. Within one run a game state taken over
@@ -770,7 +770,7 @@ rules; what NVForever decides where they are open is tagged here.
   an error); `1 && iX += 5` compiles and fails when it runs.
 - **Label and GoTo** (A8): `Label n` marks a place, `GoTo n` goes on after the label of
   that number in its statement list or one around it [documented: Label; GoTo; observed:
-  probe loops/04 counts to 3]. NVForever's own opcodes 0x00F7/0x00F8, body n as i32.
+  probe loops/04 counts to 3]. TES4Forever's own opcodes 0x00F7/0x00F8, body n as i32.
 - **A failing extended condition** (`if eval`, `while`) counts as false and the script
   goes on [observed: probe loops/03 reads past a shrunk list and finishes].
 - **foreach over a form** (B5 in part): a form list gives its forms, a container or an
@@ -897,7 +897,7 @@ parity; parsing this caller does not establish B42 Optics compatibility.
 
 ### Wave 6D-5 observations: `ArrayToString`/`PrintVar`/`Ar_Dump`, `sv_Replace`, `Ref.Set`, braced/comma/box syntax, and NVSE-aware precedence
 
-- [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), fresh New Game, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 with the 10 official base masters, isolated clean-room staging copy, strictly read-only `PrintToConsole` probe in `tools/capture/nvse/catalogs/wave6d5_promote_observed.json`; zero DLL, PDB, or third-party source consulted (AnhNVSE 131), `w6d5_05_arraytostring_printvar_ardump`] `AnhNVSE 131` `ArrayToString` concatenates 6-decimal floats and single-byte string prefixes (`list=[1.0000002.000000h]`, `nmap=[20.0000001.000000]`, `emp=[]`, `nest=[9.000000]`, `null=[]`), while NVForever retains its documented `[decision]` bracketed representation: `PROBE|w6d5_05_arraytostring_printvar_ardump|list=[1.0000002.000000h]|nmap=[20.0000001.000000]|emp=[]|nest=[9.000000]|null=[]`.
+- [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), fresh New Game, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 with the 10 official base masters, isolated clean-room staging copy, strictly read-only `PrintToConsole` probe in `tools/capture/nvse/catalogs/wave6d5_promote_observed.json`; zero DLL, PDB, or third-party source consulted (AnhNVSE 131), `w6d5_05_arraytostring_printvar_ardump`] `AnhNVSE 131` `ArrayToString` concatenates 6-decimal floats and single-byte string prefixes (`list=[1.0000002.000000h]`, `nmap=[20.0000001.000000]`, `emp=[]`, `nest=[9.000000]`, `null=[]`), while TES4Forever retains its documented `[decision]` bracketed representation: `PROBE|w6d5_05_arraytostring_printvar_ardump|list=[1.0000002.000000h]|nmap=[20.0000001.000000]|emp=[]|nest=[9.000000]|null=[]`.
 - [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), fresh New Game, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 with the 10 official base masters, isolated clean-room staging copy, strictly read-only `PrintToConsole` probe in `tools/capture/nvse/catalogs/wave6d5_promote_observed.json`; zero DLL, PDB, or third-party source consulted, `w6d5p3_09_sv_replace_and_plain_str`] `sv_Replace "a|B" (svTarget = "axax")` evaluates the inline assignment and replaces in place (`2:[BxBx]`); `sv_Erase`, `sv_SubString` on `string_var`, and `sv_Split` char vs whole-delimiter match: `PROBE|w6d5p3_09_sv_replace_and_plain_str|rep(2:[BxBx])|er([abef],[ab])|sub([cde],[ef],[cdef])|sp0(3:a/b/c)|sp1(3:a/b-c)|pct=[a%b%%c]`.
 - [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), fresh New Game, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 with the 10 official base masters, isolated clean-room staging copy, strictly read-only `PrintToConsole` probe in `tools/capture/nvse/catalogs/wave6d5_promote_observed.json`; zero DLL, PDB, or third-party source consulted (JIP LN NVSE 57.30), `w6d5p2_30_ref_set_and_remote_var_fixed`] `rDocRef.Set iLocal to 42` compiles and sets `iLocal = 42`; `HasVariable`/`GetVariable` return `0` for missing vars and null refs; `GetFormFromMod` returns `0` on empty/unloaded plugins and accepts leading zeros and `0x`: `PROBE|w6d5p2_30_ref_set_and_remote_var_fixed|refSet(cmp=1,val=42)|var(hvM=0,hvN=0,gvM=0)|gfm(emp=0,bad=0,padEq=1,0xEq=1)`.
 - [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), fresh New Game, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 with the 10 official base masters, isolated clean-room staging copy, strictly read-only `PrintToConsole` probe in `tools/capture/nvse/catalogs/wave6d5_promote_observed.json`; zero DLL, PDB, or third-party source consulted (JIP LN NVSE 57.30), `w6d5p2_33_braced_comma_box_fixed`] `ar_List {10, 20}` (`2`), joined `Call(begin function {int iA} ... end) 5` (`12`), comma immediately after function name (`ListGetNthForm, rFlst, 0` -> `1`), and `&` boxing after comma (`Call fn, &iVal` -> `42`) all compile and run, while braced arithmetic `call fn {1 + 2, 3 * 4}` fails compile: `PROBE|w6d5p2_33_braced_comma_box_fixed|arith(0:-9)|arlist(1:2)|joined(1:12)|comma(1:1)|box(1:42)`.

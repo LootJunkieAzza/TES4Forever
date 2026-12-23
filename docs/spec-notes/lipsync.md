@@ -365,7 +365,7 @@ about 20 units tall).
   morph (by name is the plain reading), at what weight, how fast it comes and goes, and
   how it combines with the `.lip` weights.
 
-## 5. What the runtime does (`nvforever --play`)
+## 5. What the runtime does (`tes4forever --play`)
 
 `engine/nvforever/src/lips.rs`. While `nvf_play::voice` reports a response being said
 (with or without sound: `--no-voice` keeps the timing), and its sound has a `.lip`, and
@@ -436,7 +436,7 @@ weights (screenshots of single morphs; not a game behaviour); the expression nam
 
 ### 5.3 The face between lines (blinks and eyes) [design]
 
-NVForever design, not captured: the original's blinks and eye movements outside speech
+TES4Forever design, not captured: the original's blinks and eye movements outside speech
 were not measured. Every drawn living NPC with a face rig within 700 units of the camera
 (about 10 m; the face is too small to see further) [design]:
 
@@ -497,7 +497,7 @@ for those morphs (smoke `face-morphs-asked`; not a game behaviour).
 ## 6. Open
 
 **Owner's comparison, 2026-10-10.** The owner watched Doc Mitchell's lines in
-`nvforever --play --new-game` with sound and reported the lip sync "identical to the base
+`tes4forever --play --new-game` with sound and reported the lip sync "identical to the base
 games" [observed: owner, by eye and ear against the original game; Doc Mitchell's lines
 only]. For those lines this supports the 30 frames per second timing, the start-frame
 offset and the mouth shapes as applied. It is not a frame-by-frame measurement, and it
@@ -521,7 +521,7 @@ emotions) or about other heads (female, old, child, ghoul).
 - Blinks and eye movement between lines (§5.3) are a design, not the original's.
 - The 588 sounds without a `.lip` (the face stays at rest), and the `.lip` files of
   voices without a human head (robots, Mr. House's screen): what the game does with
-  them is not known; §6.1 is what NVForever does with them.
+  them is not known; §6.1 is what TES4Forever does with them.
 
 ### 6.1 Speakers without a face: the `Talking` sequence (issue #1081)
 

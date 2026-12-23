@@ -13,7 +13,7 @@
   both functions return `ar_Null` (`0` / `ar_Size == -1`) rather than an empty
   allocated array.
 
-## NVForever mapping and open questions
+## TES4Forever mapping and open questions
 
 - [design] `Game::followers_of(leader)` collects living, present (`Game::present`),
   non-player actors whose currently selected package (`RefExtra::current_package`)

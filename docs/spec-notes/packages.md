@@ -235,7 +235,7 @@ every PACK and IDLM subrecord of the six masters decodes with nothing left over
   `XLKR`, no enable parent; nothing in FalloutNV.esm gives it a link) ran
   `DefaultFollowLinkedClose` `0x000A471B`, the first package of its list, GetCurrentAIPackage
   type 1, at its editor position in all four samples of two captures, past
-  `DefaultPatrolWeaponDrawn` and `DefaultSandboxEditorLocation512`]. NVForever:
+  `DefaultPatrolWeaponDrawn` and `DefaultSandboxEditorLocation512`]. TES4Forever:
   `PackageDef::needs_linked_ref` (`crates/fnv-game/src/package.rs`) leaves Follow out of
   the skip, and the Follow's goal is "stay here" (`crates/fnv-ai/src/goal.rs`, `follow`).
 - Travel, Guard, Sandbox and the other types located at or aimed at a missing linked
@@ -367,7 +367,7 @@ location, in cell (radius ignored), near reference; the radius is editable.
   keeps a sandboxing NPC from repeating an action on the same object until that many
   seconds have passed [documented: GECK wiki, iSandBoxPreventRepeatedActionTime]. The
   page does not say when the seconds start (the action's start or its end) or what the
-  NPC does in the meantime when nothing else is open. NVForever does not read this
+  NPC does in the meantime when nothing else is open. TES4Forever does not read this
   setting: its own rule for the object just used, and for the only object open
   (60 s, issue #1505), is a design choice under the maintainer's review
   (docs/design/actor-behaviour.md §5.5, docs/owner-review.md; observer check 114 asks the original).
@@ -458,7 +458,7 @@ location, in cell (radius ignored), near reference; the radius is editable.
   [design, #2027]. How often and how far it moves is ours (observer check 115).
 - **Follow / Accompany / Escort**: keep a distance to a target actor (follow walks
   behind it; accompany paths to its destination; escort leads it to a destination);
-  follow can have start and end locations. NVForever does not carry out a Follow's
+  follow can have start and end locations. TES4Forever does not carry out a Follow's
   start or end location or its PKFD trigger radius yet (#7047): which of PLDT and PLD2
   holds which location is not recorded here, no Follow package of the masters has a
   PLD2 (§2), and what the trigger radius sets off is not documented beyond its xEdit name.
@@ -487,7 +487,7 @@ location, in cell (radius ignored), near reference; the radius is editable.
     the activate distance.
   - **Do Not Control Target Movement** off: with a trigger location the target "will
     walk towards that location when the dialogue package starts", without one it "will
-    stand still and wait for the actor to reach the activation distance". NVForever
+    stand still and wait for the actor to reach the activation distance". TES4Forever
     never walks the player [design: owner decision 2026-12-10, #7293: the flag is read
     as moving an NPC target only; before, the player was walked into the trigger
     location (#2465), and once took the player's controls for a 1,000-unit walk after
@@ -808,7 +808,7 @@ another" (§3); the Patrol and Ambush packages located near a linked reference n
 ambush location, then will drop out of combat and perform the normal package behavior"]:
 - It goes to location 1 and lies in wait there. A detected enemy inside location 2 (the
   trigger location, read as a Dialogue package's: `Trigger`, §3) sets it off: it starts
-  combat with it and its goal is met. NVForever checks that both the measured and current
+  combat with it and its goal is met. TES4Forever checks that both the measured and current
   positions are inside the trigger, that the trigger is in the same place and orientation
   as when the enemy was detected, and that player detection is enabled for a player
   target. Ordinary detection outside the trigger and noise leave the actor waiting, while a
@@ -1068,7 +1068,7 @@ different thing: `fnv_ai::alert`); ForceFlee]:
   far away. So the procedure of a loaded actor is what it is doing inside the package (the
   wiki's note, "a single package can contain several possible procedures" [documented:
   GECK wiki GetCurrentAIProcedure]); out of the high process it reads the package's own.
-  How NVForever maps its AI's doings onto these codes: `fnv_game::functions::ai_state::package_procedure`
+  How TES4Forever maps its AI's doings onto these codes: `fnv_game::functions::ai_state::package_procedure`
   (walking to a spot of the sandbox 7, to an object 0; the getting-up 21 held until the
   next thing begins) [hypothesis for the split between 7 and 0 while walking, which the
   samples do not tell apart by destination].
@@ -1080,7 +1080,7 @@ different thing: `fnv_ai::alert`); ForceFlee]:
   DefaultSandboxEditorLocation256 by AddScriptPackage kept it for 1.5 game hours, 1,290
   samples, with no OnPackageStart, OnPackageChange or OnPackageDone], and "On End idle
   only works for packages which have a 'done' state" [documented: GECK wiki,
-  Category:Packages]. In NVForever (`PackageType::has_done_state`,
+  Category:Packages]. In TES4Forever (`PackageType::has_done_state`,
   `Game::package_goal_met`) a package of those types never meets its goal:
   - no end script or OnPackageDone on arrival;
   - a script package of that type stays until it is removed or replaced;
@@ -1156,7 +1156,7 @@ whether the place the package sends it to can be reached from where the actor is
 of each kind of failure). Doors and locks as authored; schedules, conditions and quest
 state are ignored.
 
-In the engine: `nvforever --npc-packages ACTOR[,ACTOR…] [--npc-timescale T]
+In the engine: `tes4forever --npc-packages ACTOR[,ACTOR…] [--npc-timescale T]
 [--follow-npc]` (docs/design/actor-behaviour.md §5.4).
 
 Sandboxing: `fnv_ai::sandbox` (`Allowed`, `Doing`, `Sandbox`), rules and flags in
@@ -1260,7 +1260,7 @@ packages, packages in no list, placed actors whose base lists packages).
   or does the conversation open from 343 units? Is the player held meanwhile ("Do Not
   Control Target Movement" off)? Also: what a stored distance of 0 means, how fast an
   actor goes up to its target, whether a package whose conversation is over starts
-  again while it stays valid (NVForever: the actor chooses again as the conversation
+  again while it stays valid (TES4Forever: the actor chooses again as the conversation
   ends and leaves that list package out while its conditions pass, until ResetAI,
   `Game::let_go_talked_package` [hypothesis, from the data: Camp McCarran's
   V22AngelaWilliamsTalkTrigger, SCPT 0x0017B776, takes the controls every frame
@@ -1964,4 +1964,4 @@ decode / script decompile`, FalloutNV.esm; the game runs of smoke
 - **`TravelToRef` & `MoveAwayFrom`** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8_06_travel_to_ref_and_move_away_from`: `PROBE|w6d8_06_travel_to_ref_and_move_away_from|trvP=1 trvEqS=0 trvI=0 ai1=1 pr1=11 tDoor=0 mvP=1 mvI=0 ai2=-1 pr2=-1 aiAfterRem=-1`]: `TravelToRef` starts a travel package distinct from the actor's static package (`trvP=1 trvEqS=0 ai1=1 pr1=11`).
 - **`SetPackDuration` & single-frame `ResetAI` note** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8_07_set_pack_duration_and_reset_ai`: `PROBE|w6d8_07_set_pack_duration_and_reset_ai|isA=1 isB=1 al0=1 isC=1 al1=1 ai1=36`]: in a single-frame console probe immediately after `AddScriptPackage` + `SetAlert 1`, `ResetAI` left both the script package and alert state active (`isC=1 al1=1 ai1=36`); recorded for reference while preserving existing GECK-documented `ResetAI` behavior.
 - **`SetAlert 1` weapon draw & AI code** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8_08_set_alert_weapon_out_and_ai_codes`: `PROBE|w6d8_08_set_alert_weapon_out_and_ai_codes|a0=0 w0=0 ai0=0 a1=1 w1=0 ai1=0 pr1=0 a2=1 w2=1 ai2=36 pr2=0 a3=0 ai3=36`]: after ticks, `SetAlert 1` drew the NPC's weapon (`w2=1`) while keeping `SANDBOX` (`ai2=36`) rather than switching to `SEARCH (29)`.
-- **`GetPackageTarget` & AI codes across Follow / Sandbox / Dialogue** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8_12_package_target_follow_vs_sandbox_and_csty`: `PROBE|w6d8_12_package_target_follow_vs_sandbox_and_csty|folT=1 folAi=1 folPr=11 sbxT=0 sbxAi=36 sbxPr=0 dlgT=1 dlgAi=34 dlgPr=0`]: Follow (`folT=1 folAi=1 folPr=11`), Sandbox (`sbxT=0 sbxAi=36 sbxPr=0`), and Dialogue (`dlgT=1 dlgAi=34 dlgPr=0`) match NVForever's AI procedure and package target mapping.
+- **`GetPackageTarget` & AI codes across Follow / Sandbox / Dialogue** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8_12_package_target_follow_vs_sandbox_and_csty`: `PROBE|w6d8_12_package_target_follow_vs_sandbox_and_csty|folT=1 folAi=1 folPr=11 sbxT=0 sbxAi=36 sbxPr=0 dlgT=1 dlgAi=34 dlgPr=0`]: Follow (`folT=1 folAi=1 folPr=11`), Sandbox (`sbxT=0 sbxAi=36 sbxPr=0`), and Dialogue (`dlgT=1 dlgAi=34 dlgPr=0`) match TES4Forever's AI procedure and package target mapping.

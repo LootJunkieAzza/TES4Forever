@@ -2,7 +2,7 @@
 
 [observed: own authored native_builtin_settings_24 public-script query, 2026-11-12] GetGameSetting fAVDSkillLuckBonusMult returned 0.5 in the recorded private reference fixture without a GMST override. The one result row and end record completed; later automatic-shutdown behavior does not turn this into native-client stability acceptance.
 
-[observed: crates/fnv-game/src/actor_values.rs] The existing NVForever skill calculation already uses 0.5 for this setting. The public getter's fallback table lacks that entry.
+[observed: crates/fnv-game/src/actor_values.rs] The existing TES4Forever skill calculation already uses 0.5 for this setting. The public getter's fallback table lacks that entry.
 
 [hypothesis] Add only the measured default through the existing getter fallback table. Loaded GMST records and session updates retain precedence; unknown names retain the existing failure. The authored functions-module regression checks 0.5 with no override, 0.75 loaded, 0.25 after a session update, and an unknown setting. These are narrow getter/precedence checks, not an audit of undocumented built-ins.
 

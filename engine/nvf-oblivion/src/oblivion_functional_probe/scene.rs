@@ -170,7 +170,7 @@ impl Survey {
             }
         }
         if id == "plaza" && tick == 10 {
-            // `ICMarketStreet01` center in `ICMarketDistrict02` (verified in Oblivion.esm:
+            // `ICMarketStreet01` center in `ICMarketDistrict02` ([hypothesis]
             // [32960, 70784, 3584]), framed north along the paved central street.
             crate::oblivion_test_aid::dispatch_capture(
                 world,
@@ -518,7 +518,7 @@ pub(super) fn masonry(
         else {
             continue;
         };
-        // [observed: Oblivion.esm STAT records by the market street]
+        // [hypothesis] STAT records by the market street
         let name = base.edid.unwrap_or_default().to_ascii_lowercase();
         cobbles += usize::from(name.starts_with("icmarketstreet") || name.contains("cobble"));
         slabs += usize::from(

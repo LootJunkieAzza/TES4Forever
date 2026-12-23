@@ -221,7 +221,7 @@ conditions are run on.
     alternates songs with whole segments (eight or more in 120 lines, each line once,
     each ending with its line back to RadioHello), RadioBMSegment12 among them.
 
-## 6. Playback (`nvforever --play`, `nvf-play` `radio.rs`)
+## 6. Playback (`tes4forever --play`, `nvf-play` `radio.rs`)
 
 - A receiver plays while it is on (§4), enabled, not destroyed, its station has a
   placed reference, and the player is within the template's maximum distance of it. It
@@ -371,7 +371,7 @@ No texts are printed.
   `fDBVoiceAttenuationIn2D=2.0`, `iRadioUpdateInterval=250`. What they do is a
   hypothesis (a radio slider at half the effects', the radio lowered to half during
   conversations, 2D voice lines 2 dB down, the radio looked at every 250 ms). None is
-  applied: NVForever does not read the game's INIs (install-layout.md).
+  applied: TES4Forever does not read the game's INIs (install-layout.md).
 
 ## 11. Open and not built
 

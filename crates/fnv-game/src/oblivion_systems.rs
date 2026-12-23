@@ -1,14 +1,22 @@
-//! Oblivion (TES4) Wave 2.4 gameplay systems:
+//! Oblivion (TES4) gameplay systems:
 //! - Radiant AI daily schedule evaluation & `PGRD` linked-pathpoint sync
 //! - Crime / bounty / guard arrest loop (`PayGold`, `PayFineThief`, `GoToJail`, `ResistArrest`, `Yield`)
 //! - Disposition & Speechcraft 4-wedge Persuasion Wheel + Bribe
 //! - Tumbler Lockpicking minigame (Very Easy..Very Hard, NeedsKey, Skeleton Key, Auto-Attempt)
-//! - Mercantile barter/haggle, Training (`5` sessions/level cap), Sleep/Wait, Horses & Fast Travel
+//! - Mercantile barter/haggle, Training (sessions-per-level cap), Sleep/Wait, Horses & Fast Travel
 //!
 //! Strictly gated to Oblivion (`Game::is_oblivion()` / `HeaderFormat::Tes4`).
 //! Fallout: New Vegas and TTW behavior is completely untouched.
 
 use crate::game::Game;
+
+/// A TES4 creature's kind, the first byte of its `CREA` `DATA`: 0 creature, 1 daedra,
+/// 2 undead, 3 humanoid, 4 horse, 5 giant [documented: xEdit `wbDefinitionsTES4.pas`,
+/// CREA `DATA` "Type"; docs/spec-notes/oblivion-creature-type.md]. Read into
+/// `ActorDef::creature_type` by the schema's `type` field.
+pub const TES4_CREATURE_UNDEAD: i64 = 2;
+/// See [`TES4_CREATURE_UNDEAD`].
+pub const TES4_CREATURE_HORSE: i64 = 4;
 pub use fnv_oblivion::systems::*;
 use crate::oblivion_rpg::{
     OblivionSkill, BASE_SKILL_MAX, CLASS_FLAG_GUARD, MAJOR_SKILL_UPS_PER_LEVEL,
@@ -207,9 +215,6 @@ fn next_lcg(state: &mut u64) -> u64 {
     *state
 }
 
-/// Imperial City Prison interior `CELL` FormID `[observed: Oblivion.esm]`.
-pub const CELL_IC_PRISON: FormId = FormId(0x0003_8EE7);
-
 /// Confiscates all tracked stolen items from `FormId::PLAYER_REF` into the canonical
 /// `game.oblivion_world.evidence_chest`, returning the number of confiscated item stacks.
 pub fn confiscate_stolen_to_evidence(game: &mut Game<'_>) -> usize {
@@ -238,26 +243,14 @@ pub fn confiscate_stolen_to_evidence(game: &mut Game<'_>) -> usize {
     removed_stacks
 }
 
-/// Resolves the destination `(cell, pos, rot_z)` for `GoToJail` / `OP_GOTO_JAIL`:
-/// 1. Explicit `game.oblivion_scripts.jail_cell_override`
-/// 2. Placed `"PrisonMarker"` / `"ICPrisonMarker"` reference in the loaded data
-/// 3. `CELL_IC_PRISON` (`0x00038EE7`) if present in `world.placed`
+/// Resolves the destination `(cell, pos, rot_z)` for `GoToJail` / `OP_GOTO_JAIL`: the
+/// explicit `game.oblivion_scripts.jail_cell_override`, else none.
 pub fn resolve_jail_destination(game: &Game<'_>) -> Option<(FormId, [f32; 3], f32)> {
     if let Some(cell) = game.oblivion_scripts.jail_cell_override {
         return Some((cell, [0.0, 0.0, 0.0], 0.0));
     }
-    for edid in ["ICPrisonMarker", "PrisonMarker", "ICPrisonPlayerMarker"] {
-        if let Some(marker) = game.data.by_edid(edid) {
-            if let Some(placed) = game.world.placed.get(marker) {
-                if let Some(cell) = placed.cell {
-                    return Some((cell, placed.pos, placed.rot[2]));
-                }
-            }
-        }
-    }
-    if game.world.placed.by_cell.contains_key(&CELL_IC_PRISON) {
-        return Some((CELL_IC_PRISON, [0.0, 0.0, 0.0], 0.0));
-    }
+    // No jail is named here by FormID or EditorID (#53): where an arrest leads is the
+    // load order's to say. Which record says it is not written down yet `[hypothesis]`.
     None
 }
 

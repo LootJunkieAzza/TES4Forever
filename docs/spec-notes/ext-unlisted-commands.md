@@ -5,7 +5,7 @@ catalogue (`schemas/script/functions.json`) had no row for them and a mod's call
 to nothing ("no entry"). The owner's two mod lists, Blue Moon (MO2 `D:\Modlists\ABM`,
 profile "1 - A Blue Moon 2.0") and High and Dry (`D:\Modlists\HighDry`, profile
 "1 - Normal"), call 33 of them. This note says what each does in the original game, in
-our words, and what NVForever does. Code: `crates/fnv-game/src/nvse_unlisted.rs`; the
+our words, and what TES4Forever does. Code: `crates/fnv-game/src/nvse_unlisted.rs`; the
 catalogue rows come from `PAGELESS` in `tools/capture/script_functions.py`.
 
 ## 1. Sources and how they were found
@@ -58,7 +58,7 @@ GetTeammateUsingAmmo is called by no script; it is built with its setter.
 - `ref.RemoveLight node` takes that node's light away and gives 0 whether or not there was
   one [observed: cmd1.light.remove, remove2; cmd2.light.children.after back to 13].
 
-NVForever: the node goes into the script's NIF mirror at once (`Game::attach_light_now`),
+TES4Forever: the node goes into the script's NIF mirror at once (`Game::attach_light_now`),
 so JIP's NIF block functions see it, and the engine draws it as a point light with the
 LIGH's colour, brightness and radius, as a muzzle flash's light is drawn
 (`engine/nvforever/src/nif_mirror.rs`, `SceneEdit::Light`). One light per node: a second
@@ -79,7 +79,7 @@ and 1 ten frames later) and UnequipItem still unequips [observed: cmd4.equip.loc
 equip.locked.after, unequip.locked.after, in both saves]. (cmd1's lockequip.equipped read
 0 one frame after EquipItem in the gas station's save, 1 in the airport's: the equip was
 still under way.) The CCC mod sets it from its "managed gear" option, so it probably holds
-back the actor's own choices of what to wear or wield [hypothesis]. NVForever keeps the
+back the actor's own choices of what to wear or wield [hypothesis]. TES4Forever keeps the
 switch per actor (`Game::equipment_locked`) and changes nothing else until that is seen.
 
 ### 2.3 GetTeammateUsingAmmo, SetTeammateUsingAmmo
@@ -87,21 +87,21 @@ switch per actor (`Game::equipment_locked`) and changes nothing else until that 
 Every actor reads 1 until a script sets it; the setter answers 0 and the getter then reads
 what was set [observed: cmd1.teamammo.*]. The name and the CCC mod's own setting ("infinite
 ammo") say 0 means a teammate fires without spending ammunition [hypothesis]. NPCs in
-NVForever fire without ammunition anyway (owner decision 2026-10-17,
+TES4Forever fire without ammunition anyway (owner decision 2026-10-17,
 `engine/nvforever/src/npc_combat.rs`), so the flag is kept and read back, nothing more.
 
 ### 2.4 KillActorAlt
 
 `actor.KillActorAlt [killer]` kills the actor, the killer recorded, and answers 0
 [observed: cmd1.kill.alt, kill.dead 1, kill.killer the player]. How it differs from
-KillActor was not seen. NVForever kills as KillActor does, without its essential-actor
+KillActor was not seen. TES4Forever kills as KillActor does, without its essential-actor
 knock-out [hypothesis].
 
 ### 2.5 MoveAwayFromPlayer, RefreshAnimData
 
 Both answer 0 [observed: cmd1.moveaway, cmd1.refreshanim.*]. After MoveAwayFromPlayer a
 placed Doc Mitchell came no farther from the player in about 4 s; he walked as his package
-took him (206, then 125 and 134 units) [observed: cmd3.moveaway.*]. NVForever: no move for
+took him (206, then 125 and 134 units) [observed: cmd3.moveaway.*]. TES4Forever: no move for
 MoveAwayFromPlayer. `RefreshAnimData` immediately re-evaluates the calling actor's
 `AnimGroupOverride` folder entries (`Game::refresh_anim_folders_for`) and queues a
 transient one-shot invalidation (`Game::take_player_anim_refresh` /
@@ -112,7 +112,7 @@ transient one-shot invalidation (`Game::take_player_anim_refresh` /
 ### 2.6 GetHitNode
 
 A string: `NULL` for an actor no hit has struck [observed: cmd1.hitnode.doc]. A hit's node
-was not probed. NVForever: the body part node (BPNN) of the last hit's location in a
+was not probed. TES4Forever: the body part node (BPNN) of the last hit's location in a
 creature's body-part data, else `NULL` [hypothesis].
 
 ## 3. References
@@ -153,13 +153,13 @@ numbers follow [observed: cmd3.crate.badform, crate.short, cmd1.movetopos.bad]. 
 of an interior to a worldspace position, the original left the crate with no cell at all
 [observed: cmd3.crate.goodsprings.cell, crate.bare.cell 00000000 in the gas station's
 save]; from outdoors the same move worked [observed: the airport's save, cell 000DEB16].
-NVForever puts the reference in the exterior cell at that position either way [decision:
+TES4Forever puts the reference in the exterior cell at that position either way [decision:
 a reference with no cell helps no script].
 
 ### 3.3 DisableScriptedActivate
 
 Answers 0 for 1 and 0 [observed: cmd1.scriptedact.*]. What it stops was not probed (the
-name says the reference's OnActivate block [hypothesis]). NVForever keeps the switch only.
+name says the reference's OnActivate block [hypothesis]). TES4Forever keeps the switch only.
 
 ### 3.4 GetConditionDamagePenalty
 
@@ -186,7 +186,7 @@ SUP NVSE 855 [observed: probe `w6d4p2_19_ccc_queries_and_ascii_fixed`
 
 ToggleDetectionFix and ToggleIgnoreLockedDoors answer 0 [observed: cmd1.detfix.*,
 lockeddoors.*]. Their effects (a detection fix, pathing through locked doors) cannot be read
-back by a script and were not measured. NVForever keeps each switch per reference and
+back by a script and were not measured. TES4Forever keeps each switch per reference and
 changes nothing else.
 
 ## 5. Companions Command & Control
@@ -219,7 +219,7 @@ A string naming where the reference is: indoors the cell's name with one word be
 cell no map region names a compass direction and the nearest map marker (`Legate's
 Camp`), and a phrase of its own for a reference with no cell [observed: cmd1.locname.* in
 both saves, cmd2.locname.pete, cmd3.crate.*.name]. The words are the original's and in no
-data file, so NVForever writes its own (CLAUDE.md, strings): "inside" and "around" before
+data file, so TES4Forever writes its own (CLAUDE.md, strings): "inside" and "around" before
 the name, "near" before the nearest map marker (without a direction), "somewhere unknown"
 with no cell.
 
@@ -228,7 +228,7 @@ with no cell.
 The reputation (REPU) of the first of the base's factions that counts towards one: Doc
 Mitchell and Easy Pete both gave RepNVGoodsprings; the player and a crate 0 [observed:
 cmd2.rep.*]. On a base form instead of a reference the original returned the form itself
-[observed: cmd2.rep.boone]; NVForever reads the base's factions there too.
+[observed: cmd2.rep.boone]; TES4Forever reads the base's factions there too.
 
 ### 5.5 The CCC mod's HUD and orders
 
@@ -238,11 +238,11 @@ and CCCRunResultScripts answer 0 [observed: cmd2.setfloat … runresult]. The mo
 pass them its HUD settings by index and its orders to the companions (its HUD file
 `cccHUD.xml` has traits such as `_NumHired` and `_Layout` that match the variables passed).
 CCCLoadNCCS and CCCOnLoad were not called in those unmodded runs (they expect the mod's
-data). Previously, NVForever answered 0 and changed nothing [decision: until the mod's
+data). Previously, TES4Forever answered 0 and changed nothing [decision: until the mod's
 plugin can be loaded in the original, see §6]; that placeholder decision is now superseded
 for the HUD bridge by live observation with the mod loaded below.
 
-NVForever implements a clean-room `CCC*` HUD bridge in `crates/fnv-game/src/nvse_jip_ccc.rs`
+TES4Forever implements a clean-room `CCC*` HUD bridge in `crates/fnv-game/src/nvse_jip_ccc.rs`
 (JIP LN and JIP CC&C DLLs and C++ source were not consulted):
 
 - `CCCOnLoad`, `CCCSetFloat`, `CCCSetString`, and `CCCSetTrait` map all
@@ -267,7 +267,7 @@ NVForever implements a clean-room `CCC*` HUD bridge in `crates/fnv-game/src/nvse
   - `PROBE|w6d14_jip_ccc_wrap_115_118|plain=2115,2116,2117,2118|wrap=-999,-999,-999,-999`
   - `PROBE|w6d14_jip_ccc_dynamic|bav=[jazzisparis\ccc\avatar_boone.dds]|bnm=[Boone]|gav=[jazzisparis\ccc\avatar_male.dds]|cmd=7|hp(100,50,25,dead)=64.00,32.00,16.00,0.00|dist(near,4000,4200,diff)=0,0,0,1|act(def,w0,w1,f0,f1,t7,t13,cbt,icbt)=99,99,99,99,99,7,13,5,1`].
 - On cold save loads directly into gameplay (bypassing the Main Menu startup stage that
-  injects the prefab), NVForever lazily injects `data\menus\prefabs\jazzisparis\cccHUD.xml`
+  injects the prefab), TES4Forever lazily injects `data\menus\prefabs\jazzisparis\cccHUD.xml`
   when `HUDMainMenu\JIPCCCHUDDisplay` is absent and loads `config\ccc_avatars.ini` once per
   session on the first `CCC*` bridge call, leaving unmodded vanilla sessions untouched
   [design].

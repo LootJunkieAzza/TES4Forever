@@ -1,6 +1,6 @@
 # Billboard nodes of placed models (#2549)
 
-How NVForever draws a `NiBillboardNode` of a model placed in the world, an effect model
+How TES4Forever draws a `NiBillboardNode` of a model placed in the world, an effect model
 or a model enabled by a script. Implemented in `engine/nvf-assets/src/model.rs`
 (`Billboard`, `BakedBillboards`, `Rig::spawn_playing`) and `engine/nvforever/src/world.rs`
 (`face_camera`).
@@ -45,7 +45,7 @@ So the glow card is meant to face the viewer; drawn in the file's pose it is a
 horizontal sheet 15 units above the flame base, seen nearly edge-on from standing
 height: the line of the reports [observed: issue #2549 screenshots].
 
-## 3. What NVForever did and does
+## 3. What TES4Forever did and does
 
 Before #2549 only effect models (`shot_fx`: muzzle flashes, impacts, explosions) and
 creature parts that play themselves turned their billboard nodes; a placed model drew its

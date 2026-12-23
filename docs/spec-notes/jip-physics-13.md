@@ -28,7 +28,7 @@ GetAngularVelocity]; mass in kilograms [documented: GetCollisionObjProperty].
 
 ## 1. Velocities, layers, properties
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetAngularVelocity, SetAngularVelocity `node axis [v]` | the node's moving body, world axes [hypothesis: the page names no axes for these] |
 | GetAngularVelocityAlt, SetAngularVelocityEx `node x y z [global]` | local axes unless the flag [documented]; returns 0 and leaves the output variables unchanged without a moving body or on a missing node [documented; observed: 2026-11-24, FNV 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, `GSDocMitchellHouse` (`0x00103DF9`), `DocMitchellRef` (`0x00104C0F`), committed probe `w6_t1_05_velocities_jip` (`tools/capture/nvse/catalogs/wave6_t1_jip_velocities.json`): `ang=0(111.0,222.0,333.0)\|angM=0(111,222,333)`] |
@@ -41,20 +41,20 @@ GetAngularVelocity]; mass in kilograms [documented: GetCollisionObjProperty].
 
 ## 2. Contacts, ground, materials
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetContactRefs, GetHasContact `ref/list`, GetHasContactBase `base/list`, GetHasContactType `type` | the references the reference's colliders touch (contact distance 0.5 or less) [documented]; type codes GetType's [documented: Form Type IDs] |
-| GetHasPhantom | 0 [observed: Doc Mitchell, against the page's "always return 1 when called on an actor"; in isolated clean-room staging Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, read-only probe `w6d2p4_48_jip13_physics_layers_props_and_moves` (`tools/capture/nvse/catalogs/wave6d2_jip_lutana_observed.json`): `PROBE\|w6d2p4_48_jip13_physics_layers_props_and_moves\|ov=0.00\|col=0/0.0\|ph=1,1\|ufZ=0\|rcm=0\|pac=1,mtnBad=0\|ch=0` returned `1` for `Player` and `DocMitchellRef`; zero DLL, PDB, or third-party source consulted; decision for objects: NVForever keeps no phantom shapes but water's] |
+| GetHasPhantom | 0 [observed: Doc Mitchell, against the page's "always return 1 when called on an actor"; in isolated clean-room staging Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, read-only probe `w6d2p4_48_jip13_physics_layers_props_and_moves` (`tools/capture/nvse/catalogs/wave6d2_jip_lutana_observed.json`): `PROBE\|w6d2p4_48_jip13_physics_layers_props_and_moves\|ov=0.00\|col=0/0.0\|ph=1,1\|ufZ=0\|rcm=0\|pac=1,mtnBad=0\|ch=0` returned `1` for `Player` and `DocMitchellRef`; zero DLL, PDB, or third-party source consulted; decision for objects: TES4Forever keeps no phantom shapes but water's] |
 | GetGroundMaterial | -1 for a non-actor or in the air [documented]; else a ray 24 units down from the feet: its material in the page's table, 0 stone to 9 hollow metal, by the impact material the collision code stands for (`fnv_combat::fx::impact_material`) [hypothesis]; the terrain dirt [design] |
 | GetObjectUnderFeet | what that ray meets, none for the terrain [documented] |
-| GetRayCastMaterial `[flag] [node]` | a ray from the reference (64 above an actor's feet) along its facing; -1 for no hit [documented]; the flag and node are not used [decision: NVForever's casts meet everything but the player] |
+| GetRayCastMaterial `[flag] [node]` | a ray from the reference (64 above an actor's feet) along its facing; -1 for no hit [documented]; the flag and node are not used [decision: TES4Forever's casts meet everything but the player] |
 | IsGrabbable | a moving body of 100 kg or less, not an actor [hypothesis: the grab's walking limit, `nvf_play::grab`] |
 | ToggleObjectCollision `on` | every collider of the reference off or back on [documented] |
 | SetLocalGravityVector `x y z` | the moving bodies' gravity, game units a second squared [documented]; for the exteriors, or for the interior the player is in until the player leaves it [documented: "reset once the cell is reloaded"]; the characters keep their own fall [decision] |
 
 ## 3. Pushes and travel
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | PushActorAwayAlt `force [x y z]` | knocked down and thrown away from (negative: toward) the actor's place moved by the offsets [documented]; not the dead [documented]; PushActorAway's speed for the force, 30 units a second per point [hypothesis] |
 | PushActorNoRagdoll `force angle [ref]` | shoved along the Z angle, or away from the reference, without a fall [documented]; the same speed, slowing to rest over SetVel's 0.5 s [hypothesis] |
@@ -63,7 +63,7 @@ GetAngularVelocity]; mass in kilograms [documented: GetCollisionObjProperty].
 
 ## 4. Moves and rotations
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | MoveToNode `ref node [x y z]` | to the node's place in the target's 3D plus the offsets [documented]; 0 while the target's tree is not known yet (its first ask) [hypothesis] |
 | MoveToReticle `[range] [x y z]` | to the reticle's point within the range, `10,000` by default, plus the offsets [documented: [GECK wiki MoveToReticle, rev. 31518](https://geckwiki.com/index.php?title=MoveToReticle&oldid=31518)]; the omitted-range probe hit the wall ahead and returned `1`; an explicit range of `0` places the reference at the camera/reticle ray origin plus offsets and returns `1` (does not default to `10,000`); a negative finite range (`-100`) raycasts backward along `-dir` up to `|range|` units and places at the hit point plus offsets, returning `1` [observed: Fallout: New Vegas `1.4.0.525` (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30` (`5730`), `2026-12-08`, `GSDocMitchellHouse`, pure stock `FalloutNV.esm` only, isolated clean-room staging copy, aiming `-X` with `player_pos=(2351.982, 1603.601, 7360.351)` and camera origin `(2355.723, 1603.601, 7478.351)`, committed probe `w4_p6852_move_to_reticle` in `tools/capture/nvse/catalogs/wave4_move_to_reticle.json`: `omitted_ret=1 pos=924.167908,1603.602417,7478.351074`, `zero_ret=1 pos=2355.722900,1603.601074,7478.351074`, `zero_off50_ret=1 pos=2405.722900,1603.601074,7478.351074`, `neg100_ret=1 pos=2424.500244,1603.600952,7478.351074`; no DLL, PDB, or third-party source consulted]; `0` when a positive or negative range hits nothing within `|range|` [hypothesis], and `0` for non-finite `NaN`/infinite range [design] |
@@ -76,7 +76,7 @@ GetAngularVelocity]; mass in kilograms [documented: GetCollisionObjProperty].
 
 ## 5. The reticle
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetReticleNode `[range]` | the node of the collision object the crosshair's ray meets within the range [documented]; empty for none |
 | GetReticlePosAlt `x y z` | 1 and the point, else 0 [documented] |

@@ -82,12 +82,12 @@ Observed with SetOnHealthDamageEventHandler on the player and `DamageAV Health 1
   leaves no element [observed: ev.amount, ev.this, ev.source.type]. All as documented.
 - **Several handlers for one event run newest first**: the second registration ran
   before the first (two runs) [observed: ev.order.size = 2, ev.order.first = 2]. The
-  pages do not say. NVForever follows the game for JIP's events. This is the reverse
+  pages do not say. TES4Forever follows the game for JIP's events. This is the reverse
   of SetEventHandler's tie order (ext-events.md §7).
 - **A handler that declares fewer parameters than the event passes never runs**:
   handlers with no parameters and with one (the event passes two) were registered
   (the call succeeded) but did not run [observed: ev.noparams.ran, ev.oneparam.ran = 0].
-  NVForever registers them and skips them, with an extender log line saying why
+  TES4Forever registers them and skips them, with an extender log line saying why
   [decision: the game gives no message].
 - Not yet observed: whether one handler can be registered twice (a lambda is a new
   script each time, so it needs a GECK-compiled UDF). A second identical registration
@@ -103,9 +103,9 @@ default 3]` [documented: SetGameMainLoopCallback].
 - Called on a reference, the UDF runs with that reference as `this`; otherwise on the
   player.
 - Example on the page: delay 30 is described as half a second, which assumes 60 frames
-  per second. NVForever counts frames, as documented, not time [decision].
+  per second. TES4Forever counts frames, as documented, not time [decision].
 - Which frames count (#8763): the page does not say whether frames of the mode a callback
-  does not run in count towards its delay. NVForever counts only the frames its flags
+  does not run in count towards its delay. TES4Forever counts only the frames its flags
   select [hypothesis]: a game-mode callback's countdown stands still while a menu is open
   and resumes where it stood, so callbacks registered on different frames keep their
   stagger. Counting every frame made each game-mode callback due on the first frame after
@@ -119,7 +119,7 @@ default 3]` [documented: SetGameMainLoopCallback].
   query does not run on every game frame.
 - Zero/null callable registration (`XVal::Ref(0)` or any `XVal::Num(n)` that converts
   to form 0 via `n as u32` — `0.0`, negative numbers, fractions below `1.0`, and `NaN`):
-  NVForever refuses to enqueue a form-zero main-loop callback and emits one `ScriptError`
+  TES4Forever refuses to enqueue a form-zero main-loop callback and emits one `ScriptError`
   plus structured warning via `handler_failed_with_registrar` (carrying registrar provenance
   captured by `Exec::event_call` for `EventCall::MainLoop { add: true, .. }`) at
   registration time rather than dispatching form zero every frame (#2603) [design;
@@ -161,7 +161,7 @@ Still open:
   (SetStage with skipScript), use aid item (a stimpak added and used), fire and reload
   (an NPC's AI makes these slow to trigger by script).
 
-## 5. Where NVForever fires them
+## 5. Where TES4Forever fires them
 
 Registration is one rule for every `SetOn…EventHandler` (`fnv_script::vm::jip`); an event
 runs only where the game fires it (`Game::jip_event`):

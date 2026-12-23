@@ -82,7 +82,7 @@ DR cuts hits from weapons whose damage type (DNAM Resist) is Energy Resistance [
 Laser Rifle on DR 30, no DT: 16.5 → 11.55. Plasma Rifle on DT 24, DR 30 (the Microfusion
 Cell takes 2 off DT): (35.25 − 22) × 0.7 = 9.275. No target in the matrix had any Energy
 Resistance, so whether that value cuts the hit as well is still the [hypothesis] of
-weapon-data-fields.md §3; NVForever applies both.
+weapon-data-fields.md §3; TES4Forever applies both.
 
 ## 5. What agreed already, and what is open
 

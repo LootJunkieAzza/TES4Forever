@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading nothing has confirmed yet, `[design]` marks what is
-NVForever's own. Owner's requests (playtest list 2, 2026-10-12): karma for killing evil
+TES4Forever's own. Owner's requests (playtest list 2, 2026-10-12): karma for killing evil
 and good actors and for crimes such as stealing and breaking into owned places; ownership
 of cells and items so that stealing, trespassing and murder are hostile acts against the
 owners and the victims' allies.
@@ -136,7 +136,7 @@ Code: `crates/fnv-game/src/crime.rs` (the rules, the script functions), the reco
 - **The take-back** (#5551). The owner first tries to take the item back: in two
   captured thefts it ran procedure 47 (TAKE_BACK_ITEM) for 20.0 s with IsInCombat 0 and
   no combat target, then attacked, talking as it did [observed: npc-behaviour-compare.md
-  §15.5, §16.9]. NVForever: the theft counts at once (karma, the crime count, infamy, the
+  §15.5, §16.9]. TES4Forever: the theft counts at once (karma, the crime count, infamy, the
   ITR events), and each witness that speaks for the owner starts a take-back
   (`crime::TakeBack`, saved with the player) instead of turning on the player.
   Meanwhile GetCurrentAIProcedure reads 47, GetCurrentAIPackage its own package
@@ -217,7 +217,7 @@ a terminal that opens at its menu (unlocked, hacked before, password held) is no
   0x00134B6E, the Hidden armour faction that also holds the four NCR troopers of the
   Strip scene VStripSS3 and Karl at Red Rock (their members' factions are enemies of
   each other: a tag, not a side). Both flags read 0 again about 0.18 game hours later
-  (§3.7). NVForever flags every crime-tracking faction of the victim, as the original
+  (§3.7). TES4Forever flags every crime-tracking faction of the victim, as the original
   does; the flag is short-lived (owner's ruling on #2498, owner-review item 65). The
   rule #2498 first had, never flagging a faction that is no side, is dropped: the
   original sets that flag.
@@ -227,7 +227,7 @@ a terminal that opens at its menu (unlocked, hacked before, password held) is no
   player (a silent kill, and a frag grenade) made IsPCAMurderer 1 and flagged
   NCRFactionNV with no infamy, for about 0.06 game hours after the silent kill and 0.03
   after the grenade; the troopers read Enemy meanwhile but were too far off to fight.
-  NVForever flags the victim's crime-tracking factions for 0.05 game hours after a
+  TES4Forever flags the victim's crime-tracking factions for 0.05 game hours after a
   murder no witness who cares saw (`crime::UNSEEN_FACTION_FLAG_DAYS`); a longer flag
   already up keeps its span. That every unseen murder does so is a [hypothesis]: one
   victim's was timed. Seen, the flag held at least 0.23 game hours there (against
@@ -311,7 +311,7 @@ turn.
   known; that the same 0.18 hours holds for every crime's flag (a theft's, the Evil
   faction's area alert, a murder with more witnesses) is a [hypothesis]: only that one
   murder's was timed.
-- **What NVForever keeps** [design: the wiki's crime list reduced to what it decides]:
+- **What TES4Forever keeps** [design: the wiki's crime list reduced to what it decides]:
   for each faction a crime made the player an enemy of (a seen murder, §3.4, also one
   seen only by witnesses already hostile, an unseen one for its shorter span; the Evil faction's area alert, combat-ai.md),
   the game day (GameDaysPassed) of the last such crime; for each crime enemy (§3.6: theft, opened lock, trespass, murder witnessed,
@@ -370,10 +370,10 @@ turn.
   murder].
 - **Open**: the minor crimes' timer. An AI observer check saw Chet calm one day after a
   theft (npc-behaviour-compare.md §16.9, GetActorCrimePlayerEnemy 0 after 1 day and after
-  4), where the wiki has the victim attack for three; NVForever uses the three days for
+  4), where the wiki has the victim attack for three; TES4Forever uses the three days for
   every crime until a check times it [hypothesis]. Whether a murder of a member while the
   faction's flag is up is a new crime (the wiki's BOS example) or self-defence (§3.4, as
-  NVForever has it) is open too.
+  TES4Forever has it) is open too.
 
 ### 3.8 Drinking from water someone else owns (#5911)
 
@@ -391,7 +391,7 @@ check 5911-owned-water-valve, 2026-12-05, 1.4.0.525, no mods, no xNVSE) [observe
 - a paid drink: the prompt yellow, no infamy, no shooting, karma 0.00; red again after
   that one drink.
 
-NVForever (`Game::player_drinks_owned_water`, judged before the activator's script runs,
+TES4Forever (`Game::player_drinks_owned_water`, judged before the activator's script runs,
 as the script gives the valve back afterwards): a drink from a water activator whose
 **own** owner (XOWN or `SetOwnership`, never its cell's) is someone other than the player
 is a theft from that owner without karma: the owner's people who see it turn on the
@@ -460,7 +460,7 @@ highway patrol station; "should be good"). AI observer campaigns `functions_roun
   OnDeath named the player as the killer, no OnMurder, and the player's GetAV Karma read
   **0 before and for the 15 s after**: no karma either way.
 - Killed by `KillActor player` (twice): OnDeath with the player as killer, no karma.
-- NVForever took karma for it before item 22's fix (it read the convict as Neutral),
+- TES4Forever took karma for it before item 22's fix (it read the convict as Neutral),
   gave +100 after it (Evil), then none for any Evil NPC (2026-10-19 to 2026-10-31).
   Since #1131 an Evil kill gives +100 again, judged by the placed base's own karma, so
   the convict (0 of its own) gives none.
@@ -550,10 +550,10 @@ inventory; the karma title; saving the trespass warnings.
 
 ## Wave 6D-8 Live Observations (2026-11-25)
 
-- **`StopCombatAlarmOnActor` & `GetShouldAttack` observation** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8p2_20_stop_combat_alarm_active`: `PROBE|w6d8p2_20_stop_combat_alarm_active|sa0=100 ch0=0 in1=1 al1=0 cr1=0 sa1=100 ch1=1 hn1=1 in2=1 al2=0 cr2=0 ch2=1 in3=1 al3=0`]: in vanilla FNV, `GetShouldAttack` returned `100` on an `Aggression=2` NPC (`sa0=100 sa1=100`); recorded for reference while preserving NVForever's existing `0.0`/`1.0` predicate convention until evaluated separately.
-- **`StopCombatAlarmOnActor` also ends the caller's own combat** [observed 2026-12-11, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN 57.30`, issue #7390]: an `LvlFiendGun` fighting both the player and a spawned `GSSettlerAAM` (`combat_targets_n == 2`, `IsInCombat == 1`, `IsCombatTarget player == 1`) called `StopCombatAlarmOnActor`. On the call's sample (`n=68`) the caller itself dropped to `IsInCombat == 0`, `GetCombatTarget == 0`, `IsCombatTarget player == 0`; on the next (`n=69`) both actors' combat target lists were empty (`combat_targets_n == -1`) and the settler, its opponent, was out of combat too. So the function stops the calling actor as well as every actor fighting or alarmed about it (the GECK wiki names only the latter [documented: GECK wiki StopCombatAlarmOnActor]). NVForever (`awareness::stop_combat_alarm_on_actor`) stops the caller and then its hunters; the player as caller stops only its hunters [design: the capture had an NPC caller].
+- **`StopCombatAlarmOnActor` & `GetShouldAttack` observation** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8p2_20_stop_combat_alarm_active`: `PROBE|w6d8p2_20_stop_combat_alarm_active|sa0=100 ch0=0 in1=1 al1=0 cr1=0 sa1=100 ch1=1 hn1=1 in2=1 al2=0 cr2=0 ch2=1 in3=1 al3=0`]: in vanilla FNV, `GetShouldAttack` returned `100` on an `Aggression=2` NPC (`sa0=100 sa1=100`); recorded for reference while preserving TES4Forever's existing `0.0`/`1.0` predicate convention until evaluated separately.
+- **`StopCombatAlarmOnActor` also ends the caller's own combat** [observed 2026-12-11, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN 57.30`, issue #7390]: an `LvlFiendGun` fighting both the player and a spawned `GSSettlerAAM` (`combat_targets_n == 2`, `IsInCombat == 1`, `IsCombatTarget player == 1`) called `StopCombatAlarmOnActor`. On the call's sample (`n=68`) the caller itself dropped to `IsInCombat == 0`, `GetCombatTarget == 0`, `IsCombatTarget player == 0`; on the next (`n=69`) both actors' combat target lists were empty (`combat_targets_n == -1`) and the settler, its opponent, was out of combat too. So the function stops the calling actor as well as every actor fighting or alarmed about it (the GECK wiki names only the latter [documented: GECK wiki StopCombatAlarmOnActor]). TES4Forever (`awareness::stop_combat_alarm_on_actor`) stops the caller and then its hunters; the player as caller stops only its hunters [design: the capture had an NPC caller].
 - **Karma alignment code boundaries and `[-1000, +1000]` clamp** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8_29_karma_alignment_codes_and_exact_boundaries`: `PROBE|w6d8_29_karma_alignment_codes_and_exact_boundaries|min=-1000 min2=-1000 m750=1,0 m749=0,1 m250=1,0 m249=0,1 p250=0,1 p750=0,1 max=1000`]: confirms exact `GetIsAlignment` thresholds at `-750`/`-749`, `-250`/`-249`, `+250`, and `+750` and clamping to `[-1000, +1000]`.
 - **Ownership (`SetOwnership` / `IsOwner`) and cell ownership** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probes `w6d8p5_35_ownership_base_faction_clear_and_ref_abort` (`PROBE|w6d8p5_35_ownership_base_faction_clear_and_ref_abort|bed=1,1 itm0=0 refSet=1(v=0) base=1,1,1,1 refIs=2 fac=1 rk=0 plr=1,1 clr=0`), `w6d8_37_cell_ownership_public_flag_trespassing` (`PROBE|w6d8_37_cell_ownership_public_flag_trespassing|stOwn=1 h2Own=1 tr0=0 docIn0=0 trPub=0 docIn1=1 plrIn1=0 trPriv=0 rk0=0 plrIn2=1 trOwn=0 trEnd=0`), and `w6d8p2_37_trespassing_after_ticks` (`PROBE|w6d8p2_37_trespassing_after_ticks|oB=0 oR=0 tr=0 trEnd=0`)]: base `NPC_`/`FACT` ownership, `ClearOwnership`, and `Player` ownership all match (`base=1,1,1,1 fac=1 rk=0 plr=1,1 clr=0`); vanilla `SetOwnership` / `IsOwner` reject actor REFs (`refSet=1(v=0)`, `refIs=2`), whereas ShowOff `SetOwnershipTemp` normalizes actor REFs to base (see `ext-showoff.md`).
-- **Trespass warning baseline (`GetTrespassWarningLevel`)** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8p2_38_trespass_alarm_fixed`: `PROBE|w6d8p2_38_trespass_alarm_fixed|w0=-1 mc0=0 ce0=0 al0=0 co0=0 w1=-1 mc1=0 ce1=0 al1=0 co1=0 mc2=0 ce2=0`]: outside an active guard trespass sequence, `GetTrespassWarningLevel` returned `-1` (`w0=-1 w1=-1`); recorded for reference while preserving existing NVForever quiet-door `0.0` coverage until guard-warning thresholds are revised.
+- **Trespass warning baseline (`GetTrespassWarningLevel`)** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8p2_38_trespass_alarm_fixed`: `PROBE|w6d8p2_38_trespass_alarm_fixed|w0=-1 mc0=0 ce0=0 al0=0 co0=0 w1=-1 mc1=0 ce1=0 al1=0 co1=0 mc2=0 ce2=0`]: outside an active guard trespass sequence, `GetTrespassWarningLevel` returned `-1` (`w0=-1 w1=-1`); recorded for reference while preserving existing TES4Forever quiet-door `0.0` coverage until guard-warning thresholds are revised.
 - **`SendAssaultAlarm` and stealing alarm baselines** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JIP LN NVSE 57.30 (5730)` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probes `w6d8_39_assault_alarm_victim_crime_and_clear` (`PROBE|w6d8_39_assault_alarm_victim_crime_and_clear|mj0=0 ce0=0 fe0=0 vc0=0 mj1=0 ce1=1 fe1=0 al1=0 vc1=0 co1=0 fe2=0 ce2=1`) and `w6d8p2_40_stealing_alarm_unrestrained` (`PROBE|w6d8p2_40_stealing_alarm_unrestrained|detA=0 s0_mc=0 ce=0 al=0 dK=0 s1_mc=0 ce=0 al=0 dK=0`)]: `SendAssaultAlarm` sets `IsCrimeEnemy == 1` (`ce1=1`), and unseen stealing (`detA=0`) raises no alarm (`al=0 dK=0`).
 - **`IgnoreCrime` and `IsPCAMurderer` / `SetIsPCAMurderer`** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `ShowOffNVSE Plugin 184` + `JIP LN NVSE 57.30 (5730)` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`; no DLL, PDB, or third-party source consulted, probe `w6d8_41_ignore_crime_and_murderer_flag_interactions`: `PROBE|w6d8_41_ignore_crime_and_murderer_flag_interactions|ig0=0 ig1=1 mj=0 ce=0 al=0 ig2=0 m0=0 m1=1 m2=0`]: `IgnoreCrime 1` suppresses `SendAssaultAlarm` (`ce=0`), and `SetIsPCAMurderer` toggles `IsPCAMurderer` (`m0=0 m1=1 m2=0`).
