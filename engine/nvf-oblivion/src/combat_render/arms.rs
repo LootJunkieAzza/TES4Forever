@@ -16,6 +16,57 @@ pub fn weapon_part_visible(never: bool, scabbard: bool, in_hand: bool, enabled: 
     enabled && !(never || scabbard && in_hand)
 }
 
+/// [design] In TES4 Oblivion, drop the unarmed base idle (`TAG_IDLE`) when a
+/// full-body weapon stance (`tag_aim..tag_aim + 3` with positive weight) is active
+/// so two full-body idles do not blend together. Keep the base idle if no stance
+/// clip is present (e.g. custom rigs or unarmed).
+pub fn should_drop_base_idle_for_stance<I>(oblivion: bool, layers: I, tag_aim: u32) -> bool
+where
+    I: IntoIterator<Item = (u32, f32)>,
+{
+    oblivion
+        && layers
+            .into_iter()
+            .any(|(tag, weight)| (tag_aim..tag_aim + 3).contains(&tag) && weight > 0.0)
+}
+
+/// Choose the rig's main body clip index from `(tag, weight)` layers for animation
+/// state queries (`rig.active_clip`): locomotion/jump/turn first, else standing
+/// `tag_idle`, else the strongest active stance clip (`tag_aim..tag_aim + 3` with
+/// positive weight, e.g. TES4 standing with weapon drawn after `tag_idle` is dropped).
+pub fn select_main_body_clip<I>(
+    layers: I,
+    tag_jump: u32,
+    tag_move: u32,
+    tag_turn: u32,
+    tag_idle: u32,
+    tag_aim: u32,
+) -> Option<usize>
+where
+    I: IntoIterator<Item = (u32, f32)>,
+{
+    let mut locomotion: Option<(usize, f32)> = None;
+    let mut idle: Option<usize> = None;
+    let mut stance: Option<(usize, f32)> = None;
+    for (idx, (tag, weight)) in layers.into_iter().enumerate() {
+        if tag == tag_jump || (tag_move..tag_move + 4).contains(&tag) || tag == tag_turn {
+            if locomotion.is_none_or(|(_, best)| weight.total_cmp(&best).is_ge()) {
+                locomotion = Some((idx, weight));
+            }
+        } else if tag == tag_idle && idle.is_none() {
+            idle = Some(idx);
+        } else if (tag_aim..tag_aim + 3).contains(&tag) && weight > 0.0
+            && stance.is_none_or(|(_, best)| weight.total_cmp(&best).is_ge())
+        {
+            stance = Some((idx, weight));
+        }
+    }
+    locomotion
+        .map(|(i, _)| i)
+        .or(idle)
+        .or_else(|| stance.map(|(i, _)| i))
+}
+
 pub enum ArmMesh {
     All(Box<Mesh>),
     Mixed { arms: Box<Mesh>, body: Box<Mesh> },
@@ -375,5 +426,56 @@ mod tests {
             ));
             assert!(!weapon_part_visible(false, false, drawn, false));
         }
+    }
+
+    #[test]
+    fn standing_with_weapon_drawn_keeps_active_main_clip() {
+        const IDLE: u32 = 1;
+        const MOVE: u32 = 2;
+        const JUMP: u32 = 6;
+        const TURN: u32 = 7;
+        const AIM: u32 = 10;
+
+        // Oblivion standing with weapon drawn: base idle is dropped for the active
+        // full-body stance clip, and main-clip selection falls back to that stance clip
+        // rather than reporting None.
+        let mut want = vec![(IDLE, 1.0_f32), (AIM, 1.0_f32)];
+        assert!(should_drop_base_idle_for_stance(true, want.iter().copied(), AIM));
+        want.retain(|&(tag, _)| tag != IDLE);
+        assert_eq!(
+            select_main_body_clip(want.iter().copied(), JUMP, MOVE, TURN, IDLE, AIM),
+            Some(0),
+            "standing with weapon drawn must report the active stance clip, not None"
+        );
+
+        // Moving with weapon drawn still prefers the highest-weight locomotion clip.
+        let moving = [(MOVE, 0.4), (MOVE + 1, 0.8), (AIM, 1.0)];
+        assert_eq!(
+            select_main_body_clip(moving, JUMP, MOVE, TURN, IDLE, AIM),
+            Some(1)
+        );
+
+        // Unarmed or custom rig without a stance clip retains and selects base idle.
+        let unarmed = [(IDLE, 1.0)];
+        assert!(!should_drop_base_idle_for_stance(true, unarmed, AIM));
+        assert_eq!(
+            select_main_body_clip(unarmed, JUMP, MOVE, TURN, IDLE, AIM),
+            Some(0)
+        );
+
+        // New Vegas keeps both IDLE and AIM and continues selecting IDLE.
+        let fnv = [(IDLE, 1.0), (AIM, 1.0)];
+        assert!(!should_drop_base_idle_for_stance(false, fnv, AIM));
+        assert_eq!(
+            select_main_body_clip(fnv, JUMP, MOVE, TURN, IDLE, AIM),
+            Some(0)
+        );
+
+        // A zero-weight stance clip never drops base idle and is never selected as fallback.
+        assert!(!should_drop_base_idle_for_stance(true, [(IDLE, 1.0), (AIM, 0.0)], AIM));
+        assert_eq!(
+            select_main_body_clip([(AIM, 0.0)], JUMP, MOVE, TURN, IDLE, AIM),
+            None
+        );
     }
 }

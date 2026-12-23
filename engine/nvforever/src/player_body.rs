@@ -5101,9 +5101,11 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
     }
     // [design] Avoid blending a full-body stance with a second idle. Keep
     // the base pose if a custom rig supplies no stance clip.
-    if nvf_assets::data::oblivion_game()
-        && want.iter().any(|(_, tag, weight, _)| (TAG_AIM..TAG_AIM + 3).contains(tag) && *weight > 0.0)
-    {
+    if nvf_oblivion::combat_render::should_drop_base_idle_for_stance(
+        nvf_assets::data::oblivion_game(),
+        want.iter().map(|(_, tag, weight, _)| (*tag, *weight)),
+        TAG_AIM,
+    ) {
         want.retain(|(_, tag, _, _)| *tag != TAG_IDLE);
     }
     // With movement inertia in first person the arms-down pose is under the put-away clip all
@@ -5206,13 +5208,18 @@ fn pose_rig(rig: &mut Rig, f: &Frame, events: &[HandEvent], posed: Posed, ctx: &
             want.push((c.clone(), TAG_EQUIP, 1.0, Mode::Once));
         }
     }
-    // Record the rig's main body clip (movement/jump/turn, else standing idle) for
-    // `anim_state.rs` (`GetPlayingAnimSequencePaths`, `GetAnimationAttributes`).
-    let main_clip = want
-        .iter()
-        .filter(|(_, tag, _, _)| *tag == TAG_JUMP || (*tag >= TAG_MOVE && *tag < TAG_MOVE + 4) || *tag == TAG_TURN)
-        .max_by(|a, b| a.2.total_cmp(&b.2))
-        .or_else(|| want.iter().find(|(_, tag, _, _)| *tag == TAG_IDLE));
+    // Record the rig's main body clip (movement/jump/turn, else standing idle, else active
+    // stance clip when TES4 drops `TAG_IDLE`) for `anim_state.rs`
+    // (`GetPlayingAnimSequencePaths`, `GetAnimationAttributes`).
+    let main_clip = nvf_oblivion::combat_render::select_main_body_clip(
+        want.iter().map(|(_, tag, weight, _)| (*tag, *weight)),
+        TAG_JUMP,
+        TAG_MOVE,
+        TAG_TURN,
+        TAG_IDLE,
+        TAG_AIM,
+    )
+    .map(|idx| &want[idx]);
     rig.active_clip = main_clip.map(|(c, ..)| (c.path.clone(), c.clip.clone()));
     rig.pipboy_clip = pipboy.as_ref().map(|(c, _)| (c.path.clone(), c.clip.clone()));
     let covered = special.covers();
@@ -6210,14 +6217,6 @@ fn show_rigs(body: &mut Body, commands: &mut Commands, visibility: &mut Query<&m
         }
         for p in &third.weapon_parts {
             commands.entity(p.entity).insert(Seen::layer(seen.weapon_part(p)));
-        }
-        if nvf_assets::data::oblivion_game() {
-            // Hide the third-person root with its attachments when the body is off so no
-            // torso, legs, or attached third-person shapes ever render when looking down.
-            let third_vis = if seen.body { Visibility::Inherited } else { Visibility::Hidden };
-            if let Ok(mut v) = visibility.get_mut(third.root) {
-                v.set_if_neq(third_vis);
-            }
         }
         third.seen = Some(seen);
         debug!("player body: the camera sees {seen:?} of the body");
@@ -8933,6 +8932,7 @@ mod tests {
         world.entity_mut(sleeve).insert(Seen::layer(true));
         world.run_system_once(sync_third_layers).unwrap();
         assert_eq!(world.get::<RenderLayers>(sleeve), Some(&RenderLayers::layer(SHADOW_LAYER)));
+        assert_eq!(*world.get::<Visibility>(third).unwrap(), Visibility::Inherited);
         assert!(world.resource::<PlayerBody>().first_person_drawn());
     }
 
@@ -8973,6 +8973,7 @@ mod tests {
             show_rigs(pb.body.as_mut().unwrap(), &mut commands, &mut vis, seen, true, false);
         }).unwrap();
         assert_eq!(*world.get::<Visibility>(first_root).unwrap(), Visibility::Inherited);
+        assert_eq!(*world.get::<Visibility>(third_root).unwrap(), Visibility::Inherited);
         assert!(world.resource::<PlayerBody>().first_person_drawn());
         // Hiding hides cleanly; re-showing shows again.
         world.run_system_once(move |mut pb: ResMut<PlayerBody>, mut commands: Commands, mut vis: Query<&mut Visibility>| {

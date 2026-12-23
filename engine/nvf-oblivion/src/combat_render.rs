@@ -2,7 +2,10 @@
 //! standalone Bevy systems, and unit tests decoupled from `nvforever`.
 
 mod arms;
-pub use arms::{scabbard_node, weapon_part_visible, oblivion_arm_joint, oblivion_arm_only_mesh, oblivion_arm_shape, ArmMesh};
+pub use arms::{
+    oblivion_arm_joint, oblivion_arm_only_mesh, oblivion_arm_shape, scabbard_node,
+    select_main_body_clip, should_drop_base_idle_for_stance, weapon_part_visible, ArmMesh,
+};
 
 use std::collections::VecDeque;
 
