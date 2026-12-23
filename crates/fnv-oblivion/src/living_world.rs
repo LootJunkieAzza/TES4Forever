@@ -54,8 +54,9 @@ pub const F_SNEAK_BOOT_WEIGHT_MULT: f32 = 1.0;
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_SNEAK_LIGHT_MULT: f32 = 1.0;
 /// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const F_SNEAK_MAX_DISTANCE: f32 = 0.0;
+/// is wired there is no cut-off distance: a stand-in, not the game's number
+/// `[hypothesis]`. At 0 every watcher farther than touching saw nothing (#52).
+pub const F_SNEAK_MAX_DISTANCE: f32 = f32::MAX;
 /// The game's value is not kept here (#28): it is read from the load order. Until that
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_SNEAK_RUNNING_MULT: f32 = 1.0;
@@ -106,9 +107,10 @@ pub const I_AI_COMBAT_MIN_DETECTION: i32 = 0;
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_PICKPOCKET_MIN_CHANCE: f32 = 0.0;
 
-/// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const F_SKILL_USE_MINOR: f32 = 0.0;
+/// Scale of the experience a skill level needs, the first constant of the formula on
+/// UESP's page `[documented: UESP Oblivion:Increasing_Skills]` (owner ruling on UESP as a
+/// source, LEGAL.md). At 0 a level needs no experience (#52).
+pub const F_SKILL_USE_MINOR: f32 = 1.25;
 /// The game's value is not kept here (#28): it is read from the load order. Until that
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_ACTOR_LUCK_SKILL_MULT: f32 = 1.0;
@@ -118,9 +120,9 @@ pub const I_ACTOR_LUCK_SKILL_BASE: i32 = 0;
 /// Original 2006 Oblivion has ZERO passive player HP regeneration
 /// [documented: UESP Oblivion:Health].
 pub const NATURAL_PLAYER_HEALTH_REGEN_PER_SEC: f32 = 0.0;
-/// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const CONSTANT_FATIGUE_REGEN_PER_SEC: f32 = 0.0;
+/// Fatigue regained each second `[documented: UESP Oblivion:Fatigue]` (owner ruling on
+/// UESP as a source, LEGAL.md).
+pub const CONSTANT_FATIGUE_REGEN_PER_SEC: f32 = 10.0;
 /// The game's value is not kept here (#28): it is read from the load order. Until that
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const HORSE_ARMOR_MAX_HEALTH_CAP: f32 = 0.0;
@@ -135,8 +137,9 @@ pub const F_PICKPOCKET_ACTOR_SKILL_MULT: f32 = 1.0;
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_PICKPOCKET_AMOUNT_MULT: f32 = 1.0;
 /// The game's value is not kept here (#28): it is read from the load order. Until that
-/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
-pub const F_PICKPOCKET_MAX_CHANCE: f32 = 0.0;
+/// is wired the chance is capped at certainty only: a stand-in, not the game's number
+/// `[hypothesis]`. At 0 the chance was always 0 (#52).
+pub const F_PICKPOCKET_MAX_CHANCE: f32 = 100.0;
 /// The game's value is not kept here (#28): it is read from the load order. Until that
 /// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_PICKPOCKET_TARGET_SKILL_MULT: f32 = 1.0;
@@ -1629,7 +1632,7 @@ pub fn compute_stealth_detection(inputs: &StealthEyeInputs) -> (f32, StealthStat
     let distance = if inputs.distance.is_finite() {
         inputs.distance.max(0.0)
     } else {
-        max_range + 1.0
+        f32::INFINITY
     };
     if distance > max_range && !inputs.has_attacked_detector {
         return (0.0, StealthStatus::Hidden);
@@ -2047,7 +2050,7 @@ impl HorseState {
 pub fn equip_horse_armor(horse: &mut HorseState, armor: HorseArmorKind) {
     horse.armor = armor;
     let new_max = (horse.base_health * armor.health_multiplier())
-        .clamp(1.0, HORSE_ARMOR_MAX_HEALTH_CAP);
+        .clamp(1.0, HORSE_ARMOR_MAX_HEALTH_CAP.max(1.0));
     horse.max_health = new_max;
     horse.health = new_max;
 }
