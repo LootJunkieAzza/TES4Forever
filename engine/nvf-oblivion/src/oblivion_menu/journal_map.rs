@@ -403,7 +403,7 @@ fn is_shivering_isles_name(s: &str) -> bool {
 }
 
 /// Shared aspect-preserving crop transform for the World Map canvas, player arrow,
-/// marker pins, and click hit-testing (`T113 P1 R18/R28`).
+/// marker pins, and click hit-testing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldMapCrop {
     pub zoom_span: f32,
@@ -479,7 +479,7 @@ fn marker_matches_quest(marker_name: &str, active_quest: Option<&QuestRow>) -> b
 }
 
 /// Measured fraction of `cyrodiil_resized.dds` occupied by the drawn province map
-/// (the bottom ~18.2% is solid-black unused padding). [observed: 05-classic-world-map.png]
+/// (the bottom ~18.2% is solid-black unused padding). [hypothesis]
 pub const CYRODIIL_CONTENT_V: f32 = 0.818;
 
 /// Project a TES4 worldspace coordinate onto the cropped Oblivion map canvas `[0..1, 0..1]`
@@ -824,7 +824,7 @@ pub struct QuestRowButton(pub FormId, pub usize);
 #[derive(Component, Clone, Copy, Debug)]
 pub struct MapModeButton(pub MapMode);
 
-/// Clickable marker for the 5 authentic bottom icon tabs in `draw_journal_map_bsa`.
+/// Clickable marker for the 5 bottom icon tabs in `draw_journal_map_bsa`.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct JournalSubTabButton(pub JournalSubTab);
 
@@ -837,7 +837,7 @@ pub struct FastTravelPinButton {
     pub form: Option<u32>,
 }
 
-/// Observer handler for the 5 authentic bottom journal/map icon tabs.
+/// Observer handler for the 5 bottom journal/map icon tabs.
 pub fn on_journal_sub_tab_click(
     click: On<PointerClick>,
     btns: Query<&JournalSubTabButton>,
@@ -1011,7 +1011,7 @@ pub fn handle_map_pan_zoom(
 // Wave 6.3 Real-BSA Double-Wide Unfolded Parchment Map & Quests (`ref_18`, `ref_19`)
 // =============================================================================
 
-/// Draw the authentic double-wide unfolded Oblivion Map & Quest Journal book backed by
+/// Draw the double-wide unfolded Oblivion Map & Quest Journal book backed by
 /// 100% real vanilla BSA DDS textures (`MAP_MAIN_PAGE`, `MAP_LOCAL_PAGE`, `MAIN_TOP_CLIP`,
 /// `MAP_CYRODIIL` / `MAP_SHIVERING_ISLES`, `MAP_LOCAL_PAPER`, `MAP_BORDER_*`,
 /// `MAP_PLAYER_ARROW`, `MAP_FLAG_RED` / `MAP_FLAG_GREEN`, `MAP_TAB_*`, real marker & quest
@@ -1077,8 +1077,7 @@ pub fn draw_journal_map_bsa(
         })
         .with_children(|fg| {
             // Top heading row: blue ornamental title + Tamrielic calendar date on the left page,
-            // and for Active Quest the `Map` button aligned on the exact same heading row
-            // (`T115 P1 R19/R27`).
+            // and for Active Quest the `Map` button aligned on the exact same heading row.
             fg.spawn(Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Row,
@@ -1307,7 +1306,7 @@ fn draw_bsa_map_viewport(
                 } else {
                     paths::MAP_CYRODIIL
                 };
-                // Regional zoomed/panned crop for World Map (`ref_18.jpg` / `T156`):
+                // Regional zoomed/panned crop for World Map (`ref_18.jpg`):
                 // single shared `WorldMapCrop` transform governs background, pins,
                 // player arrow, and click hit-testing.
                 let crop = if is_local {
@@ -1434,7 +1433,7 @@ fn draw_bsa_map_viewport(
                     }
                 } else {
                     // Plot real discovered & undiscovered map markers using TES4 `REFR.TNAM` types
-                    // remapped into the regional crop viewport (`D125`).
+                    // remapped into the regional crop viewport.
                     for (idx, pin) in snap.markers.iter().enumerate() {
                         let ru = remap_u(pin.u);
                         let rv = remap_v(pin.v);
@@ -1729,7 +1728,7 @@ fn draw_bsa_quest_spread(
     };
     let filtered = snap.filtered_quests(filter);
 
-    // Active Quest (`ref_19.jpg` / `D125`): header banner left + `Map` button right,
+    // Active Quest (`ref_19.jpg`): header banner left + `Map` button right,
     // followed by full-width narrative that flows naturally across the book fold with
     // zero raw `Stage N` metadata clutter.
     if sub_tab == JournalSubTab::ActiveQuest {
@@ -1757,7 +1756,7 @@ fn draw_bsa_quest_spread(
                 });
             }
 
-            // Cross-fold narrative body spanning both pages (`ref_19.jpg`, `T107`).
+            // Cross-fold narrative body spanning both pages (`ref_19.jpg`).
             if let Some(q) = filtered.first() {
                 if q.history.is_empty() {
                     let body = if q.log_text.trim().is_empty() {

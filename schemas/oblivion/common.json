@@ -1047,7 +1047,7 @@
     "XRGB": {
       "name": "Ragdoll Biped Rotation",
       "type": "Vec3f",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "note": "xEdit wbDefinitionsCommon.pas wbRagdoll; non-TES4 branch"
     },
     "XPRD": {

@@ -1,4 +1,4 @@
-//! Focused unit tests for the Oblivion journal UI, BSA asset helpers, M1/L1 fixes,
+//! Focused unit tests for the Oblivion journal UI, BSA asset helpers,
 //! layout toggle, and 8-slot brass Hotkey Wheel geometry.
 
 use super::assets::{
@@ -66,7 +66,7 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
         rows: vec![
             InvItemRow {
                 id: FormId(1),
-                name: "Iron Longsword".into(),
+                name: "Test sword".into(),
                 count: 1,
                 kind: Some(ItemKind::Weapon),
                 equipped: true,
@@ -82,7 +82,7 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
             },
             InvItemRow {
                 id: FormId(2),
-                name: "Leather Cuirass".into(),
+                name: "Test cuirass".into(),
                 count: 1,
                 kind: Some(ItemKind::Armor),
                 equipped: true,
@@ -114,7 +114,7 @@ fn inventory_category_filters_and_empty_vs_populated_formatting() {
             },
             InvItemRow {
                 id: FormId(4),
-                name: "Prison Cell Key".into(),
+                name: "Test key".into(),
                 count: 1,
                 kind: Some(ItemKind::Key),
                 equipped: false,
@@ -238,12 +238,12 @@ fn hotkey_wheel_slot_angles_and_assignment() {
         1,
         HotkeyEntry::Item {
             id: FormId(0x22),
-            name: "Steel Shortsword".into(),
+            name: "Test blade".into(),
             icon_path: Some("textures\\menus\\icons\\weapons\\longsword.dds".into()),
         },
     );
     assert_eq!(wheel.selected_slot, 1);
-    assert_eq!(wheel.selected_entry().map(|e| e.name()), Some("Steel Shortsword"));
+    assert_eq!(wheel.selected_entry().map(|e| e.name()), Some("Test blade"));
     wheel.clear(1);
     assert!(wheel.selected_entry().is_none());
 }
@@ -283,7 +283,7 @@ fn magic_delivery_filters_and_affordability_work() {
             },
             SpellRow {
                 id: FormId(0x11),
-                name: "Heal Minor Wounds".into(),
+                name: "Test healing spell".into(),
                 school: MagicSchool::Restoration,
                 delivery: CastDelivery::OnSelf,
                 mastery: MasteryTier::Novice,
@@ -316,7 +316,7 @@ fn persuasion_wheel_and_tumbler_geometry_and_levelup_rules() {
         ReactionLevel::Hate,
     );
     let wheel = PersuasionWheel::new(50, personality, 25, 40);
-    let view = PersuasionWheelView::from_wheel("Baurus", &wheel, Some(PersuasionAction::Admire));
+    let view = PersuasionWheelView::from_wheel("Test Person", &wheel, Some(PersuasionAction::Admire));
     assert_eq!(view.wedges.len(), 4);
     assert_eq!(view.disposition, 50);
 
@@ -351,10 +351,10 @@ fn journal_quest_filters_and_map_mode_toggle() {
                 id: FormId(1),
                 title: "Sample quest".into(),
                 stage: 20,
-                log_text: "Speak to Jauffre.".into(),
+                log_text: "Speak to the test person.".into(),
                 history: vec![
-                    (20, "Speak to Jauffre.".into()),
-                    (10, "Escape the Imperial Prison.".into()),
+                    (20, "Speak to the test person.".into()),
+                    (10, "Leave the test cell.".into()),
                 ],
                 is_active: true,
                 completed: false,
@@ -392,7 +392,7 @@ fn w10_2_compass_arc_periodicity_and_bsa_uv_crop_bounds() {
     let (left_nan, _) = compass_face_strip_left_pct(f32::NAN);
     assert_eq!(left_nan, left0);
 
-    // Every verified BSA alpha-crop constant must stay strictly within (0, 1].
+    // Every BSA alpha-crop constant must stay strictly within (0, 1].
     for (u, v) in [MAIN_TOP_CLIP_UV, HUD_FRAME_UV, HUD_BACK_UV, DECOR_FLOURISH_UV] {
         assert!(u > 0.0 && u <= 1.0);
         assert!(v > 0.0 && v <= 1.0);
@@ -414,17 +414,17 @@ fn tnam_map_marker_icons_and_oblivion_gate_resolve_without_name_guessing() {
         map_marker_icon_path_for_tnam(4, "Vilverin", false),
         "textures\\menus\\map\\world\\world_map_icon_elven_ruin_inactive.dds"
     );
-    // TNAM=11 (Oblivion Gate) resolves to verified Oblivion Gate icon.
+    // TNAM=11 (Oblivion Gate) resolves to the Oblivion Gate icon.
     assert_eq!(
         map_marker_icon_path_for_tnam(11, "Oblivion Gate", true),
         paths::MAP_OBLIVION_GATE
     );
     // TNAM=7 (Landmark) resolves to mountain peak icon.
     assert_eq!(
-        map_marker_icon_path_for_tnam(7, "Dive Rock", true),
+        map_marker_icon_path_for_tnam(7, "Test place", true),
         "textures\\menus\\map\\world\\world_map_icon_mountain_peak.dds"
     );
-    // Verified world player arrow path lives directly under `textures\menus\map\`.
+    // World player arrow path lives directly under `textures\menus\map\`.
     assert_eq!(
         paths::MAP_PLAYER_ARROW,
         "textures\\menus\\map\\world_map_arrow_icon.dds"
@@ -562,7 +562,7 @@ fn chargen_race_menu_exposes_tabs_all_ten_races_and_appearance_controls() {
             ..Default::default()
         };
         world.commands().spawn(Node::default()).with_children(|p| {
-            spawn_chargen_panel_for_kind_bsa(p, &kit, &bsa, &view, Some("Race"), None);
+            spawn_chargen_panel_for_kind_bsa(p, &kit, &bsa, &view, Some("Race"));
         });
         world.flush();
         let actions: Vec<CardAction> = world.query::<&CardAction>().iter(&world).copied().collect();

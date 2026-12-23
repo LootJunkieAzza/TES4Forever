@@ -1,14 +1,22 @@
-//! Oblivion (TES4) Wave 2.4 gameplay systems:
+//! Oblivion (TES4) gameplay systems:
 //! - Radiant AI daily schedule evaluation & `PGRD` linked-pathpoint sync
 //! - Crime / bounty / guard arrest loop (`PayGold`, `PayFineThief`, `GoToJail`, `ResistArrest`, `Yield`)
 //! - Disposition & Speechcraft 4-wedge Persuasion Wheel + Bribe
 //! - Tumbler Lockpicking minigame (Very Easy..Very Hard, NeedsKey, Skeleton Key, Auto-Attempt)
-//! - Mercantile barter/haggle, Training (`5` sessions/level cap), Sleep/Wait, Horses & Fast Travel
+//! - Mercantile barter/haggle, Training (sessions-per-level cap), Sleep/Wait, Horses & Fast Travel
 //!
 //! Strictly gated to Oblivion (`Game::is_oblivion()` / `HeaderFormat::Tes4`).
 //! Fallout: New Vegas and TTW behavior is completely untouched.
 
 use crate::game::Game;
+
+/// A TES4 creature's kind, the first byte of its `CREA` `DATA`: 0 creature, 1 daedra,
+/// 2 undead, 3 humanoid, 4 horse, 5 giant [documented: xEdit `wbDefinitionsTES4.pas`,
+/// CREA `DATA` "Type"; docs/spec-notes/oblivion-creature-type.md]. Read into
+/// `ActorDef::creature_type` by the schema's `type` field.
+pub const TES4_CREATURE_UNDEAD: i64 = 2;
+/// See [`TES4_CREATURE_UNDEAD`].
+pub const TES4_CREATURE_HORSE: i64 = 4;
 pub use fnv_oblivion::systems::*;
 use crate::oblivion_rpg::{
     OblivionSkill, BASE_SKILL_MAX, CLASS_FLAG_GUARD, MAJOR_SKILL_UPS_PER_LEVEL,

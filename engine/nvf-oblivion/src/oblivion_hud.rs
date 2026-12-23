@@ -1,4 +1,4 @@
-//! Authentic TES IV: Oblivion gameplay HUD rendered in Bevy UI using real BSA DDS textures.
+//! TES IV: Oblivion gameplay HUD rendered in Bevy UI using real BSA DDS textures.
 //!
 //! Activated strictly when [`nvf_assets::data::oblivion_game`] is true; Fallout:
 //! New Vegas and TTW leave every system in this module idle and spawn zero nodes.
@@ -45,7 +45,7 @@ use bevy::prelude::*;
 use fnv_game::oblivion_magic::MagicSchool;
 use nvf_assets::GameData;
 
-// ---- Verified Oblivion HUD BSA texture list (Gate 2 & Gate 4) ------------------------
+// ---- Oblivion HUD BSA texture list [hypothesis] ------------------------
 
 /// Oblivion 1024×64 crosshair activation icon strip (12 × 64×64 tiles):
 /// 0=Hand, 1=Container, 2=Sit, 3=Activate, 4=Bed, 5=Book, 6=Talk, 7=Door,
@@ -175,7 +175,7 @@ pub(crate) struct EnemySnapshot {
     pub hostile: bool,
 }
 
-/// Snapshot of the active crosshair activation prompt (authentic centered Oblivion HUD).
+/// Snapshot of the active crosshair activation prompt (centered Oblivion HUD).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ActivatorSnapshot {
     pub action: String,
@@ -184,7 +184,7 @@ pub(crate) struct ActivatorSnapshot {
     pub crime: bool,
 }
 
-/// Snapshot of everything the authentic Oblivion HUD renders each frame.
+/// Snapshot of everything the Oblivion HUD renders each frame.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub(crate) struct OblivionHudState {
     pub shown: bool,
@@ -582,7 +582,7 @@ struct HudBsaLogged {
     missing: usize,
 }
 
-/// Registers the authentic Oblivion HUD systems. Safe to call unconditionally: every
+/// Registers the Oblivion HUD systems. Safe to call unconditionally: every
 /// system checks [`nvf_assets::data::oblivion_game`] and is a zero-allocation no-op on FNV/TTW.
 pub(crate) fn add_systems(app: &mut App) {
     app.init_resource::<OblivionHudState>()
@@ -1043,7 +1043,7 @@ fn spawn_ribbon_bar(
                 Pickable::IGNORE,
             ));
         }
-        // [documented: menus/main/hud_main_menu.xml] the 163x11 fill
+        // [hypothesis] the 163x11 fill
         // starts at (11, 2) inside the 189x16 capped trough.
         track
             .spawn((
@@ -1529,7 +1529,7 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
             ))
             .with_children(|mid| {
                 if let Some(reticle_tex) = bsa.peek(paths::HUD_RETICLE) {
-                    // Soft dark drop silhouette keeps the aim mark legible over bright sky/water (`D125`).
+                    // Soft dark drop silhouette keeps the aim mark legible over bright sky/water.
                     mid.spawn((
                         Node {
                             position_type: PositionType::Absolute,
@@ -1838,7 +1838,7 @@ fn spawn_oblivion_hud(commands: &mut Commands, bsa: &OblivionBsaAssets, layout: 
                 Pickable::IGNORE,
             ))
             .with_children(|banner| {
-                // [observed: Oblivion - Textures - Compressed.bsa, menus/message]
+                // [hypothesis]
                 // The background and frame DDS files have transparent right and
                 // bottom padding. Stretch only their occupied texels to the text box.
                 if let Some(bg) = bsa.peek(paths::MSG_BG) {
@@ -2123,7 +2123,7 @@ fn draw_bars_and_cards(
     let bc = bc_supported(formats.as_deref());
     let loaded = fonts.get_or_make(|| OblFonts::load(data.as_deref(), &mut images, bc));
 
-    // Classic Oblivion omits tiny under-icon captions (`ref_03.jpg` / `D125`).
+    // Classic Oblivion omits tiny under-icon captions (`ref_03.jpg`).
     if last.weapon_label.as_deref() != Some(state.weapon_label.as_str()) {
         if let Ok(e) = q.weapon_label.single() {
             commands.entity(e).despawn_related::<Children>();

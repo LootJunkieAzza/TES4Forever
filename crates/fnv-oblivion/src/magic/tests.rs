@@ -591,12 +591,12 @@ fn apparel_enchant_stacking_and_weapon_on_strike_charge_drain() {
 fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     let data = mk_data();
 
-    // GAP-11: Mag 100 Level-25 Illusion / Turn Undead infinite-level exception breaks in armor!
+    // Mag 100 Level-25 Illusion / Turn Undead infinite-level exception breaks in armor!
     assert_eq!(mind_control_max_level(100, 1.0), u32::MAX);
     assert_eq!(mind_control_max_level(100, 0.95), 23);
     assert_eq!(mind_control_max_level(100, 0.80), 20);
 
-    // GAP-12: Single-reflect cap & 50% Spell Absorption penalty on reflected spells.
+    // Single-reflect cap & 50% Spell Absorption penalty on reflected spells.
     let mut ms = OblivionMagicState::default();
     let mut ch = OblivionCharacterState { magicka: 0.0, ..Default::default() };
     ms.resists.spell_reflect = 100.0;
@@ -637,7 +637,7 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     );
     assert!(matches!(res_hit, IncomingEffectOutcome::Absorbed { magicka_restored } if (magicka_restored - 30.0).abs() < 1e-4));
 
-    // GAP-12 & GAP-04: Resist Magic exempts Elemental & Paralyze poisons + no_murder_bounty == true.
+    // Resist Magic exempts Elemental & Paralyze poisons + no_murder_bounty == true.
     let mut p_ms = OblivionMagicState::default();
     let fire_poison = PotionDef {
         form_id: FormId(701),
@@ -660,7 +660,7 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     assert!(!p_hit.resisted_all);
     assert!(p_hit.outcomes[0].target_health_delta < -39.0);
 
-    // M6: Temporary FortifyHealth raises max_health_delta, DrainHealth is temporary,
+    // Temporary FortifyHealth raises max_health_delta, DrainHealth is temporary,
     // AbsorbAttribute & AbsorbSkill grant positive caster deltas.
     let fohe = execute_effect(
         &EffectItemDef { effect_sig: *b"FOHE", magnitude: 50, area: 0, duration: 10, delivery: CastDelivery::OnSelf, actor_value: -1 },
@@ -684,7 +684,7 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     assert_eq!(abat.attribute_deltas, vec![(OblivionAttribute::Strength, -15.0)]);
     assert_eq!(abat.caster_attribute_deltas, vec![(OblivionAttribute::Strength, 15.0)]);
 
-    // GAP-15: Bound weapon vanishes on sheathe, and Dispel uses 5*mag cost cap & excludes Potions/Diseases.
+    // Bound weapon vanishes on sheathe, and Dispel uses 5*mag cost cap & excludes Potions/Diseases.
     let mut d_ms = OblivionMagicState::default();
     d_ms.conjure_bound_item(BoundSlot::Weapon, FormId(0xB1), FormId(0xB0), 30.0);
     assert!(d_ms.vanish_bound_weapon_on_sheathe().is_some());
@@ -706,7 +706,7 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     assert_eq!(d_ms.dispel(10.0, None), 1);
     assert_eq!(d_ms.active_effects.len(), 2);
 
-    // GAP-17: Black Soul Gem fills before Azura's Star; 85 strike cap.
+    // Black Soul Gem fills before Azura's Star; 85 strike cap.
     let mut gems = vec![
         InventorySoulGem { form_id: FormId(1), capacity: SoulLevel::Grand, soul: SoulLevel::None, is_black: false, is_reusable: true },
         InventorySoulGem { form_id: FormId(2), capacity: SoulLevel::Grand, soul: SoulLevel::None, is_black: true, is_reusable: false },
@@ -714,7 +714,7 @@ fn m6_and_gap11_to_gap18_uesp_magic_parity() {
     let cap = capture_soul(&mut gems, SoulLevel::Grand, false, true);
     assert_eq!(cap, SoulTrapResult::Captured { gem_index: 1, soul: SoulLevel::Grand, gem_form_id: FormId(2) });
 
-    // GAP-18: Invisibility breaks on actions except Z-grab, Feather caps at carried weight.
+    // Invisibility breaks on actions except Z-grab, Feather caps at carried weight.
     let mut i_ms = OblivionMagicState { invisible: true, ..Default::default() };
     assert!(!i_ms.break_invisibility_on_action(true));
     assert!(i_ms.invisible);
@@ -745,7 +745,7 @@ fn w15_b17_1_gmst_potion_cap_above_four_and_preview_alchemy_zero_xp() {
             actor_value: 0,
         }],
     };
-    // T103 M1: cap above 4 (e.g. GMST override = 6) must allow 6 active potions and reject the 7th.
+    // A cap above 4 (e.g. GMST override = 6) must allow 6 active potions and reject the 7th.
     for i in 1..=6 {
         assert!(ms.drink_potion_with_cap(&make_pot(0x900 + i), &data, 6).is_ok());
     }
