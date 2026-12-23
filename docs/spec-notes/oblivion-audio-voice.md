@@ -27,8 +27,10 @@ voice playback and non-voice SFX decoding are unchanged.
 
 ## 2. Oblivion voice loudness, spatial panning, occlusion and reverb (`engine/nvf-play/src/voice.rs`)
 
-- **Base gain**: `OBLIVION_VOICE_BASE_GAIN = 1.0` (unity; no unmeasured loudness trim)
-  [design].
+- **Base gain**: `OBLIVION_VOICE_BASE_GAIN = 0.776` (`10^(-2.2 / 20) ≈ 0.776`, `-2.2 dB`
+  linear trim) applied to Oblivion's peak-normalized (`0.99`) 48 kHz voice bus so
+  dialogue balances cleanly against ambient, SFX, and music headroom without bus clipping
+  when multiple voices overlap [design].
 - **Spatial distance falloff**: `OBLIVION_DIALOG_MIN_DISTANCE = 250.0` units `[design]`;
   beyond it, gain follows `sqrt(min / distance) × (1 − (distance − min) / (max − min))`
   out to `DIALOG_MAX_DISTANCE = 2000.0` [hypothesis].
@@ -48,13 +50,15 @@ voice playback and non-voice SFX decoding are unchanged.
 - Every log path, tap directory, and WAV file path is checked with
   `fnv_install::guard_write` before any directory creation or file write so the game
   folder can never be written [design].
-- Emits only measured runtime values: `screen_state`, `console_travel`,
+- Emits only measured runtime values: `screen_state`, `options_state` (live
+  `OblivionUiSettings` / `OblivionExtraSettings` values on change), `console_travel`,
   `racemenu_selection` (`selected_race_index`, `female`), `audio_idle_summary`
   (`spoken_lines_active`, `lip_sync_active_fraction`), `voice_pcm_tap`,
   `actor_trace_sample` (either caller-provided `NVF_OBL_TELEMETRY_WATCH_REFS` hex FormIDs
   or the player plus up to `8` nearest enabled actors within `4096` u — zero hardcoded
-  content FormIDs), `lvlc_ecology_summary`, `spell_cast`, and `weapon_state_sample`
-  [design].
+  content FormIDs), `lvlc_ecology_summary`, `spell_cast`, `block_event` (live measured
+  damage reduction fraction, attacker recoil, and defender stagger from
+  `OblivionCombatState::resolve_incoming_hit`), and `weapon_state_sample` [design].
 
 ## 4. To settle
 

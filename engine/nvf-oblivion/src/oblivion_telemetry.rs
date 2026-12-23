@@ -376,6 +376,50 @@ pub fn emit_screen_state(screen: &str, new_game_auto_started: bool) {
     );
 }
 
+/// Emit `options_state` when live Oblivion options change.
+pub fn emit_options_state(
+    ui_layout: &str,
+    master_volume: f32,
+    voice_volume: f32,
+    dialogue_subtitles: bool,
+    auto_sprint: bool,
+) {
+    if !is_enabled() {
+        return;
+    }
+    emit(
+        "options_state",
+        serde_json::json!({
+            "ui_layout": ui_layout,
+            "master_volume": master_volume,
+            "voice_volume": voice_volume,
+            "dialogue_subtitles": dialogue_subtitles,
+            "auto_sprint": auto_sprint,
+        }),
+    );
+}
+
+/// Emit `block_event` directly from live Oblivion melee block resolution.
+pub fn emit_block_event(
+    blocked: bool,
+    block_damage_reduction_fraction: f32,
+    attacker_recoils: bool,
+    defender_staggers: bool,
+) {
+    if !is_enabled() {
+        return;
+    }
+    emit(
+        "block_event",
+        serde_json::json!({
+            "blocked": blocked,
+            "block_damage_reduction_fraction": block_damage_reduction_fraction,
+            "attacker_recoil_triggered": attacker_recoils,
+            "defender_staggers": defender_staggers,
+        }),
+    );
+}
+
 /// Register the opt-in read-only Oblivion telemetry observer systems and voice PCM tap.
 pub fn install(app: &mut bevy::prelude::App) {
     use bevy::prelude::*;
@@ -395,6 +439,8 @@ pub fn install(app: &mut bevy::prelude::App) {
     );
 }
 
+type OptionsSnapshotKey = (&'static str, u32, u32, bool, bool);
+
 #[allow(clippy::too_many_arguments)]
 fn observe_screen_and_travel(
     play: Option<bevy::prelude::Res<bevy::prelude::State<nvf_play::PlayState>>>,
@@ -402,8 +448,11 @@ fn observe_screen_and_travel(
     paused: Option<bevy::prelude::Res<nvf_play::pause::Paused>>,
     chargen: Option<bevy::prelude::Res<nvf_play::chargen::ChargenMenus>>,
     location: Option<bevy::prelude::Res<nvf_play::Location>>,
+    ui_settings: Option<bevy::prelude::Res<crate::oblivion_menu::assets::OblivionUiSettings>>,
+    extra_settings: Option<bevy::prelude::Res<crate::oblivion_options::OblivionExtraSettings>>,
     mut last_screen: bevy::prelude::Local<Option<&'static str>>,
     mut last_cell: bevy::prelude::Local<Option<u32>>,
+    mut last_options: bevy::prelude::Local<Option<OptionsSnapshotKey>>,
 ) {
     let screen = if menu.as_deref().is_some_and(|m| m.open) {
         "title_menu"
@@ -419,6 +468,33 @@ fn observe_screen_and_travel(
     if *last_screen != Some(screen) {
         *last_screen = Some(screen);
         emit_screen_state(screen, screen == "gameplay" && menu.as_deref().is_some_and(|m| !m.open));
+    }
+    if let Some(ex) = extra_settings.as_deref() {
+        let layout = match ui_settings
+            .as_deref()
+            .map(|u| u.layout)
+            .unwrap_or_else(crate::oblivion_menu::assets::current_ui_layout)
+        {
+            crate::oblivion_menu::assets::OblivionUiLayout::Classic => "classic",
+            crate::oblivion_menu::assets::OblivionUiLayout::Remastered => "remastered",
+        };
+        let key = (
+            layout,
+            ex.master_volume.to_bits(),
+            ex.voice_volume.to_bits(),
+            ex.dialogue_subtitles,
+            ex.auto_sprint,
+        );
+        if *last_options != Some(key) {
+            *last_options = Some(key);
+            emit_options_state(
+                layout,
+                ex.master_volume,
+                ex.voice_volume,
+                ex.dialogue_subtitles,
+                ex.auto_sprint,
+            );
+        }
     }
     let cur_cell = location.as_deref().map(|l| l.interior.unwrap_or(l.world));
     if cur_cell.is_some() && cur_cell != *last_cell {
@@ -710,5 +786,62 @@ mod tests {
     fn parse_watch_refs_accepts_hex_and_deduplicates() {
         let parsed = parse_watch_refs("0x14, 00000014  0x00012345, invalid");
         assert_eq!(parsed, vec![fnv_sim::FormId(0x14), fnv_sim::FormId(0x12345)]);
+    }
+
+    #[test]
+    fn live_options_and_block_emitters_write_measured_jsonl_events() {
+        const CHILD: &str = "NVF_TEST_OBL_TELEMETRY_LIVE_EMIT_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            nvf_assets::data::set_oblivion_game(true);
+            let log = PathBuf::from(std::env::var_os("NVF_OBL_TELEMETRY_LOG").unwrap());
+            init(Some(&log));
+            assert!(is_enabled());
+            let mut app = bevy::prelude::App::new();
+            app.init_resource::<crate::oblivion_menu::assets::OblivionUiSettings>()
+                .init_resource::<crate::oblivion_options::OblivionExtraSettings>()
+                .add_systems(bevy::prelude::Update, observe_screen_and_travel);
+            app.update();
+            let mut combat = crate::oblivion_combat::OblivionCombatState {
+                blocking: true,
+                ..Default::default()
+            };
+            combat.skills.block = 50;
+            let _ = combat.resolve_incoming_hit(
+                40.0,
+                25,
+                false,
+                fnv_combat::oblivion::OblivionWeaponMaterial::Normal,
+                fnv_combat::oblivion::OblivionWeaponKind::Blade1H,
+                0.0,
+                0.5,
+            );
+            disable();
+            let content = std::fs::read_to_string(&log).unwrap();
+            assert!(content.contains("\"event\":\"options_state\""), "{content}");
+            assert!(content.contains("\"event\":\"block_event\""), "{content}");
+            assert!(content.contains("\"blocked\":true"), "{content}");
+            println!("live emitters checked");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("nvf-obl-live-emit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("events.jsonl");
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "oblivion_telemetry::tests::live_options_and_block_emitters_write_measured_jsonl_events",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("NVF_OBL_TELEMETRY_LOG", &log)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            output.status.success() && stdout.contains("live emitters checked"),
+            "{stdout}{stderr}"
+        );
     }
 }

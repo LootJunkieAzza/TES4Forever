@@ -198,8 +198,10 @@ pub const DIALOG_MAX_DISTANCE: f32 = 2000.0;
 /// The speaker's mouth above its feet, game units [design: about a standing head].
 pub const MOUTH_HEIGHT: f32 = 110.0;
 
-/// [design] Unity base gain for Oblivion voice playback (no unmeasured loudness trim).
-pub const OBLIVION_VOICE_BASE_GAIN: f32 = 1.0;
+/// [design] Linear gain trim (`10^(-2.2 / 20) ≈ 0.776`, i.e. `-2.2 dB`) applied to
+/// Oblivion's peak-normalized (`0.99`) 48 kHz voice bus so dialogue balances cleanly
+/// against ambient, SFX, and music headroom without bus clipping when voices overlap.
+pub const OBLIVION_VOICE_BASE_GAIN: f32 = 0.776;
 /// [design] Radius in game units before spatial voice attenuation.
 pub const OBLIVION_DIALOG_MIN_DISTANCE: f32 = 250.0;
 /// [design] Fraction of the stereo signal mixed toward the channel mean.
@@ -1696,8 +1698,9 @@ end
 
     #[test]
     fn oblivion_two_d_and_conversation_lines_stay_centered_and_skip_occlusion() {
-        assert_eq!(OBLIVION_VOICE_BASE_GAIN, 1.0);
-        assert_eq!(effective_voice_volume(0.8, true), 0.8);
+        assert_eq!(OBLIVION_VOICE_BASE_GAIN, 0.776);
+        assert!((effective_voice_volume(1.0, true) - 0.776).abs() < 1e-6);
+        assert_eq!(effective_voice_volume(1.0, false), 1.0);
         // Conversation and 2D lines both stay centered [1.0, 1.0] without spatial pan/fade.
         assert_eq!(playback_pan(true, false, true, false, || [0.1, 0.2]), [1.0, 1.0]);
         assert_eq!(playback_pan(true, false, false, true, || [0.1, 0.2]), [1.0, 1.0]);

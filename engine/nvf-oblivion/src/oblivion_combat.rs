@@ -770,6 +770,7 @@ impl OblivionCombatState {
             } else {
                 BlockKind::Weapon
             };
+            let incoming_before_block = damage;
             let blk = resolve_block(&BlockInput {
                 incoming_damage: damage,
                 block_kind,
@@ -780,6 +781,17 @@ impl OblivionCombatState {
                 recoil_roll,
             });
             damage = blk.remaining_damage;
+            let reduction_frac = if incoming_before_block > 0.0 {
+                ((incoming_before_block - damage) / incoming_before_block).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            crate::oblivion_telemetry::emit_block_event(
+                true,
+                reduction_frac,
+                blk.attacker_recoils,
+                blk.defender_staggers,
+            );
             self.fatigue = (self.fatigue - blk.defender_fatigue_cost).max(0.0);
             blocked = true;
             attacker_recoils = blk.attacker_recoils;
