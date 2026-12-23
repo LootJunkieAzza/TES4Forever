@@ -205,6 +205,10 @@ name = "oblivion_scripts"
 path = "tests/oblivion_scripts.rs"
 
 [[test]]
+name = "oblivion_cast_cure_disease"
+path = "tests/oblivion_cast_cure_disease.rs"
+
+[[test]]
 name = "oblivion_quests"
 path = "tests/oblivion_quests.rs"
 

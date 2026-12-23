@@ -340,6 +340,47 @@ pub struct Ingested {
     pub addiction: Option<(f64, bool)>,
 }
 
+/// [design] TES4-only extended AV namespace. Magicka has no Fallout
+/// counterpart. Keep it separate from Intelligence and Action Points.
+pub const TES4_MAGICKA: u16 = 1000 + fnv_oblivion::gmst::OblivionActorValue::Magicka as u16;
+
+impl Game<'_> {
+    pub(crate) fn tes4_restore_change(
+        &self,
+        e: &EffectItem,
+        m: Option<&MagicEffectDef>,
+        potency: f64,
+    ) -> Option<ValueChange> {
+        use crate::actor_values::{FATIGUE, HEALTH};
+        let is = |key: &[u8; 4]| self.tes4_effects.get(key) == Some(&e.effect);
+        let code = if is(b"REHE") {
+            HEALTH
+        } else if is(b"RESP") {
+            TES4_MAGICKA
+        } else if is(b"REFA") {
+            FATIGUE
+        } else {
+            return None;
+        };
+        let hostile = m.is_some_and(|m| m.has(MagicEffectDef::HOSTILE) || m.has(MagicEffectDef::DETRIMENTAL));
+        let mag = f64::from(e.magnitude);
+        Some(ValueChange {
+            code,
+            kind: if e.duration > 0 {
+                ChangeKind::PerSecond
+            } else {
+                ChangeKind::Once
+            },
+            amount: if hostile { mag } else { (mag * potency + 1e-9).floor() },
+            parts: false,
+            limb: None,
+            applied: 0.,
+            permanent_pool: false,
+            suspended: false,
+        })
+    }
+}
+
 impl Game<'_> {
     fn aid_setting(&self, name: &str) -> f64 {
         let default = SETTINGS.iter().find(|(n, _)| *n == name).map_or(0.0, |s| s.1);
@@ -555,6 +596,17 @@ impl Game<'_> {
     /// Dehydration" holds in Hardcore, left Dehydration at its normal rise when drunk
     /// with tgm on (o7_00, 2026-10-31, #1167)].
     fn change_value(&mut self, actor: FormId, code: u16, amount: f64, parts: bool, limb: Option<u16>, caster: Option<FormId>) {
+        if self.is_oblivion() && actor == FormId::PLAYER_REF && amount > 0.0 {
+            if let Some(player) = self.player.oblivion.as_mut() {
+                let amount = amount as f32;
+                match code {
+                    crate::actor_values::HEALTH => player.health = (player.health + amount).min(player.max_health),
+                    TES4_MAGICKA => player.magicka = (player.magicka + amount).min(player.max_magicka()),
+                    crate::actor_values::FATIGUE => player.fatigue = (player.fatigue + amount).min(player.max_fatigue()),
+                    _ => {}
+                }
+            }
+        }
         if amount < 0.0 && actor == FormId::PLAYER_REF && self.toggles.god_mode {
             return;
         }
@@ -742,13 +794,15 @@ impl Game<'_> {
     /// Cure Addiction removes the target's addictions [hypothesis from the archetype's
     /// name; aid-items.md §5.4]; Paralysis, the cures and Dispel:
     /// `crate::magic_archetypes`.
-    pub(crate) fn effect_archetype_start(&mut self, id: u32) {
-        let Some(e) = self.effects.iter().find(|e| e.id == id) else { return };
+    pub(crate) fn effect_archetype_start(&mut self, id: u32) -> bool {
+        let Some(e) = self.effects.iter().find(|e| e.id == id) else { return false };
         let (target, effect) = (e.target, e.effect);
         let mgef = self.magic_effect_def(effect);
         let archetype = mgef.as_ref().map(|m| m.archetype);
+        let mut ran = false;
         if let Some(a) = archetype.filter(|_| mgef.as_ref().is_some_and(crate::magic_archetypes::acts_on_start)) {
             self.archetype_start(id, a);
+            ran = true;
         }
         if archetype == Some(ARCHETYPE_CURE_ADDICTION) {
             for spell in self.addictions(target) {
@@ -757,9 +811,14 @@ impl Game<'_> {
                 }
                 self.note_removed_base_spell(target, spell);
                 self.dispel(target, None, |e| e.source == spell);
+                ran = true;
                 self.emit(EventKind::AddictionCured { actor: target, spell });
             }
         }
+        if self.is_oblivion() && self.tes4_effects.get(b"CUDI") == Some(&effect) && self.tes4_actor_target(target) {
+            ran |= self.tes4_cure_disease(target, id);
+        }
+        ran
     }
 }
 

@@ -2127,6 +2127,7 @@ pub(crate) struct PlacedScripted<'a> {
 
 pub struct Game<'a> {
     pub data: &'a GameData,
+    pub(crate) tes4_effects: BTreeMap<[u8; 4], FormId>,
     pub(crate) code_mod_events: Option<crate::code_mod::State>,
     pub(crate) codemod_companion_deaths: BTreeSet<FormId>,
     pub(crate) code_mod_runtime: Option<std::sync::Arc<dyn functions::codemod::Runtime>>,
@@ -4190,6 +4191,7 @@ impl<'a> Game<'a> {
         crate::nvse_pp_devkit::load_devkit_from_data(data, &mut pp);
         let mut game = Game {
             data,
+            tes4_effects: crate::oblivion_scripts::effect_index(data),
             code_mod_events: None,
             codemod_companion_deaths: BTreeSet::new(),
             code_mod_runtime: None,
@@ -7077,14 +7079,7 @@ impl<'a> Game<'a> {
             return true;
         }
         let resolve = |id: u32| -> u32 {
-            let raw = id.to_le_bytes();
-            let key = [
-                raw[0].to_ascii_uppercase(),
-                raw[1].to_ascii_uppercase(),
-                raw[2].to_ascii_uppercase(),
-                raw[3].to_ascii_uppercase(),
-            ];
-            self.data.mgef_by_fourcc.get(&key).map_or(id, |m| m.0)
+            self.tes4_effect_id(FormId(id)).map_or(id, |m| m.0)
         };
         resolve(a) == resolve(b)
     }
@@ -10590,6 +10585,15 @@ impl<'a> Game<'a> {
     /// `mods.rads` (perks; `crate::aid::Mods`). Returns the effects started and extended,
     /// with their value changes as applied.
     pub fn apply_magic_item_with(&mut self, target: FormId, source: FormId, caster: Option<FormId>, permanent: bool, mods: &crate::aid::Mods) -> Vec<crate::aid::Applied> {
+        self.apply_magic_item_outcome(target, source, caster, permanent, mods).0
+    }
+
+    /// [design] A listed condition slot or duration refresh alone is not execution.
+    /// Track actual changes, archetype starts and script callbacks on this application.
+    pub(crate) fn apply_magic_item_outcome(
+        &mut self, target: FormId, source: FormId, caster: Option<FormId>, permanent: bool, mods: &crate::aid::Mods,
+    ) -> (Vec<crate::aid::Applied>, bool) {
+        let mut ran = false;
         let data = self.data;
         // With AddNewEffect's entries after the record's (`crate::nvse_jip14`).
         let items = {
@@ -10601,9 +10605,10 @@ impl<'a> Game<'a> {
             }
         };
         if items.is_empty() {
-            return Vec::new();
+            return (Vec::new(), false);
         }
         let ingestible = self.data.sig(self.unclone(source)) == Some(*b"ALCH");
+        let tes4_spell = self.is_oblivion() && data.sig(self.unclone(source)) == Some(*b"SPEL");
         let mut started: Vec<crate::aid::Applied> = Vec::new();
         // The effects that took, kept here: one of duration 0 has finished by the hit check
         // and is a hit all the same [observed: gaps2, a used stimpak raises OnMagicEffectHit
@@ -10614,6 +10619,21 @@ impl<'a> Game<'a> {
             if mods.only.is_some_and(|o| o != index) || self.effect_removed(source, index) {
                 continue;
             }
+            // A resolved SCIT script is independently executable even without a base effect.
+            let mut resolved;
+            let e = if tes4_spell {
+                match self.tes4_effect_id(e.effect) {
+                    Some(effect) if effect != e.effect => {
+                        resolved = e.clone();
+                        resolved.effect = effect;
+                        &resolved
+                    }
+                    Some(_) => e,
+                    None if data.script_effects.get(&(self.unclone(source), index))
+                        .is_some_and(|sc| data.enabled_script(sc.script).is_some()) => e,
+                    None => continue,
+                }
+            } else { e };
             let label = format!("{} effect {index}", data.name(self.unclone(source)));
             // A lasting effect whose conditions fail (an ability, a worn enchantment, or a
             // spell's effect with a duration) is listed inactive, to take hold when they
@@ -10636,6 +10656,9 @@ impl<'a> Game<'a> {
                     .iter_mut()
                     .find(|x| !x.permanent && x.target == target && x.source == source && x.index == index);
                 if let Some(x) = active {
+                    if tes4_spell && (!pass || x.inactive) {
+                        continue;
+                    }
                     if mods.hit {
                         // A hit's effect starts its time again (hit-effects.md §2).
                         x.duration = x.duration.max(x.elapsed + seconds);
@@ -10666,9 +10689,10 @@ impl<'a> Game<'a> {
             if resisted >= 1.0 {
                 continue;
             }
-            let change = mgef
-                .as_ref()
-                .and_then(|m| crate::aid::value_change(m, e, mods.potency, permanent))
+            let restore = if self.is_oblivion() && self.tes4_actor_target(target) {
+                self.tes4_restore_change(e, mgef.as_ref(), mods.potency)
+            } else { None };
+            let change = restore.or_else(|| mgef.as_ref().and_then(|m| crate::aid::value_change(m, e, mods.potency, permanent)))
                 .map(|c| mods.on_change(c))
                 .map(|mut c| {
                     c.amount *= 1.0 - resisted;
@@ -10692,7 +10716,9 @@ impl<'a> Game<'a> {
                 worn: mods.worn,
                 inactive: !pass,
             });
-            self.emit(EventKind::EffectStarted { id, target, source, effect: e.effect });
+            if !tes4_spell || pass {
+                self.emit(EventKind::EffectStarted { id, target, source, effect: e.effect });
+            }
             if !pass {
                 // The Stimpak probe reports every slot even when the slot's condition fails.
                 if ingestible {
@@ -10704,8 +10730,9 @@ impl<'a> Game<'a> {
             let change = self.with_itr_effect_application(target, source, index, caster, |g| {
                 g.start_change(id);
                 let change = g.effects.iter().find(|x| x.id == id).and_then(|x| x.change);
-                g.effect_archetype_start(id);
-                g.effect_event(id, event::SCRIPT_EFFECT_START, 0.0);
+                ran |= change.is_some();
+                ran |= g.effect_archetype_start(id);
+                ran |= g.effect_event(id, event::SCRIPT_EFFECT_START, 0.0);
                 change
             });
             took_ids.push(id);
@@ -10721,10 +10748,10 @@ impl<'a> Game<'a> {
             let mut hit: Vec<FormId> = started.iter().filter(|a| a.extended || took(a.id)).map(|a| a.effect).collect();
             hit.dedup();
             for e in hit {
-                self.ref_event(target, event::ON_MAGIC_EFFECT_HIT, Some(Value::Ref(e.0)), caster);
+                ran |= self.ref_event(target, event::ON_MAGIC_EFFECT_HIT, Some(Value::Ref(e.0)), caster);
             }
         }
-        started
+        (started, ran)
     }
 
     /// The player (or an actor) consumes an ingestible (ALCH) from its inventory: one is
@@ -10808,25 +10835,26 @@ impl<'a> Game<'a> {
     }
 
     /// Run an effect's script block (if its script has one) on the effect's target.
-    fn effect_event(&mut self, id: u32, ev: u16, elapsed: f64) {
-        self.effect_event_at(id, None, ev, elapsed);
+    fn effect_event(&mut self, id: u32, ev: u16, elapsed: f64) -> bool {
+        self.effect_event_at(id, None, ev, elapsed)
     }
 
     /// [`Game::effect_event`] with the effect's position, if known (`hint`, checked by id:
     /// [`effect_index`]).
-    fn effect_event_at(&mut self, id: u32, hint: Option<usize>, ev: u16, elapsed: f64) {
-        let Some(i) = effect_index(&self.effects, id, hint) else { return };
+    fn effect_event_at(&mut self, id: u32, hint: Option<usize>, ev: u16, elapsed: f64) -> bool {
+        let Some(i) = effect_index(&self.effects, id, hint) else { return false };
         let e = &self.effects[i];
-        let (Some(script), target, caster) = (e.script, e.target, e.caster) else { return };
+        let (Some(script), target, caster) = (e.script, e.target, e.caster) else { return false };
         if !self.data.enabled_script(script).is_some_and(|u| u.has_block(ev)) {
-            return;
+            return false;
         }
         let before = std::mem::replace(&mut self.effect_elapsed, elapsed);
         if ev == event::SCRIPT_EFFECT_UPDATE {
             self.mark_run(InstKey::Effect { id }, Some(script));
         }
-        self.run_event(InstKey::Effect { id }, script, ev, None, RunCtx { self_ref: Some(target), action_ref: caster, quest: None });
+        let ran = self.run_event(InstKey::Effect { id }, script, ev, None, RunCtx { self_ref: Some(target), action_ref: caster, quest: None });
         self.effect_elapsed = before;
+        ran
     }
 
     /// End an effect: its ScriptEffectFinish block runs (when `run_finish`), then it and

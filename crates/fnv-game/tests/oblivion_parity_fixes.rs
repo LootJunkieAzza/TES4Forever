@@ -450,6 +450,19 @@ fn oblivion_op_cast_dispatches_on_magic_effect_hit_with_tes4_fourcc() {
         "TES4 SPEL 4-byte ASCII EFID FIDG decoded into GameData::effect_items"
     );
 
+    // A decoded EFID alone must not notify the listener without its MGEF.
+    let mut missing = Game::new(&data, World::new(&forms, &refs, SimConfig::default()), GameConfig::default());
+    let result = missing.call_function(
+        &make_ctx(obl::OP_CAST, Some(FormId::PLAYER_REF)),
+        &[ArgValue::Value(Value::Ref(flare_spell)), ArgValue::Value(Value::Ref(pillar_ref))],
+    );
+    assert_eq!(result, Value::ZERO);
+    assert!(!missing.quests.contains_key(&FormId(quest_id)));
+
+    // Keep the listener's raw FourCC parameter while resolving the spell's base effect.
+    let mut loaded = groups.to_vec();
+    loaded.push(grup_top(b"MGEF", &rec(b"MGEF", 9311, 0, &sub(b"EDID", b"FIDG\0"), true), true));
+    let (data, forms, refs) = build_game_data(true, &loaded);
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
 
