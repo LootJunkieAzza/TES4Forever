@@ -247,7 +247,7 @@ the lights are computed, not sampled from HDR images). [documented: MS "DXGI_FOR
 enumeration": `DXGI_FORMAT_BC6H_UF16 = 95`, `DXGI_FORMAT_BC6H_SF16 = 96`, in the
 page's syntax block, read on 2026-12-11; earlier written from memory.] A mod texture in BC6H is drawn as missing and listed in the log.
 
-### 6.3 What NVForever does with it [design: #2981]
+### 6.3 What TES4Forever does with it [design: #2981]
 
 - Refused (`Unsupported`): any other code (the listing's `unknown(dxgi=N)`), a resource
   dimension other than 2D, an array size other than 1 (0 included), and a cube map, by

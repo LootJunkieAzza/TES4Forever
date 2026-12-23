@@ -285,7 +285,7 @@ outstanding.md §1 rows 6, 7, 9 and 18; the menu codes in `fnv_game::game::menus
   GetSelectedItemRef, GetMenuTargetRef]. A
   loading screen is 1007: `MenuMode 1007` holds and only the `Begin MenuMode 1007` blocks
   run under it, also in the two frames after a save is loaded [hypothesis, the DLC
-  scripts' "from load" flags]. NVForever's VATS marking is 1056 beside GameMode
+  scripts' "from load" flags]. TES4Forever's VATS marking is 1056 beside GameMode
   [design]. The pause menu's 1013 is not reported (scripts do not run under it). The
   blackjack table moved from 1035 (the repair list's) to its own 1102.
   The companion wheel reports 1075 (2026-10-19, [hypothesis], docs/spec-notes/companion-wheel.md §3).
@@ -293,8 +293,8 @@ outstanding.md §1 rows 6, 7, 9 and 18; the menu codes in `fnv_game::game::menus
   `Begin MenuMode 1` block): the tutorial menu, MenuMode 1059 [observed: capture mh1_tutorial], over the menu
   that is open, which it gives back when closed (docs/spec-notes/tutorial-menu.md).
 - **ResetPipboyManager** (4 calls: Doc Mitchell's Pip-Boy, the three DLC starts): the
-  Pip-Boy's pages go back to their defaults and its light (NVForever's flashlight) goes
-  off [documented: the look and the light; hypothesis: the pages]. NVForever's Pip-Boy
+  Pip-Boy's pages go back to their defaults and its light (TES4Forever's flashlight) goes
+  off [documented: the look and the light; hypothesis: the pages]. TES4Forever's Pip-Boy
   needs no reset to be used (the wiki's "NPC Pip-Boy" state is not modelled: test runs
   open the inventory without a Pip-Boy).
 - **AutoDisplayObjectives** (2 calls, VCG01 stages 55 and 200): kept with the player;
@@ -462,7 +462,7 @@ Every use in the masters [observed: their CTDA function indexes and decoded scri
 - **GetVATSTargetHeight** (0x10EB, 7 condition uses): the VATS melee idles
   `VATS1HMLow`, `VATS2HMLow`, `VATSH2HLow` … ask `< 30` to `< 50`. The marked point of
   the shot leaving now less the player's feet [documented: "the delta z from the player
-  to the targeted limb"; hypothesis: from the feet], 0 otherwise. NVForever's VATS mode
+  to the targeted limb"; hypothesis: from the feet], 0 otherwise. TES4Forever's VATS mode
   swings with combat's own attacks, so no idle reads it yet.
 - **GetForceHitReaction** (0x1259, 2 condition uses: the idles
   `3rdPersonHitReactionsForce`, `3rdPCrouchedHitForce`): 1 while the actor plays a
@@ -577,7 +577,7 @@ Notes on the most used:
   shape of each reference (`fnv_game::functions::misc::swap_texture`), the engine puts
   `textures\<texture>.dds` on the drawn shape of that name (nvforever `texture_swap.rs`);
   `##` is dropped [hypothesis], on both sides: the model keeps it on its shape names, so the end slides' `##gs01:0` matches gs01.nif's `##GS01:0` only with it dropped there too [observed: fnvtool nif decode; until 2026-11-12 it was dropped from the call only, and the model's own first slide stayed up, issue #2226]. Not part of saves.
-- **GetVATSValue** (250 conditions): implemented 2026-10-18 for VATS mode, NVForever's own
+- **GetVATSValue** (250 conditions): implemented 2026-10-18 for VATS mode, TES4Forever's own
   mark and fire (docs/design/vats-mode.md §12): the marked shot leaving now, 0 otherwise.
   GetVATSMode with it (0 off, 1 marking, 4 firing).
 - **PlayMagicShaderVisuals / StopMagicShaderVisuals** (284 calls) and **SetActorAlpha**

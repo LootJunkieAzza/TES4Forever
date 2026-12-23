@@ -39,7 +39,7 @@ holds; 25: 1 hidden unless the bar's item is equipped (HudBarSetItem, HudBarSetF
 26: 1 hidden with the weapon out, 2 hidden without it; 27: 0 both cameras, 1 hidden in
 third person, 2 hidden in first person.
 
-What NVForever chose where the pages leave it open:
+What TES4Forever chose where the pages leave it open:
 
 | Open point | Choice | Tag |
 |---|---|---|

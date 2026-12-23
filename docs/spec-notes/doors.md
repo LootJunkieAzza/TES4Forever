@@ -43,12 +43,12 @@ Design: docs/design/navmesh.md §6.1 (doors and actors following paths). Code:
   [observed]. Sound keys read `sound: <SOUN editor ID>` or `Sound: <editor ID> <node>`
   (586 keys; e.g. `sound: DRSMetalUtilitySmallOpen`, `Sound: DRSVaultGearOpenSteam01
   SoundNodeSteam`) [observed]; the trailing name looks like the node the sound comes
-  from [hypothesis]. NVForever plays them as the door passes them (audio.md §10).
+  from [hypothesis]. TES4Forever plays them as the door passes them (audio.md §10).
 - **Lengths**: "Open" is most often 1.00 s (102 models) or 1.67 s (80), "Close" 0.97 s
   (101) or 1.67 s (74); the range is 0.03–25 s (vault doors are long) [observed].
   `UtlDoor01`: both 1.67 s, 47 tracks [observed].
 - **Cycle type** clamp (2) on 265 "Open" and 257 "Close", loop (0) on 1 and 9
-  [observed]. NVForever plays door sequences once and holds the end whatever the cycle
+  [observed]. TES4Forever plays door sequences once and holds the end whatever the cycle
   type [engine choice].
 - **Collision**: door models carry 652 keyframed rigid bodies (644 on layer 2
   AnimStatic, 8 on layer 28) and 288 static ones (frames, mostly layer 1) [observed].
@@ -56,7 +56,7 @@ Design: docs/design/navmesh.md §6.1 (doors and actors following paths). Code:
   end moves every one of them, and "Close" at its end equals the stored (bind) pose for
   606; the 4 bodies of `Lucky38ExtDoorDUPLICATE000` differ [observed]. So the stored
   pose is the closed door, and keyframed collision is meant to follow the animated nodes
-  [hypothesis from the motion type, consistent with these poses]. NVForever draws and
+  [hypothesis from the motion type, consistent with these poses]. TES4Forever draws and
   collides a closed door at rest in its stored pose, not at the end of "Close" (#1541).
 - **The Lucky 38's outer door** (`Lucky38EntranceDoorActor` 0x00118E76, base
   `Lucky38ExtDoorDUPLICATE000`, `architecture\strip\Lucky38ExtDoor.NIF`, nameless): four
@@ -82,7 +82,7 @@ Design: docs/design/navmesh.md §6.1 (doors and actors following paths). Code:
   as fnv-sim already did]. Lock data means locked at the start [hypothesis, fnv-sim].
   The door's clock follows the simulation's open flag, so a script's `SetOpenState` or
   `Activate` moves it too (the Novac motel bathroom door 0x000CD3F1 has an OnActivate
-  script, SCPT 0x001777EC, whose `Activate` toggles it [observed in NVForever's runtime]).
+  script, SCPT 0x001777EC, whose `Activate` toggles it [observed in TES4Forever's runtime]).
 - **A door flagged Open by Default starts open** in the simulation and is drawn and
   collides open [hypothesis from the flag's name; a gate so flagged let the player drop
   through it, physics.md §4]. The shared collision rule `fnv_phys::ref_collision` still
@@ -101,7 +101,7 @@ Design: docs/design/navmesh.md §6.1 (doors and actors following paths). Code:
   the original game's swinging doors push actors is not known]. The frame and other
   static parts stay solid throughout.
 - A sequence counts as finished at its `end` text key [engine choice from §1].
-- Sounds: NVForever has no sound playback; the sound keys are logged when passed.
+- Sounds: TES4Forever has no sound playback; the sound keys are logged when passed.
 - Actors on paths: they stop in front of the door, open it and wait until the Open
   sequence has ended, then walk through square to the door (docs/design/navmesh.md §4,
   §6.1) [owner decision for the waiting; the rest engine choices].
@@ -119,7 +119,7 @@ Design: docs/design/navmesh.md §6.1 (doors and actors following paths). Code:
 2. How close must an NPC be to open a door: does it have to touch it, or does it open it
    from a distance as it approaches?
 3. What "Sliding Door" changes, given that hinged-looking doors carry it.
-4. Whether NPCs wait for the open animation to finish in the original game (NVForever's
+4. Whether NPCs wait for the open animation to finish in the original game (TES4Forever's
    followers do, by owner decision 2026-10-09).
 
 ## 4. Later: solid again only once the space is clear (not built; to test)
@@ -169,7 +169,7 @@ to the player.
 - A block runs instead of the default activation; the door opens only when the block
   calls `Activate` [documented: GECK wiki Activate, IsActionRef]. Applied to an NPC's walk
   through the door as to the player's hand [hypothesis: no capture saw an NPC held].
-- NVForever: as an actor the AI walks comes within its step and 96 units of the next door
+- TES4Forever: as an actor the AI walks comes within its step and 96 units of the next door
   of its way, the door's OnActivate block runs with the actor as the action reference
   (GetActionRef, IsActionRef). A block that calls `Activate` for it lets it through: the
   AI moves it and opens the door as for a door without a script, and the door's activate

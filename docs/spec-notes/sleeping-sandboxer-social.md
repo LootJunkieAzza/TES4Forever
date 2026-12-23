@@ -1,6 +1,6 @@
 # Sleeping sandboxers and spontaneous speech
 
-- [observed in NVForever] The source audit found that the social AI used the
+- [observed in TES4Forever] The source audit found that the social AI used the
   current package type as its sleep check. An actor sleeping under a Sandbox
   package could remain eligible for HELLO, IdleChatter, player-action and combat
   comments, and random conversations.

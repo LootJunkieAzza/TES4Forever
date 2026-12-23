@@ -56,7 +56,7 @@ VM, `crates/fnv-script/src/vm/jip.rs`. Catalogue rows come from `PAGELESS` in
 
 ## 2. Network services, tests, logs, an address: neutral answers (batch 1)
 
-NVForever answers 0 and does nothing for the commands below [decision: extender-compat.md
+TES4Forever answers 0 and does nothing for the commands below [decision: extender-compat.md
 §5.8]. None of them was run in the original. The network ones would reach outside services,
 and the rest test or reset the plugin itself or read the original's memory.
 
@@ -79,7 +79,7 @@ number, a form or a string. [observed: set rest1]:
 
 - **One store for everyone.** The map is the same whether the caller is the player, Doc
   Mitchell or no reference (`sm.other.ref`, `sm.noref.*`). Names starting with `*` are kept
-  apart, as JIP's temporary variables are [hypothesis: unsaved, like those]. NVForever keeps
+  apart, as JIP's temporary variables are [hypothesis: unsaved, like those]. TES4Forever keeps
   the others in the saved store.
 - **Keys ignore case** (`sm.getfloat.case`).
 - **Setters**: SetFloat, SetString and SetRef `name key value` answer 0; setting a key again
@@ -92,7 +92,7 @@ number, a form or a string. [observed: set rest1]:
   (neither insertion order nor alphabetical) [observed: Fallout: New Vegas 1.4.0.525 +
   xNVSE 6.4.9 + ShowOffNVSE 184 with the 10 official base masters, clean-room script probe
   `so_08_auxstrmap_keys_order`: inserting `Bravo`, `charlie`, `alpha` returned
-  `alpha,charlie,Bravo`; no DLL or source consulted]. NVForever keeps deterministic
+  `alpha,charlie,Bravo`; no DLL or source consulted]. TES4Forever keeps deterministic
   lower-case key order [design].
 - **GetAsArray**: a string map of the keys and values.
 - **GetFirst / GetNext**: a `[key, value]` list each; after the last, no array.
@@ -121,7 +121,7 @@ take the current command's arguments [observed: the shape run] and answered as t
 command wherever both compiled [observed: rest1.old.*/new.*: IsMatrix, Dump, ListAddArray
 with the count before, the answer, the count after and after the removal all equal]. The
 probe rows for the other matrix ones did not compile, in either version (a fault of the
-probe script). NVForever hands each `_OLD` command to the current one [hypothesis: the same
+probe script). TES4Forever hands each `_OLD` command to the current one [hypothesis: the same
 for the rows not compared].
 
 `IsJumping_BROKEN` read `1` in the earlier `rest1.old.isjumping` run, while bare `IsJumping`
@@ -137,7 +137,7 @@ xNVSE 6.4.9 + JIP LN 57.30 + ShowOffNVSE 184, 2026-11-24, `GSDocMitchellHouse`
   (even via `SetPos Z + 120` without pressing Jump, matching `IsInAir`), and returns `0`
   after landing.
 - `w4c_a01b_isjumping_bare`: `COMPILE_FAIL` (bare `IsJumping` is unregistered).
-NVForever delegates `IsJumping_BROKEN` to `IsInAir`.
+TES4Forever delegates `IsJumping_BROKEN` to `IsInAir`.
 
 ## 5. Pure getters (batch 1)
 
@@ -148,18 +148,18 @@ NVForever delegates `IsJumping_BROKEN` to `IsInAir`.
   none [observed: rest1.funccode.*: GetAV and GetActorValue 4110, AttachLight 10361].
 - **GetFuncNameByCode** `code`: the command's name; an unknown code fails the call
   [observed: rest1.funcname.*: 4110 GetActorValue, 10361 AttachLight, 1 and 65000 "script
-  call failed"]. NVForever gives the catalogue's name, else the longest of the opcode
+  call failed"]. TES4Forever gives the catalogue's name, else the longest of the opcode
   table's names for the code (an alias is the shorter) [hypothesis].
 - **IsNewGame**: 0 in a loaded save [observed: rest1.isnewgame], 1 in a fresh New Game
   session [observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas
   1.4.0.525 + xNVSE 6.4.9 + SUP NVSE 855 with the 10 official base masters, clean-room
   script probe `sup_12_is_new_game` (`IsNewGame`): `1`; no DLL or source consulted].
-  NVForever gives 1 from the New Game menu until a save is loaded.
+  TES4Forever gives 1 from the New Game menu until a save is loaded.
 
 ## 6. SUP's JSON commands (batch 2)
 
-These work on a JSON file under the game folder (a path starting `Data\` reaches Data, including NVForever's layer and VFS, decoded as UTF-8 with any UTF-8 BOM stripped [design]), by top-level key, sharing `Game::other.json.cache` with `JSONGetValue` (`nvse_sup5.rs`) [design]. Probed with a file of our own in the sandbox [observed: sets json1, json2; each command
-that crashed ran alone]. In NVForever, files a mod writes go to NVForever's own layer,
+These work on a JSON file under the game folder (a path starting `Data\` reaches Data, including TES4Forever's layer and VFS, decoded as UTF-8 with any UTF-8 BOM stripped [design]), by top-level key, sharing `Game::other.json.cache` with `JSONGetValue` (`nvse_sup5.rs`) [design]. Probed with a file of our own in the sandbox [observed: sets json1, json2; each command
+that crashed ran alone]. In TES4Forever, files a mod writes go to TES4Forever's own layer,
 never the game folder (`crate::mod_files`). Code: `crates/fnv-game/src/nvse_json.rs`.
 
 - **JSONCacheFile** `path flag`: reads the file into a cache; 0, or -4 for no such file.
@@ -171,7 +171,7 @@ never the game folder (`crate::mod_files`). Code: `crates/fnv-game/src/nvse_json
   observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525
   + xNVSE 6.4.9 + SUP NVSE 855 with the 10 official base masters, clean-room script probe
   `sup_18_json_cache_from_string` (`JSONCacheFileFromString`/`JSONGetValueType`): `-3`;
-  no DLL or source consulted]; NVForever caches valid text under the name [hypothesis].
+  no DLL or source consulted]; TES4Forever caches valid text under the name [hypothesis].
 - **JSONGetValueType** `path key flag`: object 1, array 2, string 3, boolean 4, number 5,
   null 0, missing -2 [observed: 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), Fallout:
   New Vegas 1.4.0.525 + xNVSE 6.4.9 + SUP NVSE 855 with the 10 official base masters,
@@ -186,7 +186,7 @@ never the game folder (`crate::mod_files`). Code: `crates/fnv-game/src/nvse_json
   `sup_31_json_get_value_array_shapes` (`JSONGetValueArray`): `3,1,2`; no DLL or source
   consulted]. (By contrast, `JSONGetValue` in `ext-sup5.md` §2 returns a tagged list
   `[type_code]` / `[type_code, scalar_value]` as observed in `w4d_37_sup_json_and_excel_edges`, #3802 / PR #3803.)
-  NVForever gives the array's elements, an object's pairs as a string map,
+  TES4Forever gives the array's elements, an object's pairs as a string map,
   and nothing for a scalar [hypothesis; open].
 - **The last flag of the readers and writers**: 0 is the file on disk, 1 the cached copy.
   With 0 the file is rewritten at once, indented by four spaces, and the cache keeps its
@@ -196,9 +196,9 @@ never the game folder (`crate::mod_files`). Code: `crates/fnv-game/src/nvse_json
 - **JSONEraseArrayElement** `path key index flag`: take an element out; 1.
 - **JSONClearKey** `path key flag`: empty the key's object (`{}`); 1.
 - **JSONEraseKey** `path key flag`: crashed the original with either flag
-  (`json2r0`, `json2r1`). NVForever takes the key out and gives 1 [decision].
+  (`json2r0`, `json2r1`). TES4Forever takes the key out and gives 1 [decision].
 - **Float writes**: some came out as `true` in the original (4 appended, 2 set into the
-  cache) and others as numbers (9, 10) [observed]. NVForever writes the number [decision:
+  cache) and others as numbers (9, 10) [observed]. TES4Forever writes the number [decision:
   the plugin's fault, nothing a mod can rely on].
 
 ## 7. kNVSE's animation commands (batch 3)
@@ -209,16 +209,16 @@ crashed ran alone]. Code: `crates/fnv-game/src/nvse_unlisted2.rs`.
 - **GetAnimPathBySequenceType** `type [n]` (alias GetAnimPathByType), on an actor: the
   actor's current file for type 0 (`Characters\_Male\Locomotion\mtidle.kf` for Doc, the
   first-person idle for the player), "" for types 1-3; the call fails for a form given as
-  argument (`knv1.pathbytype.form`). NVForever gives the actor's body clip for type 0
+  argument (`knv1.pathbytype.form`). TES4Forever gives the actor's body clip for type 0
   [hypothesis: type 0 is that layer].
 - **GetAnimWeight, GetAnimHandType, IsAnimAdditive, IsAnimQueued, GetAnimInterpPriority,
   GetAnimTextKeyTime** `path …`: 0, -1, 0, 0, -1 and -1, for any path, even the exact one
   GetAnimPathBySequenceType gave for the playing idle (`knv3.weight.var` … `textkey`).
-  NVForever answers the same [hypothesis: they read kNVSE's own animation overrides, which
-  NVForever has none of].
+  TES4Forever answers the same [hypothesis: they read kNVSE's own animation overrides, which
+  TES4Forever has none of].
 - **SetAnimInterpPriority, CopyAnimPriorities, RemoveAnimTextKey, QueueNextAnim,
   SetAnimAdditiveInterpsWeightMult**: 0, and no getter showed a change (`knv2.setprio` then
-  `prio.after` -1; `queue` then `queued.after` 0). NVForever answers 0.
+  `prio.after` -1; `queue` then `queued.after` 0). TES4Forever answers 0.
 - **SetAnimCycleType, SetAnimDestFrame** `path n [n]`: 1 for an existing `.kf` file of the
   game and 0 for a missing `.kf` file [observed: knv2.cycletype, destframe; Fallout: New
   Vegas 1.4.0.525 + xNVSE 6.4.9 + kNVSE 37, 2026-11-23, `GSDocMitchellHouse`
@@ -228,31 +228,31 @@ crashed ran alone]. Code: `crates/fnv-game/src/nvse_unlisted2.rs`.
   `knv_02_set_anim_cycle_dest_missing_file`
   (`tools/capture/nvse/catalogs/wave4a_extenders.json`, #3679):
   `PROBE|knv_02_set_anim_cycle_dest_missing_file|0,0`; no DLL or source consulted].
-  NVForever gives 1 when the file exists, else 0.
+  TES4Forever gives 1 when the file exists, else 0.
 - **EraseCurrentAnimAction**: 1 on the player (`knv2r2`).
 - **ThisAnim, ThisAnimDir**: "" outside an animation's own script (`knv1.thisanim.*`).
 - **EjectWeapon**: 0 on the player. **RegisterCustomAnimGroup** `group name` compiled in the
-  shape run but not as a statement in a probe; NVForever answers 0.
+  shape run but not as a statement in a probe; TES4Forever answers 0.
 - **CreateIdleAnimForm** `path`: crashed the original, with a real file and with none
-  (`knv2r0`, `knv2r1`). NVForever gives no form [decision].
+  (`knv2r0`, `knv2r1`). TES4Forever gives no form [decision].
 - **PlayGroupAlt** `group flag`: takes an animation group name as PlayGroup does and gives
-  1 (`knv3.playgroupalt.*`). NVForever plays it as PlayGroup [hypothesis: what "Alt"
+  1 (`knv3.playgroupalt.*`). TES4Forever plays it as PlayGroup [hypothesis: what "Alt"
   changes is not seen].
 - **GetDirectoryFiles** `pattern [n]`: the paths a wildcard pattern matches, folders and the
   `.` and `..` entries too, each as the pattern's folder plus the name, in reverse order of
   name; the second argument changed nothing (`knv3.dir.*`). A pattern without a wildcard
   gives the folder itself, one ending in `\` nothing, a missing folder an empty array
-  (`knv2.dir.*`). NVForever lists Data through its read roots (NVForever's layer, then the
+  (`knv2.dir.*`). TES4Forever lists Data through its read roots (TES4Forever's layer, then the
   game's Data) and nothing outside Data [decision].
 
 ## 8. ShowOff, SUP, One111, ITR and JohnnyGuitar: the small families (batch 4)
 
 Probed on a placed Doc Mitchell, the player and vanilla forms [observed: set rest4; the
 setters that change the world ran one per launch]. Most of these answered a constant
-whatever was asked, and what they change was not seen. For those, NVForever gives the
+whatever was asked, and what they change was not seen. For those, TES4Forever gives the
 original's answer and changes nothing.
 
-**Answers with a meaning NVForever follows:**
+**Answers with a meaning TES4Forever follows:**
 - **GetWorldOffsetPosArray** (ShowOff): `[x, y, z]`, the reference's position
   (37198.9 -117368.7 6056.0 for Doc outside the airport) [hypothesis: the probed worldspace
   has no offset].
@@ -275,11 +275,11 @@ original's answer and changes nothing.
   no DLL, PDB, or third-party source consulted]. Non-`CSNO` forms and negative indices were
   not probed and return `0` without mutating state `[design]`.
 - **GetSwitchNodeIndex** `node [flag]` (JohnnyGuitar): 0 for Doc's `Bip01 Head`, not a
-  switch node [observed: rest4.switchnode; observed: jg_37_casino_deck_and_switch_node: 0]. NVForever answers 0 [hypothesis: the index of
+  switch node [observed: rest4.switchnode; observed: jg_37_casino_deck_and_switch_node: 0]. TES4Forever answers 0 [hypothesis: the index of
   a switch node's shown child, 0 for any other node].
 
 **Historical stub — SetDismemberedLimbVelocity (ITR).** The earlier probe
-returned 0 for the tested call [observed]. NVForever originally returned
+returned 0 for the tested call [observed]. TES4Forever originally returned
 0 unconditionally. See the
 [replacement limb-state and velocity implementation](ext-itr.md#itr-limb-state-and-velocity-5725).
 
@@ -294,7 +294,7 @@ returned 0 for the tested call [observed]. NVForever originally returned
 | no form | SayTo_GetSpeakingActor, SayTo_GetQuest (ShowOff) outside a SayTo |
 
 **Historical stub — GetEligiblePerksEx (ITR).** The earlier probe recorded
-an empty array [observed for the inputs probed]. NVForever previously
+an empty array [observed for the inputs probed]. TES4Forever previously
 mirrored that result with an empty-array stub. See the
 [replacement implementation and typed probes](ext-itr.md#geteligibleperksex-5697).
 
@@ -302,20 +302,20 @@ The earlier **GetActorCoverInfo** (ITR) probe counted five StringMap keys
 without reading them. The [actor cover spec note](ext-itr.md#actor-cover-queries-5724)
 records the later probe and the current implementation.
 
-**Answers NVForever does not match**, with what the original gave:
+**Answers TES4Forever does not match**, with what the original gave:
 - **GetNifChildrenIDsByName** (SUP): an array of 1 for `Bip01` and 2 for `Bip01 Head`;
-  NVForever gives an empty array. **GetNifChildrenIDsByID** gave no array, and
-  **GetNifTypeByID** and **GetNifStringByID** failed the call; NVForever gives no array, 0
+  TES4Forever gives an empty array. **GetNifChildrenIDsByID** gave no array, and
+  **GetNifTypeByID** and **GetNifStringByID** failed the call; TES4Forever gives no array, 0
   and "".
 - **ShowingOffDisable / Enable** (ShowOff), **SpawnTempParticle** (ITR) and
-  **SUPGetConditionVarFloat** (SUP) failed the call. NVForever answers 0.
+  **SUPGetConditionVarFloat** (SUP) failed the call. TES4Forever answers 0.
   See [SpawnTempParticle](ext-itr.md#spawntempparticle-5737) for the current command.
 - **GetCurrentDialogue** (ITR) did not compile as an array in the native probe, and its
   native return was not seen [observed, earlier probe]. A later original-game
   probe identified the string return and calling-reference requirement. See
   [the ITR spec note](ext-itr.md#getcurrentdialogue-5696).
 - **SetExtraAccuracyPenaltyMult / RemoveExtraAccuracyPenaltyMult** (JG) and
-  GetExtraAccuracyPenaltyMult with a key did not compile in the probe. NVForever answers 1.
+  GetExtraAccuracyPenaltyMult with a key did not compile in the probe. TES4Forever answers 1.
 
 **No argument pattern compiled**, so the shape is unknown. These get optional arguments
 and answer 0: AddPerkEntry (One111); GetPackedPlayerFOV, SetBlockTransform,
@@ -331,11 +331,11 @@ locals since #5151 (`docs/spec-notes/ext-jg-nif-camera.md` §2).
 Probed on a placed Doc Mitchell, the player and vanilla forms [observed: set rest5; the
 commands that touch the menus, the sky or the minimap ran one per launch].
 
-**Answers with a meaning NVForever follows:**
+**Answers with a meaning TES4Forever follows:**
 - **GetRaceAgeRace** `race which`: 0 the older race (ONAM), 1 the younger (YNAM)
   (Caucasian: CaucasianOld, CaucasianChild; CaucasianOld 0: none). **GetRaceVoice** `race
   which`: 0 the male voice, 1 the female (VTCK). **SetRaceAgeRace / SetRaceVoice** answer 0;
-  NVForever's getters read the change back for the session [observed: Fallout: New Vegas
+  TES4Forever's getters read the change back for the session [observed: Fallout: New Vegas
   1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters, clean-room
   script probe jip_52_race_age_voice_setters (GetRaceAgeRace/SetRaceAgeRace/GetRaceVoice/SetRaceVoice):
   0,1,000042C2; no DLL or source consulted].
@@ -354,7 +354,7 @@ commands that touch the menus, the sky or the minimap ran one per launch].
   reference given instead of an array.
 - **SetContainerOpenSound / SetContainerCloseSound** `sound [container]`: the container's
   base takes the sound; 0 (`opensound.set`, `closesound.set`; `cmd2.opensound.set` from a
-  reference). NVForever hands them to SetContainerSound.
+  reference). TES4Forever hands them to SetContainerSound.
 - **RefMapArraySetValue** `name value key` (alias RefMapSetVal) answers `0` and expects its
   value argument wrapped as a 1-element array (`ar_List 77` — passing a bare scalar `5`
   earlier left one key in the map and gave `RefMapArrayGetValue` a one-element list whose element read back as a denormal
@@ -365,7 +365,7 @@ commands that touch the menus, the sky or the minimap ran one per launch].
   JIP LN NVSE 57.30 (5730), 10 official base masters, read-only `PrintToConsole` probe
   `w6d11_38_refmap_set_get_types_null_and_setval`
   (`tools/capture/nvse/catalogs/wave6d11_lists_arrays_strings_aux_math.json`):
-  `val(s=0:t1,g=1:77,b=1,m=-1)`; no DLL or source consulted]. NVForever keeps the value as
+  `val(s=0:t1,g=1:77,b=1,m=-1)`; no DLL or source consulted]. TES4Forever keeps the value as
   given and lists it.
 - **HasActionRef**: takes 0 arguments (1-argument calls fail to compile) and returns `1`
   for references with active action/interaction state rather than unconditionally for every
@@ -394,7 +394,7 @@ commands that touch the menus, the sky or the minimap ran one per launch].
   `Activate Player 1` and retains `1` on the next tick (`0,1,1`), a freshly spawned NPC
   transitions `0 -> 1` after 1 AI tick (`0,1`), and container `001062C6` transitions
   `0 -> 1` upon `Activate Player 1` and returns to `0` once `ContainerMenu` closes (`0,1,0`).
-  NVForever returns `1` when the calling reference has an active `ctx.action_ref` /
+  TES4Forever returns `1` when the calling reference has an active `ctx.action_ref` /
   `Game::action_refs` entry (populated on `Activate` and retained across ticks), active
   `Game::furniture_use`, an active non-player AI `current_package`, or a `DOOR` base with
   an attached script, and `0` otherwise [hypothesis: generalizing the observed spawned-NPC
@@ -402,9 +402,9 @@ commands that touch the menus, the sky or the minimap ran one per launch].
   door" (`DOOR` with attached script), plus exact clearing rules on `ContainerMenu` close,
   cell unload, or unprobed reference types].
 
-- **ToggleHitEffects** `[enable]`: starts enabled (`1`), returns the previous enabled state (`1` or `0`), and when given an argument updates the session toggle (`0` disables, non-zero enables; `rest5.toggle.hiteffects` had probed only the initial `1`) [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730) + JohnnyGuitarNVSE 528, 10 official base masters, read-only `PrintToConsole` probe `w6d12_23_toggle_hit_effects_and_highlight_bodypart_alt` (`tools/capture/nvse/catalogs/wave6d12_magic_effects_explosions_proj.json`): `hit(q0=1,off=1,qOff=0,on=0,qOn=1)|hlDone=1`; no DLL or source consulted]. NVForever currently tracks only the script-visible session toggle state and return value in `Unlisted2State::hit_effects_disabled`; visual hit-effect suppression in the renderer is not yet wired [design].
+- **ToggleHitEffects** `[enable]`: starts enabled (`1`), returns the previous enabled state (`1` or `0`), and when given an argument updates the session toggle (`0` disables, non-zero enables; `rest5.toggle.hiteffects` had probed only the initial `1`) [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730) + JohnnyGuitarNVSE 528, 10 official base masters, read-only `PrintToConsole` probe `w6d12_23_toggle_hit_effects_and_highlight_bodypart_alt` (`tools/capture/nvse/catalogs/wave6d12_magic_effects_explosions_proj.json`): `hit(q0=1,off=1,qOff=0,on=0,qOn=1)|hlDone=1`; no DLL or source consulted]. TES4Forever currently tracks only the script-visible session toggle state and return value in `Unlisted2State::hit_effects_disabled`; visual hit-effect suppression in the renderer is not yet wired [design].
 
-- **EnableImprovedRecipeMenu**: enables JIP LN's improved Recipe Menu behavior for the session (extending the crafting menu with usability improvements such as preserving menu selection state and streamlining crafting) and returns `0` [documented: https://geckwiki.com/index.php?title=EnableImprovedRecipeMenu (JIP LN NVSE); `0` return observed in the `rest5` probe in this section; no third-party DLL or source consulted]. NVForever's session-flag wiring (`Unlisted2State::improved_recipe_menu`) and concrete menu behavior — per-category filter and selection memory across re-opens, skipping the "How many?" prompt when `most == 1`, resetting on new session/load, and leaving vanilla RecipeMenu behavior unchanged until a script calls `EnableImprovedRecipeMenu` — are [design].
+- **EnableImprovedRecipeMenu**: enables JIP LN's improved Recipe Menu behavior for the session (extending the crafting menu with usability improvements such as preserving menu selection state and streamlining crafting) and returns `0` [documented: https://geckwiki.com/index.php?title=EnableImprovedRecipeMenu (JIP LN NVSE); `0` return observed in the `rest5` probe in this section; no third-party DLL or source consulted]. TES4Forever's session-flag wiring (`Unlisted2State::improved_recipe_menu`) and concrete menu behavior — per-category filter and selection memory across re-opens, skipping the "How many?" prompt when `most == 1`, resetting on new session/load, and leaving vanilla RecipeMenu behavior unchanged until a script calls `EnableImprovedRecipeMenu` — are [design].
 
 **Constant answers** (each [observed] for the inputs probed; what each changes is not seen):
 
@@ -419,22 +419,22 @@ remains unchanged; the live handler now lives in `nvse_jip8.rs` (see
 `docs/spec-notes/jip-records-8.md`) and still returns `0` while persisting `WATR`
 trait overrides read back by `GetWaterTrait`.
 
-**Answers NVForever does not match**, with what the original gave:
-- **GetCollisionNodes**: an array of 18 for Doc; NVForever gives an empty one.
+**Answers TES4Forever does not match**, with what the original gave:
+- **GetCollisionNodes**: an array of 18 for Doc; TES4Forever gives an empty one.
 - **CalculateShotsPerSec** (a weapon form or the player) and **ExecuteScript**
-  (no arguments) failed the call; NVForever answers 0.
+  (no arguments) failed the call; TES4Forever answers 0.
 - **ProjectUITile**: the historical six-number probe failed in the original; the
-  former generic NVForever stub answered 0. The typed source-command handler now
+  former generic TES4Forever stub answered 0. The typed source-command handler now
   also refuses that wrong argument shape with a script error, rather than returning
   0. The old capture probe and its steps remain historical inputs, unchanged; a
   future lab result may differ. This is not renderer or native-call qualification.
-- **GetBodyPartVATSTarget** did not compile into a number; NVForever gives "".
+- **GetBodyPartVATSTarget** did not compile into a number; TES4Forever gives "".
 
 - **GetCameraMovement** `GetCameraMovement fZ fY`: returns integer `0` (not `string_var`)
   and writes two float out-variables `(0.0, 0.0)` at rest [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only `PrintToConsole` probes; zero writes to game install or Saves); zero DLL, PDB, or third-party source consulted, JIP LN 57.30,
   probe `w6d4_14_get_camera_movement_outvars` (`tools/capture/nvse/catalogs/wave6d4_camera_movement.json`):
   `PROBE|w6d4_14_get_camera_movement_outvars|r=0|z=0.0000,y=0.0000`]. While the player's
-  look input (mouse, right stick) turns the view, NVForever writes that input's turn in
+  look input (mouse, right stick) turns the view, TES4Forever writes that input's turn in
   the engine's last frame: the first variable the turn about Z (growing to the right), the
   second the turn about X (growing looking down), in radians; a script's own SetAngle is
   not in it [hypothesis: no capture of a moving camera yet (observer check 7494-get-camera-movement-while-turning). The order and the signs are
@@ -494,6 +494,6 @@ Every name the installed plugins register in nvse.log now has a catalogue row (c
 2026-11-13 against the Blue Moon stock game's nvse.log, aliases counted). The extender
 census counts every row built; its two unbuilt names (SetStringSetting, EvaluateString)
 are from other work. What stays open, by section: the CCC mod's effects
-(`ext-unlisted-commands.md` §5.5); the answers NVForever does not match (§8, §9); the
+(`ext-unlisted-commands.md` §5.5); the answers TES4Forever does not match (§8, §9); the
 shapes no pattern compiled (§8, §9); and the effects of the many commands whose answers
 are constants.

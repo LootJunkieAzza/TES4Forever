@@ -1,6 +1,6 @@
 # Quest Pilot in-place doors
 
-- [observed in NVForever] An NPC or a script can open an in-place door before the pilot
+- [observed in TES4Forever] An NPC or a script can open an in-place door before the pilot
   reaches it. Activating it during that swing reverses the door. See the
   [reproduction in issue #5267](https://github.com/LootJunkieAzza/NVForever/issues/5267).
 - [design] Wait when the door animation is opening or the simulation has

@@ -7,7 +7,7 @@ basics. Facts and their sources: docs/spec-notes/actor-behaviour.md §2 (the GEC
 Category:Detection page in the owner's export, and the script catalogue notes).
 
 Tags as in the spec notes: [documented: source], [observed], [hypothesis], and
-[engineering choice] for what NVForever decides where the original's rule is unknown and
+[engineering choice] for what TES4Forever decides where the original's rule is unknown and
 parity does not matter.
 
 ## 1. What is built
@@ -110,7 +110,7 @@ colours mixed on their bytes: the brightest channel of the mix of (255, 173, 83)
 21:00. Indoors the cave reads the brightest channel of its cell's ambient (73, 92, 83),
 92/255; its directional light (9, 7, 6) is not added. The shack (ambient (46, 41, 27),
 directional (101, 99, 58)) and the two Goodsprings rooms of o11 read 99–100, so their lamps
-must make up the rest [hypothesis: the point lights are added]. NVForever measures it so
+must make up the rest [hypothesis: the point lights are added]. TES4Forever measures it so
 since 2026-11-06 (engine/nvforever/src/detection.rs `light_at`): no daylight factor, and
 the lights' brightest channel instead of their luminance. That channel is the colour byte
 ÷ 255 as the light stores it; until #7045 a second sRGB curve raised every channel below
@@ -177,7 +177,7 @@ The light level decides most of the visual term, and its measure is a hypothesis
 - In the game (`--play`, Goodsprings at noon, with `NVF_PLAY_TEST_SCRIPT_MENUS=1
   NVF_PLAY_TEST_EQUIP=000E3778 NVF_PLAY_TEST_GIVE=0008ED03:50
   NVF_PLAY_TEST_CONTROL=10:sneak,14:weapon,17:reload,22:fire,22.2:fire`):
-  `nvforever --data <Data> --cell Goodsprings --play --hour 12 --no-voice --run-seconds 28`
+  `tes4forever --data <Data> --cell Goodsprings --play --hour 12 --no-voice --run-seconds 28`
   logs the settings line, band changes such as `detection: GSSettlerAM 00104F0A → the
   player: hidden → noticed (value -10.4: … skills 16.8 against 55.0; 2104 units, in
   sight, light 93, sneaking)`, the shot taking that settler to detected (sound 55.3),
@@ -229,7 +229,7 @@ out of the player's reach never noticed each other, so their fight never started
 Ringo` and `player.GetDetected Chet` read 1, the last with `tdetect` on [observed: function
 probes fp1/fp2, 2026-10-17]. On the player GetLineOfSight is the camera's ("it returns
 true if the *camera* can see the object", so in third person things behind the player
-can count), with the same ±95° [documented: GECK wiki GetLineOfSight]. NVForever measures
+can count), with the same ±95° [documented: GECK wiki GetLineOfSight]. TES4Forever measures
 the player against every drawn actor with the same formula as an actor: its Perception
 against the target's Sneak, from its eyes, within ±95° of where its body faces, through
 the same line of sight [hypothesis: the formula]. Facing matters as for an actor
@@ -294,7 +294,7 @@ What it approximates:
   detected.
 
 **Walls and obstacles** [observed: capture detection-2, 2026-10-17; ours the same on each
-spot, checked first in NVForever]: Ringo 200 units away in clear sight 1, behind the gas
+spot, checked first in TES4Forever]: Ringo 200 units away in clear sight 1, behind the gas
 station's checkout counter (a low obstacle) 1,
 behind the grocery shelves 0, both ways (the player's and Ringo's GetLineOfSight and
 GetDetected); Doc Mitchell through a doorway of his house 1. Two cases of the capture

@@ -1,6 +1,6 @@
 # Quest Pilot off-navmesh placement
 
-- [observed in NVForever] The [#5252 traces](https://github.com/LootJunkieAzza/NVForever/issues/5252)
+- [observed in TES4Forever] The [#5252 traces](https://github.com/LootJunkieAzza/NVForever/issues/5252)
   show repeated placement at the same coordinates on raised geometry in Red
   Rock Canyon and Securitron Vault. A downward ray from above the requested
   navmesh point found the raised support.

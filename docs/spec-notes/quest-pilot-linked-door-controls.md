@@ -1,6 +1,6 @@
 # Quest Pilot controls linked to a door
 
-- [observed in NVForever] In issue #5154, Pilot repeatedly tried the Vault 3
+- [observed in TES4Forever] In issue #5154, Pilot repeatedly tried the Vault 3
   exterior door in Aba Daba Honeymoon. The door said it was activated elsewhere
   and Pilot could not proceed.
 - [observed in the report for #5154] The Vault 3 exterior pod and door are

@@ -1,6 +1,6 @@
 # Quest Pilot talk after a scripted activation
 
-- [observed in NVForever] The [#5188 Beyond the Beef trace](https://github.com/LootJunkieAzza/NVForever/issues/5188)
+- [observed in TES4Forever] The [#5188 Beyond the Beef trace](https://github.com/LootJunkieAzza/NVForever/issues/5188)
   shows Heck's OnActivate handling an attempt to talk during the reunion with
   Ted. The five-second wait expired shortly after the scene ended.
 - [design] A scripted talk activation can be retried at one-second intervals

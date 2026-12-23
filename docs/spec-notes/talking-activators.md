@@ -29,7 +29,7 @@ package aimed at one: `a_dialogue_package_aimed_at_a_talking_activator_talks_to_
   for the intercom (`== 1`, e.g. Ramos's "[You hear nothing.]" with only GetIsID Ramos
   beside it) and lines face to face (`== 0`, e.g. Benny's and Chris Haversam's).
 
-## 2. NVForever's rules
+## 2. TES4Forever's rules
 
 - **The default action** of a talking activator is a conversation with it [hypothesis:
   the intercom scripts' closing `Activate` is what starts the talk]: activating one (E, or
@@ -100,7 +100,7 @@ package aimed at one: `a_dialogue_package_aimed_at_a_talking_activator_talks_to_
   even with the actor set [observed: capture ac6, 2026-10-18]. The catalogue's note "false if the talking actor
   was assigned by script" does not hold: IsTalkingActivatorActor read 0 before, 1 after
   SetTalkingActivatorActor by script and 0 again once the actor was cleared [observed:
-  ac6, the same as NVForever's]. That IsActorTalkingThroughActivator is 1 during a
+  ac6, the same as TES4Forever's]. That IsActorTalkingThroughActivator is 1 during a
   conversation through the activator is still [hypothesis] (the 92 conditions rely on it;
   smoke `talking-activator-intercom`).
 - **The picture**: the view turns to the activator itself (an intercom on the wall, not
@@ -188,9 +188,9 @@ sample while a menu is open (the game in a 1,280 × 720 window).
   links to the four password topics, so it is not a goodbye line; why no line was chosen
   is not readable (the observer cannot see which INFO the game tried) [hypothesis: one of
   the two conditions is false in the original here, or the bunker quests must have
-  reached a stage]. NVForever says the line and keeps the conversation open (smoke
+  reached a stage]. TES4Forever says the line and keeps the conversation open (smoke
   `talking-activator-intercom`): a difference left open for the owner (owner-review).
 
 ## Wave 6D-9 Live Observation (2026-11-25)
 
-- **`SetTalkingActivatorActor`, `IsTalkingActivatorActor`, `GetTalkingActivatorActor`, `IsActorTalkingThroughActivator`** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d9_dialogue_quests_containers_barter.json`; no DLL, PDB, or third-party source consulted, probe `w6d9_22_talking_activators_actor_assignment_and_queries`: `PROBE|w6d9_22_talking_activators_actor_assignment_and_queries|pre(is=0,g=0,th=0)|set(is=1,oth=0,gRef=0,gBase=1,th=0)|clr(is=0,g=0)`]: confirms `SetTalkingActivatorActor` updates `IsTalkingActivatorActor` (`0 -> 1 -> 0`) and leaves `IsActorTalkingThroughActivator == 0` outside dialogue (`th=0`); in JohnnyGuitar 528, `GetTalkingActivatorActor` returned the assigned actor on the base `TACT` form (`gBase=1`) and `0` on the placed reference (`gRef=0`), noted here while preserving NVForever's existing placed-ref support.
+- **`SetTalkingActivatorActor`, `IsTalkingActivatorActor`, `GetTalkingActivatorActor`, `IsActorTalkingThroughActivator`** [observed 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + `xNVSE 6.4.9` + `JohnnyGuitarNVSE 528`, 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), catalog `tools/capture/nvse/catalogs/wave6d9_dialogue_quests_containers_barter.json`; no DLL, PDB, or third-party source consulted, probe `w6d9_22_talking_activators_actor_assignment_and_queries`: `PROBE|w6d9_22_talking_activators_actor_assignment_and_queries|pre(is=0,g=0,th=0)|set(is=1,oth=0,gRef=0,gBase=1,th=0)|clr(is=0,g=0)`]: confirms `SetTalkingActivatorActor` updates `IsTalkingActivatorActor` (`0 -> 1 -> 0`) and leaves `IsActorTalkingThroughActivator == 0` outside dialogue (`th=0`); in JohnnyGuitar 528, `GetTalkingActivatorActor` returned the assigned actor on the base `TACT` form (`gBase=1`) and `0` on the placed reference (`gRef=0`), noted here while preserving TES4Forever's existing placed-ref support.

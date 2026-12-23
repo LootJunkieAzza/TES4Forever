@@ -58,7 +58,7 @@ fractional `64.7x64.7`, and null-ref `rNull = 0` (which logs a NULL-ref warning)
 earlier script-aborting `Err` hypothesis. Verbatim printed probe output (2 lines):
 - `valid(ok=1,r=0.0)|w1x1(ok=1,r=0.0)|miss(ok=1,r=0.0)|zero(ok=1,r=0.0)`
 - `neg(ok=1,r=0.0)|frac(ok=1,r=0.0)|null(ok=1,r=0.0)`
-In NVForever, `ui_projection::Requests::set` still validates inputs and rejects
+In TES4Forever, `ui_projection::Requests::set` still validates inputs and rejects
 invalid/missing/over-quota requests without enqueueing them into the renderer, while
 `ui_projection::call` and the VM null-receiver path return `Ok(0.0)` so calling scripts
 continue; mismatched non-source argument shapes (such as the retired six-float stub
@@ -76,7 +76,7 @@ records coverage rather than claiming unexecuted current-head results.
 Wiki / JIP LN documentation page for `ProjectUITile` and no named public mod script +
 version cited here documenting that `ProjectUITile` renders an isolated XML subtree onto
 the named block of a reference's model or that an exact `1x1` rectangle withdraws it.
-Inspection of an earlier local NVForever prototype is not an `[observed]` fact about the
+Inspection of an earlier local TES4Forever prototype is not an `[observed]` fact about the
 original JIP LN `ProjectUITile` command; accordingly, both behaviors (drawing an isolated
 XML subtree onto the named block of the reference's model, and treating an exact `1x1`
 rectangle as withdrawal) are explicitly tagged `[hypothesis]` / `[design]` (and the
@@ -99,5 +99,5 @@ the native screen owns the material until it closes; the projection may bind aga
 while its request remains. The player StealthField keeps its own copy and a live
 restore target across projection binding, image refresh, withdrawal and native
 acquisition, irrespective of which layer was installed first. Foreign swaps are
-not restored over or removed as field-owned copies. This is NVForever ownership
+not restored over or removed as field-owned copies. This is TES4Forever ownership
 policy, not an original-game rendering claim.

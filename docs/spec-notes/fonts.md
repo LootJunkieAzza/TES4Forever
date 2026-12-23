@@ -59,7 +59,7 @@ Russian install showed is in "Seen in a Russian install" below.
   (Windows-1251 for Russian, Windows-1250 for Polish and Czech). So a Cyrillic letter
   is drawn with the glyph at its 1251 code [hypothesis: no localized `.fnt`, texture
   or plugin looked at].
-- **What NVForever does.** The game's encoded text (plugin strings, script strings,
+- **What TES4Forever does.** The game's encoded text (plugin strings, script strings,
   archive and model names, settings, menu files that are not UTF-8, credits, the
   terminal word list) is read in one code page per run, and a character is set with the
   glyph at its single-byte code (`fnv_util::text`, `fnv_font::code_of`). Typed
@@ -69,7 +69,7 @@ Russian install showed is in "Seen in a Russian install" below.
   and model names use the same code page as the plugins, so a path in a plugin still
   finds its file [hypothesis: that a localized install's file names use the plugins'
   code page; every vanilla English name is ASCII, the same in all supported code pages].
-- **How it is chosen.** `NVF_CODE_PAGE`, else `[Text] CodePage=` in NVForever's own
+- **How it is chosen.** `NVF_CODE_PAGE`, else `[Text] CodePage=` in TES4Forever's own
   `TES4Forever.ini` (1252, 1251, 1250, 936 or UTF-8), else read from the plugins' text, else
   Windows-1252 (the English install's, the release this engine targets) [hypothesis].
   No setting of the install names it: a Russian install's `Fallout_default.ini` says
@@ -90,8 +90,8 @@ Russian install showed is in "Seen in a Russian install" below.
   Czech and Hungarian text has too few such bytes; their page comes from Steam's
   language (`fnv_util::words::for_steam_language`) or the setting. The start's log says when the
   plugins chose it. The game's language plugins (`<master>_lang.esp`) are turned on in
-  NVForever's plugin list when it first lists them (`fnv_install::plugins`).
-  NVForever's own words (`lang/`) follow: a run whose code page is Windows-1251 starts
+  TES4Forever's plugin list when it first lists them (`fnv_install::plugins`).
+  TES4Forever's own words (`lang/`) follow: a run whose code page is Windows-1251 starts
   in Russian when `lang/ru.toml` is there and TES4Forever.ini keeps no `language=`
   (`fnv_util::words::follow_code_page`, #1948) [design; hypothesis: 1251 means
   Russian, the one Cyrillic release; 1250, 1252 and 936 name no language].
@@ -103,7 +103,7 @@ Russian install showed is in "Seen in a Russian install" below.
 **Simplified Chinese.** Microsoft assigns 936 to its simplified Chinese code page and
 54936 to GB18030 [documented: [Microsoft code page identifiers](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers)].
 Some Simplified Chinese translation plugins use GBK for their text [hypothesis].
-NVForever accepts `936`, `gbk` and `gb18030` for one setting. It uses the GB18030
+TES4Forever accepts `936`, `gbk` and `gb18030` for one setting. It uses the GB18030
 codec for ASCII, GBK double-byte characters and GB18030 four-byte characters. Invalid
 sequences decode with a replacement character [design].
 The GBK and GB18030 decoders share the same rules
@@ -178,7 +178,7 @@ The texture of `monofonto_large` is 256 x 256, 16 bits a texel with 4 of them al
 All eight font textures of `Fallout - Textures2.bsa` are A4R4G4B4 with one level, no
 smaller ones: 256 x 256 for `monofonto_large`, `glow_monofonto_medium` and
 `fixedsys_comp_uniform_width`, 512 x 512 for the other five [observed: `fnvtool dds
-list`, 2026-11-05]. NVForever draws a font from its texture's largest level only, so a
+list`, 2026-11-05]. TES4Forever draws a font from its texture's largest level only, so a
 texture that brings smaller levels (a localized or modded one) cannot blend a glyph with
 its neighbours [design, #1439].
 
@@ -211,7 +211,7 @@ green and blue and byte 3 against alpha. So in an English install the two are th
 picture, the `.tex` with 8 bits a channel. The files are 1 048 584 bytes, 8 more than
 512 x 512 x 4.
 
-**What NVForever draws** [design, #1439]: a font's `.tex` first (with or without a
+**What TES4Forever draws** [design, #1439]: a font's `.tex` first (with or without a
 sibling `.dds`), else the `.dds` (`interface::font_tex`). This draws a Russian
 install's letters (§2.1), lets modded `.fnt` + `.tex` fonts without a `.dds` load, and
 an English install's fonts change only in getting 8 bits of alpha instead of 4. Which
@@ -232,7 +232,7 @@ as masks ([Swash scaling documentation](https://docs.rs/swash/0.2.10/swash/scale
 SimSun (`simsun.ttc`) among its [Windows fonts](https://learn.microsoft.com/en-us/typography/fonts/windows_11_font_list).
 Apple lists PingFang and Hiragino in its [macOS font list](https://support.apple.com/en-us/127491).
 
-[design] NVForever enables CJK fallback and wrapping when the game's text uses
+[design] TES4Forever enables CJK fallback and wrapping when the game's text uses
 code page 936 or UTF-8, the current interface language is `ko` or `zh`, or `[Interface] CjkFontPath`
 in `TES4Forever.ini` names a font. Otherwise the interface uses its original fonts
 and wrapping. The Original menu font can use this fallback when the language name
@@ -241,7 +241,7 @@ both the raster code page and the active CJK fallback.
 
 `CjkFontPath` can name a TrueType or OpenType font or collection. A relative path
 is resolved next to the INI. When fallback is enabled without that setting,
-NVForever tries the Windows fonts above (and Malgun Gothic) on Windows, Noto Sans
+TES4Forever tries the Windows fonts above (and Malgun Gothic) on Windows, Noto Sans
 CJK or WenQuanYi on Linux, and PingFang or Hiragino on macOS. The first missing CJK character queues a read and
 parse on the engine's read pool. Layout and drawing use `?` while waiting and
 when no font provides the character. When the font is ready, visible text is measured
@@ -261,8 +261,8 @@ STAR when the original font has no slot for these item-name symbols.
 - A line is broken between words, before the word that would end beyond the wrap width;
   a line exactly as wide as the wrap width is not broken [observed: the same line].
   The space at the break is not set [design]. What the game does with a word wider
-  than the wrap width is not known; NVForever leaves it whole on its own line.
-- [design] With CJK fallback enabled (§2.3), NVForever also wraps at character
+  than the wrap width is not known; TES4Forever leaves it whole on its own line.
+- [design] With CJK fallback enabled (§2.3), TES4Forever also wraps at character
   boundaries in unspaced CJK text. It keeps opening punctuation with the following
   character and closing punctuation with the preceding character. Spaces and line breaks retain
   their existing behavior. Conjoining Hangul jamo stay together when wrapping.
@@ -300,7 +300,7 @@ and 1280x1024 (the same at all three); the ink of four capitals measured on the 
 for fonts 1, 7 and 8 above (the ink's middle against the glyph pictures' middle on the
 texture, texture middles decoded from each font's `.dds`)]
 
-| font | file size (number 0) | tallest glyph = one-line `height` | two-line `height` | pitch | line under the top, measured | on NVForever's convention | `text_base` | `line_pitch` |
+| font | file size (number 0) | tallest glyph = one-line `height` | two-line `height` | pitch | line under the top, measured | on TES4Forever's convention | `text_base` | `line_pitch` |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 31 | 36 | 67 | 31 | 20.3 | 19.8 | 20 | 31 |
 | 2 | 31 | 32 | 67 | 35 | 16.5 | 16.0 | 16 | 35 |
@@ -323,7 +323,7 @@ texture, texture middles decoded from each font's `.dds`)]
   22.4; in a real message box the font-2 message text and its button's label agree
   (16.1-16.7). Precision ±0.7 unit at 1280x720 (a pixel row is 1.33 units), ±0.5 at
   1280x1024.
-- [design: NVForever's convention] `tiles::draw::text_base` anchors font 7 at 24 (the
+- [design: TES4Forever's convention] `tiles::draw::text_base` anchors font 7 at 24 (the
   earlier captures, menu-xml.md §3.1.2; this capture reads it 24.5, hud_textbase 24.9)
   and stands every other font as far from it as this capture shows, rounded to the
   nearest half unit. Font 8 was 29.5 from hud_textbase (5.6 under its font 7); this
@@ -333,24 +333,24 @@ texture, texture middles decoded from each font's `.dds`)]
 - [design] `tiles::draw::line_pitch` is the pitch above for fonts 1-8 and the file's
   size for any other font; `tiles::draw::measure` gives a text the observed `height`
   (`tallest_glyph`; the file's size for a font without pictures, the stand-in).
-  NVForever reads the default font files (§4), so the numbers go by font number; when
+  TES4Forever reads the default font files (§4), so the numbers go by font number; when
   it reads the player's INI fonts, a replaced file's pitch is not known [hypothesis: its
   size].
 - [observed: the archives] Font 9 (`NVFont_Test`) has its `.fnt` and a `.tex` but no
   `.dds`; in the original its tiles get no `width` or `height` and draw nothing.
-  NVForever draws a font-9 text in Bevy's stand-in font (`interface::face` keeps font 9
+  TES4Forever draws a font-9 text in Bevy's stand-in font (`interface::face` keeps font 9
   unloaded), on font 7's line, and a font-9 tile among the texts whose widths the tile HUD
   writes stops those writes (`FontKit::game_fonts`) [design: not yet the original's
   nothing].
 - Not determined: an empty string's measure. The message box's empty title read 14 x 38
-  in font 6, one space wide and one line high; NVForever's `measure` gives 0 wide and
+  in font 6, one space wide and one line high; TES4Forever's `measure` gives 0 wide and
   one line high.
 
 ### 3.2 Drawing the glyph pictures
 
-- [observed: issue #1221, original and NVForever message-box captures at 1280x720,
+- [observed: issue #1221, original and TES4Forever message-box captures at 1280x720,
   2026-10-31] In the original, the x-height letters in "NVF box without buttons"
-  share their top and bottom ink rows. In NVForever, even the two occurrences of
+  share their top and bottom ink rows. In TES4Forever, even the two occurrences of
   `u` differ: one is 12 rows high and the other 10. This is a drawing error after
   the font's measurements have been read, not a different ascent for each occurrence.
 - [documented: Bevy 0.20.1, `bevy_ui_render/src/lib.rs`, `NodeImageMode::Auto`
@@ -395,7 +395,7 @@ texture, texture middles decoded from each font's `.dds`)]
 3 `Glow_Monofonto_Medium`, 4 `Monofonto_VeryLarge02_Dialogs2`,
 5 `Fixedsys_Comp_uniform_width`, 6 `Glow_Monofonto_VL_dialogs`,
 7 `Baked-in_Monofonto_Large`, 8 `Glow_Futura_Caps_Large`, 9 `NVFont_Test`.
-NVForever uses these defaults; it does not read the player's own INI for them yet.
+TES4Forever uses these defaults; it does not read the player's own INI for them yet.
 
 ### 4.1 Extended font slots (`xfonts`) and out-of-range XML font IDs
 
@@ -419,7 +419,7 @@ NVForever uses these defaults; it does not read the player's own INI for them ye
   - Later JIP LN versions document `SetFontFile` extra slots up to `89` (`10..=89`,
     `docs/spec-notes/jip-ui-9.md`). Neither the `50.80` article (`10..=31`) nor
     `SetFontFile` (`10..=89`) documents slots `90..=255`; accepting `10..=255` below is
-    strictly NVForever's own `[design]` choice, not a documented plugin rule.
+    strictly TES4Forever's own `[design]` choice, not a documented plugin rule.
 - **Observed mod assets** [observed: **MAPMO - Main and Pause Menus Overhaul** by Nehred
   (`https://www.nexusmods.com/newvegas/mods/74365`, Nexus version `6.4` / preset
   `MAPMOVER=611`) public `Data\NVSE\Plugins\xfonts\MAPMO.txt`,
@@ -440,11 +440,11 @@ NVForever uses these defaults; it does not read the player's own INI for them ye
     assign slot `21` or `22`, and JAM/VUI+ text tiles) and extended IDs such as
     `<font>42</font>` (`menus\stew_menu.xml`) even when no `xfonts` file registers
     that slot.
-- **Discovery and slot table** [design — NVForever's own choices beyond what the cited
+- **Discovery and slot table** [design — TES4Forever's own choices beyond what the cited
   JIP LN docs specify]: `interface::load_xfonts` scans `nvse\plugins\xfonts\*.txt`
   through the VFS in case-insensitive sorted path order so loose `Data`, MO2 layered
   profiles, and archives behave identically. `interface::parse_xfonts` ignores blank lines
-  and `;`, `#`, `//` comments, accepts extended `u8` slots `10..=255` (NVForever's own
+  and `;`, `#`, `//` comments, accepts extended `u8` slots `10..=255` (TES4Forever's own
   `[design]` bound covering all publicly documented `10..=31` / `10..=89` slots without
   overriding vanilla INI slots `1..=9` or the unloaded vanilla font `9` rule), and
   normalizes paths to lowercase backslashes (trimming quotes and any leading `\` or

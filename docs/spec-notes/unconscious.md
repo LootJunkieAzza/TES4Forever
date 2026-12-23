@@ -22,7 +22,7 @@ on screen).
   is its fatigue, "unconscious at zero in New Vegas" [documented: GECK wiki Stats Tab -
   Creatures, combat.md §4.2]; NPCs carry the same ACBS field (Goodsprings residents: 50
   [observed 2026-10-17, `fnvtool esm decode`: GSSunnySmiles, GSRingo, GSTrudy,
-  GSEasyPete, DocMitchell]) and NVForever reads it as theirs [hypothesis, as
+  GSEasyPete, DocMitchell]) and TES4Forever reads it as theirs [hypothesis, as
   actor-values.md].
 - **Boxing gloves** deal fatigue through their weapon script, not through the EITM
   effect [observed 2026-10-17]: WEAP `WeapNVBoxingGloves` (0x000E5391) has SCRI
@@ -226,7 +226,7 @@ on screen).
    GetDead 0, Health unchanged (120: KillActor took none); no OnHit, OnDeath or OnMurder
    event. He lay **10.0 s** (`ESSENTIAL_DOWN`, which had been a design value), then
    GetAnimAction read 13 for 2.2 s (the get-up) while GetKnockedState read **0**, then
-   the AI procedure GET_UP for a moment and his sandbox package again. NVForever now
+   the AI procedure GET_UP for a moment and his sandbox package again. TES4Forever now
    reads 0 for an actor getting up (`functions::fighting::get_knocked_state`).
 
 ## 3. AI

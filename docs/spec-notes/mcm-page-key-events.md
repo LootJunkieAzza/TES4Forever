@@ -42,7 +42,7 @@ page, that getter returns StartMenu. An existing message menu keeps precedence;
 the page is a context for its blocks, not a replacement for the overlay.
 
 [hypothesis] Exact ordering against the original game's menu scripts still needs a
-capture. Dispatch before menu blocks preserves NVForever's ordinary-frame ordering.
+capture. Dispatch before menu blocks preserves TES4Forever's ordinary-frame ordering.
 
 ## StartMenu cursor-warp consumer
 

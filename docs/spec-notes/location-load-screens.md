@@ -1,11 +1,11 @@
 # Spec note: optional location-specific loading screen preference (`location-load-screens`, #3844)
 
-Covers the optional, off-by-default NVForever setting `location-load-screens`
+Covers the optional, off-by-default TES4Forever setting `location-load-screens`
 (`Display › Interface` — **Location-specific loading screens**), preferring matching
 location-specific `LSCR` records over generic loading screens when entering a cell or
 worldspace, per the 2026-11-24 owner ruling on `#3607` (`docs/design/extender-compat.md`
 §2 and §8: JIP LN `[GamePatches]` are not read from `jip_nvse.ini`; wanted patches become
-individual named NVForever options, off by default).
+individual named TES4Forever options, off by default).
 
 ## 1. Documented plugin behaviour
 
@@ -17,16 +17,16 @@ plugin DLL, PDB, or third-party source code was consulted]
 > `; Forces the load menu to give priority to location-specific load screens (if any are found to match current location)`
 > `; when selecting a load screen to display.`
 
-NVForever does **not** read `jip_nvse.ini` for this option; it exposes a named NVForever
+TES4Forever does **not** read `jip_nvse.ini` for this option; it exposes a named TES4Forever
 setting that defaults to **Off** (`false`) so unmodded vanilla loading-screen selection
 (mixing location-specific and generic screens) is unchanged unless the player opts in.
 
-## 2. NVForever design choices
+## 2. TES4Forever design choices
 
-All items below are NVForever's own engineering choices (`[design]`, not behaviour claimed
+All items below are TES4Forever's own engineering choices (`[design]`, not behaviour claimed
 from JIP LN's plugin) or unobserved edge cases (`[hypothesis]`):
 
-- **[design] Setting identity, placement, and default:** named NVForever switch
+- **[design] Setting identity, placement, and default:** named TES4Forever switch
   `location-load-screens` (**Location-specific loading screens**), registered in
   `engine/nvf-play/src/loading.rs` (`LocationLoadScreens` resource, synced live into
   `Loading::prefer_location` by `sync_location_load_screens`), placed under the existing

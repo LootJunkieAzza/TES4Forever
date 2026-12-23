@@ -64,7 +64,7 @@ module notes "First-person depth"; `first_person_depth.wesl`):
   `FIRST_PERSON_FLASHLIGHT_SPECULAR` (0.10) for specular, whatever its Tweaks › Flashlight
   Type (spot or point) and Shadows rows (#3280): the shader knows it by Bevy's
   lightmapped-diffuse flag, which only the flashlight clears (`flashlight.rs` `made`;
-  NVForever draws no lightmaps, so the flag does nothing else). World surfaces,
+  TES4Forever draws no lightmaps, so the flag does nothing else). World surfaces,
   third-person body/weapon (`BODY_LAYER`, no `FIRST_PERSON_DEPTH`), and the world's lights
   (`LIGH`, with shadows or without) are unchanged. Live 1280×720 GPU before/after screenshot acceptance
   across weapon classes (revolver, rifle, energy weapon, melee) remains to be verified on a

@@ -31,7 +31,7 @@ decide how every quest moves. The screen's look is Layer 7 and can be plain for 
   end result and the speaker's SayToDone blocks (`Game::say`, scripts.md §7.7)
   [observed: the round 4 intro captures]. The length is fitted to the text
   (1.1 s + 1/16 s per character) because voice files are not read (owner-review item 28c).
-- **In the game.** `nvforever --play` shows such lines as subtitles
+- **In the game.** `tes4forever --play` shows such lines as subtitles
   (`engine/nvf-play/src/script_hud.rs`). There is no sound playback of any kind.
 - **Documented rules.** docs/spec-notes/quests-dialogue.md §4: top-level topics and
   priority, prompts, speech challenges, the info flags, Random stacks, the previous-info
@@ -230,7 +230,7 @@ everything a script can see.
   the frozen picture shows the two facing each other; the Esc pause menu holds them
   like everything else (docs/design/dialogue-play.md §8.3).
 - **One switch for all menus** [owner decision 2026-10-10: "add the pause switch to all
-  menus except the actual ESC pause menu"]: `nvforever --play --menu-pause
+  menus except the actual ESC pause menu"]: `tes4forever --play --menu-pause
   living|original`, default `living` (`--dialogue-pause` is the old name and still
   works). It covers the dialogue screen, the inventory, containers, a script's message
   boxes and the menus scripts open (character creation).

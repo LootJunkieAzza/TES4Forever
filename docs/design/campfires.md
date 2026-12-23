@@ -1,6 +1,6 @@
 # Lighting cold campfires
 
-NVForever's own feature, not in the original [design]. Code: `crates/fnv-game/src/campfire.rs`
+TES4Forever's own feature, not in the original [design]. Code: `crates/fnv-game/src/campfire.rs`
 (the rule and the placing), `engine/nvf-play/src/campfire.rs` (the prompt, Ready Item, the
 settings row), `engine/nvf-play/src/reticle.rs` (a prompt with two actions). Tests:
 `crates/fnv-game/tests/campfire.rs`, the `campfire` and `reticle` unit tests of nvf-play, the

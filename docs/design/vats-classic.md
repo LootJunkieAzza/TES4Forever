@@ -7,7 +7,7 @@ settings page ("V.A.T.S. style"). This one is what V starts: the owner ruled on
 2026-11-24 (owner-review item 31a) that Classic is the default.
 
 Tags as everywhere: [documented] cites a public page, [observed] the game's data files,
-[hypothesis] an inference, [design] NVForever's own choice. Combat is not a parity
+[hypothesis] an inference, [design] TES4Forever's own choice. Combat is not a parity
 target the project measures, so where the public pages give no number the choice is
 [design] and says so.
 
@@ -205,7 +205,7 @@ conditions run on the player with GetVATSValue answering about that attack.
   the attack is out whole (a burst's rounds, a throw's wind-up, or a melee approach and
   swing) and 0.45 s more [observed: the fork owner's playtest 2026-11-10; let go only
   after its camera, the camera showed the player standing]. A path with no Shoot shot
-  gets NVForever's own clocks (`kill_cam::own_shot`), so an attack is always shown.
+  gets TES4Forever's own clocks (`kill_cam::own_shot`), so an attack is always shown.
 - In flight (`CamStage::Fly`) [design: #6909]: when the chosen path has `ShotAction::Fly`
   shots and the attack spawned a projectile still in flight (`Combat::projectile_pose`,
   including thrown grenades/weapons once released via `VatsMode::throw_left`), the path's
@@ -331,7 +331,7 @@ others fainter. Dead Eye's marks ("x" and chance) and everything else of it are
 unchanged. With `[UI] VatsMenuFile=0` or without the file its amber labels are drawn
 as before.
 
-On the settings page the style is "Mark and Fire" [design: NVForever's own words; the
+On the settings page the style is "Mark and Fire" [design: TES4Forever's own words; the
 owner's review of #2102]. "Dead Eye" names the mechanic it is modelled on, another
 publisher's term, and stays in these notes, the code's names and the test aid's
 `dead-eye` only. What it shares with the classic style, and so does differently from
@@ -411,7 +411,7 @@ written into it: spec-notes/vats-menu.md.
 - **The two arrows** stand halfway down the view, on one line at the left and right
   edges, at any UI scale [design: the fork owner 2026-11-10; the file, and the
   original on the owner's screenshots, put them a quarter of the way down].
-- **The mouse buttons' hints** on this screen are NVForever's own short words:
+- **The mouse buttons' hints** on this screen are TES4Forever's own short words:
   "[RClick]" after Return and "[LClick]" after Select (`vats_menu::RETURN_HINT`,
   `SELECT_HINT`). The built-in `sPCMenuHintRMB` stays "[Right Click]" for the other
   menus: the file gives a hint its button's width as room, and that one ran off the
@@ -452,7 +452,7 @@ notes are the full account).
 
 - [design, #2659] Queue rows join the target's data name and the part's data name as
   `<target>: <part>` (`vats_mode::queued_text`); a target without parts keeps its name
-  alone. The colon is NVForever's joiner. [documented: issue #2659, item 1] Its capture
+  alone. The colon is TES4Forever's joiner. [documented: issue #2659, item 1] Its capture
   description reports both data names with a colon in the original's queue.
 - [design, #2659] In classic targeting, both HUD implementations show loaded rounds
   minus `MarkQueue::rounds_needed`, saturating at zero, and keep the spare count.

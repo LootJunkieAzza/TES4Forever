@@ -65,7 +65,7 @@ No JIP LN DLL or implementation source was consulted.
     oz = 8866.5 == zSky - 1.0`) and returning `1`.
 - **Headless / unprobed failure return `[hypothesis]`:** Conditions under which JIP LN returns `0`
   (e.g., invalid cell / no loaded physics world) were not triggered in loaded exterior/interior
-  cells; NVForever returns `1` on headless calls without a lent physics caster (`[hypothesis]`).
+  cells; TES4Forever returns `1` on headless calls without a lent physics caster (`[hypothesis]`).
 
 ## 4. `collisionFlag` filtering
 
@@ -82,7 +82,7 @@ No JIP LN DLL or implementation source was consulted.
   probe `w6_03_point_raycast_collision_flags` (`tools/capture/nvse/catalogs/wave6_point_raycast.json`):
   `PROBE|w6_03_point_raycast_collision_flags|gnd(0=1:-101,1=1:-101,6=1:-101,8=1:-101,19=1:-101,-1=1:-101)|npc(0=1:67,1=1:67,6=1:67,8=1:200,19=1:200,-1=1:67,aw=1)|int1(0=1:-12,1=1:-12,6=1:-12,8=1:-77,19=1:-77,-1=1:-12)`;
   no DLL, PDB, or third-party source consulted].
-- **Engine filter mapping `[design]` / `[hypothesis]`:** NVForever maps `collisionFlag` `8` and
+- **Engine filter mapping `[design]` / `[hypothesis]`:** TES4Forever maps `collisionFlag` `8` and
   `19` to existing `CastKind::CameraClearance` (terrain + static collision, excluding actors,
   `no_actors: true`), and other values (including `0`, `1`, `6`, `-1`, and omitted) to
   `CastKind::World` (terrain + static + dynamic + non-player actors). Because

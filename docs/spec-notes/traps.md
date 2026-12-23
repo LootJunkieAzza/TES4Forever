@@ -1,6 +1,6 @@
 # Traps
 
-What sets off New Vegas's traps and what NVForever does with it (queue item 25,
+What sets off New Vegas's traps and what TES4Forever does with it (queue item 25,
 2026-10-21). Traps are activators (ACTI) with scripts; mines are placed projectiles and are
 covered in [combat-rules](combat-rules.md) §11a. The level designers' view is in
 [level-design](level-design.md) §7; the bear trap's sounds in [activators](activators.md) §8.
@@ -164,12 +164,12 @@ trap models read with `fnvtool nif decode`, the placed references read from the 
 - Smoke `traps-bear` (2026-10-21): south of Goodsprings the bear trap 0x0015834D's model
   box becomes its trigger; another (0x00165495) is disarmed by hand ("You have disarmed the
   trap."); the player put on 0x0015834D enters its trigger, its OnTriggerEnter runs and it
-  plays Forward [observed in NVForever].
+  plays Forward [observed in TES4Forever].
 - Smoke `traps-tripwire` (2026-10-21): in Nipton's NiptonHouse8Paranoid the player
   disarms tripwire 0x00139521, then steps into 0x00139522, which sets off rigged shotgun
   0x0013951E ("activate parent 0x00139522 sets off 0x0013951E after 0.00 s"), whose
   OnActivate fires `WeapNVSingleShotgun`; the disarmed wire sets nothing off [observed in
-  NVForever]. Its pellets struck the world (7 world hits), not the player: where the
+  TES4Forever]. Its pellets struck the world (7 world hits), not the player: where the
   original's shot leaves (a `ProjectileNode`, documented under FireWeapon) is open.
 - `crates/fnv-game/tests/traps.rs`: XAPR/XAPD read; children after their delays with the
   parent as action reference; a disabled child skipped.

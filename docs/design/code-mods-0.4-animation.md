@@ -340,7 +340,7 @@ interface anim-assets {
 ```
 
 - Package paths use the existing package confinement (`AnchoredDir`, as 0.2 audio and
-  0.3 glTF loading do). The cache folder is under the NVForever home, never the game
+  0.3 glTF loading do). The cache folder is under the TES4Forever home, never the game
   folder (charter). [design]
 - `read-game-clip` returns decoded tracks of a vanilla `.kf` through the virtual file
   system; nothing of the game is shipped with the mod. [design]
@@ -925,7 +925,7 @@ what the game built. `read-game-clip`: §25. [design]
   (that clip's length) and one for each round (the reload clip's whole length: the next
   round cuts it short, the last plays on through the close), so a mod timing the reload
   by them holds it to the end; with one event an NPC's revolver reload let go of the gun
-  after the first round [observed in NVForever: HazelHS's play of 2026-12-13]. A
+  after the first round [observed in TES4Forever: HazelHS's play of 2026-12-13]. A
   block's reactions send nothing; the player keeps its own source (§14), which sends
   its round-by-round reloads the same way (`codemod_p4a::combat_events`). [design]
 - **Seen.** At the gecko spot a gecko's bite reached the motion tier as `melee-start`

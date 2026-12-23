@@ -114,7 +114,7 @@ A click on a World Map marker (`travel.rs` `OWN_QUESTION`, `Refusal::own_text`):
 | "You cannot fast travel from this location." | inside the Goodsprings store, on the Goodsprings marker; a HUD notice (the sad Vault Boy, top left), not a box | `o40k_travel.050.plain_m1_click` |
 
 The hovered marker is named under its icon with its reputation, "Goodsprings (Neutral)"
-(`o40k_travel.046.plain_m1_hover`); not compared with NVForever's map here.
+(`o40k_travel.046.plain_m1_hover`); not compared with TES4Forever's map here.
 
 ## Key hints
 
@@ -137,7 +137,7 @@ word:
   40 s, so the console route is not reliable.
 - **Key hints in the barter menu and a message box.** Not seen: `ShowBarterMenu` did not
   compile in the capture's console step, and `HelpBlackjack` (a message box) crashed the
-  game. NVForever gives these menus the same "X)" shape as the menus seen above
+  game. TES4Forever gives these menus the same "X)" shape as the menus seen above
   [hypothesis: the original writes every menu's keyboard hints alike].
 - **The blackjack and lockpick help labels (#4761).** Not tried: the blackjack route
   crashed (above), and no lockpick run was made.

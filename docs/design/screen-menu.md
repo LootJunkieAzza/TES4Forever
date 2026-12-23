@@ -71,7 +71,7 @@ The inventory, and every other page, must not depend on a Pip-Boy being equipped
   replaces it, or a script's `UnequipItem`) and Tab still opens the full inventory.
 - All pages work without it: STATS, ITEMS, and DATA with the maps, quests, notes and the
   radio [design: the owner's goal is access to the menus; the original's tie of these to the
-  device is lore, not a rule NVForever keeps]. Left open whether the radio and the maps
+  device is lore, not a rule TES4Forever keeps]. Left open whether the radio and the maps
   should need the device (§7).
 - Before this, the menus already opened with no Pip-Boy worn, as a bare flat image at 90%
   of the view (`pipboy.rs` `flat_screen`, the fallback for "nothing shows the model's

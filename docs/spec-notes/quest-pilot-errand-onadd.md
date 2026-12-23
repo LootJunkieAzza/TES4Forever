@@ -1,6 +1,6 @@
 # Quest Pilot inventory errands
 
-- [observed in NVForever] In the [#5303 Tops trace](https://github.com/LootJunkieAzza/NVForever/issues/5303),
+- [observed in TES4Forever] In the [#5303 Tops trace](https://github.com/LootJunkieAzza/NVForever/issues/5303),
   Benny's death advanced VMQTops to 43. Searching his body took the Platinum Chip
   without running its OnAdd, leaving VMQTops at 43 at the stage-80 check. The
   errand's raw inventory writes were already in the player-action snapshot by

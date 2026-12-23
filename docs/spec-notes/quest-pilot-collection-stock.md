@@ -1,6 +1,6 @@
 # Quest Pilot collection stock
 
-- [observed in NVForever] The [#5155 Camp Searchlight trace](https://github.com/LootJunkieAzza/NVForever/issues/5155)
+- [observed in TES4Forever] The [#5155 Camp Searchlight trace](https://github.com/LootJunkieAzza/NVForever/issues/5155)
   credited five dogtags to all ten acquisition steps. VMS43's collection
   counter stayed at five. The No, Not Much and Dead Money traces also credited
   the first collected unit again on the next step.

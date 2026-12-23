@@ -297,7 +297,7 @@ below 30).
   collections, … by dialogue lines); … started on actors, … on the player; … for actors
   not drawn, … without a usable clip`.
 - Smoke test (the opening; CLAUDE.md):
-  `NVF_PLAY_TEST_SCRIPT_MENUS=0.05 nvforever --data <Data> --play --new-game --no-voice
+  `NVF_PLAY_TEST_SCRIPT_MENUS=0.05 tes4forever --data <Data> --play --new-game --no-voice
   --run-seconds 90` → exit 0, "run finished", `VCG01 stage 55 set`, and the summary "10
   idles asked for (1 by scripts, 4 by packages' begin, end and change, 1 from
   collections, 4 by dialogue lines); 5 started on actors, 5 on the player; 0 for actors
@@ -372,7 +372,7 @@ words, with where ours stands:
 
 - **The record** [documented: xEdit wbDefinitionsFNV.pas ANIO; schemas/fnv/placed.json]:
   EDID, MODL (the model) and DATA "Animation", an IDLE.
-- **Counts** [observed, FalloutNV.esm with the owner's load order through NVForever's
+- **Counts** [observed, FalloutNV.esm with the owner's load order through TES4Forever's
   reader]: 161 ANIO records, 141 with a model and a DATA that names a loaded IDLE, for
   116 IDLEs; the other 20 include the 18 whose DATA lies outside the master list
   (esm.md item 7).
@@ -397,7 +397,7 @@ words, with where ours stands:
   or the idle is over, the objects are taken away. Log: `anim object: <actor> holds
   <model> on <bone> (<ANIO>, idle <IDLE>)`, and `anim objects summary: … objects drawn
   for … idles played, … could not be drawn` at the end.
-- Seen in NVForever, 2026-10-11 [observed in NVForever]: Chet (GSChetRef) at his
+- Seen in TES4Forever, 2026-10-11 [observed in TES4Forever]: Chet (GSChetRef) at his
   `GobSweep` idle marker in GSGeneralStore plays `LooseSweeping` and holds the broom in
   both hands, its head on the floor; Sunny Smiles asked to play `NPCSmokingIdle` (test
   aid `play_idle:SunnyRef:NPCSmokingIdle`) is given `aocigarette.nif` on `Bip01 R Hand`
@@ -434,7 +434,7 @@ words, with where ours stands:
   71 up, but its root rotation was left standing, so it stood tilted 50°, and at Easy
   Pete's booth in the Prospector Saloon it hung on its edge past the far side of the
   table (#6944, player report "foods they are eating seems to be floating") [observed in
-  NVForever, 2026-12-08].
+  TES4Forever, 2026-12-08].
   - **The clip's `Bip01 NonAccum`** [observed: `fnvtool nif decode`]: the eating clip
     holds `Bip01 NonAccum` at a constant 36.8 units up, turned by the quaternion
     (w 0.627, x 0.318, y −0.287, z 0.651). The meal's root rotation is exactly that
@@ -445,7 +445,7 @@ words, with where ours stands:
     object whose `Prn` is the playing clip's accumulation root hangs from that root's
     `NonAccum` child (`<root> NonAccum`), else from the root. The log names the node:
     `anim object: … holds meshes\animobjects\aogenericmeal.nif on Bip01 NonAccum`.
-    Seen in NVForever, 2026-12-08: Easy Pete's plate lies flat on his booth table in
+    Seen in TES4Forever, 2026-12-08: Easy Pete's plate lies flat on his booth table in
     front of him (smoke `meal-flat-on-table`).
   - Mr House's `Bip01 NonAccum` is the identity throughout `WakeUp.kf` (its keys are
     all zero), so the chamber effects do not move.
@@ -839,7 +839,7 @@ menu (`MenuMode 1009 == 1`). Below it, in order (conditions abridged):
   player, the tree asked many times while it talks and while it listens; `--line` sets
   the mood from a line); smoke tests `talk-gestures-menu`, `talk-gestures-npcs` and
   `talk-gestures-tree` (tools/smoke/scenarios/).
-- Seen in NVForever, 2026-10-16 [observed in ours, from the logs]: Chet (GSChetRef) in
+- Seen in TES4Forever, 2026-10-16 [observed in ours, from the logs]: Chet (GSChetRef) in
   the dialogue screen got a talk clip at each of his greeting's three responses and
   another when one ended mid-response (`TalkToPlayerLHCasualG090`,
   `DialogNoBodyShiftTalkSubtle` twice, then `DialogArmsCrossedTalkA` by `ArmsCrossed`),
@@ -1088,7 +1088,7 @@ searching: it breaks out at once); `StopIdle` / `ForceStopIdle`; another idle as
 A conversation that does not move holds the actor anyway, and its dialogue idles play.
 
 [design] The script catalogue accepts `ref.StopIdle [idleForm:form]` for the call shape
-reported in #3580. With or without the optional form, NVForever queues an actor-wide
+reported in #3580. With or without the optional form, TES4Forever queues an actor-wide
 stop using the existing idle stop path.
 
 **Log**: `idle: <name> plays <idle> (...) (<source>), its legs held`, then `idle hold:

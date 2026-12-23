@@ -141,7 +141,7 @@ StartCombat is called 938 times in the masters' scripts: quest fights now start 
 - Unit tests: `npc_combat` engage distances and the settling aim; the fnv-ai and
   awareness tests of alert.md.
 - In the game, Violet (hunting rifle) and the player at 3,000 units, `NVF_PLAY_TEST_GOD=1`:
-  `nvforever --data <Data> --cell Goodsprings --pos=-43900,64896,7000 --play --hour 12 --no-voice --npc-packages FiendVioletRef --run-seconds 45`
+  `tes4forever --data <Data> --cell Goodsprings --pos=-43900,64896,7000 --play --hour 12 --no-voice --npc-packages FiendVioletRef --run-seconds 45`
   [observed 2026-10-11]: `npc combat: FiendVioletRef 0x000F570B fights the player with
   WeapHuntingRifle (gun)`, `runs at the player, 2650 units away`, `stops and faces the
   player, 1598 units away`, about 15 shots with 3 reloads, about 12 `Violet hits the
@@ -228,7 +228,7 @@ Owner request 2026-10-11: "add attack animations so NPCs aim, fire and bite visi
   36 [observed: `2haattackloop.kf`, `2hafastforward.kf`, 2026-10-19], so a fighter firing
   on the move holds its gun where the shots put it while its legs run. Before, a Powder
   Ganger running with a 9mm SMG showed the plain armed run: its 0.17 s attack clip
-  faded in and out with each shot and never reached full weight [observed in NVForever:
+  faded in and out with each shot and never reached full weight [observed in TES4Forever:
   owner's playtest 2026-10-19].
 
 ## 10. Being attacked, allies, styles and sights (playtest list 2026-10-11)
@@ -608,7 +608,7 @@ main points from geck wiki for functionality we can add more modern designs to c
 This can be extended to detection and cautious state an npc and its allies are in, e.g.
 spreading out to find the enemy, alerting their friends when they sense an enemy
 presence." The wiki's points come first and are tagged [documented: page]; what
-NVForever adds on top is [design]. Where it lives:
+TES4Forever adds on top is [design]. Where it lives:
 
 | Part | Where |
 |---|---|
@@ -1018,7 +1018,7 @@ The fix [design]:
 
 ### 12.6.3 Diagonal strafes: the legs turn to the way (NPC diagonal movement, #6536)
 
-**What the strafing above does at an angle** [design: read from NVForever's own code; checked
+**What the strafing above does at an angle** [design: read from TES4Forever's own code; checked
 by smoke `npc-diagonal-movement` with the row off]. A person's locomotion plays one walk or run clip
 of four ways: `fnv_actor::locomotion::direction` takes the way within 45° of the travel in
 the body's axes (forward, back, left, right) and `choose` its walk or run, and
@@ -1103,7 +1103,7 @@ and the field's bits are not one nibble per edge in edge order [observed: Fallou
 `fnvtool nav survey` "cover": 15,791 listed triangles, all nonzero; nonzero nibbles at
 bits 8–11 mostly on internal edges]. The GECK's Find Cover Edges marks edges by the height
 of what stands there [documented: GECK wiki Getting started, "Cover edges store data such
-as the height of a piece of cover"]. NVForever takes a listed triangle's outline edges
+as the height of a piece of cover"]. TES4Forever takes a listed triangle's outline edges
 (those leading nowhere) as **cover edges**, the cover standing beyond them
 (`NavGraph::cover_edges_near`, `CoverEdge`) [hypothesis]; the height in the field is not
 read, so cover is confirmed with a ray (§12.6).
@@ -1199,7 +1199,7 @@ The owner's list 4, items 14, 18, 19 and 20 (`docs/handoff/archive/playtest-list
   the player, Aggro Radius Behavior on, radius 650 [observed]. Their package list starts
   with VCrGeckoFindFood (Once Per Day, 2 hours, Skip Fallout Behavior with no behaviour
   flag, so no aggro while it runs); after it they patrol and sandbox, which allow it.
-  NVForever chooses VCrGeckoFindFood all day (`fnvtool ai day`): a Once Per Day package
+  TES4Forever chooses VCrGeckoFindFood all day (`fnvtool ai day`): a Once Per Day package
   that is running is kept and a Find package never completes here, so these two do not
   aggro yet (owner-review.md, "Playtest list 4: creature data").
 - Log: `provocation: … warns the player inside its aggro radius (warning n; d of r
@@ -1218,7 +1218,7 @@ The owner's list 4, items 14, 18, 19 and 20 (`docs/handoff/archive/playtest-list
   [observed; the split hypotheses]: the attack comes 15 s after the first warning (the
   second warning at 5 s, the attack two timers after it); inside half the aggro radius
   the actor attacks without warning. The original's warners drew and put away their
-  weapon or stance every 2-2.5 s; the owner judged that a quirk (2026-10-25): NVForever's
+  weapon or stance every 2-2.5 s; the owner judged that a quirk (2026-10-25): TES4Forever's
   draw once and hold it, and say a GuardTrespass line at each warning (the Detection
   lines' cooldown does not hold warnings back).
 - **Spawned actors do not warn** (#1341, built 2026-11-06) [observed: capture
@@ -1260,7 +1260,7 @@ Confidence page) is not built (§11, "Avoiding threats out of combat").
 The prompt on a living actor (`activate::actor_action`): one hostile to the player (it
 would attack the player, or it is fighting the player) shows no prompt at all
 (`Action::Hostile`, `Targeted::prompted`; issue #2536) [observed: a player's report that
-the original shows none over radscorpions and hostile humans, where NVForever wrote the
+the original shows none over radscorpions and hostile humans, where TES4Forever wrote the
 name each time the crosshair crossed one; not captured]. Until #2536 it showed its name.
 It stays the target, so E does nothing (`activate 0x… …: nothing to do (hostile)`) unless
 the player's perks offer a choice on it (Robotics Expert's, #3479: perk-activation.md §2),
@@ -1601,7 +1601,7 @@ animation combos". The player's swings already follow the attack clips' `a:` tex
 - **Creatures** take, on a combo, the clip whose name is `h2h` + the group named
   (`h2hattackleft.kf`, `h2hattackleft_mid.kf`) first where their clips carry an `a:` key;
   otherwise they keep taking their clips in turn (§9). The Goodsprings dogs' clips chain
-  [observed in NVForever: smoke `combat-dogs` 2026-10-16, 6 of their blows went on combos].
+  [observed in TES4Forever: smoke `combat-dogs` 2026-10-16, 6 of their blows went on combos].
 - **People's power attacks** (built 2026-10-20; rules in
   docs/spec-notes/combat-rules.md §10.1): a melee decision to attack is a power attack
   by the style's Power Attack % Chance with its recoil/stagger and unconscious bonuses;
@@ -1945,7 +1945,7 @@ its blows), `crippled-torso-arms` (the player is held).
 
 - **Pace**: a feral ghoul (CrFeralGhoul1A: Speed Mult 100, scale 1) ran at 269 units/s by
   the cazador-fitted 0.70 of its clip pace, below the player's 344, so a running player
-  left it behind [observed in NVForever: smoke `combat-ghoul-lunge`]. The owner's guess,
+  left it behind [observed in TES4Forever: smoke `combat-ghoul-lunge`]. The owner's guess,
   25 % faster (336), was built as a type share until 2026-10-25 [design: owner]; then the
   original was measured: a feral ghoul runs at its whole clip pace, 384 (charges of 388
   and 393 on the Searchlight Airport runway, actors.md §8.10) [observed], faster than the
@@ -1971,7 +1971,7 @@ its blows), `crippled-torso-arms` (the player is held).
   its strike distance; otherwise it keeps running and strikes with ordinary blows, whose
   clips do not stop its legs. Before, a feral ghoul lunged from 223 units at a player
   running backwards (273 units/s), stopped at the body in the clip's first frames, missed,
-  and needed about 3 s to catch up [observed in NVForever: smoke
+  and needed about 3 s to catch up [observed in TES4Forever: smoke
   `melee-chases-backing-player`, 5 of 8 blows landed, 2026-12-10]. A standing target, or
   one coming at it or moving across, is lunged at as before.
 - **A target backing away is chased to its body** (`npc_combat::chase_stop`, #6101)
@@ -1980,7 +1980,7 @@ its blows), `crippled-torso-arms` (the player is held).
   body, not to its strike distance, so a blow begun within reach still finds the target
   there at its `Hit` key. A standing target, or one coming at it, sets the usual stop. Before,
   the feral ghoul stopped about 120-138 units behind a player running backwards, began its
-  combo blows from 125-141 units (reach 138) and 4 of 9 missed [observed in NVForever:
+  combo blows from 125-141 units (reach 138) and 4 of 9 missed [observed in TES4Forever:
   smoke `melee-chases-backing-player`, 2026-12-11]; with the change 0 of 9 missed, the
   player hit 8 times. An ordinary blow's hit time (`attack_anims::AttackTimes::hit`) is no longer taken
   from a power attack's clip: after the ghoul's lunge (hit at 0.67 s) its blow on the run
@@ -1998,7 +1998,7 @@ the combat AI then fights with it as an NPC does (melee or gun; attack and reloa
 from its folder). A creature whose folder lacks the stance keeps its own attack (log
 `creature weapons: … has no stance for it`). In the Jacobstown run every armed mutant
 took up its hunting rifle, sledgehammer, nail board or Lily's sword [observed in
-NVForever, 2026-10-23]. Not built: dropping a creature's weapon on death or a crippled
+TES4Forever, 2026-10-23]. Not built: dropping a creature's weapon on death or a crippled
 arm (NPCs only), the CREA "Weapon & Shield" flag (the clips decide).
 
 ### 18.5 No minimum firing distance (item 40)
@@ -2021,7 +2021,7 @@ the seconds on the way to cover (`… s of it on the way to new cover`); smoke
 ### 18.7 A recorded fight (item 45)
 
 Smoke launch `ncr-fiends` (six NCR troopers against Cook-Cook and four Fiends, the
-player unseen), read per fighter from the log [observed in NVForever, 2026-10-23, one
+player unseen), read per fighter from the log [observed in TES4Forever, 2026-10-23, one
 run; resolved in 43 s, 4 NCR and 2 Fiends dead]:
 
 | What | Seen | Done |

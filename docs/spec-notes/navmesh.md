@@ -33,7 +33,7 @@ Triangle flags: bits 0–2 "edge 0-1 / 1-2 / 2-0 link", 3 Deleted, 4 No Large Cr
 5 Overlapping, 6 Preferred, 9 Water, 10 Door, 11 Found. Edge-link types: 0 portal,
 1 ledge up, 2 ledge down, 3 enable/disable portal. The cover field holds per-edge cover
 values and flags; xEdit says its own flag names for it are wrong (an enum of 4 bits per
-edge plus flags), and NVForever does not use it yet. Cover can only be set on edges on the
+edge plus flags), and TES4Forever does not use it yet. Cover can only be set on edges on the
 outside of a navmesh [documented: GECK wiki, Toolbar, "Edit Cover for Edge"].
 
 **How an edge value is read** [documented: xEdit wbNVTREdgeToStr]: when the edge's link
@@ -55,7 +55,7 @@ NVER u32, then repeated:
 - **NVCI** (one per navmesh): navmesh FormID, then three u32-counted FormID arrays:
   standard connections, preferred connections, door references.
 
-NVForever builds its graph from NAVM alone (§4); NAVI is read and checked only.
+TES4Forever builds its graph from NAVM alone (§4); NAVI is read and checked only.
 
 What NVCI holds in FalloutNV.esm [observed: NAVI 0x00014B92 decoded by hand, 2026-11-23,
 #3473]: 4,771 entries; 4,102 list standard connections, 31 preferred ones, 666 neither.
@@ -74,7 +74,7 @@ edge across the ground and 31 units or more below it [observed: `fnvtool nav nea
 SSHQ01 --at=-4265,-8093,6930`]. So nothing in the records joins them, and the nav graph
 (§4) has the two apart: no AI path leads up the stairs. A player walks up them. Whether
 the original's actors climb them (it joins such edges by a rule of its own, or its actors
-cannot reach the rooms either) is observer check 279; NVForever joins nothing the records
+cannot reach the rooms either) is observer check 279; TES4Forever joins nothing the records
 do not join [design: no rule is invented before that answer].
 
 ## 2. What the masters hold [observed]

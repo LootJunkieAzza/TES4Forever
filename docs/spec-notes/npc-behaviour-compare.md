@@ -5,7 +5,7 @@ scenes in **our engine** (smoke-style launches with the engine's own log lines),
 differs. Numbers only; no game text. Every original number is [observed 2026-10-17] from
 private captures (`C:\fnv-private\capture`, never committed), analysed with
 `tools/capture/observe_map.py`; engine numbers are [observed 2026-10-17] from release
-builds of this branch (`nvforever --play`, logs private). Owner's two complaints: NPCs
+builds of this branch (`tes4forever --play`, logs private). Owner's two complaints: NPCs
 speak combat lines and chatter far too often, and melee enemies come so close they clip
 into their target. Both are confirmed; §2 and §3 give the fixes made on this branch.
 
@@ -180,7 +180,7 @@ All five in the towns were **960–3,050 units from the player** (the observer s
 the arrival marker): the original has no rule that the player be near.
 
 Ours was run from the same spots and hours as the original (smoke-style launches of
-`nvforever --play --hour 10 --no-voice`, 370 real s each = 3 game hours; logs private):
+`tes4forever --play --hour 10 --no-voice`, 370 real s each = 3 game hours; logs private):
 "next to the player" is our rule as shipped (only with the player within 300 units of the
 starter or its partner, the owner's playtest list 5 item 28, the player among Westside's
 citizens or in the Novac diner); "anywhere" is a measurement-only build with that limit
@@ -288,7 +288,7 @@ from 06:00, 2,963 samples) says the same per actor: GoodspringsSettler01Ref
 (GSSettlerAAMSandbox6x16, eating allowed) and GoodspringsSettler03Ref (GSSettlerSandbox)
 spent 0.00 h in EAT, while Easy Pete under his Eat package (EasyPeteEat12x2) spent 1.8 h
 in it [observed, issue #2011]. So the original's sandbox does not hold a meal on the
-spot. NVForever's sandbox therefore takes a meal only on a free seat and otherwise goes
+spot. TES4Forever's sandbox therefore takes a meal only on a free seat and otherwise goes
 on with its choices [design, #2011; actor-behaviour.md §5.5]; whether it eats on a seat
 at all is not known (observer check 113).
 
@@ -464,7 +464,7 @@ Threshold 200 and Health restored every 2 s):
 
 God mode changes nothing here: every attacker closed in and swung. The outdoor hold-off of
 §3 (147–177 units, no swing) is therefore not god mode's doing [hypothesis left: something
-of the outdoor spot near Violet's dogs; not settled]. NVForever's
+of the outdoor spot near Violet's dogs; not settled]. TES4Forever's
 attackers close in, as these do: no change.
 
 ### 9.1 Why the last trooper died sooner (2026-10-20, queue item 9)
@@ -555,7 +555,7 @@ What still differs, and why [observed; the causes from the records]:
   RND"), sends the actor on to another port [hypothesis: the script's text was not read];
   the headless run does not run result scripts. Their positions therefore differ (median 630–1,040 units in the
   same cell). To compare the walking itself, the next step is the same span in
-  `nvforever --play` with an engine-side sampler, which runs the scripts.
+  `tes4forever --play` with an engine-side sampler, which runs the scripts.
 - MP B's 17 % and MP A's 3 %: the SS2 escort, above.
 
 Nothing in the AI itself is shown wrong by this capture; the comparison tool was fixed.
@@ -563,7 +563,7 @@ Nothing in the AI itself is shown wrong by this capture; the comparison tool was
 ### 10.1 The same evening in the engine, with the scripts (2026-10-20, queue item 13)
 
 The original's first 2.2 game hours of `strip_evening` [observed, private timeline]
-against `nvforever --play` (smoke `strip-crowd-evening`, release build of branch
+against `tes4forever --play` (smoke `strip-crowd-evening`, release build of branch
 claude/q13-strip-crowd, 4 runs; logs private): the package changes of the 17 actors of
 §10 by the game clock, and the travellers' fade moves.
 
@@ -778,7 +778,7 @@ committed).
 
 - **Out through his door, following.** He arrived about 200 units to the player's
   **left**, level with the player. This is the third run, and agrees with od_03's two
-  (owner-decision-captures.md §7): NVForever now puts a teammate 160 to the left.
+  (owner-decision-captures.md §7): TES4Forever now puts a teammate 160 to the left.
 - **His package at the door.** At the door his Follow script package
   (0x000B1609) changed to his own PATROL (0x000CB118): OnPackageChange and OnPackageStart
   in the door's sample. So the cell change drops the script package, as od_03 also saw.
@@ -816,9 +816,9 @@ From 08:05 to 08:05 the next day (2,180 samples); the package events and the sam
   - a goal met early does not end it (Manny's patrol, DONE at 12:00, held until 21:00);
   - a goal not met does not keep it past its end (Boone's PatrolToHome ended at 11:00
     mid-patrol).
-- **Against our runtime.** This is NVForever's window rule, so it needs no change. It is
+- **Against our runtime.** This is TES4Forever's window rule, so it needs no change. It is
   the opposite of the packages with no start hour: the Goodsprings geckos' ran past their
-  duration until their goal was met (owner-decision-captures.md §7; NVForever follows
+  duration until their goal was met (owner-decision-captures.md §7; TES4Forever follows
   that since 2026-10-19).
 - **Cliff Briscoe.** At 22:00 he kept his shop sandbox, still within its window, over
   PatrolHome and Sleep, which come later in his list. So the first valid package of the
@@ -877,7 +877,7 @@ are GetAnimAction entering 2. Hits are OnHit events on the player.
   distance nor how often they swing.
 - **What it means for §3.** §3's hold-off at 147–177 units without a swing is not
   reproduced. A sledgehammer trooper did stand 126–149 units off, but swung 15 times.
-  NVForever's attackers close in, so nothing changes, and §8.4 is closed.
+  TES4Forever's attackers close in, so nothing changes, and §8.4 is closed.
 - **The outlier.** b_knife_late's trooper was on the player the whole session (target
   0x14) but never came nearer than 690 units. It was one run [hypothesis: its way to the
   player was blocked].
@@ -893,7 +893,7 @@ are GetAnimAction entering 2. Hits are OnHit events on the player.
     left, 12–30 ahead).
   - **What differed.** Before the door he stood 95 units in front of the player, not
     beside him. So the side is not fixed [observed]. What decides it is a [hypothesis to
-    test: his place before the door]. NVForever's `followers::BESIDE` (160 left) holds
+    test: his place before the door]. TES4Forever's `followers::BESIDE` (160 left) holds
     for the earlier set-up only.
 - **Standing still on the follow package.** After the door he stood 383 units off and
   did not set off. The package's distance is 330 (PTDT of
@@ -970,7 +970,7 @@ What this leaves [hypothesis, to test]:
 - **The formula.** Its chance may simply not have come up in four tries.
 
 The test that would settle it: a frag on an actor standing free (a spawned NPC, out of
-furniture) with several tries. NVForever's rule (unconscious.md §5.2: knockdown by the
+furniture) with several tries. TES4Forever's rule (unconscious.md §5.2: knockdown by the
 EXPL flags and the formula) is unchanged.
 
 ### What is still open after round 4
@@ -990,7 +990,7 @@ Campaign `parity_round1`, save hudtest, xNVSE 6.4.9 with jip_nvse and the captur
 (ai-observer-jip.md). JIP LN's fixes were installed, so "the original" here
 is the original with JIP. Ten questions, twelve sessions, and re-reads of three older
 captures (§15.8). Every reading of the original is from private captures (never
-committed); §15.10 is a run of NVForever. One scene each: one actor, one place, one run unless a line says otherwise. Times are real
+committed); §15.10 is a run of TES4Forever. One scene each: one actor, one place, one run unless a line says otherwise. Times are real
 seconds from the session's first sample (game seconds / TimeScale). Set-up steps (moves,
 SetAngle, AddScriptPackage, setting changes) are the campaign's, not observation. The
 player was in god mode in the sessions with hostiles.
@@ -1027,7 +1027,7 @@ GoodspringsSettler04Ref followed the player through it and back.
 - The follower went through to the player. After the player was moved out at 43.3 s, he
   came back out.
 - **So.** The door stayed open for the remaining 197 s, through two passages: the
-  original did not close it behind the NPC in this scene. NVForever leaves it open too
+  original did not close it behind the NPC in this scene. TES4Forever leaves it open too
   (navmesh.md §7, item 5).
 - **Not tried.** A door on a package route with nobody following, doors with the
   Automatic Door flag, exterior load doors.
@@ -1045,7 +1045,7 @@ location, radius 1000), with the meat placed 300 to 440 units away in the open.
   - At 0.1 s: procedure 2, package target the meat.
   - At 5.3 s: item count 0 → 1, with an OnActivate event by the dog, then its own package
     back.
-- **So.** Both went straight to the object, which is what NVForever's Find does
+- **So.** Both went straight to the object, which is what TES4Forever's Find does
   (packages.md §3.1); our matching run of the settler's scene did the same (the dog's
   scene did not unfold on our side and says nothing). The
   2026-10-17 run in the saloon (packages.md §4: Cheyenne wandering, the meat untouched)
@@ -1083,7 +1083,7 @@ front of Chet, was activated with the player as actor.
 - The item was not taken back. The player stood still, and any menu was closed by the
   campaign.
 - **So.** This owner did not attack at once: he spent about 20 s in a take-back procedure
-  first. NVForever now does the same: a 20 s take-back reading procedure 47 before the
+  first. TES4Forever now does the same: a 20 s take-back reading procedure 47 before the
   fight (crime-karma.md §3.1, #5551).
 - **Not seen.** The take-back when the player answers or drops the item; warnings counted
   against iStealWarnings; a second theft.
@@ -1110,7 +1110,7 @@ player's detection value was forced to −100 (JIP ForceActorDetectionValue) at 
   (139.3 s, 265.4 s).
 - **So.** These settings are live in the original: changing the four together moved the
   21 s to 65 s. Which one does it was not isolated. "fCombatDetectionLostTime plus about
-  5 s" fits both runs (15 + 5.7, 60 + 4.8) [hypothesis: two points]. NVForever's timers
+  5 s" fits both runs (15 + 5.7, 60 + 4.8) [hypothesis: two points]. TES4Forever's timers
   are its own and read none of these settings (alert.md §2; #2010). The 2026-11-09 runs
   in which Fiends stayed in combat for 235 s lost the player differently (an invisibility
   effect, far away, the Fiends standing still).
@@ -1141,7 +1141,7 @@ Re-read for GetFurnitureMarkerID of a six-hour Gomorrah capture from a sandbox c
 - One target, 0x00122BC4, is a placed furniture whose Editor ID is `BarKeep` (base
   0x000B24DB). Actor 0x00122BC1 used it for 2,521 samples, and 0x00122BC5 used 0x00122BC7
   likewise.
-- **So.** These bartenders stayed on their BarKeep work spots (marker 22) for hours. NVForever
+- **So.** These bartenders stayed on their BarKeep work spots (marker 22) for hours. TES4Forever
   uses work spots since #5550, reading GetSitting 4 (so procedure 21) while on one
   (furniture.md §7, Work spots); how the original gets an actor onto a spot with no clip,
   and whether its sandboxers choose spots, is observer check 5550-work-spot-step-on.
@@ -1165,7 +1165,7 @@ Re-read for GetFurnitureMarkerID of a six-hour Gomorrah capture from a sandbox c
     so something else may have started the fight [hypothesis].
   - The scene needs the player hidden and out of combat before the ambusher exists.
 
-### 15.10 Ours: a patrol interrupted by a fight (#2013) [observed in NVForever]
+### 15.10 Ours: a patrol interrupted by a fight (#2013) [observed in TES4Forever]
 
 A build of NVForever at c27661b55, smoke scenes, the engine's own log lines. Oliver Swanick
 (vNiptonSurvivorREF) was on his patrol vNiptonSurvivorCelebrate01 in Nipton: three
@@ -1190,7 +1190,7 @@ from the session's first sample. Placed actors were told apart by a number writt
 their Variable05 actor value. The runway scenes are on the Searchlight Airport runway
 with the god-mode player; the player's detection was forced with JIP
 ForceActorDetectionValue where a line says "hidden" or "made detectable". The
-readings of the original are [observed]; lines on NVForever cite the code or design note
+readings of the original are [observed]; lines on TES4Forever cite the code or design note
 they come from, and wiki lines carry their own tag.
 
 ### 16.1 A target hidden outright: which setting (`lost_detect_only`, `lost_remove_only`, `lost_hidden_pair`, `lost_default_repeat`)
@@ -1216,7 +1216,7 @@ the time from the hide to the combat target being cleared.
 - No SEARCH (36) procedure appeared at any sample in any run. After combat the Fiend
   wandered (procedure 7) in the runs where that was read (§15.6, `lost_detect_only`).
 - **Ours.** The settings here were changed in the running game and the original followed
-  them. NVForever's kept timers (`Awarenesses::timers`) and its other kept settings
+  them. TES4Forever's kept timers (`Awarenesses::timers`) and its other kept settings
   (detection, combat groups, provocations) are read again after any run-time change
   (SetNumericGameSetting, `setgs`), at their next use [design, #7365:
   `World::settings_generation`].
@@ -1235,7 +1235,7 @@ radius 5000). It was created only after the player read out of combat (player_in
   (inside) at 65.9 s: combat in the same sample.
 - **So.** This ambusher sprang on an enemy that was both detected and inside its ambush
   location, as the GECK wiki's Ambush Package page says [documented: Ambush Package].
-  In NVForever, a waiting ambusher checks for a detected enemy whose measured and
+  In TES4Forever, a waiting ambusher checks for a detected enemy whose measured and
   current positions are both inside the trigger. A moving trigger needs a fresh
   sighting. Player detection must be enabled.
   Ordinary detection and noise outside the trigger leave it waiting, while an attack
@@ -1253,7 +1253,7 @@ fDyingTimer read 2.
   death, while GetDead already read 1. That the OnDeath block runs with the event is a
   [hypothesis], as the GECK wiki's OnDeath page also says it waits for fDyingTimer
   [documented: GECK wiki OnDeath]. GetLifeState (JohnnyGuitar) was not installed.
-- **NVForever** (#7372): the actor is dead at once (GetDead, death items, its death line)
+- **TES4Forever** (#7372): the actor is dead at once (GetDead, death items, its death line)
   and JohnnyGuitar's OnDying handlers run [documented: SetJohnnyOnDyingEventHandler];
   the xNVSE OnDeath handlers and the OnDeath block run once fDyingTimer has run out and
   a SayTo line the actor was saying has ended [documented: GECK wiki OnDeath, "triggers
@@ -1273,7 +1273,7 @@ fDyingTimer read 2.
 - **Between allies.** A GSSettlerAAM was told to StartCombat a GSSettlerAM, both in
   GoodspringsFaction, which lists itself as an ally. Neither read IsInCombat 1 from the
   order (3.7 s) until both were disabled (23 s). The wiki's StartCombat page says it does
-  not work between allies [documented: StartCombat]; NVForever's StartCombat puts the
+  not work between allies [documented: StartCombat]; TES4Forever's StartCombat puts the
   target on the actor's list as detected whatever their factions [design:
   `Game::start_combat`, `crates/fnv-game/src/awareness.rs:1073`]. (Since #5554, the
   `StartCombat` script function ignores Ally and Friend targets unless either actor is
@@ -1294,7 +1294,7 @@ SetActorRefEssential and set on the player by StartCombat.
 - DamageAV Health 500 at 9.7 s knocked it out. In that same sample: IsInCombat 0, no
   combat target, and the leg back at 100. It got up at 19.7 s (10 s later), out of combat.
 - **So.** The original cleared the essential's crippled limb and its fight at the
-  knockout. NVForever keeps both: the knockout clears neither the actor's own fight nor
+  knockout. TES4Forever keeps both: the knockout clears neither the actor's own fight nor
   its limbs, and getting up restores only Fatigue and Health [design:
   `crates/fnv-game/src/unconscious.rs:221-256`, `:375-427`; `Game::settle_awareness`,
   `crates/fnv-game/src/awareness.rs:829-859`, drops only dead or absent actors]. (Since
@@ -1318,7 +1318,7 @@ A fist-only LvlFiendGun was set on L at 10.0 s.
   17.7 s, when the Fiend fell (health 1.1, its combat ended in the same sample).
 - **So.** Assistance 0 kept C out of a fellow's fight for 7.6 s while the control helped
   within 2 s, as the AI Data Tab's "Helps Nobody" says [documented: AI Data Tab].
-  NVForever's combat-group alarm lets an actor of the sender's own kind answer whatever
+  TES4Forever's combat-group alarm lets an actor of the sender's own kind answer whatever
   its Assistance [design: `crates/fnv-game/src/combat_group.rs:583-586`; combat-ai.md
   §12.3]. Why both joined when the Fiend fell is not known.
 - F did not defend its leader either, but its own Assistance 0 confounds that case.
@@ -1327,7 +1327,7 @@ A fist-only LvlFiendGun was set on L at 10.0 s.
 
 Three GoodspringsFaction settlers. SetAV Aggression 3 on one at 4.8 s: it was in combat
 at 4.9 s, with one fellow as target at 5.1 s and the other at 8.0 s; both fought back.
-The original's Frenzied actor attacked its own faction. NVForever's does not start combat
+The original's Frenzied actor attacked its own faction. TES4Forever's does not start combat
 against these kin (a shared faction, with the exceptions alert.md §3 lists) [design:
 alert.md §3]. (Since #5553, `Aggression >= 3` bypasses `kin_in_round`, drops Ally/Friend
 protections in `hostility` and `reaction_to`, and excludes the actor from combat groups,
@@ -1342,7 +1342,7 @@ ally alarms, escort assistance, and bark-cooldown groups: `crates/fnv-game/src/a
   VPitFighterHealthBoost01 (Restore Health over 3 s, plus duration-0 limb restores): the
   leg read 107.5 in the next sample, and health was back to 45 within 0.4 s.
 - **So.** CIOS applied duration-0 effects; the "Limitations" line of the wiki page does
-  not hold here [documented: CastImmediateOnSelf]. NVForever applies the effects with
+  not hold here [documented: CastImmediateOnSelf]. TES4Forever applies the effects with
   their durations [design: `crates/fnv-game/src/functions/magic.rs:61-65`].
 
 ### 16.9 A body killed by a hostile; a theft beside an ally; crime after a day (`corpse_killed_by_hostile`, `theft_ally`, `theft_expiry_1day`, `theft_expiry_4day`)
@@ -1355,7 +1355,7 @@ ally alarms, escort assistance, and bark-cooldown groups: `crates/fnv-game/src/a
 - **A theft beside an ally.** §15.5's theft, with GoodspringsSettler01Ref held beside Chet.
   - Chet was again in procedure 47 from 3.0 to 23.0 s (20.0 s, as in §15.5), then attacked.
   - The settler, never hit, attacked the player at 26.9 s, 3.9 s after Chet. The
-    victim's ally joined, as NVForever's alarms bring in the victim's own kind [design:
+    victim's ally joined, as TES4Forever's alarms bring in the victim's own kind [design:
     combat-ai.md §12.3].
 - **A day later.** After the same theft the clock was moved on by script, 1 day in one
   session and 4 in the other. Chet was not hostile at the start of either observation:
@@ -1393,7 +1393,7 @@ LN's fixes; private captures, never committed). Each session ran in its own game
 after a god-mode session (`tgm`). One scene each, one actor per role, one run unless a line
 says otherwise. Times are real seconds from the session's first sample (game seconds /
 TimeScale). Placed actors were told apart by a number written to their `Variable05` actor
-value. The readings of the original are [observed]; lines on NVForever cite the code or
+value. The readings of the original are [observed]; lines on TES4Forever cite the code or
 design note they come from, and wiki lines carry their own tag.
 
 ### 17.1 Combat pursuit through a load door (`combat_load_door`, #5580)
@@ -1416,7 +1416,7 @@ with a machete (`0x000CE569`) was spawned near `ProspectorSaloonDoor` and ordere
   procedure 13 COMBAT), continued chasing inside, and landed three more melee hits (`OnHit`
   at 15.8 s, 17.1 s and 17.7 s) until Sunny, Cheyenne and Easy Pete killed it at 21.2 s.
 - **So.** An actively pursuing hostile followed the player through a load door and kept
-  fighting inside. NVForever restricts combat pursuit and Alert/Lost searches to the actor's
+  fighting inside. TES4Forever restricts combat pursuit and Alert/Lost searches to the actor's
   current `Space` (`crates/fnv-ai/src/alert.rs:487-490`, `:689-705`, `:723-746`;
   `engine/nvforever/src/npc_combat.rs:1756-1774`), so combat pursuers never plan a load-door
   crossing when their target changes space [design: `alert.rs`].
@@ -1491,7 +1491,7 @@ enemy of `GoodspringsFaction`) 600 units away from L.
   targeted the Fiend at 9.4 s, and C (`Assistance 0`, `Aggression 1`) entered combat at
   9.5 s and targeted the Fiend at 9.7 s, fighting until the Fiend fell at 14.5 s.
 - **So.** `Assistance 0` did not stop an `Aggression 1` actor from fighting a faction enemy,
-  consistent with NVForever's rule `keeps_out = assistance == 0 && aggression == 0`
+  consistent with TES4Forever's rule `keeps_out = assistance == 0 && aggression == 0`
   (`crates/fnv-game/src/combat_group.rs:636`, #5018). Whether `Assistance 0` suppresses a
   kin-alarm response at `Aggression 1` against an attacker whose faction is *neutral* to the
   bystander remains untested.

@@ -5,13 +5,13 @@
 unless a plugin sets `sTravelQuestion`. The refusal from a place that forbids travel is
 the original's, "You cannot fast travel from this location." [observed:
 screen-strings-observed.md, o40k_travel.050]; the original shows it as a HUD notice, where
-NVForever shows a box with OK. The other refusals are NVForever's own sentences [design]
+TES4Forever shows a box with OK. The other refusals are TES4Forever's own sentences [design]
 where no plugin sets their settings (`pipboy::data::travel`); `sNoFastTravelScriptBlock`
 is FalloutNV.esm's.
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading that nothing has confirmed yet. `[design]` marks
-what is NVForever's own. Implementation: `engine/nvf-play/src/pipboy/data/travel.rs`
+what is TES4Forever's own. Implementation: `engine/nvf-play/src/pipboy/data/travel.rs`
 (the rules, the box's model, the trip) and `pipboy/data.rs` (the click on the map — or
 the controller's A on a marker — and the box drawn over it). The Pip-Boy itself:
 `pipboy.md` §5.3.
@@ -61,9 +61,9 @@ settings list]: `sNoFastTravelScriptBlock`, `sNoFastTravelCell`, `sNoFastTravelI
 `sNoFastTravelAlarm`, `sNoFastTravelUndiscovered`, and `sFastTravelNoTravelHealthDamage`.
 Only `sNoFastTravelScriptBlock` has a record in FalloutNV.esm ("Fast travel is currently
 unavailable from this location.") [observed]; the others' texts live in the program and
-are not read (its code section is encrypted). NVForever uses a plugin's text when one
+are not read (its code section is encrypted). TES4Forever uses a plugin's text when one
 sets it and its own wording otherwise [design]. What each one means, and the order they
-are tried in, are NVForever's reading [hypothesis unless marked]:
+are tried in, are TES4Forever's reading [hypothesis unless marked]:
 
 1. **A script forbade it**: `EnableFastTravel 0` until `EnableFastTravel 1`, or until
    the player goes from an interior out to an exterior, unless its keep flag was set
@@ -84,7 +84,7 @@ are tried in, are NVForever's reading [hypothesis unless marked]:
      definitions]; "Can't Travel From Here", "check to disable fast travel from this
      cell" [documented: GECK wiki Common Data, the editor's checkbox; xEdit 4.1.6 and
      `schemas/fnv/world.json`]. For Skyrim the same bit is *not* Can't Travel From Here,
-     interiors only [documented: UESP, Skyrim's CELL page; another game]. NVForever takes
+     interiors only [documented: UESP, Skyrim's CELL page; another game]. TES4Forever takes
      it as the inversion: set, an interior allows travel and an exterior forbids it
      [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + ShowOffNVSE
      Plugin 184 + JIP LN NVSE 57.30 (5730), 2026-11-25, `GSDocMitchellHouse`
@@ -147,7 +147,7 @@ is the setting `sTravelQuestion` [documented: the settings list; the text is not
 plugins], which reads "Do you want to travel to Goodsprings?" for Goodsprings
 [observed: screenshot]; the answers "Yes" and "No" [observed].
 
-NVForever [design unless marked]: the box is drawn into the DATA page over the map, in
+TES4Forever [design unless marked]: the box is drawn into the DATA page over the map, in
 the Pip-Boy's amber, by the screenshot's look: 520 wide, centred on the map window,
 the text in font 2 and the answers under it, the chosen one framed as the message box
 frames its button (`message-menu.md` §2: the line at brightness 200, the fill at 40

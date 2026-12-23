@@ -3,7 +3,7 @@
 Owner requirement: TES4Forever must not run from the game's folder or interact with it
 beyond reading the game data.
 
-**Both games.** This design was written for NVForever and holds for Oblivion as it does
+**Both games.** This design was written for TES4Forever and holds for Oblivion as it does
 for New Vegas: which game a folder holds is decided by the master in its `Data`
 (`FalloutNV.esm` before `Oblivion.esm`, `GameKind::detect_in_data` in
 `crates/fnv-install/src/lib.rs`). The examples below name New Vegas's files. For an Oblivion
@@ -213,7 +213,7 @@ the home elsewhere: the launcher's Game folder page has a **Home folder** row
 where the home is. The choice is one line, the home's absolute path, in
 `home-location.txt` in the per-user local data folder: `%LOCALAPPDATA%\TES4Forever` on
 Windows, `~/Library/Application Support/TES4Forever` on macOS, `$XDG_DATA_HOME/tes4forever` or
-`~/.local/share/nvforever` elsewhere (the `directories` crate's local data folder, where
+`~/.local/share/tes4forever` elsewhere (the `directories` crate's local data folder, where
 the cache already is). The launcher and the game both find it without the home. Empty
 lines and `#` lines are skipped, so the file can carry a note; deleting it goes back to
 the default.

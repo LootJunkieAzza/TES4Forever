@@ -14,7 +14,7 @@ The wiki gives two tables; the New Vegas one is used [documented: GECK wiki GetA
 "revised for GECK NV", "the NV ones are correct as to the latest info garnered from
 extensive testing"]:
 
-| Code | Meaning (wiki) | NVForever |
+| Code | Meaning (wiki) | TES4Forever |
 |---|---|---|
 | −1 | none | nothing below |
 | 0 | equip weapon | drawing |
@@ -39,25 +39,25 @@ named with `fnvtool combat form`]:
 - **Semi-automatic guns** (.357 Magnum Revolver, Single Shotgun): each shot 2 for 2–4
   samples, 3 for one sample, 4 for 13–35 samples, then −1 or the next shot.
 - **Bolt-action rifles** (Varmint Rifle, Hunting Rifle): 2 for 2–4 samples, 3 for 21–37
-  samples (the bolt), 4 for about 20. NVForever holds 3 one frame for every gun
+  samples (the bolt), 4 for about 20. TES4Forever holds 3 one frame for every gun
   [hypothesis left: the bolt's length is not told apart].
 - **Reloads**: 9 for about 90–250 samples after a magazine's last shot, every gun (once 26, cut short by a stagger's 13).
 - **17**, a code the wiki does not list: on .357 revolvers only, 89–116 samples, directly
   before many (not all) of their reloads' 9. The .357 is the only round-by-round loader in
-  those runs, so NVForever answers 17 while such a reload opens the weapon
+  those runs, so TES4Forever answers 17 while such a reload opens the weapon
   (`ReloadOpen`) and 9 for its rounds and close [hypothesis]. Against it: the opening clip
   `1hpreloadxstart.kf` lasts 1.07 s (64 samples) while 17 lasted 1.5–1.9 s; the round
   clip `1hpreloadx.kf` lasts 1.77 s [observed: `fnvtool nif anim`, Fallout - Meshes.bsa],
   so 17 may be a round's phase instead. The campaign `anim_actions` (§5) settles it.
 - **Melee and creatures**: the baseball bat 2 for 42 samples, then 4 for 60; creatures
-  (dogs, geckos, radscorpions …) 2 for 58–75, then 4 for about 20; no 3. NVForever
+  (dogs, geckos, radscorpions …) 2 for 58–75, then 4 for about 20; no 3. TES4Forever
   switches from 2 to 4 at the clip's `Hit` key [hypothesis].
 - **Drawing and holstering**: 0 for 36–159 samples and 1 for 30–85, as before
   (`fa_batch3_actions`: Ringo 0 three frames after SetAlert 1).
 - **13**: 1,163 samples at AI procedure 7, 835 at 44, 649 at 0 and some in combat, against
   hundreds of thousands of −1 for the same procedures: sitting, talking and standing
   actors read −1 nearly always, so collections' idles, fidgets and gestures are not 13.
-- 5 (79 samples) and 6 (10) appeared in combat only, on throwers. NVForever reads a
+- 5 (79 samples) and 6 (10) appeared in combat only, on throwers. TES4Forever reads a
   throw as a shot: 5 until the weapon leaves the hand (the clip's fire time), 6 the frame
   after, then 4 (`anim_state::throw_action`); the length of 6 is a hypothesis.
 - 10, 11 and 12 never appeared on the actors of the fights.
@@ -65,7 +65,7 @@ named with `fnvtool combat form`]:
   game loop at about 60 a second]: −1 at rest and with a weapon in hand; drawing read 0
   for 46 (9mm pistol), 47 (.357), 61 (Cowboy Repeater), 86 (frag grenade) and 79 (knife)
   samples, holstering 1 for 79; after a jump, −1 for about 50 samples (in the air), then
-  **12** for about 49. NVForever answers 12 while the player's landing clip plays.
+  **12** for about 49. TES4Forever answers 12 while the player's landing clip plays.
 
 ## 2. IsMoving
 
@@ -78,14 +78,14 @@ reads the larger of the two axes, forward and back on a tie [hypothesis]. 0 at r
 ## 3. IsAnimPlaying and IsIdlePlaying
 
 - Sunny Smiles standing read `IsAnimPlaying Idle` 1 [observed: function probes
-  2026-10-17]: an actor's own movement group counts. NVForever tells the group of the
+  2026-10-17]: an actor's own movement group counts. TES4Forever tells the group of the
   actor's locomotion clip (`Idle`, `Forward`, `FastForward`, `Left` …, the clips' names
   [observed: `mtidle.kf`, `mtfastforward.kf` in the base archives]) and that walking and
   running groups count the same way [hypothesis]. An actor not walking reads `Idle`
   while it turns in place too (its clip is then TurnLeft or TurnRight) [hypothesis;
   Chet standing at his counter read 0 before this, smoke `anim-state` 2026-10-18]. A script's PlayGroup group comes first.
 - Easy Pete sitting read IsIdlePlaying 1 with GetSitting 3 [observed: function probes
-  2026-10-17]: an actor on furniture plays an idle; NVForever reads 1 at GetSitting or
+  2026-10-17]: an actor on furniture plays an idle; TES4Forever reads 1 at GetSitting or
   GetSleeping 3 [hypothesis for beds].
 
 ### 1.1 The anim_actions campaign (2026-10-18)
@@ -95,7 +95,7 @@ the player in god mode, one weapon each, every game loop; private outputs
 `C:\fnv-private\capture\out\obs_anim_actions_*.jsonl`) [observed]:
 
 - **Throws** (dynamite, four throws): 5 for 52–58 samples, then **6 for 11–40 (median
-  36)**, then 4 (16–23) or −1. NVForever holds 6 for 0.6 s (`THROWN_SECONDS`). The frag
+  36)**, then 4 (16–23) or −1. TES4Forever holds 6 for 0.6 s (`THROWN_SECONDS`). The frag
   grenade troopers did not throw; one throwing-spear trooper began a 5 the session ended
   on.
 - **17**: on the .357 (three reloads: 17 for 113–115 samples, then 9 for 119–133) and the
@@ -105,7 +105,7 @@ the player in god mode, one weapon each, every game loop; private outputs
 - **10, 11 and 12** never appeared on these NPCs.
 - **3** after a shot: one sample on the .357 and the 9mm (46 shots); 23–24 on the single
   shotgun, 27–28 on the varmint rifle, 30–31 on the hunting revolver, 30–37 on a hunting
-  rifle: the guns that cycle by hand hold 3 through the cycle. NVForever still holds 3
+  rifle: the guns that cycle by hand hold 3 through the cycle. TES4Forever still holds 3
   one frame for every gun [gap left].
 - **0** drawing 46–86 samples, **1** holstering 35–75, **13** 78–93 (staggers, getting up).
 
@@ -119,7 +119,7 @@ the same missing template]. No other source in the private references lists it
 returns 1 while the player stands on a table or chair (the page's example); firing a weapon
 is an action that stays active about two game minutes, its index not given. Both shipped
 calls (Old World Blues) ask 9 [observed: decompiled scripts,
-docs/design/script-function-audit.md]. NVForever answers 9 (aiming down a gun's sights, not
+docs/design/script-function-audit.md]. TES4Forever answers 9 (aiming down a gun's sights, not
 while the player is hunted) and reads 0 for the others [not answered].
 
 What the same capture read [observed]: IsPlayerActionActive 1–10 all 0 at rest, while
@@ -136,7 +136,7 @@ moving throughout) [observed]:
   (3 lasts through the lever, as on the NPCs' hand-cycled guns, §1.1).
 - Grenade: 5 for 50–52, 6 for 39–41, 4 for 16–17. These are the throw clip's own keys:
   `1gtattackthrow.kf` has `Hold` 0.567 s, `Release` 0.867 s, `Attach` 1.533 s and ends at
-  1.7 s [observed: `fnvtool nif decode`]. NVForever's throws now leave the hand at
+  1.7 s [observed: `fnvtool nif decode`]. TES4Forever's throws now leave the hand at
   `Release` (they left at the press: the clips have no `Hit` or `Fire` key, so no 5 was
   ever told, smoke `anim-state-throw` 2026-10-18) and read 6 until `Attach`
   (`throw_action`; `THROWN_SECONDS` only for a clip without one).
@@ -145,7 +145,7 @@ moving throughout) [observed]:
 - The reload taps did not reload (the .357 emptied by six shots did not reload itself
   either), so the player's 17 is not settled.
 - **IsPlayerActionActive**: **9** while aiming (HoldKey 257, out of combat); **2** from a
-  grenade throw's first loop of 5 for 181 loops (about 2.6 s), NVForever's
+  grenade throw's first loop of 5 for 181 loops (about 2.6 s), TES4Forever's
   `THROW_ACTION_SECONDS`; nothing for firing (pistol, revolver, lever-action), sneaking,
   firing while sneaking, jumping, swinging, drawing or holstering. GetLastPlayerAction
   read 0 throughout, even after the throws.
@@ -159,8 +159,8 @@ mines equipped, Attack tapped twice) [observed]:
   the game clock (the grenade's index 2 lasted 181 loops too, above), and no other index
   moved. **GetLastPlayerAction** read 4 over exactly the same loops and 0 before and
   after (after the grenade throws of `player_actions_anim2` it read 0 throughout; no
-  shipped script or condition asks it, so NVForever leaves it at 0).
-- NVForever: a throw with a mine weapon (WEAP animation type "Land Mine" or "Mine
+  shipped script or condition asks it, so TES4Forever leaves it at 0).
+- TES4Forever: a throw with a mine weapon (WEAP animation type "Land Mine" or "Mine
   Drop") answers 4 instead of 2 (`AnimState::mine`, `Combat::player_weapon_is_mine`);
   `THROW_ACTION_SECONDS` is 3.0 s (was 2.6, from the loop count at another job's frame
   rate). Still unanswered: 1, 3, 5, 6, 7, 8 (8 is standing on a table by the wiki's

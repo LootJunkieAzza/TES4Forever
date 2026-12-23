@@ -14,7 +14,7 @@ The record holds one group of subrecords per body part; the part is the group wh
 has that part type (0 torso, 1-2 head, 3-6 arms, 7-12 legs, 13 brain, 14 weapon)
 [documented: the pages' part IDs; the layout: xEdit BPTD; observed: NVGecko].
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetBodyPartDataHasPart `bpd part` | a group of that part type [observed: NVGecko, every ID 0-15] |
 | Get/SetBodyPartDataRagdoll `bpd [ragdoll]` | RAGA; setter requires `RGDL`, leaves `RAGA` unchanged on non-`RGDL` or explicit `0`, and clears to `0` when omitted [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730), 10 official base masters, read-only `PrintToConsole` probe `w6d12_30_bptd_haspart_ragdoll_skeleton_and_setbodypartdata` (`tools/capture/nvse/catalogs/wave6d12_magic_effects_explosions_proj.json`): `has(mask=1195,m1=0,p15=0,ca=0)|raga(0=000658D6,1=000658D0,bad=000658D0,nul=000658D0,om=00000000)|skel(len0=29,eq=1)|crea(0=0005144E,1=0002931E,bad=0002931E)`; no DLL or source consulted] |
@@ -27,7 +27,7 @@ has that part type (0 torso, 1-2 head, 3-6 arms, 7-12 legs, 13 brain, 14 weapon)
 
 ## 2. Land textures (LTEX)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetLandTextureNumGrasses, GetLandTextureNthGrass `ltex [index]` | the GNAM grasses in record order [observed: LScrubDirtCanyon01Grass, three] |
 | LandTextureAddGrass, LandTextureRemoveGrass `ltex grass` | the session's list; a grass already there is not added twice [observed: three, four, three]; 1 when the list changed, else 0 [observed: add twice 1 0, remove twice 1 0] |
@@ -36,7 +36,7 @@ has that part type (0 torso, 1-2 head, 3-6 arms, 7-12 legs, 13 brain, 14 weapon)
 
 ## 3. Texture sets (TXST)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetTextureSetTraitNumeric `txst trait [value]` | the decal data (DODT): 0-1 min and max width, 2-3 min and max height, 4 depth, 5 shininess, 6 parallax scale, 7 parallax passes; 8 the colour as R × 1000000 + G × 1000 + B; 0 without decal data [documented: the page's table; observed: DecalOrganicBallisticBB and LandscapeDirtNV] |
 | Get/SetTextureSetFlag `txst flag [value]` | 0 No Specular Map (DNAM bit 0), 1 Parallax, 2 Alpha Blending, 3 Alpha Testing (DODT's flag bits 0-2) [documented: the page's table; observed for 1-3] |
@@ -61,7 +61,7 @@ texture (LTEX TNAM) reads 1, whatever its DNAM; every other texture set reads DN
 
 ## 4. Worldspaces (WRLD)
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetWorldspaceNoiseTexture `world [path]` | XNAM, the water noise texture [observed: FreesideWorld, WastelandNV] |
 | Get/SetWorldspaceWaterType `world [water]` | NAM2; passing a non-`WATR` form (e.g. `ALCH` Stimpak) is ignored and leaves the previous water type intact [observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730), 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, read-only console probe `w6d10_12_worldspace_water_type_noise_tex_and_cell_flags_lnam` (`tools/capture/nvse/catalogs/wave6d10_world_weather_water_map.json`): `PROBE|w6d10_12_worldspace_water_type_noise_tex_and_cell_flags_lnam|wWat(wnv=00030009,str=0016663E,set=1,badEqDef=1,badZ=0)|nt(wn=45->Textures\Water\w6d10_test.dds,cn=0->Textures\Water\w6d10_cell.dds)|lnam(1,1,0->1)|wf(1,0)`; zero DLL, PDB, or third-party source consulted] |

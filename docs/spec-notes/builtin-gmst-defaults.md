@@ -31,7 +31,7 @@ Each seeded default below is absent as a `GMST` record in `FalloutNV.esm` and is
 documented with its default value on the GECK wiki
 (`https://geckwiki.com/index.php?title=FCombatEnvironmentBloodChance` and
 `https://geckwiki.com/index.php?title=Complete_List_of_GameSettings`), or uses
-NVForever's `[design]` default where noted. Settings already
+TES4Forever's `[design]` default where noted. Settings already
 shipped in `FalloutNV.esm` (such as `fKnockbackForceMax`) are not seeded here.
 
 | Editor ID | Type | Default | Provenance | Live engine consumer |
@@ -144,7 +144,7 @@ dump.
   `fDetectionEventExpireTime`) match the same numbers `crates/fnv-game/src/detection.rs` and
   `awareness.rs` already fall back to, so the engine's detection behaviour is unchanged and only
   the setting store now agrees with it.
-- `sTargetTypeTalk` (`"Talk"`) matches NVForever's existing `Action::Talk` prompt label in
+- `sTargetTypeTalk` (`"Talk"`) matches TES4Forever's existing `Action::Talk` prompt label in
   `engine/nvf-play/src/reticle.rs`, so unmodded vanilla Talk prompts are unchanged while
   plugin `GMST` records and runtime `SetStringSetting` overrides continue to win. The other
   five seeded on-screen string defaults (`sHelp`, `sTargetTypeOpen`, `sTargetTypeActivate`,

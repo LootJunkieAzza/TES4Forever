@@ -1,6 +1,6 @@
 # Quest Pilot Intense Training
 
-- [observed in NVForever] Automatic level-up took Intense Training and
+- [observed in TES4Forever] Automatic level-up took Intense Training and
   left the bonus SPECIAL page open until the menu watchdog closed it.
   See [issue #5269](https://github.com/LootJunkieAzza/NVForever/issues/5269).
 - [design] When automatic level-up opens the one-point SPECIAL bonus

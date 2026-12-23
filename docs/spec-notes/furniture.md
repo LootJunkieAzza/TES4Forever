@@ -120,7 +120,7 @@ actor-behaviour.md §1 (packages that send actors to furniture), ai-observer.md 
   `tools/capture/observe.py` `PROCEDURES`, ai-observer.md]. The game answers both for the
   actor picked for, with its own condition functions (`Game::eval_conditions`, the
   procedure by `fnv_game::functions::ai_state::get_current_ai_procedure`), beside
-  `GetStage` (`engine/nvforever/src/furniture.rs` `game_value`). NVForever's procedure is
+  `GetStage` (`engine/nvforever/src/furniture.rs` `game_value`). TES4Forever's procedure is
   never 50 (no cannibal feeding procedure is built), so the Pitt loop is taken whenever
   the actor is in its loop.
 - `IsCurrentFurnitureObj` (and `IsCurrentFurnitureRef`) may name a form list: the
@@ -138,7 +138,7 @@ actor-behaviour.md §1 (packages that send actors to furniture), ai-observer.md 
   special idles while standing. Under `GetFurnitureMarkerID == 22` the group
   `NonSitFurniture` picks by `IsCurrentFurnitureObj` (§8.1). A leaf there with no
   `GetSitting` condition is chosen whatever the phase, so its clip gets the actor on and
-  is its loop: the BarKeep's `SpecialIdle_barkeeper03` both ways [observed in NVForever,
+  is its loop: the BarKeep's `SpecialIdle_barkeeper03` both ways [observed in TES4Forever,
   #7148, see §7]. The Pitt's `DLCPittSlaveDynamicIdle` asks `GetSitting == 1` and is a
   loop only, with no getting-on clip [observed: §3 above, #5844]. A work spot that no
   leaf names has no clip at all [observed: the tree's shape; which of the 30 bases these
@@ -148,7 +148,7 @@ actor-behaviour.md §1 (packages that send actors to furniture), ai-observer.md 
   NVCrucifixFurniture) with NVCrucifixEnter (GetSitting 2), NVCrucifixDynamicIdle
   (GetSitting 1), NVCrucifixExit (GetSitting 4) and the fidgets at GetSitting 3
   [observed: the IDLE records, 2026-10-23]. So marker 10 is *sat* on, though the
-  catalogue counts 1–10 as beds; the base sets MNAM bit 30 (sit), not 31. NVForever
+  catalogue counts 1–10 as beds; the base sets MNAM bit 30 (sit), not 31. TES4Forever
   counts beds as 1–9 [hypothesis: the crucifix's tree is the only use of 10; owner's
   playtest list 7 item 34, the crucified did not get onto their crosses while 10 was a
   bed].
@@ -294,7 +294,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
   (`SitOn::at_once`, log: `is back on`). Before this, the stool stayed "in use" by its own
   sitter, who then stood in it (`cannot use …: in use`), and Easy Pete coming back out of
   the saloon to the porch chair he had sat on before stood beside it [observed in
-  NVForever: `--cell GSProspectorSaloonInterior --play --hour 12` with the door
+  TES4Forever: `--cell GSProspectorSaloonInterior --play --hour 12` with the door
   0x0010618E activated at 14 s and ProspectorSaloonDoor at 24 s; `--cell Goodsprings
   --play --hour 11.9` with Pete on 0010634A, the saloon entered, two hours waited inside
   and the saloon left].
@@ -307,7 +307,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
   minutes; observed in a player report, 0.9.2]. Walked up to furniture whose getting-on
   clip is the loop itself (BarKeep: `SpecialIdle_barkeeper03` both ways), that clip
   starts at the same place and ends at the loop's beginning (`loop_start`; log: `… (the
-  loop gets it on)`) [design; observed in NVForever, smoke `barkeepers-out-of-step`
+  loop gets it on)`) [design; observed in TES4Forever, smoke `barkeepers-out-of-step`
   before this: on a fresh `--cell FreesideAtomicWrangler` load both Garrets walked on
   0.26 s apart]. After any other getting-on clip the loop starts at its beginning, where
   that clip ends. Whether the original offsets or varies them: [observer check](../handoff/observer-checks/7148-barkeeper-idles.md).
@@ -334,7 +334,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
   package whose place is furniture would start its weapon use afresh; no such package
   is known [hypothesis]. SetUnconscious alone does none of this: the scheduled sleepers set it while
   lying in bed (unconscious.md §5.1) [hypothesis].
-- **A refused resident** [design, #1506; an NVForever choice, not checked against the
+- **A refused resident** [design, #1506; an TES4Forever choice, not checked against the
   original game]. `Furnishings::plan` says why it refuses (`furniture_retry::Refusal`);
   the words stay those of the log and the player's message. `drive_actors` takes the
   `SitOn` away and puts a `SitRefused` on the actor, naming the furniture and the reason,
@@ -382,10 +382,10 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
   the nearest enabled marker (IDs 1–6), the clips are the ones the IDLE tree names under
   `GetSleeping` (on `NVbedtwin01` from marker ID 1: `SpecialIdle_BedLeft_Enter`, 3.0 s,
   then the loop `DynamicIdle_Sleep`, then a getting-off clip of 3.1 s [observed in
-  NVForever]), and the rules are a seat's: movement, jumping and collision off, weapon
+  TES4Forever]), and the rules are a seat's: movement, jumping and collision off, weapon
   away, up again on a movement control or Activate, standing at the entry point
   afterwards. Scripts see `GetSleeping` 2, 3 and 4 for the player and `GetSitting` 0.
-  - **The loop lies on its side** [observed in NVForever on that bed: the pelvis faces
+  - **The loop lies on its side** [observed in TES4Forever on that bed: the pelvis faces
     along the mattress, one side down, knees drawn up, a hand by the face].
   - **First-person view** (`player_body::lying_view`), the same with the body drawn or
     not: the view keeps its place in the body's own frame (its pelvis's turn since the
@@ -400,7 +400,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
     leaning one (what the crosshair and scripts use).
   - **Third-person view**: the camera's pivot is lifted up to 40 units above the head as
     the body lies back; left by the head, the camera's way round the body ran into the
-    bed and the picture was the inside of the mattress [observed in NVForever].
+    bed and the picture was the inside of the mattress [observed in TES4Forever].
   - The crosshair lying down is rarely on the bed, so Activate with nothing under it
     gets up (§5 item 9).
 - **Scripts.** While a use lasts, `GetSitting` / `GetSleeping` give 2, 3 and 4 for the
@@ -417,7 +417,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
 - **Work spots (marker ID 22)** [#5550]. The original keeps Gomorrah's bartenders on
   their `BarKeep` spots for hours, reading `GetFurnitureMarkerID` 22, `GetSitting` 4 and
   `GetCurrentAIProcedure` 21 (GET_UP) in about 2,700 of 2,745 samples each [observed:
-  npc-behaviour-compare.md §15.8]. NVForever (`fnv_actor::furniture::get_on_by`):
+  npc-behaviour-compare.md §15.8]. TES4Forever (`fnv_actor::furniture::get_on_by`):
   - A work spot the tree gives a getting-on clip for (a `NonSitFurniture` leaf with no
     `GetSitting` condition, the BarKeep) is used as any furniture is (unchanged).
   - With no getting-on clip but a loop (The Pitt's `DLCPittSlaveDynamicIdle`), the loop
@@ -456,7 +456,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
   it (the bed is then "in use"), and actors choosing furniture by themselves (AI
   packages).
 
-Seen on the owner's install, 2026-10-10 [observed in NVForever, not in the original
+Seen on the owner's install, 2026-10-10 [observed in TES4Forever, not in the original
 game]:
 
 - `--cell Goodsprings --play --npc-sit EasyPeteRef=0010634A:14`: Easy Pete walks to his
@@ -595,7 +595,7 @@ minimum–maximum, replay delays 0 unless given:
 
 Every sandboxing actor chose any seat or bed in its area, whatever its skeleton: a Nipton
 mongrel climbed a Legion cross, with a human clip bound to its skeleton [observed: the
-game's log, issue #1522]. What follows is NVForever's policy, an interim one. Nothing here
+game's log, issue #1522]. What follows is TES4Forever's policy, an interim one. Nothing here
 says how the original decides, only that a watch of it found no creature on furniture:
 
 - [observed, 2026-11-04 and 05, the original, minutes of watching and not days; item 86 of

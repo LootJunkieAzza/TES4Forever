@@ -228,7 +228,7 @@ reading and the Fallout Wiki's 0.8 / 1.2 table are reversed (§2.1).
 
 [observed: captures run15b_t1 and run15b_t2, 2026-11-15] `SetRestrained 1` on a
 combatant ended combat (IsInCombat 0 from the next sample), as `tcai` did.
-NVForever ends it at the next settling (`Game::settle_awareness`, as for a
+TES4Forever ends it at the next settling (`Game::settle_awareness`, as for a
 combat-disabled actor): its targets, alarms and its own StartCombat orders go; an
 order against a restrained target stays (#7362).
 GetDetectionValue read -100 for a detector in combat without line of sight.
@@ -352,7 +352,7 @@ output:
 [observed: 2026-11-25, Fallout: New Vegas 1.4.0.525 (`040020D0`) + xNVSE 6.4.9 + JIP LN NVSE 57.30 (5730), 10 official base masters, `GSDocMitchellHouse` (`0x00103DF9`), isolated clean-room staging (read-only `PrintToConsole`; zero writes to game install or Saves), committed catalog `tools/capture/nvse/catalogs/wave6d8_ai_crime_followers_pickpocket.json`, `w6d8p2_42_detection_level_and_dead_detector`: `PROBE|w6d8p2_42_detection_level_and_dead_detector|detAP=0 lvlAP=0 valAP=-100 lvlAB=0 isDetP=0 arr1=-1 dtng1=1 dDet=0 dLvl=0 dVal=-100 dArr=-1`; no DLL, PDB, or third-party source consulted] A dead detector reports `0` for both `GetDetected` and `GetDetectionLevel` (`dDet=0 dLvl=0`), `-100` for JIP `GetDetectionValue` (`dVal=-100`), and `ar_Null` (`-1`) for JIP `GetDetectedActors` (`dArr=-1`).
 
 [design] On actor death (`Game::die`, called by `KillActor` and fatal combat damage),
-NVForever immediately clears detections made by the dead actor. `GetDetectingActors`,
+TES4Forever immediately clears detections made by the dead actor. `GetDetectingActors`,
 `GetDetected`, `GetDetectionLevel`, `GetDetectionValue`, `GetDetectedActors`, `IsActorDetected`,
 and sneak-detection queries exclude the dead detector on the same tick. This cleanup preserves living observers' cached detections of
 that actor. A knockout hides the knocked-out NPC's detections in place instead, as

@@ -14,7 +14,7 @@ Wiki statements are `[documented: <page>]` (the private export
 `jip/jip4.json`, lab scenario `L5.ext.jip4`) ran these functions in the original game
 with JIP 57.30 from the `nvftest` save on 2026-10-30, three times; the rows that two runs
 share came back the same but for one GetDelayElapsed row (§10). Values marked [observed]
-are from it. The example values in §2–§9 are the game's and NVForever's alike.
+are from it. The example values in §2–§9 are the game's and TES4Forever's alike.
 
 ## 1. Rules shared by every setter
 
@@ -248,7 +248,7 @@ not decode yet.
   `w4c_b1_21_sound_and_diff_bounds` (`tools/capture/nvse/catalogs/wave4c_extenders.json`,
   #3679): `SetSoundTraitNumeric 0x403C2 12 77` left `GetSoundTraitNumeric 0x403C2 12` at
   `0` (`prio(0->0)|badSnd(0,0)|diff(3,9=3,-1=3)`); no DLL or source consulted] Trait `12`
-  is ignored/unwritable by `SetSoundTraitNumeric` in JIP LN 57.30, so NVForever only
+  is ignored/unwritable by `SetSoundTraitNumeric` in JIP LN 57.30, so TES4Forever only
   stores `SetSoundTraitNumeric` overrides for traits `0..=11` (matching the traits carried
   on `fnv_combat::fx::Sound`). Clone-of-clone override snapshotting and original-game audio
   parity remain unqualified against original-game captures [hypothesis].
@@ -256,7 +256,7 @@ not decode yet.
 ## 10. Game-state getters
 
 - `GetGameDifficulty`, `SetGameDifficulty n` [documented: 0 very easy … 4 very hard]:
-  NVForever's difficulty. A number outside 0–4 changes nothing [observed: Fallout: New
+  TES4Forever's difficulty. A number outside 0–4 changes nothing [observed: Fallout: New
   Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters,
   clean-room script probe jip_26_game_difficulty_out_of_range
   (GetGameDifficulty/SetGameDifficulty): 3,3,3; no DLL or source consulted].
@@ -269,7 +269,7 @@ not decode yet.
   noticed 1, detected 2, and 3 when any actor that has the player in the detected band
   fights the player, not only the highest one (#7052)
   [observed: jip4, 2 in the `nvftest` save, where Ringo, not hostile, stands near the
-  player; hypothesis: 3 in combat, not probed]. With no measure it reads 0. NVForever never reads
+  player; hypothesis: 3 in combat, not probed]. With no measure it reads 0. TES4Forever never reads
   -1, because the function runs only in a game.
 - `GetRefType` [documented: the type code of the reference, not its base; observed: Fallout:
   New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse`
@@ -348,7 +348,7 @@ not decode yet.
   `clean=0|sp5(rad=1,bark=1,afterAnti=0,caz=1)|alchPois=1|sp0Flm=1|alchBen=0`; no DLL or
   source consulted]. Ignoring inactive (`!e.inactive`) and permanent (`!e.permanent`, e.g.,
   addictions) effects and scoping the non-`is_poison` Hostile+Detrimental check to `SPEL`
-  sources (leaving mixed `ALCH` items governed by `Game::is_poison`) are NVForever choices
+  sources (leaving mixed `ALCH` items governed by `Game::is_poison`) are TES4Forever choices
   [design].
 
 ## 11. Still open

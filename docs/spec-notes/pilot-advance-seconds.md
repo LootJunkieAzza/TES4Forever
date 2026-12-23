@@ -1,6 +1,6 @@
 # Quest Pilot scene waits
 
-- [observed in NVForever] The Securitron upgrade demonstration can outlast a 20-second
+- [observed in TES4Forever] The Securitron upgrade demonstration can outlast a 20-second
   wait and the subsequent milestone observation window. See the timing
   trace in [issue #5280](https://github.com/LootJunkieAzza/NVForever/issues/5280).
 - [design] Explicit seconds waits use the pilot's existing 220-second scene

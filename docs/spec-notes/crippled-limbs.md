@@ -1,12 +1,12 @@
 # Crippled limbs: what they do
 
 What a crippled limb does to the player and to every other actor, where each rule
-comes from, and what NVForever builds. How limbs are hit and crippled (body part
+comes from, and what TES4Forever builds. How limbs are hit and crippled (body part
 volumes, limb damage, conditions counting down to 0) is combat-rules.md §12. The
 crippled-limb picture on the HUD is hud.md §12, and limping is actors.md §8.11.
 
 Combat mechanics are not a parity target (docs/design/combat.md), so where no source
-gives a number NVForever chooses one, tagged [design], and docs/owner-review.md lists
+gives a number TES4Forever chooses one, tagged [design], and docs/owner-review.md lists
 them.
 
 ## 1. Sources
@@ -122,14 +122,14 @@ them.
     `weapon damage × (fDamageArmConditionBase − 1 + fDamageArmConditionMult × condition) / 2`,
     which with the masters' 0.2 and 0.8 takes off 40 % of the weapon's damage at
     condition 0 and 20 % at 0.5. The owner's notes say −10 % and −5 % of base melee
-    damage. NVForever keeps the formula's numbers (they come from the game's settings)
+    damage. TES4Forever keeps the formula's numbers (they come from the game's settings)
     with the notes' rule for which arm counts. Listed for the owner.
 - **Spread** (already there): the documented crippled-arm settings, for the player and
   NPCs (combat-rules.md §3).
 - **VATS mode** (built): a VATS mode shot leaves along its mark without spread, except
   the crippled limbs' part of the actor spread (arms and head), so crippled arms make
   VATS shots miss [documented: owner notes "lower accuracy in VATS"; design: VATS mode
-  is NVForever's own, vats-mode.md].
+  is TES4Forever's own, vats-mode.md].
 - **The weapon sways** (built, `nvf_play::combat::arm_sway`): while the player aims down
   the sights or scope with a crippled arm, the view sways in a slow figure of eight
   (1.5° at its widest with one arm, 3° with both, a 2.5 s period). The shots follow it,
@@ -216,12 +216,12 @@ them.
   legs (Left and Right Mobility Condition) 0.24 together, the head, arms and brain
   nothing, at any distance inside the blast [observed 2026-11-06, o25_limbs, observer
   check 74: frag mines and a grenade at a human's feet, one NPC, Ringo, after `SetAV
-  Health 5000`]. NVForever takes the shares in condition points straight off the
+  Health 5000`]. TES4Forever takes the shares in condition points straight off the
   condition as a fall's leg (physics.md §6.12: no pool, no player limb multiplier, no
   perks), the same at any maximum Health [hypothesis: measured only at 5000 Health
   and only on an NPC; a share of the limb's pool (of maximum Health, as shots use)
   fits the same numbers and would do 25–50× more at a normal NPC's 100–200 Health, and
-  the player was never measured; rerun open under observer check 74]. NVForever gives the left leg 0.16 and the right 0.08, all 0.24 to a
+  the player was never measured; rerun open under observer check 74]. TES4Forever gives the left leg 0.16 and the right 0.08, all 0.24 to a
   body part data with one of them [hypothesis: the original put it all on the left leg
   twice and 2:1 three times; the simplest rule that fits the 2:1 runs], times the
   weapon's Limb Dmg Mult (1 for a blast without a weapon; 1 on both measured weapons)
@@ -267,7 +267,7 @@ them.
   every crippled limb of the player [observed: HelpHealingLimbs; hypothesis: the first
   hour]. In Hardcore sleep does not heal limbs. The owner's notes say an owned bed
   heals in Hardcore, but the game's help text says only Doctor's Bags and doctors do.
-  NVForever follows the help text. Listed for the owner.
+  TES4Forever follows the help text. Listed for the owner.
 - **A doctor** (already there, from the data): the doctors' limb service casts
   `DoctorLimbRestoration`, whose effect script restores the six conditions (§1). Not
   checked in game here.

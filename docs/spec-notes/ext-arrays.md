@@ -206,7 +206,7 @@ terminated the game without reaching `post_sz`; because #3679 only emits the pro
 and never launches the game, `FalloutNV.exe` was launched manually to run the generated
 script and the Windows process exit code `3221225725` (`0xC00000FD`,
 `STATUS_STACK_OVERFLOW`) was read from the process's termination status; no DLL or source
-consulted]. [design] In NVForever, an array that holds itself is copied
+consulted]. [design] In TES4Forever, an array that holds itself is copied
 with the same shape, the entry leading back standing for the copy (#1089), avoiding the
 stack-overflow crash.
 
@@ -274,7 +274,7 @@ empty array, and whether they stop at the first decisive element: open.
 Ar Dump]. **Ar_DumpID** `Ar_DumpID id`: the same, for the array with that number
 (ShowQuestVars lists them) [documented: Ar DumpID]. **Ar_DumpF** `Ar_DumpF a, file[,
 append]` (xNVSE 6.1 and later): the same, into a file in the game folder; appends unless
-`append` is 0 [documented: Ar DumpF]. The print format: open. NVForever writes the file
+`append` is 0 [documented: Ar DumpF]. The print format: open. TES4Forever writes the file
 under the engine home's logs folder (`fnv_install::EngineHome::logs`) instead and logs
 where it went [decision: install-layout.md, never the game folder].
 
@@ -309,7 +309,7 @@ One row per function the plan lists for this task (docs/handoff/extender-core-ta
 | construct.bogus | Ar_Construct "bogus" | Ar_Size 0 | an unknown kind gives an empty array, no error |
 | map.mixed_keys | Ar_Map 1::10, "x"::20 | 1 element | keys of the first key's type are kept |
 | packed.smap | Ar_Packed of a string map | 0 | only lists are packed |
-| range.step0 | Ar_Range 1, 3, 0 | **crashes xNVSE** | unguarded; NVForever chooses a safe answer |
+| range.step0 | Ar_Range 1, 3, 0 | **crashes xNVSE** | unguarded; TES4Forever chooses a safe answer |
 | range.wrong_way | Ar_Range 1, 5, -1 | Ar_Size 0 | a step away from the end gives an empty list |
 | map.next_missing | Ar_Next of a key not in the map | -99999 | the bad index |
 | smap.case_order / case_size | Ar_Map "b"::1, "A"::2, "a"::3 | first key "A", size 2 | string keys ignore case; the first spelling stays |
@@ -342,7 +342,7 @@ remaining elements (`ar_Size == 2`, `aSl[0] == 20`: `miss=-99999,s0=10,slSz=2,sl
 
 ### Uninitialized (`Ar_Null`) array handling (`[design]`)
 
-When called on an uninitialized `array_var` (`0`) or `Ar_Null` (`Array(0)`), NVForever
+When called on an uninitialized `array_var` (`0`) or `Ar_Null` (`Array(0)`), TES4Forever
 matches `Ar_Resize` / `Ar_InsertRange` / `Ar_HasKey` by returning a safe sentinel instead
 of aborting the script with `VmError::Type`: `Ar_Find` returns `Ar_BadNumericIndex`
 (`-99999.0`), `Ar_Erase` (full, single key, or slice) returns `0`, and `Ar_Unique` returns

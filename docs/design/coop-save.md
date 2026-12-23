@@ -1,6 +1,6 @@
 # Co-op players in saves (design)
 
-Two ways a save can hold co-op, both NVForever's own design, not a behaviour of the
+Two ways a save can hold co-op, both TES4Forever's own design, not a behaviour of the
 original (which has one player) [design]:
 
 - **One save for several players** (§1–§4): a save keeps players 2–4 beside the game's

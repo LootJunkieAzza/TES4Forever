@@ -31,7 +31,7 @@ optional caller-supplied `--build-label TEXT`. Repetitions run serially in `run-
   `NVF_PLAY_TEST_STRESS=1` (§2) and `NVF_PLAY_TEST_MUTE=1` (the output device plays silence
   while the sound runs on as heard, as in every smoke game; engine/nvf-play/src/audio_out.rs).
   The test adds its own aids on top.
-- **Its own home.** Each launch gets its own NVForever home, `<run>/<launch>.home`
+- **Its own home.** Each launch gets its own TES4Forever home, `<run>/<launch>.home`
   (`TES4FOREVER_HOME`). Its run log and any crash reports
   (`logs/crash-*.txt`, engine/nvforever/src/crash.rs) stay with it.
 - **Watched for progress.** Each test says which log lines count as progress. When no

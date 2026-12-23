@@ -603,7 +603,7 @@ tracks that are not transforms) on `Fallout - Meshes.bsa` and `Update.bsa`.
 - NPCs (`nvforever::weapons`, since 2026-10-16): the same rest pose, the end of the
   stance's equip clip's `Weapon` track, while the weapon hangs from the drawn bone
   (`BlendPlayer::set_rest`); holstered, the bind transform. Before, an NPC's flamer was
-  turned in the hand and the left hand missed it [observed in NVForever: owner's
+  turned in the hand and the left hand missed it [observed in TES4Forever: owner's
   playtest 2026-10-16, Cook-Cook]. Rendered [observed: screenshots of Cook-Cook with
   `--actor-weapons drawn`, kept privately]: the flamer is held forward, the right hand
   on the rear grip and the left on the top handle; before the change it hung turned
@@ -617,7 +617,7 @@ tracks that are not transforms) on `Fallout - Meshes.bsa` and `Update.bsa`.
   right hand is 7.3 units from the node in every attack clip. `2hhreloadb.kf` takes the
   left hand to (24.0, 3.0, 11.4), off the handle. The crouched equip clip leaves the
   `2hh` node where the standing one does (0.0 units, 0°); `2hr` 0.3 units and 13°, `2ha`
-  0.8 units and 5° apart [observed: NVForever's stance log].
+  0.8 units and 5° apart [observed: TES4Forever's stance log].
 - Engine (`nvforever::weapons`, `attack_anims::grip_check`, since 2026-11-01): crouched,
   the rest pose is the crouched equip clip's end. While a shot's clip plays (not a reload
   or a blow) the log gives, every 0.5 s, the right hand's distance from the `Weapon` node
@@ -671,7 +671,7 @@ tracks that are not transforms) on `Fallout - Meshes.bsa` and `Update.bsa`.
   [observed: screenshots of Cook-Cook, kept privately]: holstered, the tank on his back
   and empty hands; with `--actor-weapons drawn`, the flamer in both hands and the tank
   still on the back. Before, the holstered flamer hung whole, tank included, from the
-  hand bone (the `2hh` holster bone is `Bip01 R Hand`) [observed in NVForever: owner,
+  hand bone (the `2hh` holster bone is `Bip01 R Hand`) [observed in TES4Forever: owner,
   2026-10-16].
 - The round seen in the weapon, `##NifRound` [observed: `fnvtool nif nodes` over the
   game's and the DLCs' archives; `fnvtool nif decode` of the clips, 2026-11-14, #2470]:
@@ -694,7 +694,7 @@ tracks that are not transforms) on `Fallout - Meshes.bsa` and `Update.bsa`.
     unless a reload follows the shot at once. How the original hides it in an empty
     weapon is not known.
   - Engine: the round is drawn as the clips say; an empty weapon's round is not hidden
-    [design]. It is not seen from the player's cameras [observed: NVForever on main,
+    [design]. It is not seen from the player's cameras [observed: TES4Forever on main,
     2026-11-14, pictures kept privately: first person after the shot, third person after
     the shot and an empty launcher drawn in third person, the back of the tube dark].
   - NPC rule [design, #2512, owner decision]: `nvforever::weapons::reparent` applies
@@ -843,7 +843,7 @@ track) on `Fallout - Meshes.bsa` and `Update.bsa`.
   round from `Fire` to `Loop` while they come no more than 0.25 s apart, then plays out.
   Cook-Cook's flamer plays `2hhattackspin2.kf` (1.33 s on the owner's install).
   Started again at each shot, the clip pulled the arms and shoulders back to its start
-  many times a second, which looked like recoil [observed in NVForever: owner's playtest
+  many times a second, which looked like recoil [observed in TES4Forever: owner's playtest
   2026-10-16]. Run (smoke `cook-cook-flamer`): 4 clip starts and 10 shots carried on
   by a running clip in 40 s.
 - Where the parts rest [observed unless tagged; measured 2026-10-20 with
@@ -864,11 +864,11 @@ track) on `Fallout - Meshes.bsa` and `Update.bsa`.
     Reading [hypothesis, as §9.7 reads the `Weapon` node]: a part no playing clip
     drives stays where the last clip put it, so the hammer is cocked from the draw on,
     falls as the shot leaves and is cocked again at once, and goes down as the pistol
-    is put away. NVForever had the hammer forward (the model's pose) at idle.
+    is put away. TES4Forever had the hammer forward (the model's pose) at idle.
   - The 9mm model has two nodes named `##nmClip` under the root: the first has no
     children, the second holds the magazine shape `##nmClip:0`. The reload clips'
     `##nmClip` track (54 units of travel in first person) moved only the first in
-    NVForever, so the magazine never left the grip [observed: owner, 2026-10-20].
+    TES4Forever, so the magazine never left the grip [observed: owner, 2026-10-20].
     Which of the two the game drives is not known; ours drives both.
   - .357 revolver (`WeapNV357Revolver`, `357revolver.nif`, `Attack5`, `ReloadX`): the
     aim clips (`1hpaim.kf`, `1hpaimis.kf`, both folders) hold `##357Hammer` at 45°
@@ -1001,7 +1001,7 @@ Measured with `kf_pose_compare` (`KF_TRACK=Weapon` prints the `Weapon` track eve
   −13.11), 125.0° from the holster pose, which is where `2hmequip.kf` puts the node from
   `Attach` (0.30 s) to its end, and where `2hmunequip.kf`, `2hmattackright_a.kf` and
   `2hmattackpower.kf` start — clips that name no left hand.
-- Rendered in NVForever [observed, screenshots kept privately, Fiend 0x000F9CE8 north of
+- Rendered in TES4Forever [observed, screenshots kept privately, Fiend 0x000F9CE8 north of
   Goodsprings]: hung from `Bip01 L Hand` the bat lay across the body with the knob up
   and the hands in its middle (the owner's report, playtest 2026-10-16: "held the wrong
   way round"); hung from `Bip01 R Hand` with the same track, both hands are on the handle
@@ -1038,7 +1038,7 @@ with `minefrag.nif` under `Weapon`.
   rim; the left hand is not in view. Only the dark lens (`##LightOff:0`) shows: no glow
   (`##Glow:0`) and no lit lens (`##LightOn:0`), which a live placed mine shows
   (combat-rules.md §11a).
-- The clips alone leave the mine on its edge, underside to the view, handle up: NVForever
+- The clips alone leave the mine on its edge, underside to the view, handle up: TES4Forever
   posed `1lmaim.kf` bone for bone as the file says (every arm bone's rotation checked
   against the track values), and NifSkope shows the same. The `Weapon` track of every
   `1lm` clip holds the pistol's rotation (about 88° about the hand's x axis, as in
@@ -1051,7 +1051,7 @@ with `minefrag.nif` under `Weapon`.
   default (DNAM byte 13 = 0xFF) [hypothesis: the default grip plays `handgrip1` where the
   stance has one; not checked for the grenades' `1gthandgrip1–3`].
 - The turn the game adds is not in any file read here [hypothesis: an engine rule for
-  these weapons]. NVForever turns the `Weapon` node 240° about the hand's x axis and
+  these weapons]. TES4Forever turns the `Weapon` node 240° about the hand's x axis and
   moves it (4.4, −3.9, 4.5) in the hand's frame (`player_body::land_mine_grip`): fitted
   by eye to the level frame, where the lens lands within about 30 pixels of the game's at
   1280×720. Not matched: looking down, the game's mine rises towards the middle of the
@@ -1071,17 +1071,17 @@ Sources: `fnvtool nif stats` over every mesh archive of the base game and the ad
   `_1stperson\2hmattackspin.kf` and `2hmattackspin2.kf` and the third-person
   `_male\idleanims\vats2hmattackpower_attackspin.kf` (node `##SawBlade`), and the
   Securitron's walk `creatures\nvsecuritron\locomotion\mtforward.kf` (node `Bip01
-  Wheel`). Until 2026-11-09 NVForever played none of them [design:
+  Wheel`). Until 2026-11-09 TES4Forever played none of them [design:
   `fnv_nif::anim::transform_track` had no case for the type, so its tracks became
   `TrackData::Other` and were skipped], so a walking Securitron's wheel stood still
-  (Victor's, seen in a playthrough of NVForever).
+  (Victor's, seen in a playthrough of TES4Forever).
 - **The Securitron's wheel.** `mtforward.kf` (Forward, 2.67 s, loops) keys `Bip01 Wheel`
   with 81 quaternion keys a frame apart. Each key is the first key followed by a turn
   about the node's own X axis (`conj(first) · key` is a pure X turn at every key), 8.2–8.3°
   a frame, 661° backwards over the cycle; so the last key is 59° on from the first, not
   back where it started. The run (`mtfastforward.kf`), `mtbackward.kf`, the turns and every
   limping clip key the wheel with ordinary interpolators (B-spline, or 81 plain
-  quaternion keys sweeping 773° in the limping walk and run), interpolators NVForever
+  quaternion keys sweeping 773° in the limping walk and run), interpolators TES4Forever
   already played [design].
   At the walk's ground speed (120.2 units a second, actors.md §8.10) 661° in 2.67 s is a
   wheel about 28 units in radius rolling without slipping.
@@ -1089,7 +1089,7 @@ Sources: `fnvtool nif stats` over every mesh archive of the base game and the ad
   and key `##SawBlade` with Euler XYZ keys: Z from 0 to −53.8 radians (about 8.5 turns)
   over the first person's 1.53 s clips. Euler angles are interpolated angle by angle, so
   the turns come out whole within the one play.
-- **What NVForever does** [design, `crates/fnv-nif/src/anim.rs`,
+- **What TES4Forever does** [design, `crates/fnv-nif/src/anim.rs`,
   `engine/nvf-assets/src/anim_play.rs`, `anim_blend.rs`; hypothesis for the adding up:
   from the name and from the wheel's keys, whose last key is where a further cycle would
   go on from without a seam; not compared with the original]: it reads the block as an NiTransformInterpolator and
@@ -1111,7 +1111,7 @@ Sources: `fnvtool nif stats` over every mesh archive of the base game and the ad
 ipper.nif`), each link's
   second transform the first of the link two on (tooth 01's second is tooth 03's first),
   and the float 0 → 1, linear, over the Idle's 0.333 s, which loops (cycle type 0).
-  NVForever moves each link from its first transform to its second as the float goes
+  TES4Forever moves each link from its first transform to its second as the float goes
   [hypothesis: from those places, which make each loop end where the next begins without
   a seam], translation in a straight line and rotation by slerp: the sequence reader
   gives one transform track per link (`fnv_nif::anim::tread_tracks`, #5805), played as

@@ -1,6 +1,6 @@
 # Quest Pilot switch detours
 
-- [observed in NVForever] The reported Lonesome Road runs repeatedly
+- [observed in TES4Forever] The reported Lonesome Road runs repeatedly
   walked toward the blast-door control from the locked door on its own
   approach. Each child walk started with empty attempt history. The
   nested walks accumulated until the stall watchdog stopped the step.
