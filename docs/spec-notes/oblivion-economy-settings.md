@@ -47,10 +47,14 @@ Game: *The Elder Scrolls IV: Oblivion*. Code: `crates/fnv-oblivion/src/gmst.rs`,
   magnitude unchanged.
 - **Test coverage and scope note:** `tests/generic_gmst_ui_controls.rs` avoids
   exact same-setting matches against the removed `19177fb^` numeric defaults
-  table. Several helpers currently have test-only callers (`calculate_bribe_for_ceiling`,
-  `resolve_lockpick_equipment_bonus`, `load_disease_spells`, `decode_disease_spell`,
-  `decode_vampirism_spell`, `oblivion_repair_hammer_health_gain`,
-  `compute_oblivion_walk_run_speeds`, `level_up_lore_quote`,
-  `resolve_level_up_message`, `load_loaded_only_from_load_order`, and
-  `vampirism_sun_damage_per_sec`); this PR also updates
-  `crates/fnv-game/src/oblivion_gmst.rs` and `crates/fnv-game/tests/oblivion_rpg.rs`.
+  table. `load_loaded_only_from_load_order` **is** reached from live production
+  code via `load_from_load_order` -> `ensure_loaded_from_load_order` ->
+  `OblivionGmstsPlugin` (`engine/nvf-oblivion/src/oblivion_gmsts.rs`), consumed
+  by `live_submenus.rs`. By contrast, `calculate_bribe_for_ceiling`,
+  `resolve_lockpick_equipment_bonus`, `load_disease_spells`,
+  `decode_disease_spell`, `decode_vampirism_spell`,
+  `oblivion_repair_hammer_health_gain`, `compute_oblivion_walk_run_speeds`,
+  `level_up_lore_quote`, `resolve_level_up_message`, and
+  `vampirism_sun_damage_per_sec` currently have only test callers. This PR also
+  updates `crates/fnv-game/src/oblivion_gmst.rs` and
+  `crates/fnv-game/tests/oblivion_rpg.rs`.
