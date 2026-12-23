@@ -919,8 +919,9 @@ fn worn_ench_resolves_competing_mgefs_ticks_unequips_and_handles_deletion() {
         let armo_id = FormId(0x0100_4102);
         let mut armo_body = sub(b"FULL", b"SynthTunic\0");
         armo_body.extend(sub(b"BMDT", &[0x04, 0, 0, 0, 0, 0, 0, 0])); // Upper body biped slot
-        // data.rs:3639 reads EITM for ARMO.object_effect (even on TES4 records today).
-        armo_body.extend(sub(b"EITM", &raw_ench.to_le_bytes()));
+        // TES4 ARMO stores its enchantment link in ENAM (schemas/oblivion/objects.json,
+        // docs/spec-notes/oblivion-records.md §13).
+        armo_body.extend(sub(b"ENAM", &raw_ench.to_le_bytes()));
         let mut base_groups = vec![
             grup_top(b"ENCH", &rec(b"ENCH", raw_ench, &ench_body, true), true),
             grup_top(b"ARMO", &rec(b"ARMO", raw_armo, &armo_body, true), true),
@@ -1028,6 +1029,36 @@ fn worn_ench_resolves_competing_mgefs_ticks_unequips_and_handles_deletion() {
         let t3 = g.player.oblivion.as_ref().unwrap().clone();
         assert_eq!((t3.health, t3.magicka, t3.fatigue), (t2.health, t2.magicka, t2.fatigue));
     }
+}
+
+#[test]
+fn fallout_armo_reads_eitm_and_ignores_enam() {
+    let eit_ench = 0x0000_5101u32;
+    let enam_ench = 0x0000_5102u32;
+    let armo_eitm = 0x0000_5110u32;
+    let armo_enam = 0x0000_5111u32;
+    let mut enit = [0u8; 16];
+    enit[0..4].copy_from_slice(&3u32.to_le_bytes()); // ENCHANTMENT_APPAREL
+    let enchs = [
+        rec(b"ENCH", eit_ench, &sub(b"ENIT", &enit), false),
+        rec(b"ENCH", enam_ench, &sub(b"ENIT", &enit), false),
+    ]
+    .concat();
+    let armos = [
+        rec(b"ARMO", armo_eitm, &sub(b"EITM", &eit_ench.to_le_bytes()), false),
+        rec(b"ARMO", armo_enam, &sub(b"ENAM", &enam_ench.to_le_bytes()), false),
+    ]
+    .concat();
+    let (d, _f, _r) = build_env(
+        false,
+        &[(
+            "FalloutSynth.esm",
+            &[],
+            vec![grup_top(b"ENCH", &enchs, false), grup_top(b"ARMO", &armos, false)],
+        )],
+    );
+    assert_eq!(d.armor_enchantments.get(&FormId(armo_eitm)).copied(), Some(FormId(eit_ench)));
+    assert_eq!(d.armor_enchantments.get(&FormId(armo_enam)).copied(), None);
 }
 
 #[test]
