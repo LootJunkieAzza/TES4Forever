@@ -221,9 +221,6 @@ fn tick_oblivion_ai(
     {
         return;
     }
-    if let (Some(rt), Some(sim)) = (script.as_deref_mut().and_then(|s| s.rt.as_mut()), sim.as_deref_mut()) {
-        nvf_play::script::with_world(rt, sim, |rt| sync_prison_packages(&mut rt.game, &mut state));
-    }
     let dt = time.delta_secs();
 
     // 1. Lazily load all TES4 PGRD pathgrids and FACT reactions once from WorldData.

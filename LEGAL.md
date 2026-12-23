@@ -75,7 +75,10 @@ The engine is data-driven. What a quest, a guild or a DLC does is in the player'
 plugins (records, scripts, packages, dialogue conditions), and the engine runs them: it
 holds no quest or DLC logic of its own and does not single out a quest, character, item
 or place by FormID, EditorID or name (maintainer's decision, 2026-12-22, #29). Code that
-still does so is being removed (#29).
+still does so is being removed (#29). The exception is the handful of records in the
+reserved range below FormID `0x800` that the original engine itself relies on (the player,
+the currency, the lockpick and the like): those may be named, in both games (maintainer's
+decision, 2026-12-23, #29).
 
 `.gitignore` blocks these file types so they cannot be committed by accident.
 
@@ -139,6 +142,12 @@ TES4Forever follows a clean-room process, in the spirit of OpenMW.
    be read as documentation for how MO2 lays out its instance and profile files; no code
    from it is copied, and any claim taken from it cites the MO2 file or function
    (maintainer decision 2026-12-10, #7251).
+   UESP's pages on how the game plays (its formulas, and the constants in them) are a
+   source too, each use cited by page (owner decision 2026-12-23, #33). That does not
+   lift the rules below on game text and on tables of record values: what the load
+   order holds is read from the load order.
+   The ruling on xEdit's definitions above holds for its Oblivion (TES4) definitions as it
+   does for New Vegas's (owner decision 2026-12-23, #33).
 2. *The data files of a lawfully purchased copy.* We read the game's own archives and
    plugins and record what is in them: counts, layouts that decode with nothing left
    over, files that can be rewritten byte for byte.

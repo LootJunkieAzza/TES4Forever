@@ -793,40 +793,11 @@ pub fn magic_effect_icon_path(effect_name: &str, school: MagicSchool) -> &'stati
     }
 }
 
-/// Verified quest icon fallback when a quest record does not specify `ICON`.
+/// The icon for a quest whose record names none. It was chosen by English words in the quest's
+/// title (#29); now it is always the general one.
 pub fn quest_fallback_icon_path(title: &str) -> &'static str {
-    let t = title.to_ascii_lowercase();
-    if t.contains("amulet") || t.contains("tutorial") || t.contains("deliver") {
-        "textures\\menus\\icons\\quest\\icon_amulet_of_king.dds"
-    } else if t.contains("dark brotherhood") || t.contains("murder") || t.contains("lucien") {
-        "textures\\menus\\icons\\quest\\icon_dark_brotherhood.dds"
-    } else if t.contains("thieves") || t.contains("gray fox") {
-        "textures\\menus\\icons\\quest\\icon_thieves_guild.dds"
-    } else if t.contains("fighters") {
-        "textures\\menus\\icons\\quest\\icon_fighters_guild.dds"
-    } else if t.contains("mage") || t.contains("recommendation") || t.contains("arcane") {
-        "textures\\menus\\icons\\quest\\icon_mages_guild.dds"
-    } else if t.contains("arena") {
-        "textures\\menus\\icons\\quest\\icon_arena.dds"
-    } else if t.contains("kvatch") {
-        "textures\\menus\\icons\\quest\\icon_kvatch.dds"
-    } else if t.contains("oblivion") || t.contains("gate") || t.contains("siege") {
-        "textures\\menus\\icons\\quest\\icon_oblivion_gate.dds"
-    } else if t.contains("bruma") {
-        "textures\\menus\\icons\\quest\\icon_bruma.dds"
-    } else if t.contains("imperial") || t.contains("coin") {
-        "textures\\menus\\icons\\quest\\icon_imperial_city.dds"
-    } else if t.contains("leyawiin") {
-        "textures\\menus\\icons\\quest\\icon_leyawiin.dds"
-    } else if t.contains("weynon") {
-        "textures\\menus\\icons\\quest\\icon_weynon_priory.dds"
-    } else if t.contains("mythic dawn") || t.contains("dagon") {
-        "textures\\menus\\icons\\quest\\icon_mythic_dawn.dds"
-    } else if t.contains("daedra") || t.contains("shrine") {
-        "textures\\menus\\icons\\quest\\icon_daedra.dds"
-    } else {
-        "textures\\menus\\icons\\quest\\icon_miscellaneous.dds"
-    }
+    let _ = title;
+    "textures\\menus\\icons\\quest\\icon_miscellaneous.dds"
 }
 
 /// Verified world map marker icon DDS from TES4 `REFR.TNAM` marker type byte

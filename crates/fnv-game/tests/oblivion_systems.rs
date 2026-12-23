@@ -5,20 +5,19 @@
 
 use fnv_esm::raw::{Record, RecordHeader};
 use fnv_esm::{LoadOrder, Plugin, Schema};
-use fnv_game::data::{ActorDef, GameData};
+use fnv_game::data::GameData;
 use fnv_game::functions::Ctx;
 use fnv_game::game::{Game, GameConfig};
 use fnv_game::oblivion_rpg::{
-    OblivionAttribute, OblivionCharacterState, OblivionSkill, CLASS_FLAG_GUARD,
+    OblivionAttribute, OblivionCharacterState, OblivionSkill,
     MAJOR_SKILL_UPS_PER_LEVEL,
 };
 use fnv_game::oblivion_scripts::GOLD_001;
 use fnv_game::oblivion_systems::{
     apply_linked_pathpoint_states, award_security_xp, award_speechcraft_xp, buy_price_mult,
-    can_fast_travel, dismount_horse, evaluate_barter, haggle_accepted, is_guard_actor,
-    is_jail_loss_eligible, mount_horse, mounted_speed_multiplier, own_horse, record_stolen_item,
+    can_fast_travel, dismount_horse, evaluate_barter, haggle_accepted, is_guard_actor, mount_horse, mounted_speed_multiplier, own_horse,
     report_crime, reset_level_training_cap, resolve_arrest, select_radiant_package,
-    sell_price_mult, sleep_or_wait, train_skill, training_cost, yield_chance, ArrestChoice,
+    sell_price_mult, sleep_or_wait, train_skill, training_cost, ArrestChoice,
     ArrestOutcome, AutoAttemptResult, CrimeKind, FastTravelBlockReason, FastTravelCheck,
     LockTier, LockpickSession, NpcPersonality, OblivionPackageType, PersuasionAction,
     PersuasionWheel, RadiantPackageEntry, ReactionLevel, SleepWaitRequest, SleepWaitResult,
@@ -318,94 +317,6 @@ fn linked_pathpoint_opcodes_toggle_real_pathgrid_astar() {
     g.call_function(&test_ctx(obl::OP_ENABLE_LINKED_PATH_POINTS, Some(gate_ref)), &[]);
     assert_eq!(apply_linked_pathpoint_states(&g, &mut grid), 1);
     assert_eq!(grid.shortest_path_indices(0, 3), Some(vec![0, 1, 3]));
-}
-
-#[test]
-fn crime_bounty_arrest_thief_fine_jail_resist_and_yield() {
-    let (mut data, forms, refs) = synthetic_game_data(true);
-    let guard_class = FormId(0x0000_4444);
-    let guard_actor = FormId(0x0000_5555);
-    let backup_guard = FormId(0x0000_5556);
-    let town_faction = FormId(0x0000_6666);
-    let stolen_cup = FormId(0x0000_7001);
-    data.class_flags.insert(guard_class, CLASS_FLAG_GUARD);
-    data.actors.insert(guard_actor, ActorDef { class: Some(guard_class), ..ActorDef::default() });
-
-    let mut world = World::new(&forms, &refs, SimConfig::default());
-    let _ = world.add_item(FormId::PLAYER_REF, GOLD_001, 2000);
-    let _ = world.add_item(FormId::PLAYER_REF, stolen_cup, 2);
-    let mut g = make_game(&data, world);
-
-    assert!(is_guard_actor(&g, guard_actor));
-    assert!(!is_guard_actor(&g, backup_guard));
-
-    // Report theft + murder.
-    record_stolen_item(&mut g, stolen_cup, 2);
-    assert_eq!(report_crime(&mut g, CrimeKind::Theft, 80, Some(town_faction)), 40);
-    assert_eq!(report_crime(&mut g, CrimeKind::Murder, 0, Some(town_faction)), 1040);
-    assert_eq!(g.oblivion_scripts.faction_murder.get(&town_faction), Some(&1));
-    assert_eq!(g.oblivion_scripts.faction_steal.get(&town_faction), Some(&1));
-
-    // PayFineThief: pays half (520), keeps stolen items.
-    let res = resolve_arrest(&mut g, guard_actor, ArrestChoice::PayFineThief, 50, &[], 42);
-    assert_eq!(
-        res,
-        ArrestOutcome::PaidFine {
-            gold_paid: 520,
-            stolen_confiscated: 0,
-            half_bounty_thief: true,
-        }
-    );
-    assert_eq!(g.oblivion_scripts.crime_gold, 0);
-    assert_eq!(g.world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0), 1480);
-    assert_eq!(g.world.item_count(FormId::PLAYER_REF, stolen_cup).unwrap_or(0), 2);
-
-    // PayGold: pays full bounty and confiscates stolen goods.
-    report_crime(&mut g, CrimeKind::Assault, 0, Some(town_faction));
-    let paid = resolve_arrest(&mut g, guard_actor, ArrestChoice::PayGold, 50, &[], 99);
-    assert_eq!(
-        paid,
-        ArrestOutcome::PaidFine {
-            gold_paid: 40,
-            stolen_confiscated: 1,
-            half_bounty_thief: false,
-        }
-    );
-    assert_eq!(g.world.item_count(FormId::PLAYER_REF, stolen_cup).unwrap_or(0), 0);
-
-    // GoToJail: raises skills so we can verify Alchemy/Security/Sneak are never lost.
-    if let Some(obl) = g.player.oblivion.as_mut() {
-        obl.skills.fill(30);
-    }
-    report_crime(&mut g, CrimeKind::HorseTheft, 0, Some(town_faction));
-    let days_id = g.world.forms.global_by_edid("GameDaysPassed").expect("days global").0;
-    let days_before = g.world.global(days_id).expect("days value");
-    let jail = resolve_arrest(&mut g, guard_actor, ArrestChoice::GoToJail, 50, &[], 7);
-    match jail {
-        ArrestOutcome::WentToJail { days_served, bounty_cleared, skills_lost, .. } => {
-            assert_eq!(days_served, 3);
-            assert_eq!(bounty_cleared, 250);
-            assert!(!skills_lost.is_empty());
-            for (skill, _) in skills_lost {
-                assert!(is_jail_loss_eligible(skill));
-                assert!(!matches!(
-                    skill,
-                    OblivionSkill::Alchemy | OblivionSkill::Security | OblivionSkill::Sneak
-                ));
-            }
-        }
-        other => panic!("expected WentToJail, got {other:?}"),
-    }
-    assert!((g.world.global(days_id).expect("days after") - (days_before + 3.0)).abs() < 0.01);
-
-    // ResistArrest marks all nearby guards hostile.
-    let resist = resolve_arrest(&mut g, guard_actor, ArrestChoice::ResistArrest, 20, &[backup_guard], 1);
-    assert_eq!(resist, ArrestOutcome::ResistedArrest { hostile_guards: vec![guard_actor, backup_guard] });
-    assert!(g.oblivion_scripts.hostile_guards.contains(&guard_actor));
-    assert!(g.oblivion_scripts.hostile_guards.contains(&backup_guard));
-
-    // Yield chance scales cleanly with disposition & bounty severity.
-    assert!(yield_chance(90, 40, 20, 0) > yield_chance(15, 1000, 0, 20));
 }
 
 #[test]

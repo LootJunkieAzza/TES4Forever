@@ -395,16 +395,11 @@ impl JournalMapSnapshot {
     }
 }
 
+// One worldspace was recognised by English place names (#29). Which map a worldspace shows is
+// its `WRLD` record's own field; until that is read no place is treated differently.
 fn is_shivering_isles_name(s: &str) -> bool {
-    let low = s.to_ascii_lowercase();
-    low.contains("shivering")
-        || low.contains("seworld")
-        || low.contains("dementia")
-        || low.contains("mania")
-        || low.contains("new sheoth")
-        || low.contains("crucible")
-        || low.contains("bliss")
-        || low.contains("passwall")
+    let _ = s;
+    false
 }
 
 /// Shared aspect-preserving crop transform for the World Map canvas, player arrow,
@@ -509,40 +504,11 @@ pub(crate) fn oblivion_map_uv(
     [raw_u, raw_v / v_scale]
 }
 
-/// Priority bucket for map marker display so major cities & settlements are never
-/// crowded out by nearby caves when capping the overlay to 64 pins.
+/// Which map markers to keep when the overlay is capped. Places were ranked by English names
+/// (#29); now only discovered-or-not decides, until the marker's own type field is read.
 fn marker_priority(name: &str, discovered: bool) -> u8 {
-    let low = name.to_ascii_lowercase();
-    let is_city = [
-        "imperial city",
-        "anvil",
-        "bravil",
-        "bruma",
-        "cheydinhal",
-        "chorrol",
-        "kvatch",
-        "leyawiin",
-        "skingrad",
-        "new sheoth",
-        "crucible",
-        "bliss",
-    ]
-    .iter()
-    .any(|c| low.contains(c));
-    if is_city {
-        0
-    } else if discovered {
-        1
-    } else if low.contains("priory")
-        || low.contains("chapel")
-        || low.contains("shrine")
-        || low.contains("inn")
-        || low.contains("abbey")
-    {
-        2
-    } else {
-        3
-    }
+    let _ = name;
+    if discovered { 1 } else { 3 }
 }
 
 /// Read live quests, current cell/region name, player position, Tamrielic date,

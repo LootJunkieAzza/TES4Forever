@@ -41,133 +41,124 @@ use std::collections::{BTreeMap, BTreeSet};
 // 1. Verified Wave 8.0 Constants (GMSTs, FormIDs, VFS Paths)
 // ============================================================================
 
-/// Base sneak detection offset [observed: `Oblivion.esm` GMST `fSneakBaseValue = -25.0`].
-pub const F_SNEAK_BASE_VALUE: f32 = -25.0;
-/// Base boot weight penalty in sneak detection [observed: `Oblivion.esm` GMST `fSneakBootWeightBase = 14.0`].
-pub const F_SNEAK_BOOT_WEIGHT_BASE: f32 = 14.0;
-/// Multiplier applied to boot weight in sneak detection [observed: `Oblivion.esm` GMST `fSneakBootWeightMult = 1.0`].
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_BASE_VALUE: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_BOOT_WEIGHT_BASE: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_SNEAK_BOOT_WEIGHT_MULT: f32 = 1.0;
-/// Light-level multiplier in sneak detection [observed: `Oblivion.esm` GMST `fSneakLightMult = 1.4`].
-pub const F_SNEAK_LIGHT_MULT: f32 = 1.4;
-/// Maximum sneak detection distance in game units [observed: `Oblivion.esm` GMST `fSneakMaxDistance = 1500.0`].
-pub const F_SNEAK_MAX_DISTANCE: f32 = 1500.0;
-/// Multiplier applied when moving quickly while sneaking [observed: `Oblivion.esm` GMST `fSneakRunningMult = 1.3`].
-pub const F_SNEAK_RUNNING_MULT: f32 = 1.3;
-/// Multiplier applied to Sneak skill in detection [observed: `Oblivion.esm` GMST `fSneakSkillMult = 0.5`].
-pub const F_SNEAK_SKILL_MULT: f32 = 0.5;
-/// Bonus lowering detection against sleeping targets [observed: `Oblivion.esm` GMST `fSneakSleepBonus = -10.0`].
-pub const F_SNEAK_SLEEP_BONUS: f32 = -10.0;
-/// Sound line-of-sight attenuation multiplier [observed: `Oblivion.esm` GMST `fSneakSoundLosMult = 1.0`].
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_LIGHT_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_MAX_DISTANCE: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_RUNNING_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_SKILL_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_SLEEP_BONUS: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_SNEAK_SOUND_LOS_MULT: f32 = 1.0;
-/// Detection bonus when target is attacking [observed: `Oblivion.esm` GMST `fSneakTargetAttackBonus = 100.0`].
-pub const F_SNEAK_TARGET_ATTACK_BONUS: f32 = 100.0;
-/// Detection bonus when target is already in combat [observed: `Oblivion.esm` GMST `fSneakTargetInCombatBonus = 25.0`].
-pub const F_SNEAK_TARGET_IN_COMBAT_BONUS: f32 = 25.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_TARGET_ATTACK_BONUS: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_TARGET_IN_COMBAT_BONUS: f32 = 0.0;
 
-/// Exterior sneak detection distance multiplier (`3000.0` exterior vs `1500.0` interior)
-/// [documented: UESP CS Category:Detection `fSneakExteriorDistanceMult = 2.0`].
-pub const F_SNEAK_EXTERIOR_DISTANCE_MULT: f32 = 2.0;
-/// Sound detection scalar [documented: UESP CS Category:Detection `fSneakSoundsMult = 1.6`].
-pub const F_SNEAK_SOUNDS_MULT: f32 = 1.6;
-/// Sneak light offset applied before scaling [documented: UESP CS `fDetectionSneakLightMod = -5.0`].
-pub const F_DETECTION_SNEAK_LIGHT_MOD: f32 = -5.0;
-/// Night-Eye detector light multiplier [documented: UESP CS `fDetectionNightEyeBonus = 3.0`].
-pub const F_DETECTION_NIGHT_EYE_BONUS: f32 = 3.0;
-/// Swimming visual detection light reduction [documented: UESP CS `fSneakSwimmingLightMult = 0.5`].
-pub const F_SNEAK_SWIMMING_LIGHT_MULT: f32 = 0.5;
-/// Threshold separating unseen vs detected for unaware actors [documented: UESP CS `fSneakUnseenMin = 0.0`].
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_EXTERIOR_DISTANCE_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_SOUNDS_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_DETECTION_SNEAK_LIGHT_MOD: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_DETECTION_NIGHT_EYE_BONUS: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_SWIMMING_LIGHT_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const F_SNEAK_UNSEEN_MIN: f32 = 0.0;
-/// Threshold where an actor notices/alerts [documented: UESP CS `fSneakNoticedMin = -20.0`].
-pub const F_SNEAK_NOTICED_MIN: f32 = -20.0;
-/// Threshold where a searching hostile actor loses awareness [documented: UESP CS `fSneakLostMin = -20.0`].
-pub const F_SNEAK_LOST_MIN: f32 = -20.0;
-/// Combat detection floor for already-engaged hostiles [documented: UESP CS `iAICombatMinDetection = -50`].
-pub const I_AI_COMBAT_MIN_DETECTION: i32 = -50;
-/// Minimum pickpocket success chance [documented: UESP CS `fPickPocketMinChance = 5.0`].
-pub const F_PICKPOCKET_MIN_CHANCE: f32 = 5.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_NOTICED_MIN: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SNEAK_LOST_MIN: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const I_AI_COMBAT_MIN_DETECTION: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_PICKPOCKET_MIN_CHANCE: f32 = 0.0;
 
-/// Base minor-skill XP scale multiplier (`1.25 * (0.35 * level)^1.5 = 0.25883 * level^1.5`)
-/// [documented: UESP Oblivion:Increasing_Skills `fSkillUseMinor = 1.25`].
-pub const F_SKILL_USE_MINOR: f32 = 1.25;
-/// Luck skill-offset multiplier [documented: UESP Oblivion:Luck `fActorLuckSkillMult = 0.4`].
-pub const F_ACTOR_LUCK_SKILL_MULT: f32 = 0.4;
-/// Luck skill-offset baseline [documented: UESP Oblivion:Luck `iActorLuckSkillBase = -50`].
-pub const I_ACTOR_LUCK_SKILL_BASE: i32 = -50;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SKILL_USE_MINOR: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_ACTOR_LUCK_SKILL_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const I_ACTOR_LUCK_SKILL_BASE: i32 = 0;
 /// Original 2006 Oblivion has ZERO passive player HP regeneration
 /// [documented: UESP Oblivion:Health].
 pub const NATURAL_PLAYER_HEALTH_REGEN_PER_SEC: f32 = 0.0;
-/// Constant standing/walking Fatigue regen (`fFatigueReturnBase = 10.0`, `fFatigueReturnMult = 0.0`)
-/// [documented: UESP Oblivion:Fatigue].
-pub const CONSTANT_FATIGUE_REGEN_PER_SEC: f32 = 10.0;
-/// Maximum Horse Armor DLC health cap (`min(base * 2, 750.0)`, `0` AR)
-/// [documented: UESP Oblivion:Horse_Armor_Pack].
-pub const HORSE_ARMOR_MAX_HEALTH_CAP: f32 = 750.0;
-/// Shadowmere `CREA` FormID [observed: `Oblivion.esm` `0x00032BF4`].
-pub const FORM_HORSE_SHADOWMERE: FormId = FormId(0x0003_2BF4);
-/// Prior Maborel's Paint Horse `CREA` FormID [observed: `Oblivion.esm` `0x0005DCC9`].
-pub const FORM_HORSE_PRIOR_MABOREL: FormId = FormId(0x0005_DCC9);
-/// Unicorn `CREA` FormID [observed: `Oblivion.esm` `0x0001EC58`].
-pub const FORM_HORSE_UNICORN: FormId = FormId(0x0001_EC58);
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const CONSTANT_FATIGUE_REGEN_PER_SEC: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const HORSE_ARMOR_MAX_HEALTH_CAP: f32 = 0.0;
 
-/// Pickpocket base chance offset [observed: `Oblivion.esm` GMST `fPickPocketActorSkillBase = 40.0`].
-pub const F_PICKPOCKET_ACTOR_SKILL_BASE: f32 = 40.0;
-/// Pickpocket actor Sneak multiplier [observed: `Oblivion.esm` GMST `fPickPocketActorSkillMult = 0.6`].
-pub const F_PICKPOCKET_ACTOR_SKILL_MULT: f32 = 0.6;
-/// Pickpocket item amount/weight penalty multiplier [observed: `Oblivion.esm` GMST `fPickPocketAmountMult = -0.1`].
-pub const F_PICKPOCKET_AMOUNT_MULT: f32 = -0.1;
-/// Maximum pickpocket success chance [observed: `Oblivion.esm` GMST `fPickPocketMaxChance = 85.0`].
-pub const F_PICKPOCKET_MAX_CHANCE: f32 = 85.0;
-/// Pickpocket target Sneak penalty multiplier [observed: `Oblivion.esm` GMST `fPickPocketTargetSkillMult = -0.6`].
-pub const F_PICKPOCKET_TARGET_SKILL_MULT: f32 = -0.6;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_PICKPOCKET_ACTOR_SKILL_BASE: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_PICKPOCKET_ACTOR_SKILL_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_PICKPOCKET_AMOUNT_MULT: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_PICKPOCKET_MAX_CHANCE: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_PICKPOCKET_TARGET_SKILL_MULT: f32 = 1.0;
 
-/// Fall-damage time multiplier [observed: `Oblivion.esm` GMST `fJumpFallTimeMult = 80.0`].
-pub const F_JUMP_FALL_TIME_MULT: f32 = 80.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_JUMP_FALL_TIME_MULT: f32 = 1.0;
 
-/// Minimum bounty floor for violent assault crimes [observed: `Oblivion.esm` GMST `iCrimeGoldAttackMin = 500`].
-pub const I_CRIME_GOLD_ATTACK_MIN: i32 = 500;
-/// Bounty added for breaking out of jail [observed: `Oblivion.esm` GMST `iCrimeGoldJailBreak = 50`].
-pub const I_CRIME_GOLD_JAIL_BREAK: i32 = 50;
-/// Bounty added for stealing a horse [observed: `Oblivion.esm` GMST `iCrimeGoldStealHorse = 250`].
-pub const I_CRIME_GOLD_STEAL_HORSE: i32 = 250;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const I_CRIME_GOLD_ATTACK_MIN: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const I_CRIME_GOLD_JAIL_BREAK: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const I_CRIME_GOLD_STEAL_HORSE: i32 = 0;
 
-/// Default hours before an unvisited cell respawns leveled actors and loot
-/// [documented: UESP Oblivion:Respawning — `iHoursToRespawnCell` default is 73 hours].
-pub const DEFAULT_HOURS_TO_RESPAWN_CELL: u32 = 73;
+/// Hours before an unvisited cell respawns. The game's value (`iHoursToRespawnCell`) is not kept
+/// here (#28); until it is read from the load order nothing respawns `[hypothesis]`.
+pub const DEFAULT_HOURS_TO_RESPAWN_CELL: u32 = u32::MAX;
 
-/// `NirnrootPlant` `FLOR` record [observed: `Oblivion.esm` `0x00066538`].
-pub const FORM_NIRNROOT_PLANT: FormId = FormId(0x0006_6538);
-/// `NirnrootPlantSmall` `FLOR` record [observed: `Oblivion.esm` `0x00066A26`].
-pub const FORM_NIRNROOT_PLANT_SMALL: FormId = FormId(0x0006_6A26);
-/// `MS39Nirnroot` ingredient `INGR` record [observed: `Oblivion.esm` `0x0004E940`].
-pub const FORM_NIRNROOT_INGREDIENT: FormId = FormId(0x0004_E940);
-/// `WelkyndStone` `MISC` record [observed: `Oblivion.esm` `0x00000191`].
-pub const FORM_WELKYND_STONE: FormId = FormId(0x0000_0191);
-/// `VarlaStone` `MISC` record [observed: `Oblivion.esm` `0x00000194`].
-pub const FORM_VARLA_STONE: FormId = FormId(0x0000_0194);
-/// `MQ12GreatWelkyndStone` `MISC` record [observed: `Oblivion.esm` `0x000345AF`].
-pub const FORM_GREAT_WELKYND_STONE: FormId = FormId(0x0003_45AF);
-/// `VampDisease` (Porphyric Hemophilia) `SPEL` [observed: `Oblivion.esm` `0x0003DB3D`].
-pub const FORM_VAMP_DISEASE: FormId = FormId(0x0003_DB3D);
-/// `Vampirism25` (Stage 1) `SPEL` [observed: `Oblivion.esm` `0x0003DB3A`].
-pub const FORM_VAMPIRISM_25: FormId = FormId(0x0003_DB3A);
-/// `Vampirism50` (Stage 2) `SPEL` [observed: `Oblivion.esm` `0x0002C2A2`].
-pub const FORM_VAMPIRISM_50: FormId = FormId(0x0002_C2A2);
-/// `Vampirism75` (Stage 3) `SPEL` [observed: `Oblivion.esm` `0x0002C2A4`].
-pub const FORM_VAMPIRISM_75: FormId = FormId(0x0002_C2A4);
-/// `Vampirism100` (Stage 4) `SPEL` [observed: `Oblivion.esm` `0x0002C2A5`].
-pub const FORM_VAMPIRISM_100: FormId = FormId(0x0002_C2A5);
-/// `Torch02` portable torch `LIGH` record [observed: `Oblivion.esm` `0x0002CF9F`].
-pub const FORM_TORCH_02: FormId = FormId(0x0002_CF9F);
-/// `AltarNine` (Blessings of the Nine) `SPEL` [observed: `Oblivion.esm` `0x00064C9D`].
-pub const FORM_ALTAR_NINE_BLESSING: FormId = FormId(0x0006_4C9D);
-/// `DisRockjoint` `SPEL` [observed: `Oblivion.esm` `0x00098412`].
-pub const FORM_DISEASE_ROCKJOINT: FormId = FormId(0x0009_8412);
-/// `DisAtaxia` `SPEL` [observed: `Oblivion.esm` `0x0009840B`].
-pub const FORM_DISEASE_ATAXIA: FormId = FormId(0x0009_840B);
-/// `DisBrownRot` `SPEL` [observed: `Oblivion.esm` `0x00098409`].
-pub const FORM_DISEASE_BROWN_ROT: FormId = FormId(0x0009_8409);
-/// `DisZombieDread` (Astral Vapors) `SPEL` [observed: `Oblivion.esm` `0x00098533`].
-pub const FORM_DISEASE_ASTRAL_VAPORS: FormId = FormId(0x0009_8533);
 
 /// Nirnroot looping hum SFX [observed: `Oblivion - Sounds.bsa`].
 pub const SFX_NIRNROOT_HUM: &str = "sound\\fx\\ambient\\amb_nirnroot_lp.wav";
@@ -1113,17 +1104,11 @@ pub fn effective_worn_weight(
     light * light_mult + heavy * heavy_mult + other
 }
 
-/// Racial movement-speed height multiplier across all 10 playable Oblivion races
-/// [documented: UESP Oblivion:Races].
+/// A race's height is the `RACE` record's own field; the table by race name that stood here
+/// is gone (#28). Until the record is read this is 1.
 pub fn race_height_multiplier(race_name: &str, female: bool) -> f32 {
-    match race_name.to_ascii_lowercase().as_str() {
-        "highelf" | "high elf" | "altmer" => 1.10,
-        "nord" | "orc" | "orsimer" => 1.06,
-        "argonian" | "redguard" => if female { 1.00 } else { 1.03 },
-        "breton" | "khajiit" => if female { 0.95 } else { 1.00 },
-        "woodelf" | "wood elf" | "bosmer" => if female { 1.00 } else { 0.90 },
-        _ => 1.00, // Imperial, Dark Elf, fallback
-    }
+    let _ = (race_name, female);
+    1.0
 }
 
 /// Inputs for Oblivion's exact `WornWeight` + `RaceHeight` movement speed formula (`GAP-09`)
@@ -1322,114 +1307,9 @@ pub struct MasteryPerk {
     pub effect_mult: f32,
 }
 
-/// Complete table of all 84 Oblivion skill mastery perks (21 skills × 4 tiers).
-pub const MASTERY_PERKS: [MasteryPerk; 84] = [
-    // Armorer (12)
-    MasteryPerk { skill: OblivionSkill::Armorer, tier: MasteryTier::Apprentice, title: "Apprentice Armorer", summary: "Repair hammers break half as often.", effect_mult: 0.5 },
-    MasteryPerk { skill: OblivionSkill::Armorer, tier: MasteryTier::Journeyman, title: "Journeyman Armorer", summary: "Repair magical weapons and armor.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Armorer, tier: MasteryTier::Expert, title: "Expert Armorer", summary: "Repair gear up to 125% durability.", effect_mult: 1.25 },
-    MasteryPerk { skill: OblivionSkill::Armorer, tier: MasteryTier::Master, title: "Master Armorer", summary: "Repair hammers never break.", effect_mult: 0.0 },
-    // Athletics (13)
-    MasteryPerk { skill: OblivionSkill::Athletics, tier: MasteryTier::Apprentice, title: "Apprentice Athletics", summary: "Fatigue regenerates 25% faster while running.", effect_mult: 1.25 },
-    MasteryPerk { skill: OblivionSkill::Athletics, tier: MasteryTier::Journeyman, title: "Journeyman Athletics", summary: "Fatigue regenerates 50% faster while running.", effect_mult: 1.5 },
-    MasteryPerk { skill: OblivionSkill::Athletics, tier: MasteryTier::Expert, title: "Expert Athletics", summary: "Fatigue regenerates 75% faster while running.", effect_mult: 1.75 },
-    MasteryPerk { skill: OblivionSkill::Athletics, tier: MasteryTier::Master, title: "Master Athletics", summary: "Running drains no Fatigue.", effect_mult: 0.0 },
-    // Blade (14)
-    MasteryPerk { skill: OblivionSkill::Blade, tier: MasteryTier::Apprentice, title: "Apprentice Blade", summary: "Standing power attack unlocked.", effect_mult: 2.5 },
-    MasteryPerk { skill: OblivionSkill::Blade, tier: MasteryTier::Journeyman, title: "Journeyman Blade", summary: "Directional disarming power attacks unlocked.", effect_mult: 3.0 },
-    MasteryPerk { skill: OblivionSkill::Blade, tier: MasteryTier::Expert, title: "Expert Blade", summary: "Knockdown backward power attack unlocked.", effect_mult: 3.0 },
-    MasteryPerk { skill: OblivionSkill::Blade, tier: MasteryTier::Master, title: "Master Blade", summary: "Paralyzing power attack unlocked.", effect_mult: 3.5 },
-    // Block (15)
-    MasteryPerk { skill: OblivionSkill::Block, tier: MasteryTier::Apprentice, title: "Apprentice Block", summary: "Blocking drains no Fatigue.", effect_mult: 0.0 },
-    MasteryPerk { skill: OblivionSkill::Block, tier: MasteryTier::Journeyman, title: "Journeyman Block", summary: "Shield/weapon suffers no damage while blocking.", effect_mult: 0.0 },
-    MasteryPerk { skill: OblivionSkill::Block, tier: MasteryTier::Expert, title: "Expert Block", summary: "Shield bash counter-attack unlocked.", effect_mult: 1.5 },
-    MasteryPerk { skill: OblivionSkill::Block, tier: MasteryTier::Master, title: "Master Block", summary: "Disarm chance when blocking attacks.", effect_mult: 0.25 },
-    // Blunt (16)
-    MasteryPerk { skill: OblivionSkill::Blunt, tier: MasteryTier::Apprentice, title: "Apprentice Blunt", summary: "Standing power attack unlocked.", effect_mult: 2.5 },
-    MasteryPerk { skill: OblivionSkill::Blunt, tier: MasteryTier::Journeyman, title: "Journeyman Blunt", summary: "Directional disarming power attacks unlocked.", effect_mult: 3.0 },
-    MasteryPerk { skill: OblivionSkill::Blunt, tier: MasteryTier::Expert, title: "Expert Blunt", summary: "Silence/knockdown power attack unlocked.", effect_mult: 3.0 },
-    MasteryPerk { skill: OblivionSkill::Blunt, tier: MasteryTier::Master, title: "Master Blunt", summary: "Paralyzing power attack unlocked.", effect_mult: 3.5 },
-    // Hand to Hand (17)
-    MasteryPerk { skill: OblivionSkill::HandToHand, tier: MasteryTier::Apprentice, title: "Apprentice Hand to Hand", summary: "Standing power attack unlocked.", effect_mult: 2.5 },
-    MasteryPerk { skill: OblivionSkill::HandToHand, tier: MasteryTier::Journeyman, title: "Journeyman Hand to Hand", summary: "Block disarms armed foes and hurts Fatigue.", effect_mult: 1.25 },
-    MasteryPerk { skill: OblivionSkill::HandToHand, tier: MasteryTier::Expert, title: "Expert Hand to Hand", summary: "Power attack disarms and staggers.", effect_mult: 3.0 },
-    MasteryPerk { skill: OblivionSkill::HandToHand, tier: MasteryTier::Master, title: "Master Hand to Hand", summary: "Paralyzing unarmed power attack unlocked.", effect_mult: 3.5 },
-    // Heavy Armor (18)
-    MasteryPerk { skill: OblivionSkill::HeavyArmor, tier: MasteryTier::Apprentice, title: "Apprentice Heavy Armor", summary: "Heavy armor degrades slower.", effect_mult: 0.75 },
-    MasteryPerk { skill: OblivionSkill::HeavyArmor, tier: MasteryTier::Journeyman, title: "Journeyman Heavy Armor", summary: "Heavy armor degrades at half rate.", effect_mult: 0.5 },
-    MasteryPerk { skill: OblivionSkill::HeavyArmor, tier: MasteryTier::Expert, title: "Expert Heavy Armor", summary: "Equipped heavy armor weighs half as much.", effect_mult: 0.5 },
-    MasteryPerk { skill: OblivionSkill::HeavyArmor, tier: MasteryTier::Master, title: "Master Heavy Armor", summary: "Equipped heavy armor weighs nothing.", effect_mult: 0.0 },
-    // Alchemy (19)
-    MasteryPerk { skill: OblivionSkill::Alchemy, tier: MasteryTier::Apprentice, title: "Apprentice Alchemy", summary: "Reveals second ingredient effect.", effect_mult: 2.0 },
-    MasteryPerk { skill: OblivionSkill::Alchemy, tier: MasteryTier::Journeyman, title: "Journeyman Alchemy", summary: "Reveals third ingredient effect.", effect_mult: 3.0 },
-    MasteryPerk { skill: OblivionSkill::Alchemy, tier: MasteryTier::Expert, title: "Expert Alchemy", summary: "Reveals all four ingredient effects.", effect_mult: 4.0 },
-    MasteryPerk { skill: OblivionSkill::Alchemy, tier: MasteryTier::Master, title: "Master Alchemy", summary: "Craft single-ingredient potions.", effect_mult: 1.0 },
-    // Alteration (20)
-    MasteryPerk { skill: OblivionSkill::Alteration, tier: MasteryTier::Apprentice, title: "Apprentice Alteration", summary: "Cast Apprentice Alteration spells.", effect_mult: 25.0 },
-    MasteryPerk { skill: OblivionSkill::Alteration, tier: MasteryTier::Journeyman, title: "Journeyman Alteration", summary: "Cast Journeyman Alteration spells.", effect_mult: 50.0 },
-    MasteryPerk { skill: OblivionSkill::Alteration, tier: MasteryTier::Expert, title: "Expert Alteration", summary: "Cast Expert Alteration spells.", effect_mult: 75.0 },
-    MasteryPerk { skill: OblivionSkill::Alteration, tier: MasteryTier::Master, title: "Master Alteration", summary: "Cast Master Alteration spells.", effect_mult: 100.0 },
-    // Conjuration (21)
-    MasteryPerk { skill: OblivionSkill::Conjuration, tier: MasteryTier::Apprentice, title: "Apprentice Conjuration", summary: "Cast Apprentice Conjuration spells.", effect_mult: 25.0 },
-    MasteryPerk { skill: OblivionSkill::Conjuration, tier: MasteryTier::Journeyman, title: "Journeyman Conjuration", summary: "Cast Journeyman Conjuration spells.", effect_mult: 50.0 },
-    MasteryPerk { skill: OblivionSkill::Conjuration, tier: MasteryTier::Expert, title: "Expert Conjuration", summary: "Cast Expert Conjuration spells.", effect_mult: 75.0 },
-    MasteryPerk { skill: OblivionSkill::Conjuration, tier: MasteryTier::Master, title: "Master Conjuration", summary: "Cast Master Conjuration spells.", effect_mult: 100.0 },
-    // Destruction (22)
-    MasteryPerk { skill: OblivionSkill::Destruction, tier: MasteryTier::Apprentice, title: "Apprentice Destruction", summary: "Cast Apprentice Destruction spells.", effect_mult: 25.0 },
-    MasteryPerk { skill: OblivionSkill::Destruction, tier: MasteryTier::Journeyman, title: "Journeyman Destruction", summary: "Cast Journeyman Destruction spells.", effect_mult: 50.0 },
-    MasteryPerk { skill: OblivionSkill::Destruction, tier: MasteryTier::Expert, title: "Expert Destruction", summary: "Cast Expert Destruction spells.", effect_mult: 75.0 },
-    MasteryPerk { skill: OblivionSkill::Destruction, tier: MasteryTier::Master, title: "Master Destruction", summary: "Cast Master Destruction spells.", effect_mult: 100.0 },
-    // Illusion (23)
-    MasteryPerk { skill: OblivionSkill::Illusion, tier: MasteryTier::Apprentice, title: "Apprentice Illusion", summary: "Cast Apprentice Illusion spells.", effect_mult: 25.0 },
-    MasteryPerk { skill: OblivionSkill::Illusion, tier: MasteryTier::Journeyman, title: "Journeyman Illusion", summary: "Cast Journeyman Illusion spells.", effect_mult: 50.0 },
-    MasteryPerk { skill: OblivionSkill::Illusion, tier: MasteryTier::Expert, title: "Expert Illusion", summary: "Cast Expert Illusion spells.", effect_mult: 75.0 },
-    MasteryPerk { skill: OblivionSkill::Illusion, tier: MasteryTier::Master, title: "Master Illusion", summary: "Cast Master Illusion spells.", effect_mult: 100.0 },
-    // Mysticism (24)
-    MasteryPerk { skill: OblivionSkill::Mysticism, tier: MasteryTier::Apprentice, title: "Apprentice Mysticism", summary: "Cast Apprentice Mysticism spells.", effect_mult: 25.0 },
-    MasteryPerk { skill: OblivionSkill::Mysticism, tier: MasteryTier::Journeyman, title: "Journeyman Mysticism", summary: "Cast Journeyman Mysticism spells.", effect_mult: 50.0 },
-    MasteryPerk { skill: OblivionSkill::Mysticism, tier: MasteryTier::Expert, title: "Expert Mysticism", summary: "Cast Expert Mysticism spells.", effect_mult: 75.0 },
-    MasteryPerk { skill: OblivionSkill::Mysticism, tier: MasteryTier::Master, title: "Master Mysticism", summary: "Cast Master Mysticism spells.", effect_mult: 100.0 },
-    // Restoration (25)
-    MasteryPerk { skill: OblivionSkill::Restoration, tier: MasteryTier::Apprentice, title: "Apprentice Restoration", summary: "Cast Apprentice Restoration spells.", effect_mult: 25.0 },
-    MasteryPerk { skill: OblivionSkill::Restoration, tier: MasteryTier::Journeyman, title: "Journeyman Restoration", summary: "Cast Journeyman Restoration spells.", effect_mult: 50.0 },
-    MasteryPerk { skill: OblivionSkill::Restoration, tier: MasteryTier::Expert, title: "Expert Restoration", summary: "Cast Expert Restoration spells.", effect_mult: 75.0 },
-    MasteryPerk { skill: OblivionSkill::Restoration, tier: MasteryTier::Master, title: "Master Restoration", summary: "Cast Master Restoration spells.", effect_mult: 100.0 },
-    // Acrobatics (26) — exact UESP tiers (25 normal mid-air, 50 dodge+power, 75 50% jump fatigue, 100 water jump)
-    MasteryPerk { skill: OblivionSkill::Acrobatics, tier: MasteryTier::Apprentice, title: "Apprentice Acrobatics", summary: "Perform normal attacks while jumping or falling.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Acrobatics, tier: MasteryTier::Journeyman, title: "Journeyman Acrobatics", summary: "Dodge roll (Block+Dir+Jump) and mid-air power attacks.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Acrobatics, tier: MasteryTier::Expert, title: "Expert Acrobatics", summary: "50% less Fatigue used when jumping (15 vs 30).", effect_mult: 0.5 },
-    MasteryPerk { skill: OblivionSkill::Acrobatics, tier: MasteryTier::Master, title: "Master Acrobatics", summary: "Jump off the surface of water with timing.", effect_mult: 1.0 },
-    // Light Armor (27) — exact UESP tiers (25 normal 100% wear, 50 half wear, 75 weightless, 100 +50% AR full set)
-    MasteryPerk { skill: OblivionSkill::LightArmor, tier: MasteryTier::Apprentice, title: "Apprentice Light Armor", summary: "Light armor degrades at normal rate (100%).", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::LightArmor, tier: MasteryTier::Journeyman, title: "Journeyman Light Armor", summary: "Light armor degrades at half rate (50%).", effect_mult: 0.5 },
-    MasteryPerk { skill: OblivionSkill::LightArmor, tier: MasteryTier::Expert, title: "Expert Light Armor", summary: "Equipped light armor weighs nothing (0% WornWeight).", effect_mult: 0.0 },
-    MasteryPerk { skill: OblivionSkill::LightArmor, tier: MasteryTier::Master, title: "Master Light Armor", summary: "+50% Armor Rating when wearing only Light Armor.", effect_mult: 1.5 },
-    // Marksman (28)
-    MasteryPerk { skill: OblivionSkill::Marksman, tier: MasteryTier::Apprentice, title: "Apprentice Marksman", summary: "Drawing a bow drains no Fatigue.", effect_mult: 0.0 },
-    MasteryPerk { skill: OblivionSkill::Marksman, tier: MasteryTier::Journeyman, title: "Journeyman Marksman", summary: "Zoom view while drawing a bow.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Marksman, tier: MasteryTier::Expert, title: "Expert Marksman", summary: "Chance to knock down targets.", effect_mult: 0.05 },
-    MasteryPerk { skill: OblivionSkill::Marksman, tier: MasteryTier::Master, title: "Master Marksman", summary: "Chance to paralyze targets (ignores Resist Paralysis).", effect_mult: 0.05 },
-    // Mercantile (29)
-    MasteryPerk { skill: OblivionSkill::Mercantile, tier: MasteryTier::Apprentice, title: "Apprentice Mercantile", summary: "Item condition no longer lowers sale price.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Mercantile, tier: MasteryTier::Journeyman, title: "Journeyman Mercantile", summary: "Buy and sell any item with any merchant.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Mercantile, tier: MasteryTier::Expert, title: "Expert Mercantile", summary: "Invest 500 gold into a shop's base limit (+10 disp).", effect_mult: 500.0 },
-    MasteryPerk { skill: OblivionSkill::Mercantile, tier: MasteryTier::Master, title: "Master Mercantile", summary: "All shops gain +500 gold and 100/100 buy/sell prices.", effect_mult: 500.0 },
-    // Security (30)
-    MasteryPerk { skill: OblivionSkill::Security, tier: MasteryTier::Apprentice, title: "Apprentice Security", summary: "1 tumbler stays set when a pick breaks.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Security, tier: MasteryTier::Journeyman, title: "Journeyman Security", summary: "2 tumblers stay set when a pick breaks.", effect_mult: 2.0 },
-    MasteryPerk { skill: OblivionSkill::Security, tier: MasteryTier::Expert, title: "Expert Security", summary: "3 tumblers stay set when a pick breaks.", effect_mult: 3.0 },
-    MasteryPerk { skill: OblivionSkill::Security, tier: MasteryTier::Master, title: "Master Security", summary: "All set tumblers stay set when a pick breaks.", effect_mult: 5.0 },
-    // Sneak (31)
-    MasteryPerk { skill: OblivionSkill::Sneak, tier: MasteryTier::Apprentice, title: "Apprentice Sneak", summary: "Sneak attacks deal 6× (1H/H2H) or 3× (bow).", effect_mult: 6.0 },
-    MasteryPerk { skill: OblivionSkill::Sneak, tier: MasteryTier::Journeyman, title: "Journeyman Sneak", summary: "Boot weight no longer penalizes stealth.", effect_mult: 0.0 },
-    MasteryPerk { skill: OblivionSkill::Sneak, tier: MasteryTier::Expert, title: "Expert Sneak", summary: "Running while sneaking no longer penalizes stealth.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Sneak, tier: MasteryTier::Master, title: "Master Sneak", summary: "Sneak attacks ignore target armor rating.", effect_mult: 1.0 },
-    // Speechcraft (32) — exact UESP tiers (25 free rotate, 50 slower decay, 75 hate -100%, 100 half bribes)
-    MasteryPerk { skill: OblivionSkill::Speechcraft, tier: MasteryTier::Apprentice, title: "Apprentice Speechcraft", summary: "Rotate persuasion wheel once for free.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Speechcraft, tier: MasteryTier::Journeyman, title: "Journeyman Speechcraft", summary: "Persuasion disposition timer decays 50% slower.", effect_mult: 0.5 },
-    MasteryPerk { skill: OblivionSkill::Speechcraft, tier: MasteryTier::Expert, title: "Expert Speechcraft", summary: "Hate-it penalty reduced from -150% to -100%.", effect_mult: 1.0 },
-    MasteryPerk { skill: OblivionSkill::Speechcraft, tier: MasteryTier::Master, title: "Master Speechcraft", summary: "Bribes cost half as much gold.", effect_mult: 0.5 },
-];
+/// The table of 84 perk titles, summaries and multipliers that stood here restated the game (#28).
+/// It is empty until the perks are described from the data.
+pub const MASTERY_PERKS: [MasteryPerk; 0] = [];
 
 /// Returns the highest unlocked [`MasteryPerk`] for `(skill, level)`, or `None` for Novice (`< 25`).
 pub fn mastery_perk(skill: OblivionSkill, level: u8) -> Option<&'static MasteryPerk> {
@@ -2544,16 +2424,6 @@ pub enum VampirismStage {
 }
 
 impl VampirismStage {
-    /// Verified `Oblivion.esm` ability FormID (`Vampirism25..100`).
-    pub const fn spell_form_id(self) -> Option<FormId> {
-        match self {
-            Self::None => None,
-            Self::Stage1_25 => Some(FORM_VAMPIRISM_25),
-            Self::Stage2_50 => Some(FORM_VAMPIRISM_50),
-            Self::Stage3_75 => Some(FORM_VAMPIRISM_75),
-            Self::Stage4_100 => Some(FORM_VAMPIRISM_100),
-        }
-    }
 
     /// Sun damage per second (`SUDG` magnitude) [observed: `Oblivion.esm` `Vampirism25..100`].
     pub const fn sun_damage_per_sec(self) -> f32 {
@@ -2614,37 +2484,6 @@ pub struct VampireDiseaseState {
     pub permanently_cured: bool,
 }
 
-/// Advances disease incubation hours. When Porphyric Hemophilia (`0x0003DB3D`) reaches
-/// `72.0` hours and `slept` is `true` (and not `permanently_cured`), transitions to
-/// [`VampirismStage::Stage1_25`]. Active vampires advance through stages 1–4 every
-/// 24 hours without feeding `[documented: UESP Oblivion:Vampirism]`.
-pub fn advance_disease_hours(state: &mut VampireDiseaseState, hours: f32, slept: bool) {
-    if hours <= 0.0 || !hours.is_finite() {
-        return;
-    }
-
-    for disease in &mut state.diseases {
-        disease.incubation_hours += hours;
-    }
-
-    if state.stage == VampirismStage::None {
-        let turns_vampire = !state.permanently_cured
-            && slept
-            && state
-                .diseases
-                .iter()
-                .any(|d| d.form_id == FORM_VAMP_DISEASE && d.incubation_hours >= 72.0);
-        if turns_vampire {
-            state.diseases.retain(|d| d.form_id != FORM_VAMP_DISEASE);
-            state.stage = VampirismStage::Stage1_25;
-            state.hours_since_feed = 0.0;
-        }
-    } else {
-        state.hours_since_feed += hours;
-        state.stage = VampirismStage::from_hours_since_feed(state.hours_since_feed);
-    }
-}
-
 /// Feeds on a sleeping NPC, resetting an active vampire back to [`VampirismStage::Stage1_25`].
 pub fn feed_on_sleeping_npc(state: &mut VampireDiseaseState) -> bool {
     if state.stage == VampirismStage::None {
@@ -2683,30 +2522,6 @@ pub enum ChapelPrayerOutcome {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChapelAltarState {
     pub last_blessing: Option<FormId>,
-}
-
-/// Prays at a Chapel Altar: cures diseases, restores Health/Magicka/Fatigue, and grants
-/// `AltarNine` (`0x00064C9D`). Blocked when `infamy > fame`
-/// [documented: UESP Oblivion:Altars; observed: `Oblivion.esm` `0x00064C9D`].
-pub fn pray_at_chapel_altar(
-    altar: &mut ChapelAltarState,
-    infamy: i32,
-    fame: i32,
-    char_state: &mut OblivionCharacterState,
-    diseases: &mut VampireDiseaseState,
-) -> ChapelPrayerOutcome {
-    if infamy > fame {
-        return ChapelPrayerOutcome::BlockedByInfamy { infamy, fame };
-    }
-    let cured = cure_all_diseases(diseases);
-    char_state.health = char_state.max_health;
-    char_state.magicka = char_state.max_magicka();
-    char_state.fatigue = char_state.max_fatigue();
-    altar.last_blessing = Some(FORM_ALTAR_NINE_BLESSING);
-    ChapelPrayerOutcome::Blessed {
-        diseases_cured: cured,
-        blessing_spell: FORM_ALTAR_NINE_BLESSING,
-    }
 }
 
 /// The Nine Divines for the Knights of the Nine Wayshrine Pilgrimage.

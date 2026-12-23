@@ -31,16 +31,12 @@
 
 use crate::gmst::{OblivionActorValue, OblivionGmstTable};
 use crate::rpg::{MasteryTier, OblivionSkill};
-use fnv_sim::FormId;
 use serde::{Deserialize, Serialize};
 
-/// Canonical FormID of the Skeleton Key (`DaedricArtifact` from Nocturnal)
-/// [documented: UESP Oblivion:Skeleton Key].
-pub const FORM_SKELETON_KEY: FormId = FormId(0x0000_000B);
 
-/// Permanent Security bonus granted by carrying the Skeleton Key
-/// [documented: UESP Oblivion:Skeleton Key].
-pub const SKELETON_KEY_SECURITY_BONUS: u8 = 40;
+/// What a key item adds to lockpicking is its own record's effect; the game's number is not
+/// kept here (#28, #29). Neutral until it is read from the data `[hypothesis]`.
+pub const SKELETON_KEY_SECURITY_BONUS: u8 = 0;
 
 /// Maximum simultaneous active duration potions in Oblivion (`iMagicMaxPotions*`)
 /// [documented: UESP Oblivion:Alchemy].
@@ -446,32 +442,11 @@ impl OblivionRace {
 
 /// Exact canonical 10×10 Oblivion racial disposition modifier (`npc_race` reacting to `player_race`)
 /// [observed: `Oblivion.esm` `RACE.XNAM`; documented: UESP Oblivion:Races].
+// How one race regards another is the `RACE` record's own relation list (`XNAM`); the matrix
+// that stood here is gone (#28). Until the record is read this is 0.
 pub const fn race_disposition_modifier(npc_race: OblivionRace, player_race: OblivionRace) -> i32 {
-    use OblivionRace::*;
-    match (npc_race, player_race) {
-        // Argonian, Breton, Khajiit, Nord, WoodElf: +5 to own race only.
-        (Argonian, Argonian)
-        | (Breton, Breton)
-        | (Khajiit, Khajiit)
-        | (Nord, Nord)
-        | (WoodElf, WoodElf) => 5,
-        // Redguard: +5 Redguard, -5 Breton, -5 Imperial.
-        (Redguard, Redguard) => 5,
-        (Redguard, Breton) | (Redguard, Imperial) => -5,
-        // Dark Elf: -10 Argonian/HighElf, 0 DarkElf/Orc, -5 all others.
-        (DarkElf, Argonian) | (DarkElf, HighElf) => -10,
-        (DarkElf, DarkElf) | (DarkElf, Orc) => 0,
-        (DarkElf, _) => -5,
-        // High Elf: +5 HighElf, -10 Argonian/Khajiit/DarkElf, 0 Nord/Orc, -5 Imperial/Redguard/WoodElf/Breton.
-        (HighElf, HighElf) => 5,
-        (HighElf, Argonian) | (HighElf, Khajiit) | (HighElf, DarkElf) => -10,
-        (HighElf, Imperial) | (HighElf, Redguard) | (HighElf, WoodElf) | (HighElf, Breton) => -5,
-        // Orc: 0 Orc, -5 to all 9 non-Orc races.
-        (Orc, Orc) => 0,
-        (Orc, _) => -5,
-        // Imperial has 0 reaction to all races, and all unspecified pairs are 0.
-        _ => 0,
-    }
+    let _ = (npc_race, player_race);
+    0
 }
 
 /// Inputs for computing an NPC's effective Oblivion disposition toward the player

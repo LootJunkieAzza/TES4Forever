@@ -228,110 +228,110 @@ impl OblivionGmstTable {
     /// Extracts all 17 Oblivion stealth detection GMSTs + thresholds.
     pub fn stealth_gmsts(&self) -> StealthGmsts {
         StealthGmsts {
-            max_distance: self.float_or("fSneakMaxDistance", 1500.0),
-            exterior_distance_mult: self.float_or("fSneakExteriorDistanceMult", 2.0),
-            base_value: self.float_or("fSneakBaseValue", -25.0),
-            boot_weight_base: self.float_or("fSneakBootWeightBase", 14.0),
-            boot_weight_mult: self.float_or("fSneakBootWeightMult", 1.0),
-            running_mult: self.float_or("fSneakRunningMult", 1.3),
-            sounds_mult: self.float_or("fSneakSoundsMult", 1.6),
-            sound_los_mult: self.float_or("fSneakSoundLosMult", 1.0),
-            target_in_combat_bonus: self.float_or("fSneakTargetInCombatBonus", 25.0),
-            target_attack_bonus: self.float_or("fSneakTargetAttackBonus", 100.0),
-            sleep_bonus: self.float_or("fSneakSleepBonus", -10.0),
-            light_mult: self.float_or("fSneakLightMult", 1.4),
-            swimming_light_mult: self.float_or("fSneakSwimmingLightMult", 0.5),
-            skill_mult: self.float_or("fSneakSkillMult", 0.5),
-            detection_sneak_light_mod: self.float_or("fDetectionSneakLightMod", -5.0),
-            detection_night_eye_bonus: self.float_or("fDetectionNightEyeBonus", 3.0),
-            spell_casting_detection_mod: self.float_or("fSpellCastingDetectionMod", 20.0),
+            max_distance: self.float_or("fSneakMaxDistance", 0.0),
+            exterior_distance_mult: self.float_or("fSneakExteriorDistanceMult", 0.0),
+            base_value: self.float_or("fSneakBaseValue", 0.0),
+            boot_weight_base: self.float_or("fSneakBootWeightBase", 0.0),
+            boot_weight_mult: self.float_or("fSneakBootWeightMult", 0.0),
+            running_mult: self.float_or("fSneakRunningMult", 0.0),
+            sounds_mult: self.float_or("fSneakSoundsMult", 0.0),
+            sound_los_mult: self.float_or("fSneakSoundLosMult", 0.0),
+            target_in_combat_bonus: self.float_or("fSneakTargetInCombatBonus", 0.0),
+            target_attack_bonus: self.float_or("fSneakTargetAttackBonus", 0.0),
+            sleep_bonus: self.float_or("fSneakSleepBonus", 0.0),
+            light_mult: self.float_or("fSneakLightMult", 0.0),
+            swimming_light_mult: self.float_or("fSneakSwimmingLightMult", 0.0),
+            skill_mult: self.float_or("fSneakSkillMult", 0.0),
+            detection_sneak_light_mod: self.float_or("fDetectionSneakLightMod", 0.0),
+            detection_night_eye_bonus: self.float_or("fDetectionNightEyeBonus", 0.0),
+            spell_casting_detection_mod: self.float_or("fSpellCastingDetectionMod", 0.0),
             unseen_min: self.float_or("fSneakUnseenMin", 0.0),
             seen_min: self.float_or("fSneakSeenMin", 0.0),
-            noticed_min: self.float_or("fSneakNoticedMin", -20.0),
-            lost_min: self.float_or("fSneakLostMin", -20.0),
-            combat_min_detection: self.int_or("iAICombatMinDetection", -50),
+            noticed_min: self.float_or("fSneakNoticedMin", 0.0),
+            lost_min: self.float_or("fSneakLostMin", 0.0),
+            combat_min_detection: self.int_or("iAICombatMinDetection", 0),
         }
     }
 
     /// Extracts Mercantile barter & haggle GMSTs.
     pub fn barter_gmsts(&self) -> BarterGmsts {
         BarterGmsts {
-            buy_base: self.float_or("fBarterBuyBase", 300.0),
-            buy_mult: self.float_or("fBarterBuyMult", 9.9),
-            sell_base: self.float_or("fBarterSellBase", -20.0),
-            sell_mult: self.float_or("fBarterSellMult", 5.0),
-            disp_base: self.float_or("fBarterDispBase", 1.5),
-            haggle_base: self.float_or("fBarterHaggleBase", 0.55),
-            haggle_curve: self.float_or("fBarterHaggleCurve", 1.0),
-            haggle_disp_mult: self.float_or("fBarterHaggleDispMult", 0.5),
-            haggle_max: self.float_or("fBarterHaggleMax", 40.0),
-            extra_barter_gold_master: self.int_or("iPerkExtraBarterGoldMaster", 500),
-            low_responsibility_level: self.int_or("iLowResponsiblityLevel", 30),
+            buy_base: self.float_or("fBarterBuyBase", 0.0),
+            buy_mult: self.float_or("fBarterBuyMult", 0.0),
+            sell_base: self.float_or("fBarterSellBase", 0.0),
+            sell_mult: self.float_or("fBarterSellMult", 0.0),
+            disp_base: self.float_or("fBarterDispBase", 0.0),
+            haggle_base: self.float_or("fBarterHaggleBase", 0.0),
+            haggle_curve: self.float_or("fBarterHaggleCurve", 0.0),
+            haggle_disp_mult: self.float_or("fBarterHaggleDispMult", 0.0),
+            haggle_max: self.float_or("fBarterHaggleMax", 0.0),
+            extra_barter_gold_master: self.int_or("iPerkExtraBarterGoldMaster", 0),
+            low_responsibility_level: self.int_or("iLowResponsiblityLevel", 0),
         }
     }
 
     /// Extracts Bribe & Persuasion Wheel GMSTs.
     pub fn persuasion_bribe_gmsts(&self) -> PersuasionBribeGmsts {
         PersuasionBribeGmsts {
-            bribe_cost_curve: self.float_or("fBribeCostCurve", 1.5),
-            bribe_curve: self.float_or("fBribeCurve", 0.75),
-            bribe_npc_level_mult: self.float_or("fBribeNPCLevelMult", 0.1),
-            bribe_scale: self.float_or("fBribeScale", 1.0),
-            bribe_speechcraft_mult: self.float_or("fBribeSpeechcraftMult", 0.03),
-            persuasion_curve: self.float_or("fPersuasionCurve", 1.3),
-            persuasion_mod: self.float_or("fPersuasionMod", 0.3),
-            reaction_love: self.float_or("fPersuasionReactionLove", 100.0),
-            reaction_like: self.float_or("fPersuasionReactionLike", 50.0),
-            reaction_dislike: self.float_or("fPersuasionReactionDislike", -50.0),
-            reaction_hate: self.float_or("fPersuasionReactionHate", -150.0),
-            disp_target_weapon_base: self.float_or("fDispTargetWeaponBase", -10.0),
+            bribe_cost_curve: self.float_or("fBribeCostCurve", 0.0),
+            bribe_curve: self.float_or("fBribeCurve", 0.0),
+            bribe_npc_level_mult: self.float_or("fBribeNPCLevelMult", 0.0),
+            bribe_scale: self.float_or("fBribeScale", 0.0),
+            bribe_speechcraft_mult: self.float_or("fBribeSpeechcraftMult", 0.0),
+            persuasion_curve: self.float_or("fPersuasionCurve", 0.0),
+            persuasion_mod: self.float_or("fPersuasionMod", 0.0),
+            reaction_love: self.float_or("fPersuasionReactionLove", 0.0),
+            reaction_like: self.float_or("fPersuasionReactionLike", 0.0),
+            reaction_dislike: self.float_or("fPersuasionReactionDislike", 0.0),
+            reaction_hate: self.float_or("fPersuasionReactionHate", 0.0),
+            disp_target_weapon_base: self.float_or("fDispTargetWeaponBase", 0.0),
         }
     }
 
     /// Extracts Lockpicking & Security GMSTs.
     pub fn lockpick_gmsts(&self) -> LockpickGmsts {
         LockpickGmsts {
-            auto_base: self.float_or("fLockPickAutoBase", 45.0),
-            auto_difficulty: self.float_or("fLockPickAutoDifficulty", -0.5),
+            auto_base: self.float_or("fLockPickAutoBase", 0.0),
+            auto_difficulty: self.float_or("fLockPickAutoDifficulty", 0.0),
             auto_offset: self.float_or("fLockPickAutoOffset", 0.0),
-            quality_base: self.float_or("fLockPickQualityBase", 1.0),
-            quality_mult: self.float_or("fLockPickQualityMult", 1.0),
-            level_max_very_easy: self.int_or("iLockLevelMaxVeryEasy", 7),
-            level_max_easy: self.int_or("iLockLevelMaxEasy", 20),
-            level_max_average: self.int_or("iLockLevelMaxAverage", 40),
-            level_max_hard: self.int_or("iLockLevelMaxHard", 80),
-            level_max_very_hard: self.int_or("iLockLevelMaxVeryHard", 99),
+            quality_base: self.float_or("fLockPickQualityBase", 0.0),
+            quality_mult: self.float_or("fLockPickQualityMult", 0.0),
+            level_max_very_easy: self.int_or("iLockLevelMaxVeryEasy", 0),
+            level_max_easy: self.int_or("iLockLevelMaxEasy", 0),
+            level_max_average: self.int_or("iLockLevelMaxAverage", 0),
+            level_max_hard: self.int_or("iLockLevelMaxHard", 0),
+            level_max_very_hard: self.int_or("iLockLevelMaxVeryHard", 0),
         }
     }
 
     /// Extracts Enchanting Altar & Soul Gem GMSTs.
     pub fn enchanting_gmsts(&self) -> EnchantingGmsts {
         EnchantingGmsts {
-            ce_mag_offset: self.float_or("fMagicCEEnchantMagOffset", 5.0),
-            ce_enchant_factor: self.float_or("fMagicDefaultCEEnchantFactor", 1.0),
-            ce_barter_factor: self.float_or("fMagicDefaultCEBarterFactor", 1.0),
-            weapon_points_mult: self.float_or("fEnchantmentPointsMult", 0.4),
-            petty_limit: self.float_or("fEnchantPettyLimit", 15.0),
-            lesser_limit: self.float_or("fEnchantLesserLimit", 25.0),
-            common_limit: self.float_or("fEnchantCommonLimit", 40.0),
-            greater_limit: self.float_or("fEnchantGreaterLimit", 60.0),
-            grand_limit: self.float_or("fEnchantGrandLimit", 85.0),
-            soul_petty: self.int_or("iSoulLevelValuePetty", 150),
-            soul_lesser: self.int_or("iSoulLevelValueLesser", 300),
-            soul_common: self.int_or("iSoulLevelValueCommon", 800),
-            soul_greater: self.int_or("iSoulLevelValueGreater", 1200),
-            soul_grand: self.int_or("iSoulLevelValueGrand", 1600),
-            recharge_gold_mult: self.float_or("fRechargeGoldMult", 1.0),
+            ce_mag_offset: self.float_or("fMagicCEEnchantMagOffset", 0.0),
+            ce_enchant_factor: self.float_or("fMagicDefaultCEEnchantFactor", 0.0),
+            ce_barter_factor: self.float_or("fMagicDefaultCEBarterFactor", 0.0),
+            weapon_points_mult: self.float_or("fEnchantmentPointsMult", 0.0),
+            petty_limit: self.float_or("fEnchantPettyLimit", 0.0),
+            lesser_limit: self.float_or("fEnchantLesserLimit", 0.0),
+            common_limit: self.float_or("fEnchantCommonLimit", 0.0),
+            greater_limit: self.float_or("fEnchantGreaterLimit", 0.0),
+            grand_limit: self.float_or("fEnchantGrandLimit", 0.0),
+            soul_petty: self.int_or("iSoulLevelValuePetty", 0),
+            soul_lesser: self.int_or("iSoulLevelValueLesser", 0),
+            soul_common: self.int_or("iSoulLevelValueCommon", 0),
+            soul_greater: self.int_or("iSoulLevelValueGreater", 0),
+            soul_grand: self.int_or("iSoulLevelValueGrand", 0),
+            recharge_gold_mult: self.float_or("fRechargeGoldMult", 0.0),
         }
     }
 
     /// Extracts Training & Luck-Skill GMSTs.
     pub fn training_and_luck_gmsts(&self) -> TrainingAndLuckGmsts {
         TrainingAndLuckGmsts {
-            trainings_per_level: self.int_or("iTrainingSkills", 5).max(0) as u32,
-            training_cost_mult: self.float_or("fTrainingCostMult", 10.0),
-            luck_skill_base: self.int_or("iActorLuckSkillBase", -20),
-            luck_skill_mult: self.float_or("fActorLuckSkillMult", 0.4),
+            trainings_per_level: self.int_or("iTrainingSkills", 0).max(0) as u32,
+            training_cost_mult: self.float_or("fTrainingCostMult", 0.0),
+            luck_skill_base: self.int_or("iActorLuckSkillBase", 0),
+            luck_skill_mult: self.float_or("fActorLuckSkillMult", 0.0),
         }
     }
 }
@@ -818,8 +818,8 @@ impl OblivionActorValue {
         gmst: &OblivionGmstTable,
     ) -> f32 {
         if self.is_luck_affected_skill() {
-            let luck_base = gmst.int_or("iActorLuckSkillBase", -20) as f32;
-            let luck_mult = gmst.float_or("fActorLuckSkillMult", 0.4);
+            let luck_base = gmst.int_or("iActorLuckSkillBase", 0) as f32;
+            let luck_mult = gmst.float_or("fActorLuckSkillMult", 0.0);
             (skill_value + luck_base + luck_mult * luck).clamp(0.0, 100.0)
         } else {
             skill_value.max(0.0)
