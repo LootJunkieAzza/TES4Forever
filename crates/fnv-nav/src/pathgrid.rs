@@ -28,13 +28,52 @@ fn bucket(p: Place) -> (Space, i32, i32) {
 pub struct PathGrids {
     nodes: Vec<Place>,
     edges: Vec<Vec<usize>>,
+    /// Per node: whether it participates in at least one PGRD edge (incoming or outgoing)
+    /// or load door, so start/goal snapping prefers connected nodes over isolated scraps.
+    connected: Vec<bool>,
     buckets: HashMap<(Space, i32, i32), Vec<usize>>,
     doors: HashMap<usize, Vec<DoorEdge>>,
+    transitions: HashMap<Space, Vec<(Place, Space, DoorEdge)>>,
     seams: usize,
 }
 
 impl PathGrids {
-    fn assemble(grids: BTreeMap<u32, PathGrid>, space: impl Fn(u32) -> Option<Space>) -> Self {
+    pub fn enabled_points(&self) -> impl Iterator<Item = Place> + '_ {
+        self.buckets.values().flatten().map(|&i| self.nodes[i])
+    }
+    /// [design] Prefer connected points in the same space, using a 128-unit floor
+    /// tolerance and 0.25 vertical weight. Break ties by node index.
+    pub fn nearest_point_any(&self, p: Place) -> Option<Place> {
+        if !p.pos.iter().all(|v| v.abs() < crate::graph::MAX_COORD) {
+            return None;
+        }
+        let metric = |q: [f32; 3]| (q[0] - p.pos[0]).hypot(q[1] - p.pos[1]).hypot((q[2] - p.pos[2]) * 0.25);
+        let best_of = |connected_only: bool, same_floor_only: bool| {
+            self.buckets
+                .values()
+                .flatten()
+                .copied()
+                .filter(|&i| {
+                    self.nodes[i].space == p.space
+                        && (!connected_only || self.connected[i])
+                        && (!same_floor_only || (self.nodes[i].pos[2] - p.pos[2]).abs() <= 128.0)
+                })
+                .min_by(|&a, &b| {
+                    metric(self.nodes[a].pos)
+                        .total_cmp(&metric(self.nodes[b].pos))
+                        .then_with(|| a.cmp(&b))
+                })
+                .map(|i| self.nodes[i])
+        };
+        if matches!(p.space, Space::Interior(_)) {
+            best_of(true, true)
+                .or_else(|| best_of(true, false))
+                .or_else(|| best_of(false, false))
+        } else {
+            best_of(true, false).or_else(|| best_of(false, false))
+        }
+    }
+    pub fn assemble(grids: BTreeMap<u32, PathGrid>, space: impl Fn(u32) -> Option<Space>) -> Self {
         let mut g = Self::default();
         let mut links = Vec::new();
         for (cell, grid) in grids {
@@ -44,6 +83,7 @@ impl PathGrids {
                 let p = Place { space, pos: pt.pos };
                 g.nodes.push(p);
                 g.edges.push(Vec::new());
+                g.connected.push(false);
                 if !pt.enabled || !pt.pos.iter().all(|v| v.abs() < crate::graph::MAX_COORD) {
                     continue;
                 }
@@ -73,9 +113,22 @@ impl PathGrids {
                 g.seams += 1;
             }
         }
+        for i in 0..g.edges.len() {
+            if !g.edges[i].is_empty() {
+                g.connected[i] = true;
+                for &j in &g.edges[i] {
+                    if j < g.connected.len() {
+                        g.connected[j] = true;
+                    }
+                }
+            }
+        }
         g
     }
     fn nearest(&self, p: Place, r: f32, accept: impl Fn(usize) -> bool) -> Option<usize> {
+        self.nearest_weighted(p, r, 1.0, accept)
+    }
+    fn nearest_weighted(&self, p: Place, r: f32, z_weight: f32, accept: impl Fn(usize) -> bool) -> Option<usize> {
         if !p.pos.iter().all(|v| v.abs() < crate::graph::MAX_COORD) {
             return None;
         }
@@ -86,7 +139,10 @@ impl PathGrids {
         for a in x - span..=x + span {
             for b in y - span..=y + span {
                 for &i in self.buckets.get(&(s, a, b)).into_iter().flatten() {
-                    let next = distance(self.nodes[i].pos, p.pos);
+                    let q = self.nodes[i].pos;
+                    let next = (q[0] - p.pos[0])
+                        .hypot(q[1] - p.pos[1])
+                        .hypot((q[2] - p.pos[2]) * z_weight);
                     if next <= d && accept(i) {
                         best = Some(i);
                         d = next
@@ -113,11 +169,16 @@ impl PathGrids {
             if !self.edges[from].contains(&to) {
                 self.edges[from].push(to);
             }
+            self.connected[from] = true;
         }
         true
     }
 
-    fn connect(&mut self, source: Place, dest: Place, mut door: DoorEdge) {
+    pub fn connect(&mut self, source: Place, dest: Place, mut door: DoorEdge) {
+        self.transitions
+            .entry(source.space)
+            .or_default()
+            .push((source, dest.space, door));
         let Some(a) = self
             .nearest(source, 512., |_| true)
             .or_else(|| self.nearest(source, 1024., |_| true))
@@ -131,6 +192,8 @@ impl PathGrids {
             return;
         };
         door.to = b as u32;
+        self.connected[a] = true;
+        self.connected[b] = true;
         self.doors.entry(a).or_default().push(door);
     }
     pub fn load(lo: &LoadOrder, schema: &Schema, ix: &WorldIndex, nav: &mut NavGraph) -> Self {
@@ -221,18 +284,67 @@ impl PathGrids {
         true
     }
 
-    /// Directed, usable load transitions with their source grid points.
+    /// Directed, usable load transitions at authored positions, even without snapped endpoints.
     pub fn portals<'a>(
         &'a self,
         p: &'a PathParams,
         nav: &'a NavGraph,
     ) -> impl Iterator<Item = (Place, Space, u32)> + 'a {
-        self.doors.iter().flat_map(move |(&i, doors)| {
-            doors
-                .iter()
-                .filter(move |d| Self::allowed(d, p, nav))
-                .map(move |d| (self.nodes[i], self.nodes[d.to as usize].space, d.door))
-        })
+        self.transitions
+            .values()
+            .flatten()
+            .filter(move |(_, _, d)| Self::allowed(d, p, nav))
+            .map(|&(src, dst, d)| (src, dst, d.door))
+    }
+
+    /// Directed, usable load door edges `(from_space, to_space, DoorEdge)` for cross-space
+    /// portal planning in `Hybrid` and `RuntimeNavMesh` modes.
+    pub fn portal_edges<'a>(
+        &'a self,
+        p: &'a PathParams,
+        nav: &'a NavGraph,
+    ) -> impl Iterator<Item = (Space, Space, DoorEdge)> + 'a {
+        self.transitions
+            .values()
+            .flatten()
+            .filter(move |(_, _, d)| Self::allowed(d, p, nav))
+            .map(|&(src, dst, d)| (src.space, dst, d))
+    }
+
+    /// Only inspect XTELs leaving the space currently being expanded.
+    pub fn outgoing<'a>(
+        &'a self,
+        space: Space,
+        p: &'a PathParams,
+        nav: &'a NavGraph,
+    ) -> impl Iterator<Item = (Space, DoorEdge)> + 'a {
+        self.transitions
+            .get(&space)
+            .into_iter()
+            .flatten()
+            .filter(move |(_, _, d)| Self::allowed(d, p, nav))
+            .map(|&(_, dst, d)| (dst, d))
+    }
+
+    /// Nearest enabled `PGRD` point in `q.space` within `max_radius` game units.
+    pub fn nearest_point_in_space(&self, q: Place, max_radius: f32) -> Option<Place> {
+        self.nearest(q, max_radius, |_| true).map(|i| self.nodes[i])
+    }
+
+    /// Nearest connected `PGRD` point in `q.space` within `max_radius` game units,
+    /// preferring same-floor nodes (`|dz| <= 128u`) in multi-level interiors before
+    /// falling back to any connected (or isolated) node within `max_radius`.
+    pub fn nearest_connected_in_space(&self, q: Place, max_radius: f32) -> Option<Place> {
+        if matches!(q.space, Space::Interior(_)) {
+            if let Some(i) = self.nearest(q, max_radius, |i| {
+                self.connected[i] && (self.nodes[i].pos[2] - q.pos[2]).abs() <= 128.0
+            }) {
+                return Some(self.nodes[i]);
+            }
+        }
+        self.nearest(q, max_radius, |i| self.connected[i])
+            .or_else(|| self.nearest(q, max_radius, |_| true))
+            .map(|i| self.nodes[i])
     }
 
     /// Dijkstra with no geometric heuristic across load doors. Legs begin at the
@@ -257,13 +369,78 @@ impl PathGrids {
         nav: &NavGraph,
         guide: impl Fn(Place) -> (usize, u64),
     ) -> Result<Path, PathError> {
+        self.search(from, to, p, nav, guide, false)
+    }
+
+    /// [design] Walk only this space. On a disconnected island retain the best
+    /// reachable approach and let collision-aware steering cover the last gap.
+    pub fn local_approach(
+        &self,
+        from: Place,
+        to: Place,
+        p: &PathParams,
+        nav: &NavGraph,
+    ) -> Result<Path, PathError> {
+        if from.space != to.space {
+            return Err(PathError::Unreachable { expanded: 0 });
+        }
+        self.search(
+            from,
+            to,
+            p,
+            nav,
+            |q| (0, (distance(q.pos, to.pos) * 24.) as u64),
+            true,
+        )
+    }
+
+    fn search(
+        &self,
+        from: Place,
+        to: Place,
+        p: &PathParams,
+        nav: &NavGraph,
+        guide: impl Fn(Place) -> (usize, u64),
+        local: bool,
+    ) -> Result<Path, PathError> {
         let snap = |q: Place, which| {
-            self.nearest(q, 512., |_| true)
+            // In multi-level interiors (e.g. Cheydinhal Sanctuary upper floor `z=6344` directly
+            // above lower floor `z=6128`), prefer strict same-floor connected nodes (`|dz| <= 72u`,
+            // then `<= 128u`) so upper-story targets never snap through the ceiling or onto a
+            // mid-stair landing below the target level.
+            let same_floor = matches!(q.space, Space::Interior(_))
+                .then(|| {
+                    self.nearest(q, 512., |i| {
+                        self.connected[i] && (self.nodes[i].pos[2] - q.pos[2]).abs() <= 72.0
+                    })
+                    .or_else(|| {
+                        self.nearest(q, 1024., |i| {
+                            self.connected[i] && (self.nodes[i].pos[2] - q.pos[2]).abs() <= 72.0
+                        })
+                    })
+                    .or_else(|| {
+                        self.nearest(q, 512., |i| {
+                            self.connected[i] && (self.nodes[i].pos[2] - q.pos[2]).abs() <= 128.0
+                        })
+                    })
+                    .or_else(|| {
+                        self.nearest(q, 1024., |i| {
+                            self.connected[i] && (self.nodes[i].pos[2] - q.pos[2]).abs() <= 128.0
+                        })
+                    })
+                })
+                .flatten();
+            same_floor
+                .or_else(|| self.nearest(q, 512., |i| self.connected[i]))
+                .or_else(|| self.nearest(q, 1024., |i| self.connected[i]))
+                .or_else(|| self.nearest_weighted(q, 1024., 0.25, |i| self.connected[i]))
+                .or_else(|| self.nearest(q, 512., |_| true))
                 .or_else(|| self.nearest(q, 1024., |_| true))
                 .ok_or(PathError::NoTriangle { which, at: q.pos })
         };
         let start = snap(from, "start")?;
-        let end = snap(to, "goal")?;
+        let mut end = snap(to, "goal")?;
+        let mut closest = start;
         let mut queue = BinaryHeap::from([Reverse((0usize, 0u64, 0u64, start))]);
         let mut prev = HashMap::from([(start, (0u64, start, None))]);
         let mut expanded = 0;
@@ -274,6 +451,14 @@ impl PathGrids {
             }
             if i == end {
                 break;
+            }
+            if local {
+                if distance(self.nodes[i].pos, to.pos) < distance(self.nodes[closest].pos, to.pos) {
+                    closest = i;
+                }
+                if expanded >= p.max_expanded.min(4999) {
+                    break;
+                }
             }
             expanded += 1;
             if expanded > p.max_expanded {
@@ -290,6 +475,9 @@ impl PathGrids {
             for &j in &self.edges[i] {
                 relax(j, distance(self.nodes[i].pos, self.nodes[j].pos), None)
             }
+            if local {
+                continue;
+            }
             for &d in self.doors.get(&i).into_iter().flatten() {
                 if !Self::allowed(&d, p, nav) {
                     continue;
@@ -303,6 +491,9 @@ impl PathGrids {
                     Some(d),
                 );
             }
+        }
+        if local && !closed.contains(&end) {
+            end = closest;
         }
         let mut route = Vec::new();
         let mut i = end;
@@ -426,10 +617,10 @@ mod tests {
     fn door_connect_and_snap_fall_back_past_512_up_to_1024() {
         let a = Space::World(1);
         let b = Space::Interior(2);
-        let mut g = PathGrids::assemble(
-            BTreeMap::from([(1, grid(1, 0.)), (2, grid(2, 0.))]),
-            |c| Some(if c == 1 { a } else { b }),
-        );
+        let mut g =
+            PathGrids::assemble(BTreeMap::from([(1, grid(1, 0.)), (2, grid(2, 0.))]), |c| {
+                Some(if c == 1 { a } else { b })
+            });
         // 696u away from point (200, 0, 0) in World(1) exceeds 512u (single bucket ring)
         // but succeeds via the 1024u fallback without shifting closer doors.
         let src = Place {
@@ -455,6 +646,15 @@ mod tests {
         let nav = NavGraph::default();
         let params = PathParams::default();
         let path = g.route(src, at(b, 200.), &params, &nav).unwrap();
+        assert!(g.local_approach(src, dst, &params, &nav).is_err());
+        let mut limited = params.clone();
+        limited.max_expanded = 0;
+        assert_eq!(
+            g.local_approach(at(a, 0.), src, &limited, &nav)
+                .unwrap()
+                .expanded,
+            0
+        );
         assert_eq!(path.legs[0].door.unwrap().door, 0x120B2);
         assert_eq!(path.legs.last().unwrap().space, b);
     }
@@ -517,5 +717,41 @@ mod tests {
         assert_eq!(f.path.legs[1].points[0], b.pos);
         p.refused_doors.push(10);
         assert!(plan(&p).is_err());
+    }
+
+    #[test]
+    fn snap_prefers_connected_nodes_and_handles_underwater_and_far_spaces() {
+        // Node 0 at (0,0,0) is isolated; nodes 1..=2 at (150,0,0) <-> (400,0,0) are connected.
+        let pg = PathGrid {
+            cell: 7,
+            form_id: 107,
+            points: vec![
+                PathGridPoint { pos: [0., 0., 0.], connection_count: 0, auto_generated: false, enabled: true },
+                PathGridPoint { pos: [150., 0., 0.], connection_count: 1, auto_generated: false, enabled: true },
+                PathGridPoint { pos: [400., 0., 0.], connection_count: 1, auto_generated: false, enabled: true },
+            ],
+            adjacency: vec![vec![], vec![2], vec![1]],
+            inter_cell: vec![],
+            ref_links: vec![],
+        };
+        let space = Space::World(60);
+        let g = PathGrids::assemble(BTreeMap::from([(7, pg)]), |_| Some(space));
+        let nav = NavGraph::default();
+        let params = PathParams::default();
+
+        // Start right next to isolated node 0: must snap to connected node 1 instead of
+        // returning Unreachable { expanded: 0 } from the isolated scrap!
+        let from = Place { space, pos: [10., 0., 0.] };
+        // Underwater goal 1045u below connected node 2: vertical-weighted snap reaches it!
+        let underwater = Place { space, pos: [400., 0., -1045.] };
+        let path = g.local_approach(from, underwater, &params, &nav).expect("connected & underwater snap must route");
+        assert!(path.legs[0].points.contains(&[150., 0., 0.]));
+        assert!(path.legs[0].points.contains(&[400., 0., 0.]));
+        assert_eq!(path.legs[0].points.last(), Some(&underwater.pos));
+
+        // Far off-grid coordinate (e.g. post-fast-travel landing) resolves via nearest_point_any
+        // to the nearest connected node rather than the isolated node.
+        let far = Place { space, pos: [5000., 0., 0.] };
+        assert_eq!(g.nearest_point_any(far).map(|p| p.pos), Some([400., 0., 0.]));
     }
 }
