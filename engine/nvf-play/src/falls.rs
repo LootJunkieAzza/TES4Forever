@@ -265,7 +265,18 @@ fn report_landings(mut fell: MessageReader<Fell>, mut sim: Option<ResMut<SimStat
 const FALL_DISMEMBER_LOCATIONS: [i32; 2] = [7, 10];
 
 fn landing_damage(script: Option<&mut ScriptState>, sim: &mut SimState, actor: FormId, rules: FallRules, height: f32, mult: f64) -> f32 {
-    crate::codemods::hook(script, sim, fnv_game::code_mod::Hook::FallDamage { actor }, rules.damage(height) * mult as f32)
+    let game = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+    let tes4 = game.map_or_else(nvf_assets::data::oblivion_game, |g| g.is_oblivion());
+    let damage = if tes4 {
+        // [design] No player skill bonus on other actors or before character creation.
+        let skill = game.filter(|_| actor == FormId::PLAYER_REF)
+            .and_then(|g| g.player.oblivion.as_ref())
+            .map_or(0, |state| state.skill(fnv_game::oblivion_rpg::OblivionSkill::Acrobatics));
+        fnv_combat::oblivion::fall_damage_oblivion_height(height, skill, |key| sim.world.setting_f32(key))
+    } else {
+        rules.damage(height)
+    };
+    crate::codemods::hook(script, sim, fnv_game::code_mod::Hook::FallDamage { actor }, damage * mult as f32)
 }
 
 /// Apply the falls' damage.
@@ -485,5 +496,72 @@ mod tests {
         f.step(3, 700.0, &step(690.0, false, None, false), DT);
         let (h, _) = f.step(3, 690.0, &step(0.0, true, Some(900.0), false), DT).expect("landed");
         assert!((h - 700.0).abs() < 1e-3);
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn movement_fixture(layers: &[(&str, u32, f32)]) -> (ScriptState, SimState) {
+    fn field(tag: &[u8; 4], bytes: &[u8]) -> Vec<u8> {
+        [tag.as_slice(), &(bytes.len() as u16).to_le_bytes(), bytes].concat()
+    }
+    fn record(tag: &[u8; 4], id: u32, bytes: &[u8]) -> Vec<u8> {
+        [tag.as_slice(), &(bytes.len() as u32).to_le_bytes(), &[0; 4], &id.to_le_bytes(), &[0; 4], bytes].concat()
+    }
+    let mut plugins = Vec::new();
+    for &(name, offset, scale) in layers {
+        let mut header = field(b"HEDR", &[0; 12]);
+        if let Some(&(master, _, _)) = layers.first().filter(|_| !plugins.is_empty()) {
+            header.extend(field(b"MAST", format!("{master}\0").as_bytes()));
+            header.extend(field(b"DATA", &[0; 8]));
+        }
+        let mut bytes = record(b"TES4", 0, &header);
+        let mut group = vec![];
+        for (i, key) in ["fJumpFallTimeMult", "fFatigueJumpBase", "fArrowBowTimerMult"].iter().enumerate() {
+            let mut data = field(b"EDID", format!("{key}\0").as_bytes());
+            data.extend(field(b"DATA", &scale.to_le_bytes()));
+            group.extend(record(b"GMST", offset + i as u32, &data));
+        }
+        bytes.extend([b"GRUP".as_slice(), &(20 + group.len() as u32).to_le_bytes(), b"GMST", &[0; 8], &group].concat());
+        plugins.push(fnv_esm::Plugin::parse(&bytes, name.into()).unwrap());
+    }
+    let mut script = ScriptState::over_plugins(&plugins);
+    let game = &mut script.rt.as_mut().unwrap().game;
+    assert_eq!(game.is_oblivion(), !layers.is_empty());
+    if game.is_oblivion() {
+        game.player.oblivion = Some(Default::default());
+    }
+    let forms = game.world.forms;
+    let refs = game.world.placed;
+    let sim = SimState { forms, refs, world: fnv_sim::World::new(forms, refs, Default::default()) };
+    (script, sim)
+}
+
+#[test]
+fn falls_follow_the_winning_tes4_setting() {
+    let damage = |layers: &[(&str, u32, f32)]| {
+        let (mut script, mut sim) = movement_fixture(layers);
+        assert_eq!(sim.world.setting_f32("fJumpFallTimeMult"), Some(layers.last().unwrap().2));
+        landing_damage(Some(&mut script), &mut sim, FormId::PLAYER_REF, FallRules::default(), 800., 1.)
+    };
+    let original = damage(&[("Atlas.esm", 4001, 12.)]);
+    assert!(original > 0.);
+    assert_eq!(damage(&[("Nuage.esm", 8120, 12.)]), original);
+    assert_eq!(damage(&[("Atlas.esm", 4001, 12.), ("Delta.esp", 4001, 24.)]), original * 2.);
+}
+
+#[test]
+fn fall_and_bow_inputs_follow_loaded_layers_on_repeat() {
+    use fnv_combat::oblivion::bow_draw_tension_with_settings;
+    for _ in 0..2 {
+        let first = ("Basis.esm", 7511, 0.25);
+        let second = ("Variant.esp", 7511, 0.5);
+        let (_, a) = movement_fixture(&[first]);
+        let (_, b) = movement_fixture(&[first, second]);
+        let draw = |sim: &SimState| bow_draw_tension_with_settings(1., |key| sim.world.setting_f32(key));
+        assert!((draw(&b) - draw(&a) - 0.25).abs() < 1e-6);
+        let (mut script, mut sim) = movement_fixture(&[]);
+        let rules = FallRules::default();
+        let damage = landing_damage(Some(&mut script), &mut sim, FormId::PLAYER_REF, rules, 800., 1.);
+        assert_eq!(damage.to_bits(), rules.damage(800.).to_bits());
     }
 }
