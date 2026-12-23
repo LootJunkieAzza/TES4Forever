@@ -1,4 +1,4 @@
-//! Authentic TES IV: Oblivion Pause / System Menu rendered with real BSA textures.
+//! TES IV: Oblivion Pause / System Menu rendered with real BSA textures.
 //!
 //! Strictly gated on [`nvf_assets::data::oblivion_game`]. Fallout: New Vegas and TTW
 //! use the shared pause menu and never spawn nodes from this module.
@@ -36,7 +36,7 @@ use nvf_assets::GameData;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-// ---- Verified Oblivion Pause/System BSA textures (Gate 2 & Gate 4) -------------------
+// ---- Oblivion Pause/System BSA textures [hypothesis] -------------------
 
 const PAUSE_BSA_PATHS: &[&str] = &[
     paths::GEN_CENTER,
@@ -66,7 +66,7 @@ const BACKDROP_SCRIM: Color = Color::srgba(0.02, 0.015, 0.01, 0.56);
 const HIGHLIGHT_ROW: Color = Color::srgba(0.42, 0.24, 0.10, 0.24);
 const STATUS_INK: Color = Color::srgba(0.46, 0.18, 0.08, 0.96);
 
-/// Authentic Oblivion Pause System items plus ported NVForever Photo Mode.
+/// Oblivion Pause System items plus ported NVForever Photo Mode.
 const MAIN_ITEMS: [MainAction; 6] = [
     MainAction::Return,
     MainAction::Save,

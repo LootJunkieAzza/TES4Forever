@@ -277,7 +277,7 @@ pub struct Wanted {
 const DEFAULT_FADE: f32 = 3.0;
 /// Seconds music a script asks for takes to come in [design: at once, almost].
 const SCRIPT_FADE: f32 = 0.25;
-/// Oblivion music folders under `Data\Music\` [observed: Oblivion install].
+/// Oblivion music folders under `Data\Music\` [hypothesis].
 pub const OBLIVION_MUSIC_FOLDERS: [&str; 5] = ["explore\\", "battle\\", "dungeon\\", "public\\", "special\\"];
 
 /// Choose the Oblivion music folder matching the current play state, delegating to

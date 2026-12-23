@@ -1,4 +1,4 @@
-//! Regression tests for T142 (P0–P2 fixes from T141 Deep Audit):
+//! Regression tests for the menu audit fixes:
 //! - B1: Persuasion interactive wedges, Rotate/Start/Bribe/Close actions, atomic bribe rollback,
 //!   and passive decay excluded from action delta.
 //! - B4: Alchemy exact custom potion persistence across cold reload, two recipes sharing primary

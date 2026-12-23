@@ -252,7 +252,7 @@ fn tick_oblivion_ai(
         }
     }
 
-    // 2. Sync live clock (hour + authoritative calendar day for daily package rollover `P2-A2`),
+    // 2. Sync live clock (hour + authoritative calendar day for daily package rollover),
     //    player pose/cell, bounty, and scripted linked-pathpoint toggles.
     if let Some(cal) = sim.as_deref().and_then(|s| s.world.calendar().ok()) {
         if cal.hour.is_finite() {
@@ -488,10 +488,12 @@ fn tick_oblivion_ai(
         });
         sync_external_pose(entry, cell_id, auth_pos);
         entry.essential = is_essential;
-        entry.is_creature = rig.skeleton.to_ascii_lowercase().contains("creatures");
         // Sync authoritative guard classification, authored `SNAM` factions & `AIDT` defaults
-        // (preserving dynamic & magic overrides), and active `PACK` directly from `Game` (`P1-A1`).
+        // (preserving dynamic & magic overrides), and active `PACK` directly from `Game`.
         if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
+            // A creature is an actor whose base record is a CREA, not one whose skeleton
+            // lies in a folder with a certain name (#54).
+            entry.is_creature = fnv_game::nvse_nx::is_creature(&rt.game, fid) == Some(true);
             entry.is_dead = rt.game.is_dead(fid);
             if entry.is_dead {
                 entry.hp_ratio = 0.0;

@@ -1,8 +1,7 @@
-//! Exhaustive dispatch for all 145 Oblivion `MGEF` magic effect signatures,
-//! plus the 10 playable racial profiles and 13 birthsigns.
+//! Dispatch for Oblivion's `MGEF` magic effect signatures.
 //!
-//! Every 4-byte signature in `ALL_OBLIVION_MGEF_SIGS` matches `Oblivion.esm`
-//! (`[observed: Oblivion.esm/BSA]`, including merged Shivering Isles effects
+//! The 4-byte signatures in `ALL_OBLIVION_MGEF_SIGS` are meant to match `Oblivion.esm`
+//! (`[hypothesis]`, including merged Shivering Isles effects
 //! `Z004..=Z019`, `BW01..=BW08`, and deprecated `LOCK`/`DARK`/`SEFF`).
 
 use fnv_sim::FormId;
@@ -20,12 +19,11 @@ use crate::rpg::{OblivionAttribute, OblivionSkill};
 /// `[documented: UESP Oblivion Powers]`.
 pub const GREATER_POWER_COOLDOWN_SECS: f32 = 86_400.0;
 
-/// Carry weight multiplier per point of Strength (`Strength * 5`)
-/// `[documented: Oblivion fActorStrengthEncumbranceMult = 5.0]`.
+/// Carry weight multiplier per point of Strength `[hypothesis]`.
 pub const ENCUMBRANCE_STRENGTH_MULT: f32 = 5.0;
 
-/// All 145 exact `MGEF` 4-byte signatures present in `Oblivion.esm`
-/// `[observed: Oblivion.esm/BSA]`.
+/// The `MGEF` 4-byte signatures taken to be present in `Oblivion.esm`
+/// `[hypothesis]`.
 pub const ALL_OBLIVION_MGEF_SIGS: [[u8; 4]; 145] = [
     // Alteration (11)
     *b"BRDN", *b"FISH", *b"FRSH", *b"FTHR", *b"LISH", *b"LOCK", *b"OPEN", *b"SEFF", *b"SHLD",
@@ -906,7 +904,7 @@ pub struct EffectFlagUpdates {
     pub vampirism_delta: i8,
 }
 
-/// Request emitted by Conjuration summon `MGEF`s for the W7.2 engine plugin.
+/// Request emitted by Conjuration summon `MGEF`s for the engine plugin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SummonSpawnRequest {
     pub mgef_sig: [u8; 4],
@@ -917,7 +915,7 @@ pub struct SummonSpawnRequest {
     pub duration_secs: f32,
 }
 
-/// Request emitted by Bound Weapon/Armor `MGEF`s for the W7.2 engine plugin.
+/// Request emitted by Bound Weapon/Armor `MGEF`s for the engine plugin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BoundConjureRequest {
     pub mgef_sig: [u8; 4],
@@ -949,12 +947,12 @@ pub struct EffectExecOutcome {
     pub effective_magnitude: f32,
     pub duration_secs: f32,
     /// True for temporary modifiers (`Drain*`, `Fortify*`, `AbsorbAttribute`, `AbsorbSkill`)
-    /// that must revert cleanly on expiry rather than permanently mutating base pools (`M6`).
+    /// that must revert cleanly on expiry rather than permanently mutating base pools.
     pub is_temporary_modifier: bool,
     pub target_health_delta: f32,
     pub target_magicka_delta: f32,
     pub target_fatigue_delta: f32,
-    /// Max pool cap raises for `FortifyHealth` / `FortifyMagicka` / `FortifyFatigue` (`M6`).
+    /// Max pool cap raises for `FortifyHealth` / `FortifyMagicka` / `FortifyFatigue`.
     pub max_health_delta: f32,
     pub max_magicka_delta: f32,
     pub max_fatigue_delta: f32,
@@ -963,7 +961,7 @@ pub struct EffectExecOutcome {
     pub caster_fatigue_delta: f32,
     pub attribute_deltas: Vec<(OblivionAttribute, f32)>,
     pub skill_deltas: Vec<(OblivionSkill, f32)>,
-    /// Positive caster buffs for `AbsorbAttribute` / `AbsorbSkill` (`M6`).
+    /// Positive caster buffs for `AbsorbAttribute` / `AbsorbSkill`.
     pub caster_attribute_deltas: Vec<(OblivionAttribute, f32)>,
     pub caster_skill_deltas: Vec<(OblivionSkill, f32)>,
     pub resist_updates: Vec<(ResistKind, f32)>,
@@ -978,7 +976,7 @@ pub struct EffectExecOutcome {
     pub magicka_multiplier_delta: f32,
     pub flags: EffectFlagUpdates,
     pub open_lock_power: Option<u32>,
-    /// `Open` spells are explicitly NOT a crime in Oblivion (`0` bounty, `GAP-18`).
+    /// `Open` spells are explicitly NOT a crime in Oblivion (`0` bounty).
     pub open_lock_is_crime: bool,
     pub dispel_power: Option<f32>,
     pub soul_trap_duration: Option<f32>,
@@ -1183,7 +1181,7 @@ pub fn execute_effect(
             out.reanimate_level = Some(item.magnitude);
         }
         MgefKind::TurnUndead => {
-            // GAP-11 & GAP-13: Level-based Turn Undead uses mind_control_max_level
+            // Level-based Turn Undead uses mind_control_max_level
             // (Mag 100 at 100% eff = all levels; unaffected by Weakness to Magic).
             if target.is_undead {
                 let max_level = mind_control_max_level(item.magnitude, spell_effectiveness);
@@ -1371,7 +1369,7 @@ pub fn execute_effect(
 
         // ---- Illusion (14) ----
         MgefKind::Calm => {
-            // GAP-11 & GAP-13: Level-based Illusion uses mind_control_max_level (Mag 100 at 100% eff = ALL levels;
+            // Level-based Illusion uses mind_control_max_level (Mag 100 at 100% eff = ALL levels;
             // unaffected by Weakness to Magic; broken when wearing any armor).
             let max_level = mind_control_max_level(item.magnitude, spell_effectiveness);
             out.effective_magnitude = raw_mag;
@@ -1438,7 +1436,7 @@ pub fn execute_effect(
             out.flags.night_eye = Some(true);
         }
         MgefKind::Paralyze => {
-            // GAP-11 & GAP-13: Duration-only effect scales duration by Spell Effectiveness
+            // Duration-only effect scales duration by Spell Effectiveness
             // and Weakness/Resist Magic + Resist Paralysis!
             let mult = resist_mult(AV_RESIST_PARALYSIS);
             if mult > 0.0 {
@@ -1456,7 +1454,7 @@ pub fn execute_effect(
             });
         }
         MgefKind::Silence => {
-            // GAP-11 & GAP-13: Duration scales with Spell Effectiveness and Weakness/Resist Magic.
+            // Duration scales with Spell Effectiveness and Weakness/Resist Magic.
             let mult = resist_mult(AV_RESIST_MAGIC);
             if mult > 0.0 {
                 out.duration_secs = apply_duration_effectiveness(dur, spell_effectiveness) * mult;
@@ -1520,7 +1518,7 @@ pub fn execute_effect(
             out.effective_magnitude = mag;
             out.is_temporary_modifier = true;
             out.attribute_deltas.push((attr, -mag));
-            // M6 fix: AbsorbAttribute grants the absorbed attribute to the caster!
+            // AbsorbAttribute grants the absorbed attribute to the caster!
             out.caster_attribute_deltas.push((attr, mag));
         }
         MgefKind::AbsorbSkill => {
@@ -1529,7 +1527,7 @@ pub fn execute_effect(
             out.effective_magnitude = mag;
             out.is_temporary_modifier = true;
             out.skill_deltas.push((sk, -mag));
-            // M6 fix: AbsorbSkill grants the absorbed skill to the caster!
+            // AbsorbSkill grants the absorbed skill to the caster!
             out.caster_skill_deltas.push((sk, mag));
         }
         MgefKind::CureDisease => {

@@ -1,16 +1,15 @@
-//! Integration tests closing all 8 blockers discovered in the 271-Quest & 47-Catalog
-//! UESP Parity Audit (`NEW-P0-1`..`NEW-P0-4`, `NEW-P0-7`, `NEW-P1-1`).
+//! Integration tests closing the blockers found in a parity audit against UESP.
 //!
 //! Covers:
-//! - `NEW-P0-1` part 1: TES4 4-char ASCII `EFID` -> canonical `MGEF` `FormId` resolution
+//! - TES4 4-char ASCII `EFID` -> canonical `MGEF` `FormId` resolution
 //!   and `Begin OnMagicEffectHit <MGEF>` dispatch (real `Oblivion.esm` `Arg::Ref` SCRO style).
-//! - `NEW-P0-1` part 2: TES4 `SCIT` scripted magic effects (`SPEL`/`ENCH`/`ALCH`/`INGR`) ->
+//! - TES4 `SCIT` scripted magic effects (`SPEL`/`ENCH`/`ALCH`/`INGR`) ->
 //!   `Begin ScriptEffectStart` execution via both `OP_CAST` and `Game::consume`.
-//! - `NEW-P0-2`, `NEW-P0-3`, `NEW-P0-4`, `NEW-P1-1`: `GetCrimeGold` (`0x1074`/`CI 116`),
+//! - Opcode and condition collisions: `GetCrimeGold` (`0x1074`/`CI 116`),
 //!   `CanPayCrimeGold` (`0x107F`/`CI 127`), `IsTurnArrest` (`0x1149`/`CI 329`),
 //!   `GetVampire` (`0x1028`/`CI 40`), `HasVampireFed` (`0x10E3`), and
 //!   `GetWeaponAnimType` (`0x106D`/`CI 109`), PLUS strict FNV zero-regression guard.
-//! - `NEW-P0-7`: All 9 non-SI official DLC plugins resolve dynamically by runtime load-order
+//! - All 9 non-SI official DLC plugins resolve dynamically by runtime load-order
 //!   mod index with zero `0x01xxxxxx` collisions when loaded simultaneously.
 
 use fnv_esm::{LoadOrder, Plugin, Schema};
@@ -254,11 +253,11 @@ fn make_tes4_weap(edid: &[u8], wtype: u32) -> Vec<u8> {
     w
 }
 
-// ---- NEW-P0-1 (Part 1): 4CC EFID -> MGEF FormId & OnMagicEffectHit SCRO -----
+// ---- 4CC EFID -> MGEF FormId & OnMagicEffectHit SCRO ------------------------
 
 #[test]
 fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
-    let mgef_fidg = 0x0000_1872u32;
+    let mgef_fidg = 0x0000_2B1Cu32;
     let quest_id = 0x0000_2100u32;
     let pillar_script = 0x0000_2101u32;
     let pillar_base = 0x0000_2102u32;
@@ -266,21 +265,21 @@ fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
     let fire_spell = 0x0000_2104u32;
     let cell_id = 0x0000_2105u32;
 
-    // MGEF record with EDID "FIDG" (real Oblivion.esm MGEF FormID 0x00001872)
+    // MGEF record with EDID "FIDG"
     let mgef = sub(b"EDID", b"FIDG\0");
 
     // QUST with stage 50
     let mut qust = Vec::new();
-    qust.extend_from_slice(&sub(b"EDID", b"MG10Vahtacen\0"));
+    qust.extend_from_slice(&sub(b"EDID", b"TestPillarQuest\0"));
     qust.extend_from_slice(&sub(b"INDX", &50i16.to_le_bytes()));
     qust.extend_from_slice(&sub(b"QSDT", &[0u8]));
 
     // SPEL with 4-byte ASCII EFID = "FIDG"
     let mut spel = Vec::new();
-    spel.extend_from_slice(&sub(b"EDID", b"MG10FireSpell\0"));
+    spel.extend_from_slice(&sub(b"EDID", b"TestFireSpell\0"));
     spel.extend_from_slice(&sub(b"EFID", b"FIDG"));
 
-    // Pillar script matching real Oblivion.esm MG10ColumnScript encoding:
+    // Pillar script matching the encoding of a column script:
     // `Begin OnMagicEffectHit <SCRO[1] = MGEF FIDG 0x00001872>` -> `SetStage <SCRO[2]> 50`
     let mut hit_param = Vec::new();
     hit_param.extend_from_slice(&1u16.to_le_bytes());
@@ -289,11 +288,11 @@ fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
     let scda = build_event_setstage_scda(fnv_game::game::event::ON_MAGIC_EFFECT_HIT, &hit_param, 2, 50);
 
     let mut acti = Vec::new();
-    acti.extend_from_slice(&sub(b"EDID", b"MG10GiantColumn\0"));
+    acti.extend_from_slice(&sub(b"EDID", b"TestColumn\0"));
     acti.extend_from_slice(&sub(b"SCRI", &pillar_script.to_le_bytes()));
 
     let mut cell_body = Vec::new();
-    cell_body.extend_from_slice(&sub(b"EDID", b"Vahtacen02\0"));
+    cell_body.extend_from_slice(&sub(b"EDID", b"TestRuinCell\0"));
     cell_body.extend_from_slice(&sub(b"DATA", &[1u8]));
     let refr_body = sub(b"NAME", &pillar_base.to_le_bytes());
     let cell_group = [
@@ -313,7 +312,7 @@ fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
         grup_top(b"SPEL", &rec(b"SPEL", fire_spell, 0, &spel, true), true),
         grup_top(
             b"SCPT",
-            &scpt_rec(pillar_script, "MG10ColumnScript", &scda, &[mgef_fidg, quest_id], 0, true),
+            &scpt_rec(pillar_script, "a column script", &scda, &[mgef_fidg, quest_id], 0, true),
             true,
         ),
         grup_top(b"ACTI", &rec(b"ACTI", pillar_base, 0, &acti, true), true),
@@ -344,20 +343,20 @@ fn tes4_efid_4cc_resolves_mgef_and_fires_on_magic_effect_hit() {
     assert_eq!(
         g.quests.get(&FormId(quest_id)).map(|q| q.stage()),
         Some(50),
-        "OP_CAST must fire real Oblivion SCRO-ref Begin OnMagicEffectHit FIDG"
+        "OP_CAST must fire SCRO-ref Begin OnMagicEffectHit FIDG"
     );
 }
 
-// ---- NEW-P0-1 (Part 2): SCIT scripted magic effects (SPEL & ALCH) -----------
+// ---- SCIT scripted magic effects (SPEL & ALCH) ------------------------------
 
 #[test]
 fn tes4_scit_script_effect_runs_script_effect_start() {
-    let mgef_seff = 0x0000_189Au32;
-    let nd10_quest = 0x0000_2200u32;
-    let ms40_quest = 0x0000_2201u32;
-    let talos_script = 0x0000_2202u32;
+    let mgef_seff = 0x0000_2B1Du32;
+    let quest_a = 0x0000_2200u32;
+    let quest_b = 0x0000_2201u32;
+    let bless_script = 0x0000_2202u32;
     let cure_script = 0x0000_2203u32;
-    let talos_spell = 0x0000_2204u32;
+    let bless_spell = 0x0000_2204u32;
     let cure_potion = 0x0000_2205u32;
 
     let mgef = sub(b"EDID", b"SEFF\0");
@@ -371,23 +370,23 @@ fn tes4_scit_script_effect_runs_script_effect_start() {
     };
 
     // Effect scripts (`type = 256` Effect): `Begin ScriptEffectStart -> SetStage quest stage`
-    let talos_scda = build_event_setstage_scda(fnv_game::game::event::SCRIPT_EFFECT_START, &[], 1, 70);
+    let bless_scda = build_event_setstage_scda(fnv_game::game::event::SCRIPT_EFFECT_START, &[], 1, 70);
     let cure_scda = build_event_setstage_scda(fnv_game::game::event::SCRIPT_EFFECT_START, &[], 1, 100);
 
     // SPEL with EFID "SEFF" + SCIT (16 bytes: script, school=5 Restoration, vis="STRP", flags=1 Hostile)
     let mut spel = Vec::new();
-    spel.extend_from_slice(&sub(b"EDID", b"ND10BlessingOfTalos\0"));
+    spel.extend_from_slice(&sub(b"EDID", b"TestBlessing\0"));
     spel.extend_from_slice(&sub(b"EFID", b"SEFF"));
     let mut scit_spel = Vec::new();
-    scit_spel.extend_from_slice(&talos_script.to_le_bytes());
+    scit_spel.extend_from_slice(&bless_script.to_le_bytes());
     scit_spel.extend_from_slice(&5u32.to_le_bytes()); // school
     scit_spel.extend_from_slice(b"STRP"); // visual_effect
     scit_spel.extend_from_slice(&[1u8, 0, 0, 0]); // flags = Hostile
     spel.extend_from_slice(&sub(b"SCIT", &scit_spel));
 
-    // ALCH (Vampire Cure potion) with EFID "SEFF" + SCIT pointing to cure_script
+    // ALCH (the cure potion) with EFID "SEFF" + SCIT pointing to cure_script
     let mut alch = Vec::new();
-    alch.extend_from_slice(&sub(b"EDID", b"MS40VampireCurePotion\0"));
+    alch.extend_from_slice(&sub(b"EDID", b"TestCurePotion\0"));
     alch.extend_from_slice(&sub(b"DATA", &0.5f32.to_le_bytes()));
     let mut enit = Vec::new();
     enit.extend_from_slice(&100i32.to_le_bytes());
@@ -406,8 +405,8 @@ fn tes4_scit_script_effect_runs_script_effect_start() {
         grup_top(
             b"QUST",
             &[
-                rec(b"QUST", nd10_quest, 0, &make_quest(b"ND10\0", 70), true),
-                rec(b"QUST", ms40_quest, 0, &make_quest(b"MS40\0", 100), true),
+                rec(b"QUST", quest_a, 0, &make_quest(b"TestQuestA\0", 70), true),
+                rec(b"QUST", quest_b, 0, &make_quest(b"TestQuestB\0", 100), true),
             ]
             .concat(),
             true,
@@ -415,21 +414,21 @@ fn tes4_scit_script_effect_runs_script_effect_start() {
         grup_top(
             b"SCPT",
             &[
-                scpt_rec(talos_script, "ND10BlessingScript", &talos_scda, &[nd10_quest], 256, true),
-                scpt_rec(cure_script, "MS40CureScript", &cure_scda, &[ms40_quest], 256, true),
+                scpt_rec(bless_script, "TestBlessingScript", &bless_scda, &[quest_a], 256, true),
+                scpt_rec(cure_script, "TestCureScript", &cure_scda, &[quest_b], 256, true),
             ]
             .concat(),
             true,
         ),
-        grup_top(b"SPEL", &rec(b"SPEL", talos_spell, 0, &spel, true), true),
+        grup_top(b"SPEL", &rec(b"SPEL", bless_spell, 0, &spel, true), true),
         grup_top(b"ALCH", &rec(b"ALCH", cure_potion, 0, &alch, true), true),
     ];
 
     let (data, forms, refs) = build_single(true, &groups);
 
     // Verify SCIT metadata parsed accurately.
-    let sc = data.script_effects.get(&(FormId(talos_spell), 0)).expect("SPEL SCIT parsed");
-    assert_eq!(sc.script, FormId(talos_script));
+    let sc = data.script_effects.get(&(FormId(bless_spell), 0)).expect("SPEL SCIT parsed");
+    assert_eq!(sc.script, FormId(bless_script));
     assert_eq!(sc.school, 5);
     assert_eq!(sc.visual_effect, *b"STRP");
     assert_eq!(sc.flags, 1);
@@ -440,31 +439,31 @@ fn tes4_scit_script_effect_runs_script_effect_start() {
     let world = World::new(&forms, &refs, SimConfig::default());
     let mut g = Game::new(&data, world, GameConfig::default());
 
-    // 1. Cast Blessing of Talos (SPEL SCIT) -> ScriptEffectStart advances ND10 to stage 70.
+    // 1. Cast the blessing (SPEL SCIT) -> ScriptEffectStart advances quest A to stage 70.
     let _ = g.call_function(
         &make_ctx(obl::OP_CAST, Some(FormId::PLAYER_REF)),
         &[
-            ArgValue::Value(Value::Ref(talos_spell)),
+            ArgValue::Value(Value::Ref(bless_spell)),
             ArgValue::Value(Value::Ref(FormId::PLAYER_REF.0)),
         ],
     );
     assert_eq!(
-        g.quests.get(&FormId(nd10_quest)).map(|q| q.stage()),
+        g.quests.get(&FormId(quest_a)).map(|q| q.stage()),
         Some(70),
         "SPEL SCIT ScriptEffectStart must execute on OP_CAST"
     );
 
-    // 2. Drink Vampire Cure potion (ALCH SCIT) -> ScriptEffectStart advances MS40 to stage 100.
+    // 2. Drink the cure potion (ALCH SCIT) -> ScriptEffectStart advances quest B to stage 100.
     g.world.add_item(FormId::PLAYER_REF, FormId(cure_potion), 1).unwrap();
     g.consume(FormId::PLAYER_REF, FormId(cure_potion)).unwrap();
     assert_eq!(
-        g.quests.get(&FormId(ms40_quest)).map(|q| q.stage()),
+        g.quests.get(&FormId(quest_b)).map(|q| q.stage()),
         Some(100),
         "ALCH SCIT ScriptEffectStart must execute on Game::consume"
     );
 }
 
-// ---- NEW-P0-2, NEW-P0-3, NEW-P0-4, NEW-P1-1: Opcode/CTDA Collision Fixes ----
+// ---- Opcode/CTDA Collision Fixes --------------------------------------------
 
 #[test]
 fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
@@ -516,12 +515,12 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     let mut g = Game::new(&data, world, GameConfig::default());
     g.player.oblivion = Some(OblivionCharacterState::default());
 
-    // NEW-P0-2: 0x1074 / CI 116 GetCrimeGold
+    // 0x1074 / CI 116 GetCrimeGold
     g.oblivion_scripts.crime_gold = 500;
     assert_eq!(g.call_function(&make_ctx(obl::OP_GET_CRIME_GOLD, None), &[]), Value::Num(500.0));
     assert!(eval_cond(&mut g, obl::CTDA_GET_CRIME_GOLD, Some(FormId::PLAYER_REF), 500.0));
 
-    // NEW-P0-3: 0x107F / CI 127 CanPayCrimeGold vs 0x1149 / CI 329 IsTurnArrest
+    // 0x107F / CI 127 CanPayCrimeGold vs 0x1149 / CI 329 IsTurnArrest
     // 0 gold vs 500 bounty -> cannot pay
     assert_eq!(g.call_function(&make_ctx(obl::OP_CAN_PAY_CRIME_GOLD, None), &[]), Value::Num(0.0));
     assert!(eval_cond(&mut g, obl::CTDA_CAN_PAY_CRIME_GOLD, Some(FormId::PLAYER_REF), 0.0));
@@ -529,7 +528,7 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     g.world.add_item(FormId::PLAYER_REF, GOLD_001, 600).unwrap();
     assert_eq!(g.call_function(&make_ctx(obl::OP_CAN_PAY_CRIME_GOLD, None), &[]), Value::Num(1.0));
     assert!(eval_cond(&mut g, obl::CTDA_CAN_PAY_CRIME_GOLD, Some(FormId::PLAYER_REF), 1.0));
-    // Bounty >= 5000g lockout (UESP Oblivion:Crime GAP-25): cannot pay even with 10000 gold!
+    // Bounty >= 5000g lockout (UESP Oblivion:Crime): cannot pay even with 10000 gold!
     g.world.add_item(FormId::PLAYER_REF, GOLD_001, 10_000).unwrap();
     g.oblivion_scripts.crime_gold = 5000;
     assert_eq!(g.call_function(&make_ctx(obl::OP_CAN_PAY_CRIME_GOLD, None), &[]), Value::Num(0.0));
@@ -546,7 +545,7 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     g.set_actor_yielding(FormId::PLAYER_REF, true);
     assert!(eval_cond(&mut g, obl::CTDA_IS_TURN_ARREST, Some(FormId::PLAYER_REF), 1.0));
 
-    // NEW-P0-4: CTDA 40 GetVampire & 0x10E3 HasVampireFed
+    // CTDA 40 GetVampire & 0x10E3 HasVampireFed
     assert!(eval_cond(&mut g, obl::CTDA_GET_VAMPIRE, Some(FormId::PLAYER_REF), 0.0));
     assert_eq!(g.call_function(&make_ctx(obl::OP_HAS_VAMPIRE_FED, Some(FormId::PLAYER_REF)), &[]), Value::Num(0.0));
     g.oblivion_world.vampirism.stage = VampirismStage::Stage4_100;
@@ -561,7 +560,7 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     assert!(cure_vampirism_on_game(&mut g));
     assert!(eval_cond(&mut g, obl::CTDA_GET_VAMPIRE, Some(FormId::PLAYER_REF), 0.0));
 
-    // NEW-P1-1: 0x106D / CI 109 GetWeaponAnimType (0=H2H/Staff, 1=1H, 2=2H, 3=Bow)
+    // 0x106D / CI 109 GetWeaponAnimType (0=H2H/Staff, 1=1H, 2=2H, 3=Bow)
     assert!(eval_cond(&mut g, obl::CTDA_GET_WEAPON_ANIM_TYPE, Some(FormId::PLAYER_REF), 0.0));
     for (weap, expected_anim) in [
         (sword_1h, 1.0),
@@ -592,6 +591,6 @@ fn tes4_crime_and_vampire_opcodes_do_not_collide_with_fnv() {
     assert_eq!(fnv_g.call_function(&make_ctx(0x1074, Some(FormId::PLAYER_REF)), &[]), Value::Num(0.0));
 }
 
-// ---- NEW-P0-7: Multi-DLC Dynamic Mod-Index Resolution -----------------------
+// ---- Multi-DLC Dynamic Mod-Index Resolution ---------------------------------
 
 // ---- Optional Live 11 Official Plugins Verification -------------------------

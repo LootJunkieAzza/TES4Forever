@@ -8,10 +8,11 @@ use fnv_sim::FormId;
 use fnv_world::pathgrid::PathGrid;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Default Oblivion shop opening hour (`08:00`).
-pub const SHOP_OPEN_HOUR: f64 = 8.0;
-/// Default Oblivion shop closing hour (`20:00`).
-pub const SHOP_CLOSE_HOUR: f64 = 20.0;
+/// When a shop opens, where nothing in the data says: a stand-in (open all day), not the
+/// game's hours `[hypothesis]` (#55). A merchant's hours are their packages' to say.
+pub const SHOP_OPEN_HOUR: f64 = 0.0;
+/// When a shop closes: see [`SHOP_OPEN_HOUR`].
+pub const SHOP_CLOSE_HOUR: f64 = 24.0;
 /// Seconds an Essential NPC remains unconscious before recovering.
 #[allow(dead_code)]
 /// Default unconscious duration for knocked-out essential NPCs [design].
@@ -22,9 +23,10 @@ pub const DEFAULT_CHATTER_COOLDOWN_SECS: f32 = 18.0;
 pub const CHATTER_MAX_DISTANCE: f32 = 384.0;
 /// Default arrival distance (game units) when advancing along `PGRD` waypoints [design].
 pub const WAYPOINT_ARRIVAL_RADIUS: f32 = 48.0;
-/// Minimum bounty at which guards treat the player as hostile on sight
-/// (`iCrimeGoldAttackMin`, `0x000C4A27`) [observed: `Oblivion.esm` GMST].
-pub const GUARD_BOUNTY_HOSTILE_THRESHOLD: i32 = 500;
+/// Minimum bounty at which guards treat the player as hostile on sight. The game's value
+/// is the load order's `iCrimeGoldAttackMin` and is not kept here (#28, #55): until it is
+/// read from there this stand-in means "never", not the game's number `[hypothesis]`.
+pub const GUARD_BOUNTY_HOSTILE_THRESHOLD: i32 = i32::MAX;
 
 
 
@@ -47,6 +49,10 @@ impl OblivionShopHours {
     pub fn is_open(self, hour: f64) -> bool {
         if !hour.is_finite() || !self.open_hour.is_finite() || !self.close_hour.is_finite() {
             return false;
+        }
+        // A window a whole day long is open at every hour (it would wrap to nothing below).
+        if self.close_hour - self.open_hour >= 24.0 {
+            return true;
         }
         let h = hour.rem_euclid(24.0);
         let open = self.open_hour.rem_euclid(24.0);
@@ -377,7 +383,7 @@ pub struct OblivionAiSystemState {
     pub world_initialized: bool,
     pub wander_tick_counter: u64,
     pub clock: Clock,
-    /// Calendar day identity (`days_passed.floor()`) for `completed_daily_packages` (`P2-A2`).
+    /// Calendar day identity (`days_passed.floor()`) for `completed_daily_packages`.
     pub completed_daily_day: Option<i64>,
     /// Live authoritative calendar day synced from the world clock each frame.
     pub current_calendar_day: Option<i64>,
@@ -458,7 +464,7 @@ pub const GUARD_ARREST_PURSUIT_DISTANCE: f32 = 2048.0;
 pub const GUARD_ARREST_COOLDOWN_SECS: f32 = 15.0;
 
 impl OblivionAiSystemState {
-    /// Synchronizes the authoritative calendar day before schedule evaluation (`P2-A2`).
+    /// Synchronizes the authoritative calendar day before schedule evaluation.
     ///
     /// - If `completed_daily_day` is `None` (fresh world or legacy save without day identity),
     ///   adopts `calendar_day` without clearing existing completions (backward-compatible restore).
@@ -640,9 +646,12 @@ pub fn evaluate_npc_combat_disposition(
 
     let min_reaction = faction_reaction_modifier(&npc.factions, target_factions, reactions);
     let effective_aggression = i32::from(npc.aggression).saturating_sub(min_reaction);
+    // The threshold is a stand-in until the game setting is read; the comparison stays
+    // written for the real value.
+    #[allow(clippy::absurd_extreme_comparisons)]
     let guard_hostile = npc.is_guard && player_bounty >= GUARD_BOUNTY_HOSTILE_THRESHOLD;
     // Aligned with `fnv_game::oblivion_living_world::evaluate_hostility` (`<= -25` faction
-    // hostility modifier, `>= iCrimeGoldAttackMin` guard bounty) [documented: CS Wiki].
+    // hostility modifier, `>= iCrimeGoldAttackMin` guard bounty) `[hypothesis]`.
     let hostile = npc.provoked
         || guard_hostile
         || min_reaction <= -25
@@ -981,7 +990,7 @@ pub fn step_scripted_ai(
         }
         npc.combat_target_player = false;
 
-        // P1-A1: Only classified guards (`is_guard == true`) pursue and initiate bounty arrest
+        // Only classified guards (`is_guard == true`) pursue and initiate bounty arrest
         // when the player carries an active bounty in the same cell; civilians never arrest.
         if npc.is_guard
             && state.player_bounty > 0
@@ -1381,7 +1390,7 @@ mod tests {
             OblivionCombatDisposition::Flee
         );
 
-        // Guard bounty threshold triggers hostility only at >= 500.
+        // A guard turns hostile at the bounty threshold and not below it.
         let guard = OblivionNpcAiState {
             form_id: FormId(0x0011),
             is_guard: true,
@@ -1390,18 +1399,20 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            evaluate_npc_combat_disposition(&guard, &[], &reactions, 499),
+            evaluate_npc_combat_disposition(&guard, &[], &reactions, GUARD_BOUNTY_HOSTILE_THRESHOLD - 1),
             OblivionCombatDisposition::Neutral
         );
         assert_eq!(
-            evaluate_npc_combat_disposition(&guard, &[], &reactions, 500),
+            evaluate_npc_combat_disposition(&guard, &[], &reactions, GUARD_BOUNTY_HOSTILE_THRESHOLD),
             OblivionCombatDisposition::Hostile
         );
     }
 
     #[test]
     fn shop_hours_and_radiant_schedule() {
-        let hours = OblivionShopHours::default();
+        // Made-up hours: the default is a stand-in that is open all day.
+        let hours = OblivionShopHours { open_hour: 8.0, close_hour: 20.0 };
+        assert!(is_shop_open_at(Some(&OblivionShopHours::default()), 3.0));
         assert!(!is_shop_open_at(Some(&hours), 7.99));
         assert!(is_shop_open_at(Some(&hours), 8.0));
         assert!(is_shop_open_at(Some(&hours), 14.5));
@@ -1552,11 +1563,11 @@ mod tests {
         sys.player_pos = [320.0, 0.0, 0.0];
         sys.pathgrids.insert(0x200, sample_pathgrid());
 
-        // Baurus starts with an authored Escort package targeting PLAYER_REF in cell 0x100,
+        // The escort starts with an authored Escort package targeting PLAYER_REF in cell 0x100,
         // NOT the synthetic Wander+Sleep schedule.
-        let baurus = FormId(0x0002_3999);
+        let escort = FormId(0x0000_2B21);
         let mut npc = OblivionNpcAiState {
-            form_id: baurus,
+            form_id: escort,
             cell_id: 0x100,
             pos: [0.0, 0.0, 0.0],
             is_guard: true,
@@ -1572,7 +1583,7 @@ mod tests {
             None,
         );
         npc.last_escort_cell = Some(0x100);
-        sys.npcs.insert(baurus, npc);
+        sys.npcs.insert(escort, npc);
 
         // Travel NPC with authored destination must steer toward destination even without Wander.
         let traveler = FormId(0x000A_0002);
@@ -1597,20 +1608,20 @@ mod tests {
         sys.player_bounty = GUARD_BOUNTY_HOSTILE_THRESHOLD;
         step_oblivion_ai_state(&mut sys, 0.25);
 
-        assert_eq!(sys.pending_escort_transitions, vec![(baurus, 0x100, 0x200)]);
-        assert_eq!(sys.pending_dispositions.get(&baurus), Some(&OblivionCombatDisposition::Hostile));
+        assert_eq!(sys.pending_escort_transitions, vec![(escort, 0x100, 0x200)]);
+        assert_eq!(sys.pending_dispositions.get(&escort), Some(&OblivionCombatDisposition::Hostile));
         assert_eq!(sys.npcs[&traveler].current_package, Some(OblivionPackageType::Travel));
         assert!(sys.npcs[&traveler].pos[0] > 1.0, "authored Travel must move toward destination");
 
         // Consume pending outputs and confirm queues are drained and NPC state updated.
         let consumed = consume_pending_ai_outputs(&mut sys);
-        assert_eq!(consumed.escort_transitions, vec![(baurus, 0x100, 0x200)]);
-        assert_eq!(consumed.dispositions.get(&baurus), Some(&OblivionCombatDisposition::Hostile));
+        assert_eq!(consumed.escort_transitions, vec![(escort, 0x100, 0x200)]);
+        assert_eq!(consumed.dispositions.get(&escort), Some(&OblivionCombatDisposition::Hostile));
         assert!(sys.pending_escort_transitions.is_empty());
         assert!(sys.pending_dispositions.is_empty());
         assert!(sys.pending_chatter.is_empty());
-        assert_eq!(sys.npcs[&baurus].current_disposition, OblivionCombatDisposition::Hostile);
-        assert_eq!(sys.npcs[&baurus].current_package, Some(OblivionPackageType::Escort));
+        assert_eq!(sys.npcs[&escort].current_disposition, OblivionCombatDisposition::Hostile);
+        assert_eq!(sys.npcs[&escort].current_package, Some(OblivionPackageType::Escort));
 
         // Verify all required package types map cleanly.
         for ty in [
