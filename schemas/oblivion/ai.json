@@ -13,9 +13,7 @@
               "2": "Near current location",
               "3": "Near editor location",
               "4": "Object ID",
-              "5": "Object Type",
-              "6": "Near linked reference",
-              "7": "At package location"
+              "5": "Object Type"
             }
           }
         },
@@ -38,8 +36,7 @@
             "values": {
               "0": "Specific Reference",
               "1": "Object ID",
-              "2": "Object Type",
-              "3": "Linked Reference"
+              "2": "Object Type"
             }
           }
         },
@@ -50,11 +47,6 @@
         {
           "name": "count_distance",
           "type": "i32"
-        },
-        {
-          "name": "unknown",
-          "type": "f32",
-          "optional": true
         }
       ]
     },
@@ -139,19 +131,20 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: flags and a type, in a 4-byte and an 8-byte form; flag and type names not compared (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13). The schema gives the flags and the type no names, so there is nothing to disagree with xEdit's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 15)."
         },
         "PLDT": {
           "name": "Location 1",
           "type": "PackageLocation",
-          "confidence": "hypothesis",
-          "note": "TES4 PACK.PLDT (7040 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 PACK.PLDT (7040 occurrences across official Oblivion plugins, 12 bytes) Type (0 to 5), a location read by the type, a radius; types 6 and 7 were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "PLD2": {
           "name": "Location 2",
           "type": "PackageLocation",
-          "confidence": "documented",
-          "note": "xEdit PACK PLD2 (it appears twice in xEdit's list, the second as 'Location 2 (again??)'), same layout as PLDT"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PLD2 (it appears twice in xEdit's list, the second as 'Location 2 (again??)'), same layout as PLDT Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PSDT": {
           "name": "Schedule",
@@ -195,76 +188,64 @@
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 PACK.PSDT (7716 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 PACK.PSDT (7716 occurrences across official Oblivion plugins, 8 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PTDT": {
           "name": "Target 1",
           "type": "PackageTarget",
           "confidence": "documented",
-          "note": "xEdit PACK PTDT, SetOptionalFrom(3); the target field is a union decided by the type: 0 reference FormID, 1 base object FormID, 2 object type (wbObjectTypeEnum), 3 unused (linked reference)"
+          "note": "the target field is a union decided by the type: 0 reference FormID, 1 base object FormID, 2 object type (wbObjectTypeEnum), 3 unused (linked reference) Type (0 to 2), a target read by the type, a count or distance; type 3 and a fourth field were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "PTD2": {
           "name": "Target 2",
           "type": "PackageTarget",
-          "confidence": "documented",
-          "note": "xEdit PACK PTD2, same layout as PTDT"
-        },
-        "IDLF": {
-          "name": "Idle Flags",
-          "type": {
-            "flags": "u8",
-            "bits": {
-              "0": "Run In Sequence",
-              "2": "Do Once"
-            }
-          },
           "confidence": "hypothesis",
-          "note": "TES4 PACK.IDLF (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "note": "xEdit PACK PTD2, same layout as PTDT Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "IDLC": {
           "name": "Idle Count",
           "type": "IdleCount",
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation; 3 unused bytes only below form version 14"
+          "confidence": "hypothesis",
+          "note": "xEdit wbIdleAnimation; 3 unused bytes only below form version 14 Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "IDLT": {
           "name": "Idle Timer Setting",
           "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation"
+          "confidence": "hypothesis",
+          "note": "xEdit wbIdleAnimation Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "IDLA": {
           "name": "Animations",
           "type": {
             "array": "formid"
           },
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation: IDLE FormIDs"
+          "confidence": "hypothesis",
+          "note": "xEdit wbIdleAnimation: IDLE FormIDs Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "CNAM": {
           "name": "Combat Style",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit PACK CNAM (CSTY)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK CNAM (CSTY) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKED": {
           "name": "Eat Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK PKED"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKED Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKE2": {
           "name": "Escort Distance",
           "type": "u32",
-          "confidence": "documented",
-          "note": "xEdit PACK PKE2"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKE2 Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKFD": {
           "name": "Follow - Start Location - Trigger Radius",
           "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit PACK PKFD"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKFD Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKPT": {
           "name": "Patrol Flags",
@@ -284,8 +265,8 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit PACK PKPT, SetOptionalFrom(1)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKPT, SetOptionalFrom(1) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKW3": {
           "name": "Use Weapon Data",
@@ -352,20 +333,20 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit PACK PKW3"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKW3 Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PUID": {
           "name": "Use Item Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK PUID"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PUID Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKAM": {
           "name": "Ambush Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK PKAM"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKAM Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "PKDD": {
           "name": "Dialogue Data",
@@ -418,80 +399,44 @@
               }
             ]
           },
-          "confidence": "documented",
-          "note": "xEdit PACK PKDD, SetOptionalFrom(3)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK PKDD, SetOptionalFrom(3) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "POBA": {
           "name": "OnBegin Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK OnBegin group: POBA, then INAM idle, an embedded script, TNAM topic"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnBegin group: POBA, then INAM idle, an embedded script, TNAM topic Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "POEA": {
           "name": "OnEnd Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK OnEnd group, as OnBegin"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnEnd group, as OnBegin Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "POCA": {
           "name": "OnChange Marker",
           "type": "Empty",
-          "confidence": "documented",
-          "note": "xEdit PACK OnChange group, as OnBegin"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnChange group, as OnBegin Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "INAM": {
           "name": "Idle",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit PACK OnBegin/OnEnd/OnChange INAM (IDLE or null)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnBegin/OnEnd/OnChange INAM (IDLE or null) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "TNAM": {
           "name": "Topic",
           "type": "formid",
-          "confidence": "documented",
-          "note": "xEdit PACK OnBegin/OnEnd/OnChange TNAM (DIAL or null)"
+          "confidence": "hypothesis",
+          "note": "xEdit PACK OnBegin/OnEnd/OnChange TNAM (DIAL or null) Not in xEdit's TES4 definition of this record (docs/spec-notes/oblivion-records.md, section 3); kept because nothing here shows it is absent from Oblivion's files."
         },
         "CTDT": {
           "name": "Condition (Legacy)",
           "type": "Condition",
-          "confidence": "observed"
-        }
-      }
-    },
-    "IDLM": {
-      "name": "Idle Marker",
-      "subrecords": {
-        "IDLF": {
-          "name": "Idle Flags",
-          "type": {
-            "flags": "u8",
-            "bits": {
-              "0": "Run In Sequence",
-              "2": "Do Once"
-            }
-          },
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation"
-        },
-        "IDLC": {
-          "name": "Idle Count",
-          "type": "IdleCount",
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation"
-        },
-        "IDLT": {
-          "name": "Idle Timer Setting",
-          "type": "f32",
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation"
-        },
-        "IDLA": {
-          "name": "Animations",
-          "type": {
-            "array": "formid"
-          },
-          "confidence": "documented",
-          "note": "xEdit wbIdleAnimation: IDLE FormIDs"
+          "confidence": "observed",
+          "note": "The older form of a condition, the same fields as CTDA (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -499,10 +444,226 @@
       "name": "Combat Style",
       "subrecords": {
         "CSTD": {
-          "name": "Combat Style Standard",
-          "type": "bytes",
-          "confidence": "observed",
-          "note": "Variable TES4 CSTY CSTD (84..124 bytes observed across Oblivion.esm)."
+          "name": "Standard",
+          "type": {
+            "struct": [
+              {
+                "name": "dodge_chance",
+                "type": "u8"
+              },
+              {
+                "name": "left_right_chance",
+                "type": "u8"
+              },
+              {
+                "name": "unused_1",
+                "type": {
+                  "array": "u8",
+                  "count": 2
+                }
+              },
+              {
+                "name": "dodge_lr_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_lr_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_forward_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_forward_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_back_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "dodge_back_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "idle_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "idle_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "block_chance",
+                "type": "u8"
+              },
+              {
+                "name": "attack_chance",
+                "type": "u8"
+              },
+              {
+                "name": "unused_2",
+                "type": {
+                  "array": "u8",
+                  "count": 2
+                }
+              },
+              {
+                "name": "recoil_stagger_bonus_to_attack",
+                "type": "f32"
+              },
+              {
+                "name": "unconscious_bonus_to_attack",
+                "type": "f32"
+              },
+              {
+                "name": "hand_to_hand_bonus_to_attack",
+                "type": "f32"
+              },
+              {
+                "name": "power_attack_chance",
+                "type": "u8"
+              },
+              {
+                "name": "unused_3",
+                "type": {
+                  "array": "u8",
+                  "count": 3
+                }
+              },
+              {
+                "name": "recoil_stagger_bonus_to_power",
+                "type": "f32"
+              },
+              {
+                "name": "unconscious_bonus_to_power_attack",
+                "type": "f32"
+              },
+              {
+                "name": "power_attack_normal",
+                "type": "u8"
+              },
+              {
+                "name": "power_attack_forward",
+                "type": "u8"
+              },
+              {
+                "name": "power_attack_back",
+                "type": "u8"
+              },
+              {
+                "name": "power_attack_left",
+                "type": "u8"
+              },
+              {
+                "name": "power_attack_right",
+                "type": "u8"
+              },
+              {
+                "name": "unused_4",
+                "type": {
+                  "array": "u8",
+                  "count": 3
+                }
+              },
+              {
+                "name": "hold_timer_min",
+                "type": "f32"
+              },
+              {
+                "name": "hold_timer_max",
+                "type": "f32"
+              },
+              {
+                "name": "flags",
+                "type": {
+                  "flags": "u8",
+                  "bits": {
+                    "0": "Advanced",
+                    "1": "Choose Attack using % Chance",
+                    "2": "Ignore Allies in Area",
+                    "3": "Will Yield",
+                    "4": "Rejects Yields",
+                    "5": "Fleeing Disabled",
+                    "6": "Prefers Ranged",
+                    "7": "Melee Alert OK"
+                  }
+                }
+              },
+              {
+                "name": "acrobatic_dodge_chance",
+                "type": "u8"
+              },
+              {
+                "name": "unused_5",
+                "type": {
+                  "array": "u8",
+                  "count": 2
+                }
+              },
+              {
+                "name": "range_mult_optimal",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "range_mult_max",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "switch_distance_melee",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "switch_distance_ranged",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "buff_standoff_distance",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "ranged_standoff_distance",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "group_standoff_distance",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "rushing_attack_chance",
+                "type": "u8",
+                "optional": true
+              },
+              {
+                "name": "unused_6",
+                "type": {
+                  "array": "u8",
+                  "count": 3
+                },
+                "optional": true
+              },
+              {
+                "name": "rushing_attack_distance_mult",
+                "type": "f32",
+                "optional": true
+              },
+              {
+                "name": "do_not_acquire",
+                "type": "u32",
+                "optional": true
+              }
+            ]
+          },
+          "confidence": "documented",
+          "note": "Variable TES4 CSTY CSTD (84..124 bytes observed across Oblivion.esm). Fields: xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), CSTY CSTD, with the field names the New Vegas schema uses for the same fields (docs/spec-notes/oblivion-records.md, section 12). The first 84 bytes are required here and the rest optional, to fit the observed sizes; xEdit makes the two range multipliers required too (92 bytes)."
         },
         "CSAD": {
           "name": "Advanced - Advanced",
@@ -594,91 +755,8 @@
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 CSTY.CSAD (71 occurrences across official Oblivion plugins, 84 bytes; layout inherited from shared Gamebryo schema and size-matched)"
-        },
-        "CSSD": {
-          "name": "Simple",
-          "type": {
-            "struct": [
-              {
-                "name": "cover_search_radius",
-                "type": "f32"
-              },
-              {
-                "name": "take_cover_chance",
-                "type": "f32"
-              },
-              {
-                "name": "wait_timer_min",
-                "type": "f32"
-              },
-              {
-                "name": "wait_timer_max",
-                "type": "f32"
-              },
-              {
-                "name": "wait_to_fire_timer_min",
-                "type": "f32"
-              },
-              {
-                "name": "wait_to_fire_timer_max",
-                "type": "f32"
-              },
-              {
-                "name": "fire_timer_min",
-                "type": "f32"
-              },
-              {
-                "name": "fire_timer_max",
-                "type": "f32"
-              },
-              {
-                "name": "ranged_weapon_range_mult_min",
-                "type": "f32"
-              },
-              {
-                "name": "unused",
-                "type": {
-                  "array": "u8",
-                  "count": 4
-                }
-              },
-              {
-                "name": "weapon_restrictions",
-                "type": {
-                  "enum": "u32",
-                  "values": {
-                    "0": "None",
-                    "1": "Melee Only",
-                    "2": "Ranged Only"
-                  }
-                }
-              },
-              {
-                "name": "ranged_weapon_range_mult_max",
-                "type": "f32"
-              },
-              {
-                "name": "max_targeting_fov",
-                "type": "f32"
-              },
-              {
-                "name": "combat_radius",
-                "type": "f32"
-              },
-              {
-                "name": "semi_auto_firing_delay_mult_min",
-                "type": "f32"
-              },
-              {
-                "name": "semi_auto_firing_delay_mult_max",
-                "type": "f32"
-              }
-            ]
-          },
-          "confidence": "hypothesis",
-          "note": "TES4 CSTY.CSSD (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "confidence": "documented",
+          "note": "TES4 CSTY.CSAD (71 occurrences across official Oblivion plugins, 84 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     }

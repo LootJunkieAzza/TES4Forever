@@ -11,7 +11,7 @@
 //! Provenance:
 //! - `[documented: UESP CS Comprehensive Settings List / Category:Settings]`
 //! - `[documented: UESP CS Category:Actor Values]`
-//! - `[observed: Oblivion.esm GMST records]`
+//! - `[hypothesis]` for everything those pages do not cover
 
 use crate::rpg::{OblivionAttribute, OblivionSkill};
 use fnv_esm::raw::HeaderFormat;
@@ -210,12 +210,24 @@ impl OblivionGmstTable {
         }
     }
 
+    /// The setting's number, or `fallback` when the load order has no such setting.
+    ///
+    /// What a missing setting does (#55): the caller's stand-in is used and the name is
+    /// remembered ([`missing_settings`]), so a run shows which settings a formula ran
+    /// without. With the game's master file loaded none should be missing `[hypothesis]`.
     pub fn float_or(&self, name: &str, fallback: f32) -> f32 {
-        self.get_float(name).unwrap_or(fallback)
+        self.get_float(name).unwrap_or_else(|| {
+            note_missing(name);
+            fallback
+        })
     }
 
+    /// As [`Self::float_or`], for a whole number.
     pub fn int_or(&self, name: &str, fallback: i32) -> i32 {
-        self.get_int(name).unwrap_or(fallback)
+        self.get_int(name).unwrap_or_else(|| {
+            note_missing(name);
+            fallback
+        })
     }
 
     /// Returns all active override keys and values (useful for diagnostics/tests).
@@ -334,6 +346,20 @@ impl OblivionGmstTable {
             luck_skill_mult: self.float_or("fActorLuckSkillMult", 0.0),
         }
     }
+}
+
+static MISSING: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+fn note_missing(name: &str) {
+    if let Ok(mut set) = MISSING.lock() {
+        set.insert(name.to_string());
+    }
+}
+
+/// The settings asked for with [`OblivionGmstTable::float_or`] or [`OblivionGmstTable::int_or`]
+/// that no load order had, in name order: each got its caller's stand-in.
+pub fn missing_settings() -> Vec<String> {
+    MISSING.lock().map(|s| s.iter().cloned().collect()).unwrap_or_default()
 }
 
 /// Decodes a raw TES4 `GMST` record (`EDID` + `DATA`) into `(edid, GmstValue)`.

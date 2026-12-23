@@ -1,4 +1,4 @@
-//! Wave 1.6 tests: Oblivion native save/load round-trip (`SaveGameKind`),
+//! Tests: Oblivion native save/load round-trip (`SaveGameKind`),
 //! FNV backwards compatibility, and TES4 `.ess` header/summary parser.
 
 use fnv_save::ess::{
