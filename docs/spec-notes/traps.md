@@ -164,7 +164,7 @@ trap models read with `fnvtool nif decode`, the placed references read from the 
 - Smoke `traps-bear` (2026-10-21): south of Goodsprings the bear trap 0x0015834D's model
   box becomes its trigger; another (0x00165495) is disarmed by hand ("You have disarmed the
   trap."); the player put on 0x0015834D enters its trigger, its OnTriggerEnter runs and it
-  plays Forward [observed in TES4Forever].
+  plays Forward [observed in NVForever].
 - Smoke `traps-tripwire` (2026-10-21): in Nipton's NiptonHouse8Paranoid the player
   disarms tripwire 0x00139521, then steps into 0x00139522, which sets off rigged shotgun
   0x0013951E ("activate parent 0x00139522 sets off 0x0013951E after 0.00 s"), whose

@@ -1,6 +1,6 @@
 # Quest Pilot unattended message boxes
 
-- [observed in TES4Forever] Selecting the last Auto-Doc choice opened the
+- [observed in NVForever] Selecting the last Auto-Doc choice opened the
   implant menu. The last implant choice led to an insufficient-funds
   warning that returned to the same implant menu. See
   [issue #5234](https://github.com/LootJunkieAzza/NVForever/issues/5234).

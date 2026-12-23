@@ -3,7 +3,7 @@
 > **Both games.** The decisions below were written for NVForever and are about *Fallout:
 > New Vegas*, where "NVForever" is this program under its old name. A decision about
 > Oblivion is added as a bullet that names the game. Waiting on the owner for Oblivion
-> today: which sources may be used (#32, #33). (TES4Forever carries New Vegas support from NVForever, the code it started from; `#n` above 100 is an NVForever issue or pull request.)
+> today: Oblivion Remastered as a source (#32). (TES4Forever carries New Vegas support from NVForever, the code it started from; `#n` above 100 is an NVForever issue or pull request.)
 
 Only decisions that change how the game plays and that need **you**: design choices,
 feel, and places where NVForever chose to differ from the original. Most important first.

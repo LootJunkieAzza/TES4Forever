@@ -6,7 +6,7 @@ from. The game is chosen by the master in the `Data` folder (`FalloutNV.esm` bef
 `Oblivion.esm`, `crates/fnv-install` `GameKind`).
 
 - **Oblivion** is in section 0. Nothing of it has been checked against the original game
-  yet, and parts of it are being taken out and redone from the data (#27 to #32).
+  yet, and parts of it were taken out (#34) and are to be redone from the data (#27 to #32).
 - **Sections 1 to 9 are the map inherited from NVForever.** Their rows were written for,
   and checked with, New Vegas data: a row's "Done" says nothing about Oblivion unless the
   row names it. In those rows "NVForever" is this program under its old name (its home
@@ -47,27 +47,27 @@ not here.
 Written on 2026-12-23 from what is in the tree, not from runs: no session has had a copy
 of Oblivion, so no row here is "Done". The code came in as jojokengly's native Oblivion
 work (the pull requests up to #25); the clean-room sweep of 2026-12-22 (#27 to #33) found
-parts of it that break the rules, and those are removed and redone from the data. A row
-says where the code is and what is known to be missing; the sweep's issues say what is
-still to be taken out.
+parts of it that break the rules, and those were removed in #34 (two rounds, merged
+2026-12-23) to be redone from the data. A row says where the code is and what is known to
+be missing; the sweep's issues say what is left.
 
 | System | State | Specifics | Notes |
 |---|---|---|---|
 | Finding the game | Partly | A folder with `Data\Oblivion.esm` is taken as an Oblivion install; `FalloutNV.esm` wins when both are there. The original's `Documents\My Games\Oblivion` is never written. Unit tests only. | `crates/fnv-install` (`GameKind`), [install-layout](design/install-layout.md) |
 | Archives | Partly | Version 103 archives are read through the same reader as New Vegas's 104; several points of the layout are still hypotheses in the note. | [bsa](spec-notes/bsa.md), "Version 103" |
 | Record layouts | Partly, unverified | `schemas/oblivion` began as a copy of the New Vegas schemas. No layout has been derived again from a TES4 source, so the inherited entries are `hypothesis`; New Vegas-only record types and its actor value list are still in them (#31). | [schemas/README.md](../schemas/README.md) |
-| Rules: attributes, skills, levelling, magic, economy, crime, schedules | Partly, unverified | Pure logic in `crates/fnv-oblivion` and the `oblivion_*` modules of `crates/fnv-game`. Most of it has no spec note and no tagged source (#30). Values that are the game's own records are being removed from the code and must come from the load order (#28). | #28, #30 |
-| Game settings | Partly | The built-in table is empty since #34: settings come from the load order's `GMST` records only. Fallback values inside the accessors are still in the code (#28). | #28 |
-| Character creation | Not working | Offers no race, birthsign or class since #34 took out the hard-coded lists; to be built from the `RACE`, `BSGN` and `CLAS` records. | #28 |
-| Quests, guilds, gates, houses, the DLC plugins | Not working | The engine code that acted these out was removed (#34, owner decision 2026-12-22): they are to run from the plugins' own records and scripts, with the engine building only the generic thing a script needs. Matching by name or FormID is still in `engine/nvf-oblivion` and `nvf-play` (#29). | #29, CONTRIBUTING.md rule 10 |
-| Diseases, vampirism, race and birthsign bonuses, wells and stones | Not working | Their tables were removed (#34); to be read from the records. | #28 |
+| Rules: attributes, skills, levelling, magic, economy, crime, schedules | Partly, unverified | Pure logic in `crates/fnv-oblivion` and the `oblivion_*` modules of `crates/fnv-game`. Most of it has no spec note and no tagged source (#30). Values that are the game's own records were taken out of the code and must come from the load order; the perk titles and summaries table is empty (#28). | #28, #30 |
+| Game settings | Partly | No built-in values: settings come from the load order's `GMST` records. The constants that stood in for them (sneak, pickpocket, detection, luck, crime gold, regeneration, experience, bounties) are neutral stand-ins marked `[hypothesis]`, and the accessors' fallbacks are zero, so a setting the load order lacks plays wrong until its use is written up. | #28 |
+| Character creation | Not working | Offers no race, birthsign or class (the hard-coded lists are gone; to be built from the `RACE`, `BSGN` and `CLAS` records). The quest steps, cells, doors and stages it named in code are removed; the opening is driven only by the plugins' own scripts and packages. | #28, #29 |
+| Quests, guilds, gates, houses, the DLC plugins | Not working | The engine code that acted these out is removed (owner decision 2026-12-22), the Imperial Prison opening written as code included: they are to run from the plugins' own records and scripts, with the engine building only the generic thing a script needs. One general quest icon and one world map until the records say which to show. | #29, CONTRIBUTING.md rule 10 |
+| Diseases, vampirism, race and birthsign bonuses, wells and stones, altars | Not working | Their tables and FormIDs are removed, with chapel altar prayer and disease progress; the race disposition matrix and race heights are neutral. To be read from the records. | #28 |
 | Scripts | Partly, unverified | Oblivion's scripts run on the script engine New Vegas uses; which of its functions differ in Oblivion is not written down. OBSE functions: not started. | #30 |
-| Engine: world, actors, combat, magic, AI | Partly, unverified | `engine/nvf-oblivion` (landscape, combat, magic, AI, death, lip sync, lockpicking) and Oblivion branches in `nvf-play` and `nvforever`. Not seen by a session in a running game. | #30 |
+| Engine: world, actors, combat, magic, AI | Partly, unverified | `engine/nvf-oblivion` (landscape, combat, magic, AI, death, lip sync, lockpicking) and Oblivion branches in `nvf-play` and `nvforever`. Not seen by a session in a running game. Removed with the matching by FormID, Editor ID and name, until the record fields named in each stub are read: no mounts, no dungeon traps, no held-torch light, no swinging signs; weapon material and ghosts are no longer guessed from names. | #29, #30 |
 | Interface | Partly, unverified | HUD, title, pause, options and the menus in `engine/nvf-oblivion` (`oblivion_hud`, `oblivion_menu`, ...). What may be taken from Oblivion Remastered for it is the owner's decision (#32). Text the original shows follows the charter's rule on strings. | #27, #32 |
 | Saves | Partly, unverified | TES4Forever's own save format carries the Oblivion state; reading the original's `.ess` saves: see #15. | #15 |
 | Checks against the original | Not started | No parity lab scenario, no smoke scenario and no capture plugin exist for Oblivion; the lab, the smoke scenarios and `nvf_capture` are New Vegas's. Some tests read an Oblivion install named by `NVF_OBLIVION_DATA` and do nothing without it ([game-data-tests](game-data-tests.md)); they compare our readers with the files, not with the running game. The in-engine functional probe (`oblivion_functional_probe`) reports on our own game only. | [development.md](development.md) |
 | Spec notes | Not started | No note in `docs/spec-notes/` is written for Oblivion's own formats or behaviour beyond the archive version above (#30, #35). | #30 |
-| Which sources may be used | Awaiting owner | UESP's gameplay pages as a source of values, xEdit's TES4 definitions, Oblivion Remastered. | #32, #33 |
+| Which sources may be used | Ruled, one open | Ruled 2026-12-23 (LEGAL.md, "Sources we use"): UESP's pages on how the game plays are a source, each use cited by page (game text and tables of record values still come from the load order only); xEdit's TES4 definitions are documentation on the terms of its New Vegas ones; records below FormID `0x800` that the original engine relies on may be named. Awaiting owner: Oblivion Remastered. | #32, #33 |
 
 ## 1. Foundations (inherited from NVForever; New Vegas)
 

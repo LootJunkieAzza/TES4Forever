@@ -1056,7 +1056,7 @@ and "Body in first person" on the settings page (key `first-person-body`).
   rad/s afterwards. The shadow stays.
 - The shadow is the whole body's, head and arms included: §1.6.
 
-Checked 2026-10-10 on the owner's install [observed in TES4Forever: screenshots kept
+Checked 2026-10-10 on the owner's install [observed in NVForever: screenshots kept
 privately], Goodsprings, Vault 21 jumpsuit `00104184` and varmint rifle `0007EA24`:
 looking 88° down with the weapon away shows the chest, belt, both hands at the sides
 and the boots; with the rifle out, the arms rig over the legs; sneaking and running
@@ -1092,7 +1092,7 @@ camera sees is as it was.
   does not.
 - **The arms rig is not shaded by the unseen body.** That body stands in the middle of
   the arms rig, with its own arms and weapon about where the arms rig's are, and in the
-  sun's shadow map it shades them [observed in TES4Forever, first attempt: the Pip-Boy,
+  sun's shadow map it shades them [observed in NVForever, first attempt: the Pip-Boy,
   the left hand and the rifle's stock came out darker at every heading tried]. So the
   arms rig takes its sun shadows from a second light, `ArmsShade`: a child of the sun
   (same direction), with the sun's colour at 1/1024 of its strength
@@ -1153,7 +1153,7 @@ Not built: in the water's reflection the first-person view still shows the arms 
 rather than the body, as before. With §1.5 on and the weapon out, the shadow's arms are
 the body's own (upright, aiming level), not the arms rig's (which follow the pitch).
 
-Checked 2026-10-10/11 on the owner's install [observed in TES4Forever: screenshots kept
+Checked 2026-10-10/11 on the owner's install [observed in NVForever: screenshots kept
 privately, `C:\fnv-private\references\player_shadow\`], Goodsprings at 17:00 facing
 east, jumpsuit `00104184` and varmint rifle `0007EA24`, before and after:
 

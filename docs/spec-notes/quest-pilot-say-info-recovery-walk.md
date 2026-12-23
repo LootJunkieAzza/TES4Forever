@@ -1,6 +1,6 @@
 # Quest Pilot SayInfo recovery walks
 
-- [observed in TES4Forever] The #5157 Dam and vault traces report thousands
+- [observed in NVForever] The #5157 Dam and vault traces report thousands
   of identical stuck findings while SayInfo waits for an unsaid line.
   The same near-zero fallback put was attempted on consecutive frames.
 - [design] An arrived or placed SayInfo walk is consumed. Pilot waits for

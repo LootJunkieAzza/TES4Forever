@@ -248,7 +248,7 @@ screen's height):
   conversation]. The wait covers the line's follow-up too: a line whose end result script
   opens a menu (barter, repair, recipe, a container, any other the engine draws) says
   nothing more, no voice and no lip sync, until the menu is closed, and then goes on with its
-  follow-up or its choices (`Game::finish_line`, `Game::resume_after_menu`) [design; observed in TES4Forever: in the
+  follow-up or its choices (`Game::finish_line`, `Game::resume_after_menu`) [design; observed in NVForever: in the
   barter line INFO 0x000F0B23 of topic `VDialogueVegasEast1EFitzTopic000` (speaker
   `GnGFitz`, NPC_ 0x000F0B31) the end script opens the barter menu, and its follow-up INFO
   0x001000D9 was spoken in the same frame, in front of the menu; the order in the original

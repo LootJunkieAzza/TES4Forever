@@ -13,6 +13,7 @@ first lines which game it is about.
 **Names in the notes.** "TES4Forever" is this program. "NVForever" is kept where it means
 that project itself: its issues and pull requests (`#n` above 100, and every
 `github.com/LootJunkieAzza/NVForever` link), a build or version an observation was made
-on, and the capture plugin's name in an observation (`NVForeverCapture`). `nvforever` in
+on, the tag `[observed in NVForever]` (a run of this engine made before the rename; a new
+one says `[observed in TES4Forever]`), and the capture plugin's name in an observation (`NVForeverCapture`). `nvforever` in
 lower case is the name of the game's package and source folder; the program it builds is
 `tes4forever`.

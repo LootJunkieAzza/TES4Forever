@@ -1,6 +1,6 @@
 # Quest Pilot dialogue lookahead
 
-- [observed in TES4Forever] In the reported someone-to-watch-over-me run,
+- [observed in NVForever] In the reported someone-to-watch-over-me run,
   the trigger walk dismissed Andy's force-greet before the following wait
   and move to Andy. The later talk step missed his first-meeting branch.
   [Issue #5254](https://github.com/LootJunkieAzza/NVForever/issues/5254)

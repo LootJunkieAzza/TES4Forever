@@ -120,7 +120,7 @@ groups FalloutNV.esm's scripts play on which objects.
   `VintageRadioBody:0` was driven, whose texels have no glow, so the radios never
   changed: on, off and while switching, the dial crop of the general store's radio read
   the same mean (105.8, 68.4, 19.3) in all four frames of smoke `radio-dial-onoff`
-  [observed in TES4Forever, 2026-10-31]. Now the dial face (crop 515-595 × 512-548) reads
+  [observed in NVForever, 2026-10-31]. Now the dial face (crop 515-595 × 512-548) reads
   106.6, 72.4, 29.5 on; 88.7, 55.0, 15.1 off; the same dark value 0.3 s into Open
   (its flicker's 0 key at 0.27 s); and lit again at the end of Open. Off, the face keeps
   its painted cream under the room's light, without the glow. The same rule now also
@@ -145,7 +145,7 @@ groups FalloutNV.esm's scripts play on which objects.
   back the material from before; the scroll went on in a material nothing drew. With the
   storm on, frames 0.5 s to 8 s apart at (-17863, -4814) at 22:00 did not differ above the
   horizon (mean 0.01 of 255) though disabling the ten references darkened it from 29 to
-  8 [observed in TES4Forever, main d205d16fe, 2026-11-25]. Now the fade marks its copy
+  8 [observed in NVForever, main d205d16fe, 2026-11-25]. Now the fade marks its copy
   (`nvf_assets::material_anim::HeldCopy`): a rig binding meanwhile copies the mesh's own
   and names its copy there, and the fade draws a see-through copy of the rig's own and
   gives it back; the same frames then differ (mean 0.7 to 1.4 of 255) [observed in
@@ -175,7 +175,7 @@ groups FalloutNV.esm's scripts play on which objects.
     with them is [hypothesis]. Before, the tubes froze at full texture brightness.
     Tube crop from the `NVF_PLAY_TEST_NEAR` spot (smoke `jukebox-tubes-off`), mean
     (R, G, B): off 12.0, 15.9, 9.4 where it was 57.5, 107.3, 81.3; on 37–46, 65–85,
-    49–64 with the flicker [observed in TES4Forever, 2026-10-31]. `JukeBoxDirtyNVCountry`
+    49–64 with the flicker [observed in NVForever, 2026-10-31]. `JukeBoxDirtyNVCountry`
     and `jukeboxclean01.nif` go by the same rule.
   - Without `--play` (no runtime) nothing is driven: idles play, Open/Close models
     keep their stored look.
@@ -200,7 +200,7 @@ groups FalloutNV.esm's scripts play on which objects.
   lights dark"), on at 28 s; the broken radio `00109087` "keeps its stored look".
   Screenshot pair from the test spot (`NVF_PLAY_TEST_NEAR=00107D73`), crop of the
   jukebox body: mean (R, G, B) 29.4, 34.5, 20.3 on and 24.8, 31.4, 19.8 off; 42,363 of
-  304,000 pixels differ by more than 10 [observed in TES4Forever, 2026-10-11].
+  304,000 pixels differ by more than 10 [observed in NVForever, 2026-10-11].
 
 ## 4. Not built, and questions for captures
 
@@ -381,7 +381,7 @@ script), and whether that base's model has a sequence named like the group.
   Backward or Forward, the house windows Left, the Prospector Saloon's lights
   (`0x0016B5E8`, Left: a 0.07 s loop of emittance and SELF_ILLUM) Left; at 12 s the test
   aid activates the Nevada agave `0x0016AF20`, whose OnActivate plays "Forward (once,
-  0.47 s), flag 1" [observed in TES4Forever, 2026-10-11: 50 asked (Backward 22, Forward 11,
+  0.47 s), flag 1" [observed in NVForever, 2026-10-11: 50 asked (Backward 22, Forward 11,
   Left 17), 0 without a sequence of that name].
 
 ### 5.4 Not built, and questions for captures
@@ -458,7 +458,7 @@ controller type, with the models, bases and references whose sequences have one:
   `nvforever::particles` serves add-on nodes such as muzzle flashes, not cheap to reuse
   here), refraction (no refraction shader), `NiGeomMorpherController` (morph targets),
   the `SPEC` colour and texture scale and rotation tracks.
-- Seen in a run [observed in TES4Forever, 2026-10-11]: Primm at 19:55, the player at
+- Seen in a run [observed in NVForever, 2026-10-11]: Primm at 19:55, the player at
   (-51300, -49430) facing east. The windows `0x000E532A` and `0x000EC9A6` play Right
   (alpha 0, dark); when the game clock passes 20:00 their script asks for Left and they
   light ("plays Left (loop, 0.03 s), flag 0"). Screenshots at 11 s and 19 s: the two
@@ -535,7 +535,7 @@ controller type, with the models, bases and references whose sequences have one:
   `… its turn come`; `… plays Idle (flag n): back to its own animation`; `… no clip of
   that name for its skeleton <path>`; `… the actor is not drawn`; at exit `actor group
   summary: …` (the playgroup summary counts what it handed over).
-- Seen in a run [observed in TES4Forever, 2026-10-11]: Goodsprings at 12:00, the smoke
+- Seen in a run [observed in NVForever, 2026-10-11]: Goodsprings at 12:00, the smoke
   test of CLAUDE.md. `GoodspringsSettler01Ref` (armed) plays Equip (weapon stance, once,
   0.37 s), then Aim (loop, 2.47 s) with flag 0 after it, then Unequip (0.47 s); the
   big horner `0x0010706E` plays Aim from `creatures\nvbighorner\h2haim.kf` (loop, 6.67 s)
@@ -556,7 +556,7 @@ controller type, with the models, bases and references whose sequences have one:
   were skipped (a group started had no time of its last frame; the tripwire's key would
   never sound), and a clamped group's keys were passed again on the frame it ended (its
   cycle count went up past the end; the bear trap's sound played twice).
-- Seen in a run [observed in TES4Forever, 2026-10-11]: the player at (-68124, -17000) by the
+- Seen in a run [observed in NVForever, 2026-10-11]: the player at (-68124, -17000) by the
   trap `0x00165495`, `trapbearskillreq01` set to 0 by the test aid, the trap activated
   at 15 s and button 1 picked at 15.1 s: the disarmed message, "playgroup:
   0x00165495 plays Forward (once, 0.10 s), flag 1", "passes the sound key TRPBearFire of

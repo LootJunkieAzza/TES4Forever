@@ -301,8 +301,7 @@ Every command and its JSON output: [cli-contract.md](cli-contract.md).
 ## Checking against the original game
 
 Everything in this section exists for New Vegas only. For Oblivion there is no capture
-plugin, no recorded golden and no observer run yet, and which outside sources may stand in
-for them is the owner's decision (#32, #33). Until there is one, an Oblivion fact tagged
+plugin, no recorded golden and no observer run yet. Until there is one, an Oblivion fact tagged
 `[observed]` is one read from the data files and says how it was read ([LEGAL.md](../LEGAL.md),
 "Sources we use"); what the running game does with the data is `[documented]` with its
 source or `[hypothesis]`.

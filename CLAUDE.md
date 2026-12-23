@@ -18,9 +18,12 @@ and DLC written as engine code, no spec notes, the inherited schemas, the source
 owner has yet to rule on). Oblivion work is redone from the data before anything is added
 on top: no session has a copy of the game, no capture plugin, parity-lab scenario or smoke
 scenario exists for it, and a fact about it is `[hypothesis]` until a source or a run in
-the original says otherwise. Open, for the owner to rule on (#32, #33; a session does not
-settle them): UESP's gameplay pages as a source of values, xEdit's TES4 definitions,
-Oblivion Remastered.
+the original says otherwise. Sources ruled on by the owner on 2026-12-23 (LEGAL.md,
+"Sources we use", #33): UESP's pages on how the game plays (formulas and the constants in
+them) are a source, each use cited by page, which does not lift the rules on game text and
+tables of record values; xEdit's TES4 definitions are documentation on the same terms as
+its New Vegas ones. Still open, for the owner (a session does not settle them): Oblivion
+Remastered as a source (#32), and commit 942ce2a's missing sign-off (#33).
 
 **Read first, for New Vegas** (everything else under `docs/handoff/` is New Vegas's, written
 for NVForever):
@@ -48,7 +51,9 @@ and nothing is built: engine code written from its public documentation, never i
   Never invent offsets, opcodes or field meanings.
 - No copied game text or record values, from the data or from a wiki that quotes it (#27,
   #28); no quest or DLC logic in engine code: the load order's records and scripts drive the
-  game (owner decision 2026-12-22, #29).
+  game (owner decision 2026-12-22, #29). The one exception: the handful of records below
+  FormID `0x800` that the original engine itself relies on (the player, the currency, the
+  lockpick and the like) may be named, in both games (owner decision 2026-12-23, #29; LEGAL.md).
 - Ship no game data. Goldens and game-derived dumps stay private and are never committed
   (`.gitignore` blocks game files).
 - Work in layer order (docs/design/layer1.md … layer5.md; Layers 1–5 are done, Layers 6–7 are

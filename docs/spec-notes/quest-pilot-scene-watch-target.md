@@ -1,6 +1,6 @@
 # Quest Pilot scene-watching near a talk target
 
-- [observed in TES4Forever] The #5187 Birds of a Feather trace shows Gloria
+- [observed in NVForever] The #5187 Birds of a Feather trace shows Gloria
   speaking INFO 0x0012411B during the talk approach. Pilot passed the
   Silver Rush guards 0.94 seconds later and VMS29a reached failure stage 200.
 - [design] A peaceful approach can pause for a scene involving its own

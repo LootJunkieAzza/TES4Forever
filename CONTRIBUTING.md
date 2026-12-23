@@ -60,9 +60,12 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    - **nv-rs**: don't open it, not even for format facts. Its own policy admits leaked
      debug symbols and translated decompiled code.
    - **niftools `nif.xml`** and **xEdit's definitions**: read them as documentation. Don't
-     generate code from them. (Whether xEdit's TES4 definitions and UESP's gameplay pages,
-     as a source of values, are allowed for Oblivion is with the owner: #33. Ask on the
-     issue before building on either.)
+     generate code from them. xEdit's Oblivion (TES4) definitions fall under the same
+     terms as its New Vegas ones (owner decision 2026-12-23, #33).
+   - **UESP's pages on how the game plays** (formulas and the constants in them) are a
+     source, each use cited by page (owner decision 2026-12-23, #33; LEGAL.md, "Sources
+     we use"). That does not lift rules 5 and 8: game text, and tables of what the
+     records hold, are read from the load order, not from a wiki.
 5. **Take the original's text from the screen, never from the program.** Words the game
    shows that are not in its data files (built-in labels, a terminal's header) are read
    from the load order when it has them. Otherwise a word seen on the original's screen
@@ -103,7 +106,10 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    on one quest, NPC, item or place picked out by FormID, EditorID or name. Decide by
    what the record says (its type, flags, fields, script), so that mods and translations
    work. Test aids and pilot routes may name the records they drive; the game a player
-   runs may not.
+   runs may not. The exception is the handful of records in the reserved range below
+   FormID `0x800` that the original engine itself relies on (the player, the currency,
+   the lockpick and the like): those may be named, in both games (owner decision
+   2026-12-23, #29; LEGAL.md).
 11. **Say how an `[observed: Oblivion.esm …]` (or `FalloutNV.esm`) fact was read**: the
    tool (`fnvtool`, the Construction Set or G.E.C.K., xEdit) and the record, so a reviewer can check it on their own copy.
 

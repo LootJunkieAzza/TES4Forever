@@ -1,6 +1,6 @@
 # Quest Pilot walks and talking activators
 
-- [observed in TES4Forever] In the [#5275 REPCONN trace](https://github.com/LootJunkieAzza/NVForever/issues/5275),
+- [observed in NVForever] In the [#5275 REPCONN trace](https://github.com/LootJunkieAzza/NVForever/issues/5275),
   the intercom at the locked RocketLabTop door spoke for Chris Haversam. Pilot
   ended the walk on the RocketLabMid side because the conversation's actor
   matched Chris. The chain subsequently reached the VMS01 stage-20 check at

@@ -1614,7 +1614,7 @@ only in the walk test and on the player's body. All rules here are engine choice
   the walker kept the heading it sat down with and the body snapped half about in one
   frame). The conversation turn (`dialogue_look.rs`, `speech_look.rs`) is unchanged
   (eased, about 150°/s).
-- **Measured** [observed in TES4Forever, the residents smoke test, `turn summary` line]:
+- **Measured** [observed in NVForever, the residents smoke test, `turn summary` line]:
   the fastest turn of a drawn resident between two frames was 720°/s with 2 frames over
   270°/s before, 180°/s with none after.
 - **Not done**: weapon-stance turn clips (`1hpturnleft.kf`, …; the player's body picks
@@ -1790,7 +1790,7 @@ stopped and started, as Victor's walk had before #258). Code:
   runs at its walk's pace (ghost people, both kinds of hologram); before, TES4Forever gave
   such creatures the people's 344. The lakelurk does have a run clip, which the table
   above misses: `mirelurkking\locomotion\mtfastforward.kf`, sequence `Fastforward`, 355.95
-  units/s [observed: `fnvtool actor locomotion`, 2026-10-25; observed in TES4Forever: its
+  units/s [observed: `fnvtool actor locomotion`, 2026-10-25; observed in NVForever: its
   log loads it as FastForward 355.9 u/s], so its 358 is the whole run clip pace (1.01)
   and the special run built for it on 2026-10-25 (`Share::bare_run`, 358) is gone.
   Exceptions to the share: cazadors 0.70 (the
@@ -2071,7 +2071,7 @@ stopped and started, as Victor's walk had before #258). Code:
   out: that set is their alert look [design]. With the stance a dog that stopped at the
   player (body gap 5–17 units, measured from the posed torso, `npc_combat`) was 27–42
   away moments later, past the 24-unit hit gap, and ran in again: 7 blows instead of 15
-  in smoke `combat-dogs` [observed in TES4Forever, 2026-10-16; hypothesis: the dog's aim
+  in smoke `combat-dogs` [observed in NVForever, 2026-10-16; hypothesis: the dog's aim
   pose holds its torso further back than its idle].
   - Which creatures [observed: `Fallout - Meshes.bsa` listing]: the 25 creature folders
     with `h2haim.kf` at their root, all with `h2hequip.kf` and `h2hunequip.kf` except
@@ -2108,7 +2108,7 @@ stopped and started, as Victor's walk had before #258). Code:
     IDLE record of its own for a warning (its IDLEs are barks, growl, sit, sniff, look,
     hit reactions and getting up) [observed: `fnvtool esm inventory`]; whether the
     original plays `h2haim.kf` while a coyote warns is not measured (observer check 58).
-  - **The slide** (issue #1073) [observed in TES4Forever, smoke `crippled-limp-creature`
+  - **The slide** (issue #1073) [observed in NVForever, smoke `crippled-limp-creature`
     on main, 2026-10-31]: the coyote "attacks the player on the run from 247 units
     (closing at 503 units/s)", and its blow clips (`h2hattackleft.kf`,
     `h2hattackpower.kf`, `h2hattackforwardpower.kf` …) key every bone, legs included,
@@ -2129,7 +2129,7 @@ stopped and started, as Victor's walk had before #258). Code:
     fast backward clip (`mtbackrward.kf` and `h2hbackward.kf` only) [observed]; creatures
     are moved facing their way (`nav::show_actor`: no strafing for creatures), so this
     is not met by turning alone.
-  - **Setting off within a fade** (issue #1073) [observed in TES4Forever, smoke
+  - **Setting off within a fade** (issue #1073) [observed in NVForever, smoke
     `coyote-warn-charge` with the count above, 2026-10-31]: eight coyotes around the
     warning spot were logged moving at 50-85 units/s on `TurnLeft`, `TurnRight` or
     `Idle`, 183 actor frames in 45 s: a walk asked for while the blend faded into a
@@ -2364,7 +2364,7 @@ as their clips.
   units over 1.6 s (`combat::LUNGE`) went, as the clip gives the same.
 - Before: the clips' travel less its average stayed in the pose and the actor did not
   move: the Deathclaw's model ran up to 345 units ahead of its collision and slid back to
-  where it started [observed in TES4Forever: owner 2026-10-30; the numbers from the clip].
+  where it started [observed in NVForever: owner 2026-10-30; the numbers from the clip].
 - Not carried: other clips with root travel (idles such as the deathclaw's
   `specialidle_cageexit`, getting up, furniture) keep §8.2's rule.
 - **Smoke**: `deathclaw-lunge-carries` (a deathclaw set on the player south of
@@ -2778,7 +2778,7 @@ weapon damage [hypothesis].
   `dynamicidle_chairsit.kf`, `dynamicidle_sitstool.kf`, `chair_forwardenter.kf`]: before,
   the node went back to its bind transform (its place under the right hand) while hung
   from the pelvis or spine, and a seated settler's holstered pistol was off his hip at a
-  wrong angle [observed in TES4Forever, owner's playtest 2026-10-11; fixed: the pistol is
+  wrong angle [observed in NVForever, owner's playtest 2026-10-11; fixed: the pistol is
   at the hip on the stool 00106192].
 - **Flags**: `--actor-weapons none|holstered|drawn` (default `holstered`) and the test aid
   `--actor-weapon-test <s>` (draw, hold `<s>` seconds, holster, hold, repeat; each actor
@@ -3276,7 +3276,7 @@ turn is made against (§12.3): yaw to either side of straight ahead, pitch up an
   the side rather than turning it [design, #7148: a barkeeper leaning on the bar of the
   Atomic Wrangler had his head twisted sideways towards the player; observed in a player
   report, 0.9.2]. `SpecialIdle_barkeeper03` leans that bone 30° to 55° over its loop, so
-  a barkeeper's turn narrows to about 22° at the deepest [observed in TES4Forever: smoke
+  a barkeeper's turn narrows to about 22° at the deepest [observed in NVForever: smoke
   `barkeepers-out-of-step`, the lean lines]. Whether the original lets a leaning actor head-track: [observer
   check](../handoff/observer-checks/7148-barkeeper-idles.md).
 - **Lying down**: an actor whose bone above the chain leans more than 60° from upright

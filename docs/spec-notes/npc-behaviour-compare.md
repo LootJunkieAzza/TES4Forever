@@ -1165,7 +1165,7 @@ Re-read for GetFurnitureMarkerID of a six-hour Gomorrah capture from a sandbox c
     so something else may have started the fight [hypothesis].
   - The scene needs the player hidden and out of combat before the ambusher exists.
 
-### 15.10 Ours: a patrol interrupted by a fight (#2013) [observed in TES4Forever]
+### 15.10 Ours: a patrol interrupted by a fight (#2013) [observed in NVForever]
 
 A build of NVForever at c27661b55, smoke scenes, the engine's own log lines. Oliver Swanick
 (vNiptonSurvivorREF) was on his patrol vNiptonSurvivorCelebrate01 in Nipton: three

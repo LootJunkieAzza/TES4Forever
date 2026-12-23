@@ -138,7 +138,7 @@ actor-behaviour.md §1 (packages that send actors to furniture), ai-observer.md 
   special idles while standing. Under `GetFurnitureMarkerID == 22` the group
   `NonSitFurniture` picks by `IsCurrentFurnitureObj` (§8.1). A leaf there with no
   `GetSitting` condition is chosen whatever the phase, so its clip gets the actor on and
-  is its loop: the BarKeep's `SpecialIdle_barkeeper03` both ways [observed in TES4Forever,
+  is its loop: the BarKeep's `SpecialIdle_barkeeper03` both ways [observed in NVForever,
   #7148, see §7]. The Pitt's `DLCPittSlaveDynamicIdle` asks `GetSitting == 1` and is a
   loop only, with no getting-on clip [observed: §3 above, #5844]. A work spot that no
   leaf names has no clip at all [observed: the tree's shape; which of the 30 bases these
@@ -307,7 +307,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
   minutes; observed in a player report, 0.9.2]. Walked up to furniture whose getting-on
   clip is the loop itself (BarKeep: `SpecialIdle_barkeeper03` both ways), that clip
   starts at the same place and ends at the loop's beginning (`loop_start`; log: `… (the
-  loop gets it on)`) [design; observed in TES4Forever, smoke `barkeepers-out-of-step`
+  loop gets it on)`) [design; observed in NVForever, smoke `barkeepers-out-of-step`
   before this: on a fresh `--cell FreesideAtomicWrangler` load both Garrets walked on
   0.26 s apart]. After any other getting-on clip the loop starts at its beginning, where
   that clip ends. Whether the original offsets or varies them: [observer check](../handoff/observer-checks/7148-barkeeper-idles.md).
@@ -385,7 +385,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
   TES4Forever]), and the rules are a seat's: movement, jumping and collision off, weapon
   away, up again on a movement control or Activate, standing at the entry point
   afterwards. Scripts see `GetSleeping` 2, 3 and 4 for the player and `GetSitting` 0.
-  - **The loop lies on its side** [observed in TES4Forever on that bed: the pelvis faces
+  - **The loop lies on its side** [observed in NVForever on that bed: the pelvis faces
     along the mattress, one side down, knees drawn up, a hand by the face].
   - **First-person view** (`player_body::lying_view`), the same with the body drawn or
     not: the view keeps its place in the body's own frame (its pelvis's turn since the
@@ -400,7 +400,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
     leaning one (what the crosshair and scripts use).
   - **Third-person view**: the camera's pivot is lifted up to 40 units above the head as
     the body lies back; left by the head, the camera's way round the body ran into the
-    bed and the picture was the inside of the mattress [observed in TES4Forever].
+    bed and the picture was the inside of the mattress [observed in NVForever].
   - The crosshair lying down is rarely on the bed, so Activate with nothing under it
     gets up (§5 item 9).
 - **Scripts.** While a use lasts, `GetSitting` / `GetSleeping` give 2, 3 and 4 for the
@@ -456,7 +456,7 @@ Code: `engine/nvforever/src/furniture.rs` (actors and the player), `nvf_play::fu
   it (the bed is then "in use"), and actors choosing furniture by themselves (AI
   packages).
 
-Seen on the owner's install, 2026-10-10 [observed in TES4Forever, not in the original
+Seen on the owner's install, 2026-10-10 [observed in NVForever, not in the original
 game]:
 
 - `--cell Goodsprings --play --npc-sit EasyPeteRef=0010634A:14`: Easy Pete walks to his

@@ -228,7 +228,7 @@ Owner request 2026-10-11: "add attack animations so NPCs aim, fire and bite visi
   36 [observed: `2haattackloop.kf`, `2hafastforward.kf`, 2026-10-19], so a fighter firing
   on the move holds its gun where the shots put it while its legs run. Before, a Powder
   Ganger running with a 9mm SMG showed the plain armed run: its 0.17 s attack clip
-  faded in and out with each shot and never reached full weight [observed in TES4Forever:
+  faded in and out with each shot and never reached full weight [observed in NVForever:
   owner's playtest 2026-10-19].
 
 ## 10. Being attacked, allies, styles and sights (playtest list 2026-10-11)
@@ -1601,7 +1601,7 @@ animation combos". The player's swings already follow the attack clips' `a:` tex
 - **Creatures** take, on a combo, the clip whose name is `h2h` + the group named
   (`h2hattackleft.kf`, `h2hattackleft_mid.kf`) first where their clips carry an `a:` key;
   otherwise they keep taking their clips in turn (§9). The Goodsprings dogs' clips chain
-  [observed in TES4Forever: smoke `combat-dogs` 2026-10-16, 6 of their blows went on combos].
+  [observed in NVForever: smoke `combat-dogs` 2026-10-16, 6 of their blows went on combos].
 - **People's power attacks** (built 2026-10-20; rules in
   docs/spec-notes/combat-rules.md §10.1): a melee decision to attack is a power attack
   by the style's Power Attack % Chance with its recoil/stagger and unconscious bonuses;
@@ -1945,7 +1945,7 @@ its blows), `crippled-torso-arms` (the player is held).
 
 - **Pace**: a feral ghoul (CrFeralGhoul1A: Speed Mult 100, scale 1) ran at 269 units/s by
   the cazador-fitted 0.70 of its clip pace, below the player's 344, so a running player
-  left it behind [observed in TES4Forever: smoke `combat-ghoul-lunge`]. The owner's guess,
+  left it behind [observed in NVForever: smoke `combat-ghoul-lunge`]. The owner's guess,
   25 % faster (336), was built as a type share until 2026-10-25 [design: owner]; then the
   original was measured: a feral ghoul runs at its whole clip pace, 384 (charges of 388
   and 393 on the Searchlight Airport runway, actors.md §8.10) [observed], faster than the
@@ -1971,7 +1971,7 @@ its blows), `crippled-torso-arms` (the player is held).
   its strike distance; otherwise it keeps running and strikes with ordinary blows, whose
   clips do not stop its legs. Before, a feral ghoul lunged from 223 units at a player
   running backwards (273 units/s), stopped at the body in the clip's first frames, missed,
-  and needed about 3 s to catch up [observed in TES4Forever: smoke
+  and needed about 3 s to catch up [observed in NVForever: smoke
   `melee-chases-backing-player`, 5 of 8 blows landed, 2026-12-10]. A standing target, or
   one coming at it or moving across, is lunged at as before.
 - **A target backing away is chased to its body** (`npc_combat::chase_stop`, #6101)
@@ -1980,7 +1980,7 @@ its blows), `crippled-torso-arms` (the player is held).
   body, not to its strike distance, so a blow begun within reach still finds the target
   there at its `Hit` key. A standing target, or one coming at it, sets the usual stop. Before,
   the feral ghoul stopped about 120-138 units behind a player running backwards, began its
-  combo blows from 125-141 units (reach 138) and 4 of 9 missed [observed in TES4Forever:
+  combo blows from 125-141 units (reach 138) and 4 of 9 missed [observed in NVForever:
   smoke `melee-chases-backing-player`, 2026-12-11]; with the change 0 of 9 missed, the
   player hit 8 times. An ordinary blow's hit time (`attack_anims::AttackTimes::hit`) is no longer taken
   from a power attack's clip: after the ghoul's lunge (hit at 0.67 s) its blow on the run
@@ -2021,7 +2021,7 @@ the seconds on the way to cover (`… s of it on the way to new cover`); smoke
 ### 18.7 A recorded fight (item 45)
 
 Smoke launch `ncr-fiends` (six NCR troopers against Cook-Cook and four Fiends, the
-player unseen), read per fighter from the log [observed in TES4Forever, 2026-10-23, one
+player unseen), read per fighter from the log [observed in NVForever, 2026-10-23, one
 run; resolved in 43 s, 4 NCR and 2 Fiends dead]:
 
 | What | Seen | Done |

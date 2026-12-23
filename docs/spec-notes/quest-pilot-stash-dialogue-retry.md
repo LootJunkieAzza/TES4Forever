@@ -1,6 +1,6 @@
 # Quest Pilot carry-weight dialogue retry
 
-- [observed in TES4Forever] The [#5357 Happy Trails trace](https://github.com/LootJunkieAzza/NVForever/issues/5357)
+- [observed in NVForever] The [#5357 Happy Trails trace](https://github.com/LootJunkieAzza/NVForever/issues/5357)
   shows Pilot stashing before Jed's departure choice, then replaying a stage-20
   milestone and an earlier branch after the quest had advanced to stage 30.
 - [design] If stashing meets the weight condition, Pilot leaves and reopens

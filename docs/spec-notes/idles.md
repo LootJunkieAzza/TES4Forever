@@ -397,7 +397,7 @@ words, with where ours stands:
   or the idle is over, the objects are taken away. Log: `anim object: <actor> holds
   <model> on <bone> (<ANIO>, idle <IDLE>)`, and `anim objects summary: … objects drawn
   for … idles played, … could not be drawn` at the end.
-- Seen in TES4Forever, 2026-10-11 [observed in TES4Forever]: Chet (GSChetRef) at his
+- Seen in TES4Forever, 2026-10-11 [observed in NVForever]: Chet (GSChetRef) at his
   `GobSweep` idle marker in GSGeneralStore plays `LooseSweeping` and holds the broom in
   both hands, its head on the floor; Sunny Smiles asked to play `NPCSmokingIdle` (test
   aid `play_idle:SunnyRef:NPCSmokingIdle`) is given `aocigarette.nif` on `Bip01 R Hand`

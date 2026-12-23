@@ -603,7 +603,7 @@ tracks that are not transforms) on `Fallout - Meshes.bsa` and `Update.bsa`.
 - NPCs (`nvforever::weapons`, since 2026-10-16): the same rest pose, the end of the
   stance's equip clip's `Weapon` track, while the weapon hangs from the drawn bone
   (`BlendPlayer::set_rest`); holstered, the bind transform. Before, an NPC's flamer was
-  turned in the hand and the left hand missed it [observed in TES4Forever: owner's
+  turned in the hand and the left hand missed it [observed in NVForever: owner's
   playtest 2026-10-16, Cook-Cook]. Rendered [observed: screenshots of Cook-Cook with
   `--actor-weapons drawn`, kept privately]: the flamer is held forward, the right hand
   on the rear grip and the left on the top handle; before the change it hung turned
@@ -671,7 +671,7 @@ tracks that are not transforms) on `Fallout - Meshes.bsa` and `Update.bsa`.
   [observed: screenshots of Cook-Cook, kept privately]: holstered, the tank on his back
   and empty hands; with `--actor-weapons drawn`, the flamer in both hands and the tank
   still on the back. Before, the holstered flamer hung whole, tank included, from the
-  hand bone (the `2hh` holster bone is `Bip01 R Hand`) [observed in TES4Forever: owner,
+  hand bone (the `2hh` holster bone is `Bip01 R Hand`) [observed in NVForever: owner,
   2026-10-16].
 - The round seen in the weapon, `##NifRound` [observed: `fnvtool nif nodes` over the
   game's and the DLCs' archives; `fnvtool nif decode` of the clips, 2026-11-14, #2470]:
@@ -843,7 +843,7 @@ track) on `Fallout - Meshes.bsa` and `Update.bsa`.
   round from `Fire` to `Loop` while they come no more than 0.25 s apart, then plays out.
   Cook-Cook's flamer plays `2hhattackspin2.kf` (1.33 s on the owner's install).
   Started again at each shot, the clip pulled the arms and shoulders back to its start
-  many times a second, which looked like recoil [observed in TES4Forever: owner's playtest
+  many times a second, which looked like recoil [observed in NVForever: owner's playtest
   2026-10-16]. Run (smoke `cook-cook-flamer`): 4 clip starts and 10 shots carried on
   by a running clip in 40 s.
 - Where the parts rest [observed unless tagged; measured 2026-10-20 with

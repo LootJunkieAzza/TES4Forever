@@ -1,6 +1,6 @@
 # Quest Pilot walkthrough weapon choice
 
-- [observed in TES4Forever] The #5185 Gun Runners' Arsenal trace shows Pilot
+- [observed in NVForever] The #5185 Gun Runners' Arsenal trace shows Pilot
   replacing the walkthrough's equipped challenge weapons on the first
   combat frame.
 - [design] A weapon selected by a walkthrough call remains in use while

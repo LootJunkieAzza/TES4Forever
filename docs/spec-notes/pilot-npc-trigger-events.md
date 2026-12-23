@@ -1,6 +1,6 @@
 # Quest Pilot NPC trigger events
 
-- [observed in TES4Forever] TES4Forever validation recorded the balcony trigger firing when
+- [observed in NVForever] TES4Forever validation recorded the balcony trigger firing when
   an NPC left through a load door. See the trace in
   [issue #5277](https://github.com/LootJunkieAzza/NVForever/issues/5277).
 - [design] For NPC enter and leave steps, the pilot waits on the runtime's

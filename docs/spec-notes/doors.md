@@ -82,7 +82,7 @@ Design: docs/design/navmesh.md §6.1 (doors and actors following paths). Code:
   as fnv-sim already did]. Lock data means locked at the start [hypothesis, fnv-sim].
   The door's clock follows the simulation's open flag, so a script's `SetOpenState` or
   `Activate` moves it too (the Novac motel bathroom door 0x000CD3F1 has an OnActivate
-  script, SCPT 0x001777EC, whose `Activate` toggles it [observed in TES4Forever's runtime]).
+  script, SCPT 0x001777EC, whose `Activate` toggles it [observed in NVForever's runtime]).
 - **A door flagged Open by Default starts open** in the simulation and is drawn and
   collides open [hypothesis from the flag's name; a gate so flagged let the player drop
   through it, physics.md §4]. The shared collision rule `fnv_phys::ref_collision` still
