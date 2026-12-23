@@ -211,7 +211,7 @@ impl SkinShown {
     /// Whether a shape of the plain parts shows the skin; `None` while a part is not
     /// prepared yet. Texture swaps (`ActorCtx::part_swapped`) are not looked at: a swap
     /// that gives a shape the skin texture has it made when drawn.
-    fn shown(&self, ctx: &mut ActorCtx) -> Option<bool> {
+    fn shown(&self, ctx: &mut ActorCtx, world: &ActorWorld) -> Option<bool> {
         use fnv_actor::resolve::{worn_skin, worn_skin_for_slot, WornSkin};
         let mut shown = false;
         for (model, given, armor, slots) in &self.parts {
@@ -220,7 +220,7 @@ impl SkinShown {
             }
             let Some(part) = ctx.part(model) else { continue };
             let worn = |t: Option<&str>| {
-                let kind = if self.tes4 { worn_skin_for_slot(*slots)? } else { worn_skin(t)? };
+                let kind = if self.tes4 { worn_skin_for_slot(*slots, t, &world.actors)? } else { worn_skin(t)? };
                 match kind {
                     WornSkin::Body => self.body.as_deref(),
                     WornSkin::Hand => self.hand.as_deref(),
@@ -483,7 +483,7 @@ impl ReadAhead {
             // A skin no drawn shape shows: drawing does not ask for its offset. Until the
             // parts are prepared that is not known: queued once they are (the NPC waits
             // for its parts anyway, `parts_ready`).
-            match skin.as_ref().map(|s| s.shown(ctx)) {
+            match skin.as_ref().map(|s| s.shown(ctx, world)) {
                 Some(Some(false)) => continue,
                 Some(None) => {
                     offsets_ready &= self.unseen;

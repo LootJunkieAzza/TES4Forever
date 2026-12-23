@@ -198,46 +198,6 @@ pub fn paired_normal_map(vfs: &fnv_vfs::Vfs, skin: bool, texture: &str, normal: 
         .or_else(|| skin_normal_map(skin, texture, |p| vfs.exists(p)))
 }
 
-/// Match `Scb` node prefix on the shape or its ancestors
-/// [observed: 2026-12-22, TES IV: Oblivion GOTY Deluxe 1.2.0416 (GOG),
-/// `Oblivion - Meshes.bsa` (v103, flags `0x787`): 18/60 of the first 60 lowercase path-sorted weapon NIFs
-/// contain `Scb` or `Scb:` strings].
-pub fn scabbard_node(name: &str) -> bool {
-    name.split(':').next().is_some_and(|prefix| prefix.eq_ignore_ascii_case("Scb"))
-}
-
-pub fn weapon_part_visible(never: bool, scabbard: bool, in_hand: bool, enabled: bool) -> bool {
-    enabled && !(never || scabbard && in_hand)
-}
-
-/// TES4 skeleton mounts supply missing transitions only when the clip
-/// provides no distinct attachment points.
-pub fn weapon_mount_pair(
-    oblivion: bool,
-    pair: (String, String),
-    has_bone: impl Fn(&str) -> bool,
-    resolve: impl FnOnce() -> Option<(&'static str, &'static str, &'static str)>,
-) -> (String, String) {
-    if !oblivion || pair.0 != pair.1 {
-        return pair;
-    }
-    if let Some((primary, fallback, held)) = resolve() {
-        // [observed: 2026-12-22, TES IV: Oblivion GOTY Deluxe 1.2.0416 (GOG),
-        // `Oblivion - Meshes.bsa`: `skeleton.nif`, `skeletonbeast.nif`, and
-        // `_1stperson\skeleton.nif` define `SideWeapon`, `BackWeapon`, `Torch`, and
-        // `Bip01 L Forearm`.]
-        let mount = match primary {
-            "WeaponHip" => "SideWeapon",
-            "WeaponBack" => "BackWeapon",
-            other => other,
-        };
-        if let Some(rest) = [mount, primary, fallback].into_iter().find(|n| has_bone(n)) {
-            return (rest.to_owned(), if has_bone(held) { held.to_owned() } else { pair.1 });
-        }
-    }
-    pair
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct PreparedPart {
     pub shapes: Vec<PartShape>,

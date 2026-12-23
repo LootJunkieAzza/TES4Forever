@@ -548,7 +548,7 @@ fn apply_property(file: &NifFile, dec: &Decoded, r: i32, p: &mut Props) {
             {
                 p.hair = true;
             }
-            // TES4 Oblivion body/clothing NIFs mark exposed skin shapes with an
+            // [hypothesis] TES4 Oblivion body/clothing NIFs mark exposed skin shapes with an
             // NiMaterialProperty named "skin" instead of BSShaderPPLightingProperty
             // shader_type 14.
             if !p.shader

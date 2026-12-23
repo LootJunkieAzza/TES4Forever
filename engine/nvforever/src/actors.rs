@@ -577,7 +577,7 @@ pub fn part_uses(a: &Appearance, world: &ActorWorld, ctx: &mut ActorCtx, stats: 
                 );
             }
         }
-        let (worn_skin, skin_lookup) = skin_textures(&part, p.texture.as_deref(), p.role == "armor", |t| a.worn_skin_texture_for_part(p.slots, t, world.actors.tes4));
+        let (worn_skin, skin_lookup) = skin_textures(&part, p.texture.as_deref(), p.role == "armor", |t| a.worn_skin_texture_for_part(p.slots, t, &world.actors));
         for (i, t) in worn_skin.iter().enumerate() {
             if let Some(t) = t.filter(|t| part.shapes[i].base_texture().map(fnv_vfs::texture_path) != Some(fnv_vfs::texture_path(t))) {
                 materials[i] = ctx.material_with_texture(&p.model, &part, i, t);

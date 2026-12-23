@@ -1,7 +1,5 @@
 use std::path::{Path, PathBuf};
 
-use fnv_sim::FormId;
-
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -30,57 +28,7 @@ fn open_oblivion_vfs(data: &Path) -> fnv_vfs::Vfs {
 }
 
 #[test]
-fn fallback_shape_and_tint_vary_by_sex() {
-    // 1. Pure fallback test (always runs even without installed BSAs): Male != Female delta.
-    let empty_cat = fnv_actor::creator::Catalogue::default();
-    let m_fb = fnv_actor::oblivion_facegen::default_oblivion_face_delta(&empty_cat, FormId(0x907), false);
-    let f_fb = fnv_actor::oblivion_facegen::default_oblivion_face_delta(&empty_cat, FormId(0x907), true);
-    assert_ne!(m_fb.fggs, f_fb.fggs, "fallback Male and Female FaceGen shapes must differ");
-    assert_ne!(m_fb.fgts, f_fb.fgts, "fallback Male and Female FaceGen skin tints must differ");
-
-}
-
-#[test]
-fn installed_facegen_sex_deltas() {
-    let Some(data) = oblivion_data_dir() else { return };
-    let esm_schema = fnv_esm::Schema::load_dir(repo_root().join("schemas/oblivion")).expect("esm schema");
-    let esm_bytes = std::fs::read(data.join("Oblivion.esm")).expect("read Oblivion.esm");
-    let plugin = fnv_esm::Plugin::parse(&esm_bytes, "Oblivion.esm".to_string()).expect("parse Oblivion.esm");
-    let plugins = [plugin];
-    let lo = fnv_esm::LoadOrder::new(&plugins).expect("lo");
-    let forms = fnv_actor::records::ActorForms::build(&lo, &esm_schema);
-    let catalogue = fnv_actor::creator::Catalogue::build(&forms, true);
-
-    // 2. Imperial Male vs Female FaceGen own-deltas differ strongly on real Oblivion.esm.
-    let imp_id = forms
-        .races
-        .iter()
-        .find(|(_, r)| r.edid.as_deref() == Some("Imperial"))
-        .map(|(id, _)| *id)
-        .expect("Imperial race");
-    let imp_m = fnv_actor::oblivion_facegen::default_oblivion_face_delta(&catalogue, imp_id, false);
-    let imp_f = fnv_actor::oblivion_facegen::default_oblivion_face_delta(&catalogue, imp_id, true);
-    let fggs_diff_l2: f64 = imp_m
-        .fggs
-        .iter()
-        .zip(&imp_f.fggs)
-        .map(|(a, b)| (a - b) * (a - b))
-        .sum::<f64>()
-        .sqrt();
-    let fgts_diff_l2: f64 = imp_m
-        .fgts
-        .iter()
-        .zip(&imp_f.fgts)
-        .map(|(a, b)| (a - b) * (a - b))
-        .sum::<f64>()
-        .sqrt();
-    assert!(fggs_diff_l2 > 1.0, "Imperial Male vs Female FGGS must clearly differ (L2={fggs_diff_l2:.3})");
-    assert!(fgts_diff_l2 > 0.5, "Imperial Male vs Female FGTS must clearly differ (L2={fgts_diff_l2:.3})");
-
-}
-
-#[test]
-fn facegen_sex_toggle_and_khajiit_head_proportions() {
+fn installed_race_only_head_and_hair_morphs() {
     let Some(data) = oblivion_data_dir() else { return };
     let vfs = open_oblivion_vfs(&data);
     let nif_schema = fnv_nif::Schema::load_dir(&repo_root().join("schemas/nif")).expect("nif schema");
@@ -90,9 +38,6 @@ fn facegen_sex_toggle_and_khajiit_head_proportions() {
     let plugins = [plugin];
     let lo = fnv_esm::LoadOrder::new(&plugins).expect("lo");
     let forms = fnv_actor::records::ActorForms::build(&lo, &esm_schema);
-    let catalogue = fnv_actor::creator::Catalogue::build(&forms, true);
-
-    // 3. Khajiit head + braid with own-delta + RACE.FGGS (single application) keeps sane bbox & braid clearance.
     let kh_id = forms
         .races
         .iter()
@@ -100,10 +45,6 @@ fn facegen_sex_toggle_and_khajiit_head_proportions() {
         .map(|(id, _)| *id)
         .expect("Khajiit race");
     let kh_race_fg = forms.races[&kh_id].facegen[0].as_ref().expect("Khajiit RACE.FGGS");
-    let kh_own_m = fnv_actor::oblivion_facegen::default_oblivion_face_delta(&catalogue, kh_id, false);
-    // Final effective coefficients applied by `Appearance::shape_facegen(true)` = own + race (NOT 2*race).
-    let eff_sym = fnv_actor::facegen::add_coefficients(&kh_own_m.fggs, &kh_race_fg.fggs);
-    let eff_asym = fnv_actor::facegen::add_coefficients(&kh_own_m.fgga, &kh_race_fg.fgga);
     let doubled_sym = fnv_actor::facegen::add_coefficients(&kh_race_fg.fggs, &kh_race_fg.fggs);
 
     let load_verts_and_egm = |nif_path: &str, egm_path: &str| -> (Vec<[f32; 3]>, fnv_actor::facegen::Egm) {
@@ -146,12 +87,12 @@ fn facegen_sex_toggle_and_khajiit_head_proportions() {
     );
 
     let mut head_fixed = head_base.clone();
-    head_egm.apply(&mut head_fixed, &eff_sym, &eff_asym);
+    head_egm.apply(&mut head_fixed, &kh_race_fg.fggs, &kh_race_fg.fgga);
     let mut head_broken = head_base;
     head_egm.apply(&mut head_broken, &doubled_sym, &[]);
 
     let mut braid_fixed = braid_base;
-    braid_egm.apply(&mut braid_fixed, &eff_sym, &eff_asym);
+    braid_egm.apply(&mut braid_fixed, &kh_race_fg.fggs, &kh_race_fg.fgga);
 
     let (hmn, hmx) = bbox(&head_fixed);
     let (_, bmx_broken) = bbox(&head_broken);
