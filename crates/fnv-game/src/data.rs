@@ -4519,7 +4519,10 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
                             // pass it through `lo.to_global` (which would strip the top byte!).
                             // `GameData::build` resolves these FourCCs to their canonical `MGEF`
                             // `FormId`s once all `MGEF` `EDID`s are indexed.
-                            v.as_ref().and_then(hexid).map(FormId)
+                            // The Oblivion schema gives it as a plain 32-bit number [documented:
+                            // xEdit's TES4 EFID, docs/spec-notes/oblivion-records.md §14]; the
+                            // hex form is what a schema that calls it a FormID yields.
+                            v.as_ref().and_then(|v| hexid(v).or_else(|| v.as_u64().and_then(|n| u32::try_from(n).ok()))).map(FormId)
                         } else {
                             fid(v)
                         };

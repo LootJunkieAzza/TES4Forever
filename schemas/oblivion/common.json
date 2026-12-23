@@ -1321,12 +1321,9 @@
     },
     "EFID": {
       "name": "Magic Effect Code",
-      "type": {
-        "array": "u8",
-        "count": 4
-      },
+      "type": "u32",
       "confidence": "documented",
-      "note": "Shared EFID subrecord The magic effect's four-character code, not a FormID (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
+      "note": "Shared EFID subrecord The magic effect's four-character code, read as one 32-bit number as xEdit does; not a FormID (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "EFIT": {
       "name": "Effect Item",

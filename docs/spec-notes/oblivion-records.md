@@ -482,13 +482,15 @@ effect item `EFIT` and `SCIT`; and the two condition forms after §13.
 | Entry | Was | Is, by xEdit's TES4 definitions |
 |---|---|---|
 | `MODB` | four unknown bytes | the model's bound radius, one float |
-| `EFID` | a FormID | the magic effect's four-character code |
+| `EFID` | a FormID | the magic effect's four-character code, as one 32-bit number |
 | `XESP` | two flags | the parent and one yes/no (the opposite of the parent's state) |
 | `SCHR` | a 16-bit type and 16 bits of flags ("Enabled") | a 32-bit type: object, quest or effect |
 | `SLSD` | variable types 0 to 5 (the higher ones the New Vegas script extender's) | one yes/no byte: the variable is an integer |
 
-None of these changes what the game does: the model loader and the magic code read `MODB`
-and `EFID` from the raw bytes; the script reader finds the same type names as before; and
+None of these changes what the game does: the model loader reads `MODB` from the raw
+bytes; the effect loader in `fnv-game` read `EFID` through the schema as a FormID's
+number and now accepts the plain number too (one line of code, found by its tests); the
+script reader finds the same type names as before; and
 the loader already treats every Oblivion script as enabled, in code, because the flag is
 New Vegas's. An Oblivion reference's "pop in" flag now always reads as off.
 
