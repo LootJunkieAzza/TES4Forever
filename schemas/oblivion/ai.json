@@ -195,8 +195,8 @@
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 PACK.PSDT (7716 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 PACK.PSDT (7716 occurrences across official Oblivion plugins, 8 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PTDT": {
           "name": "Target 1",
@@ -545,8 +545,8 @@
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 CSTY.CSAD (71 occurrences across official Oblivion plugins, 84 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CSTY.CSAD (71 occurrences across official Oblivion plugins, 84 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     }

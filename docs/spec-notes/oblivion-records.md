@@ -5,7 +5,7 @@ records hold, held against a public description. The container (records, groups,
 subrecords, compression) is in [esm.md](esm.md), written for New Vegas; what differs in
 Oblivion's files is not yet in a note. This note is the first pass asked for by #30 and
 #31: which record types and which subrecords exist. The fields inside each subrecord are
-compared for a sample only (§5).
+compared for a sample in §5 and for every entry in §9.
 
 **Source.** xEdit's public record definitions, `Core/wbDefinitionsTES4.pas` with the shared
 helpers of `Core/wbDefinitionsCommon.pas`, branch `dev-4.1.6`
@@ -201,4 +201,91 @@ multiplier in thousandths of the player's level). The loader reads the new name 
 same switch, so behaviour is unchanged by this change; the levelling rule needs its own
 note and fix.
 
-Still to do from §7: step 3 for every other struct, and the rest of step 4.
+Still to do from §7 after this first change: step 3 (done in §9) and the rest of step 4.
+
+## 9. The fields, entry by entry (#31, second change)
+
+All 311 subrecord entries left in `schemas/oblivion` were held against xEdit's TES4
+definitions by a second throwaway script (outside the repository). It reads xEdit's
+definition of each subrecord into a list of fields (size, name, flag and enum names),
+following shared helpers and taking the Oblivion branch where the file chooses by game,
+and compares that with the schema's entry. Limits: names are compared loosely (shared
+words, a short list of synonyms), so a wrong name that shares a word with the right one
+passes; unions and a few helpers are not followed (group D); nothing here is `[observed]`.
+
+| Group | Entries | Meaning |
+|---|---|---|
+| A | 176 | Same sizes in the same order, names agree |
+| B | 28 | Same sizes, a name or a flag or enum label differs |
+| E | 13 | Same total size, cut into fields differently |
+| C | 21 | Sizes differ, or one side leaves the subrecord undecoded |
+| D | 17 | Not compared: a union or helper the script does not follow |
+| N | 56 | Not compared: no definition of that subrecord found for the record |
+
+**Applied to the schema:** the 176 of group A carry a note saying so. 105 of them were
+`hypothesis` and are now `documented`; the 58 `observed` and 13 `documented` keep their
+mark. Nothing else was changed: the differences below are findings, not yet fixes. The
+schema now stands at 136 `documented`, 108 `observed`, 67 `hypothesis`.
+
+### 9.1 Group B: what differs
+
+Differences that are only wording (a position's fields named x, y, z on one side and
+position and rotation on the other; "spell" for "actor effect"; a yes/no field that the
+schema writes as a one-bit flag) are left out. The rest:
+
+| Entry | Schema | xEdit's TES4 definition |
+|---|---|---|
+| `NPC_` and `CREA` `AIDT`, the services flags | bits 2, 4, 5 and 6 named for alcohol, food, chems and stimpaks; 16 and 17 for recharge and repair | has none of those six bits under those names (New Vegas's) |
+| `CREA` `CSDT`, sound type | names types 10 to 19 | lists types 0 to 9 only |
+| `CELL` `XCMT` | "Unused" | the cell's music type |
+| `FACT` `CNAM` | "Unused" | a crime gold multiplier |
+| `DOOR` `FNAM`, flags | bit 4 "Sliding Door"; no name for bit 0 | bit 0 marks an Oblivion gate; no bit 4 |
+| `WRLD` `DATA`, flags | bits 5, 6 and 7 named (LOD noise, fall damage, water adjustment) | bit 2 marks an Oblivion-plane worldspace; no bits 5 to 7 |
+| `EYES` `DATA` | three flags (playable, not male, not female) | one yes/no: playable |
+| `RACE` `DATA`, flags | bit 2 "Child" | one yes/no: playable |
+| `QUST` `QSDT` | two flags (complete, fail) | one yes/no: complete |
+| `LVLI` `LVLF` | bit 2 "Use All" | no bit 2 |
+| `REFR` `FNAM`, map marker flags | names bit 2 | no bit 2 |
+| `LTEX` `HNAM`, material type | stops at 14 | goes on to the stair materials, 15 and up |
+| `NPC_` `DATA`, `CREA` `DATA` | 4 and 10 fields | the same bytes as 31 and 17 fields (each skill and attribute named); names not compared |
+
+All `[documented]` on xEdit's side. The services flags and the `AIDT` and `DATA` fields
+are read by name in `fnv-game`'s actor loader, so fixing them is a change to code as well.
+
+### 9.2 Group E: same bytes, cut differently
+
+`ALCH` `SCIT`; `ARMO` `BMDT`; `CLAS` `DATA`; `CLOT` `BMDT`; `ENCH` `ENIT`, `SCIT`; `IDLE` `DATA`; `INGR` `SCIT`; `NPC_` `FNAM`; `RACE` `SNAM`; `SPEL` `SPIT`, `SCIT`; `WEAP` `DATA`.
+
+For `SCIT` (four records) the schema reads the last eight bytes as single bytes where
+xEdit has a 32-bit number and four more; for `BMDT` the schema reads one 32-bit number
+where xEdit has a 16-bit set of body slots and two bytes of flags; `WEAP` `DATA` is §5's.
+Each needs a look before its fields are used.
+
+### 9.3 Group C: sizes differ
+
+- **The schema begins as xEdit does and then has more, optional, fields:** `CELL` `XCLC`
+  and `XCLL`, `DIAL` `DATA`, `FACT` `DATA`, `QUST` `DATA`, `INFO` `TRDT`. The extra
+  fields are New Vegas's; in Oblivion's files they should never be present
+  [hypothesis], and they should go.
+- **xEdit has a layout where the schema keeps raw bytes:** `CSTY` `CSTD`, `FURN` `MNAM`,
+  `RACE` `ATTR`, `REGN` `RDOT`, `PGRD` `PGRR`, `PGRI` and `PGRL`
+  ([oblivion-pathgrid.md](oblivion-pathgrid.md); the path grid code reads these itself),
+  `ROAD` `PGRP` and `PGRR`.
+- **A list on one side, one value or a fixed count on the other:** `NPC_` `ENAM`, the
+  animation name lists `KFFZ` and `NIFZ`, `LAND` `VTEX`, `REGN` `RDGS`. These are ways
+  of writing the same thing, except `NPC_` `ENAM`, where xEdit has a list of eyes and the
+  schema one FormID.
+
+### 9.4 Not compared
+
+- Group D (unions and unfollowed helpers): `CLMT` `TNAM`; `CREA` `NIFT`; `EFSH` `DATA`; `GMST` `DATA`; `MGEF` `DATA`; `MISC` `DATA`; `PACK` `PKDT`, `PLDT`, `PTDT`; `REFR` `TNAM`, `XLOC`, `XSED`; `SOUN` `SNDD`, `SNDX`; `WATR` `DATA`; `WTHR` `NAM0`, `FNAM`.
+- Group N: `AMMO` `ANAM`, `ENAM`; `ARMO` `ANAM`, `ENAM`; `BOOK` `ANAM`, `ENAM`; `CELL` `LNAM`, `XTLI`; `CLOT` `ANAM`, `ENAM`; `IDLE` `CTDT`; `INFO` `CTDT`, `SCHD`; `LAND` `VNML`, `VHGT`, `VCLR`, `BTXT`, `ATXT`, `VTXT`; `NPC_` `FGGS`, `FGGA`, `FGTS`; `PACK` `PLD2`, `PTD2`, `IDLC`, `IDLT`, `IDLA`, `CNAM`, `PKED`, `PKE2`, `PKFD`, `PKPT`, `PKW3`, `PUID`, `PKAM`, `PKDD`, `POBA`, `POEA`, `POCA`, `INAM`, `TNAM`, `CTDT`; `RACE` `FGGS`, `FGGA`, `FGTS`; `REGN` `RDMO`, `RDSD`; `WEAP` `ANAM`, `ENAM`; `WRLD` `NAM3`, `NAM4`, `DNAM`, `IMPS`, `IMPF`, `OFST`; `WTHR` `PNAM`. Most are the subrecords §8 kept as `hypothesis` because xEdit's
+  TES4 definition does not list them; the others (the enchantment pair `ANAM` and `ENAM`,
+  the FaceGen data, the land data, `CTDT`, `SCHD`) sit behind helpers the script did not
+  follow and need a look by hand.
+
+### 9.5 What is left for #31
+
+Fix the entries of §9.1 and §9.3 (first bullet) with the code that reads them; decide
+§9.2 one by one; compare groups D and N by hand; the shared subrecords of `common.json`
+were not part of this pass.

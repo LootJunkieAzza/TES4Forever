@@ -46,14 +46,14 @@
         "ICON": {
           "name": "Fill Texture",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 EFSH.ICON (106 occurrences across official Oblivion plugins, 1..=58 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 EFSH.ICON (106 occurrences across official Oblivion plugins, 1..=58 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ICO2": {
           "name": "Particle Shader Texture",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 EFSH.ICO2 (106 occurrences across official Oblivion plugins, 1..=58 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 EFSH.ICO2 (106 occurrences across official Oblivion plugins, 1..=58 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Data",

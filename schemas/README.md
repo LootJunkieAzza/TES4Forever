@@ -53,8 +53,9 @@ They are being held against xEdit's TES4 definitions (`Core/wbDefinitionsTES4.pa
 `dev-4.1.6`, read as documentation) in `docs/spec-notes/oblivion-records.md`, which says
 what has been compared: the record types and subrecords (the New Vegas-only ones are
 removed), the actor value and skill lists, and a few structs. Entries taken from it are
-`documented` and name the definition in their note. Most layouts have not been compared
-field by field yet. So
+`documented` and name the definition in their note. Every entry has been compared field
+by field; those that differ from xEdit, or could not be compared, are listed there and
+keep their earlier mark. So
 every entry whose note says its layout is inherited or unused, and every `documented`
 entry with no note, is marked `hypothesis` (#31): a subrecord that has the same size in
 both games need not hold the same fields. Raise an entry to `documented` or `observed`

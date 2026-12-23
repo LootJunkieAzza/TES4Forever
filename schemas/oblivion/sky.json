@@ -385,20 +385,20 @@
           "type": {
             "array": "WeatherType"
           },
-          "confidence": "hypothesis",
-          "note": "TES4 CLMT.WLST (18 occurrences across official Oblivion plugins, 8..=56 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CLMT.WLST (18 occurrences across official Oblivion plugins, 8..=56 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "FNAM": {
           "name": "Sun Texture",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 CLMT.FNAM (17 occurrences across official Oblivion plugins, 12..=13 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CLMT.FNAM (17 occurrences across official Oblivion plugins, 12..=13 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "GNAM": {
           "name": "Sun Glare Texture",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 CLMT.GNAM (17 occurrences across official Oblivion plugins, 17..=18 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CLMT.GNAM (17 occurrences across official Oblivion plugins, 17..=18 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "TNAM": {
           "name": "Timing",
@@ -415,14 +415,14 @@
         "DNAM": {
           "name": "Cloud Texture Layer 0",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 WTHR.DNAM (38 occurrences across official Oblivion plugins, 17..=30 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WTHR.DNAM (38 occurrences across official Oblivion plugins, 17..=30 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "CNAM": {
           "name": "Cloud Texture Layer 1",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 WTHR.CNAM (39 occurrences across official Oblivion plugins, 16..=35 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WTHR.CNAM (39 occurrences across official Oblivion plugins, 16..=35 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PNAM": {
           "name": "Cloud Colors",
@@ -449,8 +449,8 @@
         "DATA": {
           "name": "Data",
           "type": "WeatherData",
-          "confidence": "hypothesis",
-          "note": "TES4 WTHR.DATA (40 occurrences across official Oblivion plugins, 15 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WTHR.DATA (40 occurrences across official Oblivion plugins, 15 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "SNAM": {
           "name": "Sound",
@@ -475,7 +475,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbWeatherSounds"
+          "note": "xEdit wbDefinitionsCommon.pas wbWeatherSounds Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "HNAM": {
           "name": "HDR Data",
@@ -483,7 +483,8 @@
             "array": "f32",
             "count": 14
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -494,8 +495,8 @@
         "ANAM": {
           "name": "Opacity",
           "type": "u8",
-          "confidence": "hypothesis",
-          "note": "TES4 WATR.ANAM (24 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WATR.ANAM (24 occurrences across official Oblivion plugins, 1 byte) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "FNAM": {
           "name": "Flags",
@@ -506,20 +507,20 @@
               "1": "Reflective"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 WATR.FNAM (24 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WATR.FNAM (24 occurrences across official Oblivion plugins, 1 byte) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "MNAM": {
           "name": "Material ID",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 WATR.MNAM (21 occurrences across official Oblivion plugins, 1..=5 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WATR.MNAM (21 occurrences across official Oblivion plugins, 1..=5 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "SNAM": {
           "name": "Sound",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 WATR.SNAM (19 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WATR.SNAM (19 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Damage / Visual Data (TES4)",
@@ -555,13 +556,14 @@
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 WATR.GNAM (17 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 WATR.GNAM (17 occurrences across official Oblivion plugins, 12 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "TNAM": {
           "name": "Noise/Texture Name",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -572,20 +574,20 @@
         "RCLR": {
           "name": "Map Color",
           "type": "ByteColor",
-          "confidence": "hypothesis",
-          "note": "TES4 REGN.RCLR (226 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REGN.RCLR (226 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "WNAM": {
           "name": "Worldspace",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 REGN.WNAM (225 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REGN.WNAM (225 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "RPLI": {
           "name": "Edge Fall-off",
           "type": "u32",
-          "confidence": "hypothesis",
-          "note": "TES4 REGN.RPLI (403 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REGN.RPLI (403 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "RPLD": {
           "name": "Region Points",
@@ -603,8 +605,8 @@
               ]
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 REGN.RPLD (403 occurrences across official Oblivion plugins, 24..=3272 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REGN.RPLD (403 occurrences across official Oblivion plugins, 24..=3272 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "RDAT": {
           "name": "Data Header",
@@ -617,14 +619,14 @@
           "type": {
             "array": "WeatherType"
           },
-          "confidence": "hypothesis",
-          "note": "TES4 REGN.RDWT (69 occurrences across official Oblivion plugins, 8..=48 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REGN.RDWT (69 occurrences across official Oblivion plugins, 8..=48 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "RDMP": {
           "name": "Map Name",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 REGN.RDMP (117 occurrences across official Oblivion plugins, 5..=28 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REGN.RDMP (117 occurrences across official Oblivion plugins, 5..=28 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "RDMO": {
           "name": "Music Type",
@@ -668,7 +670,8 @@
         "RDMD": {
           "name": "Music Type",
           "type": "u32",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "RDOT": {
           "name": "Objects",

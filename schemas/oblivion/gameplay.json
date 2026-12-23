@@ -141,8 +141,8 @@
         "FLTV": {
           "name": "Value",
           "type": "f32",
-          "confidence": "hypothesis",
-          "note": "TES4 GLOB.FLTV (95 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 GLOB.FLTV (95 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -170,8 +170,8 @@
         "LVLD": {
           "name": "Chance none",
           "type": "u8",
-          "confidence": "hypothesis",
-          "note": "TES4 LVLI.LVLD (1496 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 LVLI.LVLD (1496 occurrences across official Oblivion plugins, 1 byte) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "LVLF": {
           "name": "Flags",
@@ -189,8 +189,8 @@
         "LVLO": {
           "name": "Leveled List Entry",
           "type": "LeveledListEntry",
-          "confidence": "hypothesis",
-          "note": "TES4 LVLI.LVLO (17547 occurrences across official Oblivion plugins, 8..=12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 LVLI.LVLO (17547 occurrences across official Oblivion plugins, 8..=12 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Flags",
@@ -206,8 +206,8 @@
         "LVLD": {
           "name": "Chance none",
           "type": "u8",
-          "confidence": "hypothesis",
-          "note": "TES4 LVLC.LVLD (701 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 LVLC.LVLD (701 occurrences across official Oblivion plugins, 1 byte) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "LVLF": {
           "name": "Flags",
@@ -218,19 +218,20 @@
               "1": "Calculate for each item in count"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 LVLC.LVLF (664 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 LVLC.LVLF (664 occurrences across official Oblivion plugins, 1 byte) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "LVLO": {
           "name": "Leveled List Entry",
           "type": "LeveledListEntry",
-          "confidence": "hypothesis",
-          "note": "TES4 LVLC.LVLO (4231 occurrences across official Oblivion plugins, 8..=12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 LVLC.LVLO (4231 occurrences across official Oblivion plugins, 8..=12 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "TNAM": {
           "name": "Creature Template",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -242,7 +243,7 @@
           "name": "Relation",
           "type": "FactionRelation",
           "confidence": "observed",
-          "note": "TES4 Oblivion FactionRelation (8 bytes: faction FormID, modifier i32; 681 occurrences across official Oblivion plugins, no Group Combat Reaction)"
+          "note": "TES4 Oblivion FactionRelation (8 bytes: faction FormID, modifier i32; 681 occurrences across official Oblivion plugins, no Group Combat Reaction) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Data",
@@ -292,26 +293,26 @@
         "RNAM": {
           "name": "Rank#",
           "type": "i32",
-          "confidence": "hypothesis",
-          "note": "TES4 FACT.RNAM (210 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 FACT.RNAM (210 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "MNAM": {
           "name": "Rank Male Title",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 FACT.MNAM (194 occurrences across official Oblivion plugins, 4..=22 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 FACT.MNAM (194 occurrences across official Oblivion plugins, 4..=22 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "FNAM": {
           "name": "Rank Female Title",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 FACT.FNAM (171 occurrences across official Oblivion plugins, 4..=22 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 FACT.FNAM (171 occurrences across official Oblivion plugins, 4..=22 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "INAM": {
           "name": "Rank Insignia (Unused)",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 FACT.INAM (73 occurrences across official Oblivion plugins, 34..=80 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 FACT.INAM (73 occurrences across official Oblivion plugins, 34..=80 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -431,8 +432,8 @@
         "INDX": {
           "name": "Stage Index",
           "type": "i16",
-          "confidence": "hypothesis",
-          "note": "TES4 QUST.INDX (2740 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 QUST.INDX (2740 occurrences across official Oblivion plugins, 2 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "QSDT": {
           "name": "Stage Flags",
@@ -449,8 +450,8 @@
         "CNAM": {
           "name": "Log Entry",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 QUST.CNAM (2475 occurrences across official Oblivion plugins, 21..=516 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 QUST.CNAM (2475 occurrences across official Oblivion plugins, 21..=516 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "QSTA": {
           "name": "Target",
@@ -490,14 +491,14 @@
         "QSTI": {
           "name": "Added Quest",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 DIAL.QSTI (7702 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 DIAL.QSTI (7702 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "QSTR": {
           "name": "Removed Quest",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 DIAL.QSTR (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
+          "confidence": "documented",
+          "note": "TES4 DIAL.QSTR (0 occurrences in official Oblivion plugins) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Data",
@@ -541,7 +542,7 @@
             "array": "u32"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbINOM; FormIDs flagged dfUseLoadOrder (load-order space, not file-local), so kept as raw u32"
+          "note": "xEdit wbDefinitionsCommon.pas wbINOM; FormIDs flagged dfUseLoadOrder (load-order space, not file-local), so kept as raw u32 Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "INOA": {
           "name": "INFO Order (All previous modules)",
@@ -549,7 +550,7 @@
             "array": "u32"
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbINOA; FormIDs flagged dfUseLoadOrder (load-order space, not file-local), so kept as raw u32"
+          "note": "xEdit wbDefinitionsCommon.pas wbINOA; FormIDs flagged dfUseLoadOrder (load-order space, not file-local), so kept as raw u32 Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -605,31 +606,32 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "QSTI": {
           "name": "Quest",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 INFO.QSTI (20333 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 INFO.QSTI (20333 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "TPIC": {
           "name": "Previous Topic",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 INFO.TPIC (9 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 INFO.TPIC (9 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PNAM": {
           "name": "Previous INFO",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 INFO.PNAM (1055 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 INFO.PNAM (1055 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "NAME": {
           "name": "Add Topic",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 INFO.NAME (1429 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 INFO.NAME (1429 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "TRDT": {
           "name": "Response Data",
@@ -699,14 +701,14 @@
         "NAM1": {
           "name": "Response Text",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 INFO.NAM1 (25193 occurrences across official Oblivion plugins, 2..=156 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 INFO.NAM1 (25193 occurrences across official Oblivion plugins, 2..=156 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "NAM2": {
           "name": "Script Notes",
           "type": "zstring",
-          "confidence": "hypothesis",
-          "note": "TES4 INFO.NAM2 (25193 occurrences across official Oblivion plugins, 1..=150 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 INFO.NAM2 (25193 occurrences across official Oblivion plugins, 1..=150 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "TCLT": {
           "name": "Link To Topic",
@@ -717,8 +719,8 @@
         "TCLF": {
           "name": "Link From Topic",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 INFO.TCLF (4387 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 INFO.TCLF (4387 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "CTDT": {
           "name": "Condition (Legacy)",
@@ -740,25 +742,25 @@
           "name": "Configuration",
           "type": "Tes4AcbsNpc",
           "confidence": "documented",
-          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), NPC_ ACBS: flag names and the six 16-bit fields (docs/spec-notes/oblivion-records.md, section 5). The level field is a level, or an offset from the player's level with flag bit 7."
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), NPC_ ACBS: flag names and the six 16-bit fields (docs/spec-notes/oblivion-records.md, section 5). The level field is a level, or an offset from the player's level with flag bit 7. Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "SNAM": {
           "name": "Faction",
           "type": "ActorFactionEntry",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.SNAM (4848 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.SNAM (4848 occurrences across official Oblivion plugins, 8 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "INAM": {
           "name": "Death item",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.INAM (205 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.INAM (205 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "RNAM": {
           "name": "Race",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.RNAM (2664 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.RNAM (2664 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "SPLO": {
           "name": "Actor Effect",
@@ -774,14 +776,14 @@
         "PKID": {
           "name": "Package",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.PKID (11395 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.PKID (11395 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "CNAM": {
           "name": "Class",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.CNAM (2664 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.CNAM (2664 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Data",
@@ -816,14 +818,14 @@
         "HNAM": {
           "name": "Hair",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.HNAM (2542 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.HNAM (2542 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "LNAM": {
           "name": "Hair length",
           "type": "f32",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.LNAM (2542 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.LNAM (2542 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ENAM": {
           "name": "Eyes",
@@ -834,14 +836,14 @@
         "HCLR": {
           "name": "Hair color",
           "type": "ByteColor",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.HCLR (2664 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.HCLR (2664 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ZNAM": {
           "name": "Combat Style",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 NPC_.ZNAM (457 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 NPC_.ZNAM (457 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "FGGS": {
           "name": "FaceGen Symmetric Geometry",
@@ -897,19 +899,19 @@
           "name": "Configuration",
           "type": "Tes4AcbsCrea",
           "confidence": "documented",
-          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), CREA ACBS: flag names and the six 16-bit fields (docs/spec-notes/oblivion-records.md, section 5). The level field is a level, or an offset from the player's level with flag bit 7."
+          "note": "xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6), CREA ACBS: flag names and the six 16-bit fields (docs/spec-notes/oblivion-records.md, section 5). The level field is a level, or an offset from the player's level with flag bit 7. Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "SNAM": {
           "name": "Faction",
           "type": "ActorFactionEntry",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.SNAM (1520 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.SNAM (1520 occurrences across official Oblivion plugins, 8 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "INAM": {
           "name": "Death item",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.INAM (9 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.INAM (9 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "AIDT": {
           "name": "AI Data",
@@ -919,8 +921,8 @@
         "PKID": {
           "name": "Package",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.PKID (1822 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.PKID (1822 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Data",
@@ -976,38 +978,38 @@
         "RNAM": {
           "name": "Attack reach",
           "type": "u8",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.RNAM (1001 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.RNAM (1001 occurrences across official Oblivion plugins, 1 byte) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ZNAM": {
           "name": "Combat Style",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.ZNAM (970 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.ZNAM (970 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "TNAM": {
           "name": "Turning Speed",
           "type": "f32",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.TNAM (1001 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.TNAM (1001 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "BNAM": {
           "name": "Base Scale",
           "type": "f32",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.BNAM (1001 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.BNAM (1001 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "WNAM": {
           "name": "Foot Weight",
           "type": "f32",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.WNAM (1001 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.WNAM (1001 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "CSCR": {
           "name": "Inherits Sounds from",
           "type": "formid",
-          "confidence": "hypothesis",
-          "note": "TES4 CREA.CSCR (889 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 CREA.CSCR (889 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "CSDT": {
           "name": "Sound Type",
@@ -1046,13 +1048,13 @@
           "name": "Sound",
           "type": "formid",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbSoundTypeSounds"
+          "note": "xEdit wbDefinitionsCommon.pas wbSoundTypeSounds Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "CSDC": {
           "name": "Sound Chance",
           "type": "u8",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbSoundTypeSounds"
+          "note": "xEdit wbDefinitionsCommon.pas wbSoundTypeSounds Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "KFFZ": {
           "name": "Animations",
@@ -1069,12 +1071,14 @@
         "NAM0": {
           "name": "Blood Spray Model",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "NAM1": {
           "name": "Blood Decal Texture",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "NIFT": {
           "name": "NIF Hash/Flags",
@@ -1090,7 +1094,8 @@
         "XNAM": {
           "name": "Relation",
           "type": "FactionRelation",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Data",
@@ -1166,25 +1171,26 @@
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.DNAM (12 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.DNAM (12 occurrences across official Oblivion plugins, 8 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "CNAM": {
           "name": "Default Hair Color",
           "type": "u8",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "PNAM": {
           "name": "FaceGen - Main clamp",
           "type": "f32",
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.PNAM (7 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.PNAM (7 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "UNAM": {
           "name": "FaceGen - Face clamp",
           "type": "f32",
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.UNAM (7 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.UNAM (7 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ATTR": {
           "name": "Unused",
@@ -1195,42 +1201,42 @@
         "NAM0": {
           "name": "Head Data Marker",
           "type": "Empty",
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.NAM0 (15 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.NAM0 (15 occurrences across official Oblivion plugins, 0 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "NAM1": {
           "name": "Body Data Marker",
           "type": "Empty",
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.NAM1 (15 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.NAM1 (15 occurrences across official Oblivion plugins, 0 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "MNAM": {
           "name": "Male Data Marker",
           "type": "Empty",
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.MNAM (15 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.MNAM (15 occurrences across official Oblivion plugins, 0 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "FNAM": {
           "name": "Female Data Marker",
           "type": "Empty",
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.FNAM (15 occurrences across official Oblivion plugins, 0 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.FNAM (15 occurrences across official Oblivion plugins, 0 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "HNAM": {
           "name": "Hairs",
           "type": {
             "array": "formid"
           },
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.HNAM (15 occurrences across official Oblivion plugins, 0..=88 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.HNAM (15 occurrences across official Oblivion plugins, 0..=88 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ENAM": {
           "name": "Eyes",
           "type": {
             "array": "formid"
           },
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.ENAM (15 occurrences across official Oblivion plugins, 0..=16 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.ENAM (15 occurrences across official Oblivion plugins, 0..=16 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "FGGS": {
           "name": "FaceGen Symmetric Geometry",
@@ -1268,13 +1274,14 @@
         "INDX": {
           "name": "Index",
           "type": "u32",
-          "confidence": "hypothesis",
-          "note": "TES4 RACE.INDX (285 occurrences across official Oblivion plugins, 4 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 RACE.INDX (285 occurrences across official Oblivion plugins, 4 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "SPLO": {
           "name": "Spell",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "VNAM": {
           "name": "Voices",
@@ -1290,7 +1297,8 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -1309,8 +1317,8 @@
               "3": "Fixed"
             }
           },
-          "confidence": "hypothesis",
-          "note": "TES4 HAIR.DATA (57 occurrences across official Oblivion plugins, 1 byte; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 HAIR.DATA (57 occurrences across official Oblivion plugins, 1 byte) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -1340,7 +1348,8 @@
         "ANAM": {
           "name": "Animation Group Section",
           "type": "u8",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Data",
@@ -1491,8 +1500,8 @@
           "type": {
             "array": "formid"
           },
-          "confidence": "hypothesis",
-          "note": "TES4 MGEF.ESCE (41 occurrences across official Oblivion plugins, 4..=20 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 MGEF.ESCE (41 occurrences across official Oblivion plugins, 4..=20 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -1529,8 +1538,8 @@
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 LSCR.LNAM (461 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 LSCR.LNAM (461 occurrences across official Oblivion plugins, 12 bytes) Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -1541,12 +1550,14 @@
         "DESC": {
           "name": "Description",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "SPLO": {
           "name": "Spell",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -1557,12 +1568,14 @@
         "LVLD": {
           "name": "Chance None",
           "type": "u8",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "LVLF": {
           "name": "Flags",
           "type": "u8",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "LVLO": {
           "name": "Leveled Object",
@@ -1596,7 +1609,8 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     },
@@ -1607,12 +1621,14 @@
         "INDX": {
           "name": "Skill Index",
           "type": "i32",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DESC": {
           "name": "Description",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "DATA": {
           "name": "Data",
@@ -1640,27 +1656,32 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ANAM": {
           "name": "Apprentice Text",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "JNAM": {
           "name": "Journeyman Text",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "ENAM": {
           "name": "Expert Text",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         },
         "MNAM": {
           "name": "Master Text",
           "type": "zstring",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Fields agree with xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6): same sizes in the same order, names compared (docs/spec-notes/oblivion-records.md, section 9)."
         }
       }
     }
