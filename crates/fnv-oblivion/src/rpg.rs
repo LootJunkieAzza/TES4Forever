@@ -908,6 +908,155 @@ pub struct LevelUpResult {
     pub remaining_major_skill_ups: u32,
 }
 
+/// [design] Keep TES4-only values outside the shared actor-value namespace.
+pub const OBL_AV_OFFSET: u16 = 1000;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OblivionAv {
+    Attribute(OblivionAttribute),
+    Skill(OblivionSkill),
+    Health,
+    Magicka,
+    Fatigue,
+    CarryWeight,
+}
+impl OblivionAv {
+    /// Parse script tokens independently of any localized display text.
+    pub fn from_name(name: &str) -> Option<Self> {
+        use crate::gmst::OblivionActorValue as Av;
+        let token: String = name
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace() && *c != '_' && *c != '-')
+            .collect();
+        if token.eq_ignore_ascii_case("CarryWeight") {
+            return Some(Self::CarryWeight);
+        }
+        match Av::from_name(&token)? {
+            Av::Health => Some(Self::Health),
+            Av::Magicka => Some(Self::Magicka),
+            Av::Fatigue => Some(Self::Fatigue),
+            Av::Encumbrance => Some(Self::CarryWeight),
+            av => av
+                .as_attribute()
+                .map(Self::Attribute)
+                .or_else(|| av.as_skill().map(Self::Skill)),
+        }
+    }
+    /// [design] Share only identical stats with the game registry. For example,
+    /// Personality must not overwrite Charisma, nor Fatigue overwrite MeleeDamage.
+    pub const fn to_game_av_code(self) -> u16 {
+        match self {
+            Self::Attribute(OblivionAttribute::Strength) => 5,
+            Self::Attribute(OblivionAttribute::Endurance) => 7,
+            Self::Attribute(OblivionAttribute::Intelligence) => 9,
+            Self::Attribute(OblivionAttribute::Agility) => 10,
+            Self::Attribute(OblivionAttribute::Luck) => 11,
+            Self::CarryWeight => 13,
+            Self::Health => 16,
+            Self::Fatigue => 22,
+            Self::Skill(OblivionSkill::Sneak) => 42,
+            Self::Magicka => OBL_AV_OFFSET + 9,
+            Self::Attribute(a) => OBL_AV_OFFSET + a.as_av(),
+            Self::Skill(s) => OBL_AV_OFFSET + s.as_av(),
+        }
+    }
+    pub const fn from_game_av_code(code: u16) -> Option<Self> {
+        match code {
+            5 => Some(Self::Attribute(OblivionAttribute::Strength)),
+            7 => Some(Self::Attribute(OblivionAttribute::Endurance)),
+            9 => Some(Self::Attribute(OblivionAttribute::Intelligence)),
+            10 => Some(Self::Attribute(OblivionAttribute::Agility)),
+            11 => Some(Self::Attribute(OblivionAttribute::Luck)),
+            13 => Some(Self::CarryWeight),
+            16 => Some(Self::Health),
+            22 => Some(Self::Fatigue),
+            42 => Some(Self::Skill(OblivionSkill::Sneak)),
+            c if c >= OBL_AV_OFFSET => {
+                let raw = c - OBL_AV_OFFSET;
+                let av = match raw {
+                    9 => Self::Magicka,
+                    0..=7 => Self::Attribute(OblivionAttribute::ALL[raw as usize]),
+                    12..=32 => Self::Skill(OblivionSkill::ALL[(raw - 12) as usize]),
+                    _ => return None,
+                };
+                if av.to_game_av_code() == code {
+                    Some(av)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+impl OblivionCharacterState {
+    /// Standalone formula uses the existing documented Strength coefficient.
+    pub fn carry_capacity(&self) -> f32 {
+        f32::from(self.attribute(OblivionAttribute::Strength)) * crate::magic::ENCUMBRANCE_STRENGTH_MULT
+    }
+    pub fn full_rest_recovery(&mut self) {
+        self.health = self.max_health;
+        self.magicka = self.max_magicka();
+        self.fatigue = self.max_fatigue();
+    }
+    pub fn read_av(&self, av: OblivionAv) -> f32 {
+        match av {
+            OblivionAv::Attribute(a) => self.attribute(a).into(),
+            OblivionAv::Skill(s) => self.skill(s).into(),
+            OblivionAv::Health => self.health,
+            OblivionAv::Magicka => self.magicka,
+            OblivionAv::Fatigue => self.fatigue,
+            OblivionAv::CarryWeight => self.carry_capacity(),
+        }
+    }
+    /// [design] Use the character's existing caps and keep derived capacity read-only.
+    pub fn set_av_base(&mut self, av: OblivionAv, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match av {
+            OblivionAv::Attribute(a) => {
+                let prev = self.attribute(a);
+                self.set_attribute(a, value.round() as u8);
+                if a == OblivionAttribute::Endurance && self.level == 1 && prev != self.attribute(a) {
+                    let missing = (self.max_health - self.health).max(0.);
+                    self.max_health = starting_health(self.attribute(a)).max(1.);
+                    self.health = (self.max_health - missing).max(0.);
+                }
+            }
+            OblivionAv::Skill(s) => self.skills[s.index()] = (value.round() as u8).min(BASE_SKILL_MAX),
+            OblivionAv::Health => {
+                self.max_health = value.max(1.);
+                self.health = self.max_health;
+            }
+            OblivionAv::Magicka => self.magicka = value.clamp(0., self.max_magicka().max(0.)),
+            OblivionAv::Fatigue => self.fatigue = value.clamp(0., self.max_fatigue().max(0.)),
+            OblivionAv::CarryWeight => {}
+        }
+    }
+    pub fn mod_av(&mut self, av: OblivionAv, delta: f32) {
+        let value = self.read_av(av) + delta;
+        if !value.is_finite() {
+            return;
+        }
+        if av == OblivionAv::Health {
+            self.health = value.clamp(0., self.max_health.max(0.));
+        } else {
+            self.set_av_base(av, value);
+        }
+    }
+    pub fn damage_av(&mut self, av: OblivionAv, amount: f32) {
+        if amount > 0. {
+            self.mod_av(av, -amount);
+        }
+    }
+    pub fn restore_av(&mut self, av: OblivionAv, amount: f32) {
+        if amount > 0. {
+            self.mod_av(av, amount);
+        }
+    }
+}
+
 /// Complete serializable Oblivion character RPG state (designed for W1.6 save persistence).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OblivionCharacterState {

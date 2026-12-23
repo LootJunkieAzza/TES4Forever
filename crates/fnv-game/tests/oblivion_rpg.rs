@@ -280,3 +280,46 @@ fn oblivion_esm_decodes_all_bsgn_clas_skil() {
         );
     }
 }
+
+#[test]
+fn runtime_setting_layers_only_over_loaded_tes4_keys() {
+    use fnv_game::{
+        data::GameData,
+        game::Game,
+        oblivion_gmst::{OblivionGmstGameExt, OblivionGmstTable},
+    };
+    use fnv_sim::{settings::Setting, FormStore, RefTable, World};
+    let header = [1.0f32.to_le_bytes(), 1i32.to_le_bytes(), 0x800u32.to_le_bytes()].concat();
+    let mut file = rec20(b"TES4", 0, &fnv_esm::raw::write_subrecords(&[sub(b"HEDR", &header)]));
+    let setting = rec20(
+        b"GMST",
+        9550,
+        &fnv_esm::raw::write_subrecords(&[sub(b"EDID", b"sLevelUp2\0"), sub(b"DATA", b"Avant\0")]),
+    );
+    file.extend(grp20(b"GMST", &setting));
+    for plugins in [vec![Plugin::parse(&file, "Words.esm".into()).unwrap()], vec![]] {
+        let lo = LoadOrder::new(&plugins).unwrap();
+        let format = plugins.first().map_or(HeaderFormat::Fallout, |p| p.format);
+        let schema = Schema::load_dir(schema_dir_for(schemas_root(), format)).unwrap();
+        let forms = FormStore::build(&lo, &schema);
+        let refs = RefTable::build(&lo, &schema);
+        let data = GameData::build(
+            &lo,
+            &schema,
+            fnv_script::FunctionTable::builtin().unwrap(),
+            &serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap(),
+            &refs,
+        );
+        let mut g = Game::new(&data, World::new(&forms, &refs, Default::default()), Default::default());
+        if plugins.is_empty() {
+            assert!(OblivionGmstTable::from_game(&g).is_none());
+            continue;
+        }
+        let read = |g: &Game<'_>| OblivionGmstTable::from_game(g).unwrap().get_str("sLevelUp2");
+        assert_eq!(read(&g).as_deref(), Some("Avant"));
+        g.world
+            .change_setting("sLevelUp2", Setting::Str("Apres".into()))
+            .unwrap();
+        assert_eq!(read(&g).as_deref(), Some("Apres"));
+    }
+}

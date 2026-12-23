@@ -1,42 +1,14 @@
-//! Clean-room 2006 Oblivion (TES4) economy, social, crafting, lockpicking,
-//! disease, and vampirism equations.
-//!
-//! Covers:
-//! 1. **Mercantile & Haggle** — exact UESP acceptance equation, buy/sell pricing,
-//!    non-depleting per-transaction merchant gold cap, Expert `500g` shop investment,
-//!    Master `+500g` global bonus & `100/100` prices, Journeyman buy-any-item, and
-//!    `Responsibility < 30` stolen-fence gating.
-//! 2. **Disposition, Persuasion Wheel & Bribe** — exact 10×10 `RACE.XNAM` racial
-//!    reaction matrix, Personality/Fame/Infamy/Weapon-Drawn (`-10`)/Charm disposition
-//!    math, 4-wedge Persuasion Wheel with Speechcraft perks (`25/50/75/100`), and
-//!    Bribe cost/gain equations driven by `OblivionGmstTable`.
-//! 3. **Skill Training** — `5` trainings/level cap, exact `10 × EffectiveSkill` cost,
-//!    Basic (`<=40`) / Advanced (`<=70`) / Master (`<=100`) tier caps, and the
-//!    all-100 `"Perfection"` non-reset rule.
-//! 4. **Tumbler Lockpicking Physics** — 5-tumbler spring lift/drop speed-persistence
-//!    simulation, audio pitch cues, Mastery tumbler retention on broken pick,
-//!    Skeleton Key (`0x0000000B`, `+40` Security & unbreakable), and Auto-Attempt
-//!    probability ready for direct engine/UI invocation.
-//! 5. **4-Apparatus Alchemy & Enchanting Altar & Sigil Stones** — exact Mortar/Retort/
-//!    Alembic/Calcinator master equations, base-skill-only + Frostcrag Altar quirk,
-//!    4-potion active cap, Enchanting Altar (`85` max strike, `fMagicCEEnchantMagOffset`,
-//!    soul tiers `150..1600`, Black Soul Gem precedence over Azura's Star), and
-//!    5-tier Sigil Stone scaling (`Lv 1/5/9/13/17+`).
-//! 6. **All 34 Oblivion Diseases & Vampirism Stages 1–4** — complete Base + Shivering
-//!    Isles + Mehrunes' Razor disease registry with `AutoCalc` Resist-Disease bypass
-//!    flags, and Vampirism `25/50/75/100` sun-damage & attribute/skill bonus table.
-//!
-//! Strictly TES4-scoped (`Game::is_oblivion()` on `&Game` / `&mut Game` helpers).
-//! Never touches Fallout: New Vegas or TTW behavior.
+//! TES4 economy, social and lockpick calculations and winning spell records.
+//! [design] Missing additive inputs contribute nothing. Multipliers used as
+//! optional scales default to identity. These are not built-in settings.
 
+use crate::magic::{EnchantmentDef, EnchantmentType, SpellDef, SpellType};
+use fnv_esm::{HeaderFormat, LoadOrder};
+use fnv_sim::FormId;
 use crate::gmst::{OblivionActorValue, OblivionGmstTable};
-use crate::rpg::{MasteryTier, OblivionSkill};
+use crate::rpg::{MasteryTier, OblivionAttribute, OblivionSkill};
 use serde::{Deserialize, Serialize};
 
-
-/// What a key item adds to lockpicking is its own record's effect; the game's number is not
-/// kept here (#28, #29). Neutral until it is read from the data `[hypothesis]`.
-pub const SKELETON_KEY_SECURITY_BONUS: u8 = 0;
 
 /// Maximum simultaneous active duration potions in Oblivion (`iMagicMaxPotions*`)
 /// [documented: UESP Oblivion:Alchemy].
@@ -85,7 +57,8 @@ pub fn merchant_can_buy_item(
     player_base_mercantile: u8,
     gmst: &OblivionGmstTable,
 ) -> Result<(), MerchantRefusalReason> {
-    let fence_threshold = gmst.int_or("iLowResponsiblityLevel", 30).clamp(0, 100) as u8;
+    // [design] Without an authored threshold, do not authorize stolen sales.
+    let fence_threshold = gmst.int_or("iLowResponsiblityLevel", 0).clamp(0, 100) as u8;
     if is_stolen && merchant_responsibility >= fence_threshold {
         return Err(MerchantRefusalReason::StolenItemLawfulMerchant);
     }
@@ -107,7 +80,7 @@ pub fn effective_mercantile(mercantile: f32, luck: f32, gmst: &OblivionGmstTable
 /// (`(Current/Max + 1) / 2` at defaults) [documented: UESP Oblivion:Fatigue].
 pub fn fatigue_factor(current_fatigue: f32, max_fatigue: f32, gmst: &OblivionGmstTable) -> f32 {
     let base = gmst.float_or("fFatigueBase", 1.0);
-    let mult = gmst.float_or("fFatigueMult", 0.5);
+    let mult = gmst.float_or("fFatigueMult", 0.0);
     let ratio = if max_fatigue > 0.0 {
         current_fatigue / max_fatigue
     } else {
@@ -221,7 +194,7 @@ pub fn barter_price_multipliers(
     let b = gmst.barter_gmsts();
     let mod_merc = effective_mercantile(f32::from(player_base_mercantile), player_luck, gmst);
     let fat = fatigue_factor(fatigue_ratio, 1.0, gmst);
-    let slider = haggle_slider.clamp(0.0, b.haggle_max);
+    let slider = haggle_slider.clamp(0.0, b.haggle_max.max(0.0));
 
     // Canonical UESP Oblivion Commerce pricing curve:
     // At Mercantile 0, full fatigue, slider 0: sell ~40% (100 - 60), buy ~160% (100 + 60).
@@ -306,7 +279,7 @@ impl OblivionMerchantSession {
             cap = cap.saturating_add(500);
         }
         if player_base_mercantile >= 100 {
-            cap = cap.saturating_add(gmst.int_or("iPerkExtraBarterGoldMaster", 500));
+            cap = cap.saturating_add(gmst.int_or("iPerkExtraBarterGoldMaster", 0));
         }
         cap.max(0)
     }
@@ -352,7 +325,7 @@ impl OblivionMerchantSession {
         is_spell_menu: bool,
         gmst: &OblivionGmstTable,
     ) -> BarterTransactionOutcome {
-        let max_slider = gmst.float_or("fBarterHaggleMax", 40.0).round().clamp(0.0, 100.0) as u8;
+        let max_slider = gmst.float_or("fBarterHaggleMax", 0.0).round().clamp(0.0, 100.0) as u8;
         let slider = slider_position.min(max_slider);
         self.remembered_slider = slider;
 
@@ -480,7 +453,8 @@ pub fn compute_disposition(inputs: &DispositionInputs, gmst: &OblivionGmstTable)
     let per_delta = (inputs.player_personality - inputs.npc_personality).div_euclid(4);
     let race_mod = race_disposition_modifier(inputs.npc_race, inputs.player_race);
 
-    let fame_max = gmst.float_or("fDispInfamyMax", 20.0).round() as i32;
+    // [design] Without a loaded cap, only the final disposition range limits reputation.
+    let fame_max = gmst.get_loaded_float("fDispInfamyMax").map_or(100, |v| v.round().max(0.) as i32);
     let fame_mod = ((inputs.player_fame.max(0) * 3) / 10).min(fame_max);
 
     let infamy_mod = if inputs.npc_responsibility <= 10 {
@@ -492,7 +466,7 @@ pub fn compute_disposition(inputs: &DispositionInputs, gmst: &OblivionGmstTable)
     };
 
     let weapon_mod = if inputs.weapon_or_fists_drawn {
-        gmst.float_or("fDispTargetWeaponBase", -10.0).round() as i32
+        gmst.float_or("fDispTargetWeaponBase", 0.0).round() as i32
     } else {
         0
     };
@@ -797,7 +771,8 @@ impl TrainerTier {
 /// Uses **effective** skill (including `Fortify Skill` / `Drain Skill` — matching the
 /// documented vanilla Drain Skill `0g` training interaction) [documented: UESP Oblivion:Trainers].
 pub fn training_gold_cost(current_effective_skill: i32, gmst: &OblivionGmstTable) -> i32 {
-    let mult = gmst.float_or("fTrainingCostMult", 10.0);
+    // [design] Without a price scale, leave the input cost unscaled.
+    let mult = gmst.float_or("fTrainingCostMult", 1.0).max(0.0);
     ((current_effective_skill.max(0) as f32) * mult).round() as i32
 }
 
@@ -821,7 +796,7 @@ pub struct TrainingSuccess {
     pub sessions_max_this_level: u32,
 }
 
-/// Tracks Oblivion's per-level training counter (`0/5`, `iTrainingSkills = 5`).
+/// Tracks sessions against the loaded per-level training limit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrainingTracker {
     pub sessions_this_level: u32,
@@ -851,7 +826,8 @@ impl TrainingTracker {
         player_gold: i32,
         gmst: &OblivionGmstTable,
     ) -> Result<TrainingSuccess, TrainingError> {
-        let max_sessions = gmst.int_or("iTrainingSkills", 5).max(0) as u32;
+        // [design] No configured limit means only the counter's bound applies.
+        let max_sessions = gmst.get_loaded_int("iTrainingSkills").map_or(u32::MAX, |n| n.max(0) as u32);
         if self.sessions_this_level >= max_sessions {
             return Err(TrainingError::PerLevelLimitReached {
                 used: self.sessions_this_level,
@@ -887,7 +863,7 @@ impl TrainingTracker {
 }
 
 // ============================================================================
-// 4. Tumbler Lockpicking Physics & Skeleton Key (Ready for `submenus.rs`)
+// 4. Tumbler lockpicking and equipment effects
 // ============================================================================
 
 /// Oblivion lock difficulty bracket mapped from `0..=100` lock level via `iLockLevelMax*`.
@@ -1076,23 +1052,20 @@ pub enum LockpickActionOutcome {
     InvalidTumbler,
 }
 
-/// Exact Auto-Attempt success probability (`0.05..=0.95` unless `fLockPickAutoBase >= 100`)
-/// scaled by `fLockPickAutoBase (45.0)`, `fLockPickAutoDifficulty (-0.5)`,
-/// `fLockPickAutoOffset (0.0)`, effective Security (including Luck & Skeleton Key `+40`),
-/// and lock difficulty [documented: UESP CS FLockPickAutoBase; UESP Oblivion:Security].
+/// [hypothesis] Combine loaded attempt coefficients with effective Security
+/// and difficulty. Durability alone does not grant a skill bonus.
 pub fn auto_attempt_probability(
     tier: OblivionLockTier,
     base_security: u8,
     luck: f32,
-    has_skeleton_key: bool,
+    equipment: impl Into<LockpickEquipmentBonus>,
     gmst: &OblivionGmstTable,
 ) -> f32 {
     if tier == OblivionLockTier::NeedsKey {
         return 0.0;
     }
     let l = gmst.lockpick_gmsts();
-    let bonus = if has_skeleton_key { SKELETON_KEY_SECURITY_BONUS } else { 0 };
-    let sec_with_key = f32::from(base_security.saturating_add(bonus).min(100));
+    let sec_with_key = f32::from(base_security.saturating_add(equipment.into().security_bonus).min(100));
     let eff_sec = OblivionActorValue::Security.effective_skill_with_luck(sec_with_key, luck, gmst);
 
     // Base chance from GMST + skill contribution + difficulty penalty.
@@ -1116,7 +1089,10 @@ pub struct OblivionLockpickSim {
     pub base_security: u8,
     pub luck: u8,
     pub lockpicks: u32,
+    /// Legacy wire field for a pick that survives failure.
     pub has_skeleton_key: bool,
+    #[serde(default)]
+    pub security_bonus: u8,
     pub unlocked: bool,
     rng_state: u64,
 }
@@ -1127,9 +1103,10 @@ impl OblivionLockpickSim {
         base_security: u8,
         luck: u8,
         lockpicks: u32,
-        has_skeleton_key: bool,
+        equipment: impl Into<LockpickEquipmentBonus>,
         rng_seed: u64,
     ) -> Self {
+        let equipment = equipment.into();
         Self {
             tier,
             active_tumblers: tier.tumbler_count(),
@@ -1137,16 +1114,16 @@ impl OblivionLockpickSim {
             base_security,
             luck,
             lockpicks,
-            has_skeleton_key,
+            has_skeleton_key: equipment.unbreakable_pick,
+            security_bonus: equipment.security_bonus,
             unlocked: false,
             rng_state: rng_seed ^ 0x9E37_79B9_7F4A_7C15,
         }
     }
 
-    /// Effective Security including Skeleton Key `+40` Ability bonus and Luck offset.
+    /// Equipment bonuses are independent of pick durability.
     pub fn effective_security(&self, gmst: &OblivionGmstTable) -> f32 {
-        let bonus = if self.has_skeleton_key { SKELETON_KEY_SECURITY_BONUS } else { 0 };
-        let with_key = f32::from(self.base_security.saturating_add(bonus).min(100));
+        let with_key = f32::from(self.base_security.saturating_add(self.security_bonus).min(100));
         OblivionActorValue::Security.effective_skill_with_luck(with_key, f32::from(self.luck), gmst)
     }
 
@@ -1260,7 +1237,7 @@ impl OblivionLockpickSim {
     }
 
     /// Attempts to pin `tumbler_idx`. Succeeds iff `phase == DwellingAtTop` (`+1.5` Security XP);
-    /// otherwise snaps the pick (unless Skeleton Key is held) and drops set tumblers per Mastery.
+    /// otherwise snaps the pick (unless the pick is unbreakable) and drops set tumblers per Mastery.
     pub fn attempt_set_tumbler(&mut self, tumbler_idx: usize) -> LockpickActionOutcome {
         if self.tier == OblivionLockTier::NeedsKey {
             return LockpickActionOutcome::NeedsKeyUnpickable;
@@ -1286,7 +1263,7 @@ impl OblivionLockpickSim {
             };
         }
 
-        // Failed set -> pick snaps (unless Skeleton Key) and drops tumblers beyond Mastery keep count.
+        // Failed set -> pick snaps (unless unbreakable) and drops tumblers beyond Mastery keep count.
         let pick_consumed = if self.has_skeleton_key {
             false
         } else {
@@ -1294,11 +1271,7 @@ impl OblivionLockpickSim {
             true
         };
 
-        let effective_mastery_skill = if self.has_skeleton_key {
-            self.base_security.saturating_add(SKELETON_KEY_SECURITY_BONUS).min(100)
-        } else {
-            self.base_security
-        };
+        let effective_mastery_skill = self.base_security.saturating_add(self.security_bonus).min(100);
         let keep = tumblers_kept_on_break(effective_mastery_skill);
         let mut pinned_seen = 0usize;
         let mut dropped = 0usize;
@@ -1322,7 +1295,7 @@ impl OblivionLockpickSim {
     /// Executes an Oblivion Auto-Attempt roll.
     ///
     /// Grants `+1.5` Security XP whether it succeeds OR fails [documented: UESP Oblivion:Security].
-    /// Never breaks or consumes picks when carrying the Skeleton Key.
+    /// Unbreakable picks are not consumed.
     pub fn auto_attempt(&mut self, gmst: &OblivionGmstTable) -> LockpickActionOutcome {
         if self.tier == OblivionLockTier::NeedsKey {
             return LockpickActionOutcome::NeedsKeyUnpickable;
@@ -1334,7 +1307,7 @@ impl OblivionLockpickSim {
             self.tier,
             self.base_security,
             f32::from(self.luck),
-            self.has_skeleton_key,
+            LockpickEquipmentBonus { security_bonus: self.security_bonus, unbreakable_pick: self.has_skeleton_key },
             gmst,
         );
         let roll = (self.next_u32() as f32) / (u32::MAX as f32);
@@ -1473,22 +1446,19 @@ pub const fn visible_ingredient_effects(base_alchemy: u8) -> usize {
     }
 }
 
-/// Effective Alchemy skill for potion brewing:
-/// `clamp(BaseAlchemy + 0.4 * (BaseLuck - 50) + frostcrag_altar_bonus, 0, 100)`.
-///
-/// Strictly uses **base** Alchemy and **base** Luck (ignores `Intelligence` and
-/// `Fortify Alchemy/Luck` spells/enchantments; ONLY Frostcrag Spire's Altar of Alchemy
-/// `+15` `Alchemical Brilliance` boosts it!) [documented: UESP Oblivion:Alchemy].
+/// [design] Active equipment or script bonuses are supplied by the caller.
+/// A missing Luck term contributes nothing to the effective skill.
 pub fn effective_alchemy_skill(
     base_alchemy: u8,
     base_luck: u8,
-    frostcrag_altar_bonus: bool,
+    active_bonus: f32,
     gmst: &OblivionGmstTable,
 ) -> f32 {
-    let luck_base = gmst.int_or("iActorLuckSkillBase", -20) as f32;
-    let luck_mult = gmst.float_or("fActorLuckSkillMult", 0.4);
-    let altar = if frostcrag_altar_bonus { 15.0 } else { 0.0 };
-    (f32::from(base_alchemy) + luck_base + luck_mult * f32::from(base_luck) + altar)
+    // [design] Missing luck adjustments leave the input skill alone.
+    let luck_base = gmst.int_or("iActorLuckSkillBase", 0) as f32;
+    let luck_mult = gmst.float_or("fActorLuckSkillMult", 0.0);
+    let bonus = if active_bonus.is_finite() { active_bonus } else { 0.0 };
+    (f32::from(base_alchemy) + luck_base + luck_mult * f32::from(base_luck) + bonus)
         .clamp(0.0, 100.0)
 }
 
@@ -1506,7 +1476,7 @@ fn round_half_up_min_1(v: f32) -> u32 {
 pub fn brew_oblivion_mixture(
     base_alchemy: u8,
     base_luck: u8,
-    frostcrag_altar_bonus: bool,
+    active_bonus: f32,
     kit: &AlchemyApparatusKit,
     shared_effects: &[AlchemyEffectInput],
     ingredient_weights: &[f32],
@@ -1519,10 +1489,12 @@ pub fn brew_oblivion_mixture(
         return None;
     }
 
-    let eff_alc = effective_alchemy_skill(base_alchemy, base_luck, frostcrag_altar_bonus, gmst);
-    let mort_mult = gmst.float_or("fPotionMortPestleMult", 0.25) * 100.0; // 25.0
+    let eff_alc = effective_alchemy_skill(base_alchemy, base_luck, active_bonus, gmst);
+    // [design] Missing apparatus data adds no skill. A missing power or
+    // price scale leaves the input unchanged rather than disabling brewing.
+    let mort_mult = gmst.float_or("fPotionMortPestleMult", 0.0) * 100.0;
     let m_eff = eff_alc + kit.mortar.strength() * mort_mult;
-    let cost_scale = gmst.float_or("fMagicCostScale", 1.28);
+    let cost_scale = gmst.get_loaded_float("fMagicCostScale").filter(|&v| v > 0.0).unwrap_or(1.0);
 
     // Potion iff >= 1 positive effect (Dispel counts as positive); else Poison.
     let is_potion = shared_effects
@@ -1590,7 +1562,7 @@ pub fn brew_oblivion_mixture(
         });
     }
 
-    let gold_mult = gmst.float_or("fPotionGoldValueMult", 0.45);
+    let gold_mult = gmst.float_or("fPotionGoldValueMult", 1.0).max(0.0);
     let gold_value = (m_eff * gold_mult).floor() as i32;
     let avg_weight =
         ingredient_weights.iter().copied().sum::<f32>() / (ingredient_weights.len() as f32);
@@ -1829,7 +1801,8 @@ pub fn enchant_weapon_on_strike(
     let total_charge = soul.charge_capacity(gmst);
     let uses = ((total_charge as f32) / strike_cost).floor().max(0.0) as u32;
     let value_added = (e.weapon_points_mult * (strike_cost + total_charge as f32)).round() as i32;
-    let gold_cost = (strike_cost * gmst.float_or("fEnchantmentGoldMult", 10.0)).round() as i32;
+    // [design] Leave the strike cost unscaled in the absence of a price multiplier.
+    let gold_cost = (strike_cost * gmst.float_or("fEnchantmentGoldMult", 1.0).max(0.0)).round() as i32;
     Ok(WeaponEnchantmentResult {
         total_charge,
         strike_cost,
@@ -1929,4 +1902,403 @@ impl SigilStoneTier {
     pub const fn fortify_health_apparel(self) -> u32 {
         [10, 15, 20, 25, 30][self as usize]
     }
+}
+
+/// [design] Require all three authored coefficients. No estimate is available
+/// from a partial load order. [hypothesis] Linear skill and strength terms.
+pub fn oblivion_repair_hammer_health_gain(
+    armorer_skill: u8,
+    strength: u8,
+    gmst: &OblivionGmstTable,
+) -> Option<f32> {
+    let base = gmst.get_loaded_float("fRepairArmorerBase")?;
+    let skill = gmst.get_loaded_float("fRepairArmorerMult")?;
+    let power = gmst.get_loaded_float("fRepairStrengthMult")?;
+    let gain = base + f32::from(armorer_skill) * skill + f32::from(strength) * power;
+    gain.is_finite().then_some(gain.max(0.))
+}
+
+/// [hypothesis] Merchant skill and disposition contribute independently
+/// to the spread. Curve coefficients are estimates, not settings.
+pub fn oblivion_barter_price_multipliers(
+    player_base_mercantile: u8,
+    merchant_mercantile: u8,
+    merchant_luck: f32,
+    disposition: u8,
+    haggle_slider: f32,
+    item_condition_ratio: f32,
+    gmst: &OblivionGmstTable,
+) -> (f32, f32) {
+    if player_base_mercantile >= 100 {
+        return (1.0, 1.0);
+    }
+    let b = gmst.barter_gmsts();
+    let merch_skill = f32::from(merchant_mercantile);
+    let merchant_mod = effective_mercantile(merch_skill, merchant_luck, gmst);
+    let disp = f32::from(disposition.min(100));
+    let slider = haggle_slider.clamp(0.0, b.haggle_max.max(0.));
+
+    let buy_anchor = (b.buy_base / 300.0).max(0.5);
+    let sell_offset = (b.sell_base / -20.0).max(0.5);
+
+    let buy_merc_markup = merchant_mod * (b.buy_mult * 0.0958) * buy_anchor;
+    let buy_disp_shift = (100.0 - disp) * (b.disp_base * 0.075);
+    let buy_pct = (100.0 + buy_merc_markup + buy_disp_shift - slider).max(100.0);
+
+    let sell_merc_markdown = merchant_mod * (b.sell_mult * 0.16) * sell_offset;
+    let sell_disp_shift = (100.0 - disp) * (b.disp_base * 0.025);
+    let mut sell_pct = (100.0 - sell_merc_markdown - sell_disp_shift + slider).clamp(1.0, 100.0);
+
+    if player_base_mercantile < 25 {
+        sell_pct *= item_condition_ratio.clamp(0.0, 1.0);
+    }
+
+    (buy_pct / 100.0, (sell_pct / 100.0).clamp(0.01, 1.0))
+}
+
+/// [hypothesis] Bound the gain by the remaining disposition headroom.
+/// [design] Prices and gains have a one-unit minimum for an allowed offer.
+pub fn calculate_bribe_for_ceiling(
+    current_disposition: i32,
+    max_disposition: i32,
+    npc_level: u16,
+    player_speechcraft: u8,
+    b: crate::gmst::PersuasionBribeGmsts,
+) -> BribeOffer {
+    let cap = max_disposition.clamp(0, 100);
+    let disp = current_disposition.clamp(0, 100);
+    if disp >= cap {
+        return BribeOffer {
+            gold_cost: 0,
+            disposition_gain: 0,
+            allowed: false,
+        };
+    }
+    let level_factor = 1.0 + f32::from(npc_level.max(1)) * b.bribe_npc_level_mult;
+    let speech_factor = (1.10 - f32::from(player_speechcraft.min(100)) * 0.004).clamp(0.50, 1.25);
+    let mut cost = (10.0 * b.bribe_scale * level_factor * speech_factor).round() as i32;
+    if player_speechcraft >= 100 {
+        cost = (cost / 2).max(1);
+    } else {
+        cost = cost.max(1);
+    }
+
+    let headroom = ((cap - disp) as f32 / (cap as f32)).clamp(0.0, 1.0);
+    let gain_raw = (15.5 + f32::from(player_speechcraft.min(100)) * 0.05) * headroom.powf(b.bribe_curve);
+    let gain = (gain_raw.round() as i32).clamp(1, cap - disp);
+
+    BribeOffer {
+        gold_cost: cost,
+        disposition_gain: gain,
+        allowed: true,
+    }
+}
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LockpickEquipmentBonus {
+    pub security_bonus: u8,
+    pub unbreakable_pick: bool,
+}
+
+impl From<bool> for LockpickEquipmentBonus {
+    fn from(unbreakable_pick: bool) -> Self {
+        Self {
+            security_bonus: 0,
+            unbreakable_pick,
+        }
+    }
+}
+
+fn tes4_winner<'a>(lo: &'a LoadOrder<'_>, id: FormId) -> Option<(usize, &'a fnv_esm::raw::Record)> {
+    let last = lo.index.get(&id.0)?.last()?;
+    let pi = last.plugin as usize;
+    let record = *lo.records.get(pi)?.get(last.ordinal as usize)?;
+    (lo.plugins[pi].format == HeaderFormat::Tes4 && record.header.flags & fnv_esm::raw::record_flags::DELETED == 0)
+        .then_some((pi, record))
+}
+
+fn winning_spell(lo: &LoadOrder<'_>, id: FormId, kind: SpellType) -> Option<SpellDef> {
+    let (_, r) = tes4_winner(lo, id)?;
+    let spell = SpellDef::from_record(id, r).ok()?;
+    (spell.spell_type == kind).then_some(spell)
+}
+
+/// [design] The inventory owner supplies durability independently of active
+/// fortifications. Resolve ENAM in the apparel record's declaring plugin.
+pub fn resolve_lockpick_equipment_bonus(
+    lo: &LoadOrder<'_>,
+    active_ability_ids: &[FormId],
+    worn_apparel_ids: &[FormId],
+    unbreakable_pick: bool,
+) -> LockpickEquipmentBonus {
+    if lo.plugins.iter().any(|p| p.format != HeaderFormat::Tes4) {
+        return LockpickEquipmentBonus::default();
+    }
+    let mut security_bonus = 0u8;
+    let mut apply = |effects: Vec<crate::magic::EffectItemDef>| {
+        for e in effects {
+            if &e.effect_sig == b"FOSK" && OblivionSkill::from_av(e.actor_value) == Some(OblivionSkill::Security) {
+                security_bonus = security_bonus.saturating_add(e.magnitude.min(100) as u8).min(100);
+            }
+        }
+    };
+    for id in active_ability_ids
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        if let Some(ability) = winning_spell(lo, id, SpellType::Ability) {
+            apply(ability.effects);
+        }
+    }
+    for id in worn_apparel_ids
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let Some((pi, item)) = tes4_winner(lo, id) else {
+            continue;
+        };
+        if !matches!(&item.header.sig, b"ARMO" | b"CLOT") {
+            continue;
+        }
+        let Ok(subs) = item.subrecords() else { continue };
+        let Some(raw) = subs
+            .iter()
+            .find(|s| &s.sig == b"ENAM")
+            .and_then(|s| s.data.as_slice().try_into().ok())
+            .map(u32::from_le_bytes)
+            .filter(|&v| v != 0)
+        else {
+            continue;
+        };
+        let Some(global) = lo.to_global(pi, raw).map(FormId) else {
+            continue;
+        };
+        let Some((_, r)) = tes4_winner(lo, global) else {
+            continue;
+        };
+        if let Ok(enchantment) = EnchantmentDef::from_record(global, r) {
+            if enchantment.enchantment_type == EnchantmentType::Apparel {
+                apply(enchantment.effects);
+            }
+        }
+    }
+    LockpickEquipmentBonus {
+        security_bonus,
+        unbreakable_pick,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiseaseEffect {
+    DrainAttribute {
+        attribute: OblivionAttribute,
+        magnitude: u16,
+    },
+    DrainSkill {
+        skill: OblivionSkill,
+        magnitude: u16,
+    },
+    DrainFatigue {
+        magnitude: u16,
+    },
+    DamageMagicka {
+        magnitude: u16,
+    },
+    StuntedMagicka,
+    WeaknessToFire {
+        magnitude: u16,
+    },
+    WeaknessToFrost {
+        magnitude: u16,
+    },
+    WeaknessToMagic {
+        magnitude: u16,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoadedDiseaseSpell {
+    pub form_id: FormId,
+    pub name: String,
+    pub bypasses_resist_disease: bool,
+    pub effects: Vec<DiseaseEffect>,
+}
+
+impl LoadedDiseaseSpell {
+    pub fn contraction_chance(
+        &self,
+        base_chance_0_to_1: f32,
+        target_resist_disease_pct: f32,
+        target_weakness_disease_pct: f32,
+    ) -> f32 {
+        disease_contraction_chance(
+            self.bypasses_resist_disease,
+            base_chance_0_to_1,
+            target_resist_disease_pct,
+            target_weakness_disease_pct,
+        )
+    }
+}
+
+/// [hypothesis] Auto-calculated diseases bypass the resistance roll.
+/// Use the winning spell type and EFIT codes, independent of display text.
+pub fn decode_disease_spell(lo: &LoadOrder<'_>, form_id: FormId) -> Option<LoadedDiseaseSpell> {
+    let spell = winning_spell(lo, form_id, SpellType::Disease)?;
+    let bypasses_resist_disease = !spell.is_no_auto_calc();
+    let name = spell.name;
+    let mut effects = Vec::new();
+    for e in spell.effects {
+        let sig = &e.effect_sig;
+        let mag = e.magnitude.min(u16::MAX.into()) as u16;
+        let av = e.actor_value;
+        match sig {
+            b"DRAT" => {
+                if let Some(attribute) = OblivionAttribute::from_av(av) {
+                    effects.push(DiseaseEffect::DrainAttribute {
+                        attribute,
+                        magnitude: mag,
+                    });
+                }
+            }
+            b"DRSK" => {
+                if let Some(skill) = OblivionSkill::from_av(av) {
+                    effects.push(DiseaseEffect::DrainSkill { skill, magnitude: mag });
+                }
+            }
+            b"DRFA" => effects.push(DiseaseEffect::DrainFatigue { magnitude: mag }),
+            b"DGSP" => effects.push(DiseaseEffect::DamageMagicka { magnitude: mag }),
+            b"STMA" => effects.push(DiseaseEffect::StuntedMagicka),
+            b"WKFI" => effects.push(DiseaseEffect::WeaknessToFire { magnitude: mag }),
+            b"WKFR" => effects.push(DiseaseEffect::WeaknessToFrost { magnitude: mag }),
+            b"WKMA" => effects.push(DiseaseEffect::WeaknessToMagic { magnitude: mag }),
+            _ => {}
+        }
+    }
+    Some(LoadedDiseaseSpell {
+        form_id,
+        name,
+        bypasses_resist_disease,
+        effects,
+    })
+}
+pub fn load_disease_spells(lo: &LoadOrder<'_>) -> Vec<LoadedDiseaseSpell> {
+    let mut spells: Vec<_> = lo.index.keys().filter_map(|&id| {
+        let (_, record) = tes4_winner(lo, FormId(id))?;
+        if &record.header.sig != b"SPEL" {
+            return None;
+        }
+        decode_disease_spell(lo, FormId(id))
+    }).collect();
+    spells.sort_unstable_by_key(|spell| spell.form_id);
+    spells
+}
+
+pub fn disease_contraction_chance(
+    bypasses_resist_disease: bool,
+    base_chance_0_to_1: f32,
+    target_resist_disease_pct: f32,
+    target_weakness_disease_pct: f32,
+) -> f32 {
+    let base = base_chance_0_to_1.clamp(0.0, 1.0);
+    if bypasses_resist_disease {
+        return base;
+    }
+    let net_resist = target_resist_disease_pct - target_weakness_disease_pct;
+    let mult = ((100.0 - net_resist) / 100.0).max(0.0);
+    (base * mult).clamp(0.0, 1.0)
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LoadedVampirismSpell {
+    pub form_id: FormId,
+    pub name: String,
+    pub attribute_bonuses: Vec<(OblivionAttribute, u8)>,
+    pub skill_bonuses: Vec<(OblivionSkill, u8)>,
+    pub weakness_to_fire: u8,
+    pub resist_normal_weapons: u8,
+    pub resist_disease: u8,
+    pub resist_paralysis: u8,
+    pub base_sun_damage_per_sec: f32,
+}
+
+/// Only an ability with an explicit vampirism effect supplies this profile.
+pub fn decode_vampirism_spell(lo: &LoadOrder<'_>, form_id: FormId) -> Option<LoadedVampirismSpell> {
+    let spell = winning_spell(lo, form_id, SpellType::Ability)?;
+    let mut has_vamp_effect = false;
+    let mut out = LoadedVampirismSpell {
+        form_id,
+        name: spell.name,
+        attribute_bonuses: vec![],
+        skill_bonuses: vec![],
+        weakness_to_fire: 0,
+        resist_normal_weapons: 0,
+        resist_disease: 0,
+        resist_paralysis: 0,
+        base_sun_damage_per_sec: 0.,
+    };
+    for e in spell.effects {
+        let sig = &e.effect_sig;
+        let mag = e.magnitude;
+        let mag_u8 = mag.min(u8::MAX.into()) as u8;
+        let av = e.actor_value;
+        match sig {
+            b"VAMP" => has_vamp_effect = true,
+            b"FOAT" => {
+                if let Some(attr) = OblivionAttribute::from_av(av) {
+                    out.attribute_bonuses.push((attr, mag_u8));
+                }
+            }
+            b"FOSK" => {
+                if let Some(skill) = OblivionSkill::from_av(av) {
+                    out.skill_bonuses.push((skill, mag_u8));
+                }
+            }
+            b"WKFI" => out.weakness_to_fire = out.weakness_to_fire.saturating_add(mag_u8),
+            b"RSNW" => out.resist_normal_weapons = out.resist_normal_weapons.saturating_add(mag_u8),
+            b"RSDI" => out.resist_disease = out.resist_disease.saturating_add(mag_u8),
+            b"RSPA" => out.resist_paralysis = out.resist_paralysis.saturating_add(mag_u8),
+            b"SUDG" => out.base_sun_damage_per_sec += mag as f32,
+            _ => {}
+        }
+    }
+    if !has_vamp_effect {
+        return None;
+    }
+    Some(out)
+}
+
+/// [hypothesis] Symmetric daylight curve from 06:00 to 20:00.
+/// [design] An omitted scale leaves the authored magnitude unchanged.
+pub fn vampirism_sun_damage_per_sec(
+    base_sun_damage_per_sec: f32,
+    hour_0_to_24: f32,
+    is_exterior: bool,
+    in_oblivion_or_near_gate: bool,
+    sun_hidden_by_clouds: bool,
+    underwater: bool,
+    gmst: &OblivionGmstTable,
+) -> f32 {
+    if !hour_0_to_24.is_finite()
+        || !base_sun_damage_per_sec.is_finite()
+        || base_sun_damage_per_sec <= 0.0
+        || !is_exterior
+        || in_oblivion_or_near_gate
+    {
+        return 0.0;
+    }
+    let hour = hour_0_to_24.rem_euclid(24.0);
+    if !(6.0..20.0).contains(&hour) {
+        return 0.0;
+    }
+    let dist_from_midday = (hour - 13.0).abs() / 7.0;
+    let midday_mult = 2.0 - dist_from_midday.clamp(0.0, 1.0);
+    let scale = |key| gmst.get_loaded_float(key).unwrap_or(1.0).max(0.0);
+    let mut dmg = base_sun_damage_per_sec * midday_mult * scale("fMagicSunDamageBaseDamage");
+    if sun_hidden_by_clouds {
+        dmg *= scale("fMagicSunDamageSunHiddenScale");
+    }
+    if underwater {
+        dmg *= scale("fMagicSunDamageWaterScale");
+    }
+    dmg.max(0.0)
 }

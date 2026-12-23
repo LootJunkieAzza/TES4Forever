@@ -104,6 +104,28 @@ pub fn canonical_oblivion_default(name: &str) -> Option<GmstValue> {
         .map(|(_, v)| v.to_owned_value())
 }
 
+/// A loaded value is distinguishable from an absent setting. The built-in
+/// registry is deliberately empty, so it cannot synthesize a third outcome.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GmstLookup {
+    Loaded(GmstValue),
+    Missing,
+}
+impl GmstLookup {
+    pub fn into_value(self) -> Option<GmstValue> {
+        match self {
+            Self::Loaded(v) => Some(v),
+            Self::Missing => None,
+        }
+    }
+    pub fn is_loaded(&self) -> bool {
+        matches!(self, Self::Loaded(_))
+    }
+    pub fn is_missing(&self) -> bool {
+        matches!(self, Self::Missing)
+    }
+}
+
 /// Layered Oblivion GMST table: explicit ESM/ESP/runtime overrides sit strictly on top
 /// of [`CANONICAL_OBLIVION_GMSTS`], guaranteeing Oblivion never falls back to FNV defaults.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -113,7 +135,7 @@ pub struct OblivionGmstTable {
 }
 
 impl OblivionGmstTable {
-    /// Returns a table backed purely by canonical 2006 Oblivion GMST defaults.
+    /// Compatibility constructor. No settings are preloaded.
     pub fn canonical_defaults() -> Self {
         Self { overrides: BTreeMap::new() }
     }
@@ -130,34 +152,53 @@ impl OblivionGmstTable {
         table
     }
 
-    /// Loads winning `GMST` overrides directly from a TES4 [`LoadOrder`].
-    ///
-    /// Returns `None` if `lo` is not an Oblivion load order (no `HeaderFormat::Tes4`
-    /// plugin, or `FalloutNV.esm` is present so TTW/FNV always wins).
-    pub fn load_from_load_order(lo: &LoadOrder<'_>) -> Option<Self> {
-        let has_tes4 = lo.plugins.iter().any(|p| p.format == HeaderFormat::Tes4);
-        let has_fnv = lo
-            .plugins
-            .iter()
-            .any(|p| p.name.eq_ignore_ascii_case("FalloutNV.esm"));
-        if !has_tes4 || has_fnv {
+    pub fn empty() -> Self {
+        Self::default()
+    }
+
+    /// [design] Empty input supplies no settings. Reject mixed or Fallout headers.
+    pub fn load_loaded_only_from_load_order(lo: &LoadOrder<'_>) -> Option<Self> {
+        if lo.plugins.iter().any(|p| p.format != HeaderFormat::Tes4) {
             return None;
         }
-
-        let mut table = Self::canonical_defaults();
-        for defs in lo.index.values() {
-            let Some(last) = defs.last() else { continue };
+        // Resolve FormID replacement first. Distinct records can share a key,
+        // so layer their winners in plugin and record order, never map order.
+        let mut winners = Vec::new();
+        for last in lo.index.values().filter_map(|defs| defs.last()) {
             let pi = last.plugin as usize;
-            let Some(recs) = lo.records.get(pi) else { continue };
-            let Some(&rec) = recs.get(last.ordinal as usize) else { continue };
-            if &rec.header.sig != b"GMST" {
-                continue;
-            }
-            if let Some((edid, val)) = decode_tes4_gmst_record(rec) {
-                table.set_override(edid, val);
+            let ordinal = last.ordinal as usize;
+            if let Some(&record) = lo.records.get(pi).and_then(|records| records.get(ordinal)) {
+                if let Some(setting) = decode_tes4_gmst_record(record) {
+                    winners.push((pi, ordinal, setting));
+                }
             }
         }
-        Some(table)
+        winners.sort_unstable_by_key(|(pi, ordinal, _)| (*pi, *ordinal));
+        Some(Self::from_esm_overrides(winners.into_iter().map(|(_, _, pair)| pair)))
+    }
+
+    pub fn load_from_load_order(lo: &LoadOrder<'_>) -> Option<Self> {
+        Self::load_loaded_only_from_load_order(lo)
+    }
+
+    pub fn get_loaded(&self, name: &str) -> Option<&GmstValue> {
+        self.overrides.get(&name.to_ascii_lowercase())
+    }
+
+    pub fn get_loaded_float(&self, name: &str) -> Option<f32> {
+        self.get_loaded(name)?.as_f32().filter(|v| v.is_finite())
+    }
+
+    pub fn get_loaded_int(&self, name: &str) -> Option<i32> {
+        self.get_loaded(name)?.as_i32()
+    }
+
+    pub fn get_loaded_str(&self, name: &str) -> Option<&str> {
+        self.get_loaded(name)?.as_str()
+    }
+
+    pub fn lookup(&self, name: &str) -> GmstLookup {
+        self.get_loaded(name).cloned().map_or(GmstLookup::Missing, GmstLookup::Loaded)
     }
 
     /// Sets or replaces an override (case-insensitive key).
@@ -186,21 +227,17 @@ impl OblivionGmstTable {
         CANONICAL_OBLIVION_GMSTS.len()
     }
 
-    /// Resolves `name`: override first, then [`CANONICAL_OBLIVION_GMSTS`].
+    /// Resolve only an explicit setting, retaining its original value type.
     pub fn get(&self, name: &str) -> Option<GmstValue> {
-        let key = name.to_ascii_lowercase();
-        if let Some(v) = self.overrides.get(&key) {
-            return Some(v.clone());
-        }
-        canonical_oblivion_default(&key)
+        self.lookup(name).into_value()
     }
 
     pub fn get_float(&self, name: &str) -> Option<f32> {
-        self.get(name)?.as_f32()
+        self.get_loaded_float(name)
     }
 
     pub fn get_int(&self, name: &str) -> Option<i32> {
-        self.get(name)?.as_i32()
+        self.get_loaded_int(name)
     }
 
     pub fn get_str(&self, name: &str) -> Option<String> {
@@ -338,6 +375,9 @@ impl OblivionGmstTable {
 
 /// Decodes a raw TES4 `GMST` record (`EDID` + `DATA`) into `(edid, GmstValue)`.
 pub fn decode_tes4_gmst_record(rec: &fnv_esm::raw::Record) -> Option<(String, GmstValue)> {
+    if &rec.header.sig != b"GMST" || rec.header.flags & fnv_esm::raw::record_flags::DELETED != 0 {
+        return None;
+    }
     let subs = rec.subrecords().ok()?;
     let mut edid: Option<String> = None;
     let mut data: Option<Vec<u8>> = None;
@@ -364,7 +404,11 @@ pub fn decode_tes4_gmst_record(rec: &fnv_esm::raw::Record) -> Option<(String, Gm
     let val = match first {
         b'f' if data.len() == 4 => {
             let arr: [u8; 4] = [data[0], data[1], data[2], data[3]];
-            GmstValue::Float(f32::from_le_bytes(arr))
+            let value = f32::from_le_bytes(arr);
+            if !value.is_finite() {
+                return None;
+            }
+            GmstValue::Float(value)
         }
         b'i' if data.len() == 4 => {
             let arr: [u8; 4] = [data[0], data[1], data[2], data[3]];
