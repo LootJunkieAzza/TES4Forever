@@ -572,4 +572,142 @@ mod tests {
         assert_eq!(enable(&[0.0, 1.0, 1.0]), [false, true, true, true, true, true, true]);
         assert_eq!(enable(&[1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0]), [true, false, false, true, true, true, false]);
     }
+
+    #[test]
+    fn show_map_updates_marker_flags_without_releasing_cutscene_or_unrelated_quest_holds() {
+        use fnv_esm::{LoadOrder, Plugin, Schema};
+        use fnv_script::FunctionTable;
+        use std::path::Path;
+
+        let sub = |sig: &[u8; 4], data: &[u8]| {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        };
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&1.0f32.to_le_bytes());
+        hedr.extend_from_slice(&1u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let hbody = sub(b"HEDR", &hedr);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"TES4");
+        raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&hbody);
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let schema = Schema::load_dir(root.join("schemas/oblivion")).unwrap();
+        let table = FunctionTable::builtin().unwrap();
+        let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+        let plugins = [Plugin::parse(&raw, "Cutscene.esm".into()).unwrap()];
+        let lo = LoadOrder::new(&plugins).unwrap();
+        let forms = fnv_sim::FormStore::build(&lo, &schema);
+        let mut refs = fnv_sim::RefTable::build(&lo, &schema);
+        let marker_vis_only = FormId(0x0000_7101);
+        let marker_travel = FormId(0x0000_7102);
+        for m in [marker_vis_only, marker_travel] {
+            refs.refs.insert(
+                m,
+                fnv_sim::refs::PlacedRef {
+                    id: m,
+                    sig: *b"REFR",
+                    edid: None,
+                    base: FormId(0x0000_0010),
+                    cell: None,
+                    stored_in: None,
+                    plugin: 0,
+                    flags: 0,
+                    in_persistent_group: false,
+                    pos: [0.0; 3],
+                    rot: [0.0; 3],
+                    scale: None,
+                    count: None,
+                    ammo: None,
+                    health: None,
+                    owner: None,
+                    lock: None,
+                    teleport: None,
+                    enable_parent: None,
+                    linked: None,
+                    patrol_idle: None,
+                    patrol_topic: None,
+                    merchant_container: None,
+                    marker_reputation: None,
+                    open_by_default: false,
+                    primitive: None,
+                    activate_parents: Vec::new(),
+                    parent_activate_only: false,
+                    ignored_by_sandbox: false,
+                    prompt: None,
+                    radiation: None,
+                    radius: None,
+                    encounter_zone: None,
+                    level_modifier: None,
+                    map_marker: Some(fnv_sim::refs::MapMarker { flags: 0, kind: 0 }),
+                    radio: None,
+                },
+            );
+        }
+        let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+        let world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let mut game = crate::Game::new(&data, world, Default::default());
+
+        let quest_a = FormId(0x0000_7001);
+        let quest_b = FormId(0x0000_7002);
+
+        let ctx_a = Ctx {
+            unit: "CutsceneA".into(),
+            opcode: 0,
+            on: None,
+            self_ref: None,
+            action_ref: None,
+            quest: Some(quest_a),
+            inst: None,
+            in_condition: false,
+        };
+        let ctx_b = Ctx {
+            unit: "OtherQuestB".into(),
+            quest: Some(quest_b),
+            ..ctx_a.clone()
+        };
+
+        // Both the calling quest and an unrelated quest hold player controls.
+        disable_player_controls(&mut game, &ctx_a, &Args(&[])).unwrap();
+        disable_player_controls(&mut game, &ctx_b, &Args(&nums(&[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]))).unwrap();
+        assert!(game.controls_locked()[0]);
+        assert!(game.controls_locked()[6]);
+        let holds_before = game.player.controls_holds.clone();
+        assert_eq!(holds_before.len(), 2);
+
+        // ShowMap marker 0: visible only, does NOT release controls.
+        let args_vis = [ArgValue::Value(Value::Ref(marker_vis_only.0)), ArgValue::Value(Value::Num(0.0))];
+        show_map(&mut game, &ctx_a, &Args(&args_vis)).unwrap();
+        assert!(game.player.map_markers.contains(&marker_vis_only));
+        assert!(!game.player.travel_markers.contains(&marker_vis_only));
+        assert!(game.controls_locked()[0], "ShowMap 0 must not unlock cutscene controls");
+        assert!(game.controls_locked()[6], "ShowMap 0 must not unlock unrelated quest controls");
+        assert_eq!(game.player.controls_holds, holds_before);
+
+        // ShowMap marker 1: visible + fast-travel, clears prior false overrides, still does NOT release controls.
+        game.other.lutana.lu2.marker_flags.insert(marker_travel, 0);
+        game.other.lutana.lu2.marker_flag_overrides.insert(
+            marker_travel,
+            crate::nvse_lu2::MARKER_VISIBLE | crate::nvse_lu2::MARKER_TRAVEL,
+        );
+        assert_eq!(game.marker_flag_override(marker_travel, crate::nvse_lu2::MARKER_VISIBLE), Some(false));
+        assert_eq!(game.marker_flag_override(marker_travel, crate::nvse_lu2::MARKER_TRAVEL), Some(false));
+        let args_travel = [ArgValue::Value(Value::Ref(marker_travel.0)), ArgValue::Value(Value::Num(1.0))];
+        show_map(&mut game, &ctx_a, &Args(&args_travel)).unwrap();
+        assert!(game.player.map_markers.contains(&marker_travel));
+        assert!(game.player.travel_markers.contains(&marker_travel));
+        assert_eq!(game.marker_flag_override(marker_travel, crate::nvse_lu2::MARKER_VISIBLE), None);
+        assert_eq!(game.marker_flag_override(marker_travel, crate::nvse_lu2::MARKER_TRAVEL), None);
+        assert!(game.controls_locked()[0], "ShowMap 1 must not unlock cutscene controls");
+        assert!(game.controls_locked()[6], "ShowMap 1 must not unlock unrelated quest controls");
+        assert_eq!(game.player.controls_holds, holds_before);
+    }
 }

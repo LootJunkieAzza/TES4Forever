@@ -73,6 +73,68 @@ impl Level {
         }
     }
 
+    /// Individually documented TES4 lock-tier inclusive upper bounds (`iLockLevelMax*`),
+    /// absent from vanilla `Oblivion.esm` [observed: 2026-12-22, GOG GOTY Deluxe 1.2.0416
+    /// `Oblivion.esm`] and read live from `World::setting_value` whenever a plugin or
+    /// runtime `SetGameSetting` defines them.
+    const TES4_LEVEL_MAX_SETTINGS: [(&'static str, Level, u8); 5] = [
+        // [documented: CS Wiki Lock / Settings, iLockLevelMaxVeryEasy default 7]
+        ("iLockLevelMaxVeryEasy", Level::VeryEasy, 7),
+        // [documented: CS Wiki Lock / Settings, iLockLevelMaxEasy default 20]
+        ("iLockLevelMaxEasy", Level::Easy, 20),
+        // [documented: CS Wiki Lock / Settings, iLockLevelMaxAverage default 40]
+        ("iLockLevelMaxAverage", Level::Average, 40),
+        // [documented: CS Wiki Lock / Settings, iLockLevelMaxHard default 80]
+        ("iLockLevelMaxHard", Level::Hard, 80),
+        // [documented: CS Wiki Lock / Settings, iLockLevelMaxVeryHard default 99 (100+ = requires key)]
+        ("iLockLevelMaxVeryHard", Level::VeryHard, 99),
+    ];
+
+    /// Resolve a TES4 lock level from the active world's `iLockLevelMax*` GMSTs (live on
+    /// every call; first inclusive bound wins; above the highest requires a key).
+    ///
+    /// Fallout retains [`Level::of`] unchanged (`100 = VeryHard`, `255 = RequiresKey`).
+    /// For TES4, each `iLockLevelMax*` setting must be a non-wrapping `Setting::Int` in
+    /// `0..=254` (keeping `255` reserved for key-only locks) and the five limits must be
+    /// monotone non-decreasing; absent keys use their individually documented defaults,
+    /// while malformed types, out-of-range values, or non-monotone configurations fall
+    /// back safely to the documented default limits before skip-easy checks run.
+    pub fn of_world(level: u8, world: &fnv_sim::World, is_oblivion: bool) -> Level {
+        if !is_oblivion {
+            return Self::of(level);
+        }
+        let bounds = Self::tes4_bounds(world);
+        for (&(_, tier, _), &max) in Self::TES4_LEVEL_MAX_SETTINGS.iter().zip(&bounds) {
+            if level <= max {
+                return tier;
+            }
+        }
+        Level::RequiresKey
+    }
+
+    fn tes4_bounds(world: &fnv_sim::World) -> [u8; 5] {
+        use fnv_sim::settings::Setting;
+        let defaults = [
+            Self::TES4_LEVEL_MAX_SETTINGS[0].2,
+            Self::TES4_LEVEL_MAX_SETTINGS[1].2,
+            Self::TES4_LEVEL_MAX_SETTINGS[2].2,
+            Self::TES4_LEVEL_MAX_SETTINGS[3].2,
+            Self::TES4_LEVEL_MAX_SETTINGS[4].2,
+        ];
+        let mut resolved = defaults;
+        for (slot, &(name, _, default)) in resolved.iter_mut().zip(&Self::TES4_LEVEL_MAX_SETTINGS) {
+            match world.setting_value(name) {
+                None => *slot = default,
+                Some(Setting::Int(v)) if (0..=254).contains(v) => *slot = *v as u8,
+                Some(_) => return defaults,
+            }
+        }
+        if resolved.windows(2).any(|w| w[0] > w[1]) {
+            return defaults;
+        }
+        resolved
+    }
+
     /// 0 Very Easy … 4 Very Hard, 5 Requires Key (the terminal numbering, GECK wiki
     /// GetLockLevel; also the XP classes' `iXPLevelPickLock…` defaults 0 to 4,
     /// GECK wiki Experience Settings).
@@ -510,7 +572,7 @@ pub fn pins(g: &mut Game) -> i32 {
 pub fn opening(g: &mut Game, reference: FormId, skill: f32) -> Opening {
     let Some(lock) = g.world.lock_of(reference).filter(|l| l.locked) else { return Opening::NotLocked };
     let reference = g.world.lock_source(reference);
-    let level = Level::of(lock.level);
+    let level = Level::of_world(lock.level, &g.world, g.is_oblivion());
     let n = pins(g);
     // Infiltrator's Ignore Broken Lock: one more try at a broken lock [documented: GECK
     // wiki Entry Point, "if the value is modified to be non-zero, another chance will be
@@ -779,5 +841,210 @@ mod tests {
         assert_eq!(p.force(15.0), Some(false));
         assert_eq!((p.phase, p.pins), (Phase::LockBroken, 1));
         assert_eq!(p.force(0.0), None);
+    }
+
+    fn test_world_and_game(
+        tes4: bool,
+        gmsts: &[(&str, fnv_sim::settings::Setting)],
+        lock_level: u8,
+    ) -> (fnv_sim::FormStore, fnv_sim::RefTable, crate::GameData) {
+        use fnv_esm::{LoadOrder, Plugin, Schema};
+        use fnv_script::FunctionTable;
+        use std::path::Path;
+
+        let sub = |sig: &[u8; 4], data: &[u8]| {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        };
+        let rec = |sig: &[u8; 4], id: u32, body: &[u8]| {
+            let mut out = Vec::new();
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                out.extend_from_slice(&0u32.to_le_bytes());
+            }
+            out.extend_from_slice(body);
+            out
+        };
+        let grup = |label: &[u8; 4], body: &[u8]| {
+            let hdr_len = if tes4 { 20 } else { 24 };
+            let mut out = Vec::new();
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((hdr_len + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                out.extend_from_slice(&0u32.to_le_bytes());
+            }
+            out.extend_from_slice(body);
+            out
+        };
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&(if tes4 { 1.0f32 } else { 1.34f32 }).to_le_bytes());
+        hedr.extend_from_slice(&1u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let hbody = sub(b"HEDR", &hedr);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"TES4");
+        raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        if !tes4 {
+            raw.extend_from_slice(&15u16.to_le_bytes());
+            raw.extend_from_slice(&0u16.to_le_bytes());
+        }
+        raw.extend_from_slice(&hbody);
+
+        // Include Player base (`0x07`), MISC bobby pin / lockpick base (`BOBBY_PIN`), and a locked CONT base.
+        let player_body = sub(b"EDID", b"Player\0");
+        raw.extend_from_slice(&grup(b"NPC_", &rec(b"NPC_", FormId::PLAYER_BASE.0, &player_body)));
+        let pin_body = sub(b"EDID", b"SynthPin\0");
+        raw.extend_from_slice(&grup(b"MISC", &rec(b"MISC", BOBBY_PIN.0, &pin_body)));
+        let cont_body = sub(b"EDID", b"SynthChest\0");
+        raw.extend_from_slice(&grup(b"CONT", &rec(b"CONT", 0x0000_4001, &cont_body)));
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let schema = Schema::load_dir(root.join(if tes4 { "schemas/oblivion" } else { "schemas/fnv" })).unwrap();
+        let table = FunctionTable::builtin().unwrap();
+        let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+        let plugins = [Plugin::parse(&raw, if tes4 { "LockTes4.esm" } else { "LockFnv.esm" }.into()).unwrap()];
+        let lo = LoadOrder::new(&plugins).unwrap();
+        let mut forms = fnv_sim::FormStore::build(&lo, &schema);
+        for (name, val) in gmsts {
+            forms.settings.insert(name.to_ascii_lowercase(), val.clone());
+        }
+        let mut refs = fnv_sim::RefTable::build(&lo, &schema);
+        refs.refs.insert(
+            FormId(0x0000_4010),
+            fnv_sim::refs::PlacedRef {
+                id: FormId(0x0000_4010),
+                sig: *b"REFR",
+                edid: None,
+                base: FormId(0x0000_4001),
+                cell: None,
+                stored_in: None,
+                plugin: 0,
+                flags: 0,
+                in_persistent_group: false,
+                pos: [0.0; 3],
+                rot: [0.0; 3],
+                scale: None,
+                count: None,
+                ammo: None,
+                health: None,
+                owner: None,
+                lock: Some(fnv_sim::refs::Lock { level: lock_level, key: None, leveled: false }),
+                teleport: None,
+                enable_parent: None,
+                linked: None,
+                patrol_idle: None,
+                patrol_topic: None,
+                merchant_container: None,
+                marker_reputation: None,
+                open_by_default: false,
+                primitive: None,
+                activate_parents: Vec::new(),
+                parent_activate_only: false,
+                ignored_by_sandbox: false,
+                prompt: None,
+                radiation: None,
+                radius: None,
+                encounter_zone: None,
+                level_modifier: None,
+                map_marker: None,
+                radio: None,
+            },
+        );
+        let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+        (forms, refs, data)
+    }
+
+    #[test]
+    fn tes4_lock_levels_read_gmsts_validate_bounds_and_respect_session_overrides() {
+        use fnv_sim::settings::Setting;
+        const CHEST: FormId = FormId(0x0000_4010);
+
+        // 1. Absent TES4 GMSTs use individually documented defaults (100 = RequiresKey,
+        //    even when skip_easy_locks is enabled!).
+        let (forms, refs, data) = test_world_and_game(true, &[], 100);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        world.add_item(FormId::PLAYER_REF, BOBBY_PIN, 3).unwrap();
+        let mut game = crate::Game::new(&data, world, Default::default());
+        game.tweaks.skip_easy_locks = true;
+        assert_eq!(Level::of_world(7, &game.world, true), Level::VeryEasy);
+        assert_eq!(Level::of_world(20, &game.world, true), Level::Easy);
+        assert_eq!(Level::of_world(40, &game.world, true), Level::Average);
+        assert_eq!(Level::of_world(80, &game.world, true), Level::Hard);
+        assert_eq!(Level::of_world(99, &game.world, true), Level::VeryHard);
+        assert_eq!(Level::of_world(100, &game.world, true), Level::RequiresKey);
+        assert_eq!(opening(&mut game, CHEST, 100.0), Opening::Refused(Refusal::RequiresKey));
+
+        // 2. Changed plugin thresholds & equal adjacent bounds (first inclusive bound wins)
+        //    plus live session override via World::change_setting on next opening().
+        let custom = [
+            ("iLockLevelMaxVeryEasy", Setting::Int(10)),
+            ("iLockLevelMaxEasy", Setting::Int(10)),
+            ("iLockLevelMaxAverage", Setting::Int(45)),
+            ("iLockLevelMaxHard", Setting::Int(70)),
+            ("iLockLevelMaxVeryHard", Setting::Int(90)),
+        ];
+        let (forms, refs, data) = test_world_and_game(true, &custom, 91);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        world.add_item(FormId::PLAYER_REF, BOBBY_PIN, 3).unwrap();
+        let mut game = crate::Game::new(&data, world, Default::default());
+        assert_eq!(Level::of_world(10, &game.world, true), Level::VeryEasy, "first inclusive bound wins");
+        assert_eq!(Level::of_world(11, &game.world, true), Level::Average);
+        assert_eq!(Level::of_world(90, &game.world, true), Level::VeryHard);
+        assert_eq!(opening(&mut game, CHEST, 50.0), Opening::Refused(Refusal::RequiresKey));
+        // Live session override raises VeryHard cap to 95: next opening() resolves immediately.
+        game.world.change_setting("iLockLevelMaxVeryHard", Setting::Int(95)).unwrap();
+        assert_eq!(
+            opening(&mut game, CHEST, 50.0),
+            Opening::Pick { level: Level::VeryHard, skill: 50.0, pins: 3 }
+        );
+
+        // 3. Malformed values (wrong variant, negative, >254 / wrapping, non-monotone)
+        //    never wrap or auto-unlock via skip_easy_locks.
+        for bad in [
+            vec![("iLockLevelMaxVeryHard", Setting::Float(150.0))],
+            vec![("iLockLevelMaxVeryHard", Setting::Int(-1))],
+            vec![("iLockLevelMaxVeryHard", Setting::Int(300))],
+            vec![("iLockLevelMaxVeryHard", Setting::Int(255))],
+            vec![
+                ("iLockLevelMaxVeryEasy", Setting::Int(50)),
+                ("iLockLevelMaxEasy", Setting::Int(20)),
+            ],
+        ] {
+            let (forms, refs, data) = test_world_and_game(true, &bad, 100);
+            let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+            world.add_item(FormId::PLAYER_REF, BOBBY_PIN, 3).unwrap();
+            let mut game = crate::Game::new(&data, world, Default::default());
+            game.tweaks.skip_easy_locks = true;
+            assert_eq!(
+                opening(&mut game, CHEST, 100.0),
+                Opening::Refused(Refusal::RequiresKey),
+                "malformed TES4 thresholds {bad:?} must not make level 100 pickable or skip-opened"
+            );
+        }
+
+        // 4. Fallout format ignores TES4 lock GMSTs and preserves 100 = VeryHard, 255 = RequiresKey.
+        let (forms, refs, data) = test_world_and_game(false, &custom, 100);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        world.add_item(FormId::PLAYER_REF, BOBBY_PIN, 3).unwrap();
+        let mut game = crate::Game::new(&data, world, Default::default());
+        assert_eq!(Level::of_world(100, &game.world, false), Level::VeryHard);
+        assert_eq!(Level::of_world(255, &game.world, false), Level::RequiresKey);
+        assert_eq!(
+            opening(&mut game, CHEST, 100.0),
+            Opening::Pick { level: Level::VeryHard, skill: 100.0, pins: 3 }
+        );
     }
 }

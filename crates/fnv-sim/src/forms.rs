@@ -585,14 +585,25 @@ pub struct FormStore {
     /// by base FormID. Empty for FNV/TTW load orders.
     pub oblivion_attributes: HashMap<FormId, [u8; 8]>,
     pub issues: Issues,
+    /// Immutable format flag derived from the master plugin (`false` for empty/default stores).
+    is_tes4: bool,
     /// Fast-path guard: `false` when no Code Mods 0.2 runtime forms/patches/injections exist.
     has_runtime_overlay: AtomicBool,
     runtime_overlay: RwLock<RuntimeFormOverlay>,
 }
 
 impl FormStore {
+    /// Whether this store was built from a TES4 record-format load order.
+    #[inline]
+    pub fn is_tes4(&self) -> bool {
+        self.is_tes4
+    }
+
     pub fn build(lo: &LoadOrder, schema: &Schema) -> FormStore {
-        let mut store = FormStore::default();
+        let mut store = FormStore {
+            is_tes4: lo.plugins.first().is_some_and(|p| p.format == fnv_esm::HeaderFormat::Tes4),
+            ..Default::default()
+        };
         let mut wanted: Vec<(FormId, usize, &Record)> = Vec::new();
         let mut named: Vec<(FormId, &Record)> = Vec::new();
         for (&g, defs) in &lo.index {

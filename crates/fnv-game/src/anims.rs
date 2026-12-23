@@ -214,14 +214,44 @@ impl Game<'_> {
         }
     }
 
-    /// The spelling of animation group `code` in shipped source.
+    // TES4 equipment transitions occupy slots 17/18 rather than FNV's 24/25
+    // (where 17/18 are Aim/AimUp) [observed: 2026-12-22, GOG GOTY Deluxe 1.2.0416
+    // Oblivion.esm alone; read-only SCPT SCTX/SCDA 0x1013 (fnv-script/data/encodings.json:13)
+    // byte-pattern cross-check: 7 Equip=17 and 39 Unequip=18 single-call matches including
+    // 0x1564A and 0x954B9; 24 and 57 equal-count matches; byte-pattern cross-check, not
+    // runtime capture].
+    const TES4_EQUIPMENT_GROUPS: [(u16, &'static str); 2] = [(17, "Equip"), (18, "Unequip")];
+
+    /// The spelling of animation group `code` for the active record format.
     pub fn anim_group_name(&self, code: u16) -> Option<String> {
+        if self.is_oblivion() {
+            if let Some((_, name)) = Self::TES4_EQUIPMENT_GROUPS.iter().find(|(c, _)| *c == code) {
+                return Some((*name).into());
+            }
+            let name = self.data.table.enum_name("anim_group", code)?;
+            if Self::TES4_EQUIPMENT_GROUPS.iter().any(|(_, n)| n.eq_ignore_ascii_case(name)) {
+                return None;
+            }
+            return Some(name.to_string());
+        }
         self.data.table.enum_name("anim_group", code).map(str::to_string)
     }
 
     /// The code of the animation group spelt `name`, when the table has it.
     pub fn anim_group_code(&self, name: &str) -> Option<u16> {
-        self.data.table.enums.get("anim_group")?.iter().find(|(_, n)| n.eq_ignore_ascii_case(name)).map(|(c, _)| *c)
+        let tes4 = self.is_oblivion();
+        if tes4 {
+            if let Some((code, _)) = Self::TES4_EQUIPMENT_GROUPS.iter().find(|(_, n)| n.eq_ignore_ascii_case(name)) {
+                return Some(*code);
+            }
+        }
+        self.data
+            .table
+            .enums
+            .get("anim_group")?
+            .iter()
+            .find(|(c, n)| n.eq_ignore_ascii_case(name) && !(tes4 && Self::TES4_EQUIPMENT_GROUPS.iter().any(|(id, _)| *c == id)))
+            .map(|(c, _)| *c)
     }
 
     /// Open (true) or close the reference `r`: its open flag (GetOpenState) and, for an
@@ -411,5 +441,73 @@ mod tests {
         assert_eq!(a.playing(FormId(5)), Some(3));
         a.set_playing(FormId(5), None);
         assert_eq!(a.playing(FormId(5)), None);
+    }
+
+    #[test]
+    fn anim_group_mapping_handles_tes4_equipment_slots_and_fnv_collisions() {
+        use fnv_esm::{LoadOrder, Plugin, Schema};
+        use fnv_script::FunctionTable;
+        use std::path::Path;
+
+        let build_game = |tes4: bool| {
+            let mut hedr = Vec::new();
+            hedr.extend_from_slice(&(if tes4 { 1.0f32 } else { 1.34f32 }).to_le_bytes());
+            hedr.extend_from_slice(&1u32.to_le_bytes());
+            hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+            let mut hbody = Vec::new();
+            hbody.extend_from_slice(b"HEDR");
+            hbody.extend_from_slice(&(hedr.len() as u16).to_le_bytes());
+            hbody.extend_from_slice(&hedr);
+            let mut raw = Vec::new();
+            raw.extend_from_slice(b"TES4");
+            raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
+            raw.extend_from_slice(&1u32.to_le_bytes());
+            raw.extend_from_slice(&0u32.to_le_bytes());
+            raw.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                raw.extend_from_slice(&15u16.to_le_bytes());
+                raw.extend_from_slice(&0u16.to_le_bytes());
+            }
+            raw.extend_from_slice(&hbody);
+
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let schema = Schema::load_dir(root.join(if tes4 { "schemas/oblivion" } else { "schemas/fnv" })).unwrap();
+            let table = FunctionTable::builtin().unwrap();
+            let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+            let plugins = [Plugin::parse(&raw, if tes4 { "AnimTes4.esm" } else { "AnimFnv.esm" }.into()).unwrap()];
+            let lo = LoadOrder::new(&plugins).unwrap();
+            let forms = fnv_sim::FormStore::build(&lo, &schema);
+            let refs = fnv_sim::RefTable::build(&lo, &schema);
+            let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+            (forms, refs, data)
+        };
+
+        // TES4: 17 <-> Equip, 18 <-> Unequip; colliding FNV codes/names do not alias.
+        let (forms, refs, data) = build_game(true);
+        let world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let tes4_game = crate::Game::new(&data, world, Default::default());
+        assert_eq!(tes4_game.anim_group_name(17).as_deref(), Some("Equip"));
+        assert_eq!(tes4_game.anim_group_name(18).as_deref(), Some("Unequip"));
+        assert_eq!(tes4_game.anim_group_code("Equip"), Some(17));
+        assert_eq!(tes4_game.anim_group_code("unequip"), Some(18));
+        assert_eq!(tes4_game.anim_group_code("Aim"), None);
+        assert_eq!(tes4_game.anim_group_code("AimUp"), None);
+        assert_eq!(tes4_game.anim_group_name(24), None);
+        assert_eq!(tes4_game.anim_group_name(25), None);
+        assert_eq!(tes4_game.anim_group_name(3).as_deref(), Some("Forward"));
+        assert_eq!(tes4_game.anim_group_code("Forward"), Some(3));
+
+        // FNV: 17 <-> Aim, 18 <-> AimUp, 24 <-> Equip, 25 <-> Unequip unchanged.
+        let (forms, refs, data) = build_game(false);
+        let world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let fnv_game = crate::Game::new(&data, world, Default::default());
+        assert_eq!(fnv_game.anim_group_name(17).as_deref(), Some("Aim"));
+        assert_eq!(fnv_game.anim_group_name(18).as_deref(), Some("AimUp"));
+        assert_eq!(fnv_game.anim_group_name(24).as_deref(), Some("Equip"));
+        assert_eq!(fnv_game.anim_group_name(25).as_deref(), Some("Unequip"));
+        assert_eq!(fnv_game.anim_group_code("Aim"), Some(17));
+        assert_eq!(fnv_game.anim_group_code("AimUp"), Some(18));
+        assert_eq!(fnv_game.anim_group_code("Equip"), Some(24));
+        assert_eq!(fnv_game.anim_group_code("Unequip"), Some(25));
     }
 }

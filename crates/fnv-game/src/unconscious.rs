@@ -538,7 +538,10 @@ impl Game<'_> {
             if !rises || self.paralysis_holds(r) || self.extra.get(&r).is_some_and(|e| e.unconscious) {
                 continue;
             }
-            if k.cause == Cause::Essential && self.fight_near(r) {
+            // In TES4, essential NPCs recover after `fEssentialDeathTime` even while
+            // combat continues nearby [documented: CS Wiki fEssentialDeathTime]; FNV
+            // holds them down until the fight ends.
+            if k.cause == Cause::Essential && !self.is_oblivion() && self.fight_near(r) {
                 if !k.held {
                     if let Some(k) = self.extra.get_mut(&r).and_then(|e| e.knocked_out.as_mut()) {
                         k.held = true;
@@ -627,15 +630,28 @@ impl Game<'_> {
         revived
     }
 
-    /// Seconds a knocked-out essential actor `r` lies at least: [`ESSENTIAL_DOWN`], or for
-    /// a companion the time the Revive Unconscious Companions tweak sets (0 keeps ours).
+    /// Seconds a knocked-out essential actor `r` lies at least:
+    /// - Under the Revive Unconscious Companions tweak with a positive duration, teammates
+    ///   use that tweak duration.
+    /// - In TES4, honors the active winning `fEssentialDeathTime` GMST via
+    ///   [`fnv_sim::World::setting_value`] (`Setting::Float`, finite and non-negative),
+    ///   falling back to [`ESSENTIAL_DOWN`] when absent or invalid `[design]`.
+    /// - In Fallout, preserves [`ESSENTIAL_DOWN`] unchanged.
     fn essential_down(&self, r: FormId) -> f64 {
         let t = f64::from(self.tweaks.revive_down_seconds);
         if self.tweaks.revive_companions && t > 0.0 && self.is_teammate(r) {
-            t
-        } else {
-            ESSENTIAL_DOWN
+            return t;
         }
+        if self.is_oblivion() {
+            if let Some(fnv_sim::settings::Setting::Float(v)) = self.world.setting_value("fEssentialDeathTime") {
+                if v.is_finite() && *v >= 0.0 {
+                    return f64::from(*v);
+                }
+            }
+            // [design: fallback to ESSENTIAL_DOWN when fEssentialDeathTime is absent or invalid.]
+            return ESSENTIAL_DOWN;
+        }
+        ESSENTIAL_DOWN
     }
 }
 
@@ -651,6 +667,148 @@ mod tests {
         assert!(Cause::KnockedDown.knockdown() && !Cause::Essential.knockdown());
         assert!(Cause::Essential.rank() > Cause::Fatigue.rank() && Cause::Fatigue.rank() > Cause::Pushed.rank());
         assert!(Cause::Paralyzed.awake() && !Cause::Paralyzed.knockdown() && Cause::Paralyzed.rank() > Cause::Pushed.rank());
+    }
+
+    fn build_essential_world(tes4: bool, gmst_secs: Option<f32>) -> (fnv_sim::FormStore, fnv_sim::RefTable, crate::GameData) {
+        use fnv_esm::{LoadOrder, Plugin, Schema};
+        use fnv_script::FunctionTable;
+        use std::path::Path;
+
+        let sub = |sig: &[u8; 4], data: &[u8]| {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        };
+        let rec = |sig: &[u8; 4], id: u32, body: &[u8]| {
+            let mut out = Vec::new();
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                out.extend_from_slice(&0u32.to_le_bytes());
+            }
+            out.extend_from_slice(body);
+            out
+        };
+        let grup = |label: &[u8; 4], body: &[u8]| {
+            let hdr_len = if tes4 { 20 } else { 24 };
+            let mut out = Vec::new();
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((hdr_len + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                out.extend_from_slice(&0u32.to_le_bytes());
+            }
+            out.extend_from_slice(body);
+            out
+        };
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&(if tes4 { 1.0f32 } else { 1.34f32 }).to_le_bytes());
+        hedr.extend_from_slice(&1u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let hbody = sub(b"HEDR", &hedr);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"TES4");
+        raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        if !tes4 {
+            raw.extend_from_slice(&15u16.to_le_bytes());
+            raw.extend_from_slice(&0u16.to_le_bytes());
+        }
+        raw.extend_from_slice(&hbody);
+
+        if let Some(secs) = gmst_secs {
+            let mut g = sub(b"EDID", b"fEssentialDeathTime\0");
+            g.extend_from_slice(&sub(b"DATA", &secs.to_le_bytes()));
+            raw.extend_from_slice(&grup(b"GMST", &rec(b"GMST", 0x0000_0200, &g)));
+        }
+
+        // Essential NPC base (ACBS flag bit 1 = Essential) + fighter NPC base.
+        let make_npc = |id: u32, edid: &str, essential: bool| {
+            let mut body = sub(b"EDID", format!("{edid}\0").as_bytes());
+            let flags: u32 = if essential { 1 << 1 } else { 0 };
+            let mut acbs = flags.to_le_bytes().to_vec();
+            acbs.resize(if tes4 { 16 } else { 24 }, 0);
+            body.extend_from_slice(&sub(b"ACBS", &acbs));
+            rec(b"NPC_", id, &body)
+        };
+        let npcs = [
+            make_npc(0x0000_6201, "EssentialNpc", true),
+            make_npc(0x0000_6202, "NearbyFighter", false),
+        ];
+        raw.extend_from_slice(&grup(b"NPC_", &npcs.concat()));
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let schema = Schema::load_dir(root.join(if tes4 { "schemas/oblivion" } else { "schemas/fnv" })).unwrap();
+        let table = FunctionTable::builtin().unwrap();
+        let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+        let plugins = [Plugin::parse(&raw, if tes4 { "EssTes4.esm" } else { "EssFnv.esm" }.into()).unwrap()];
+        let lo = LoadOrder::new(&plugins).unwrap();
+        let forms = fnv_sim::FormStore::build(&lo, &schema);
+        let refs = fnv_sim::RefTable::build(&lo, &schema);
+        let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+        (forms, refs, data)
+    }
+
+    #[test]
+    fn tes4_essential_recovery_honors_winning_fessentialdeathtime_during_combat_and_preserves_fallout() {
+        let cell = FormId(0x0000_6299);
+
+        // 1. TES4 with winning fEssentialDeathTime = 25.0s during active nearby combat:
+        //    stays down past 10.0s (default) and 24.0s, recovers at 25.0s while combat continues.
+        let (forms, refs, data) = build_essential_world(true, Some(25.0));
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let ess = world.place(FormId(0x0000_6201), Some(cell), [0.0; 3], [0.0; 3], 1).unwrap();
+        let fighter = world.place(FormId(0x0000_6202), Some(cell), [100.0, 0.0, 0.0], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        g.awareness.actors.entry(fighter).or_default().state = crate::awareness::State::Combat;
+        g.time = 100.0;
+        assert!(g.knock_out(ess, Cause::Essential, None));
+
+        g.time = 110.5;
+        assert!(g.tick_knockouts(0.0).is_empty(), "must honor overridden 25.0s, not hardcoded 10.0s");
+        g.time = 124.5;
+        assert!(g.tick_knockouts(0.0).is_empty(), "still down before 25.0s");
+        g.time = 125.0;
+        assert_eq!(g.tick_knockouts(0.0), vec![ess], "recovers at 25.0s even with nearby combat");
+
+        // Runtime session override via World::change_setting takes effect on the next knockout.
+        g.end_knockout(ess);
+        g.world
+            .change_setting("fEssentialDeathTime", fnv_sim::settings::Setting::Float(3.0))
+            .unwrap();
+        g.time = 200.0;
+        assert!(g.knock_out(ess, Cause::Essential, None));
+        g.time = 202.5;
+        assert!(g.tick_knockouts(0.0).is_empty());
+        g.time = 203.0;
+        assert_eq!(g.tick_knockouts(0.0), vec![ess]);
+
+        // 2. Fallout ignores fEssentialDeathTime and holds essential actors down during combat.
+        let (forms, refs, data) = build_essential_world(false, Some(3.0));
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let ess = world.place(FormId(0x0000_6201), Some(cell), [0.0; 3], [0.0; 3], 1).unwrap();
+        let fighter = world.place(FormId(0x0000_6202), Some(cell), [100.0, 0.0, 0.0], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        g.awareness.actors.entry(fighter).or_default().state = crate::awareness::State::Combat;
+        g.time = 100.0;
+        assert!(g.knock_out(ess, Cause::Essential, None));
+
+        g.time = 104.0;
+        assert!(g.tick_knockouts(0.0).is_empty(), "Fallout must ignore TES4 fEssentialDeathTime=3.0");
+        g.time = 115.0;
+        assert!(g.tick_knockouts(0.0).is_empty(), "Fallout holds essential down during nearby combat");
+        assert!(g.knockout(ess).is_some_and(|k| k.held));
+        g.awareness.actors.entry(fighter).or_default().state = crate::awareness::State::Normal;
+        assert_eq!(g.tick_knockouts(0.0), vec![ess], "Fallout recovers once combat ends after ESSENTIAL_DOWN");
     }
 }
 

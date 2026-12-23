@@ -442,9 +442,14 @@ impl Game<'_> {
                 1
             }
         };
+        // In TES4, hitting an active hostile aggressor turns them on the player without
+        // attributing an assault crime or crime-enemy flag [design].
+        let obl_aggressor = self.is_oblivion_combat_aggressor(actor);
         self.provocations.grudges.insert((actor, by), Grudge { why: Why::Assault, since: now });
         self.provocations.notes.push(Note::Assaulted { actor, by, relation, hits });
-        self.player_assaulted(actor);
+        if !obl_aggressor {
+            self.player_assaulted(actor);
+        }
         self.detection_bark(actor, Some(by), "Assault");
         true
     }
