@@ -404,7 +404,7 @@
           "name": "Timing",
           "type": "ClimateTiming",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbClimateTiming; times in 10-minute units (wbClmtTime)"
+          "note": "xEdit wbDefinitionsCommon.pas wbClimateTiming; times in 10-minute units (wbClmtTime) Agrees with xEdit's TES4 definition: sunrise begin and end, sunset begin and end, volatility, moons and phase length, one byte each (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -444,7 +444,7 @@
           "name": "Fog Distance",
           "type": "WeatherFog",
           "confidence": "observed",
-          "note": "TES4 Oblivion WeatherFog (16 bytes: four floats day_near/day_far/night_near/night_far; 40 occurrences across official Oblivion plugins)"
+          "note": "TES4 Oblivion WeatherFog (16 bytes: four floats day_near/day_far/night_near/night_far; 40 occurrences across official Oblivion plugins) Agrees with xEdit's TES4 definition: four fog distances; Oblivion has no fog power fields (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "DATA": {
           "name": "Data",
@@ -646,8 +646,8 @@
           "type": {
             "array": "RegionSound"
           },
-          "confidence": "hypothesis",
-          "note": "TES4 REGN.RDSD (142 occurrences across official Oblivion plugins, 0..=384 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 REGN.RDSD (142 occurrences across official Oblivion plugins, 0..=384 bytes) Agrees with xEdit's TES4 definition: sound, four weather flags, a chance as a 32-bit number (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "RDGS": {
           "name": "Grasses",

@@ -151,8 +151,8 @@
         "DATA": {
           "name": "Data",
           "type": "ValueWeight",
-          "confidence": "hypothesis",
-          "note": "TES4 MISC.DATA (427 occurrences across official Oblivion plugins, 8 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 MISC.DATA (427 occurrences across official Oblivion plugins, 8 bytes) Agrees with xEdit's TES4 definition: value and weight (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -342,12 +342,14 @@
         "ANAM": {
           "name": "Enchantment Points",
           "type": "u16",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment's capacity, 16 bits (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "ENAM": {
           "name": "Enchantment",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -428,12 +430,14 @@
         "ANAM": {
           "name": "Enchantment Points",
           "type": "u16",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment's capacity, 16 bits (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "ENAM": {
           "name": "Enchantment",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -491,12 +495,14 @@
         "ANAM": {
           "name": "Enchantment Points",
           "type": "u16",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment's capacity, 16 bits (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "ENAM": {
           "name": "Enchantment",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -600,12 +606,14 @@
         "ANAM": {
           "name": "Enchantment Points",
           "type": "u16",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment's capacity, 16 bits (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "ENAM": {
           "name": "Enchantment",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -623,10 +631,10 @@
           "name": "Sound Data (Legacy 8B)",
           "type": "bytes",
           "confidence": "observed",
-          "note": "Two legacy 8-byte SNDD entries observed in Oblivion.esm; normal SOUN records use SNDX (12B)."
+          "note": "Two legacy 8-byte SNDD entries observed in Oblivion.esm; normal SOUN records use SNDX (12B). The same fields as SNDX in xEdit's TES4 definition; kept as raw bytes here (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "SNDX": {
-          "name": "Sound Data (old)",
+          "name": "Sound Data",
           "type": {
             "struct": [
               {
@@ -660,12 +668,7 @@
                     "4": "Loop",
                     "5": "Menu Sound",
                     "6": "2D",
-                    "7": "360 LFE",
-                    "8": "Dialogue Sound",
-                    "9": "Envelope Fast",
-                    "10": "Envelope Slow",
-                    "11": "2D Radius",
-                    "12": "Mute When Submerged"
+                    "7": "360 LFE"
                   }
                 }
               },
@@ -683,8 +686,8 @@
               }
             ]
           },
-          "confidence": "hypothesis",
-          "note": "TES4 SOUN.SNDX (1189 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 SOUN.SNDX (1189 occurrences across official Oblivion plugins, 12 bytes) Twelve bytes: two attenuation distances, a frequency adjustment, eight flags (xEdit: 16 bits of flags and two unused bytes, read here as one 32-bit number), static attenuation, stop and start time. Flag bits 8 and up were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -866,12 +869,14 @@
         "ANAM": {
           "name": "Enchantment Points",
           "type": "u16",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment's capacity, 16 bits (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "ENAM": {
           "name": "Enchantment",
           "type": "formid",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: the enchantment (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "SCRI": {
           "name": "Script",

@@ -13,9 +13,7 @@
               "2": "Near current location",
               "3": "Near editor location",
               "4": "Object ID",
-              "5": "Object Type",
-              "6": "Near linked reference",
-              "7": "At package location"
+              "5": "Object Type"
             }
           }
         },
@@ -38,8 +36,7 @@
             "values": {
               "0": "Specific Reference",
               "1": "Object ID",
-              "2": "Object Type",
-              "3": "Linked Reference"
+              "2": "Object Type"
             }
           }
         },
@@ -50,11 +47,6 @@
         {
           "name": "count_distance",
           "type": "i32"
-        },
-        {
-          "name": "unknown",
-          "type": "f32",
-          "optional": true
         }
       ]
     },
@@ -139,13 +131,14 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Agrees with xEdit's TES4 definition: flags and a type, in a 4-byte and an 8-byte form; flag and type names not compared (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "PLDT": {
           "name": "Location 1",
           "type": "PackageLocation",
-          "confidence": "hypothesis",
-          "note": "TES4 PACK.PLDT (7040 occurrences across official Oblivion plugins, 12 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "confidence": "documented",
+          "note": "TES4 PACK.PLDT (7040 occurrences across official Oblivion plugins, 12 bytes) Type (0 to 5), a location read by the type, a radius; types 6 and 7 were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "PLD2": {
           "name": "Location 2",
@@ -202,7 +195,7 @@
           "name": "Target 1",
           "type": "PackageTarget",
           "confidence": "documented",
-          "note": "xEdit PACK PTDT, SetOptionalFrom(3); the target field is a union decided by the type: 0 reference FormID, 1 base object FormID, 2 object type (wbObjectTypeEnum), 3 unused (linked reference)"
+          "note": "the target field is a union decided by the type: 0 reference FormID, 1 base object FormID, 2 object type (wbObjectTypeEnum), 3 unused (linked reference) Type (0 to 2), a target read by the type, a count or distance; type 3 and a fourth field were New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "PTD2": {
           "name": "Target 2",
@@ -442,7 +435,8 @@
         "CTDT": {
           "name": "Condition (Legacy)",
           "type": "Condition",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "The older form of a condition, the same fields as CTDA (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },

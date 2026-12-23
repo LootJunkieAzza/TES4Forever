@@ -157,7 +157,7 @@
           "name": "Value",
           "type": "bytes",
           "confidence": "hypothesis",
-          "note": "TES4 GMST.DATA (383 occurrences across official Oblivion plugins, 4..=188 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "note": "TES4 GMST.DATA (383 occurrences across official Oblivion plugins, 4..=188 bytes) A string, an integer or a float by the first letter of the setting's name; kept as raw bytes here, the game-setting reader decodes it (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -663,12 +663,14 @@
         "CTDT": {
           "name": "Condition (Legacy)",
           "type": "Condition",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "The older form of a condition, the same fields as CTDA (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "SCHD": {
           "name": "Legacy Script Header",
           "type": "bytes",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "Raw bytes in xEdit's TES4 definition too, an older script header (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },
@@ -791,7 +793,7 @@
             "count": 50
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen"
+          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen Agrees with xEdit's TES4 definition: 50 floats (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "FGGA": {
           "name": "FaceGen Asymmetric Geometry",
@@ -800,7 +802,7 @@
             "count": 30
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen"
+          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen Agrees with xEdit's TES4 definition: 30 floats (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "FGTS": {
           "name": "FaceGen Symmetric Texture",
@@ -809,7 +811,7 @@
             "count": 50
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen"
+          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen Agrees with xEdit's TES4 definition: 50 floats (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "KFFZ": {
           "name": "Animations",
@@ -1253,7 +1255,7 @@
             "count": 50
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen"
+          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen Agrees with xEdit's TES4 definition: 50 floats (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "FGGA": {
           "name": "FaceGen Asymmetric Geometry",
@@ -1262,7 +1264,7 @@
             "count": 30
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen"
+          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen Agrees with xEdit's TES4 definition: 30 floats (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "FGTS": {
           "name": "FaceGen Symmetric Texture",
@@ -1271,7 +1273,7 @@
             "count": 50
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen"
+          "note": "xEdit wbDefinitionsCommon.pas wbFaceGen Agrees with xEdit's TES4 definition: 50 floats (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "SNAM": {
           "name": "unknown_SNAM",
@@ -1377,7 +1379,8 @@
         "CTDT": {
           "name": "Condition (Legacy)",
           "type": "Condition",
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "The older form of a condition, the same fields as CTDA (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         }
       }
     },

@@ -260,25 +260,6 @@
           "confidence": "documented",
           "note": "TES4 CELL.XCLL (1898 occurrences across official Oblivion plugins, 36 bytes) Nine fields, 36 bytes; the optional fog power after them was New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 10)."
         },
-        "LNAM": {
-          "name": "Light Template Inherit Flags",
-          "type": {
-            "flags": "u32",
-            "bits": {
-              "0": "Ambient Color",
-              "1": "Directional Color",
-              "2": "Fog Color",
-              "3": "Fog Near",
-              "4": "Fog Far",
-              "5": "Directional Rotation",
-              "6": "Directional Fade",
-              "7": "Clip Distance",
-              "8": "Fog Power"
-            }
-          },
-          "confidence": "hypothesis",
-          "note": "TES4 CELL.LNAM (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
-        },
         "XCLW": {
           "name": "Water Height",
           "type": "f32",
@@ -530,7 +511,7 @@
             "count": 33
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandNormals"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandNormals Agrees with xEdit's TES4 definition: 33 rows of 33 normals, three bytes each (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "VHGT": {
           "name": "Vertex Height Map",
@@ -560,7 +541,7 @@
             ]
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandHeights"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandHeights Agrees with xEdit's TES4 definition: an offset, 33 rows of 33 signed bytes, three unused (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "VCLR": {
           "name": "Vertex Colors",
@@ -572,19 +553,19 @@
             "count": 33
           },
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandColors"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandColors Agrees with xEdit's TES4 definition: 33 rows of 33 colours, three bytes each (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "BTXT": {
           "name": "Base Layer",
           "type": "LandLayerHeader",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers Agrees with xEdit's TES4 definition: texture, quadrant, one unused byte, layer (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "ATXT": {
           "name": "Alpha Layer Header",
           "type": "LandLayerHeader",
           "confidence": "documented",
-          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers"
+          "note": "xEdit wbDefinitionsCommon.pas wbLandLayers Agrees with xEdit's TES4 definition: texture, quadrant, one unused byte, layer (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "VTXT": {
           "name": "Alpha Layer Data",
@@ -819,7 +800,7 @@
             ]
           },
           "confidence": "hypothesis",
-          "note": "TES4 REFR.TNAM (527 occurrences across official Oblivion plugins, 2 bytes; layout inherited from shared Gamebryo schema and size-matched)"
+          "note": "TES4 REFR.TNAM (527 occurrences across official Oblivion plugins, 2 bytes) The 2-byte form is a map marker's type and one unused byte; the 4-byte form is not in xEdit's TES4 definition (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "XLOC": {
           "name": "Lock Data",
@@ -883,6 +864,13 @@
                       "type": "formid"
                     },
                     {
+                      "name": "unused3",
+                      "type": {
+                        "array": "u8",
+                        "count": 4
+                      }
+                    },
+                    {
                       "name": "flags",
                       "type": {
                         "flags": "u8",
@@ -896,13 +884,6 @@
                       "type": {
                         "array": "u8",
                         "count": 3
-                      }
-                    },
-                    {
-                      "name": "unknown",
-                      "type": {
-                        "array": "u8",
-                        "count": 4
                       }
                     }
                   ]
@@ -956,7 +937,7 @@
             ]
           },
           "confidence": "observed",
-          "note": "TES4 REFR XLOC: 12-byte standard lock or 16-byte legacy lock with 4 trailing bytes."
+          "note": "TES4 REFR XLOC: 12-byte standard lock or 16-byte legacy lock with 4 trailing bytes. 12 bytes: level, key, flags. 16 bytes: four unused bytes come before the flags, not after them. The 20-byte form is not in xEdit's TES4 definition (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "XCHG": {
           "name": "Charge",
@@ -984,7 +965,8 @@
               }
             ]
           },
-          "confidence": "observed"
+          "confidence": "observed",
+          "note": "xEdit reads one byte, the tree's seed, and leaves the rest unused; the 4-byte form here reads them as one number (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
         },
         "DATA": {
           "name": "Position/Rotation",

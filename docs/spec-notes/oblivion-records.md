@@ -327,7 +327,7 @@ give one size each, the documented one, for `XCLL`, `DIAL` `DATA`, `FACT` `DATA`
   the skill names), and `NPC_` and `CREA` `DATA` stay as they are (§9.1, last row): their
   shape is what the actor loader reads, so they change with that code.
 - Group E (§9.2): reviewed in §11. The raw-bytes entries and lists of §9.3: reviewed in
-  §12. Groups D and N: still to be looked at one by one.
+  §12. Groups D and N: reviewed in §13.
 
 ## 11. Group E reviewed by hand (#31, fourth change)
 
@@ -408,3 +408,58 @@ distances, the last yes/no) is decoded and not read by anything yet.
 
 `RACE` `ATTR` is decoded but nothing reads it yet: the race bonuses were removed from the
 code (#28) and are to be read from here.
+
+## 13. The 73 entries the script could not compare, by hand (#31, sixth change)
+
+**26 have nothing to compare:** they are the subrecords §8 kept as `hypothesis` because
+xEdit's TES4 definition of the record does not list them (19 of `PACK`, five of `WRLD`,
+`REGN` `RDMO`, `WTHR` `PNAM`). They stay as they are.
+
+**36 agree** [documented]:
+
+- the enchantment and its capacity, `ENAM` and `ANAM`, in `AMMO`, `ARMO`, `BOOK`, `CLOT`
+  and `WEAP`;
+- the FaceGen data `FGGS`, `FGGA`, `FGTS` (50, 30 and 50 floats) in `NPC_` and `RACE`;
+- the land data `VNML`, `VHGT`, `VCLR` (33 by 33) and the layer headers `BTXT`, `ATXT`;
+- `CLMT` `TNAM`, `MISC` `DATA`, `REGN` `RDSD`, `WTHR` `FNAM`, `CELL` `XTLI`, `INFO` `SCHD`
+  (raw in both), `GMST` `DATA` (raw here; a string, integer or float by the setting's
+  name), `PACK` `PKDT` in its two sizes (flag and type names not compared);
+- after the fixes below: the older condition `CTDT` in `IDLE`, `INFO` and `PACK`, `PACK`
+  `PLDT` and `PTDT`, `SOUN` `SNDX`;
+- with a difference of form only: `REFR` `XSED` (xEdit: one byte, the tree's seed, the
+  rest unused; here a 4-byte form read as one number), `REFR` `TNAM` in its 2-byte form.
+
+**Fixed:**
+
+| Entry | Was | Is, by xEdit's TES4 definition |
+|---|---|---|
+| Conditions: `CTDA` (shared) and `CTDT` | after the two parameters, New Vegas's "run on" and a reference | after the two parameters, unused bytes |
+| `SOUN` `SNDX` | flag names up to bit 12 | eight flags, bits 0 to 7 |
+| `PACK` `PLDT` | location types 0 to 7 | 0 to 5 |
+| `PACK` `PTDT` | target types 0 to 3 and an optional fourth field | types 0 to 2, three fields |
+| `REFR` `XLOC`, the 16-byte form | level, key, flags, then four unknown bytes | level, key, four unused bytes, then the flags |
+| `CELL` `LNAM` | New Vegas's light template flags | removed (not Oblivion's; the schema's count found none) |
+
+**Two of these change what the game does.** The condition reader in `fnv-game` took the
+four bytes after a condition's parameters as New Vegas's "run on" choice: 1 ran the
+condition on the target, 2 on a named reference, and so on. In Oblivion those bytes are
+unused, so whatever they hold no longer redirects a condition; an Oblivion condition
+runs on its subject, or on the target when its type byte says so [documented for the
+layout; `[hypothesis]` that the bytes were ever non-zero in the game's files]. And a
+16-byte lock record now has its "leveled lock" flag read from the right byte.
+
+**Not settled (11):**
+
+- `EFSH` `DATA` (224 bytes), `MGEF` `DATA`, `WATR` `DATA`, `WTHR` `NAM0`: long structures
+  or ones xEdit reads through a chooser; sizes look alike, the fields were not compared.
+- `CREA` `NIFT`: the schema reads one 32-bit number; xEdit's TES4 definition has a list
+  of model texture hashes there. Left as it is [hypothesis].
+- `SOUN` `SNDD`: xEdit gives it `SNDX`'s fields; kept as raw bytes.
+- `REFR` `XLOC` in a 20-byte form and `REFR` `TNAM` in a 4-byte form: not in xEdit's
+  TES4 definition.
+- `LAND` `VTXT`, `WRLD` `OFST`, `PACK` `PKDT`'s flag names: xEdit's definition was not
+  found or is raw there.
+
+That closes the comparison of §9: of the 311 entries, 26 are New Vegas leftovers kept as
+`hypothesis`, 11 are not settled, and the rest agree with xEdit's TES4 definitions or
+were changed to. `common.json`'s other shared subrecords are still to be compared.

@@ -476,13 +476,11 @@
           "type": "u32"
         },
         {
-          "name": "run_on",
-          "type": "u32",
-          "optional": true
-        },
-        {
-          "name": "reference_raw",
-          "type": "u32",
+          "name": "unused3",
+          "type": {
+            "array": "u8",
+            "count": 4
+          },
           "optional": true
         }
       ]
@@ -953,8 +951,8 @@
     "CTDA": {
       "name": "Condition",
       "type": "Condition",
-      "confidence": "hypothesis",
-      "note": "Shared Gamebryo CTDA subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "documented",
+      "note": "Shared Gamebryo CTDA subrecord Type, comparison value, function, two parameters; any bytes after them are unused in Oblivion (New Vegas's run-on and reference fields are not there) (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
     },
     "SCHR": {
       "name": "Basic Script Data",
