@@ -235,7 +235,7 @@ schema writes as a one-bit flag) are left out. The rest:
 
 | Entry | Schema | xEdit's TES4 definition |
 |---|---|---|
-| `NPC_` and `CREA` `AIDT`, the services flags | bits 2, 4, 5 and 6 named for alcohol, food, chems and stimpaks; 16 and 17 for recharge and repair | has none of those six bits under those names (New Vegas's) |
+| `NPC_` and `CREA` `AIDT`, the services flags | bits 2, 4, 5 and 6 named for alcohol, food, chems and stimpaks (New Vegas's); no names for 7, 8, 11, 12, 13 | bit 2 clothing, 4 ingredients, 7 lights, 8 apparatus, 11 spells, 12 magic items, 13 potions; 5 and 6 unused. Weapons, armour, books, miscellaneous, training, recharge and repair (0, 1, 3, 10, 14, 16, 17) agree |
 | `CREA` `CSDT`, sound type | names types 10 to 19 | lists types 0 to 9 only |
 | `CELL` `XCMT` | "Unused" | the cell's music type |
 | `FACT` `CNAM` | "Unused" | a crime gold multiplier |
