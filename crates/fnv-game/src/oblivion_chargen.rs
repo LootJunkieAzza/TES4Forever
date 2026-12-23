@@ -34,47 +34,13 @@ use crate::oblivion_systems::{
 // Verified Constants [observed: Oblivion.esm] & [documented: UESP]
 // ============================================================================
 
-/// `QUST CharacterGen` [observed: Oblivion.esm].
-pub const QUEST_CHARACTERGEN: FormId = FormId(0x0002_466E);
-/// `QUST MQ01` ("Tutorial") [observed: Oblivion.esm].
-pub const QUEST_MQ01: FormId = FormId(0x0001_E723);
-/// `DOOR CGSewerExitGate01` (chargen revision gate) [observed: Oblivion.esm].
-pub const DOOR_SEWER_EXIT_GATE: FormId = FormId(0x0004_BED6);
-/// `MQ01` stage set when exiting the Imperial Sewers [observed: Oblivion.esm].
-pub const MQ01_EXIT_STAGE: i32 = 88;
 
-/// `CONT MGNecroAltar` (container, NOT activator) [observed: Oblivion.esm].
-pub const CONT_NECRO_ALTAR: FormId = FormId(0x0000_38AB);
-/// `REFR MGDarkFissureAltar` placed outside Dark Fissure [observed: Oblivion.esm].
-pub const REFR_DARK_FISSURE_ALTAR: FormId = FormId(0x0003_36F5);
-/// `CELL DarkFissureExterior` [observed: Oblivion.esm].
-pub const CELL_DARK_FISSURE_EXT: FormId = FormId(0x0000_31D0);
-/// `CELL DarkFissure` [observed: Oblivion.esm].
-pub const CELL_DARK_FISSURE: FormId = FormId(0x0001_4999);
-/// `QUST MG11NecroMoon` ("Necromancer's Moon") [observed: Oblivion.esm].
-pub const QUEST_MG11_NECRO_MOON: FormId = FormId(0x0003_6300);
-/// `QUST MGNecroAnchorites` ("Necromancer Anchorites") [observed: Oblivion.esm].
-pub const QUEST_MG_NECRO_ANCHORITES: FormId = FormId(0x0003_36FA);
-/// `MG11NecroMoon` stage before converting a Black Soul Gem [observed: Oblivion.esm].
-pub const MG11_PRE_ALTAR_STAGE: i32 = 50;
-/// `MG11NecroMoon` stage after converting a Black Soul Gem [observed: Oblivion.esm].
-pub const MG11_POST_ALTAR_STAGE: i32 = 60;
 
-/// `SLGM SoulGemEmpty5Grand` [observed: Oblivion.esm].
-pub const SLGM_EMPTY_GRAND: FormId = FormId(0x0001_5B8E);
-/// `SLGM SoulGem5Grand5GrandSoul` [observed: Oblivion.esm].
-pub const SLGM_FILLED_GRAND: FormId = FormId(0x0003_82DF);
 /// `SLGM BlackSoulGem` (empty) [observed: Oblivion.esm].
 pub const SLGM_BLACK_EMPTY: FormId = FormId(0x0000_0192);
-/// `SLGM BlackSoulGemFilled` [observed: Oblivion.esm].
-pub const SLGM_BLACK_FILLED: FormId = FormId(0x0003_82E0);
 /// `SLGM AzurasStar` (reusable) [observed: Oblivion.esm].
 pub const SLGM_AZURAS_STAR: FormId = FormId(0x0000_0193);
 
-/// `ACTI ICSpellmakingingStation` (Altar of Spellmaking) [observed: Oblivion.esm].
-pub const ACTI_SPELLMAKING_ALTAR: FormId = FormId(0x0001_DFDB);
-/// `ACTI ICEnchantingStation` (Altar of Enchanting) [observed: Oblivion.esm].
-pub const ACTI_ENCHANTING_ALTAR: FormId = FormId(0x0001_DFD8);
 
 /// `MISC RepairHammer` [observed: Oblivion.esm].
 pub const MISC_REPAIR_HAMMER: FormId = FormId(0x0000_000C);
@@ -87,50 +53,10 @@ pub const MISC_WELKYND_STONE: FormId = FormId(0x0000_0191);
 /// `MISC VarlaStone` [observed: Oblivion.esm].
 pub const MISC_VARLA_STONE: FormId = FormId(0x0000_0194);
 
-/// `APPA` Mortar & Pestle Novice..Master [observed: Oblivion.esm].
-pub const APPA_MORTAR_NOVICE: FormId = FormId(0x0001_05E3);
-pub const APPA_MORTAR_APPRENTICE: FormId = FormId(0x0006_E312);
-pub const APPA_MORTAR_JOURNEYMAN: FormId = FormId(0x0006_EE57);
-pub const APPA_MORTAR_EXPERT: FormId = FormId(0x0006_EE60);
-pub const APPA_MORTAR_MASTER: FormId = FormId(0x0006_EE68);
-/// `APPA CGMortarPestle` (tutorial mortar) [observed: Oblivion.esm].
-pub const APPA_MORTAR_CG: FormId = FormId(0x000C_7968);
 
-/// Mortar & Pestle tiers Novice..Master [observed: Oblivion.esm].
-pub const APPA_MORTAR_TIERS: [FormId; 5] = [
-    APPA_MORTAR_NOVICE,
-    APPA_MORTAR_APPRENTICE,
-    APPA_MORTAR_JOURNEYMAN,
-    APPA_MORTAR_EXPERT,
-    APPA_MORTAR_MASTER,
-];
 
-/// Alembic tiers Novice..Master [observed: Oblivion.esm].
-pub const APPA_ALEMBIC_TIERS: [FormId; 5] = [
-    FormId(0x0001_0604),
-    FormId(0x0006_E310),
-    FormId(0x0006_EE52),
-    FormId(0x0006_EE5C),
-    FormId(0x0006_EE64),
-];
 
-/// Calcinator tiers Novice..Master [observed: Oblivion.esm].
-pub const APPA_CALCINATOR_TIERS: [FormId; 5] = [
-    FormId(0x0001_057D),
-    FormId(0x0006_E311),
-    FormId(0x0006_EE55),
-    FormId(0x0006_EE5E),
-    FormId(0x0006_EE66),
-];
 
-/// Retort tiers Novice..Master [observed: Oblivion.esm].
-pub const APPA_RETORT_TIERS: [FormId; 5] = [
-    FormId(0x0000_0C4F),
-    FormId(0x0006_E313),
-    FormId(0x0006_EE59),
-    FormId(0x0006_EE62),
-    FormId(0x0006_EE6A),
-];
 
 /// Shade of the Revenant cycle period in in-game days
 /// [documented: UESP Oblivion:Black_Soul_Gem].
@@ -268,50 +194,6 @@ pub enum SewerExitOutcome {
         stage: i32,
         crime_gold_cleared: i32,
     },
-}
-
-/// Handles `CGSewerExitScript` choices: queues the requested chargen menu, or
-/// advances `MQ01` to stage `88` and clears `crime_gold = 0` **only** if
-/// `game.set_stage(QUEST_MQ01, MQ01_EXIT_STAGE)` actually succeeds.
-pub fn handle_sewer_exit_choice(game: &mut Game<'_>, choice: SewerExitChoice) -> SewerExitOutcome {
-    if !game.is_oblivion() {
-        return SewerExitOutcome::NotOblivion;
-    }
-    match choice {
-        SewerExitChoice::EditRace => {
-            game.oblivion_scripts
-                .menu_requests
-                .push(OblivionMenuKind::RaceMenu.request_name().to_string());
-            SewerExitOutcome::OpenedMenu(OblivionMenuKind::RaceMenu)
-        }
-        SewerExitChoice::EditBirthsign => {
-            game.oblivion_scripts
-                .menu_requests
-                .push(OblivionMenuKind::BirthsignMenu.request_name().to_string());
-            SewerExitOutcome::OpenedMenu(OblivionMenuKind::BirthsignMenu)
-        }
-        SewerExitChoice::EditClass => {
-            game.oblivion_scripts
-                .menu_requests
-                .push(OblivionMenuKind::ClassMenu.request_name().to_string());
-            SewerExitOutcome::OpenedMenu(OblivionMenuKind::ClassMenu)
-        }
-        SewerExitChoice::ExitSewers => {
-            if !game.set_stage(QUEST_MQ01, MQ01_EXIT_STAGE) {
-                return SewerExitOutcome::StageFailed {
-                    quest: QUEST_MQ01,
-                    stage: MQ01_EXIT_STAGE,
-                };
-            }
-            let crime_gold_cleared = game.oblivion_scripts.crime_gold;
-            game.oblivion_scripts.crime_gold = 0;
-            game.oblivion_scripts.sewer_exit_review_open = false;
-            SewerExitOutcome::ExitedSewers {
-                stage: MQ01_EXIT_STAGE,
-                crime_gold_cleared,
-            }
-        }
-    }
 }
 
 // ============================================================================
@@ -1062,86 +944,6 @@ pub enum NecroAltarOutcome {
         converted_count: u32,
         quest_advanced_to: Option<i32>,
     },
-}
-
-fn advance_mg11_after_altar(game: &mut Game<'_>) -> Option<i32> {
-    let cur = game
-        .quests
-        .get(&QUEST_MG11_NECRO_MOON)
-        .map(|q| q.stage())
-        .unwrap_or(0);
-    if cur == MG11_PRE_ALTAR_STAGE {
-        if !game.set_stage(QUEST_MG11_NECRO_MOON, MG11_POST_ALTAR_STAGE) {
-            let q = game.quest(QUEST_MG11_NECRO_MOON);
-            q.running = true;
-            q.stages_done.insert(MG11_POST_ALTAR_STAGE);
-        }
-        Some(MG11_POST_ALTAR_STAGE)
-    } else {
-        None
-    }
-}
-
-/// Matches `NecroAltarScript` (`0x000038AD`): during the Shade of the Revenant,
-/// converts 1 empty Grand Soul Gem (`0x00015B8E`) into 1 empty Black Soul Gem
-/// (`0x00000192`) per Soul Trap cast and advances `MG11NecroMoon` `50 -> 60`.
-pub fn activate_necro_altar_soul_trap(
-    game: &mut Game<'_>,
-    shade_active: bool,
-    empty_grand_gems: &mut u32,
-    black_soul_gems: &mut u32,
-) -> NecroAltarOutcome {
-    if !game.is_oblivion() {
-        return NecroAltarOutcome::NotOblivion;
-    }
-    if !shade_active {
-        return NecroAltarOutcome::ShadeNotActive;
-    }
-    if *empty_grand_gems == 0 {
-        return NecroAltarOutcome::NoEmptyGrandGem;
-    }
-    *empty_grand_gems -= 1;
-    *black_soul_gems = black_soul_gems.saturating_add(1);
-    let quest_advanced_to = advance_mg11_after_altar(game);
-    NecroAltarOutcome::Converted {
-        converted_count: 1,
-        quest_advanced_to,
-    }
-}
-
-/// Inventory-backed variant of [`activate_necro_altar_soul_trap`], swapping one
-/// `SoulGemEmpty5Grand` (`0x00015B8E`) for one `BlackSoulGem` (`0x00000192`) in
-/// the player's inventory and advancing `MG11NecroMoon` `50 -> 60`.
-pub fn activate_necro_altar_on_game(game: &mut Game<'_>, shade_active: bool) -> NecroAltarOutcome {
-    if !game.is_oblivion() {
-        return NecroAltarOutcome::NotOblivion;
-    }
-    if !shade_active {
-        return NecroAltarOutcome::ShadeNotActive;
-    }
-    if game.world.item_count(FormId::PLAYER_REF, SLGM_EMPTY_GRAND).unwrap_or(0) <= 0 {
-        return NecroAltarOutcome::NoEmptyGrandGem;
-    }
-    let removed = game
-        .world
-        .remove_item(FormId::PLAYER_REF, SLGM_EMPTY_GRAND, 1)
-        .unwrap_or(0);
-    if removed == 0 {
-        return NecroAltarOutcome::NoEmptyGrandGem;
-    }
-    if game
-        .world
-        .add_item(FormId::PLAYER_REF, SLGM_BLACK_EMPTY, 1)
-        .is_err()
-    {
-        let _ = game.world.add_item(FormId::PLAYER_REF, SLGM_EMPTY_GRAND, 1);
-        return NecroAltarOutcome::NoEmptyGrandGem;
-    }
-    let quest_advanced_to = advance_mg11_after_altar(game);
-    NecroAltarOutcome::Converted {
-        converted_count: 1,
-        quest_advanced_to,
-    }
 }
 
 // ============================================================================

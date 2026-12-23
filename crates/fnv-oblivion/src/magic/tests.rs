@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 use fnv_sim::FormId;
-use crate::rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState};
+use crate::rpg::{OblivionAttribute, OblivionCharacterState};
 
 fn mk_mgef(sig: [u8; 4], school: MagicSchool, base_cost: f32, flags: u32, resist_value: i32) -> OblivionMagicEffectDef {
     OblivionMagicEffectDef {
@@ -55,72 +55,6 @@ fn mk_data() -> OblivionMagicData {
         data.magic_effects.insert(d.form_id, d);
     }
     data
-}
-
-#[test]
-fn school_cost_curve_mastery_and_armor_effectiveness() {
-    for school in MagicSchool::ALL {
-        assert_eq!(MagicSchool::from_i32(school as i32), Some(school));
-        assert!(school.cast_xp() > 0.0);
-    }
-    assert!((spell_cost_multiplier(0) - 1.4).abs() < 1e-5);
-    assert!((spell_cost_multiplier(25) - 1.1).abs() < 1e-5);
-    assert!((spell_cost_multiplier(50) - 0.8).abs() < 1e-5);
-    assert!((spell_cost_multiplier(75) - 0.5).abs() < 1e-5);
-    assert!((spell_cost_multiplier(100) - 0.2).abs() < 1e-5);
-
-    assert!(can_cast_mastery(MasteryTier::Novice, 5));
-    assert!(!can_cast_mastery(MasteryTier::Apprentice, 24));
-    assert!(can_cast_mastery(MasteryTier::Apprentice, 25));
-    assert!(!can_cast_mastery(MasteryTier::Master, 99));
-    assert!(can_cast_mastery(MasteryTier::Master, 100));
-
-    // GAP-11: Unarmored = 100%, armored = 80% at skill 0 up to 95% hard cap at skill 50..=100.
-    assert!((armor_spell_effectiveness(false, false, 0, 0) - 1.0).abs() < 1e-5);
-    assert!((armor_spell_effectiveness(true, false, 0, 0) - 0.80).abs() < 1e-5);
-    assert!((armor_spell_effectiveness(false, true, 0, 100) - 0.95).abs() < 1e-5);
-    assert!((armor_spell_effectiveness(true, true, 50, 50) - 0.95).abs() < 1e-5);
-    assert!((armor_spell_effectiveness(true, false, 25, 0) - 0.875).abs() < 1e-5);
-
-    let data = mk_data();
-    let spell = SpellDef {
-        form_id: FormId(1),
-        edid: "TestFireball".into(),
-        name: "Fireball".into(),
-        spell_type: SpellType::Spell,
-        cost: 20,
-        mastery: MasteryTier::Apprentice,
-        flags: SPEL_FLAG_IGNORE_LOS,
-        effects: vec![EffectItemDef {
-            effect_sig: *b"FIDG",
-            magnitude: 15,
-            area: 10,
-            duration: 1,
-            delivery: CastDelivery::OnTarget,
-            actor_value: -1,
-        }],
-    };
-
-    let mut ch = OblivionCharacterState::default();
-    ch.set_attribute(OblivionAttribute::Luck, 50);
-    ch.skills[OblivionSkill::Destruction.index()] = 20;
-    assert!(matches!(
-        cast_spell(&mut ch, &spell, &data, 0.9, true),
-        Err(CastError::MasteryTooLow { required: MasteryTier::Apprentice, .. })
-    ));
-
-    ch.skills[OblivionSkill::Destruction.index()] = 50;
-    ch.magicka = 50.0;
-    let out = cast_spell(&mut ch, &spell, &data, 0.9, true).expect("cast should succeed");
-    assert_eq!(out.school, MagicSchool::Destruction);
-    assert!((out.magicka_cost - 16.0).abs() < 1e-4);
-    assert!((ch.magicka - 34.0).abs() < 1e-4);
-    assert!((out.xp_awarded - XP_SPELL_CAST_DESTRUCTION).abs() < 1e-5);
-    assert_eq!(out.delivery_specs.len(), 1);
-    assert_eq!(out.delivery_specs[0].delivery, CastDelivery::OnTarget);
-    assert!((out.delivery_specs[0].projectile_speed - DEFAULT_PROJECTILE_SPEED).abs() < 1e-4);
-    assert!(out.delivery_specs[0].area_radius > 200.0);
-    assert!(out.delivery_specs[0].ignores_los);
 }
 
 #[test]

@@ -2,11 +2,8 @@ use fnv_esm::raw::Subrecord;
 use fnv_esm::{schema_dir_for, HeaderFormat, LoadOrder, Plugin, Schema};
 use fnv_game::game::PlayerState;
 use fnv_game::oblivion_rpg::{
-    attribute_multiplier, fatigue_regen_per_sec, health_gain_per_level, magicka_regen_per_sec, max_fatigue,
-    max_magicka, required_skill_xp, starting_health, BirthsignDef, ClassDef, LevelUpError, MasteryTier,
-    OblivionAttribute, OblivionCharacterState, OblivionRpgData, OblivionSkill, OblivionSpecialization,
-    BASE_ATTRIBUTE_MAX, BASE_SKILL_MAX, CLASS_FLAG_PLAYABLE, F_SKILL_USE_EXP, F_SKILL_USE_FACTOR,
-    MAJOR_SKILL_XP_MULT, MINOR_SKILL_XP_MULT, SPEC_SKILL_XP_MULT,
+    attribute_multiplier, BirthsignDef, ClassDef, MasteryTier,
+    OblivionAttribute, OblivionCharacterState, OblivionRpgData, OblivionSkill, OblivionSpecialization, CLASS_FLAG_PLAYABLE,
 };
 use fnv_sim::FormId;
 use std::collections::BTreeSet;
@@ -99,34 +96,6 @@ fn attributes_skills_specializations_and_mastery_tiers() {
 }
 
 #[test]
-fn pools_regen_and_health_formulas() {
-    approx(starting_health(40), 80.0, 1e-5);
-    approx(starting_health(55), 110.0, 1e-5);
-    approx(health_gain_per_level(50), 5.0, 1e-5);
-
-    approx(max_magicka(40, 0.0), 80.0, 1e-5);
-    approx(max_magicka(40, 100.0), 180.0, 1e-5); // e.g., Mage/Apprentice/High Elf bonus
-    approx(max_fatigue(40, 45, 35, 30), 150.0, 1e-5);
-
-    // Willpower 50: 0.01 * (0.75 + 0.02 * 50) = 1.75% of max magicka per sec.
-    approx(magicka_regen_per_sec(200.0, 50), 3.5, 1e-5);
-    approx(magicka_regen_per_sec(0.0, 100), 0.0, 1e-5);
-
-    approx(fatigue_regen_per_sec(40, false), 10.0, 1e-5);
-    approx(fatigue_regen_per_sec(40, true), 2.0, 1e-5);
-
-    let mut ch = OblivionCharacterState { magicka: 10.0, fatigue: 10.0, ..Default::default() };
-    let expected_m = ch.magicka + magicka_regen_per_sec(ch.max_magicka(), ch.attribute(OblivionAttribute::Willpower)) * 2.0;
-    ch.tick_regen(2.0, false);
-    approx(ch.magicka, expected_m, 1e-4);
-    approx(ch.fatigue, 30.0, 1e-4);
-
-    ch.tick_regen(100.0, false);
-    approx(ch.magicka, ch.max_magicka(), 1e-5);
-    approx(ch.fatigue, ch.max_fatigue(), 1e-5);
-}
-
-#[test]
 fn attribute_multiplier_thresholds_and_caps() {
     assert_eq!(attribute_multiplier(0), 1);
     for n in 1..=4 {
@@ -141,116 +110,6 @@ fn attribute_multiplier_thresholds_and_caps() {
     for n in [10, 11, 20, 255] {
         assert_eq!(attribute_multiplier(n), 5);
     }
-}
-
-#[test]
-fn use_based_xp_scaling_and_sleep_level_up_carryover() {
-    // Curve matches (level + 1)^1.5 * 0.35 * major_mult * spec_mult.
-    let minor_non_spec = required_skill_xp(25, false, false);
-    let minor_spec = required_skill_xp(25, false, true);
-    let major_non_spec = required_skill_xp(25, true, false);
-    let major_spec = required_skill_xp(25, true, true);
-    let base = 26.0f32.powf(F_SKILL_USE_EXP) * F_SKILL_USE_FACTOR;
-    approx(minor_non_spec, base * MINOR_SKILL_XP_MULT, 1e-4);
-    approx(minor_spec, base * SPEC_SKILL_XP_MULT, 1e-4);
-    approx(major_non_spec, base * MAJOR_SKILL_XP_MULT, 1e-4);
-    approx(major_spec, base * MAJOR_SKILL_XP_MULT * SPEC_SKILL_XP_MULT, 1e-4);
-    assert!(major_spec < major_non_spec && major_non_spec < minor_non_spec);
-
-    let mut ch = OblivionCharacterState::default();
-    ch.set_attribute(OblivionAttribute::Endurance, 50);
-    ch.set_attribute(OblivionAttribute::Strength, 98);
-    ch.max_health = starting_health(50);
-    ch.health = ch.max_health;
-
-    // 9 major skill-ups must NOT allow leveling yet.
-    for _ in 0..9 {
-        let need = ch.xp_for_next_skill_level(OblivionSkill::Blade);
-        assert_eq!(ch.add_skill_xp(OblivionSkill::Blade, need), 1);
-    }
-    assert_eq!(ch.major_skill_ups_since_level, 9);
-    assert!(!ch.can_level_up());
-    assert_eq!(
-        ch.apply_level_up([
-            OblivionAttribute::Strength,
-            OblivionAttribute::Endurance,
-            OblivionAttribute::Luck,
-        ]),
-        Err(LevelUpError::NotReady { major_skill_ups: 9 })
-    );
-
-    // Gain 4 more major skill-ups in one burst (multi-level overflow) -> 13 total (3 carried over!).
-    let mut burst = 0.0f32;
-    for cur in (ch.skill(OblivionSkill::Blade)..).take(4) {
-        burst += required_skill_xp(cur, true, true);
-    }
-    assert_eq!(ch.add_skill_xp(OblivionSkill::Blade, burst), 4);
-    assert_eq!(ch.major_skill_ups_since_level, 13);
-    assert!(ch.can_level_up());
-
-    // 5 Endurance skill-ups (HeavyArmor is major in default()) -> +3 multiplier for Endurance
-    // and +5 major skill-ups (13 + 5 = 18 total -> 8 carried over after leveling).
-    for _ in 0..5 {
-        let need = ch.xp_for_next_skill_level(OblivionSkill::HeavyArmor);
-        assert_eq!(ch.add_skill_xp(OblivionSkill::HeavyArmor, need), 1);
-    }
-    // 2 minor Intelligence skill-ups (Alchemy) must NOT add major skill-ups,
-    // only Intelligence's attribute multiplier (+2).
-    for _ in 0..2 {
-        let need = ch.xp_for_next_skill_level(OblivionSkill::Alchemy);
-        assert_eq!(ch.add_skill_xp(OblivionSkill::Alchemy, need), 1);
-    }
-    assert_eq!(ch.major_skill_ups_since_level, 18);
-    let mults = ch.attribute_multipliers();
-    assert_eq!(mults[OblivionAttribute::Strength.index()], 5); // 13 Blade ups
-    assert_eq!(mults[OblivionAttribute::Endurance.index()], 3); // 5 HeavyArmor ups
-    assert_eq!(mults[OblivionAttribute::Intelligence.index()], 2); // 2 Alchemy ups
-    assert_eq!(mults[OblivionAttribute::Luck.index()], 1); // Always +1
-    assert_eq!(mults[OblivionAttribute::Personality.index()], 1); // 0 ups
-
-    // Duplicate attribute choice rejected.
-    assert_eq!(
-        ch.apply_level_up([
-            OblivionAttribute::Strength,
-            OblivionAttribute::Strength,
-            OblivionAttribute::Luck,
-        ]),
-        Err(LevelUpError::DuplicateAttribute(OblivionAttribute::Strength))
-    );
-
-    // Valid Sleep-to-Level-Up: Strength caps at 100 (+2 instead of +5), Endurance 50->53, Luck 40->41.
-    // Health gain uses NEW base Endurance (53 * 0.1 = 5.3).
-    let res = ch
-        .apply_level_up([
-            OblivionAttribute::Strength,
-            OblivionAttribute::Endurance,
-            OblivionAttribute::Luck,
-        ])
-        .expect("level up succeeds");
-    assert_eq!(res.new_level, 2);
-    assert_eq!(res.remaining_major_skill_ups, 8);
-    assert_eq!(ch.attribute(OblivionAttribute::Strength), BASE_ATTRIBUTE_MAX);
-    assert_eq!(ch.attribute(OblivionAttribute::Endurance), 53);
-    assert_eq!(ch.attribute(OblivionAttribute::Luck), 41);
-    assert_eq!(
-        res.applied_bonuses,
-        [
-            (OblivionAttribute::Strength, 2),
-            (OblivionAttribute::Endurance, 3),
-            (OblivionAttribute::Luck, 1),
-        ]
-    );
-    approx(res.health_gain, 5.3, 1e-4);
-    approx(ch.max_health, 105.3, 1e-4);
-    assert_eq!(ch.level_attr_skill_ups, [0; 8]);
-    assert!(!ch.can_level_up());
-
-    // Cap skill at 100 cleanly.
-    ch.skills[OblivionSkill::Blade.index()] = 99;
-    let gained = ch.add_skill_xp(OblivionSkill::Blade, 1_000_000.0);
-    assert_eq!(gained, 1);
-    assert_eq!(ch.skill(OblivionSkill::Blade), BASE_SKILL_MAX);
-    assert_eq!(ch.mastery(OblivionSkill::Blade), MasteryTier::Master);
 }
 
 #[test]

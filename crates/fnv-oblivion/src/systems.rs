@@ -4,13 +4,27 @@
 
 use crate::rpg::{OblivionSkill, BASE_SKILL_MAX};
 
-pub const BOUNTY_TRESPASS: i32 = 5;
-pub const BOUNTY_PICKPOCKET: i32 = 25;
-pub const BOUNTY_ASSAULT: i32 = 40;
-pub const BOUNTY_JAILBREAK: i32 = 50;
-pub const BOUNTY_HORSE_THEFT: i32 = 250;
-pub const BOUNTY_MURDER: i32 = 1000;
-pub const XP_LOCKPICK_SUCCESS: f32 = 6.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const BOUNTY_TRESPASS: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const BOUNTY_PICKPOCKET: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const BOUNTY_ASSAULT: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const BOUNTY_JAILBREAK: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const BOUNTY_HORSE_THEFT: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const BOUNTY_MURDER: i32 = 0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_LOCKPICK_SUCCESS: f32 = 0.0;
 use fnv_sim::FormId;
 use serde::{Deserialize, Serialize};
 

@@ -7,10 +7,7 @@
 //! - `P1-16`: `CellRespawnTracker` departure clock (`mark_departed` / `should_respawn_after_departure`)
 //! - Strict FNV/TTW isolation guards (`!is_oblivion()` returns `false` / `0.0` / `None`).
 
-use fnv_game::oblivion_living_world::{
-    tick_oblivion_vitals_guarded, CellRespawnTracker,
-};
-use fnv_game::oblivion_rpg::OblivionCharacterState;
+use fnv_game::oblivion_living_world::CellRespawnTracker;
 use fnv_sim::FormId;
 
 
@@ -26,27 +23,4 @@ fn cell_respawn_departure_clock_waits_for_absence() {
     tracker.mark_respawned(cell, 273.0);
     assert!(tracker.last_departed(cell).is_none());
     assert!(!tracker.is_cleared(cell));
-}
-
-#[test]
-fn guarded_vitals_regen_prevents_double_tick_on_same_timestamp() {
-    let mut st = OblivionCharacterState {
-        health: 40.0,
-        magicka: 10.0,
-        fatigue: 10.0,
-        ..Default::default()
-    };
-    let mut clock = None;
-
-    // First call seeds clock only (0 regen).
-    assert_eq!(tick_oblivion_vitals_guarded(&mut st, &mut clock, 5.0, false, false), 0.0);
-    assert_eq!(st.magicka, 10.0);
-    // Duplicate call at same timestamp performs 0 regen.
-    assert_eq!(tick_oblivion_vitals_guarded(&mut st, &mut clock, 5.0, false, false), 0.0);
-    assert_eq!(st.magicka, 10.0);
-    // Advancing 1.0s applies regen once; passive HP regen stays 0.
-    assert!((tick_oblivion_vitals_guarded(&mut st, &mut clock, 6.0, false, false) - 1.0).abs() < 1e-6);
-    assert_eq!(st.health, 40.0);
-    assert!(st.magicka > 10.0);
-    assert!((st.fatigue - 20.0).abs() < 1e-3);
 }
