@@ -1,6 +1,5 @@
-//! Oblivion (TES4) chargen script hooks, interactive crafting/altar/service
-//! wrappers, Dark Fissure Black Soul Gem altar (`Shade of the Revenant`), and
-//! Oblivion console command parity dispatcher.
+//! Oblivion (TES4) chargen script hooks, interactive crafting and service wrappers, and
+//! the Oblivion console command dispatcher.
 //!
 //! Strictly gated on `Game::is_oblivion()` (`HeaderFormat::Tes4`) so Fallout:
 //! New Vegas and TTW gameplay, chargen, crafting, and console commands remain
@@ -58,10 +57,6 @@ pub const MISC_VARLA_STONE: FormId = FormId(0x0000_0194);
 
 
 
-/// Shade of the Revenant cycle period in in-game days
-/// [documented: UESP Oblivion:Black_Soul_Gem].
-pub const SHADE_OF_REVENANT_CYCLE_DAYS: u32 = 8;
-
 /// Oblivion `SPEL.SPIT.type` codes excluded by `psb` (PlayerSpellBook)
 /// [observed: Oblivion.esm].
 const SPEL_TYPE_DISEASE: i64 = 1;
@@ -85,7 +80,6 @@ pub enum OblivionMenuKind {
     RaceMenu,
     ClassMenu,
     BirthsignMenu,
-    SewerExitReview,
     SpellMaking,
     Enchantment,
     Alchemy,
@@ -102,7 +96,6 @@ impl OblivionMenuKind {
             Self::RaceMenu => "RaceMenu",
             Self::ClassMenu => "ClassMenu",
             Self::BirthsignMenu => "BirthsignMenu",
-            Self::SewerExitReview => "SewerExitMenu",
             Self::SpellMaking => "SpellmakingMenu",
             Self::Enchantment => "EnchantmentMenu",
             Self::Alchemy => "AlchemyMenu",
@@ -120,7 +113,6 @@ impl OblivionMenuKind {
             "racemenu" => Some(Self::RaceMenu),
             "classmenu" => Some(Self::ClassMenu),
             "birthsignmenu" => Some(Self::BirthsignMenu),
-            "sewerexitmenu" | "sewerexit" | "sewerexitreview" => Some(Self::SewerExitReview),
             "spellmakingmenu" | "spellmaking" => Some(Self::SpellMaking),
             "enchantmentmenu" | "enchantment" | "enchantingmenu" => Some(Self::Enchantment),
             "alchemymenu" | "alchemy" => Some(Self::Alchemy),
@@ -148,9 +140,6 @@ pub fn enqueue_oblivion_menu(game: &mut Game<'_>, kind: OblivionMenuKind) -> boo
     {
         return false;
     }
-    if kind == OblivionMenuKind::SewerExitReview {
-        game.oblivion_scripts.sewer_exit_review_open = true;
-    }
     game.oblivion_scripts.menu_requests.push(name.to_string());
     true
 }
@@ -169,31 +158,6 @@ pub fn pop_pending_oblivion_menu(game: &mut Game<'_>) -> Option<OblivionMenuKind
         .position(|s| OblivionMenuKind::from_request_name(s).is_some())?;
     let entry = game.oblivion_scripts.menu_requests.remove(idx);
     OblivionMenuKind::from_request_name(&entry)
-}
-
-/// Choice presented at `CGSewerExitGate01` (`0x0004BED6`) before `MQ01` stage `88`
-/// [observed: Oblivion.esm `CGSewerExitScript`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SewerExitChoice {
-    EditRace,
-    EditBirthsign,
-    EditClass,
-    ExitSewers,
-}
-
-/// Outcome of handling a sewer-exit revision gate choice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SewerExitOutcome {
-    NotOblivion,
-    OpenedMenu(OblivionMenuKind),
-    StageFailed {
-        quest: FormId,
-        stage: i32,
-    },
-    ExitedSewers {
-        stage: i32,
-        crime_gold_cleared: i32,
-    },
 }
 
 // ============================================================================
@@ -924,27 +888,6 @@ pub fn perform_service_recharge(
 // ============================================================================
 // 4. Black Soul Gem / Dark Fissure Necromancer Altar (Shade of the Revenant)
 // ============================================================================
-
-/// Returns `true` when the Shade of the Revenant beam is active over Dark Fissure
-/// (every 8th in-game day) [documented: UESP Oblivion:Black_Soul_Gem].
-pub fn is_shade_of_revenant_active(game_days_passed: f32) -> bool {
-    if !game_days_passed.is_finite() || game_days_passed < 0.0 {
-        return false;
-    }
-    (game_days_passed.floor() as u32).is_multiple_of(SHADE_OF_REVENANT_CYCLE_DAYS)
-}
-
-/// Outcome of casting Soul Trap on `MGNecroAltar` (`0x000038AB`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NecroAltarOutcome {
-    NotOblivion,
-    ShadeNotActive,
-    NoEmptyGrandGem,
-    Converted {
-        converted_count: u32,
-        quest_advanced_to: Option<i32>,
-    },
-}
 
 // ============================================================================
 // 5. Oblivion Console Command Parity Dispatcher

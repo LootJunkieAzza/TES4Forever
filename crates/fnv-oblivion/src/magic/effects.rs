@@ -1,5 +1,4 @@
-//! Exhaustive dispatch for all 145 Oblivion `MGEF` magic effect signatures,
-//! plus the 10 playable racial profiles and 13 birthsigns.
+//! Dispatch for Oblivion's `MGEF` magic effect signatures.
 //!
 //! Every 4-byte signature in `ALL_OBLIVION_MGEF_SIGS` matches `Oblivion.esm`
 //! (`[observed: Oblivion.esm/BSA]`, including merged Shivering Isles effects

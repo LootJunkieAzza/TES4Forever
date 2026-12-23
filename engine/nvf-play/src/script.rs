@@ -277,14 +277,6 @@ pub fn new_game_start(lo: &fnv_esm::LoadOrder, schema: &fnv_esm::Schema, index: 
             return Ok(NewGameStart { interior: cell.form_id, feet: p.position, heading_deg: outcome::heading_deg(p.rotation) });
         }
     }
-    if is_oblivion {
-        // Empirical Oblivion.esm coordinates for CGPlayerStartMarker (0x00032AB5) in ImperialDungeon01 (0x0001FBB9).
-        return Ok(NewGameStart {
-            interior: cell.form_id,
-            feet: [567.87, -53.92, -101.6],
-            heading_deg: outcome::heading_deg([0.0, 0.0, 1.3292]),
-        });
-    }
     Err(format!("no {marker_name} in {cell_name}"))
 }
 

@@ -390,7 +390,7 @@ struct DialogueTopicSyncState {
 /// `topic_list_refresh_count` (`RefreshTopicList`) against the active `DialogueMenu`.
 fn sync_dialogue_rumors_and_refresh(
     mut sync_state: ResMut<DialogueTopicSyncState>,
-    mut menu: Option<ResMut<DialogueMenu>>,
+    menu: Option<Res<DialogueMenu>>,
     svc_btns: Query<&OblivionDialogServiceButton>,
     script: Option<Res<nvf_play::script::ScriptState>>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
@@ -407,22 +407,12 @@ fn sync_dialogue_rumors_and_refresh(
         sync_state.last_refresh_count = refresh_count;
         overlay.bump();
     }
-    if let Some(dlg) = menu.as_deref_mut() {
-        let speaker_actor = svc_btns.iter().next().map(|b| b.actor);
-        if let Some(actor) = speaker_actor {
-            if actor_suppresses_rumors(g, actor) {
-                if let Some(view) = dlg.view.as_mut() {
-                    let before = view.choices.len();
-                    view.choices
-                        .retain(|c| !c.label.trim().eq_ignore_ascii_case("Rumors"));
-                    if view.choices.len() != before {
-                        if dlg.selected >= view.choices.len() {
-                            dlg.selected = view.choices.len().saturating_sub(1);
-                        }
-                        overlay.bump();
-                    }
-                }
-            }
+    // `SetNoRumors` hides one topic. Which topic record that is has to come from the
+    // data; it was found here by its English label (#54), so nothing is hidden until it
+    // is known `[hypothesis]`.
+    if menu.is_some() {
+        if let Some(actor) = svc_btns.iter().next().map(|b| b.actor) {
+            let _ = actor_suppresses_rumors(g, actor);
         }
     }
 }
