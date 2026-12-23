@@ -10606,7 +10606,9 @@ impl<'a> Game<'a> {
             return (Vec::new(), false);
         }
         let ingestible = self.data.sig(self.unclone(source)) == Some(*b"ALCH");
-        let tes4_spell = self.is_oblivion() && data.sig(self.unclone(source)) == Some(*b"SPEL");
+        let src_sig = data.sig(self.unclone(source));
+        let tes4_spell = self.is_oblivion() && src_sig == Some(*b"SPEL");
+        let tes4_magic = self.is_oblivion() && matches!(src_sig, Some(s) if s == *b"SPEL" || s == *b"ENCH");
         let mut started: Vec<crate::aid::Applied> = Vec::new();
         // The effects that took, kept here: one of duration 0 has finished by the hit check
         // and is a hit all the same [observed: gaps2, a used stimpak raises OnMagicEffectHit
@@ -10619,7 +10621,7 @@ impl<'a> Game<'a> {
             }
             // A resolved SCIT script is independently executable even without a base effect.
             let mut resolved;
-            let e = if tes4_spell {
+            let e = if tes4_magic {
                 match self.tes4_effect_id(e.effect) {
                     Some(effect) if effect != e.effect => {
                         resolved = e.clone();

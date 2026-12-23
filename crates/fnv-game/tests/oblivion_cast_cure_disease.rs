@@ -890,14 +890,144 @@ fn permanent_tes4_restore_ticks_per_second() {
             .is_some_and(|c| c.kind == fnv_game::aid::ChangeKind::PerSecond)
     }));
     let before = g.player.oblivion.as_ref().unwrap().clone();
+    assert!(before.fatigue < before.max_fatigue(), "fixture fatigue must have headroom");
     g.advance_effects(1.0);
     let after_1s = g.player.oblivion.as_ref().unwrap().clone();
-    assert!(after_1s.health > before.health, "permanent restore must tick at 1s");
-    assert!(after_1s.magicka > before.magicka, "permanent restore magicka must tick at 1s");
+    assert!(after_1s.health > before.health, "permanent restore must tick health at 1s");
+    assert!(after_1s.magicka > before.magicka, "permanent restore must tick magicka at 1s");
+    assert!(after_1s.fatigue > before.fatigue, "permanent restore must tick fatigue at 1s");
     g.advance_effects(1.0);
     let after_2s = g.player.oblivion.as_ref().unwrap().clone();
-    assert!(after_2s.health > after_1s.health, "permanent restore must keep ticking at 2s");
-    assert!(after_2s.magicka > after_1s.magicka, "permanent restore magicka must keep ticking at 2s");
+    assert!(after_2s.health > after_1s.health, "permanent restore must keep ticking health at 2s");
+    assert!(after_2s.magicka > after_1s.magicka, "permanent restore must keep ticking magicka at 2s");
+    assert!(after_2s.fatigue > after_1s.fatigue, "permanent restore must keep ticking fatigue at 2s");
+}
+
+#[test]
+fn worn_ench_resolves_competing_mgefs_ticks_unequips_and_handles_deletion() {
+    for mode in ["override", "deleted", "absent"] {
+        let mut enit = [0u8; 16];
+        enit[0..4].copy_from_slice(&3u32.to_le_bytes()); // ENCHANTMENT_APPAREL
+        let mut ench_body = sub(b"ENIT", &enit);
+        ench_body.extend(efit(b"REHE", 5, 0, 8));
+        ench_body.extend(efit(b"RESP", 6, 0, 9));
+        ench_body.extend(efit(b"REFA", 7, 0, 10));
+        let raw_ench = 0x0000_4101u32;
+        let raw_armo = 0x0000_4102u32;
+        // Base.esm is at load-order index 1 (after Prefix.esm), Patch.esp is at index 2.
+        let ench_id = FormId(0x0100_4101);
+        let armo_id = FormId(0x0100_4102);
+        let mut armo_body = sub(b"FULL", b"SynthTunic\0");
+        armo_body.extend(sub(b"BMDT", &[0x04, 0, 0, 0, 0, 0, 0, 0])); // Upper body biped slot
+        // data.rs:3639 reads EITM for ARMO.object_effect (even on TES4 records today).
+        armo_body.extend(sub(b"EITM", &raw_ench.to_le_bytes()));
+        let mut base_groups = vec![
+            grup_top(b"ENCH", &rec(b"ENCH", raw_ench, &ench_body, true), true),
+            grup_top(b"ARMO", &rec(b"ARMO", raw_armo, &armo_body, true), true),
+        ];
+        let mut override_mgefs = Vec::new();
+        if mode != "absent" {
+            let mut base_mgefs = Vec::new();
+            for (i, code) in [b"REHE", b"RESP", b"REFA"].into_iter().enumerate() {
+                base_mgefs.extend(mgef_rec(0x2100 + i as u32, code, true));
+                // In "override" mode, Patch.esp adds a distinct competing MGEF (slot 2).
+                // In "deleted" mode, Patch.esp deletes Base.esm's winning MGEF (master slot 1).
+                let patch_fid = if mode == "deleted" { 0x0100_2100 + i as u32 } else { 0x0200_2100 + i as u32 };
+                let mut m = mgef_rec(patch_fid, code, true);
+                if mode == "deleted" {
+                    m[8] |= 0x20;
+                }
+                override_mgefs.extend(m);
+            }
+            base_groups.push(grup_top(b"MGEF", &base_mgefs, true));
+        }
+        let player_npc = rec(b"NPC_", 7, &sub(b"FULL", b"SynthPlayer\0"), true);
+        let player_ref = rec(
+            b"ACHR",
+            PLAYER.0,
+            &[sub(b"NAME", &7u32.to_le_bytes()), sub(b"DATA", &[0; 24])].concat(),
+            true,
+        );
+        let mut pers = grup_top(&8020u32.to_le_bytes(), &player_ref, true);
+        pers[12..16].copy_from_slice(&8u32.to_le_bytes()); // Persistent cell children
+        let mut cell_grp = grup_top(&8020u32.to_le_bytes(), &pers, true);
+        cell_grp[12..16].copy_from_slice(&6u32.to_le_bytes()); // Cell children
+        let player_cell = [
+            rec(b"CELL", 8020, &sub(b"DATA", &[1]), true),
+            cell_grp,
+        ]
+        .concat();
+        let mut defs: Vec<PluginDef<'_>> = vec![
+            (
+                "Prefix.esm",
+                &[],
+                vec![
+                    grup_top(b"NPC_", &player_npc, true),
+                    grup_top(b"CELL", &player_cell, true),
+                ],
+            ),
+            ("Base.esm", &[], base_groups),
+        ];
+        if !override_mgefs.is_empty() {
+            defs.push((
+                "Patch.esp",
+                &["Prefix.esm", "Base.esm"],
+                vec![grup_top(b"MGEF", &override_mgefs, true)],
+            ));
+        }
+        let (mut d, f, r) = build_env(true, &defs);
+        // Simulate unordered mgef_by_fourcc rewrite leaving older losing MGEF IDs on ENCH.
+        if mode == "override" {
+            let items = d.effect_items.get_mut(&ench_id).expect("ench effect items");
+            for (i, item) in items.iter_mut().enumerate() {
+                item.effect = FormId(0x0100_2100 + i as u32);
+            }
+        }
+        let mut g = Game::new(&d, World::new(&f, &r, Default::default()), Default::default());
+        g.player.oblivion = Some(hurt_diseased_player());
+        g.world.add_item(PLAYER, armo_id, 1).expect("add armo");
+        g.world.equip(PLAYER, armo_id).expect("equip armo");
+        g.sync_actor_effects(PLAYER);
+
+        let worn_effects: Vec<_> = g
+            .effects
+            .iter()
+            .filter(|e| e.target == PLAYER && e.worn == Some(armo_id))
+            .collect();
+        if mode != "override" {
+            assert!(worn_effects.is_empty(), "mode={mode}: deleted/absent MGEF must start no worn restore");
+            let before = g.player.oblivion.as_ref().unwrap().clone();
+            g.advance_effects(1.0);
+            let after = g.player.oblivion.as_ref().unwrap().clone();
+            assert_eq!((after.health, after.magicka, after.fatigue), (before.health, before.magicka, before.fatigue));
+            continue;
+        }
+        assert_eq!(worn_effects.len(), 3, "all three worn ENCH effects must start");
+        assert!(
+            worn_effects.iter().all(|e| e.effect.0 >= 0x0200_2100 && e.effect.0 < 0x0200_2103),
+            "worn ENCH must re-resolve to winning patch MGEF IDs, got {:?}",
+            worn_effects.iter().map(|e| e.effect).collect::<Vec<_>>()
+        );
+        assert!(worn_effects.iter().all(|e| {
+            e.change.is_some_and(|c| c.kind == fnv_game::aid::ChangeKind::PerSecond)
+        }));
+
+        let before = g.player.oblivion.as_ref().unwrap().clone();
+        g.advance_effects(1.0);
+        let t1 = g.player.oblivion.as_ref().unwrap().clone();
+        assert!(t1.health > before.health && t1.magicka > before.magicka && t1.fatigue > before.fatigue);
+        g.advance_effects(1.0);
+        let t2 = g.player.oblivion.as_ref().unwrap().clone();
+        assert!(t2.health > t1.health && t2.magicka > t1.magicka && t2.fatigue > t1.fatigue);
+
+        // Unequip stops ticking.
+        assert!(g.world.unequip(PLAYER, armo_id).expect("unequip armo"));
+        g.sync_actor_effects(PLAYER);
+        assert!(g.effects.iter().all(|e| e.worn != Some(armo_id)));
+        g.advance_effects(1.0);
+        let t3 = g.player.oblivion.as_ref().unwrap().clone();
+        assert_eq!((t3.health, t3.magicka, t3.fatigue), (t2.health, t2.magicka, t2.fatigue));
+    }
 }
 
 #[test]
