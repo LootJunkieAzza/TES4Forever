@@ -45,7 +45,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | SpeedTree (`.spt`) | [speedtree.md](speedtree.md) | Written for New Vegas's trees; Oblivion's in #36. Where the frond tag meanings came from is still asked on #30 | `crates/fnv-spt` |
 | Record layouts (TES4) | [oblivion-records.md](oblivion-records.md) | Record types and subrecords compared with xEdit and the New Vegas-only ones removed from the schema; actor values, skills, actor and cell flags fixed; every entry compared field by field (176 of 311 agree, the differences are listed). Fixing those: to do, with #31 | `schemas/oblivion`, `crates/fnv-esm` |
 | Placed references, land, sky, image space | none | To do | `crates/fnv-world/src/oblivion_placed.rs`, `land.rs`, `sky.rs`, `imagespace.rs` |
-| Script bytecode (what differs from New Vegas) | none | To do | `crates/fnv-script`, `crates/fnv-game/src/oblivion_scripts.rs` |
+| Scripts: where they are stored, what differs from New Vegas | [oblivion-scripts.md](oblivion-scripts.md) | The records and subrecords `[documented]` from xEdit; the compiled bytes are assumed to be New Vegas's with three differences, all `[hypothesis]` | `crates/fnv-script`, `crates/fnv-game/src/oblivion_scripts.rs` |
 | The original's saves (`.ess`) | [save-files.md](save-files.md) mentions it | To do: the code cites UESP and says no save was at hand | `crates/fnv-save/src/ess.rs` |
 | Attributes, skills, levelling | none | To do | `crates/fnv-oblivion/src/rpg.rs`, `crates/fnv-game/src/oblivion_rpg.rs` |
 | Magic: effects, casting, enchanting, alchemy | none | To do | `crates/fnv-oblivion/src/magic/`, `crates/fnv-game/src/oblivion_magic/` |
