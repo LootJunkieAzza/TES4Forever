@@ -50,7 +50,10 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
      pull request) whose printed output contains the values quoted. The probes and the
      capture plugin exist for New Vegas only; an Oblivion `[observed]` fact is one read
      from the data files and says how (rule 11), until there is a way to record the
-     running game (LEGAL.md, "Sources we use").
+     running game (LEGAL.md, "Sources we use"). The one exception is SpeedTree geometry
+     recorded at the Direct3D 9 interface, by a committed tool that never writes shaders
+     or textures to disk and on the other terms LEGAL.md sets (owner decision
+     2026-12-23, #80).
    - `[hypothesis]`: not yet verified.
 
    Never invent offsets, opcodes or field meanings. A `[hypothesis]` tag is fine. A guess
