@@ -186,7 +186,7 @@ fn settings_preserve_origin_and_drive_consumers() {
         let p0 = synthetic_tes4_plugin(
             "Base.esm",
             &[],
-            &[(b"GMST", gmst_float_rec(base_fid, "fDamageWeaponMult", 0.5))],
+            &[(b"GMST", gmst_float_rec(base_fid, "fDamageWeaponMult", 0.37))],
         );
         let p1 = synthetic_tes4_plugin(
             "Patch.esp",
@@ -285,17 +285,17 @@ fn economy_social_decodes_diseases_vampirism_and_lockpick_bonus_from_records() {
         &fnv_esm::raw::write_subrecords(&[
             sub(b"FULL", b"SynthVampStage\0"),
             sub(b"SPIT", &spit(4, 0)),
-            sub(b"EFIT", &efit(b"VAMP", 50, 0, -1)),
+            sub(b"EFIT", &efit(b"VAMP", 37, 0, -1)),
             sub(
                 b"EFIT",
-                &efit(b"FOAT", 15, 0, OblivionAttribute::Strength.index() as i32),
+                &efit(b"FOAT", 7, 0, OblivionAttribute::Strength.index() as i32),
             ),
-            sub(b"EFIT", &efit(b"FOSK", 15, 0, i32::from(OblivionSkill::Sneak.as_av()))),
-            sub(b"EFIT", &efit(b"WKFI", 40, 0, -1)),
-            sub(b"EFIT", &efit(b"RSNW", 15, 0, -1)),
-            sub(b"EFIT", &efit(b"RSDI", 100, 0, -1)),
-            sub(b"EFIT", &efit(b"RSPA", 100, 0, -1)),
-            sub(b"EFIT", &efit(b"SUDG", 4, 0, -1)),
+            sub(b"EFIT", &efit(b"FOSK", 11, 0, i32::from(OblivionSkill::Sneak.as_av()))),
+            sub(b"EFIT", &efit(b"WKFI", 23, 0, -1)),
+            sub(b"EFIT", &efit(b"RSNW", 13, 0, -1)),
+            sub(b"EFIT", &efit(b"RSDI", 61, 0, -1)),
+            sub(b"EFIT", &efit(b"RSPA", 47, 0, -1)),
+            sub(b"EFIT", &efit(b"SUDG", 3, 0, -1)),
         ]),
     ));
     spels.extend_from_slice(&rec20(
@@ -306,10 +306,10 @@ fn economy_social_decodes_diseases_vampirism_and_lockpick_bonus_from_records() {
             sub(b"SPIT", &spit(4, 0)),
             sub(
                 b"EFIT",
-                &efit(b"FOAT", 15, 0, OblivionAttribute::Strength.index() as i32),
+                &efit(b"FOAT", 7, 0, OblivionAttribute::Strength.index() as i32),
             ),
-            sub(b"EFIT", &efit(b"WKFI", 40, 0, -1)),
-            sub(b"EFIT", &efit(b"RSNW", 15, 0, -1)),
+            sub(b"EFIT", &efit(b"WKFI", 23, 0, -1)),
+            sub(b"EFIT", &efit(b"RSNW", 13, 0, -1)),
         ]),
     ));
     spels.extend_from_slice(&rec20(
@@ -319,7 +319,7 @@ fn economy_social_decodes_diseases_vampirism_and_lockpick_bonus_from_records() {
             sub(b"SPIT", &spit(4, 0)), // Ability
             sub(
                 b"EFIT",
-                &efit(b"FOSK", 25, 0, i32::from(OblivionSkill::Security.as_av())),
+                &efit(b"FOSK", 19, 0, i32::from(OblivionSkill::Security.as_av())),
             ),
         ]),
     ));
@@ -330,7 +330,7 @@ fn economy_social_decodes_diseases_vampirism_and_lockpick_bonus_from_records() {
             sub(b"ENIT", &enit(3)), // Apparel
             sub(
                 b"EFIT",
-                &efit(b"FOSK", 15, 0, i32::from(OblivionSkill::Security.as_av())),
+                &efit(b"FOSK", 13, 0, i32::from(OblivionSkill::Security.as_av())),
             ),
         ]),
     );
@@ -367,14 +367,14 @@ fn economy_social_decodes_diseases_vampirism_and_lockpick_bonus_from_records() {
         "disease SPEL without VAMP EFIT must not decode as vampirism"
     );
     let vamp = decode_vampirism_spell(&lo, FormId(0x0000_3103)).expect("vamp");
-    assert_eq!(vamp.attribute_bonuses, vec![(OblivionAttribute::Strength, 15)]);
-    assert_eq!(vamp.skill_bonuses, vec![(OblivionSkill::Sneak, 15)]);
-    assert_eq!(vamp.weakness_to_fire, 40);
-    assert_eq!(vamp.resist_normal_weapons, 15);
-    assert_eq!(vamp.base_sun_damage_per_sec, 4.0);
+    assert_eq!(vamp.attribute_bonuses, vec![(OblivionAttribute::Strength, 7)]);
+    assert_eq!(vamp.skill_bonuses, vec![(OblivionSkill::Sneak, 11)]);
+    assert_eq!(vamp.weakness_to_fire, 23);
+    assert_eq!(vamp.resist_normal_weapons, 13);
+    assert_eq!(vamp.base_sun_damage_per_sec, 3.0);
     let gmst = OblivionGmstTable::canonical_defaults();
     assert!(
-        (vampirism_sun_damage_per_sec(vamp.base_sun_damage_per_sec, 13.0, true, false, false, false, &gmst) - 8.0)
+        (vampirism_sun_damage_per_sec(vamp.base_sun_damage_per_sec, 13.0, true, false, false, false, &gmst) - 6.0)
             .abs()
             < 1e-4
     );
@@ -384,10 +384,10 @@ fn economy_social_decodes_diseases_vampirism_and_lockpick_bonus_from_records() {
     );
 
     let eq = resolve_lockpick_equipment_bonus(&lo, &[FormId(0x0000_3104)], &[FormId(0x0000_3301)], true);
-    assert_eq!(eq.security_bonus, 40);
+    assert_eq!(eq.security_bonus, 32);
     assert!(eq.unbreakable_pick);
     let sim = OblivionLockpickSim::new(OblivionLockTier::Average, 30, 50, 0, eq, 42);
-    assert!((sim.effective_security(&gmst) - 70.0).abs() < 1e-4);
+    assert!((sim.effective_security(&gmst) - 62.0).abs() < 1e-4);
 }
 
 #[test]
@@ -585,28 +585,83 @@ fn settings_are_tes4_only_and_ignore_invalid_values() {
 fn pricing_and_solar_scaling_use_supplied_inputs() {
     let mut table = OblivionGmstTable::empty();
     for (key, v) in [
+        ("fBarterBuyBase", 300.),
+        ("fBarterSellBase", -20.),
         ("fBarterBuyMult", 3.),
         ("fBarterSellMult", 2.),
         ("fBribeScale", 1.5),
         ("fBribeCurve", 1.),
+        ("fBribeSpeechcraftMult", 0.02),
+        ("fBribeNPCLevelMult", 0.05),
+        ("fBribeCostCurve", 1.1),
         ("fMagicSunDamageSunHiddenScale", 0.75),
-        ("fMagicSunDamageWaterScale", 0.5),
+        ("fMagicSunDamageWaterScale", 0.4),
     ] {
         table.set_override(key, GmstValue::Float(v));
     }
-    let (buy, sell) = oblivion_barter_price_multipliers(45, 31, 7., 81, 0., 1., &table);
-    assert!(buy > 1. && sell < 1.);
-    assert_eq!(
-        oblivion_barter_price_multipliers(100, 31, 7., 81, 0., 1., &table),
-        (1., 1.)
-    );
-    let offer = calculate_bribe_for_ceiling(64, 65, 17, 71, table.persuasion_bribe_gmsts());
+    let (buy26, sell26) = barter_price_multipliers(26, 31., 1., 0., 1., &table);
+    let (buy60, sell60) = barter_price_multipliers(60, 31., 1., 0., 1., &table);
+    let (buy99, sell99) = barter_price_multipliers(99, 31., 1., 0., 1., &table);
+    assert!(buy26 > buy60 && buy60 > buy99 && buy99 >= 1.0, "Mercantile 26/60/99 must improve buy prices");
+    assert!(sell26 < sell60 && sell60 < sell99 && sell99 <= 1.0, "Mercantile 26/60/99 must improve sell prices");
+    assert_eq!(barter_price_multipliers(100, 31., 1., 0., 1., &table), (1., 1.));
+
+    let offer = calculate_bribe_for_ceiling(64, 65, 17, 40, 71, &table);
     assert_eq!(offer.disposition_gain, 1);
-    assert!(!calculate_bribe_for_ceiling(65, 65, 17, 71, table.persuasion_bribe_gmsts()).allowed);
-    assert_eq!(
-        vampirism_sun_damage_per_sec(8., 13., true, false, true, true, &table),
-        6.
+    assert!(offer.allowed);
+    let high_npc_speech = calculate_bribe_for_ceiling(40, 80, 17, 90, 20, &table);
+    let low_npc_speech = calculate_bribe_for_ceiling(40, 80, 17, 10, 20, &table);
+    assert!(high_npc_speech.gold_cost > low_npc_speech.gold_cost, "loaded fBribeSpeechcraftMult must affect bribe cost");
+    assert!(!calculate_bribe_for_ceiling(65, 65, 17, 40, 71, &table).allowed);
+    assert!((vampirism_sun_damage_per_sec(8., 13., true, false, true, true, &table) - 4.8).abs() < 1e-4);
+}
+
+#[test]
+fn missing_optional_settings_still_record_note_missing() {
+    let empty = OblivionGmstTable::empty();
+    let inputs = DispositionInputs {
+        npc_personality: 40,
+        player_personality: 40,
+        npc_race: OblivionRace::Nord,
+        player_race: OblivionRace::Nord,
+        npc_responsibility: 50,
+        player_fame: 0,
+        player_infamy: 0,
+        guild_rank_bonus: 0,
+        weapon_or_fists_drawn: false,
+        charm_magnitude: 0,
+        persuasion_and_crime_offset: 0,
+    };
+    let _ = compute_disposition(&inputs, &empty);
+    let mut tracker = TrainingTracker::default();
+    let _ = tracker.train_skill(
+        OblivionSkill::Blade,
+        20,
+        20,
+        TrainerTier::Basic,
+        false,
+        500,
+        &empty,
     );
+    let kit = AlchemyApparatusKit {
+        mortar: ApparatusTier::Novice,
+        calcinator: None,
+        alembic: None,
+        retort: None,
+    };
+    let effects = [AlchemyEffectInput {
+        base_cost: 2.,
+        is_positive: true,
+        kind: AlchemyEffectKind::Standard,
+    }];
+    let _ = brew_oblivion_mixture(20, 11, 0., &kit, &effects, &[1., 2.], &empty);
+    let missing = fnv_oblivion::gmst::missing_settings();
+    for key in ["fDispInfamyMax", "iTrainingSkills", "fMagicCostScale"] {
+        assert!(
+            missing.iter().any(|k| k == key),
+            "expected missing_settings() to record {key}, got {missing:?}"
+        );
+    }
 }
 #[test]
 fn optional_price_and_skill_terms_are_independent() {

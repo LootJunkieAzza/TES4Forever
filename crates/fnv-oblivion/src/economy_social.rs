@@ -461,7 +461,13 @@ pub fn compute_disposition(inputs: &DispositionInputs, gmst: &OblivionGmstTable)
     let race_mod = race_disposition_modifier(inputs.npc_race, inputs.player_race);
 
     // [design] Without a loaded cap, only the final disposition range limits reputation.
-    let fame_max = gmst.get_loaded_float("fDispInfamyMax").map_or(100, |v| v.round().max(0.) as i32);
+    let fame_max = match gmst.get_loaded_float("fDispInfamyMax") {
+        Some(v) => v.round().max(0.) as i32,
+        None => {
+            crate::gmst::note_missing("fDispInfamyMax");
+            100
+        }
+    };
     let fame_mod = ((inputs.player_fame.max(0) * 3) / 10).min(fame_max);
 
     let infamy_mod = if inputs.npc_responsibility <= 10 {
@@ -836,7 +842,13 @@ impl TrainingTracker {
         gmst: &OblivionGmstTable,
     ) -> Result<TrainingSuccess, TrainingError> {
         // [design] No configured limit means only the counter's bound applies.
-        let max_sessions = gmst.get_loaded_int("iTrainingSkills").map_or(u32::MAX, |n| n.max(0) as u32);
+        let max_sessions = match gmst.get_loaded_int("iTrainingSkills") {
+            Some(n) => n.max(0) as u32,
+            None => {
+                crate::gmst::note_missing("iTrainingSkills");
+                u32::MAX
+            }
+        };
         if self.sessions_this_level >= max_sessions {
             return Err(TrainingError::PerLevelLimitReached {
                 used: self.sessions_this_level,
@@ -1503,7 +1515,13 @@ pub fn brew_oblivion_mixture(
     // price scale leaves the input unchanged rather than disabling brewing.
     let mort_mult = gmst.float_or("fPotionMortPestleMult", 0.0) * 100.0;
     let m_eff = eff_alc + kit.mortar.strength() * mort_mult;
-    let cost_scale = gmst.get_loaded_float("fMagicCostScale").filter(|&v| v > 0.0).unwrap_or(1.0);
+    let cost_scale = match gmst.get_loaded_float("fMagicCostScale").filter(|&v| v > 0.0) {
+        Some(v) => v,
+        None => {
+            crate::gmst::note_missing("fMagicCostScale");
+            1.0
+        }
+    };
 
     // Potion iff >= 1 positive effect (Dispel counts as positive); else Poison.
     let is_potion = shared_effects
@@ -1926,52 +1944,16 @@ pub fn oblivion_repair_hammer_health_gain(
     gain.is_finite().then_some(gain.max(0.))
 }
 
-/// [hypothesis] Merchant skill and disposition contribute independently
-/// to the spread. Curve coefficients are estimates, not settings.
-pub fn oblivion_barter_price_multipliers(
-    player_base_mercantile: u8,
-    merchant_mercantile: u8,
-    merchant_luck: f32,
-    disposition: u8,
-    haggle_slider: f32,
-    item_condition_ratio: f32,
-    gmst: &OblivionGmstTable,
-) -> (f32, f32) {
-    if player_base_mercantile >= 100 {
-        return (1.0, 1.0);
-    }
-    let b = gmst.barter_gmsts();
-    let merch_skill = f32::from(merchant_mercantile);
-    let merchant_mod = effective_mercantile(merch_skill, merchant_luck, gmst);
-    let disp = f32::from(disposition.min(100));
-    let slider = haggle_slider.clamp(0.0, b.haggle_max.max(0.));
-
-    let buy_anchor = (b.buy_base / 300.0).max(0.5);
-    let sell_offset = (b.sell_base / -20.0).max(0.5);
-
-    let buy_merc_markup = merchant_mod * (b.buy_mult * 0.0958) * buy_anchor;
-    let buy_disp_shift = (100.0 - disp) * (b.disp_base * 0.075);
-    let buy_pct = (100.0 + buy_merc_markup + buy_disp_shift - slider).max(100.0);
-
-    let sell_merc_markdown = merchant_mod * (b.sell_mult * 0.16) * sell_offset;
-    let sell_disp_shift = (100.0 - disp) * (b.disp_base * 0.025);
-    let mut sell_pct = (100.0 - sell_merc_markdown - sell_disp_shift + slider).clamp(1.0, 100.0);
-
-    if player_base_mercantile < 25 {
-        sell_pct *= item_condition_ratio.clamp(0.0, 1.0);
-    }
-
-    (buy_pct / 100.0, (sell_pct / 100.0).clamp(0.01, 1.0))
-}
-
-/// [hypothesis] Bound the gain by the remaining disposition headroom.
+/// [hypothesis] Same loaded-GMST bribe formula as [`calculate_bribe`], bounded
+/// by an explicit disposition ceiling `max_disposition`.
 /// [design] Prices and gains have a one-unit minimum for an allowed offer.
 pub fn calculate_bribe_for_ceiling(
     current_disposition: i32,
     max_disposition: i32,
     npc_level: u16,
+    npc_speechcraft: u8,
     player_speechcraft: u8,
-    b: crate::gmst::PersuasionBribeGmsts,
+    gmst: &OblivionGmstTable,
 ) -> BribeOffer {
     let cap = max_disposition.clamp(0, 100);
     let disp = current_disposition.clamp(0, 100);
@@ -1982,9 +1964,12 @@ pub fn calculate_bribe_for_ceiling(
             allowed: false,
         };
     }
+    let b = gmst.persuasion_bribe_gmsts();
     let level_factor = 1.0 + f32::from(npc_level.max(1)) * b.bribe_npc_level_mult;
-    let speech_factor = (1.10 - f32::from(player_speechcraft.min(100)) * 0.004).clamp(0.50, 1.25);
-    let mut cost = (10.0 * b.bribe_scale * level_factor * speech_factor).round() as i32;
+    let speech_diff = (f32::from(npc_speechcraft) - f32::from(player_speechcraft)).max(-80.0);
+    let speech_factor = (1.0 + speech_diff * b.bribe_speechcraft_mult).clamp(0.25, 4.0);
+    let disp_pressure = (1.0 + (disp as f32) / 50.0).powf(b.bribe_cost_curve);
+    let mut cost = (5.0 * b.bribe_scale * level_factor * speech_factor * disp_pressure).round() as i32;
     if player_speechcraft >= 100 {
         cost = (cost / 2).max(1);
     } else {
@@ -1992,7 +1977,7 @@ pub fn calculate_bribe_for_ceiling(
     }
 
     let headroom = ((cap - disp) as f32 / (cap as f32)).clamp(0.0, 1.0);
-    let gain_raw = (15.5 + f32::from(player_speechcraft.min(100)) * 0.05) * headroom.powf(b.bribe_curve);
+    let gain_raw = (8.0 + f32::from(player_speechcraft) * 0.08) * headroom.powf(b.bribe_curve);
     let gain = (gain_raw.round() as i32).clamp(1, cap - disp);
 
     BribeOffer {

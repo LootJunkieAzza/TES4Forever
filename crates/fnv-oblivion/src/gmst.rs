@@ -387,7 +387,7 @@ impl OblivionGmstTable {
 
 static MISSING: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-fn note_missing(name: &str) {
+pub(crate) fn note_missing(name: &str) {
     if let Ok(mut set) = MISSING.lock() {
         set.insert(name.to_string());
     }
