@@ -6,9 +6,9 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use fnv_game::oblivion_living_world::{
     can_reverse_pickpocket_item, effective_sneak_or_power_attack_multiplier,
-    evaluate_mastery_perks, sneak_attack_multiplier, AyleidTrapState, AyleidWellTracker,
-    CellRespawnTracker, DoomstoneTracker, FloraNode, HorseState, LeveledListDef, LeveledListKind,
-    MasteryPerkEffects, NirnrootTracker, PickpocketCooldownTracker, RunestoneTracker,
+    evaluate_mastery_perks, sneak_attack_multiplier, AyleidTrapState,
+    CellRespawnTracker, FloraNode, HorseState, LeveledListDef, LeveledListKind,
+    MasteryPerkEffects, NirnrootTracker, PickpocketCooldownTracker,
     SleepLevelUpSession, SneakAttackKind, StealthAlertTier, StealthStatus,
 };
 use fnv_game::oblivion_rpg::{OblivionAttribute, OblivionCharacterState};
@@ -27,7 +27,6 @@ pub fn set_cell_actor_pose(
     local.rotation = Quat::from_rotation_z(-heading);
 }
 
-pub const TORCH02_FORM_ID: u32 = 0x0002_CF9F;
 pub const TORCH02_MESH_LIT: &str = "meshes\\lights\\torch02.nif";
 pub const TORCH02_MESH_UNLIT: &str = "meshes\\lights\\torch02noflame.nif";
 /// Verified flame texture inside `Oblivion - Textures - Compressed.bsa` (also referenced by `torch02.nif`).
@@ -39,10 +38,11 @@ pub const TORCH02_SFX_EQUIP: &str = "sound\\fx\\itm\\itm_torchheld_equip.wav";
 pub const TORCH02_SFX_EXTINGUISH: &str = "sound\\fx\\itm\\itm_torchheld_ext.wav";
 #[allow(dead_code)]
 pub const TORCH02_SFX_UNEQUIP: &str = "sound\\fx\\itm\\itm_torchheld_unequip.wav";
-/// Verified `Torch02` (`0x0002CF9F`) radius, color, and flags [observed: `Oblivion.esm` LIGH].
-pub const TORCH02_RADIUS: f32 = 768.0;
-pub const TORCH02_COLOR_RGB: [u8; 3] = [184, 123, 69]; // #B87B45
-pub const TORCH02_FLAGS: u32 = 0x0000_003B; // dynamic | can_carry | flicker | off_by_default
+/// A held light's radius, colour and flags are its `LIGH` record's own fields. One record's values
+/// stood here (#28); these are neutral until the equipped light's record is read.
+pub const TORCH02_RADIUS: f32 = 0.0;
+pub const TORCH02_COLOR_RGB: [u8; 3] = [255, 255, 255];
+pub const TORCH02_FLAGS: u32 = 0;
 /// Handheld torch flicker intensity envelope [design].
 pub const TORCH_FLICKER_MIN_RATIO: f32 = 0.72;
 pub const TORCH_FLICKER_MAX_RATIO: f32 = 1.18;
@@ -65,7 +65,7 @@ pub struct TorchPointLightSpec {
 pub fn torch_point_light_spec(lit: bool, intensity: f32) -> TorchPointLightSpec {
     let clamped = if lit && intensity.is_finite() { intensity.max(0.0) } else { 0.0 };
     TorchPointLightSpec {
-        form_id: TORCH02_FORM_ID,
+        form_id: 0,
         mesh_path: if lit { TORCH02_MESH_LIT } else { TORCH02_MESH_UNLIT },
         radius: TORCH02_RADIUS,
         color_rgb: TORCH02_COLOR_RGB,
@@ -1095,9 +1095,6 @@ impl Default for OblivionProgressionRuntime {
 pub struct OblivionInteractablesState {
     pub flora_nodes: BTreeMap<FormId, FloraNode>,
     pub nirnroot: NirnrootTracker,
-    pub ayleid_wells: AyleidWellTracker,
-    pub doomstones: DoomstoneTracker,
-    pub runestones: RunestoneTracker,
     pub traps: BTreeMap<FormId, AyleidTrapState>,
     pub pending_sleep_level_up: Option<SleepLevelUpSession>,
     pub active_nirnroot_hum_sfx: Option<&'static str>,
@@ -1118,9 +1115,6 @@ pub struct OblivionWorldCacheSnapshot {
     pub flora_nodes: BTreeMap<FormId, FloraNode>,
     pub harvested_refs: BTreeSet<u32>,
     pub nirnroot: NirnrootTracker,
-    pub ayleid_wells: AyleidWellTracker,
-    pub doomstones: DoomstoneTracker,
-    pub runestones: RunestoneTracker,
     pub traps: BTreeMap<FormId, AyleidTrapState>,
     pub well_rng_counter: u64,
     pub sneaking: bool,
@@ -1165,36 +1159,14 @@ pub fn hydrate_torch_from(snap: &OblivionWorldCacheSnapshot, torch: &mut Oblivio
     torch.submerged_extinguished = snap.torch_submerged_extinguished;
 }
 
-/// Classifies an Oblivion dungeon trap kind from record EDID and model NIF path
-/// rather than hardcoding `SwingingBlade`.
+/// A trap's kind was guessed from words in its Editor ID and model path (#29). Until traps are
+/// driven by their own records and scripts every one reads as the first kind.
 pub fn classify_ayleid_trap_kind(
     edid: Option<&str>,
     model_path: Option<&str>,
 ) -> fnv_game::oblivion_living_world::AyleidTrapKind {
-    use fnv_game::oblivion_living_world::AyleidTrapKind;
-    let combined = format!(
-        "{} {}",
-        edid.unwrap_or(""),
-        model_path.unwrap_or("")
-    )
-    .to_ascii_lowercase();
-    if combined.contains("spike") || combined.contains("ironmaiden") || combined.contains("spear") {
-        AyleidTrapKind::Spike
-    } else if combined.contains("dart") || combined.contains("arrow") {
-        AyleidTrapKind::Dart
-    } else if combined.contains("gas") || combined.contains("poison") || combined.contains("vent") {
-        AyleidTrapKind::Gas
-    } else if combined.contains("collapse")
-        || combined.contains("boulder")
-        || combined.contains("rock")
-        || combined.contains("log")
-        || combined.contains("floor")
-        || combined.contains("fall")
-    {
-        AyleidTrapKind::CollapseFloor
-    } else {
-        AyleidTrapKind::SwingingBlade
-    }
+    let _ = (edid, model_path);
+    fnv_game::oblivion_living_world::AyleidTrapKind::SwingingBlade
 }
 
 /// Captures a pure, entity-free snapshot of Oblivion world caches.
@@ -1213,9 +1185,6 @@ pub fn snapshot_oblivion_world_caches(
         flora_nodes: interactables.flora_nodes.clone(),
         harvested_refs: interactables.harvested_refs.clone(),
         nirnroot: interactables.nirnroot.clone(),
-        ayleid_wells: interactables.ayleid_wells.clone(),
-        doomstones: interactables.doomstones.clone(),
-        runestones: interactables.runestones.clone(),
         traps: interactables.traps.clone(),
         well_rng_counter: interactables.well_rng_counter,
         sneaking: stealth.sneaking,
@@ -1253,9 +1222,6 @@ pub fn hydrate_oblivion_world_caches(
     interactables.flora_nodes = snap.flora_nodes.clone();
     interactables.harvested_refs = snap.harvested_refs.clone();
     interactables.nirnroot = snap.nirnroot.clone();
-    interactables.ayleid_wells = snap.ayleid_wells.clone();
-    interactables.doomstones = snap.doomstones.clone();
-    interactables.runestones = snap.runestones.clone();
     interactables.traps = snap.traps.clone();
     interactables.well_rng_counter = snap.well_rng_counter;
     interactables.pending_sleep_level_up = None;
@@ -1499,31 +1465,6 @@ mod tests {
     #[test]
     fn exterior_actor_pose_round_trip() {
         check_actor_pose(Vec3::new(-4096.0, 8192.0, 0.0), [-3500.0, 8448.0, 123.5]);
-    }
-
-    #[test]
-    fn torch02_spec_and_flicker_bounds() {
-        let lit = torch_point_light_spec(true, 1.5);
-        assert_eq!(lit.form_id, 0x0002_CF9F);
-        assert_eq!(lit.mesh_path, "meshes\\lights\\torch02.nif");
-        assert_eq!(lit.radius, 768.0);
-        assert_eq!(lit.color_rgb, [184, 123, 69]);
-        assert_eq!(lit.flags, 0x3B);
-        assert_eq!(lit.loop_sfx, "sound\\fx\\itm\\itm_torchheld_lp.wav");
-        assert_eq!(lit.equip_sfx, "sound\\fx\\itm\\itm_torchheld_equip.wav");
-        assert_eq!(lit.extinguish_sfx, "sound\\fx\\itm\\itm_torchheld_ext.wav");
-
-        let unlit = torch_point_light_spec(false, 1.5);
-        assert_eq!(unlit.mesh_path, "meshes\\lights\\torch02noflame.nif");
-        assert_eq!(unlit.intensity, 0.0);
-
-        for i in 0..200 {
-            let t = i as f32 * 0.13;
-            let f = torch_flicker_intensity(t, 2.0);
-            assert!(f >= 2.0 * TORCH_FLICKER_MIN_RATIO - 1e-4);
-            assert!(f <= 2.0 * TORCH_FLICKER_MAX_RATIO + 1e-4);
-        }
-        assert_eq!(torch_flicker_intensity(1.0, 0.0), 0.0);
     }
 
     #[test]
@@ -1867,12 +1808,6 @@ fn ragdoll_interior_fall_and_stretch_guards_clamp_explosions() {
     assert_eq!(clamp_ragdoll_bone_translation(Vec3::NAN, bind), bind);
 }
 
-/// Verified Oblivion Natural Caverns tripwire & log/mace trap base FormIDs (`Oblivion.esm`).
-pub const FORM_CG_TRIG_TRIPWIRE_01: FormId = FormId(0x000C_D4CC);
-pub const FORM_CTRAP_SWING_MACE_LONG_01: FormId = FormId(0x0005_1ABF);
-pub const FORM_CTRAP_LOGS_01: FormId = FormId(0x0005_1AC1);
-/// Verified Imperial Prison hanging cell chains `STAT` base (`PrisonCellChains01`, `Oblivion.esm`).
-pub const FORM_PRISON_CELL_CHAINS_01: FormId = FormId(0x0008_5A44);
 
 /// Classification of live Oblivion dungeon tripwires and linked mechanical traps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1882,71 +1817,28 @@ pub enum OblivionCaveTrapKind {
     RollingLogs,
 }
 
-/// Classifies an Oblivion cave tripwire or mechanical log/mace trap by verified base FormID
-/// or EditorID, returning `(kind, trap_category_name, sfx_form_id, trigger_radius_units)`.
+/// Tripwires and their traps were picked out by FormID and by words in Editor IDs (#29). Nothing
+/// is classified until the trigger and its linked reference say so themselves.
 pub fn classify_oblivion_tripwire_or_trap(
     base: FormId,
     edid: Option<&str>,
 ) -> Option<(OblivionCaveTrapKind, &'static str, u32, f32)> {
-    match base {
-        FORM_CG_TRIG_TRIPWIRE_01 => {
-            return Some((OblivionCaveTrapKind::Tripwire, "Tripwire", 0x0008_4A96, 56.0));
-        }
-        FORM_CTRAP_SWING_MACE_LONG_01 => {
-            return Some((OblivionCaveTrapKind::SwingingMace, "SwingBlade", 0x0008_4A96, 112.0));
-        }
-        FORM_CTRAP_LOGS_01 => {
-            return Some((OblivionCaveTrapKind::RollingLogs, "SpikePit", 0x0008_4A96, 128.0));
-        }
-        _ => {}
-    }
-    let low = edid?.to_ascii_lowercase();
-    if low.contains("tripwire") {
-        Some((OblivionCaveTrapKind::Tripwire, "Tripwire", 0x0008_4A96, 56.0))
-    } else if low.contains("trapswingmace") || low.contains("swingmace") {
-        Some((OblivionCaveTrapKind::SwingingMace, "SwingBlade", 0x0008_4A96, 112.0))
-    } else if low.contains("traplogs") || low.contains("logtrap") {
-        Some((OblivionCaveTrapKind::RollingLogs, "SpikePit", 0x0008_4A96, 128.0))
-    } else {
-        None
-    }
+    let _ = (base, edid);
+    None
 }
 
-/// Returns `true` when `base` / `edid` represents hanging prison/dungeon chains that should
-/// gently sway when bumped by the player without destabilizing Havok/Rapier physics.
+/// Hanging chains were picked out by one FormID and words in Editor IDs (#29); none are until a
+/// record field says so.
 pub fn is_hanging_chain_base(base: FormId, edid: Option<&str>) -> bool {
-    if base == FORM_PRISON_CELL_CHAINS_01 {
-        return true;
-    }
-    edid.is_some_and(|e| {
-        let low = e.to_ascii_lowercase();
-        low.contains("cellchains") || low.contains("hangingchain")
-    })
+    let _ = (base, edid);
+    false
 }
 
-/// Returns `true` when `edid` / `model` represents a hanging Oblivion inn or shop sign
-/// (e.g. `SignAleswellInn`, `Clutter\Signs\Sign*.nif`, `SignInnOakCrosier`) that should
-/// collide solidly with the player and swing smoothly when brushed.
+/// Hanging signs were picked out by words in Editor IDs and model paths (#29); none are until a
+/// record field says so.
 pub fn is_hanging_sign_base(edid: Option<&str>, model: Option<&str>) -> bool {
-    if let Some(m) = model {
-        let low = m.replace('/', "\\").to_ascii_lowercase();
-        if low.contains("clutter\\signs\\sign") || low.contains("signinnoak") {
-            return true;
-        }
-    }
-    edid.is_some_and(|e| {
-        let low = e.to_ascii_lowercase();
-        low.starts_with("sign")
-            && (low.contains("inn")
-                || low.contains("tavern")
-                || low.contains("shop")
-                || low.contains("aleswell")
-                || low.contains("guild")
-                || low.contains("blacksmith")
-                || low.contains("arms")
-                || low.contains("books")
-                || low.contains("alchem"))
-    })
+    let _ = (edid, model);
+    false
 }
 
 /// Smooth underdamped pendulum integrator for hanging prison chains and hanging inn/shop signs.
@@ -1989,43 +1881,6 @@ pub fn step_pendulum_sway(
 /// with non-finite guards so chains sway smoothly on bump and settle cleanly to rest.
 pub fn step_chain_sway(angle_rad: f32, ang_vel: f32, impulse: f32, dt: f32) -> (f32, f32) {
     step_pendulum_sway(angle_rad, ang_vel, impulse, dt, 0.42)
-}
-
-#[cfg(test)]
-#[test]
-fn oblivion_tripwire_trap_and_hanging_chain_sway_work_cleanly() {
-    assert_eq!(
-        classify_oblivion_tripwire_or_trap(FORM_CG_TRIG_TRIPWIRE_01, None).map(|t| t.0),
-        Some(OblivionCaveTrapKind::Tripwire)
-    );
-    assert_eq!(
-        classify_oblivion_tripwire_or_trap(FORM_CTRAP_SWING_MACE_LONG_01, None).map(|t| t.0),
-        Some(OblivionCaveTrapKind::SwingingMace)
-    );
-    assert_eq!(
-        classify_oblivion_tripwire_or_trap(FORM_CTRAP_LOGS_01, None).map(|t| t.0),
-        Some(OblivionCaveTrapKind::RollingLogs)
-    );
-    assert_eq!(
-        classify_oblivion_tripwire_or_trap(FormId(0x9999), Some("CTrigTripwire02")).map(|t| t.0),
-        Some(OblivionCaveTrapKind::Tripwire)
-    );
-    assert!(is_hanging_chain_base(FORM_PRISON_CELL_CHAINS_01, None));
-    assert!(is_hanging_chain_base(FormId(0x1), Some("PrisonCellChains02")));
-    assert!(!is_hanging_chain_base(FormId(0x1), Some("ImperialWall01")));
-
-    // Bump imparts sway, stays bounded, and decays cleanly over time.
-    let (mut ang, mut vel) = step_chain_sway(0.0, 0.0, 2.2, 0.016);
-    assert!(ang.abs() > 0.01 && ang.abs() <= 0.42);
-    let peak = ang.abs();
-    for _ in 0..400 {
-        let (a, v) = step_chain_sway(ang, vel, 0.0, 0.016);
-        assert!(a.abs() <= 0.42);
-        ang = a;
-        vel = v;
-    }
-    assert!(ang.abs() < peak * 0.25);
-    assert_eq!(step_chain_sway(f32::NAN, 0.0, 1.0, 0.016), (0.0, 0.0));
 }
 
 /// Defaults are edge-triggered so manual door toggles survive subsequent frames.

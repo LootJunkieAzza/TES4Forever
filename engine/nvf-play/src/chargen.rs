@@ -118,22 +118,18 @@ pub struct OblivionClassEntry {
     pub major_skills: [fnv_game::oblivion_rpg::OblivionSkill; 7],
 }
 
-/// Canonical TES4 race entry using `fnv_game::oblivion_magic::PlayableRace`
-/// [documented: UESP Oblivion:Races].
+/// A race offered at character creation: a `RACE` record of the load order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OblivionRaceEntry {
-    pub kind: fnv_game::oblivion_magic::PlayableRace,
     pub form_id: FormId,
     pub name: String,
     pub base_attributes: [u8; 8],
     pub magicka_bonus: f32,
 }
 
-/// Canonical TES4 birthsign entry using `fnv_game::oblivion_magic::BirthsignKind`
-/// [documented: UESP Oblivion:Birthsigns].
+/// A birthsign offered at character creation: a `BSGN` record of the load order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OblivionBirthsignEntry {
-    pub kind: fnv_game::oblivion_magic::BirthsignKind,
     pub form_id: FormId,
     pub name: String,
     pub magicka_bonus: f32,
@@ -457,8 +453,7 @@ impl OblivionChargenMenu {
     /// Returns `Ok(true)` when the menu should close, or `Err(msg)` on validation failure.
     pub fn commit(&mut self, game: &mut Game<'_>) -> Result<bool, String> {
         use fnv_game::oblivion_chargen::{
-            apply_birthsign_menu, apply_class_menu, apply_race_menu, handle_sewer_exit_choice,
-            ClassSelection, RaceSelection, SewerExitChoice, SewerExitOutcome,
+            apply_birthsign_menu, apply_class_menu, apply_race_menu, ClassSelection, RaceSelection,
         };
         let res = match self.kind {
             fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => {
@@ -515,22 +510,6 @@ impl OblivionChargenMenu {
                     .map_err(|e| e.to_string())?;
                 Ok(true)
             }
-            fnv_game::oblivion_chargen::OblivionMenuKind::SewerExitReview => {
-                let choice = match self.sewer_choice_idx {
-                    0 => SewerExitChoice::EditRace,
-                    1 => SewerExitChoice::EditBirthsign,
-                    2 => SewerExitChoice::EditClass,
-                    _ => SewerExitChoice::ExitSewers,
-                };
-                match handle_sewer_exit_choice(game, choice) {
-                    SewerExitOutcome::ExitedSewers { .. } | SewerExitOutcome::OpenedMenu(_) => Ok(true),
-                    SewerExitOutcome::StageFailed { quest, stage } => Err(format!(
-                        "could not advance quest 0x{:08X} to stage {stage}",
-                        quest.0
-                    )),
-                    SewerExitOutcome::NotOblivion => Err("not an Oblivion game".into()),
-                }
-            }
             _ => Ok(true),
         };
         self.last_error = res.as_ref().err().cloned();
@@ -546,100 +525,24 @@ impl OblivionChargenMenu {
     }
 }
 
+// The three lists below were tables of the game's own records written into the code (the
+// races' names and attributes, the birthsigns' names and bonuses, the 21 classes). They
+// are empty until they are built from the load order's `RACE`, `BSGN` and `CLAS` records
+// (#28, #15): until then Oblivion's character creation offers nothing to choose.
+
+/// The races a new character may be. Empty: see the note above.
 pub fn canonical_oblivion_races() -> Vec<OblivionRaceEntry> {
-    use fnv_game::oblivion_magic::PlayableRace;
-    // Male base attributes [STR, INT, WIL, AGI, SPD, END, PER, LCK] from
-    // [documented: UESP Oblivion:Races].
-    let rows: [(PlayableRace, &str, [u8; 8]); 10] = [
-        (PlayableRace::Imperial, "Imperial", [40, 40, 30, 30, 40, 40, 50, 50]),
-        (PlayableRace::Breton, "Breton", [40, 50, 50, 30, 30, 30, 40, 50]),
-        (PlayableRace::Redguard, "Redguard", [50, 30, 30, 40, 40, 50, 30, 50]),
-        (PlayableRace::Nord, "Nord", [50, 30, 30, 40, 40, 50, 30, 50]),
-        (PlayableRace::DarkElf, "Dark Elf", [40, 40, 30, 40, 50, 40, 30, 50]),
-        (PlayableRace::HighElf, "High Elf", [30, 50, 40, 40, 30, 40, 40, 50]),
-        (PlayableRace::WoodElf, "Wood Elf", [30, 40, 30, 50, 50, 40, 30, 50]),
-        (PlayableRace::Orc, "Orc", [45, 30, 50, 35, 30, 50, 30, 50]),
-        (PlayableRace::Khajiit, "Khajiit", [40, 40, 30, 50, 40, 30, 40, 50]),
-        (PlayableRace::Argonian, "Argonian", [40, 40, 30, 50, 50, 30, 30, 50]),
-    ];
-    rows.into_iter()
-        .map(|(kind, name, base_attributes)| OblivionRaceEntry {
-            kind,
-            form_id: kind.form_id(),
-            name: name.to_string(),
-            base_attributes,
-            magicka_bonus: kind.profile().magicka_bonus,
-        })
-        .collect()
+    Vec::new()
 }
 
+/// The birthsigns a new character may have. Empty: see the note above.
 pub fn canonical_oblivion_birthsigns() -> Vec<OblivionBirthsignEntry> {
-    use fnv_game::oblivion_magic::BirthsignKind;
-    BirthsignKind::ALL
-        .into_iter()
-        .map(|kind| {
-            let name = match kind {
-                BirthsignKind::Apprentice => "The Apprentice",
-                BirthsignKind::Atronach => "The Atronach",
-                BirthsignKind::Lady => "The Lady",
-                BirthsignKind::Lord => "The Lord",
-                BirthsignKind::Lover => "The Lover",
-                BirthsignKind::Mage => "The Mage",
-                BirthsignKind::Ritual => "The Ritual",
-                BirthsignKind::Serpent => "The Serpent",
-                BirthsignKind::Shadow => "The Shadow",
-                BirthsignKind::Steed => "The Steed",
-                BirthsignKind::Thief => "The Thief",
-                BirthsignKind::Tower => "The Tower",
-                BirthsignKind::Warrior => "The Warrior",
-            };
-            OblivionBirthsignEntry {
-                kind,
-                form_id: kind.form_id(),
-                name: name.to_string(),
-                magicka_bonus: kind.profile().magicka_bonus,
-            }
-        })
-        .collect()
+    Vec::new()
 }
 
+/// The classes a new character may take. Empty: see the note above.
 pub fn canonical_oblivion_classes() -> Vec<OblivionClassEntry> {
-    use fnv_game::oblivion_rpg::{
-        OblivionAttribute as A, OblivionSkill as S, OblivionSpecialization as Sp,
-    };
-    // All 21 standard Oblivion classes [documented: UESP Oblivion:Classes].
-    let defs: [(&str, Sp, [A; 2], [S; 7]); 21] = [
-        ("Acrobat", Sp::Stealth, [A::Agility, A::Endurance], [S::Acrobatics, S::Blade, S::Block, S::Marksman, S::Security, S::Sneak, S::Speechcraft]),
-        ("Agent", Sp::Stealth, [A::Agility, A::Personality], [S::Acrobatics, S::Illusion, S::Marksman, S::Mercantile, S::Security, S::Sneak, S::Speechcraft]),
-        ("Archer", Sp::Combat, [A::Agility, A::Strength], [S::Armorer, S::Blade, S::Blunt, S::HandToHand, S::LightArmor, S::Marksman, S::Sneak]),
-        ("Assassin", Sp::Stealth, [A::Intelligence, A::Speed], [S::Acrobatics, S::Alchemy, S::Blade, S::LightArmor, S::Marksman, S::Security, S::Sneak]),
-        ("Barbarian", Sp::Combat, [A::Speed, A::Strength], [S::Armorer, S::Athletics, S::Blade, S::Block, S::Blunt, S::HandToHand, S::LightArmor]),
-        ("Bard", Sp::Stealth, [A::Intelligence, A::Personality], [S::Alchemy, S::Blade, S::Block, S::Illusion, S::LightArmor, S::Mercantile, S::Speechcraft]),
-        ("Battlemage", Sp::Magic, [A::Intelligence, A::Strength], [S::Alchemy, S::Alteration, S::Blade, S::Blunt, S::Conjuration, S::Destruction, S::Mysticism]),
-        ("Crusader", Sp::Combat, [A::Strength, A::Willpower], [S::Athletics, S::Blade, S::Blunt, S::Destruction, S::HandToHand, S::HeavyArmor, S::Restoration]),
-        ("Healer", Sp::Magic, [A::Personality, A::Willpower], [S::Alchemy, S::Alteration, S::Destruction, S::Illusion, S::Mercantile, S::Restoration, S::Speechcraft]),
-        ("Knight", Sp::Combat, [A::Personality, A::Strength], [S::Blade, S::Block, S::Blunt, S::HandToHand, S::HeavyArmor, S::Illusion, S::Speechcraft]),
-        ("Mage", Sp::Magic, [A::Intelligence, A::Willpower], [S::Alchemy, S::Alteration, S::Conjuration, S::Destruction, S::Illusion, S::Mysticism, S::Restoration]),
-        ("Monk", Sp::Stealth, [A::Agility, A::Willpower], [S::Acrobatics, S::Alteration, S::Athletics, S::HandToHand, S::Marksman, S::Security, S::Sneak]),
-        ("Nightblade", Sp::Magic, [A::Speed, A::Willpower], [S::Acrobatics, S::Alteration, S::Athletics, S::Blade, S::Destruction, S::LightArmor, S::Restoration]),
-        ("Pilgrim", Sp::Stealth, [A::Endurance, A::Personality], [S::Armorer, S::Block, S::Blunt, S::LightArmor, S::Mercantile, S::Security, S::Speechcraft]),
-        ("Rogue", Sp::Combat, [A::Personality, A::Speed], [S::Alchemy, S::Athletics, S::Blade, S::Block, S::Illusion, S::LightArmor, S::Mercantile]),
-        ("Scout", Sp::Combat, [A::Endurance, A::Speed], [S::Acrobatics, S::Alchemy, S::Armorer, S::Athletics, S::Blade, S::Block, S::LightArmor]),
-        ("Sorcerer", Sp::Magic, [A::Endurance, A::Intelligence], [S::Alchemy, S::Alteration, S::Conjuration, S::Destruction, S::HeavyArmor, S::Mysticism, S::Restoration]),
-        ("Spellsword", Sp::Magic, [A::Endurance, A::Willpower], [S::Alteration, S::Blade, S::Block, S::Destruction, S::HeavyArmor, S::Illusion, S::Restoration]),
-        ("Thief", Sp::Stealth, [A::Agility, A::Speed], [S::Acrobatics, S::LightArmor, S::Marksman, S::Mercantile, S::Security, S::Sneak, S::Speechcraft]),
-        ("Warrior", Sp::Combat, [A::Endurance, A::Strength], [S::Armorer, S::Athletics, S::Blade, S::Block, S::Blunt, S::HandToHand, S::HeavyArmor]),
-        ("Witchhunter", Sp::Magic, [A::Agility, A::Intelligence], [S::Alchemy, S::Athletics, S::Conjuration, S::Destruction, S::Marksman, S::Mysticism, S::Security]),
-    ];
-    defs.into_iter()
-        .map(|(name, specialization, favored_attributes, major_skills)| OblivionClassEntry {
-            form_id: None,
-            name: name.to_string(),
-            specialization,
-            favored_attributes,
-            major_skills,
-        })
-        .collect()
+    Vec::new()
 }
 
 #[derive(Resource, Default)]
@@ -1960,46 +1863,6 @@ mod tests {
         assert!(draft.selection().is_some());
         draft.toggle();
         assert!(draft.selection().is_none());
-    }
-
-    #[test]
-    fn p0_1_oblivion_chargen_catalogs_and_step() {
-        let races = canonical_oblivion_races();
-        let classes = canonical_oblivion_classes();
-        let signs = canonical_oblivion_birthsigns();
-        assert_eq!(races.len(), 10, "all 10 playable TES4 races");
-        assert_eq!(classes.len(), 21, "all 21 standard TES4 classes");
-        assert_eq!(signs.len(), 13, "all 13 TES4 birthsigns");
-        assert!(races.iter().any(|r| r.name == "High Elf" && r.magicka_bonus == 100.0));
-        assert!(signs.iter().any(|b| b.name == "The Atronach" && b.magicka_bonus == 150.0));
-
-        let mut menu = OblivionChargenMenu {
-            player_name: "Prisoner".into(),
-            female: false,
-            kind: fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu,
-            races,
-            classes,
-            birthsigns: signs,
-            selected_race: 0,
-            selected_class: 0,
-            selected_birthsign: 0,
-            race_tab: 0,
-            editing_name: false,
-            hair_idx: 0,
-            hair_color_idx: 1,
-            eye_idx: 0,
-            face_sliders: [0.0; 6],
-            hair_options: Vec::new(),
-            eye_options: Vec::new(),
-            sewer_choice_idx: 3,
-            draft: None,
-            custom_class: None,
-            last_error: None,
-        };
-        menu.step(-1);
-        assert_eq!(menu.selected_class, 20);
-        menu.step(1);
-        assert_eq!(menu.selected_class, 0);
     }
 
 }

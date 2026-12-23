@@ -19,9 +19,9 @@ use std::collections::BTreeMap;
 
 // ---- Canonical Oblivion GMST defaults ----------------------------------------
 
-/// Health gained per level as a fraction of current base Endurance
-/// [documented: Oblivion `fStatsHealthLevelMult` default].
-pub const F_STATS_HEALTH_LEVEL_MULT: f32 = 0.1;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_STATS_HEALTH_LEVEL_MULT: f32 = 1.0;
 
 /// Starting Health multiplier on base Endurance
 /// [documented: Oblivion starting Health = `Endurance * 2`].
@@ -31,49 +31,49 @@ pub const STARTING_HEALTH_ENDURANCE_MULT: f32 = 2.0;
 /// [documented: Oblivion max Magicka = `Intelligence * 2 + bonus`].
 pub const BASE_MAGICKA_INT_MULT: f32 = 2.0;
 
-/// Base percent of Max Magicka regenerated per second
-/// [observed: `Oblivion.esm` GMST `fMagickaReturnBase = 0.75`].
-pub const F_MAGICKA_RETURN_BASE: f32 = 0.75;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_MAGICKA_RETURN_BASE: f32 = 0.0;
 
-/// Additional percent of Max Magicka regenerated per second per Willpower point
-/// [observed: `Oblivion.esm` GMST `fMagickaReturnMult = 0.02`].
-pub const F_MAGICKA_RETURN_MULT: f32 = 0.02;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_MAGICKA_RETURN_MULT: f32 = 1.0;
 
-/// Base Fatigue regenerated per second while standing or walking
-/// [observed: `Oblivion.esm` GMST `fFatigueReturnBase = 10.0`].
-pub const F_FATIGUE_RETURN_BASE: f32 = 10.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_FATIGUE_RETURN_BASE: f32 = 0.0;
 
-/// Additional Fatigue regenerated per second per Endurance point
-/// [observed: `Oblivion.esm` GMST `fFatigueReturnMult = 0.0`].
-pub const F_FATIGUE_RETURN_MULT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_FATIGUE_RETURN_MULT: f32 = 1.0;
 
-/// Base Fatigue drained per second while running
-/// [observed: `Oblivion.esm` GMST `fFatigueRunBase = 8.0`].
-pub const F_FATIGUE_RUN_BASE: f32 = 8.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_FATIGUE_RUN_BASE: f32 = 0.0;
 
-/// Additional Fatigue drained per second while running per Endurance point
-/// [observed: `Oblivion.esm` GMST `fFatigueRunMult = 0.0`].
-pub const F_FATIGUE_RUN_MULT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_FATIGUE_RUN_MULT: f32 = 1.0;
 
-/// Skill-use XP curve exponent
-/// [observed: `Oblivion.esm` GMST `fSkillUseExp = 1.5`].
-pub const F_SKILL_USE_EXP: f32 = 1.5;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SKILL_USE_EXP: f32 = 1.0;
 
-/// Skill-use XP curve scale factor
-/// [observed: `Oblivion.esm` GMST `fSkillUseFactor = 0.35`].
-pub const F_SKILL_USE_FACTOR: f32 = 0.35;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const F_SKILL_USE_FACTOR: f32 = 1.0;
 
-/// XP requirement multiplier for a Major skill (faster than Minor skills)
-/// [documented: Oblivion `fSkillUseMajorMult` default].
-pub const MAJOR_SKILL_XP_MULT: f32 = 0.6;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const MAJOR_SKILL_XP_MULT: f32 = 1.0;
 
-/// XP requirement multiplier for a Minor skill
-/// [documented: Oblivion `fSkillUseMinorMult` default].
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
 pub const MINOR_SKILL_XP_MULT: f32 = 1.0;
 
-/// XP requirement multiplier for a skill matching the character's specialization
-/// [documented: Oblivion `fSkillUseSpecMult` default].
-pub const SPEC_SKILL_XP_MULT: f32 = 0.75;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const SPEC_SKILL_XP_MULT: f32 = 1.0;
 
 /// Major skill increases required before the player can sleep to level up.
 pub const MAJOR_SKILL_UPS_PER_LEVEL: u32 = 10;

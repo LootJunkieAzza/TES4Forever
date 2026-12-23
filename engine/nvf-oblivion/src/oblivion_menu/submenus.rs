@@ -4901,31 +4901,11 @@ pub fn spawn_chargen_panel_for_kind_bsa(
     spawn_chargen_inner(p, kit, Some(bsa), view, active_menu, sewer_choice_idx);
 }
 
+// The card text that stood here restated the game's races in English in the code. It is
+// empty until the card shows the `RACE` record's own description (#15, #28).
 fn race_lore_summary(race_name: &str) -> &'static str {
-    let low = race_name.to_ascii_lowercase();
-    if low.contains("argonian") {
-        "Reptilian inhabitants of Black Marsh, naturally resistant to disease and poison, able to breathe underwater."
-    } else if low.contains("breton") {
-        "Human-elf descendants of High Rock with innate affinity for magic and strong resistance to hostile spells."
-    } else if low.contains("dark") || low.contains("dunmer") {
-        "Ashen-skinned elves of Morrowind known for agility, fire resistance, and balanced skill in blade and magic."
-    } else if low.contains("high") || low.contains("altmer") {
-        "Golden elves of Summerset Isle gifted with vast magicka reserves, though vulnerable to elemental damage."
-    } else if low.contains("imperial") {
-        "Cosmopolitan natives of Cyrodiil prized for diplomacy, commerce, discipline, and martial versatility."
-    } else if low.contains("khajiit") {
-        "Feline people of Elsweyr blessed with keen night vision, stealth, speed, and agile unarmed combat."
-    } else if low.contains("nord") {
-        "Hardy northern warriors of Skyrim hardened against frost and skilled with heavy blades and blunt weapons."
-    } else if low.contains("orc") || low.contains("orsimer") {
-        "Proud stronghold smiths and berserkers famed for unmatched endurance, armor craft, and spell resistance."
-    } else if low.contains("redguard") {
-        "Swarthy warriors of Hammerfell admired as the finest natural swordfighters in Tamriel, immune to most toxins."
-    } else if low.contains("wood") || low.contains("bosmer") {
-        "Forest folk of Valenwood unmatched in archery, stealth, and woodcraft, with resistance to natural diseases."
-    } else {
-        "A proud citizen of Tamriel ready to forge their destiny across the Imperial Province."
-    }
+    let _ = race_name;
+    ""
 }
 
 use nvf_play::chargen::CardAction;
@@ -5408,23 +5388,10 @@ fn spawn_race_only_chargen_panel(
 }
 
 // [documented: UESP Oblivion:Birthsigns, original game sign effects]
+// Empty until the card shows the `BSGN` record's own description (#15, #28).
 fn sign_description(sign: &str) -> &'static str {
-    match sign {
-        "The Apprentice" => "The Apprentice grants 100 extra points of Magicka, but makes you 100% weaker to magic.",
-        "The Atronach" => "Gain 150 Magicka and absorb 50% of incoming spells. Your Magicka no longer regenerates naturally.",
-        "The Lady" => "The Lady grants 10 points each to Willpower and Endurance.",
-        "The Lord" => "Blood of the North restores Health. Trollkin makes you 25% weaker to fire.",
-        "The Lover" => "Lover's Kiss paralyzes a foe for 10 seconds at the cost of 120 Fatigue.",
-        "The Mage" => "The Mage grants 50 extra points of Magicka.",
-        "The Ritual" => "Mara's Gift restores Health. Blessed Word turns the undead.",
-        "The Serpent" => "The Serpent damages a foe, cures poison and dispels magic at the cost of Fatigue.",
-        "The Shadow" => "Moonshadow grants 60 seconds of invisibility once a day.",
-        "The Steed" => "The Steed grants 20 points of Speed.",
-        "The Thief" => "The Thief grants 10 points each to Agility, Speed and Luck.",
-        "The Tower" => "Tower Key opens an average lock. Tower Warden reflects damage.",
-        "The Warrior" => "The Warrior grants 10 points each to Strength and Endurance.",
-        _ => "",
-    }
+    let _ = sign;
+    ""
 }
 
 fn spawn_chargen_inner(

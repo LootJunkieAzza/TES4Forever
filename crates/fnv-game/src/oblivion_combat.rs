@@ -9,15 +9,30 @@
 use crate::game::Game;
 use crate::oblivion_rpg::OblivionSkill;
 
-/// Default base use-XP values per successful action (canonical `Oblivion.esm` `SKIL` scales).
-pub const XP_BLADE_HIT: f32 = 0.5;
-pub const XP_BLUNT_HIT: f32 = 0.5;
-pub const XP_HAND_TO_HAND_HIT: f32 = 0.6;
-pub const XP_BLOCK_HIT: f32 = 1.25;
-pub const XP_MARKSMAN_HIT: f32 = 0.8;
-pub const XP_HEAVY_ARMOR_HIT: f32 = 1.25;
-pub const XP_LIGHT_ARMOR_HIT: f32 = 1.5;
-pub const XP_ARMORER_REPAIR: f32 = 1.5;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_BLADE_HIT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_BLUNT_HIT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_HAND_TO_HAND_HIT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_BLOCK_HIT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_MARKSMAN_HIT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_HEAVY_ARMOR_HIT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_LIGHT_ARMOR_HIT: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_ARMORER_REPAIR: f32 = 0.0;
 
 /// Awards use-based XP to an Oblivion combat or smithing skill.
 ///
@@ -101,7 +116,7 @@ pub const fn skill_for_tes4_weapon_type(raw: u32) -> Option<OblivionSkill> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::oblivion_rpg::OblivionCharacterState;
+    
 
     #[test]
     fn tes4_weapon_type_maps_to_expected_oblivion_skills() {
@@ -114,17 +129,4 @@ mod tests {
         assert_eq!(skill_for_tes4_weapon_type(99), None);
     }
 
-    #[test]
-    fn oblivion_xp_constants_advance_character_state_skills() {
-        let mut st = OblivionCharacterState::default();
-        let start = st.skill(OblivionSkill::Blade);
-        let needed = st.xp_for_next_skill_level(OblivionSkill::Blade);
-        let swings = (needed / XP_BLADE_HIT).ceil() as usize;
-        let mut gained = 0u8;
-        for _ in 0..swings {
-            gained += st.add_skill_xp(OblivionSkill::Blade, XP_BLADE_HIT);
-        }
-        assert!(gained >= 1);
-        assert!(st.skill(OblivionSkill::Blade) > start);
-    }
 }

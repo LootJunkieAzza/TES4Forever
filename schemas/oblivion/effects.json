@@ -120,24 +120,24 @@
   "records": {
     "EFSH": {
       "name": "Effect Shader",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "ICON": {
           "name": "Fill Texture",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 EFSH.ICON (106 occurrences across official Oblivion plugins, 1..=58 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "ICO2": {
           "name": "Particle Shader Texture",
           "type": "zstring",
-          "confidence": "observed",
+          "confidence": "hypothesis",
           "note": "TES4 EFSH.ICO2 (106 occurrences across official Oblivion plugins, 1..=58 bytes; layout inherited from shared Gamebryo schema and size-matched)"
         },
         "NAM7": {
           "name": "Holes Texture",
           "type": "zstring",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "TES4 EFSH.NAM7 (0 occurrences in official Oblivion plugins; inherited from base schema, re-verify against TES4 if changing)"
         },
         "DATA": {
@@ -511,25 +511,25 @@
     },
     "CAMS": {
       "name": "Camera Shot",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "DATA": {
           "name": "Data",
           "type": "CameraShotData",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CAMS across official Oblivion plugins; retained from shared base schema)"
         },
         "MNAM": {
           "name": "Image Space Modifier",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CAMS across official Oblivion plugins; retained from shared base schema)"
         }
       }
     },
     "CPTH": {
       "name": "Camera Path",
-      "confidence": "documented",
+      "confidence": "hypothesis",
       "subrecords": {
         "ANAM": {
           "name": "Related Camera Paths",
@@ -537,7 +537,7 @@
             "array": "formid",
             "count": 2
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
         },
         "DATA": {
@@ -550,13 +550,13 @@
               "2": "Shot List"
             }
           },
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
         },
         "SNAM": {
           "name": "Camera Shot",
           "type": "formid",
-          "confidence": "documented",
+          "confidence": "hypothesis",
           "note": "Unused in TES4 Oblivion (0 occurrences of CPTH across official Oblivion plugins; retained from shared base schema)"
         }
       }

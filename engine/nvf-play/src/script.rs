@@ -1235,9 +1235,6 @@ impl Runtime {
         match effective.quest(g) {
             Ok(q) => {
                 g.start_chargen_quest(q);
-                if g.is_oblivion() {
-                    crate::oblivion_session::start_tutorial(g, q);
-                }
                 let name = g.data.edid_of.get(&q).cloned().unwrap_or_else(|| q.to_string());
                 let state = g.quest_state(q);
                 let at = if state.stages_done.contains(&0) { " at stage 0" } else { "" };

@@ -1,7 +1,9 @@
-# CLAUDE.md — standing instructions for AI sessions on NVForever
+# CLAUDE.md — standing instructions for AI sessions on TES4Forever
 
-NVForever is an open-source, clean-room reimplementation of the Fallout: New Vegas engine
-(OpenMW-style). The owner wants sessions to work autonomously, including pushing.
+TES4Forever is an open-source, clean-room reimplementation of the engine of The Elder
+Scrolls IV: Oblivion (OpenMW-style), built on the code of NVForever (the same for Fallout:
+New Vegas), whose New Vegas support it still carries. Much below was written for NVForever:
+its rules hold for both games, and issue numbers above #100 are NVForever's. The owner wants sessions to work autonomously, including pushing.
 
 The state of every system is in `docs/status.md`; the open gameplay decisions for the owner
 are in `docs/owner-review.md` (ranked, most important first: add a bullet, never a running log), the
@@ -25,9 +27,13 @@ extender source read): `docs/design/extender-compat.md`, core tasks in
 
 - Clean room: describe formats/behaviour in plain language in `docs/spec-notes/`, implement
   from those notes. No leaked Bethesda/Gamebryo source. No DRM circumvention (the Steam
-  `FalloutNV.exe` code section is encrypted; do not unpack it).
+  `FalloutNV.exe` code section is encrypted; do not unpack it). Nothing of `Oblivion.exe` or
+  the Construction Set is read, and no script extender's source (OBSE, xOBSE, xNVSE, JIP).
 - Tag every factual claim `[documented]` (cite page/file), `[observed]` or `[hypothesis]`.
   Never invent offsets, opcodes or field meanings.
+- No copied game text or record values, from the data or from a wiki that quotes it (#27,
+  #28); no quest or DLC logic in engine code: the load order's records and scripts drive the
+  game (owner decision 2026-12-22, #29).
 - Ship no game data. Goldens and game-derived dumps stay private and are never committed
   (`.gitignore` blocks game files).
 - Work in layer order (docs/design/layer1.md … layer5.md; Layers 1–5 are done, Layers 6–7 are
@@ -41,10 +47,11 @@ extender source read): `docs/design/extender-compat.md`, core tasks in
   data spells it, citing the record (owner decision 2026-11-06, #1740: "S.P.E.C.I.A.L."),
   or a word seen on the original's screen in the running game, tagged `[observed: …]`
   with where it was seen and checked in game (owner decision 2026-12-03, #5560);
-  otherwise our own words (LEGAL.md). Never text read out of `FalloutNV.exe` or another
+  otherwise our own words (LEGAL.md). Never text read out of `Oblivion.exe`, `FalloutNV.exe` or another
   game binary (strings tools, hex editors, disassemblers, memory dumps) or a bulk dump of
   the built-in game-setting values.
-- NVForever never writes into the game folder or `Documents\My Games\FalloutNV`
+- TES4Forever never writes into the game folder or the original's `Documents\My Games`
+  folder (`Oblivion`, `FalloutNV`)
   (`crates/fnv-install`, docs/design/install-layout.md).
 - Use the Rust ecosystem fully (owner decision); plan in docs/design/dependencies.md.
 

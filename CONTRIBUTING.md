@@ -26,11 +26,13 @@ breaks them can't be merged, however good it is.
 These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
 
 1. **Never use leaked or decompiled code.** No leaked Bethesda/Gamebryo source or debug
-   symbols from any platform. No disassembly or decompilation of the game, the G.E.C.K.
-   or the engine. If you have worked from such material for *Fallout* or Gamebryo, please
+   symbols from any platform. No disassembly or decompilation of the game, its editor (the
+   Construction Set, the G.E.C.K.) or the engine, and no script extender's source code
+   (OBSE, xOBSE, xNVSE): read their public documentation only. If you have worked from
+   such material for *The Elder Scrolls*, *Fallout* or Gamebryo, please
    don't contribute code for the same systems.
-2. **Don't circumvent DRM.** The Steam `FalloutNV.exe` code section is encrypted. It is
-   not unpacked.
+2. **Don't circumvent DRM.** No game or editor executable is unpacked, `Oblivion.exe`
+   included. (The Steam `FalloutNV.exe` code section is encrypted.)
 3. **Write it down first.** Formats and behaviour are described in plain language in
    `docs/spec-notes/`, and then the code is written from those notes. Tag every factual
    claim in a note:
@@ -56,7 +58,7 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    from the load order when it has them. Otherwise a word seen on the original's screen
    in the running game may be used, tagged `[observed: …]` with where it was seen and
    checked in game; or write TES4Forever's own wording. Never pull text out of
-   `FalloutNV.exe` or another game binary (strings tools, hex editors, disassemblers,
+   `Oblivion.exe`, `FalloutNV.exe` or another game binary (strings tools, hex editors, disassemblers,
    memory dumps) or dump the built-in game-setting values in bulk (LEGAL.md).
 6. **Commit no game data.** That means no `.esm`/`.esp`/`.bsa`, meshes, textures, audio,
    saves or executables, and no screenshots or frames rendered from game data. Goldens,
@@ -82,8 +84,18 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
    code mod, which registers its own records and carries its logic
    ([docs/design/code-mods.md](docs/design/code-mods.md); TES4Forever's own content is a
    first-party code mod, #6540), never hard-coded in the engine.
-10. **Say how an `[observed: FalloutNV.esm …]` fact was read**: the tool (`fnvtool`, the
-   G.E.C.K., xEdit) and the record, so a reviewer can check it on their own copy.
+10. **The engine is data-driven: no quest or DLC logic in engine code** (owner decision
+   2026-12-22, #29). What a quest, a guild, a shrine, a house or a DLC does is in the
+   player's plugins: their records, scripts, packages and dialogue conditions. The engine
+   runs those. When a quest does not work, build the generic thing its script needs (a
+   script function, a block type, an event, a record field), which then serves every
+   plugin and mod. Don't write the quest's steps in Rust, and don't make the engine act
+   on one quest, NPC, item or place picked out by FormID, EditorID or name. Decide by
+   what the record says (its type, flags, fields, script), so that mods and translations
+   work. Test aids and pilot routes may name the records they drive; the game a player
+   runs may not.
+11. **Say how an `[observed: Oblivion.esm …]` (or `FalloutNV.esm`) fact was read**: the
+   tool (`fnvtool`, the Construction Set or G.E.C.K., xEdit) and the record, so a reviewer can check it on their own copy.
 
 ### The parity lab
 

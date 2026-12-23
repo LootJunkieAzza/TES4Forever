@@ -25,10 +25,12 @@ jobs:
             ':(icase)*.nif' ':(icase)*.kf' ':(icase)*.dds' ':(icase)*.egm' \
             ':(icase)*.egt' ':(icase)*.tri' ':(icase)*.lip' ':(icase)*.ogg' \
             ':(icase)*.wav' ':(icase)*.mp3' ':(icase)*.fos' ':(icase)*.spt' \
+            ':(icase)*.ess' ':(icase)*.obse' ':(icase)*.nvse' ':(icase)*.kfm' \
+            ':(icase)*.ctl' ':(icase)*.psa' ':(icase)*.vso' ':(icase)*.pso' \
             ':(icase)*.bik' ':(icase)*.fnt' ':(icase)*.sdp' ':(icase)*.nam' \
             ':(icase)*.exe' ':(icase)*.dll' ':(icase)*.bundle' \
             'goldens/*' 'parity-lab/goldens/*' '*lab.local.json' '*baseline.json' \
-            ':(icase)*nvforever-*.png' ':(icase)*nvf-screenshot-*.png' 'pr-pictures/*')
+            ':(icase)*tes4forever-*.png' ':(icase)*nvforever-*.png' ':(icase)*nvf-screenshot-*.png' 'pr-pictures/*')
           if [ -n "$found" ]; then
             echo "::error::These files must not be committed (game data, goldens, lab baselines, screenshots or binaries):"
             echo "$found"

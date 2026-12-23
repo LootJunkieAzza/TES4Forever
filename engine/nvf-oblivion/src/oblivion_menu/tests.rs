@@ -349,7 +349,7 @@ fn journal_quest_filters_and_map_mode_toggle() {
         quests: vec![
             QuestRow {
                 id: FormId(1),
-                title: "Deliver the Amulet".into(),
+                title: "Sample quest".into(),
                 stage: 20,
                 log_text: "Speak to Jauffre.".into(),
                 history: vec![
@@ -542,12 +542,10 @@ fn chargen_race_menu_exposes_tabs_all_ten_races_and_appearance_controls() {
     use super::style::OblivionUiKit;
     use super::submenus::{spawn_chargen_panel_for_kind_bsa, ChargenCardView};
     use bevy::prelude::*;
-    use nvf_play::chargen::{canonical_oblivion_races, CardAction};
+    use nvf_play::chargen::CardAction;
 
-    let races: Vec<String> = canonical_oblivion_races().into_iter().map(|r| r.name).collect();
-    assert_eq!(races.len(), 10);
-    assert!(races.iter().any(|r| r == "Argonian"));
-    assert!(races.iter().any(|r| r == "Khajiit"));
+    // Made-up names: the game's races come from its RACE records, not from a list here.
+    let races: Vec<String> = (1..=10).map(|n| format!("Race {n}")).collect();
 
     for tab in 0..=2u8 {
         let mut world = World::new();

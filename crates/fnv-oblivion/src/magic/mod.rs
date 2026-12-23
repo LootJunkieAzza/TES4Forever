@@ -54,9 +54,9 @@ pub const ARMOR_SPELL_EFFECTIVENESS_MAX: f32 = 0.95;
 /// [documented: UESP Oblivion:Enchanting]
 pub const MAX_WEAPON_ENCHANT_STRIKE_COST: f32 = 85.0;
 
-/// Flat Fatigue cost paid on every Oblivion spell cast (`fFatigueCastBase = 1.0`).
-/// [documented: UESP Oblivion:Magic Overview]
-pub const SPELL_CAST_FATIGUE_COST: f32 = 1.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const SPELL_CAST_FATIGUE_COST: f32 = 0.0;
 
 /// Default OnTarget spell projectile speed (game units/sec) when `MGEF` speed is 0.
 pub const DEFAULT_PROJECTILE_SPEED: f32 = 1000.0;
@@ -65,15 +65,27 @@ pub const DEFAULT_TOUCH_REACH: f32 = 128.0;
 /// Approximate Oblivion game units per foot (for converting `EFIT.area`).
 pub const UNITS_PER_FOOT: f32 = 21.333_334;
 
-/// Default base skill-use XP awarded per successful spell cast.
-pub const XP_SPELL_CAST_ALTERATION: f32 = 4.0;
-pub const XP_SPELL_CAST_CONJURATION: f32 = 6.0;
-pub const XP_SPELL_CAST_DESTRUCTION: f32 = 1.2;
-pub const XP_SPELL_CAST_ILLUSION: f32 = 3.0;
-pub const XP_SPELL_CAST_MYSTICISM: f32 = 4.0;
-pub const XP_SPELL_CAST_RESTORATION: f32 = 0.6;
-/// Default base skill-use XP awarded per brewed potion or poison.
-pub const XP_ALCHEMY_BREW: f32 = 5.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_ALTERATION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_CONJURATION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_DESTRUCTION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_ILLUSION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_MYSTICISM: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_SPELL_CAST_RESTORATION: f32 = 0.0;
+/// The game's value is not kept here (#28): it is read from the load order. Until that
+/// is wired this is a neutral stand-in, not the game's number `[hypothesis]`.
+pub const XP_ALCHEMY_BREW: f32 = 0.0;
 
 /// Soul capacities for Oblivion soul levels (`0, 150, 300, 800, 1200, 1600`).
 pub const SOUL_CAPACITY_PETTY: u32 = 150;

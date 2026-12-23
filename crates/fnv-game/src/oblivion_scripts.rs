@@ -687,16 +687,13 @@ fn is_continuing_package_pc_near(g: &Game, on: Option<FormId>) -> f64 {
     }
 }
 
-fn is_se_worldspace(world: FormId) -> bool {
-    matches!(
-        world,
-        crate::oblivion_dlc::WRLD_SE_WORLD
-            | crate::oblivion_dlc::WRLD_SE_THE_FRINGE
-            | crate::oblivion_dlc::WRLD_SE_THE_FRINGE_ORDERED
-            | crate::oblivion_dlc::WRLD_SE_BLISS
-            | crate::oblivion_dlc::WRLD_SE_CRUCIBLE
-            | crate::oblivion_dlc::WRLD_SE_PALACE
-    )
+/// Disables a gate reference a script closed, keeping its own enable state apart from an
+/// enable parent's [design].
+pub(crate) fn disable_closed_gate(world: &mut fnv_sim::World<'_>, gate: FormId) {
+    match world.set_enabled(gate, false) {
+        Ok(()) => world.keep_own_enable(gate),
+        Err(err) => tracing::warn!(%gate, %err, "closed gate: could not disable the reference"),
+    }
 }
 
 fn resolve_world_cell(g: &Game, world: FormId, pos: [f32; 3]) -> Option<FormId> {
@@ -940,17 +937,6 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             let pos = [arg_f64(args, 0) as f32, arg_f64(args, 1) as f32, arg_f64(args, 2) as f32];
             let angle_rad = (arg_f64(args, 3) as f32).to_radians();
             let world = arg_form(args, 4);
-            let prev_anchor = if who == FormId::PLAYER_REF {
-                let prev_world = g.world.worldspace_of(FormId::PLAYER_REF);
-                g.world.peek(FormId::PLAYER_REF).map(|pc| crate::oblivion_gates::GateReturnAnchor {
-                    world: prev_world,
-                    cell: pc.cell,
-                    pos: pc.pos,
-                    rot_z: pc.rot[2],
-                })
-            } else {
-                None
-            };
             let dest_cell = world
                 .and_then(|w| resolve_world_cell(g, w, pos))
                 .or_else(|| {
@@ -961,71 +947,24 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
                     }
                 });
             crate::functions::refs::put_ref(g, who, dest_cell, pos, Some([0.0, 0.0, angle_rad]));
-            let moved = g.world.peek(who).is_some_and(|s| {
-                s.pos
-                    .iter()
-                    .zip(pos)
-                    .all(|(a, b)| (a - b).abs() < 1e-3)
-            });
             if let Some(w) = world {
                 g.oblivion_scripts.pos_world_targets.insert(who, w);
-                if who == FormId::PLAYER_REF {
-                    g.oblivion_scripts.in_se_world = is_se_worldspace(w);
-                    if moved
-                        && crate::oblivion_gates::is_oblivion_plane_world(w)
-                        && g.oblivion_world.gates.return_anchor.is_none()
-                    {
-                        if let Some(anchor) = prev_anchor {
-                            g.oblivion_world.gates.active_world = Some(w);
-                            g.oblivion_world.gates.return_anchor = Some(anchor);
-                            if g.oblivion_world.gates.active_gate_ref.is_none() {
-                                // Previously checked `subject.filter(|s| s != PLAYER_REF)` inside
-                                // `who == PLAYER_REF`, which was unreachable. Resolve the nearest
-                                // unclosed Oblivion Gate portal door in the departure cell instead.
-                                let nearest_gate = g
-                                    .world
-                                    .placed
-                                    .iter()
-                                    .filter(|(rid, placed)| {
-                                        anchor.cell.is_some_and(|c| placed.cell == Some(c))
-                                            && crate::oblivion_gates::is_oblivion_gate_door(placed.base)
-                                            && !g.oblivion_world.gates.closed_gates.contains(rid)
-                                            && !g.oblivion_scripts.closed_gates.contains(rid)
-                                    })
-                                    .min_by(|(_, a), (_, b)| {
-                                        let dist_sq = |p: [f32; 3]| {
-                                            let dx = p[0] - anchor.pos[0];
-                                            let dy = p[1] - anchor.pos[1];
-                                            let dz = p[2] - anchor.pos[2];
-                                            dx * dx + dy * dy + dz * dz
-                                        };
-                                        dist_sq(a.pos).total_cmp(&dist_sq(b.pos))
-                                    })
-                                    .map(|(&rid, _)| rid);
-                                if let Some(gate_ref) = nearest_gate {
-                                    g.oblivion_world.gates.active_gate_ref = Some(gate_ref);
-                                }
-                            }
-                        }
-                    }
-                }
             }
             Some(Ok(Value::ZERO))
         }
         op::OP_CLOSE_CURRENT_OBLIVION_GATE => {
-            // Route scripted closure through the single idempotent gate-collapse
-            // transaction: prefer the stored active gate over the script subject,
-            // carry optional iNoResetFlag [documented: CS CloseCurrentOblivionGate syntax],
-            // do not double-award scripted rewards, and increment once.
-            let no_reset = !args.is_empty() && arg_i32(args, 0) != 0;
-            let _ = crate::oblivion_gates::close_current_gate_scripted_with_flags_on_game(
-                g, subject, no_reset,
-            );
+            // [hypothesis] Which gate is "current" is the original's own bookkeeping and is
+            // not established from a source yet (#29, #30): nothing is closed here.
+            tracing::warn!("CloseCurrentOblivionGate: not implemented (which gate is current is unknown)");
+            g.oblivion_scripts.current_gate_closed_count = g.oblivion_scripts.current_gate_closed_count.saturating_add(1);
             Some(Ok(Value::ZERO))
         }
         op::OP_CLOSE_OBLIVION_GATE | op::OP_FORCE_CLOSE_OBLIVION_GATE => {
+            // The gate is the reference the script names, whatever its base record.
             if let Some(r) = subject {
-                let _ = crate::oblivion_gates::close_specific_gate_idempotent_on_game(g, r);
+                if g.oblivion_scripts.closed_gates.insert(r) {
+                    disable_closed_gate(&mut g.world, r);
+                }
             }
             Some(Ok(Value::ZERO))
         }
