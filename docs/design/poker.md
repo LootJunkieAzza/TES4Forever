@@ -1,7 +1,7 @@
 # Poker (Texas Hold'em at a casino table)
 
 The original game has no poker: its casino games are blackjack, roulette, slots and
-Caravan. This is NVForever's own minigame, an addition, not a parity target (owner,
+Caravan. This is TES4Forever's own minigame, an addition, not a parity target (owner,
 2026-10-16: "design me a poker minigame … using only assets that we have access to").
 What follows is design unless tagged; the game's files it draws with are listed in §5
 with what was looked at.
@@ -113,7 +113,7 @@ read off the pictures by eye [observed]; the code names the rectangles.
 ## 6. Opening the table
 
 - The console command `poker [casino]` (`t`, `g`, `u`, `l`, `b`; default `t`) opens it
-  (NVForever's own word, as `advlevel`).
+  (TES4Forever's own word, as `advlevel`).
 - Test aid `NVF_PLAY_TEST_POKER=<seconds>:<step>[,…]`: `open[:<casino>]`, `seed:<n>`
   (before `open`), `caps:<n>` (the player's caps set before `open`), `check`, `call`,
   `raise:<to>`, `allin`, `fold`, `auto` (the player's seat is played by the opponents'
@@ -125,7 +125,7 @@ read off the pictures by eye [observed]; the code names the rectangles.
 
 ## 7. Poker tables in the world (nvf-play `poker_tables.rs`)
 
-[design] The original has no poker table, so NVForever can turn a few of the Strip
+[design] The original has no poker table, so TES4Forever can turn a few of the Strip
 casinos' placed blackjack tables into poker tables: two of the Ultra-Luxe's six, one of
 Gomorrah's four and one of the Tops' three. They are picked by rule, not by FormID (`poker_tables::swapped`): the placed references to each casino's `BlackjackTable*` base object, the ones lying furthest toward one side (the Ultra-Luxe's two northmost, Gomorrah's westmost, the Tops' southmost) [design].
 

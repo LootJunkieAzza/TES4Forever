@@ -2,7 +2,7 @@
 
 Tags as in `nif.md`: `[documented]` cites a page or file, `[observed]` says what was
 looked at, `[hypothesis]` is a reading nothing has confirmed yet, `[design]` marks what
-is NVForever's own. The freeing of Anders (#2472) is `anders-cross.md`.
+is TES4Forever's own. The freeing of Anders (#2472) is `anders-cross.md`.
 
 ## 1. What the data says
 
@@ -51,7 +51,7 @@ is NVForever's own. The freeing of Anders (#2472) is `anders-cross.md`.
   limping clip Left_Hurt`]. Once on the cross no movement clip plays: the furniture clip
   replaces them (`locomotion::drive`) [observed: the code].
 
-## 3. NVForever
+## 3. TES4Forever
 
 - A head's yaw and pitch are read with its up axis (`dialogue_look::head_yaw_pitch`):
   a head the right way up reads as before; one over the top keeps its face's yaw and

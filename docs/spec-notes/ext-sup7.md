@@ -17,7 +17,7 @@ below.
 
 ## 1. The interpolations
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | NifBlockInterpolateTranslation `block x0 y0 z0 x1 y1 z1 timer mode world pc calcStart` | the block's translation from start to end in `timer` seconds by mode [documented]; returns `1` on a valid node (`"Bip01 Head"`) and `0` on a missing node (`"NoSuchNodeXYZ"`) [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + SUP NVSE 855, 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, read-only `PrintToConsole` probe `b3_sup7_02_nif_interp_ret` (`tools/capture/nvse/catalogs/wave4b_extenders.json`, #3679, calling `rDoc.NifBlockInterpolateTranslation` on missing and valid nodes): `PROBE\|b3_sup7_02_nif_interp_ret\|miss=0,ok=1`; no DLL or source consulted]; `0` without a calling reference remains [hypothesis] |
 | NifBlockInterpolateRotation `block x0 y0 z0 x1 y1 z1 timer mode pc calcStart` | the rotation (degrees, as GetNifBlockRotation) the same way [documented] |
@@ -49,7 +49,7 @@ below.
 - **The world flag** of the translation is not used [decision: the mirror holds and sets
   values in the parent's space, as SetNifBlockTranslation; engine follow-up: a world
   translation turned into the parent's space].
-- **The first-person model** (pc, player only): NVForever's mirror has one tree a
+- **The first-person model** (pc, player only): TES4Forever's mirror has one tree a
   reference, the drawn one, so a first-person interpolation changes that tree [decision:
   kept apart for the searches and the events; engine follow-up: the first-person
   viewmodel's nodes in the mirror].
@@ -75,7 +75,7 @@ matching active interpolations in Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9, 20
 
 ## 2. The vertices
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | GetNifBlockNumVerticles `block [pc]` | the number of the shape's vertices [documented] |
 | NifBlockGetVerticles `block [pc]` | three arrays, X, Y and Z of each vertex [documented: `myarray[1][0]` the first vertex's Y] |
@@ -94,7 +94,7 @@ if a mod needs a posed one]. pc is not read (the drawn model only).
 
 ## 3. The HUD bars' sources
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | HudBarSetValueScriptVar `bar variable calcMax` | the bar reads the variable [documented] |
 | HudBarSetValueUDF `bar udf [calcMax] [caller]` | the bar reads the UDF's result, called on the caller when given [documented] |

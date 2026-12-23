@@ -732,7 +732,7 @@ impl ClipKey {
 /// Maps player [`ClipKey`] requests to Oblivion's flat `.kf` filenames inside
 /// `meshes\characters\_male\` and `meshes\characters\_1stperson\`.
 /// Returns `None` for keys that keep the default lookup.
-/// [observed: `Oblivion - Meshes.bsa` / `obl-w7-asset-manifest.md`]
+/// [hypothesis]
 fn oblivion_clip_candidates(key: ClipKey) -> Option<Vec<String>> {
     use fnv_actor::weapon::oblivion_stance_prefix;
     match key {
@@ -2346,7 +2346,7 @@ impl PlayerBody {
     }
 
     /// Resolves a skeleton bone entity on the player's Oblivion rig for attaching
-    /// Bound Weapons/Armor directly onto player bones (`M4`). Returns `None` outside Oblivion.
+    /// Bound Weapons/Armor directly onto player bones. Returns `None` outside Oblivion.
     pub(crate) fn oblivion_attach_bone(&self, bone_names: &[&str], prefer_first_person: bool) -> Option<Entity> {
         if !nvf_assets::data::oblivion_game() {
             return None;
@@ -2368,7 +2368,7 @@ impl PlayerBody {
     }
 
     /// Returns the root entities of the player's 1P/3P rigs for Oblivion Invisibility /
-    /// Chameleon material alpha fading (`M3`). Empty outside Oblivion.
+    /// Chameleon material alpha fading. Empty outside Oblivion.
     pub(crate) fn oblivion_rig_roots(&self) -> Vec<Entity> {
         if !nvf_assets::data::oblivion_game() {
             return Vec::new();
@@ -2919,10 +2919,10 @@ fn bow_key(clip: &Clip, name: &str, fallback_frame: f32) -> f32 {
         .map_or(fallback_frame / 30.0, |(time, _)| (*time - clip.start).max(0.0))
 }
 
-/// C5 + M6: Consumes queued Oblivion combat & spellcast `.kf` clips from
+/// Consumes queued Oblivion combat & spellcast `.kf` clips from
 /// [`PendingOblivionCombatAnims`] onto the player's 1P/3P rig animators, attaches/detaches
 /// equipped shields onto the shield helper or left forearm twist with [`PlayerShield`] (hiding visually
-/// on 2H/Bow/Staff/Unarmed per `GAP-01` while keeping constant-effect enchants), and syncs
+/// on 2H/Bow/Staff/Unarmed while keeping constant-effect enchants), and syncs
 /// `WeaponHip`/`WeaponBack`/`Weapon` bone reparenting on draw/sheathe toggles.
 #[allow(clippy::too_many_arguments)]
 fn consume_oblivion_combat_anim_and_attachments(
@@ -2953,7 +2953,7 @@ fn consume_oblivion_combat_anim_and_attachments(
         .as_deref()
         .is_some_and(|obl| obl.blocking && obl.shield_is_active_for_combat());
 
-    // 1. Drain PendingOblivionCombatAnims and bind onto 1P/3P Rig animators (`C5` + `M6`).
+    // 1. Drain PendingOblivionCombatAnims and bind onto 1P/3P Rig animators.
     //    When a shield is actively equipped, remap 1H weapon-only `onehandblockidle.kf` to
     //    Oblivion's shield-guard `blockidle.kf` so the left forearm & shield raise cleanly
     //    into the 1P frustum instead of parrying with the sword alone across the aim line.
@@ -3071,7 +3071,7 @@ fn consume_oblivion_combat_anim_and_attachments(
         }
     }
 
-    // 2. Attach / detach PlayerShield on BOTH 3P and 1P rigs honoring GAP-01 visibility suppression.
+    // 2. Attach / detach PlayerShield on BOTH 3P and 1P rigs honoring visibility suppression.
     let active_weapon_kind = obl.active_weapon_kind();
     let portrait_idle =
         nvf_assets::data::oblivion_game() && control.as_deref().is_some_and(|c| c.portrait.is_some());

@@ -4,7 +4,7 @@ Clean-room binary specification of the `.nvse` co-save file written beside a `.f
 save by *Fallout: New Vegas* (`1.4.0.525`) with xNVSE and extender plugins, used by
 the offline `fnvtool save inspect-fos` and `fnvtool save convert` utilities
 (`crates/fnv-save/src/nvse.rs`, `crates/fnv-game/src/fos_convert.rs`, issue #4747).
-The NVForever game reads `.fos` only on explicit import (#4984) and saves in its own
+The TES4Forever game reads `.fos` only on explicit import (#4984) and saves in its own
 `.nvfsave` format. Only `fnvtool` reads `.nvse` co-saves (`docs/design/save-load.md`
 §5 item 7, `docs/design/extender-compat.md` §2).
 
@@ -301,7 +301,7 @@ for _ in 0..num_mods:
 *(Note: in `c26_showoff_auxtimer`, both `time_a` and `time_b` held equal values
 (`45.5` for `cv_tmr_priv` and `120.0` for `_cv_tmr_pub`), so distinguishing which of
 `time_a`/`time_b` is initial countdown vs remaining time stays `[hypothesis]`.
-Although `GameSnapshot::aux_timers` now persists NVForever's own ShowOff aux timers,
+Although `GameSnapshot::aux_timers` now persists TES4Forever's own ShowOff aux timers,
 `SOAT` stays decoded for `inspect-fos` and counted in `skipped` during `convert` until
 an A/B capture disambiguates `time_a` vs `time_b`.)*
 
@@ -309,7 +309,7 @@ an A/B capture disambiguates `time_a` vs `time_b`.)*
 
 ## 6. Offline converter mapping (`[design]`)
 
-The following decisions are NVForever's own offline importer choices (`[design]`, not
+The following decisions are TES4Forever's own offline importer choices (`[design]`, not
 original-game constraints):
 
 1. **Mod-list remapping:** Form IDs inside `.nvse` chunks remap through the `.nvse`

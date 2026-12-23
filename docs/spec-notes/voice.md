@@ -250,7 +250,7 @@ without a file, and every response when the hook is not set, keeps the fitted le
 responses) and the lines of a conversation (docs/spec-notes/dialogue.md §5) follow alike.
 `fnv_voice::VoiceBank` implements the hook; `fnvtool script run` and `fnvtool dialogue
 talk` set it by default (`--no-voice-lengths` or `FNVTOOL_VOICE_LENGTHS=0` keep the
-fitted length) and `nvforever --play` sets it once the index is built
+fitted length) and `tes4forever --play` sets it once the index is built
 (`NVF_PLAY_VOICE_LENGTHS=0` keeps the fitted length).
 
 **Placeholder files** [design, #4825]: a file under 0.25 s that is also under a quarter
@@ -283,7 +283,7 @@ be read, and now stays its fitted 6.7 s; a click still skips it. The file still 
 | 0x00104BFB | 94 | 6.97 | 6.44 | | all 23 | | 125.29 | 103.45 |
 
 **Stage timings** (seconds from the stage before, headless walk-through; capture:
-scripts.md §9, layer5-captures.md §10.2–10.3). `nvforever --play --new-game` gives the
+scripts.md §9, layer5-captures.md §10.2–10.3). `tes4forever --play --new-game` gives the
 same steps within 0.05 s for both lengths (docs/design/layer5-play.md §6.2, §6.4),
 except 60 → 65, which its test aid times:
 
@@ -316,7 +316,7 @@ instead of 271.7 s.
 **Lab.** The four `L5.intro.*` scenarios pass with both lengths, with identical
 observations: their timed steps are timers, not spans of lines [observed].
 
-## 9. Playback (`nvforever --play`)
+## 9. Playback (`tes4forever --play`)
 
 `engine/nvf-play/src/voice.rs`: each response of a line being said (`Game::speech`:
 SayTo and Say; and the line of a conversation, `Game::dialogue`, once the dialogue

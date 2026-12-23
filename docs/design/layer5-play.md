@@ -1,4 +1,4 @@
-# Layer 5 in the game: scripts in `nvforever --play` (workstream 5D)
+# Layer 5 in the game: scripts in `tes4forever --play` (workstream 5D)
 
 Status 2026-10-09: first cut on `claude/layer5-play`; round 2 on `claude/layer5-play-2`
 (menus and message boxes through the runtime's API, `--new-game` and the opening in Doc
@@ -327,7 +327,7 @@ real conversations driven by `NVF_PLAY_TEST_TALK`; the aids as given today and t
 result are in docs/design/dialogue-play.md §5–§6. What follows is the round 2 run as it
 was, with stand-in lines.*
 
-`nvforever --data <Data> --play --new-game --run-seconds 230` with
+`tes4forever --data <Data> --play --new-game --run-seconds 230` with
 `NVF_PLAY_TEST_SCRIPT_MENUS=1` (every box and character-creation menu answered OK /
 Done after 1 s on screen) and these stand-ins for what the player does
 (`NVF_PLAY_TEST_SCRIPT`, each gated on a VCG01 stage; the walk-through's inputs,

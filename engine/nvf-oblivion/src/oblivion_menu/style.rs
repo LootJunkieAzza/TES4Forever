@@ -61,7 +61,7 @@ pub const BRASS_DARK: Color = Color::srgb(0.467, 0.341, 0.125);
 /// Cartography ink for map grid lines.
 pub const MAP_GRID: Color = Color::srgba(0.420, 0.314, 0.188, 0.26);
 
-/// Gate-2 verified Oblivion parchment menu background textures inside the runtime VFS.
+/// Oblivion parchment menu background textures inside the runtime VFS.
 pub const PARCHMENT_CANDIDATES: &[&str] = &[
     paths::SHARED_MAIN_BG_1,
     paths::MAIN_PAGE_1,
@@ -242,7 +242,7 @@ pub(super) fn draw_serif_labels(
 
 /// Crisp flex-safe body text (`TextFont` scaled to 960 virtual height units).
 /// Slightly bumped vs. raw 2006 XML point size so period parchment labels, blue numerals,
-/// and dark ink stay legible across modern widescreen aspect ratios (`D125`).
+/// and dark ink stay legible across modern widescreen aspect ratios.
 fn fallback_text(text: impl Into<String>, size_u: f32, color: Color) -> (Text, TextFont, TextColor) {
     (
         Text::new(text.into()),
@@ -635,7 +635,7 @@ pub fn spawn_bsa_cropped_layer(
     });
 }
 
-/// Exact painted alpha-bounds crop fractions verified from vanilla Oblivion BSAs.
+/// Painted alpha-bounds crop fractions of the vanilla Oblivion textures `[hypothesis]`.
 pub(crate) const MAIN_TOP_CLIP_UV: (f32, f32) = (588.0 / 1024.0, 49.0 / 64.0);
 pub(crate) const HUD_FRAME_UV: (f32, f32) = (761.0 / 1024.0, 90.0 / 128.0);
 pub(crate) const HUD_BACK_UV: (f32, f32) = (620.0 / 1024.0, 71.0 / 128.0);
@@ -811,7 +811,7 @@ pub fn spawn_bsa_book_shell<F>(
         ..default()
     })
     .with_children(|outer| {
-        // Slimmer worn wood/bronze outer book frame matching `ref_01` / `ref_12` (`D125`).
+        // Slimmer worn wood/bronze outer book frame matching `ref_01` / `ref_12`.
         outer
             .spawn((
                 Node {
@@ -953,7 +953,7 @@ pub fn spawn_bsa_book_shell<F>(
     });
 }
 
-/// Spawn an authentic vertical Oblivion parchment scrollbar (`SCROLL_UP`, `SCROLL_VERT`,
+/// Spawn a vertical Oblivion parchment scrollbar (`SCROLL_UP`, `SCROLL_VERT`,
 /// `SCROLL_MARKER`, `SCROLL_DOWN`) along the right edge of a scrollable list.
 pub fn spawn_bsa_scrollbar(
     p: &mut ChildSpawnerCommands,
@@ -1184,7 +1184,7 @@ fn spawn_cropped_flourish(
     }
 }
 
-/// Spawn an authentic section title strip flanked by thin divider rules and cropped
+/// Spawn a section title strip flanked by thin divider rules and cropped
 /// Oblivion blue/gold flourishes (`STAT_TITLE_LEFT` / `STAT_TITLE_RIGHT`).
 pub fn spawn_bsa_title_banner(
     p: &mut ChildSpawnerCommands,
@@ -1324,7 +1324,7 @@ pub fn spawn_bsa_inv_header(
     });
 }
 
-/// Spawn one authentic bottom icon tab tile (`TAB_SEL_ON` / `TAB_SEL_OFF` + 64×64 icon DDS)
+/// Spawn one bottom icon tab tile (`TAB_SEL_ON` / `TAB_SEL_OFF` + 64×64 icon DDS)
 /// with individual worn parchment edges and the active leaf visually joined to the page.
 pub fn spawn_bsa_tab_icon_tile(
     p: &mut ChildSpawnerCommands,

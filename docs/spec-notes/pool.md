@@ -5,7 +5,7 @@
 <https://www.nexusmods.com/newvegas/mods/100097>. Permission: "Everything in this mod is
 free to use" [documented: the mod's Nexus description, read 2026-11-24], and Luke2172's
 own words to the contributor on 2026-11-24: "Please use my resources however you want
-just give credit as appropriate." NVForever's game is a clean-room reimplementation from
+just give credit as appropriate." TES4Forever's game is a clean-room reimplementation from
 the mod's public files; no script text is copied (LEGAL.md).
 
 Clean-room notes. Plain-language paraphrase of the mod's scripts, ESP and meshes (the mod's
@@ -164,7 +164,7 @@ local units, times the reference's scale.
 - **The guide**: a line from the white along the aim to the first ball it would touch (or a
   cushion); from that ball, the line it would go along (centre at contact to the ball's
   centre), up to 420 or the next ball [observed: Aim.txt].
-- **NVForever's aiming line** [design: the lines did not match the shot; their
+- **TES4Forever's aiming line** [design: the lines did not match the shot; their
   range should come from Perception, and every 4 Intelligence shows one more bounce]: the
   line is the shot's own path, from the physics run on a copy of the table at the power
   charged so far (half power while not charging), because the angle the balls leave at
@@ -181,13 +181,13 @@ local units, times the reference's scale.
   0.11 s, the hard ones first. The six-way variant is random but never the last one twice
   running; the three-way sounds take it modulo 3 [observed: Audio.txt, Physics.txt].
 
-## 9. NVForever's own choices [design]
+## 9. TES4Forever's own choices [design]
 
 Implemented in `crates/fnv-game/src/pool.rs` (rules, physics, opponent), nvf-play
 `pool.rs` (the screen, co-op) and nvforever `pool_world.rs` (models).
 
 - The menu is keys, not the mod's clickable panel: 1 challenge, 2 practice, Q/E the bet,
-  Space start, Tab leave. The words on screen are NVForever's.
+  Space start, Tab leave. The words on screen are TES4Forever's.
 - The things lying on the cloth are hidden while a table is played and shown again after,
   instead of pushed off with physics (`ClearTable.txt`'s box: 125 by 72
   table units round the middle, 18 to 100 above it).

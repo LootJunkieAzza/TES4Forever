@@ -19,7 +19,7 @@ or non-string getter still returns the existing empty string. Changes remain sco
 to the current World session; no new save field or INI/game-folder write is added.
 
 [hypothesis] A mod that changes sTargetTypeTalk expects its next regular talk prompt
-to use that value. NVForever maps the existing Talk action to this effective string;
+to use that value. TES4Forever maps the existing Talk action to this effective string;
 without a string setting it keeps its own label. Reference/base XATO overrides retain
 precedence. Other action labels, target names, access restrictions and input bindings
 are unchanged. sTargetTypeCrown remains a readable/writable string if present, but

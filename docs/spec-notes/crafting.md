@@ -41,7 +41,7 @@ menu: scripts see it as open until the player leaves it.
 
 The campfires' scripts (`CraftingCampfireRecipesScript`, `VCG03CraftingCampfireRecipesScript`)
 open `CampfireRecipes`. The original has no way to light a campfire, and
-66 of the 110 placed in FalloutNV.esm stand with no fire beside them [documented: FalloutNV.esm records]. NVForever can light them behind a switch, off by default (docs/design/campfires.md).
+66 of the 110 placed in FalloutNV.esm stand with no fire beside them [documented: FalloutNV.esm records]. TES4Forever can light them behind a switch, off by default (docs/design/campfires.md).
 
 ## 3. The menu
 
@@ -49,28 +49,28 @@ open `CampfireRecipes`. The original has no way to light a campfire, and
 `menus\recipe_menu.xml`, see the module notes]
 
 - The list: the recipes sorted by name. The label is the name, with the output count in
-  brackets after it when more than one is made ("Antivenom (2)"). NVForever's campfire
+  brackets after it when more than one is made ("Antivenom (2)"). TES4Forever's campfire
   list starts "Antivenom (2), Atomic Cocktail (4), Battle Brew, Bighorner Steak, Black
   Blood Sausage, Black Coffee", the same as the original's [observed, smoke `crafting`].
-- After a recipe is made NVForever keeps the choice on it while it can still be made.
-  When that was the last of it (NVForever lists the recipes that can be made first, so
+- After a recipe is made TES4Forever keeps the choice on it while it can still be made.
+  When that was the last of it (TES4Forever lists the recipes that can be made first, so
   it drops below them), the choice keeps its place in the list, among the recipes that
   can be made when there are any: the next one is under it and the list does not jump
   to the bottom [design, #6523; what the original does here is not observed].
 - The arrows beside the list's title filter the list by subcategory [hypothesis].
 - For the chosen recipe, at the right: where it is made, with its category's name; the
   skill as "<skill> (<player's value>/<level>)"; the ingredients as
-  "<name> (<have>/<need>)". NVForever's hand-built page writes the titles the file's
+  "<name> (<have>/<need>)". TES4Forever's hand-built page writes the titles the file's
   settings give (`sRecipes` in capitals, `sMadeAt`, `sSkillRequirement`, `sIngredients`),
   as the tile page does [design, #4495: in place of the words read from the screen].
-- Under the list: the first output's WG and VAL. NVForever's cards read the settings
+- Under the list: the first output's WG and VAL. TES4Forever's cards read the settings
   `sInventoryWeightUpper` and `sInventoryValue`, as the Pip-Boy's do [design, #4495].
 - Accept A) and Exit X).
 - **The shade** (2026-10-19) [observed: the owner's screenshot at 1920 x 1080,
   C:\fnv-private\references\crafting_repair\recipes.jpg; documented: `RM_Background`,
   solid black at brightness 128 and `_background_fill_alpha`, 32 of 255 (globals.xml),
   1144 x 970 from (-40, -105)]: only the frame's lines over the blurred world (outer
-  frame x 407 to 1559, y 113 to 924), no dark box. NVForever draws the sheet at the
+  frame x 407 to 1559, y 113 to 924), no dark box. TES4Forever draws the sheet at the
   file's 32 of 255 black, which leaves no visible edge (it was the other menus' 0.75, a
   hard box well past the frame). The blur is not built.
 - Making a recipe once removes its ingredients from the player and adds its outputs.
@@ -157,7 +157,7 @@ recipes" has no tile: an empty list is empty.
 - The list's counts fit `list::counts` (barter-menu.md section 8): 41 rows gave 37 items and
   delta 60.75.
 
-**What NVForever does otherwise, in the model, unchanged here** [design: `crafting.rs`]. The
+**What TES4Forever does otherwise, in the model, unchanged here** [design: `crafting.rs`]. The
 original's list opens with no row chosen and its box leaves with the pointer; here row 0 is
 chosen and stays so. A row that comes under a still pointer takes the choice there, not here
 (owner 2026-10-22, for the item menus). Its prompt opens on the most that can be made and the

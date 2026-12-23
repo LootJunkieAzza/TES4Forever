@@ -13,7 +13,7 @@ settings (2026-11-08, #1891).
 - [documented: Stewie Tweaks v9.87, its readme and its menu list `AllTweaks.json`, a private
   copy in the owner's `C:\fnv-private\stewietweaks`] say what each tweak does. Only
   that is used: the plugin's DLL is not opened, and none of its files or text are copied.
-  The notes of the Tweaks tab are NVForever's own words; a label may be the tweak's
+  The notes of the Tweaks tab are TES4Forever's own words; a label may be the tweak's
   feature name spelled out (as its INI key says it), so some match the plugin's menu
   titles, a name and not its text. The catalogue below
   names each tweak by its INI key, so a player who knows the plugin can find it.
@@ -24,7 +24,7 @@ settings (2026-11-08, #1891).
 ## What is left out
 
 - **Fixes** (the plugin's Fixes category): workarounds for the original's bugs. The
-  owner: "if there are any fixes for the engine skip them we dont need fixes". NVForever
+  owner: "if there are any fixes for the engine skip them we dont need fixes". TES4Forever
   is its own engine and does not carry those bugs over.
 - **n/a**: about the original program, not about play: its error log, its keyboard
   handling, its achievements, its main menu's Downloads button, mod-author debug prints,
@@ -52,7 +52,7 @@ settings (2026-11-08, #1891).
   to `TweakSettings` in `PostStartup` before `crate::settings::apply_stored` reads
   `TES4Forever.ini`, so explicit player choices saved in `TES4Forever.ini` always win while
   unmentioned tweaks take the modular INI values. The base `nvse_stewie_tweaks.ini`
-  still does not set NVForever-owned options, and vanilla defaults are unchanged when
+  still does not set TES4Forever-owned options, and vanilla defaults are unchanged when
   no modular INI files are installed ([stewie-modular-inis.md](../spec-notes/stewie-modular-inis.md)).
 - A tweak's options (the plugin's sub-settings) are added as rows of their own only
   when they change what the tweak does in a way a player would choose; the first batch
@@ -83,7 +83,7 @@ settings (2026-11-08, #1891).
 | Sleep in Owned Beds | `bSleepInOwnedBeds` | `wait::refusal` |
 
 Already so, no row added: `bNoDialogueZoom` is the Gameplay tab's dialogue-zoom row;
-NVForever never refuses a jump for being over-encumbered (`bJumpWhileOverencumbered`)
+TES4Forever never refuses a jump for being over-encumbered (`bJumpWhileOverencumbered`)
 and its main menu's Quit asks nothing (`bNoExitConfirm`).
 
 Options not built in this batch [design]: Quiet Karma's separate good/evil switches and
@@ -463,7 +463,7 @@ unless the player binds them, so nothing changes until then.
 | Slots: Hold to Spin | `bSlotsAutoSpinHotkey` | `slots::keys` sends Spin while W is held and the machine is waiting for a bet |
 | Click to Continue Dialogue | `bNoAutoContinueDialog` | `Game::update_dialogue` holds a response that ran out until `skip_response` (the click) |
 | Shift to Talk While Sneaking | `bTalkWhileSneakingIfShiftIsHeld` | `activate::shift_talks` sets a switch read by `actor_action_in`, which then offers Talk |
-| No Active Quest From New Objectives / After Completing One | `bDontSetQuestWhenObjectivesAdded`, `bDontSetQuestWhenCompletingObjectives` | `pipboy::data` stops picking the first quest under way by itself; either switch does it, as NVForever has no separate objective-added moment there |
+| No Active Quest From New Objectives / After Completing One | `bDontSetQuestWhenObjectivesAdded`, `bDontSetQuestWhenCompletingObjectives` | `pipboy::data` stops picking the first quest under way by itself; either switch does it, as TES4Forever has no separate objective-added moment there |
 | Hide Read Notes | `bHideReadNotes` | `pipboy::data` leaves out notes `Game::note_read` says are read, but for the one on screen |
 | Console Key | `iConsoleKey` | a key binding, `bindings::Control::Console` (`` ` `` by default, rebound on Controls > Additional Features like any control) read by `console::toggle` [design: owner 2026-11-16] |
 | Tab Closes Terminals | `bTabClosesTerminals` | `terminal::keys` sends Exit on Tab |
@@ -502,8 +502,8 @@ unless the player binds them, so nothing changes until then.
 | Faster Controller Camera Circling | `bFasterControllerPOVRotate` | `player::mouse_look` doubles a controller's turn while Toggle POV circles the camera (the factor is ours) |
 | Horizontal Look Speed (x0–x2) | `bSeparateHorizontalSensitivity` | `player::mouse_look` scales the look's left and right by `TweakSettings::horizontal_look` (a Tweaks tab slider in place of a second sensitivity slider) |
 | Shift Ignores Friends in V.A.T.S. | `bShiftIgnoresFriendlyVATS` | `vats_mode::barred` bars anyone who would not fight the player while Shift is held (`SHIFT_HELD`, set in `read_keys`); `bHideFriendliesByDefault` is not done |
-| Remember Console History | `bRememberConsoleHistory` | `console::Console::remember` reads `ConsoleHistory.txt` from NVForever's folder once; each new line writes the last 100 back |
-| Console Output File | `bUseConsoleOutputFile` | `Console::auto_output` sets the output file to `ConsoleOutput.txt` in NVForever's folder once a session (never the game's folder; the name is ours) |
+| Remember Console History | `bRememberConsoleHistory` | `console::Console::remember` reads `ConsoleHistory.txt` from TES4Forever's folder once; each new line writes the last 100 back |
+| Console Output File | `bUseConsoleOutputFile` | `Console::auto_output` sets the output file to `ConsoleOutput.txt` in TES4Forever's folder once a session (never the game's folder; the name is ours) |
 | Console Text Shadow | `bConsoleTextShadow` | `console::spawn` draws the scrollback a darker green with Bevy's `TextShadow` (our shade and offset) |
 | Press to Leave Loading Screens | `bClickToExitLoadScreens` | `loading::finish`: with `Loading::click_to_exit` the finished screen shows `PRESS_LINE` (ours) and comes down on the next key or button; every screen, `bLoadGameOnly` not done |
 | Radiation Brings Radio Static | `bRadiationCausesRadioStatic` | `radio`: the Pip-Boy station's static share is at least the player's rads a second over `RADS_FOR_FULL_STATIC` (10), at most `MAX_RAD_STATIC` (0.8); both ours |
@@ -511,7 +511,7 @@ unless the player binds them, so nothing changes until then.
 | No Self Meltdown Damage | `bNoSelfMeltdownDamage` | `combat::meltdown` notes its explosions in `Combat::meltdowns`; the blast loop spares the player and teammates from them (the tweak's three options as one) |
 | Level Cap (0–100) | `iMaxCharacterLevel` | `experience::max_level` returns the tweak's cap when set, without the add-ons' +5 |
 | Sneak Attacks Standing | `bSneakAttackWithoutCrouching` | `combat::sneak_attack` takes the player as sneaking whenever the target has not detected them |
-| No Companion Item Damage | `bNoCompanionItemDamage` | `combat::wear_weapon` returns before any wear for a teammate (armour wears only on the player in NVForever) |
+| No Companion Item Damage | `bNoCompanionItemDamage` | `combat::wear_weapon` returns before any wear for a teammate (armour wears only on the player in TES4Forever) |
 | Weapon Mods Need the Skill | `bWeaponModdingSkillRequirement` | `pipboy::item_mod::keys` refuses to open the mod list when the player's skill (`WeaponStats::skill`) is under `skill_req` |
 | Planting Grenades Needs the Skill | `bPlantingLiveGrenadesRequiresWeaponSkill` | `pickpocket` (engine): under the explosive's skill requirement it is placed but does not go live |
 | Fast Travel Costs a Nuka-Cola | `bFastTravelCostsSpecialNukaBottles` | `pipboy::data::travel`: `Refusal::NoBottle` (our words) without one of `TRAVEL_BOTTLES` (`NukaColaQuantum`, `NukaColaQuartz`, `NukaColaVictory` [observed: FalloutNV.esm]); `go` takes one |
@@ -549,7 +549,7 @@ unless the player binds them, so nothing changes until then.
 | No Name Length Limit | `bNoPlayerNameLimit` | the name menu and `chargen::apply_name` take up to `NAME_LONG_CHARS` (256) for 24; the box wraps |
 | Activate Doesn't Stand Up | `bActivatingDoesntStandUp` | nvforever `furniture` and `activate` leave `PlayerSeat::leave` alone on Activate (`tweaks::SEAT_KEEPS_ON_ACTIVATE`); a movement control still gets up (`player.rs`) |
 | Plain Screen Going Outside | `bNoExteriorLoadScreens` | `loading::begin` marks a trip from an interior to a worldspace (`plain_once`); `spawn_screen` then chooses no screen, so black alone; a save's cover is not a trip |
-| (already so) | `bLuckDoesntAffectGambling` | NVForever's blackjack, roulette, slots and Caravan do not read Luck |
+| (already so) | `bLuckDoesntAffectGambling` | TES4Forever's blackjack, roulette, slots and Caravan do not read Luck |
 | Mark Repeating Challenges | `bRecurringChallengeIndicator` | `challenges::rows` sets `Row::recurring` from the CHAL Recurring flag (less SetChallengeRecurring 0); the Pip-Boy adds "(repeats)", our word |
 | Hide Hotkeyed Items in Containers | `bHideHotkeyedItemsInContainers` | `MenuModel::refresh` drops the player's rows whose item is on a hotkey (`MenuModel::hotkeyed`, from `Hotkeys` in `tweaks::sync`) |
 | Hide Hotkeyed Items in Barter | `bHideHotkeyedItemsInBarter` | the same in `refresh_trade` for the player's side |
@@ -676,24 +676,24 @@ unless the player binds them, so nothing changes until then.
 | Enemies Can Disarm You | `bNPCsCanDisarmPlayer` | `hit_actor` pushes the player's crippled arm to `HitFeedback::disarms` (not their own hits); `combat::disarm` drops `Combat::weapon` with `drop_equipped` and says so on the HUD. The switch: `Tweaks::npcs_disarm_player` |
 | NPCs Drop Live Grenades | `bNPCsDropLiveGrenades` | `combat::death_drops`: a held grenade (`is_grenade`) is fired as an `ActorFire` straight down from 60 units up, its holder noted in `Combat::dropped_live`, so `actor_attacks` slows the projectile to `LIVE_DROP_SPEED`. The switch: `Tweaks::npcs_drop_live_grenades` |
 | Keep Chosen Ammo | `bRememberWeaponAmmos` (`tweak-keep-chosen-ammo`) | `combat::Combat::chosen_ammo` remembers the player's last chosen ammo type per weapon base form across Ammo Swap, weapon-wheel ammo swaps, holstered swaps, Full Reload Swaps Ammo, and Reload Swaps Spent Ammo, used on `equip_sync` (and weapon-wheel preview) when still in the weapon's ammo list and carried, falling back to `ammo_for` while retaining the remembered choice when temporarily out of stock; persisted in `EngineSnapshot::chosen_ammo` beside `magazine_ammo` (#1574) and remapped on load-order changes. Wired to `[Tweaks] bRememberWeaponAmmos` in `tweaks::apply_modular_overrides_to_settings` for modular `Data\NVSE\Plugins\Tweaks\INIs\*.ini` overrides beneath `TES4Forever.ini` (and queryable via `StewieGetValue`/`StewVal` across both `nvse_stewie_tweaks.ini` and `Tweaks\INIs\*.ini`; base `nvse_stewie_tweaks.ini` remains fallback-only per #3535) [documented: lStewieAl's Tweaks 10.05 (`https://www.nexusmods.com/newvegas/mods/66347`) `nvse_stewie_tweaks.ini` `[Tweaks]`: `; remember ammo type and count for all player weapons` / `bRememberWeaponAmmos = 0` (no DLL or source consulted); Remember Selected Ammo mod description ("Not let the game forget your selected ammo type after switching, unequipping or dropping the gun"), #3305, #3877; design: remembers the chosen ammo type per weapon base form while magazine ammo counts are already tracked per weapon via `magazine_ammo`; player only, off by default, saved with the game] |
-| (already so) | `bNoKillcamKillSound`, `bDisableHitShader`, `bNoScreenshotPopup`, `bNoInteriorBlackLoadingScreen` | NVForever plays no kill-camera kill sound, draws no hit shader, shows no screenshot message and shows an interior's picture rather than black; nothing to switch |
+| (already so) | `bNoKillcamKillSound`, `bDisableHitShader`, `bNoScreenshotPopup`, `bNoInteriorBlackLoadingScreen` | TES4Forever plays no kill-camera kill sound, draws no hit shader, shows no screenshot message and shows an interior's picture rather than black; nothing to switch |
 
 Every tweak has now been looked at against the code: each "to do" row says what it
-needs, and the "already so" notes say where NVForever does it.
+needs, and the "already so" notes say where TES4Forever does it.
 
 Menu tweaks that code holding the game reads (the Pip-Boy's item info, crafting, the
 level-up menu, the terminal's timers) are kept in `fnv_game::tweaks` too, so no system
-needs another parameter; the catalogue's notes say where NVForever already does what a
+needs another parameter; the catalogue's notes say where TES4Forever already does what a
 tweak asks ("already so").
 
 ## Next
 
 The "to do" rows, the ones Viva New Vegas turns on first. Not yet: importing a player's
-base `nvse_stewie_tweaks.ini` as starting values for NVForever-owned options (the base
+base `nvse_stewie_tweaks.ini` as starting values for TES4Forever-owned options (the base
 file remains fallback-only for `StewieGetValue` / unbound queries). By maintainer
 decision (2026-11-24, #3535), mod-shipped modular override folders
 (`Data\NVSE\Plugins\Tweaks\INIs\*.ini` and `Data\NVSE\Plugins\Tweaks\GameSettings\*.ini`)
-may override NVForever tweak settings and load-order GMSTs at startup beneath
+may override TES4Forever tweak settings and load-order GMSTs at startup beneath
 `TES4Forever.ini` ([stewie-modular-inis.md](../spec-notes/stewie-modular-inis.md)).
 
 ## Catalogue
@@ -727,12 +727,12 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bBarterCheckActorBuySellFlags` | done |  | 2 | Merchants Keep to Their Lists (Stimpaks follow Stimpaks, ignoring Chems; the ammo and perk options not built) |
 | `bBillyGoatMode` | done |  | 3 | Steepest Walkable Slope (32-82 degrees, 47 the usual; one angle for walking, jumping and auto-walk) |
 | `bCapSkillsBySPECIAL` | done |  | 5 | Skills Capped by S.P.E.C.I.A.L. (defaults ours: 50 + 5 per attribute point, cap 100) |
-| `bCharacterRadiation` | done |  | 1 | Character Radiation (with Sickness Too, its bAllowRadiationStages): every loaded living actor takes the rads of the markers and explosion zones where it stands, cut by its Rad Resistance; with the option the masters' radiation stages' effects follow its Rads. NVForever gives no actor but the player radiation otherwise, creatures included, so the switch covers creatures too |
+| `bCharacterRadiation` | done |  | 1 | Character Radiation (with Sickness Too, its bAllowRadiationStages): every loaded living actor takes the rads of the markers and explosion zones where it stands, cut by its Rad Resistance; with the option the masters' radiation stages' effects follow its Rads. TES4Forever gives no actor but the player radiation otherwise, creatures included, so the switch covers creatures too |
 | `bClearNearbyPlayerMarker` | done |  | 1 | Clear Marker When Near (0 to 2000 units; goes once the player has been farther) |
 | `bCompanionsDontUseAmmo` | done |  |  | already so: NPCs carry no ammo and reload without spending any |
 | `bContactMines` | done |  | 2 | Contact Mines (Player) and (Others): a mine stood on, within 24 units of the body's axis, goes off with no fuse |
 | `bCrippledLegsScaleJumpHeight` | done |  | 2 | Jumping on a Crippled Leg (one part per crippled leg) |
-| `bCrippledLimbsPlayPainSoundWhenFalling` | done |  | 1 | Crippled Legs: Pain When Falling (its fHeightThreshold, 0 off): a fall of at least that height with a crippled leg says the player's Hit line, whatever the damage's own chance; the pain image modifier is not built (NVForever has none for pain) |
+| `bCrippledLimbsPlayPainSoundWhenFalling` | done |  | 1 | Crippled Legs: Pain When Falling (its fHeightThreshold, 0 off): a fall of at least that height with a crippled leg says the player's Hit line, whatever the damage's own chance; the pain image modifier is not built (TES4Forever has none for pain) |
 | `bCripplingDoesntDisarm` | done |  |  | Crippling Never Disarms |
 | `bCritChanceIgnoresFireRate` | done |  |  | Automatic Criticals Not Cut by Fire Rate |
 | `bCustomArmorConditionPenalty` | done |  | 1 | Armour Condition Penalty (x0 to x2 on the penalty below half condition; the repair menus still show DT at x1) |
@@ -763,7 +763,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bImprovedHacking` | done |  | 10 | eight Hacking switches/options (symbols do nothing, no repeat guesses, dud when attempts full, duds spare tried words, mark guesses as duds, keep matching characters, compact guess log, replenish bonus attempts); overscroll and print-speed options not built |
 | `bJumpingCostsAP` | done |  | 3 | Action Points per Jump (slider 0-50, plus Only in Danger (`bCombatOnly` checking player in danger per 9.70) and Jump Without Enough AP (`bJumpWithoutEnoughAP`)) |
 | `bJumpSwimsUpwards` | done |  | 2 | Jump Swims Upwards (at the walking stroke speed; the sub-options not offered) |
-| `bJumpWhileOverencumbered` | done |  |  | already so: NVForever never refuses the jump when over-encumbered |
+| `bJumpWhileOverencumbered` | done |  |  | already so: TES4Forever never refuses the jump when over-encumbered |
 | `bKeepFallHeightOnLoad` | done |  |  | Keep Fall Height on Load (the save keeps the player's fall top) |
 | `bLevelDifferenceAffectsCombatXP` | done |  | 2 | Kill XP by Level (slider; scales the game's kill XP per level of difference instead of the plugin's base) |
 | `bLightStepAffectsCompanions` | done |  |  | Light Step for Companions |
@@ -771,7 +771,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bLockpickForceBonusNearSweetSpot` | done |  | 2 | Force Lock Near the Sweet Spot (our falloff: full bonus on the middle, none 90 degrees away) |
 | `bLockpickRememberBobbyPinAngle` | done |  |  | already so: a new pin keeps the angle |
 | `bLootUnconsciousVictims` | done |  |  | Search the Unconscious |
-| `bLuckDoesntAffectGambling` | done |  | 1 | already so: NVForever's casino games do not read Luck |
+| `bLuckDoesntAffectGambling` | done |  | 1 | already so: TES4Forever's casino games do not read Luck |
 | `bMapSelectableCompanions` | done |  | 2 | Summon Companions from the Map with Knocked-Out Too: a click on the companions under the World Map's highlight box brings them all beside the player (in place of the readme's Summon All button, whose text option is a string) |
 | `bMarkNearbyLocationsOnMap` | done |  | 1 | Mark Nearby Places (slider, game units) |
 | `bModifySkillPointsEarned` | done |  | 2 | Own Skill Points Rule (switch + base and per-Intelligence sliders) |
@@ -779,11 +779,11 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bMovementPenalties` | done |  | 11 | Backward Pace and Sideways Pace (aiming already walks; left and right share one slider) |
 | `bNoAmmoFromTakingNPCWeapon` | done |  |  | already so: taking a weapon adds only its placed ammo |
 | `bNoAPRegenWhileOverencumbered` | done |  | 2 | Action Points Back When Over-Encumbered (slider; the while-moving option not built) |
-| `bNoCompanionItemDamage` | done |  |  | No Companion Item Damage (weapons; NPC armour does not wear in NVForever) |
+| `bNoCompanionItemDamage` | done |  |  | No Companion Item Damage (weapons; NPC armour does not wear in TES4Forever) |
 | `bNoDamageMeleeWeaponIfTargetDead` | done |  |  | Spare the Blade on the Dead |
 | `bNoDialogueZoom` | done |  |  | already a row: Gameplay tab, dialogue-zoom |
 | `bNoEnvironmentRadiationInFullPowerArmor` | done |  |  | Power Armor Blocks Radiation (body armour; the helmet is not asked for) |
-| `bNoFastTravelIfLegsCrippled` | done |  | 1 | No Travel on a Crippled Leg (NVForever's own refusal text) |
+| `bNoFastTravelIfLegsCrippled` | done |  | 1 | No Travel on a Crippled Leg (TES4Forever's own refusal text) |
 | `bNoFreeBarterItems` | done |  | 1 | Price for Worthless Things (slider, 0-10 caps) |
 | `bNoGrabOwnedItems` | done |  |  | No Grabbing Owned Items |
 | `bNoLockEncounterZoneLevels` | done |  |  | No Encounter Zone Level Lock: encounter zones recompute their level from the player's current level instead of freezing on first visit (`fnv_sim::zones`, `fnv_game::zones`, `GetZoneLevel`; [documented: lStewieAl's Tweaks 10.05 (`https://www.nexusmods.com/newvegas/mods/66347`) `nvse_stewie_tweaks.ini` `[Tweaks]`: `; don't freeze the level of encounter zones when they are first visited` / `bNoLockEncounterZoneLevels = 0`; no DLL or source consulted]; [design: respects zone `min_level` and `Match PC Below Minimum Level` including session overrides, while already-fixed references keep their fixed levels until cell reset]) |
@@ -794,7 +794,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bNPCsDropLiveGrenades` | done |  |  | NPCs Drop Live Grenades: an NPC that dies holding a grenade (the only ones that throw, `npc_grenades`) lets one fall live from its hand, a throw at 5 % of its speed downwards, in place of the dead weapon dropped |
 | `bNPCsEarnAmmoCasings` | done |  |  | NPCs Keep Spent Cases (the ammo's own chance, no perks) |
 | `bNPCsTakeLimbFallDamage` | done |  |  | already so: falls hit a leg for NPCs too |
-| `bOnlyAllowWaitWhileSitting` | done |  | 3 | Wait Only When Seated (NVForever's own refusal text) |
+| `bOnlyAllowWaitWhileSitting` | done |  | 3 | Wait Only When Seated (TES4Forever's own refusal text) |
 | `bOverencumberedTweak` | done |  | 8 | Run While Overencumbered, with AP a second and a jump (the weight-scaled drain and speed options not built) |
 | `bPerBulletLoopingReloads` | done |  | 2 | Per-Bullet Looping Reloads with Rounds a Press and Most Queued |
 | `bPerksAffectFistWeaponSpeed` | done |  |  | already so: the fists are the weapon the perks are asked about |
@@ -855,13 +855,13 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bWeightlessWornPowerArmor` | done |  | 3 | Worn Power Armor Weighs Nothing (weightless; the scale and requirement options not built) |
 | `iMaxCharacterLevel` | done |  | 1 | Level Cap (0 to 100; no add-on levels) |
 | `iPerksPerLevel` | done |  | 1 | Perks per Level (1 to 5) |
-| `bMoreFrequentNPCLightUpdates` | unsure, skipped | yes | 1 | NVForever lights actors its own way; unclear what to change |
+| `bMoreFrequentNPCLightUpdates` | unsure, skipped | yes | 1 | TES4Forever lights actors its own way; unclear what to change |
 | `bHipFireAnimsWhileScoped` | unsure, skipped |  |  | depends on alternate animations |
 | `bSneakingDoesntForcePowerAttacks` | unsure, skipped |  |  | depends on separate animations |
-| `bStrengthAffectsAllThrowables` | unsure, skipped |  |  | how fThrowingStrengthPenalty shortens a throw is not documented (the GECK wiki export names the setting but has no page for it), and NVForever applies it to no throw yet |
+| `bStrengthAffectsAllThrowables` | unsure, skipped |  |  | how fThrowingStrengthPenalty shortens a throw is not documented (the GECK wiki export names the setting but has no page for it), and TES4Forever applies it to no throw yet |
 | `bUseArmorRepairKitsInRepairMenu` | unsure, skipped |  |  | the masters have no armour repair kit, and nothing in the data marks a mod's item as one or says how much it repairs |
 | `bRunAndGunAPInCombatOnly` | unsure, skipped |  |  | what fActionPointsRunAndGunMult does (FalloutNV.esm sets it) is documented nowhere we can read, so there is no rule to limit to combat |
-| `bHiddenFragsFix` | unsure, skipped | yes |  | the readme's fragging an NPC's equipped unplayable explosive is not described anywhere we can read (what the player does to it, what follows); NVForever's planting puts the player's own explosive in a pocket (crate::pickpocket) |
+| `bHiddenFragsFix` | unsure, skipped | yes |  | the readme's fragging an NPC's equipped unplayable explosive is not described anywhere we can read (what the player does to it, what follows); TES4Forever's planting puts the player's own explosive in a pocket (crate::pickpocket) |
 
 ### Combat
 
@@ -925,9 +925,9 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bFasterControllerPOVRotate` | done | yes |  | Faster Controller Camera Circling (twice as fast, ours) |
 | `bFasterEnterLockpickMenu` | done | yes |  | already so: the lockpick menu opens at once |
 | `bFasterHackingTransition` | done | yes |  | Faster Hacking Exit (0.5 s instead of 2 s) |
-| `bFasterSleepWait` | done | yes |  | Faster Sleep and Wait: shortens the Sleep/Wait hour countdown (`wait::pass_hours`, `FASTER_HOUR_SECONDS` = 0.15 s vs default `HOUR_SECONDS` = 0.5 s; [documented: lStewieAl's Tweaks 10.05 (`https://www.nexusmods.com/newvegas/mods/66347`) `nvse_stewie_tweaks.ini` `[Tweaks]`: `; increase the hour countdown speed while waiting or sleeping` / `bFasterSleepWait = 1`; no DLL or source consulted]; [design: NVForever's own 0.15 s pace and `StewVal` binding]) |
+| `bFasterSleepWait` | done | yes |  | Faster Sleep and Wait: shortens the Sleep/Wait hour countdown (`wait::pass_hours`, `FASTER_HOUR_SECONDS` = 0.15 s vs default `HOUR_SECONDS` = 0.5 s; [documented: lStewieAl's Tweaks 10.05 (`https://www.nexusmods.com/newvegas/mods/66347`) `nvse_stewie_tweaks.ini` `[Tweaks]`: `; increase the hour countdown speed while waiting or sleeping` / `bFasterSleepWait = 1`; no DLL or source consulted]; [design: TES4Forever's own 0.15 s pace and `StewVal` binding]) |
 | `bFasterSaveMenuClose` | done | yes |  | already so: saving leaves the pause menu open, no wait |
-| `bGodmodePreventsLegCrippleSound` | done | yes |  | Quiet Landings in God Mode (NVForever's pain sound on a fall is the hard-landing sound) |
+| `bGodmodePreventsLegCrippleSound` | done | yes |  | Quiet Landings in God Mode (TES4Forever's pain sound on a fall is the hard-landing sound) |
 | `bHideCrosshairInKillcams` | done | yes |  | already so: no crosshair in a kill camera |
 | `bHideHealthbarInKillcams` | done | yes |  | already so: the HUD is hidden in a kill camera |
 | `bLeftAndRightCancelEachOther` | done | yes |  | already so: left and right held together cancel |
@@ -955,7 +955,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bAllowWeaponHotkeysWhileFiring` | done |  |  | already so: nothing refuses hotkeys while firing |
 | `bDisableCompanionKillcam` | done |  |  | already so: only the player's VATS kills start a kill camera |
 | `bDisableExplosionInFaceIMOD` | done |  |  | No Explosion Blur |
-| `bDisableHitShader` | done |  | 1 | already so: NVForever draws no hit shader on the player |
+| `bDisableHitShader` | done |  | 1 | already so: TES4Forever draws no hit shader on the player |
 | `bDisableHolsteredWeaponFOVZoom` | done |  |  | already so: a holstered weapon gives no zoom |
 | `bDisableInteriorFog` | done |  | 1 | No Interior Fog (from the next interior; the threshold option not built) |
 | `bDisableTutorialMessages` | done |  |  | No Minigame Help (lockpick, blackjack, roulette, slots; Caravan not yet) |
@@ -989,34 +989,34 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bNoEquippedWeaponMovementPenalty` | done |  |  | No Weapon Movement Penalty (the two-handed run slowdown) |
 | `bNoExteriorLoadScreens` | done |  |  | Plain Screen Going Outside |
 | `bNoFoodWornOffMessage` | done |  | 1 | already so: no worn-off message is shown |
-| `bNoKillcamKillSound` | done |  |  | already so: NVForever plays no sound when a kill camera starts |
+| `bNoKillcamKillSound` | done |  |  | already so: TES4Forever plays no sound when a kill camera starts |
 | `bNoKnockdownInGodmode` | done |  |  | No Knockdowns in God Mode |
-| `bNoMapMarkerAddedPopup` | done |  |  | already so: NVForever shows no marker-added popup |
+| `bNoMapMarkerAddedPopup` | done |  |  | already so: TES4Forever shows no marker-added popup |
 | `bNoPipboyIdleAnims` | done |  |  | already so: only the raise clip plays |
 | `bNoPoisonConfirm` | done |  |  | No Poison Confirmation: the base weapon poisons ask by a second use (our own design and words); the switch applies at the first; the warning is already a corner message |
 | `bNoReputationMessages` | done |  | 5 | Quiet Reputation (box and sound together; per-kind options not built) |
-| `bNoScreenshotPopup` | done |  | 3 | already so: NVForever shows no message after a screenshot |
+| `bNoScreenshotPopup` | done |  | 3 | already so: TES4Forever shows no message after a screenshot |
 | `bNPCsDropWeaponHolsteredWeapon` | done |  |  | NPCs Drop Holstered Weapons |
 | `bPauseOnSaveLoad` | done |  |  | Pause On Load (a loaded save opens the pause menu) |
 | `bPickLocksEvenWithKey` | done |  | 1 | Pick Locks Even With the Key (Shift held; locks, not terminals; bInvert not done) |
 | `bPopupMenusDontMoveCursor` | done |  |  | already so: nothing moves the pointer |
 | `bPreventBushPassthroughSounds` | done |  |  | already so: walking through plants makes no sound |
 | `bQuestTextVisibleWhileAiming` | done |  |  | already so: aiming hides only the reticle |
-| `bRandomizeKillcamMode` | done |  |  | n/a: NVForever has one kill camera kind |
+| `bRandomizeKillcamMode` | done |  |  | n/a: TES4Forever has one kill camera kind |
 | `bRemoveChemWarnOffIMOD` | done |  |  | No Chem Wore-Off Effect |
 | `bRemoveFollowerTopics` | done |  |  | Quiet Companions: teammates do not say the Combat topics HealthHalf, HealthQuarter, Crippled and NoAmmo (our reading of the readme's injured, needing ammo, weapons) |
 | `bRemoveLandingAnim` | done |  |  | No Landing Animation (the player) |
 | `bRepairRequiresWeaponSkill` | done |  |  | Repair Needs the Weapon's Skill (Pip-Boy repair) |
 | `bRepeatJumping` | done |  |  | Hold to Keep Jumping |
 | `bRobotCompanionsHealWithScrapMetal` | done |  | 4 | Robot Companions Heal With Scrap Metal: for a robot companion (creature type Robot) the wheel's Heal takes the master's Scrap Metal and heals Health Each + Repair x per point + the Robotics Expert bonus (our defaults 20, 5 per 10 Repair, 25; the readme gives none). The item option (sHealingItemName) is not built: always Scrap Metal |
-| `bScaleExplosionShake` | done |  | 2 | Scale Explosion Shake, camera multiplier; explosions now shake the view for everyone (`shake`, docs/owner-review.md); the HUD multiplier has no row: NVForever's HUD does not shake |
+| `bScaleExplosionShake` | done |  | 2 | Scale Explosion Shake, camera multiplier; explosions now shake the view for everyone (`shake`, docs/owner-review.md); the HUD multiplier has no row: TES4Forever's HUD does not shake |
 | `bScopeVisibilityDelay` | done |  | 4 | Scope Delay (ms) (stops aiming while reloading was already so; the other options not built) |
 | `bSelectUnavailableRadios` | done | yes |  | Keep Stations Out of Range (the stations received before, while enabled; kept with the save) |
 | `bSkipDeathcamHotkey` | done | yes | 2 | Skip Death Camera: Left Alt jumps the death camera to its end (the screen black, the clock at full speed); By Attacking After is fAttackDebounceTime (a left click once that many seconds have passed; 0 leaves it out). The key is fixed at Left Alt (iHotkey not built) |
 | `bSkipVigorTesterSpecialPages` | done |  |  | S.P.E.C.I.A.L. Machine: Straight to the Summary |
 | `bSlotsAutoSpinHotkey` | done |  |  | Slots: Hold to Spin (W held) |
 | `bSwapAmmoWithWeaponHolstered` | done |  |  | Swap Ammo While Holstered (reloads when drawn) |
-| `bToggleControllerIfAttackPressed` | done |  | 1 | Switch Device by Pressing: a controller's A switches to it, a left click back (kept in the INI with the controls' next save); the connected-controller popup option is n/a: NVForever shows no such popup |
+| `bToggleControllerIfAttackPressed` | done |  | 1 | Switch Device by Pressing: a controller's A switches to it, a left click back (kept in the INI with the controls' next save); the connected-controller popup option is n/a: TES4Forever shows no such popup |
 | `bTurnFurtherWhileSeated` | done |  |  | Turn Further While Seated (first person 115 degrees; third person was already free) |
 | `bTurnSlowerWhileAiming` | done |  | 2 | Aiming Turn Speed: Across / Up and Down (two sliders) |
 | `bUnequipBrokenArmor` | done |  | 1 | Unequip Broken Armour (no message, sArmorBreakMessage not done) |
@@ -1042,15 +1042,15 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bCompassLocationDistanceBasedAlpha` | done |  |  | Fade Places by Distance |
 | `bCompassNPCDistanceBasedAlpha` | done |  |  | Fade Pips by Distance |
 | `bCompassQuestHeightIndicator` | done |  |  | Quest Marker Height (a bar over or under it on the hand-built HUD's compass) |
-| `bCriticalHitMessagesIncludeLimbName` | done |  |  | Critical Hit Messages Name the Limb: NVForever now shows a corner message on the player's critical hits with the default Vault Boy corner icon (our words, owner-review 70; `sCriticalStrikeIcon` is documented unused on the GECK wiki, #3433); the tweak adds the limb struck |
+| `bCriticalHitMessagesIncludeLimbName` | done |  |  | Critical Hit Messages Name the Limb: TES4Forever now shows a corner message on the player's critical hits with the default Vault Boy corner icon (our words, owner-review 70; `sCriticalStrikeIcon` is documented unused on the GECK wiki, #3433); the tweak adds the limb struck |
 | `bCustomAddToInventoryMessageTimer` | done |  | 1 | Item Added Line Time (slider, seconds) |
 | `bCustomSubtitleDistance` | done |  | 1 | Subtitle Distance (slider, game units) |
-| `bDescriptiveMarkerAddedMessage` | done | yes |  | Map Marker Added Names the Place: NVForever now says "Map marker added" in the corner when a script's ShowMap adds a marker (`marker_added`, our words, owner-review 82); the tweak adds the marker's name |
+| `bDescriptiveMarkerAddedMessage` | done | yes |  | Map Marker Added Names the Place: TES4Forever now says "Map marker added" in the corner when a script's ShowMap adds a marker (`marker_added`, our words, owner-review 82); the tweak adds the marker's name |
 | `bDetectedByWhom` | done |  | 5 | Detected by Whom with Names Shown (0 to 5; our own words; hand-built HUD) |
 | `bDisableCompassEdgeAlpha` | done |  |  | already so: the marks are not faded at the edge |
-| `bDisableGrenadeIndicator` | done |  |  | Hide Grenade Indicator: NVForever now draws the base grenade indicator (`grenade_indicator`); the switch draws none |
+| `bDisableGrenadeIndicator` | done |  |  | Hide Grenade Indicator: TES4Forever now draws the base grenade indicator (`grenade_indicator`); the switch draws none |
 | `bDisableHUDCrippledLimbIndicator` | done |  |  | No Crippled Limb Figure |
-| `bDisableNeedsMessages` | done |  | 4 | No Dehydration Messages, No Sleep Deprivation Messages (its bDehydration, bSleep): NVForever now shows the masters' sDehydration*/sSleepDeprevation* lines when those stages change in Hardcore (`needs`, owner-review 83, observer check 194); the switches keep them off. Hunger and radiation have no such settings in the masters, so their options have nothing to turn off |
+| `bDisableNeedsMessages` | done |  | 4 | No Dehydration Messages, No Sleep Deprivation Messages (its bDehydration, bSleep): TES4Forever now shows the masters' sDehydration*/sSleepDeprevation* lines when those stages change in Hardcore (`needs`, owner-review 83, observer check 194); the switches keep them off. Hunger and radiation have no such settings in the masters, so their options have nothing to turn off |
 | `bDistanceBasedQuestMarkerVisibilty` | done |  | 2 | Quest Markers Within (slider in game units, one distance indoors and out) |
 | `bExplodingDestructibleIndicator` | done |  |  | Mark Objects About to Explode: objects burning toward a destruction stage with an explosion get a mark, by the same reach |
 | `bHideAmmoLabel` | done |  | 1 | No Ammo Counter (the total-remaining option not built) |
@@ -1094,7 +1094,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bShowUsePasswordOnTerminalsWithNote` | done |  | 1 | Show Use Password (until first opened this session; sUsePassword is our words) |
 | `bSubtitlesShowActorNames` | done |  |  | Subtitles Name the Speaker |
 | `bTalkWhileSneakingIfShiftIsHeld` | done |  |  | Shift to Talk While Sneaking |
-| `bWaterSourcesShowH2O` | done |  | 1 | Water Sources Show H2O: a tap's or puddle's prompt reads "Faucet (H2O -15)", the Dehydration its water's effect takes off (`aid_preview`); NVForever's water prompt shows no HP, so nothing is replaced; its Shift option is not built |
+| `bWaterSourcesShowH2O` | done |  | 1 | Water Sources Show H2O: a tap's or puddle's prompt reads "Faucet (H2O -15)", the Dehydration its water's effect takes off (`aid_preview`); TES4Forever's water prompt shows no HP, so nothing is replaced; its Shift option is not built |
 | `iDateFormat` | done |  | 1 | Date Format (four styles of ours) |
 | `iHUDMaxCompassNPCTicks` | done |  | 1 | already so: the compass has no cap on actors |
 | `bHUDWeaponNameLabel` | unsure, skipped |  | 5 | needs the plugin's own menu XML |
@@ -1124,7 +1124,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bSkipSkillMenuIfNoPointsToAssign` | done | yes |  | Perks First When No Points |
 | `bSortEquipableAmmo` | done | yes |  | Usable Ammo First |
 | `bSynchronizeContainerCategories` | done | yes | 1 | Matching Categories, with Keep Emptied Category (`bPreventSwitchWhenEmptyingCategory`, default on under the disabled parent; off returns both synchronized columns to All when emptied) |
-| `bUseWASDAsArrowKeys` | done | yes |  | WASD as Arrow Keys in Menus: uses `A`/`D` as left/right arrows in Barter, Quantity, and Recipe menus and `Space` to accept in Sleep/Wait and Recipe menus while keeping vanilla bindings unchanged when off (`menu.rs`, `wait.rs`, `crafting.rs`; [documented: lStewieAl's Tweaks 10.05 (`https://www.nexusmods.com/newvegas/mods/66347`) `nvse_stewie_tweaks.ini` `[Tweaks]`: `; allow use of WASD keys as arrows in menus, and space to accept` / `bUseWASDAsArrowKeys = 1`; no DLL or source consulted]; [design: NVForever's own per-menu key routing and `StewVal` binding]) |
+| `bUseWASDAsArrowKeys` | done | yes |  | WASD as Arrow Keys in Menus: uses `A`/`D` as left/right arrows in Barter, Quantity, and Recipe menus and `Space` to accept in Sleep/Wait and Recipe menus while keeping vanilla bindings unchanged when off (`menu.rs`, `wait.rs`, `crafting.rs`; [documented: lStewieAl's Tweaks 10.05 (`https://www.nexusmods.com/newvegas/mods/66347`) `nvse_stewie_tweaks.ini` `[Tweaks]`: `; allow use of WASD keys as arrows in menus, and space to accept` / `bUseWASDAsArrowKeys = 1`; no DLL or source consulted]; [design: TES4Forever's own per-menu key routing and `StewVal` binding]) |
 | `bTakeAllInCompanionContainers` | done | yes |  | already so: Take All shows for companions |
 | `b12HourPipboyClock` | done |  |  | 12-Hour Pip-Boy Clock |
 | `b24HourSleepWaitClock` | done |  |  | already so: the wait clock is 24-hour |
@@ -1222,8 +1222,8 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bTerminalInstantDisplayHotkey` | done |  |  | already so: terminal text is shown whole |
 | `bTimescaleAffectsMinigames` | done |  |  | Lockpicking Follows the Time Speed (the lock only; the card and slot games keep their pace) |
 | `bChallengeMenuIcons` | unsure, skipped | yes |  | needs another mod (challenge icons) |
-| `bRemoveDownloadsButton` | n/a | yes |  | NVForever has no Downloads button |
-| `bVATSAPDisplayIncludesReloadCost` | n/a |  |  | NVForever's V.A.T.S. takes no more marks than the rounds loaded allow (`fnv_combat::vats::MarkQueue`), so no queued attack reloads and there is no reload cost to show |
+| `bRemoveDownloadsButton` | n/a | yes |  | TES4Forever has no Downloads button |
+| `bVATSAPDisplayIncludesReloadCost` | n/a |  |  | TES4Forever's V.A.T.S. takes no more marks than the rounds loaded allow (`fnv_combat::vats::MarkQueue`), so no queued attack reloads and there is no reload cost to show |
 | `bSaveCharacterSelector` | unsure, skipped | yes | 1 | needs the plugin's own menu XML |
 | `bAmmoLabelUseLongName` | unsure, skipped |  | 1 | needs a UI mod |
 | `bNoteMenuShowSeparateMenu` | unsure, skipped |  | 1 | needs another mod (Book Menu Restored) |
@@ -1303,7 +1303,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bNoPlayerNameLimit` | done | yes |  | No Name Length Limit (256 characters) |
 | `bPowerArmorPreventsScreenBlood` | done | yes |  | No Screen Blood in Power Armor (any hit while power armor is worn on the body; hits are not told apart by body part here) |
 | `bRadioStaticDecreasesSongVolume` | done | yes |  | already so: the song fades as the static rises |
-| `bRememberConsoleHistory` | done | yes | 1 | Remember Console History (ConsoleHistory.txt in NVForever's folder, last 100 lines) |
+| `bRememberConsoleHistory` | done | yes | 1 | Remember Console History (ConsoleHistory.txt in TES4Forever's folder, last 100 lines) |
 | `bAllowDuplicateControlBinds` | done |  |  | Shared Keys |
 | `bAllowKeyboardAndMouseWithControllerConnected` | done | yes |  | Keyboard and Mouse With a Controller: with the controller as the input device, the play controls' keys and mouse buttons and the mouse's look work too; menus keep the controller's |
 | `bAlternateLevelupSounds` | done |  | 4 | Alternate Level-Up Sounds: every N levels (A, B) the level-up plays the chosen sound (a list of the plugins' UI sounds) instead of its own; where both fall, the larger N wins |
@@ -1327,7 +1327,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bDontShowContainerAfterLockpick` | done |  |  | Picked Containers Stay Shut |
 | `bExtraConsoleDetails (enabled by default)` | done |  | 4 | Console Shows Models (cell name and Editor ID were already shown; full help not built) |
 | `bHapticPipboy` | done |  |  | Pip-Boy Buzz (with rumble on) |
-| `bHeatbeatSoundsFade` | done | yes | 2 | Heartbeat Fades (fDuration as its seconds): NVForever now plays the master's low-health heartbeat (`heartbeat`, under 25 % health, owner-review 68, observer check 192); the tweak fades it over the seconds, whole again at each loss of health; the easing choice (iEasingFunction) is not built: straight |
+| `bHeatbeatSoundsFade` | done | yes | 2 | Heartbeat Fades (fDuration as its seconds): TES4Forever now plays the master's low-health heartbeat (`heartbeat`, under 25 % health, owner-review 68, observer check 192); the tweak fades it over the seconds, whole again at each loss of health; the easing choice (iEasingFunction) is not built: straight |
 | `bImprovedWeather` | done | yes | 1 | Improved Weather (its fFastTravelWeatherChangeDistanceThreshold as Short Trip, 30,000 units ours): a fast travel shorter than that keeps the weather, nothing rolling for the trip's hours or a new region |
 | `bInvertCameraX` | done |  |  | Invert Look Left/Right |
 | `bKeepPipboyLightOnCellChange` | done |  | 1 | already so: the light stays on through cell changes |
@@ -1343,7 +1343,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bNoSkillBooksAbove100` | done |  |  | No Skill Books at 100 (Pip-Boy only; hotkeys and EquipItem still read it) |
 | `bNoSkipDialog` | done |  |  | No Skipping Lines |
 | `bNoTurningAnim` | done |  |  | No Turning Animation |
-| `bOnlyChangeCameraHeightIfPOVKeyHeld` | done |  |  | Wheel Zoom Needs Toggle View (NVForever's wheel moves the camera distance) |
+| `bOnlyChangeCameraHeightIfPOVKeyHeld` | done |  |  | Wheel Zoom Needs Toggle View (TES4Forever's wheel moves the camera distance) |
 | `bOpenPipboyToInventoryByDefault` | done |  | 1 | Pip-Boy Opens on Items (the tab option not built) |
 | `bPipBoyTabHotkeysDontCloseMenu` | done |  |  | already so: F1-F3 change page, only Tab or Esc close |
 | `bPreventNPCComments` | done |  | 1 | already so: NPCs make no such comments |
@@ -1351,7 +1351,7 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bRadiationCausesRadioStatic` | done |  | 1 | Radiation Brings Radio Static (whole at 10 rads/s, at most 80%: ours) |
 | `bRadioKeepPositionWhenLoading` | done |  |  | already so: the radio's programmes are not part of a save and run on through a load, so a song playing is never rewound |
 | `bReloadSoundsAffectedByTimescale` | done |  |  | already so: every effect sound, a reload's too, follows the engine's slow motion and SetGlobalTimeMultiplier (`audio_out::SoundSpeed`) |
-| `bReplaceHelpWithConsole` | done |  |  | Console in the Pause Menu: a Console entry where the original has Help (NVForever leaves Help out); it resumes the game and the console opens once the world is played. `[Help Button Replacer] sButtonLabel` [documented: Stewie Tweaks v10.05 Readme & generated `nvse_stewie_tweaks.ini`] is wired via `TES4Forever.ini` `[Settings] tweak-help-console-label` (`tweaks::read_help_console_label` into `TweakSettings::help_console_label`, defaulting to `Console` when empty; no free-text input widget on the Tweaks tab [design]) |
+| `bReplaceHelpWithConsole` | done |  |  | Console in the Pause Menu: a Console entry where the original has Help (TES4Forever leaves Help out); it resumes the game and the console opens once the world is played. `[Help Button Replacer] sButtonLabel` [documented: Stewie Tweaks v10.05 Readme & generated `nvse_stewie_tweaks.ini`] is wired via `TES4Forever.ini` `[Settings] tweak-help-console-label` (`tweaks::read_help_console_label` into `TweakSettings::help_console_label`, defaulting to `Console` when empty; no free-text input widget on the Tweaks tab [design]) |
 | `bRestoreLockedDoorSound` | done |  |  | already so: a refused lock plays DRSLocked |
 | `bScaleAshpileSize` | done |  | 2 | Ash Piles Fit the Body (the actor's scale, half to twice; not its bounds) |
 | `bScaleRadioVolume` | done |  | 2 | Radio Songs Volume / Radio Talk Volume (two sliders) |
@@ -1359,14 +1359,14 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bSplashDamageTorsoGibbing` | done |  |  | Splash Kills Can Gib the Torso (one in four with Bloody Mess, ours) |
 | `bTerminalFadeTime` | done |  | 1 | Terminal Fade Time (fFadeLength as its seconds): a closing terminal now fades out over the menu file's menufade, 0.25 s, for everyone (`terminal::CLOSE_FADE`); the tweak sets its own length, however the terminal was closed |
 | `bTogglePOVWhenHolsteringWeapon` | done |  |  | View Follows the Weapon |
-| `bUseConsoleOutputFile` | done |  | 1 | Console Output File (ConsoleOutput.txt in NVForever's folder; the name is ours, sFilename not offered) |
+| `bUseConsoleOutputFile` | done |  | 1 | Console Output File (ConsoleOutput.txt in TES4Forever's folder; the name is ours, sFilename not offered) |
 | `bUseHitLocationInCinematicKillcams` | done |  |  | Kill Camera Focuses on the Hit Location: a kill camera looks at the part struck (head up, legs down, ours). The camera it speaks of, the original's outside V.A.T.S., is built as our own Kill Camera Outside V.A.T.S. switch (off by default: no setting gives its chance), routing to `*KC` paths via `GetVATSValue(6, 18)` (`VATS_ACTION_KILL_CAM`) with the masters' `fKillCameraCooldown` (20 s) started only when a camera plays and the Kill camera setting's rules [design: #6910] |
 | `bVanityCamReturnsToFirstPerson` | done |  |  | Vanity Camera Returns to First Person: after the idle vanity camera (now built, `vanity`) or Toggle POV held, a view that was first person goes back to it |
 | `bVATSStopFollowingDeadTargets` | done | yes |  | V.A.T.S. Stops Following the Dead: a kill camera's place and look stop following its target once it is dead, held where they last saw it alive |
-| `bWeaponImpactEffects` | done | yes |  | Weapon Impact Effects: a shot on the weapon in an actor's hand (its hit volume's weapon part) takes the weapon's metal impact, with no blood spray or decal; holstered weapons have no hit volume in NVForever, so they are not struck |
+| `bWeaponImpactEffects` | done | yes |  | Weapon Impact Effects: a shot on the weapon in an actor's hand (its hit volume's weapon part) takes the weapon's metal impact, with no blood spray or decal; holstered weapons have no hit volume in TES4Forever, so they are not struck |
 | `bWeaponVisibleDuringDialogue` | done |  |  | already so by the code: nothing hides the player's weapon or hands while talking (not checked in game) |
 | `bConsoleBackground` | unsure, skipped | yes |  | needs the plugin's own menu XML |
-| `bCustomScreenshotFormat` | n/a | yes | 1 | NVForever writes its own screenshots |
+| `bCustomScreenshotFormat` | n/a | yes | 1 | TES4Forever writes its own screenshots |
 | `bDontAllowConsoleTillLoadingIsDone` | n/a | yes |  | the original's start-up order |
 | `bMultithreadedHackingMenu` | n/a | yes |  | performance work on the original |
 | `bPartialReloads` | unsure, skipped | yes |  | depends on animation file naming conventions not yet checked |
@@ -1375,14 +1375,14 @@ may override NVForever tweak settings and load-order GMSTs at startup beneath
 | `bAutoReadNotes` | unsure, skipped |  | 3 | needs another mod (Book Menu Restored) |
 | `bContinueGameHotkey` | n/a |  |  | a mod-author debug key |
 | `bDialogMenuDebugging` | n/a |  |  | a mod-author debug print |
-| `bDisableAchievements` | n/a |  |  | NVForever has no achievements |
+| `bDisableAchievements` | n/a |  |  | TES4Forever has no achievements |
 | `bInvalidBSFadeNodePrints` | n/a |  |  | the plugin's own warning |
 | `bNoPipboyOnAltTab` | n/a |  |  | the original's alt-tab handling |
 | `bPrintErrorsToConsole` | n/a |  | 5 | the original's error log |
 | `bPrintNewModsOnLoad` | n/a |  |  | the plugin's own load report |
-| `bSwapKeyboardYZKeys` | n/a |  |  | the original's keyboard handling; NVForever's keys can be rebound |
+| `bSwapKeyboardYZKeys` | n/a |  |  | the original's keyboard handling; TES4Forever's keys can be rebound |
 | `bUKKeyboard` | n/a |  |  | the original's keyboard handling |
-| `bNoDespawnVisibleStuckProjectiles` | n/a | yes |  | projectiles do not stick in NVForever: a landed shot ends (thrown weapons lie as items, `crate::thrown`), so nothing stuck despawns |
+| `bNoDespawnVisibleStuckProjectiles` | n/a | yes |  | projectiles do not stick in TES4Forever: a landed shot ends (thrown weapons lie as items, `crate::thrown`), so nothing stuck despawns |
 | `bUseFallout3AudioDistortion` | unsure, skipped |  |  | needs the original sequel's filter described first |
 
 ### Fixes

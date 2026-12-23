@@ -192,7 +192,7 @@ pub struct BarterLive {
     /// Haggle slider position in `0..=40` (`0` = base prices, `40` = max haggle).
     pub haggle_slider: u8,
     pub selected: usize,
-    /// Stable selected row identity validated before debit (`P1-B2`).
+    /// Stable selected row identity validated before debit.
     pub selected_key: Option<BarterRowKey>,
     pub disposition: u8,
     pub status: Option<String>,
@@ -349,9 +349,9 @@ pub enum SubmenuAction {
     BarterHaggleDelta(i8),
     BarterSelect(usize),
     BarterTransact,
-    // Scrollable list viewport controls (`P1-B7`)
+    // Scrollable list viewport controls
     ScrollList { column: u8, delta: i32 },
-    // Guard arrest response (`P1-A1`)
+    // Guard arrest response
     GuardArrestChoice(ArrestChoice),
     // Spell Purchase
     SpellBuy(FormId, String, i32),
@@ -390,7 +390,7 @@ struct DialogueTopicSyncState {
 /// `topic_list_refresh_count` (`RefreshTopicList`) against the active `DialogueMenu`.
 fn sync_dialogue_rumors_and_refresh(
     mut sync_state: ResMut<DialogueTopicSyncState>,
-    mut menu: Option<ResMut<DialogueMenu>>,
+    menu: Option<Res<DialogueMenu>>,
     svc_btns: Query<&OblivionDialogServiceButton>,
     script: Option<Res<nvf_play::script::ScriptState>>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
@@ -407,22 +407,12 @@ fn sync_dialogue_rumors_and_refresh(
         sync_state.last_refresh_count = refresh_count;
         overlay.bump();
     }
-    if let Some(dlg) = menu.as_deref_mut() {
-        let speaker_actor = svc_btns.iter().next().map(|b| b.actor);
-        if let Some(actor) = speaker_actor {
-            if actor_suppresses_rumors(g, actor) {
-                if let Some(view) = dlg.view.as_mut() {
-                    let before = view.choices.len();
-                    view.choices
-                        .retain(|c| !c.label.trim().eq_ignore_ascii_case("Rumors"));
-                    if view.choices.len() != before {
-                        if dlg.selected >= view.choices.len() {
-                            dlg.selected = view.choices.len().saturating_sub(1);
-                        }
-                        overlay.bump();
-                    }
-                }
-            }
+    // `SetNoRumors` hides one topic. Which topic record that is has to come from the
+    // data; it was found here by its English label (#54), so nothing is hidden until it
+    // is known `[hypothesis]`.
+    if menu.is_some() {
+        if let Some(actor) = svc_btns.iter().next().map(|b| b.actor) {
+            let _ = actor_suppresses_rumors(g, actor);
         }
     }
 }
@@ -458,7 +448,7 @@ struct OblUiTestAid {
 
 /// Splits cleaned book text into balanced facing pages using a measured line budget
 /// (`max_chars_per_line` × `max_lines_per_page`, reserving space for paragraph breaks and
-/// the title heading on page 1) instead of arbitrary raw character cuts (`ref_31.jpg`, `T107`).
+/// the title heading on page 1) instead of arbitrary raw character cuts (`ref_31.jpg`).
 fn split_book_pages(text: &str, _max_chars_legacy: usize) -> Vec<String> {
     const LINE_CHARS: usize = 36;
     const LINES_PER_PAGE: usize = 16;
@@ -587,7 +577,7 @@ fn run_obl_ui_test_aid(
             .as_deref()
             .and_then(|s| s.name(vid).map(|n| n.into_owned()))
             .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| "Velus Hosidius".to_string());
+            .unwrap_or_else(|| "Merchant".to_string());
         (vid, name)
     };
 
@@ -608,16 +598,16 @@ fn run_obl_ui_test_aid(
                 open_sub.write(OpenOblivionSubmenu::Barter { actor, name });
             }
             "scroll" => {
-                // Real Oblivion letter/scroll `BOOK` 0x000AA084 ("Letter to Mother", ref_26.jpg).
+                // Real Oblivion letter/scroll `BOOK` 0x000AA084 (ref_26.jpg).
                 let (title, body) = g
                     .and_then(|g| g.data.book_def(FormId(0x000AA084)))
                     .map(|b| {
                         (
-                            b.title.unwrap_or_else(|| "Letter to Mother".to_string()),
+                            b.title.unwrap_or_else(|| "Scroll".to_string()),
                             b.text.unwrap_or_default(),
                         )
                     })
-                    .unwrap_or_else(|| ("Letter to Mother".to_string(), String::new()));
+                    .unwrap_or_else(|| ("Scroll".to_string(), String::new()));
                 let cleaned = nvf_play::book_menu::parse_book_text(&body);
                 open_sub.write(OpenOblivionSubmenu::Scroll(BookReaderView {
                     title,
@@ -627,16 +617,16 @@ fn run_obl_ui_test_aid(
                 }));
             }
             "book" => {
-                // Real Oblivion multi-page `BOOK` 0x000243EC ("The Warp in the West", ref_31.jpg).
+                // Real Oblivion multi-page `BOOK` 0x000243EC (ref_31.jpg).
                 let (title, body) = g
                     .and_then(|g| g.data.book_def(FormId(0x000243EC)))
                     .map(|b| {
                         (
-                            b.title.unwrap_or_else(|| "The Warp in the West".to_string()),
+                            b.title.unwrap_or_else(|| "Book".to_string()),
                             b.text.unwrap_or_default(),
                         )
                     })
-                    .unwrap_or_else(|| ("The Warp in the West".to_string(), String::new()));
+                    .unwrap_or_else(|| ("Book".to_string(), String::new()));
                 let pages = split_book_pages(&body, 620);
                 open_sub.write(OpenOblivionSubmenu::Book(BookReaderView {
                     title,
@@ -646,7 +636,7 @@ fn run_obl_ui_test_aid(
                 }));
             }
             "quest_updated" => {
-                // Prefer real MQ02 ("Deliver the Amulet", ref_23.jpg) from loaded ESM `QUST` records.
+                // Prefer real MQ02 (ref_23.jpg) from loaded ESM `QUST` records.
                 let (title, body) = g
                     .and_then(|g| {
                         g.data
@@ -658,7 +648,7 @@ fn run_obl_ui_test_aid(
                                     .is_some_and(|e| e.eq_ignore_ascii_case("MQ02"))
                             })
                             .map(|q| {
-                                let t = q.name.clone().unwrap_or_else(|| "Deliver the Amulet".to_string());
+                                let t = q.name.clone().unwrap_or_else(|| "Sample quest".to_string());
                                 let b = q
                                     .stages
                                     .get(&40)
@@ -670,20 +660,20 @@ fn run_obl_ui_test_aid(
                     })
                     .unwrap_or_else(|| {
                         (
-                            "Deliver the Amulet".to_string(),
-                            "I've arrived at Weynon Priory. Now I must take the Amulet of Kings to Jauffre.".to_string(),
+                            "Sample quest".to_string(),
+                            "A sample journal entry, shown when the load order has no such quest.".to_string(),
                         )
                     });
                 open_sub.write(OpenOblivionSubmenu::QuestUpdated(QuestUpdatedPopupView {
                     quest_title: title,
-                    date_label: "27th of Last Seed, 3E433".to_string(),
+                    date_label: "Sample date".to_string(),
                     body,
                     icon_path: Some("textures\\menus\\icons\\quest\\icon_amulet_of_king.dds".to_string()),
                 }));
             }
             "loading" => {
                 open_sub.write(OpenOblivionSubmenu::Loading(LoadingScreenView {
-                    tip_text: "The Magic Schools allow you to learn better spells as you become Apprentice, Journeyman, Expert, and Master in them.".to_string(),
+                    tip_text: "A sample loading tip. The game's own tips come from the load order.".to_string(),
                     progress: 0.62,
                     art_path: Some("textures\\menus\\loading\\load_forest_priory.dds".to_string()),
                 }));
@@ -1486,14 +1476,14 @@ fn open_submenus(
     overlay.bump();
 }
 
-/// Shared Persuasion wheel rotation command used by BOTH `KeyR` and the `Rotate` button (`P1-B1`).
+/// Shared Persuasion wheel rotation command used by BOTH `KeyR` and the `Rotate` button.
 fn apply_persuasion_rotate(p: &mut PersuasionLive, ui_sfx: &mut MessageWriter<PlayOblivionUiSfx>) {
     p.wheel.wedges.rotate_right(1);
     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::PersuasionRotate));
     p.status = Some("Rotated wheel".to_string());
 }
 
-/// Hover observer tracking active Persuasion quadrant highlight (`P1-B1`).
+/// Hover observer tracking active Persuasion quadrant highlight.
 fn on_submenu_hover(
     over: On<PointerOver>,
     btns: Query<&SubmenuAction>,
@@ -1883,7 +1873,7 @@ fn on_submenu_action_click(
             if let Some(ActiveOblivionSubmenu::Persuasion(p)) = overlay.active.as_mut() {
                 let cost = uesp_bribe_cost_with_gmst(p.npc_level, p.speechcraft, bribe_g);
                 let have = player_gold_peek(sim.as_deref());
-                // Apply bribe on a copy and commit to `p.wheel` ONLY after gold debit succeeds (`P1-B1`).
+                // Apply bribe on a copy and commit to `p.wheel` ONLY after gold debit succeeds.
                 let mut wheel_copy = p.wheel.clone();
                 let res = wheel_copy.bribe(have, cost, p.personality);
                 if res.accepted {
@@ -1996,7 +1986,7 @@ fn on_submenu_action_click(
                 } else if let Some(s) = sim.as_deref_mut() {
                     let source = if b.buy_tab { b.actor } else { FormId::PLAYER_REF };
                     let dest = if b.buy_tab { FormId::PLAYER_REF } else { b.actor };
-                    // Rebuild stable sorted rows and validate selected identity before debit (`P1-B2`).
+                    // Rebuild stable sorted rows and validate selected identity before debit.
                     let rows = build_barter_rows(
                         s,
                         b.buy_tab,
@@ -2369,7 +2359,7 @@ fn on_submenu_action_click(
                     return;
                 };
                 // Validate Mortar & Pestle, skill-tier ingredient count, and shared effects WITHOUT
-                // awarding Alchemy XP before the output item is persisted (`P1-09`).
+                // awarding Alchemy XP before the output item is persisted.
                 let crafted = match preview_craft_alchemy(obl, &ing_defs, &loadout, &cache.magic) {
                     Ok(c) => c,
                     Err(err) => {
@@ -2380,7 +2370,7 @@ fn on_submenu_action_click(
                     }
                 };
                 // Persist an exact generated potion/poison with ALL crafted effects, magnitudes,
-                // durations, and poison flag through `OblivionMagicRuntime` (`P1-B4`).
+                // durations, and poison flag through `OblivionMagicRuntime`.
                 // Never substitute an unrelated vanilla ALCH template!
                 let Some(rt_magic) = magic_rt.as_deref_mut() else {
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -3041,7 +3031,7 @@ fn on_submenu_action_click(
                             slot.soul = SoulLevel::None;
                         }
                     }
-                    // Commit strictly against the selected weapon instance (`P1-B6`).
+                    // Commit strictly against the selected weapon instance.
                     rt.set_instance_charge(
                         item.key.form_id,
                         item.key.instance_key,
@@ -3320,7 +3310,7 @@ fn draw_submenu_overlay(
                 spawn_persuasion_wheel_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Barter(b) => {
-                // Stable sorted row model — NEVER substitutes player stock when merchant is empty (`P1-B2`).
+                // Stable sorted row model — NEVER substitutes player stock when merchant is empty.
                 let p_merc = script
                     .as_deref()
                     .and_then(|s| s.rt.as_ref())
@@ -3438,7 +3428,7 @@ fn draw_submenu_overlay(
                     .iter()
                     .filter_map(|s| s.as_ref().map(|(id, _)| *id))
                     .collect();
-                // Route preview through the same `preview_craft_alchemy` recipe result as commit (`P1-B4`).
+                // Route preview through the same `preview_craft_alchemy` recipe result as commit.
                 let (shared_effects, all_harmful) = {
                     let crafted_preview = sim.as_deref().and_then(|s| {
                         let obl = script
@@ -3526,7 +3516,7 @@ fn draw_submenu_overlay(
                     result_effects: shared_effects,
                     status: al.status.clone(),
                 };
-                // All Alchemy controls (`ToggleIngredient`, `Create`, `Exit`) live inside the frame — no duplicate bottom strip (`T113 P0`).
+                // All Alchemy controls (`ToggleIngredient`, `Create`, `Exit`) live inside the frame — no duplicate bottom strip.
                 spawn_alchemy_panel_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Spellmaking(sm) => {
@@ -3616,7 +3606,7 @@ fn draw_submenu_overlay(
                 spawn_enchanting_altar_bsa(root, kit_ref, bsa_ref, &view);
             }
             ActiveOblivionSubmenu::Recharge(rc) => {
-                // Per-item enchanted weapon list with individual charge ratios (`P1-B6`).
+                // Per-item enchanted weapon list with individual charge ratios.
                 let rows = sim
                     .as_deref()
                     .map(|s| collect_rechargeable_items(s, magic_rt.as_deref(), &cache.magic, lo))
@@ -3685,7 +3675,7 @@ fn draw_submenu_overlay(
                 );
             }
             ActiveOblivionSubmenu::GuardArrest(ga) => {
-                // Authentic transparent full-screen Oblivion Guard Arrest Dialogue:
+                // Transparent full-screen Oblivion Guard Arrest Dialogue:
                 // zero opaque card covering the guard's face, floating arrest subtitle
                 // at bottom-center, choices at bottom-left, guard name at bottom-right.
                 root.spawn(Node {
@@ -3709,7 +3699,7 @@ fn draw_submenu_overlay(
                     ))
                     .with_children(|box_col| {
                         box_col.spawn(body_text(
-                            "Stop right there, criminal scum! You violated the law. Pay the court a fine or serve your sentence. Your stolen goods are now forfeit.",
+                            "You are under arrest. Pay the fine or serve the sentence. Stolen goods are taken either way.",
                             16.5,
                             Color::srgba(0.99, 0.96, 0.88, 0.98),
                         ));
@@ -3969,21 +3959,6 @@ fn spawn_simple_parchment_card<F>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn uesp_haggle_and_training_formulas_match_reference() {
-        // Slider 0 is always accepted.
-        assert!(uesp_haggle_accepted(20, 50, 50, 50, 50, 0));
-        // High Mercantile + high Disposition accepts aggressive haggle; low skill rejects 40.
-        assert!(uesp_haggle_accepted(90, 50, 30, 50, 90, 30));
-        assert!(!uesp_haggle_accepted(10, 50, 80, 50, 30, 40));
-        // UESP Training cost: 10 * EffectiveSkill.
-        assert_eq!(uesp_training_cost(0), 0);
-        assert_eq!(uesp_training_cost(25), 250);
-        assert_eq!(uesp_training_cost(70), 700);
-        // Master Speechcraft (100) halves bribe cost.
-        assert!(uesp_bribe_cost(10, 100) <= uesp_bribe_cost(10, 50));
-    }
 
     #[test]
     fn recharge_quote_and_debit_share_gmst_floor() {

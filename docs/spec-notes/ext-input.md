@@ -45,14 +45,14 @@ EnableControl; DisableControl]:
 | 12 | Jump | | |
 | 13 | Toggle POV | | |
 
-NVForever's own controls (docs/spec-notes/controls.md) must map onto these numbers and
+TES4Forever's own controls (docs/spec-notes/controls.md) must map onto these numbers and
 onto scancodes for D6; the mapping is D6's design, not a parity question.
 
 ## 2. Reading input
 
 **IsKeyPressed** `IsKeyPressed scanCode[, ignoreStatus]`: 1 while that key is held. With
 `ignoreStatus` 2 it also counts a key disabled by DisableKey or DisableControl
-(xNVSE 6.4.5) [documented: IsKeyPressed; GetKeyPress notes]. NVForever tests bit 2, so
+(xNVSE 6.4.5) [documented: IsKeyPressed; GetKeyPress notes]. TES4Forever tests bit 2, so
 any value with that bit set (6, for instance) also counts disabled keys [hypothesis].
 
 **IsControlPressed** `IsControlPressed controlCode[, ignoreStatus]`: 1 while the key or

@@ -1,8 +1,8 @@
-//! Shared Gate-2 verified Oblivion BSA UI asset paths, dynamic runtime DDS cache,
+//! Shared Oblivion BSA UI asset paths `[hypothesis]`, dynamic runtime DDS cache,
 //! layout toggle (`Classic` vs `Remastered`), Tamrielic calendar formatter, live 3D
 //! character portrait camera helper, and real-BSA Bevy UI builders.
 //!
-//! Every DDS path constant in this file was empirically verified present in the official
+//! `[hypothesis]` Every DDS path constant in this file is taken to be present in the
 //! vanilla Oblivion BSAs (`Oblivion - Textures - Compressed.bsa`,
 //! `DLCShiveringIsles - Textures.bsa`) — zero guessed paths and zero binary assets
 //! copied or embedded in git (100% runtime VFS loading via `interface::texture`).
@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 // =============================================================================
-// Verified Gate-2 BSA DDS Constants (obl-w6-asset-manifest.md)
+// BSA DDS Constants [hypothesis]
 // =============================================================================
 
 pub mod paths {
@@ -415,7 +415,7 @@ pub struct OblivionBsaAssets {
 }
 
 impl OblivionBsaAssets {
-    /// Load any verified BSA DDS texture path once and cache the handle.
+    /// Load any BSA DDS texture path once and cache the handle.
     pub fn get(
         &mut self,
         path: &str,
@@ -440,7 +440,7 @@ impl OblivionBsaAssets {
         loaded
     }
 
-    /// Preload the core verified UI shell/tab/map/wheel/HUD textures once and emit
+    /// Preload the core UI shell/tab/map/wheel/HUD textures once and emit
     /// an affirmative Gate-4 log line confirming exact loaded vs missing counts.
     pub fn preload_core(
         &mut self,
@@ -566,7 +566,7 @@ impl OblivionBsaAssets {
 }
 
 // =============================================================================
-// Record Icon & Art Path Normalizers (100% Manifest-Verified)
+// Record Icon & Art Path Normalizers [hypothesis]
 // =============================================================================
 
 /// Normalize a TES4 `ICON` subrecord path into a lowercase `textures\menus\icons\...`
@@ -585,7 +585,7 @@ pub fn normalize_icon_path(raw: &str) -> String {
     }
 }
 
-/// Verified small skill icon DDS for all 21 Oblivion skills.
+/// Small skill icon DDS for all 21 Oblivion skills.
 pub fn skill_icon_path(name: &str) -> &'static str {
     match name.trim().to_ascii_lowercase().as_str() {
         "acrobatics" => "textures\\menus\\class\\attributes\\load_image_acrobatics_small.dds",
@@ -613,7 +613,7 @@ pub fn skill_icon_path(name: &str) -> &'static str {
     }
 }
 
-/// Verified attribute icon DDS for all 8 Oblivion attributes.
+/// Attribute icon DDS for all 8 Oblivion attributes.
 pub fn attribute_icon_path(name: &str) -> &'static str {
     match name.trim().to_ascii_lowercase().as_str() {
         "strength" => "textures\\menus\\stats\\stat_icon_large_strength.dds",
@@ -628,208 +628,52 @@ pub fn attribute_icon_path(name: &str) -> &'static str {
     }
 }
 
-/// Verified small birthsign icon DDS (`small_the_*.dds`).
+/// Small birthsign icon DDS (`small_the_*.dds`).
 pub fn birthsign_small_icon_path(name: &str) -> Option<&'static str> {
-    Some(match name.trim().to_ascii_lowercase().as_str() {
-        "the apprentice" | "apprentice" => "textures\\menus\\stats\\small_birthsign\\small_the_apprentice.dds",
-        "the atronach" | "atronach" => "textures\\menus\\stats\\small_birthsign\\small_the_atronach.dds",
-        "the lady" | "lady" => "textures\\menus\\stats\\small_birthsign\\small_the_lady.dds",
-        "the lord" | "lord" => "textures\\menus\\stats\\small_birthsign\\small_the_lord.dds",
-        "the lover" | "lover" => "textures\\menus\\stats\\small_birthsign\\small_the_lover.dds",
-        "the mage" | "mage" => "textures\\menus\\stats\\small_birthsign\\small_the_mage.dds",
-        "the ritual" | "ritual" => "textures\\menus\\stats\\small_birthsign\\small_the_ritual.dds",
-        "the serpent" | "serpent" => "textures\\menus\\stats\\small_birthsign\\small_the_serpent.dds",
-        "the shadow" | "shadow" => "textures\\menus\\stats\\small_birthsign\\small_the_shadow.dds",
-        "the steed" | "steed" => "textures\\menus\\stats\\small_birthsign\\small_the_steed.dds",
-        "the thief" | "thief" => "textures\\menus\\stats\\small_birthsign\\small_the_thief.dds",
-        "the tower" | "tower" => "textures\\menus\\stats\\small_birthsign\\small_the_tower.dds",
-        "the warrior" | "warrior" => "textures\\menus\\stats\\small_birthsign\\small_the_warrior.dds",
-        _ => return None,
-    })
+    // The icon is the record's own (`BSGN` `ICON`), not one picked here by an English
+    // name (#54): none until it is read from the record.
+    let _ = name;
+    None
 }
 
-/// Verified large birthsign illustration DDS for Chargen (`birthsign_the *.dds`).
+/// Large birthsign illustration DDS for Chargen (`birthsign_the *.dds`).
 pub fn birthsign_large_icon_path(name: &str) -> Option<&'static str> {
-    Some(match name.trim().to_ascii_lowercase().as_str() {
-        "the apprentice" | "apprentice" => "textures\\menus\\birthsign\\birthsign_the apprentice.dds",
-        "the atronach" | "atronach" => "textures\\menus\\birthsign\\birthsign_the atronach.dds",
-        "the lady" | "lady" => "textures\\menus\\birthsign\\birthsign_the lady.dds",
-        "the lord" | "lord" => "textures\\menus\\birthsign\\birthsign_the lord.dds",
-        "the lover" | "lover" => "textures\\menus\\birthsign\\birthsign_the lover.dds",
-        "the mage" | "mage" => "textures\\menus\\birthsign\\birthsign_the mage.dds",
-        "the ritual" | "ritual" => "textures\\menus\\birthsign\\birthsign_the ritual.dds",
-        "the serpent" | "serpent" => "textures\\menus\\birthsign\\birthsign_the serpent.dds",
-        "the shadow" | "shadow" => "textures\\menus\\birthsign\\birthsign_the shadow.dds",
-        "the steed" | "steed" => "textures\\menus\\birthsign\\birthsign_the steed.dds",
-        "the thief" | "thief" => "textures\\menus\\birthsign\\birthsign_the thief.dds",
-        "the tower" | "tower" => "textures\\menus\\birthsign\\birthsign_the tower.dds",
-        "the warrior" | "warrior" => "textures\\menus\\birthsign\\birthsign_the warrior.dds",
-        _ => return None,
-    })
+    // See `birthsign_small_icon_path` (#54).
+    let _ = name;
+    None
 }
 
-/// Verified small class icon DDS (`small_*.dds`).
+/// Small class icon DDS (`small_*.dds`).
 pub fn class_small_icon_path(name: &str) -> Option<&'static str> {
-    Some(match name.trim().to_ascii_lowercase().as_str() {
-        "acrobat" => "textures\\menus\\stats\\small_class\\small_acrobat.dds",
-        "agent" => "textures\\menus\\stats\\small_class\\small_agent.dds",
-        "archer" => "textures\\menus\\stats\\small_class\\small_archer.dds",
-        "assassin" => "textures\\menus\\stats\\small_class\\small_assassin.dds",
-        "barbarian" => "textures\\menus\\stats\\small_class\\small_barbarian.dds",
-        "bard" => "textures\\menus\\stats\\small_class\\small_bard.dds",
-        "battlemage" => "textures\\menus\\stats\\small_class\\small_battlemage.dds",
-        "crusader" => "textures\\menus\\stats\\small_class\\small_crusader.dds",
-        "healer" => "textures\\menus\\stats\\small_class\\small_healer.dds",
-        "knight" => "textures\\menus\\stats\\small_class\\small_knight.dds",
-        "mage" => "textures\\menus\\stats\\small_class\\small_mage.dds",
-        "monk" => "textures\\menus\\stats\\small_class\\small_monk.dds",
-        "nightblade" => "textures\\menus\\stats\\small_class\\small_nightblade.dds",
-        "pilgrim" => "textures\\menus\\stats\\small_class\\small_pilgrim.dds",
-        "rogue" => "textures\\menus\\stats\\small_class\\small_rogue.dds",
-        "scout" => "textures\\menus\\stats\\small_class\\small_scout.dds",
-        "sorcerer" => "textures\\menus\\stats\\small_class\\small_sorcerer.dds",
-        "spellsword" => "textures\\menus\\stats\\small_class\\small_spellsword.dds",
-        "thief" => "textures\\menus\\stats\\small_class\\small_thief.dds",
-        "warrior" => "textures\\menus\\stats\\small_class\\small_warrior.dds",
-        "witchhunter" => "textures\\menus\\stats\\small_class\\small_witchhunter.dds",
-        _ => return None,
-    })
+    // The icon is the record's own (`CLAS` `ICON`), not one picked here by an English
+    // name (#54): none until it is read from the record.
+    let _ = name;
+    None
 }
 
-/// Verified spell / magic-effect icon DDS from manifest.
+/// Spell / magic-effect icon DDS.
 pub fn magic_effect_icon_path(effect_name: &str, school: MagicSchool) -> &'static str {
-    let e = effect_name.to_ascii_lowercase();
-    if e.contains("fire damage") || e.contains("flare") {
-        "textures\\menus\\icons\\magic\\destruction_icons\\fire_damage.dds"
-    } else if e.contains("frost damage") {
-        "textures\\menus\\icons\\magic\\destruction_icons\\frost_damage.dds"
-    } else if e.contains("shock damage") {
-        "textures\\menus\\icons\\magic\\destruction_icons\\shock_damage.dds"
-    } else if e.contains("poison") {
-        "textures\\menus\\icons\\magic\\destruction_icons\\poison_damage.dds"
-    } else if e.contains("drain") {
-        "textures\\menus\\icons\\magic\\destruction_icons\\drain_damage.dds"
-    } else if e.contains("weakness") {
-        "textures\\menus\\icons\\magic\\destruction_icons\\weakness_damage.dds"
-    } else if e.contains("disintegrate") {
-        "textures\\menus\\icons\\magic\\destruction_icons\\disintegrate_damage.dds"
-    } else if e.contains("absorb") {
-        "textures\\menus\\icons\\magic\\restoration_icons\\absorb_restoration.dds"
-    } else if e.contains("restore") || e.contains("heal") {
-        "textures\\menus\\icons\\magic\\restoration_icons\\restore_restoration.dds"
-    } else if e.contains("fortify") {
-        "textures\\menus\\icons\\magic\\restoration_icons\\fortify_restoration.dds"
-    } else if e.contains("cure") {
-        "textures\\menus\\icons\\magic\\restoration_icons\\cure_restoration.dds"
-    } else if e.contains("resist") {
-        "textures\\menus\\icons\\magic\\restoration_icons\\resist_restoration.dds"
-    } else if e.contains("feather") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\feather_alteration.dds"
-    } else if e.contains("burden") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\burden_alteration.dds"
-    } else if e.contains("open") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\open_alteration.dds"
-    } else if e.contains("lock") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\lock_alteration.dds"
-    } else if e.contains("fire shield") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\fire_shield_alteration.dds"
-    } else if e.contains("frost shield") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\frost_shield_alteration.dds"
-    } else if e.contains("lightning shield") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\lightning_shield_alteration.dds"
-    } else if e.contains("shield") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\shield_alteration.dds"
-    } else if e.contains("water breathing") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\water_breathing_alteration.dds"
-    } else if e.contains("water walking") {
-        "textures\\menus\\icons\\magic\\alteration_icons\\water_walking_alteration.dds"
-    } else if e.contains("chameleon") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\chameleon_illusion.dds"
-    } else if e.contains("invisib") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\invisibility_illusion.dds"
-    } else if e.contains("calm") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\calm_illusion.dds"
-    } else if e.contains("charm") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\charm_illusion.dds"
-    } else if e.contains("frenzy") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\frenzy_illusion.dds"
-    } else if e.contains("paralyz") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\paralyze_illusion.dds"
-    } else if e.contains("night eye") || e.contains("night-eye") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\night_eye_illusion.dds"
-    } else if e.contains("light") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\light_eye_illusion.dds"
-    } else if e.contains("silence") {
-        "textures\\menus\\icons\\magic\\illusion_icons\\silence_illusion.dds"
-    } else if e.contains("detect life") {
-        "textures\\menus\\icons\\magic\\mysticism_icons\\detect_life_mysticism.dds"
-    } else if e.contains("dispel") {
-        "textures\\menus\\icons\\magic\\mysticism_icons\\dispel_mysticism.dds"
-    } else if e.contains("soul trap") {
-        "textures\\menus\\icons\\magic\\mysticism_icons\\soul_trap_mysticism.dds"
-    } else if e.contains("reflect") {
-        "textures\\menus\\icons\\magic\\mysticism_icons\\reflect_mysticism.dds"
-    } else if e.contains("telekinesis") {
-        "textures\\menus\\icons\\magic\\mysticism_icons\\telekinesis_mysticism.dds"
-    } else if e.contains("bound ") {
-        if e.contains("cuirass") || e.contains("helmet") || e.contains("greaves") || e.contains("boots") || e.contains("gauntlet") || e.contains("shield") {
-            "textures\\menus\\icons\\magic\\conjuration_icons\\bound_armor_conjuration.dds"
-        } else {
-            "textures\\menus\\icons\\magic\\conjuration_icons\\bound_weapon_conjuration.dds"
-        }
-    } else if e.contains("summon ") {
-        "textures\\menus\\icons\\magic\\conjuration_icons\\dremora_conjuration.dds"
-    } else if e.contains("turn undead") {
-        "textures\\menus\\icons\\magic\\conjuration_icons\\turn_undead_conjuration.dds"
-    } else {
-        match school {
-            MagicSchool::Alteration => "textures\\menus\\icons\\magic\\alternation_icon00.dds",
-            MagicSchool::Conjuration => "textures\\menus\\icons\\magic\\conjuration_icon00.dds",
-            MagicSchool::Destruction => "textures\\menus\\icons\\magic\\destructive_icon00.dds",
-            MagicSchool::Illusion => "textures\\menus\\icons\\magic\\illusion_icon00.dds",
-            MagicSchool::Mysticism => "textures\\menus\\icons\\magic\\mysticism_icon00.dds",
-            MagicSchool::Restoration => "textures\\menus\\icons\\magic\\restoration_icon00.dds",
-        }
+    // The icon is the effect record's own (`MGEF` `ICON`). It was picked here by English
+    // words in the effect's name (#54); until the record's is read it is the school's.
+    let _ = effect_name;
+    match school {
+        MagicSchool::Alteration => "textures\\menus\\icons\\magic\\alternation_icon00.dds",
+        MagicSchool::Conjuration => "textures\\menus\\icons\\magic\\conjuration_icon00.dds",
+        MagicSchool::Destruction => "textures\\menus\\icons\\magic\\destructive_icon00.dds",
+        MagicSchool::Illusion => "textures\\menus\\icons\\magic\\illusion_icon00.dds",
+        MagicSchool::Mysticism => "textures\\menus\\icons\\magic\\mysticism_icon00.dds",
+        MagicSchool::Restoration => "textures\\menus\\icons\\magic\\restoration_icon00.dds",
     }
 }
 
-/// Verified quest icon fallback when a quest record does not specify `ICON`.
+/// The icon for a quest whose record names none. It was chosen by English words in the quest's
+/// title (#29); now it is always the general one.
 pub fn quest_fallback_icon_path(title: &str) -> &'static str {
-    let t = title.to_ascii_lowercase();
-    if t.contains("amulet") || t.contains("tutorial") || t.contains("deliver") {
-        "textures\\menus\\icons\\quest\\icon_amulet_of_king.dds"
-    } else if t.contains("dark brotherhood") || t.contains("murder") || t.contains("lucien") {
-        "textures\\menus\\icons\\quest\\icon_dark_brotherhood.dds"
-    } else if t.contains("thieves") || t.contains("gray fox") {
-        "textures\\menus\\icons\\quest\\icon_thieves_guild.dds"
-    } else if t.contains("fighters") {
-        "textures\\menus\\icons\\quest\\icon_fighters_guild.dds"
-    } else if t.contains("mage") || t.contains("recommendation") || t.contains("arcane") {
-        "textures\\menus\\icons\\quest\\icon_mages_guild.dds"
-    } else if t.contains("arena") {
-        "textures\\menus\\icons\\quest\\icon_arena.dds"
-    } else if t.contains("kvatch") {
-        "textures\\menus\\icons\\quest\\icon_kvatch.dds"
-    } else if t.contains("oblivion") || t.contains("gate") || t.contains("siege") {
-        "textures\\menus\\icons\\quest\\icon_oblivion_gate.dds"
-    } else if t.contains("bruma") {
-        "textures\\menus\\icons\\quest\\icon_bruma.dds"
-    } else if t.contains("imperial") || t.contains("coin") {
-        "textures\\menus\\icons\\quest\\icon_imperial_city.dds"
-    } else if t.contains("leyawiin") {
-        "textures\\menus\\icons\\quest\\icon_leyawiin.dds"
-    } else if t.contains("weynon") {
-        "textures\\menus\\icons\\quest\\icon_weynon_priory.dds"
-    } else if t.contains("mythic dawn") || t.contains("dagon") {
-        "textures\\menus\\icons\\quest\\icon_mythic_dawn.dds"
-    } else if t.contains("daedra") || t.contains("shrine") {
-        "textures\\menus\\icons\\quest\\icon_daedra.dds"
-    } else {
-        "textures\\menus\\icons\\quest\\icon_miscellaneous.dds"
-    }
+    let _ = title;
+    "textures\\menus\\icons\\quest\\icon_miscellaneous.dds"
 }
 
-/// Verified world map marker icon DDS from TES4 `REFR.TNAM` marker type byte
+/// World map marker icon DDS from TES4 `REFR.TNAM` marker type byte
 /// (`1=Camp`, `2=Cave`, `3=City`, `4=Elven Ruin`, `5=Fort Ruin`, `6=Mine`, `7=Landmark`,
 /// `8=Tavern`, `9=Settlement`, `10=Daedric Shrine`, `11=Oblivion Gate`) with fallback to
 /// [`map_marker_icon_path`] only when `kind == 0` (None/unspecified).
@@ -850,32 +694,12 @@ pub fn map_marker_icon_path_for_tnam(kind: u8, name_fallback: &str, discovered: 
     }
 }
 
-/// Verified world map marker icon DDS (name-hint fallback when `REFR.TNAM` is absent/0).
+/// World map marker icon DDS (name-hint fallback when `REFR.TNAM` is absent/0).
 pub fn map_marker_icon_path(kind_hint: &str, discovered: bool) -> &'static str {
-    let k = kind_hint.to_ascii_lowercase();
-    if k.contains("oblivion gate") || (k.contains("gate") && k.contains("oblivion")) {
-        paths::MAP_OBLIVION_GATE
-    } else if k.contains("city") || k.contains("imperial") || k.contains("bruma") || k.contains("anvil") || k.contains("chorrol") || k.contains("skingrad") || k.contains("cheydinhal") || k.contains("bravil") || k.contains("leyawiin") || k.contains("kvatch") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_city.dds" } else { "textures\\menus\\map\\world\\world_map_icon_city_inactive.dds" }
-    } else if k.contains("cave") || k.contains("grotto") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_cave.dds" } else { "textures\\menus\\map\\world\\world_map_icon_cave_inactive.dds" }
-    } else if k.contains("fort") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_fort_ruin.dds" } else { "textures\\menus\\map\\world\\world_map_icon_fort_ruin_inactive.dds" }
-    } else if k.contains("ruin") || k.contains("ayleid") || k.contains("welkynd") || k.contains("vilverin") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_elven_ruin.dds" } else { "textures\\menus\\map\\world\\world_map_icon_elven_ruin_inactive.dds" }
-    } else if k.contains("shrine") || k.contains("daedr") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_daedric_shrine.dds" } else { "textures\\menus\\map\\world\\world_map_icon_daedric_shrine_inactive.dds" }
-    } else if k.contains("mine") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_mine.dds" } else { "textures\\menus\\map\\world\\world_map_icon_mine_inactive.dds" }
-    } else if k.contains("peak") || k.contains("mountain") || k.contains("rock") || k.contains("landmark") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_mountain_peak.dds" } else { "textures\\menus\\map\\world\\world_map_icon_mountain_peak_inactive.dds" }
-    } else if k.contains("inn") || k.contains("tavern") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_tavern.dds" } else { "textures\\menus\\map\\world\\world_map_icon_tavern_inactive.dds" }
-    } else if k.contains("camp") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_camp.dds" } else { "textures\\menus\\map\\world\\world_map_icon_camp_inactive.dds" }
-    } else if k.contains("settlement") || k.contains("priory") || k.contains("farm") || k.contains("abbey") {
-        if discovered { "textures\\menus\\map\\world\\world_map_icon_settlement.dds" } else { "textures\\menus\\map\\world\\world_map_icon_settlement_inactive.dds" }
-    } else if discovered {
+    // A marker whose record gives no kind gets the general icon. It was guessed from
+    // English words and place names in the marker's name (#54).
+    let _ = kind_hint;
+    if discovered {
         "textures\\menus\\map\\world\\world_map_icon_door.dds"
     } else {
         "textures\\menus\\map\\world\\world_map_icon_door_inactive.dds"
@@ -902,7 +726,7 @@ pub const TAMRIEL_MONTHS: [&str; 12] = [
 ];
 
 /// Format a TES4 calendar timestamp (`year`, `month` 1-based, `day` 1-based, `hour_f` 0..24)
-/// into authentic Oblivion style: `"Last Seed 27, 3E433 12:04 pm"`.
+/// into Oblivion style `[hypothesis]`: `"Last Seed 27, 3E433 12:04 pm"`.
 pub fn format_tamrielic_date(year: i32, month: u32, day: u32, hour_f: f32) -> String {
     let m_idx = month.saturating_sub(1).min(11) as usize;
     let m_name = TAMRIEL_MONTHS[m_idx];
@@ -925,7 +749,7 @@ pub fn format_tamrielic_date(year: i32, month: u32, day: u32, hour_f: f32) -> St
 // =============================================================================
 
 /// Classic left-book portrait: full-body 3/4 stance framed cleanly across the right side
-/// on widescreen without clipping boots/head or letting weapons cross the face (`T115`).
+/// on widescreen without clipping boots/head or letting weapons cross the face.
 pub const PORTRAIT_CLASSIC: Portrait = Portrait {
     yaw: -0.14,
     distance: 152.0,
@@ -934,7 +758,7 @@ pub const PORTRAIT_CLASSIC: Portrait = Portrait {
     shift: 54.0,
 };
 
-/// Remastered layout portrait: open 3/4 guard crop framed cleanly beside the right panel (`T115`).
+/// Remastered layout portrait: open 3/4 guard crop framed cleanly beside the right panel.
 pub const PORTRAIT_REMASTERED: Portrait = Portrait {
     yaw: -0.16,
     distance: 92.0,
@@ -1045,8 +869,7 @@ pub fn spawn_bsa_nine_slice<F>(
     });
 }
 
-/// [observed: Oblivion - Textures - Compressed.bsa, menus/shared and
-/// menus/container] nonzero alpha extents, including both brass ends.
+/// [hypothesis] nonzero alpha extents, including both brass ends.
 pub(super) fn button_rect(path: &str) -> Option<Rect> {
     let (width, height) = match path {
         paths::BUTTON_LONG_OFF | paths::CONT_BTN_LONG_OFF => (177.0, 44.0),

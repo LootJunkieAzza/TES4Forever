@@ -187,7 +187,7 @@ read the same way.
 
 [observed: read-only inspection of Megaton Illuminated TTW v7
 (`Megaton Illuminated.esp`) shipped SCPT 0x000808 through the plugin's record
-and NVForever's bytecode decoder; no third-party DLL, PDB, or source consulted]
+and TES4Forever's bytecode decoder; no third-party DLL, PDB, or source consulted]
 The unit has classic calls with a length-prefixed string followed by tagged
 arguments (PrintToConsole, FileExists, AuxiliaryVariableSetFloat,
 EditorIDToFormID), two length-prefixed strings (GetINIFloat), and classic tagged
@@ -199,7 +199,7 @@ compiled game-script records.
 [hypothesis] The same layout holds for every extender command; [observed] for
 the eleven Megaton calls above.
 
-[design] NVForever chooses to decode classic extender calls with it: the
+[design] TES4Forever chooses to decode classic extender calls with it: the
 opcode catalogue supplies the command name and the function catalogue
 supplies the string positions. Each declared string is length-prefixed. Other
 operands, including additional format arguments, use the classic value tags.
@@ -217,7 +217,7 @@ unresolved explicit receiver keeps its VM error, an empty explicit receiver
 returns zero, and a malformed parameter follows the VM's strict or lenient
 policy. An unresolved remote assignment in the source remains a compile error.
 
-[design] NVForever also decodes shipped `0x000D` `Begin Function` blocks whose
+[design] TES4Forever also decodes shipped `0x000D` `Begin Function` blocks whose
 parameter payload matches the observed `0x01` layout above (with non-zero,
 non-duplicate, non-overlapping indices that are declared in `SLSD` when unit
 metadata is supplied via `decode_unit`) into `ir::FUNCTION_BLOCK` (`0x7F00`) and

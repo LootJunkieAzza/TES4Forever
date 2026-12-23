@@ -278,7 +278,7 @@ fn run_obl_desktop_ui_aid(
         let name = sim
             .and_then(|s| s.name(vid).map(|n| n.into_owned()))
             .filter(|n| !n.trim().is_empty())
-            .unwrap_or_else(|| "Velus Hosidius".to_string());
+            .unwrap_or_else(|| "Merchant".to_string());
         (vid, name)
     };
     for (secs, screen) in aid.pending.clone() {
@@ -345,19 +345,18 @@ fn run_obl_desktop_ui_aid(
             "long_toast" => {
                 if let Some(queue) = corner.as_deref_mut() {
                     queue.show_now(nvf_play::script_events::Note {
-                        text: "Quest Updated: Deliver the Amulet of Kings to Jauffre at Weynon Priory and tell him what happened in the Imperial Prison.".into(),
+                        text: "A sample long notice for the corner message: long enough to wrap over several lines and stay on screen for a while.".into(),
                         seconds: Some(6.0),
                         ..default()
                     });
                 }
             }
-            "race_only" | "birthsign" | "class" | "sewer_review" => {
+            "race_only" | "birthsign" | "class" => {
                 use fnv_game::oblivion_chargen::OblivionMenuKind;
                 if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
                     let kind = match screen.as_str() {
                         "birthsign" => OblivionMenuKind::BirthsignMenu,
                         "class" => OblivionMenuKind::ClassMenu,
-                        "sewer_review" => OblivionMenuKind::SewerExitReview,
                         _ => OblivionMenuKind::RaceMenu,
                     };
                     let _ = fnv_game::oblivion_chargen::enqueue_oblivion_menu(&mut rt.game, kind);

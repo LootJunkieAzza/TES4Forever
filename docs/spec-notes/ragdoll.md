@@ -118,7 +118,7 @@ and a `pivot`; `min_angle`, `max_angle`, `max_friction`. `perp2` is axis × `per
   957), up to 10 on a few (the human pelvis); restitution 0.8 [observed]. The GECK wiki
   says of restitution "near nonfunctional in New Vegas" [documented: Ragdoll Template].
 
-## 4. What NVForever does [design unless tagged]
+## 4. What TES4Forever does [design unless tagged]
 
 **When.** An actor that dies becomes a ragdoll at once when its skeleton has at least
 two bodies and a joint and the physics cell under it is loaded: its animation stops and
@@ -433,7 +433,7 @@ actor <id>: <why>; shown dead without it: <how>`. Test aid: `NVF_PLAY_TEST_RAGDO
 FormIDs, comma-separated>` refuses those actors' builds as if they had failed (smoke scenario
 `ragdoll-fail-laid-out`).
 
-**Checked** [observed 2026-10-10, `nvforever --cell Goodsprings --play` driven by the
+**Checked** [observed 2026-10-10, `tes4forever --cell Goodsprings --play` driven by the
 test aids (`NVF_PLAY_TEST_FACE`, `aimnpc`, `fire`, `aimcorpse`), exit 0, "run finished";
 screenshots kept privately]:
 
@@ -524,7 +524,7 @@ Observational (not a lab scenario), like `collide survey`.
   what happens with a missing file [the last presumably nothing: hypothesis, since every
   power armour corpse names one].
 
-### What NVForever does [design unless tagged]
+### What TES4Forever does [design unless tagged]
 
 - `fnv_collide::ragdoll::template` reads the bhkRagdollTemplate of a decoded `.rdt` and
   its bones (`schemas/nif/havok.json` has the two blocks); `Ragdoll::apply_template`
@@ -607,7 +607,7 @@ heights read for 30 s.
 - Trap for later jobs: scans for created items must keep to the player's surroundings
   (`GetDistance player`); the save holds dropped weapons of the same bases kilometres away.
 
-### What NVForever does
+### What TES4Forever does
 
 - **What floats** (`crates/fnv-phys/src/buoyancy.rs`): ragdoll bodies and gore pieces,
   the owner's choice, unlike the original; a loose item (a dynamic placed or dropped

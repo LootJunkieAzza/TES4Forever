@@ -1,4 +1,4 @@
-# The dialogue screen in `nvforever --play` (step D4)
+# The dialogue screen in `tes4forever --play` (step D4)
 
 Status 2026-10-10: built on `claude/dialogue-screen` (#122); the owner's decisions on it
 (one pause switch for all menus, the debug switch) on `claude/menu-pause`, §6.1; the two
@@ -7,7 +7,7 @@ turning to each other in a conversation (step D7) on `claude/dialogue-facing`, �
 (`crates/fnv-game/src/dialogue.rs`, docs/spec-notes/dialogue.md §4–§6). This note is the
 engine side: `engine/nvf-play/src/dialogue.rs`.
 
-The keys are NVForever's own. The menu is drawn as the original's since 2026-10-11
+The keys are TES4Forever's own. The menu is drawn as the original's since 2026-10-11
 (`dialogue_menu.rs`, docs/spec-notes/dialogue-menu.md); nothing here is a claim about the
 original unless it carries a tag.
 
@@ -231,7 +231,7 @@ the first time and resumes at the second, as Esc would.
 
 ## 5. The unattended intro with real conversations
 
-`nvforever --data <Data> --play --new-game --no-voice --run-seconds 360` with
+`tes4forever --data <Data> --play --new-game --no-voice --run-seconds 360` with
 `NVF_PLAY_TEST_SCRIPT_MENUS=1` and
 
 ```
@@ -411,7 +411,7 @@ conversation is open (`Game::dialogue` is set: E on an actor, a script's
 sets no conversation. Since 2026-10-11 a line said *to someone* (SayTo, a hello, a line
 between two actors) turns the speaker to its listener: §9.
 
-**The angles and timings in §8.1–8.3 are NVForever's design choices**, not the
+**The angles and timings in §8.1–8.3 are TES4Forever's design choices**, not the
 original's values, unless a line carries another tag. What is known of the original is
 §8.5.
 
@@ -565,13 +565,13 @@ original's values, unless a line carries another tag. What is known of the origi
 
 ### 8.4 Switches, test aid, log
 
-- `nvforever --no-dialogue-look`: the actor does not turn; nor does the view, unless the
+- `tes4forever --no-dialogue-look`: the actor does not turn; nor does the view, unless the
   close-up (`dialogue-zoom`, on by default) takes the conversation: then the view turns
   onto the speaker's face and follows it as with the turning on (§8.8; since 2026-11-30).
-- `nvforever --dialogue-recentre`: the view comes back onto the actor each time the
+- `tes4forever --dialogue-recentre`: the view comes back onto the actor each time the
   choices appear (off by default; `--no-dialogue-recentre` is still accepted and does
   nothing).
-- `nvforever --no-dialogue-zoom`: no close-up and no blur (§8.8).
+- `tes4forever --no-dialogue-zoom`: no close-up and no blur (§8.8).
 - No switch for the zoom's lock: the zoom is the lock (§8.2, owner decision 2026-11-13).
 - Cursor transition guard [design, #2254; `player::DialogueMouseGuard`]: in dialogue,
   motion on a mouse-look capture transition and the next input frame is ignored;
@@ -657,7 +657,7 @@ From the owner's GECK wiki export unless tagged otherwise; nothing here was capt
     when it is close behind him; the speaker stays sharp. That fits a depth of field
     focused on the speaker [hypothesis]. In one view the whole picture also looks dimmer;
     not explained, left out.
-  What NVForever does with this: §8.8.
+  What TES4Forever does with this: §8.8.
 
 ### 8.6 Checks (2026-10-10)
 
@@ -938,8 +938,8 @@ there, which could leave the speaker out of the picture.
 
 The original holds the view on the speaker's face, with mouse look and the camera's zoom
 off, until the conversation ends [observed: as the issue describes the original, #6623].
-NVForever offers more as an option (`dialogue-free-camera`, Gameplay › Dialogue, after
-"Close In on the Speaker"; `nvforever --dialogue-free-camera`), in
+TES4Forever offers more as an option (`dialogue-free-camera`, Gameplay › Dialogue, after
+"Close In on the Speaker"; `tes4forever --dialogue-free-camera`), in
 `engine/nvf-play/src/dialogue_orbit.rs`. Every number here is a design choice.
 
 - **Over the close-up only**: the camera can be moved while the close-up holds the view

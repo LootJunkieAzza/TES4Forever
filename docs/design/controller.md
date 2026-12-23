@@ -27,7 +27,7 @@ SDL 2.26+ CRC16-tagged entries), then firmware-version-masked `(bus, vid, pid)`
 (`bytes[12..14]` zeroed, preferring wildcard version `0` else nearest firmware revision)
 for standard hardware VID/PID GUIDs (non-zero VID/PID, zero reserved and driver-signature
 bytes). Players can override or add mappings without rebuilding by placing a
-`gamecontrollerdb.txt` file in NVForever's home directory (`TES4FOREVER_HOME`, beside
+`gamecontrollerdb.txt` file in TES4Forever's home directory (`TES4FOREVER_HOME`, beside
 `TES4Forever.ini`), or via the standard `SDL_GAMECONTROLLERCONFIG_FILE` and
 `SDL_GAMECONTROLLERCONFIG` environment variables (precedence: bundled DB < home
 `gamecontrollerdb.txt` < `SDL_GAMECONTROLLERCONFIG_FILE` < `SDL_GAMECONTROLLERCONFIG`;
@@ -349,7 +349,7 @@ modifier; each is taken once every button is up. A stick direction is taken at o
   [design; observed: buckallobill, in game: B left Settings from a sub menu instead of
   stepping back; smoke `pause-menu-pad-back`].
 - Each menu's own buttons follow the original's menu files (`_xbox_button` of the button
-  tiles [documented: the vanilla menu files]) and press the key NVForever's menu gives
+  tiles [documented: the vanilla menu files]) and press the key TES4Forever's menu gives
   that control (`pad::menu_buttons`, keyed by the open menu's MenuMode code); a menu's
   own button wins over the shared ones above (#1393):
 
@@ -379,8 +379,8 @@ modifier; each is taken once every button is up. A stick direction is taken at o
   | Pause menu [design, #1662] | X Delete (a save on the Load page, a binding on the Controls tab) |
   | Pip-Boy STATS, RAD view [design, #1662] | A RadAway (not used from the page, as its key), X Rad-X |
 
-  Caravan has no menu file read yet and poker and the pause menu are NVForever's own,
-  so those buttons are NVForever's, following the other card games (A the main action,
+  Caravan has no menu file read yet and poker and the pause menu are TES4Forever's own,
+  so those buttons are TES4Forever's, following the other card games (A the main action,
   Y and X the next, B leave). A minigame's help box rests the minigame's own buttons, so
   A (Enter) and B (Esc) close it as its keys do (blackjack's A is otherwise its F)
   (`pad::MenuPages`, `pad::HELP_PAGE`). Poker and the pause menu have no MenuMode code
@@ -419,7 +419,7 @@ modifier; each is taken once every button is up. A stick direction is taken at o
   `scroll_pane`, docs/spec-notes/pipboy.md §5.3).
 - The prompt under the crosshair names the Activate control's own key ("E)") or, with a
   controller, its button ("A)") (`Bindings::prompt`). The original shows the button's
-  picture there (`&xbuttona;`, `general_button_a.dds`): NVForever draws its own for the
+  picture there (`&xbuttona;`, `general_button_a.dds`): TES4Forever draws its own for the
   four face buttons under the PlayStation names (§3a), and letters stand in for the rest.
 - **Menu hints follow the device** (#1662). Every hint names the key its menu answers
   ("Take All R)", "Close [E]") or, with a controller, the button that presses that key
@@ -441,7 +441,7 @@ modifier; each is taken once every button is up. A stick direction is taken at o
   (the container, barter and Pip-Boy pages) take the new names at their next redraw.
   Not followed: the hint words the tiled Wait/Sleep, tutorial and message menus take
   from their files' `_PCButtonText` (opt-in `[UI] TileMenus`), and the original's own
-  button pictures (NVForever draws its own glyphs in their place, §3a).
+  button pictures (TES4Forever draws its own glyphs in their place, §3a).
 - **The mouse pointer sleeps with the controller** [design, #2310; whether the original
   hides its pointer with a controller is a hypothesis not checked]. With Input Device =
   Controller the window's pointer is hidden in every menu, box and conversation
@@ -467,7 +467,7 @@ modifier; each is taken once every button is up. A stick direction is taken at o
 ## 3a. PlayStation names (#1452)
 
 The original shows only Xbox button pictures; a PlayStation controller's names are
-NVForever's own [design, #1452]:
+TES4Forever's own [design, #1452]:
 
 - **Which names.** The settings page's Button style (registered in the Controller group,
   shown on the Controls tab with a controller as the input device; `button-style` in
@@ -486,7 +486,7 @@ NVForever's own [design, #1452]:
 - **The INI keeps the Xbox names** (`[Controller] Jump=Y`) whatever the style, so every
   existing TES4Forever.ini keeps loading and an INI does not change when the pad does;
   the rebinding log names them so too.
-- **Glyphs**: NVForever draws its own Cross, Circle, Square and Triangle — a solid cross
+- **Glyphs**: TES4Forever draws its own Cross, Circle, Square and Triangle — a solid cross
   and three ring outlines — computed at start into small pictures (`pad::Glyph`, nothing
   from the game's or Sony's art). The eight labelled buttons are drawn as an amber capsule
   ring (L1/R1/L2/R2/Select/Start) or a circle knob (L3/R3) with the label written inside in
@@ -531,7 +531,7 @@ Built in `engine/nvf-play/src/aim_assist.rs` (#1196, #1197). Controller only: wi
 Keyboard and Mouse chosen nothing changes, and the mouse never gets either part. All of it
 is [design] (combat is not a parity target): the original's auto aim (`fAutoAim*`) bends
 shots toward a target near the crosshair and leaves the view alone [documented: GECK wiki
-"Auto Aim Settings", owner's export]; NVForever takes its range and on-target area from
+"Auto Aim Settings", owner's export]; TES4Forever takes its range and on-target area from
 those settings so a mod that changes them changes this too.
 
 - **The target**, shared by both parts: a living actor drawn now, hostile to the player
@@ -564,7 +564,7 @@ those settings so a mod that changes them changes this too.
 ## 6. Not built yet
 
 - The original's own button pictures from `Interface\Shared\Button\` in place of letters
-  (NVForever draws its own glyphs instead, §3a).
+  (TES4Forever draws its own glyphs instead, §3a).
 - [hypothesis, #2312] The original's controller slot-selection method remains unknown
   (observer check 211); the provisional D-pad stepping rule is built (§3).
 - The tiled menus' remaining file hints following the device (§3); ITEMS Hotkey's

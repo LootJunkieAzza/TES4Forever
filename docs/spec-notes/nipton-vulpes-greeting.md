@@ -56,7 +56,7 @@ The Nipton scene runs from VNiptonCodeBox (REFR 0x0016B097, base vNiptonCodeHold
 So the forced greeting starts with the player at most about 930 units (600 + 327) from the
 objective's marker, in front of the town hall. A player who walks up to Vulpes and talks to
 him first, at the meeting point 545 units from the marker, gets the same greeting lines.
-Either way the objective ticks there, before the player goes into the building. NVForever
+Either way the objective ticks there, before the player goes into the building. TES4Forever
 runs these records as written. The smoke scenario `nipton-vulpes-recon-objective` checks
 that the greeting does not start from the south road's trigger, and that it starts at
 0x0016B095 and completes the objective. In its first run, Vulpes was enabled and walked to
@@ -78,7 +78,7 @@ Talk did nothing. This section says why. Facts are [documented: FalloutNV.esm, r
 - Every GREETING line Vulpes has at this point belongs to quest VNipton (QUST 0x00131E7C,
   "Booted"), listed in §1. VNipton is Start Game Enabled (DATA flags 0x11).
 - A quest's lines are said only while the quest runs. StopQuest disables a quest's dialogue
-  [documented: GECK wiki StopQuest, "Any attached dialogue will be disabled"]. NVForever
+  [documented: GECK wiki StopQuest, "Any attached dialogue will be disabled"]. TES4Forever
   holds such a line back as `Blocked::QuestNotRunning` (`crates/fnv-game/src/dialogue.rs`).
 - VNipton's stage 35 (Fail Quest) runs `StopQuest VNipton`. Only two scripts set that
   stage, both in an OnDeath block: SCPT 0x001547BA on vNiptonSurvivorCaptive02REF
@@ -102,7 +102,7 @@ alive; the next, 6 minutes later, showed VNipton gone and both captives' bodies 
 with the player's karma 200 higher and no other kill in between that would account for it
 (+100 a kill of these Evil-karma men, as for the crucified men in the same game)
 [observed: players' reports R-G6KVAZGW, R-A7RPRJFW, R-YP57BE9P; the deaths themselves fell
-between the two logs]. Nothing in NVForever killed them on its own: on a new game they sit
+between the two logs]. Nothing in TES4Forever killed them on its own: on a new game they sit
 restrained and unharmed at the camp, through a fight between the player and the Decanus
 too [observed: smoke runs, 2026-12-12].
 
@@ -151,7 +151,7 @@ game data settles it with `fnvtool script decompile` on the three Vulpes scripts
 whatever else names 0x001599CC, and `fnvtool esm decode` on 0x001547C2; the original's
 behaviour is observer check 6064-vulpes-killed-on-the-strip.
 
-What NVForever does with that choice, each part tested on a synthetic plugin
+What TES4Forever does with that choice, each part tested on a synthetic plugin
 (`crates/fnv-game/tests/stand_in_on_death.rs`):
 
 - An OnDeath that sets a global runs after fDyingTimer although the player left the cell
@@ -164,7 +164,7 @@ What NVForever does with that choice, each part tested on a synthetic plugin
   double is disabled; a death is not a Disable, so a dead parent still counts as enabled
   [hypothesis: GECK wiki Enable Parent names the parent's enabled state only].
 
-So if the Strip Vulpes's OnDeath sets the global, NVForever swaps in the stand-in as the
+So if the Strip Vulpes's OnDeath sets the global, TES4Forever swaps in the stand-in as the
 original would. If the player still met Vulpes at Nipton, the global was not 2 or 3 when
 the code box chose: either nothing the Strip death runs sets it (and the original shows
 Vulpes too), or it is set by a path this note has not found. Both wait for the data read

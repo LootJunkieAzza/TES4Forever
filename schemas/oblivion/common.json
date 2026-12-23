@@ -5,186 +5,183 @@
       "enum": "i32",
       "values": {
         "-1": "None",
-        "0": "Aggression",
-        "1": "Confidence",
-        "2": "Energy",
-        "3": "Responsibility",
-        "4": "Mood",
-        "5": "Strength",
-        "6": "Perception",
-        "7": "Endurance",
-        "8": "Charisma",
-        "9": "Intelligence",
-        "10": "Agility",
-        "11": "Luck",
-        "12": "Action Points",
-        "13": "Carry Weight",
-        "14": "Critical Chance",
-        "15": "Heal Rate",
-        "16": "Health",
-        "17": "Melee Damage",
-        "18": "Damage Resistance",
-        "19": "Poison Resistance",
-        "20": "Rad Resistance",
-        "21": "Speed Multiplier",
-        "22": "Fatigue",
-        "23": "Karma",
-        "24": "XP",
-        "25": "Perception Condition",
-        "26": "Endurance Condition",
-        "27": "Left Attack Condition",
-        "28": "Right Attack Condition",
-        "29": "Left Mobility Condition",
-        "30": "Right Mobility Condition",
-        "31": "Brain Condition",
-        "32": "Barter",
-        "33": "Big Guns",
-        "34": "Energy Weapons",
-        "35": "Explosives",
-        "36": "Lockpick",
-        "37": "Medicine",
-        "38": "Melee Weapons",
-        "39": "Repair",
-        "40": "Science",
-        "41": "Guns",
-        "42": "Sneak",
-        "43": "Speech",
-        "44": "Survival",
-        "45": "Unarmed",
-        "46": "Inventory Weight",
-        "47": "Paralysis",
-        "48": "Invisibility",
-        "49": "Chameleon",
-        "50": "Night Eye",
-        "51": "Turbo",
-        "52": "Fire Resistance",
-        "53": "Water Breathing",
-        "54": "Rad Level",
-        "55": "Bloody Mess",
-        "56": "Unarmed Damage",
-        "57": "Assistance",
-        "58": "Electric Resistance",
-        "59": "Frost Resistance",
-        "60": "Energy Resistance",
-        "61": "EMP Resistance",
-        "62": "Variable01",
-        "63": "Variable02",
-        "64": "Variable03",
-        "65": "Variable04",
-        "66": "Variable05",
-        "67": "Variable06",
-        "68": "Variable07",
-        "69": "Variable08",
-        "70": "Variable09",
-        "71": "Variable10",
-        "72": "Ignore Crippled Limbs",
-        "73": "Dehydration",
-        "74": "Hunger",
-        "75": "Sleep Deprivation",
-        "76": "Damage Threshold"
+        "0": "Strength",
+        "1": "Intelligence",
+        "2": "Willpower",
+        "3": "Agility",
+        "4": "Speed",
+        "5": "Endurance",
+        "6": "Personality",
+        "7": "Luck",
+        "8": "Health",
+        "9": "Magicka",
+        "10": "Fatigue",
+        "11": "Encumbrance",
+        "12": "Armorer",
+        "13": "Athletics",
+        "14": "Blade",
+        "15": "Block",
+        "16": "Blunt",
+        "17": "Hand To Hand",
+        "18": "Heavy Armor",
+        "19": "Alchemy",
+        "20": "Alteration",
+        "21": "Conjuration",
+        "22": "Destruction",
+        "23": "Illusion",
+        "24": "Mysticism",
+        "25": "Restoration",
+        "26": "Acrobatics",
+        "27": "Light Armor",
+        "28": "Marksman",
+        "29": "Mercantile",
+        "30": "Security",
+        "31": "Sneak",
+        "32": "Speechcraft",
+        "33": "Aggression",
+        "34": "Confidence",
+        "35": "Energy",
+        "36": "Responsibility",
+        "37": "Bounty",
+        "38": "Fame",
+        "39": "Infamy",
+        "40": "Magicka Multiplier",
+        "41": "Night Eye Bonus",
+        "42": "Attack Bonus",
+        "43": "Defend Bonus",
+        "44": "Casting Penalty",
+        "45": "Blindness",
+        "46": "Chameleon",
+        "47": "Invisibility",
+        "48": "Paralysis",
+        "49": "Silence",
+        "50": "Confusion",
+        "51": "Detect Item Range",
+        "52": "Spell Absorb Chance",
+        "53": "Spell Reflect Chance",
+        "54": "Swim Speed Multiplier",
+        "55": "Water Breathing",
+        "56": "Water Walking",
+        "57": "Stunted Magicka",
+        "58": "Detect Life Range",
+        "59": "Reflect Damage",
+        "60": "Telekinesis",
+        "61": "Resist Fire",
+        "62": "Resist Frost",
+        "63": "Resist Disease",
+        "64": "Resist Magic",
+        "65": "Resist Normal Weapons",
+        "66": "Resist Paralysis",
+        "67": "Resist Poison",
+        "68": "Resist Shock",
+        "69": "Vampirism",
+        "70": "Darkness",
+        "71": "Resist Water Damage"
       }
     },
     "ActorValueI8": {
       "enum": "i8",
       "values": {
         "-1": "None",
-        "0": "Aggression",
-        "1": "Confidence",
-        "2": "Energy",
-        "3": "Responsibility",
-        "4": "Mood",
-        "5": "Strength",
-        "6": "Perception",
-        "7": "Endurance",
-        "8": "Charisma",
-        "9": "Intelligence",
-        "10": "Agility",
-        "11": "Luck",
-        "12": "Action Points",
-        "13": "Carry Weight",
-        "14": "Critical Chance",
-        "15": "Heal Rate",
-        "16": "Health",
-        "17": "Melee Damage",
-        "18": "Damage Resistance",
-        "19": "Poison Resistance",
-        "20": "Rad Resistance",
-        "21": "Speed Multiplier",
-        "22": "Fatigue",
-        "23": "Karma",
-        "24": "XP",
-        "25": "Perception Condition",
-        "26": "Endurance Condition",
-        "27": "Left Attack Condition",
-        "28": "Right Attack Condition",
-        "29": "Left Mobility Condition",
-        "30": "Right Mobility Condition",
-        "31": "Brain Condition",
-        "32": "Barter",
-        "33": "Big Guns",
-        "34": "Energy Weapons",
-        "35": "Explosives",
-        "36": "Lockpick",
-        "37": "Medicine",
-        "38": "Melee Weapons",
-        "39": "Repair",
-        "40": "Science",
-        "41": "Guns",
-        "42": "Sneak",
-        "43": "Speech",
-        "44": "Survival",
-        "45": "Unarmed",
-        "46": "Inventory Weight",
-        "47": "Paralysis",
-        "48": "Invisibility",
-        "49": "Chameleon",
-        "50": "Night Eye",
-        "51": "Turbo",
-        "52": "Fire Resistance",
-        "53": "Water Breathing",
-        "54": "Rad Level",
-        "55": "Bloody Mess",
-        "56": "Unarmed Damage",
-        "57": "Assistance",
-        "58": "Electric Resistance",
-        "59": "Frost Resistance",
-        "60": "Energy Resistance",
-        "61": "EMP Resistance",
-        "62": "Variable01",
-        "63": "Variable02",
-        "64": "Variable03",
-        "65": "Variable04",
-        "66": "Variable05",
-        "67": "Variable06",
-        "68": "Variable07",
-        "69": "Variable08",
-        "70": "Variable09",
-        "71": "Variable10",
-        "72": "Ignore Crippled Limbs",
-        "73": "Dehydration",
-        "74": "Hunger",
-        "75": "Sleep Deprivation",
-        "76": "Damage Threshold"
+        "0": "Strength",
+        "1": "Intelligence",
+        "2": "Willpower",
+        "3": "Agility",
+        "4": "Speed",
+        "5": "Endurance",
+        "6": "Personality",
+        "7": "Luck",
+        "8": "Health",
+        "9": "Magicka",
+        "10": "Fatigue",
+        "11": "Encumbrance",
+        "12": "Armorer",
+        "13": "Athletics",
+        "14": "Blade",
+        "15": "Block",
+        "16": "Blunt",
+        "17": "Hand To Hand",
+        "18": "Heavy Armor",
+        "19": "Alchemy",
+        "20": "Alteration",
+        "21": "Conjuration",
+        "22": "Destruction",
+        "23": "Illusion",
+        "24": "Mysticism",
+        "25": "Restoration",
+        "26": "Acrobatics",
+        "27": "Light Armor",
+        "28": "Marksman",
+        "29": "Mercantile",
+        "30": "Security",
+        "31": "Sneak",
+        "32": "Speechcraft",
+        "33": "Aggression",
+        "34": "Confidence",
+        "35": "Energy",
+        "36": "Responsibility",
+        "37": "Bounty",
+        "38": "Fame",
+        "39": "Infamy",
+        "40": "Magicka Multiplier",
+        "41": "Night Eye Bonus",
+        "42": "Attack Bonus",
+        "43": "Defend Bonus",
+        "44": "Casting Penalty",
+        "45": "Blindness",
+        "46": "Chameleon",
+        "47": "Invisibility",
+        "48": "Paralysis",
+        "49": "Silence",
+        "50": "Confusion",
+        "51": "Detect Item Range",
+        "52": "Spell Absorb Chance",
+        "53": "Spell Reflect Chance",
+        "54": "Swim Speed Multiplier",
+        "55": "Water Breathing",
+        "56": "Water Walking",
+        "57": "Stunted Magicka",
+        "58": "Detect Life Range",
+        "59": "Reflect Damage",
+        "60": "Telekinesis",
+        "61": "Resist Fire",
+        "62": "Resist Frost",
+        "63": "Resist Disease",
+        "64": "Resist Magic",
+        "65": "Resist Normal Weapons",
+        "66": "Resist Paralysis",
+        "67": "Resist Poison",
+        "68": "Resist Shock",
+        "69": "Vampirism",
+        "70": "Darkness",
+        "71": "Resist Water Damage"
       }
     },
     "Skill": {
       "enum": "i8",
       "values": {
         "-1": "None",
-        "0": "Barter",
-        "1": "Big Guns",
-        "2": "Energy Weapons",
-        "3": "Explosives",
-        "4": "Lockpick",
-        "5": "Medicine",
-        "6": "Melee Weapons",
-        "7": "Repair",
-        "8": "Science",
-        "9": "Guns",
-        "10": "Sneak",
-        "11": "Speech",
-        "12": "Survival",
-        "13": "Unarmed"
+        "0": "Armorer",
+        "1": "Athletics",
+        "2": "Blade",
+        "3": "Block",
+        "4": "Blunt",
+        "5": "Hand To Hand",
+        "6": "Heavy Armor",
+        "7": "Alchemy",
+        "8": "Alteration",
+        "9": "Conjuration",
+        "10": "Destruction",
+        "11": "Illusion",
+        "12": "Mysticism",
+        "13": "Restoration",
+        "14": "Acrobatics",
+        "15": "Light Armor",
+        "16": "Marksman",
+        "17": "Mercantile",
+        "18": "Security",
+        "19": "Sneak",
+        "20": "Speechcraft"
       }
     },
     "Vec3i16": {
@@ -266,26 +263,6 @@
         }
       ]
     },
-    "FloatRGBA": {
-      "struct": [
-        {
-          "name": "red",
-          "type": "f32"
-        },
-        {
-          "name": "green",
-          "type": "f32"
-        },
-        {
-          "name": "blue",
-          "type": "f32"
-        },
-        {
-          "name": "alpha",
-          "type": "f32"
-        }
-      ]
-    },
     "FloatRGB": {
       "struct": [
         {
@@ -341,13 +318,6 @@
         "1": "True"
       }
     },
-    "BoolU32": {
-      "enum": "u32",
-      "values": {
-        "0": "False",
-        "1": "True"
-      }
-    },
     "Empty": {
       "struct": []
     },
@@ -370,52 +340,6 @@
         "12": "Food",
         "13": "Alcohol"
       }
-    },
-    "SizePosRot": {
-      "struct": [
-        {
-          "name": "size",
-          "type": {
-            "struct": [
-              {
-                "name": "width",
-                "type": "f32"
-              },
-              {
-                "name": "height",
-                "type": "f32"
-              }
-            ]
-          }
-        },
-        {
-          "name": "position",
-          "type": "Vec3f"
-        },
-        {
-          "name": "rotation_quaternion",
-          "type": {
-            "struct": [
-              {
-                "name": "q1",
-                "type": "f32"
-              },
-              {
-                "name": "q2",
-                "type": "f32"
-              },
-              {
-                "name": "q3",
-                "type": "f32"
-              },
-              {
-                "name": "q4",
-                "type": "f32"
-              }
-            ]
-          }
-        }
-      ]
     },
     "ScriptHeader": {
       "struct": [
@@ -441,20 +365,11 @@
         {
           "name": "type",
           "type": {
-            "enum": "u16",
+            "enum": "u32",
             "values": {
               "0": "Object",
               "1": "Quest",
               "256": "Effect"
-            }
-          }
-        },
-        {
-          "name": "flags",
-          "type": {
-            "flags": "u16",
-            "bits": {
-              "0": "Enabled"
             }
           }
         }
@@ -479,11 +394,7 @@
             "enum": "u8",
             "values": {
               "0": "FloatOrRef",
-              "1": "Integer",
-              "2": "String (xNVSE)",
-              "3": "Array (xNVSE)",
-              "4": "Ref (xNVSE)",
-              "5": "Invalid (xNVSE)"
+              "1": "Integer"
             }
           }
         },
@@ -552,18 +463,16 @@
           "type": "u32"
         },
         {
-          "name": "run_on",
-          "type": "u32",
-          "optional": true
-        },
-        {
-          "name": "reference_raw",
-          "type": "u32",
+          "name": "unused3",
+          "type": {
+            "array": "u8",
+            "count": 4
+          },
           "optional": true
         }
       ]
     },
-    "Tes4Acbs": {
+    "Tes4AcbsNpc": {
       "struct": [
         {
           "name": "flags",
@@ -572,23 +481,67 @@
             "bits": {
               "0": "Female",
               "1": "Essential",
-              "2": "Weapon & Shield",
               "3": "Respawn",
               "4": "Auto-calc stats",
-              "5": "No Low Level Processing",
-              "7": "PC Level Mult",
-              "9": "No Low Level Processing (alt)",
+              "7": "PC Level Offset",
+              "9": "No Low Level Processing",
+              "13": "No Rumors",
+              "14": "Summonable",
+              "15": "No Persuasion",
+              "20": "Can Corpse Check"
+            }
+          }
+        },
+        {
+          "name": "base_spell",
+          "type": "u16"
+        },
+        {
+          "name": "fatigue",
+          "type": "u16"
+        },
+        {
+          "name": "barter_gold",
+          "type": "u16"
+        },
+        {
+          "name": "level_or_level_mult_raw",
+          "type": "i16"
+        },
+        {
+          "name": "calc_min",
+          "type": "u16"
+        },
+        {
+          "name": "calc_max",
+          "type": "u16"
+        }
+      ]
+    },
+    "Tes4AcbsCrea": {
+      "struct": [
+        {
+          "name": "flags",
+          "type": {
+            "flags": "u32",
+            "bits": {
+              "0": "Biped",
+              "1": "Essential",
+              "2": "Weapon & Shield",
+              "3": "Respawn",
+              "4": "Swims",
+              "5": "Flies",
+              "6": "Walks",
+              "7": "PC Level Offset",
+              "9": "No Low Level Processing",
               "11": "No Blood Spray",
               "12": "No Blood Decal",
-              "13": "No Left Arm",
-              "14": "No Right Arm",
               "15": "No Head",
-              "16": "No Shadow",
-              "17": "No VATS Melee",
+              "16": "No Right Arm",
+              "17": "No Left Arm",
               "18": "No Combat in Water",
-              "20": "Can't Open Doors",
-              "21": "AllowPC Dialogue",
-              "22": "Immobile"
+              "19": "No Shadow",
+              "20": "No Corpse Check"
             }
           }
         },
@@ -737,28 +690,25 @@
       "name": "Editor ID",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo EDID subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared EDID subrecord Agrees with xEdit's TES4 definitions: a string in every record that has it (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "FULL": {
       "name": "Name",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo FULL subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared FULL subrecord Agrees with xEdit's TES4 definitions: a string (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MODL": {
       "name": "Model FileName",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo MODL subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared MODL subrecord Agrees with xEdit's TES4 definitions: the model's file name (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MODB": {
-      "name": "Model Unknown",
-      "type": {
-        "array": "u8",
-        "count": 4
-      },
+      "name": "Model Bound Radius",
+      "type": "f32",
       "confidence": "documented",
-      "note": "Shared Gamebryo MODB subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared MODB subrecord A bound radius, one float; it was four unknown bytes (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MODT": {
       "name": "Model Texture Hashes",
@@ -766,7 +716,7 @@
         "array": "TextureHash"
       },
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo; pre-TES5 branch: array of 24-byte texture hash structs (CSNO overrides MODT as a string)"
+      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo; pre-TES5 branch: array of 24-byte texture hash structs (CSNO overrides MODT as a string) Agrees with xEdit's TES4 definitions: the model's texture hashes, three 64-bit numbers each (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MODS": {
       "name": "Model Alternate Textures",
@@ -774,8 +724,8 @@
         "array": "AlternateTexture",
         "count": "u32"
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo MODS subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo MODS subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "MODD": {
       "name": "FaceGen Model Flags",
@@ -788,56 +738,56 @@
           "3": "Left Hand"
         }
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo MODD subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo MODD subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "ICON": {
       "name": "Large Icon FileName",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo ICON subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared ICON subrecord Agrees with xEdit's TES4 definitions: a file name (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MICO": {
       "name": "Small Icon FileName",
       "type": "zstring",
-      "confidence": "documented",
-      "note": "Shared Gamebryo MICO subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo MICO subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "SCRI": {
       "name": "Script",
       "type": "formid",
       "confidence": "documented",
-      "note": "Shared Gamebryo SCRI subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared SCRI subrecord Agrees with xEdit's TES4 definitions: the script's FormID (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "DESC": {
       "name": "Description",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo DESC subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared DESC subrecord Agrees with xEdit's TES4 definitions: a string (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "OBND": {
       "name": "Object Bounds",
       "type": "ObjectBounds",
-      "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbObjectBounds; non-Starfield branch: two wbVec3Int (3x s16)"
+      "confidence": "hypothesis",
+      "note": "xEdit wbDefinitionsCommon.pas wbObjectBounds; non-Starfield branch: two wbVec3Int (3x s16) Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XSCL": {
       "name": "Scale",
       "type": "f32",
       "confidence": "documented",
-      "note": "Shared Gamebryo XSCL subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared XSCL subrecord Agrees with xEdit's TES4 definitions: one float (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "ETYP": {
       "name": "Equipment Type",
       "type": "EquipType",
-      "confidence": "documented",
-      "note": "Shared Gamebryo ETYP subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo ETYP subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "EITM": {
       "name": "Unarmed Attack Effect",
       "type": "formid",
-      "confidence": "documented",
-      "note": "Shared Gamebryo EITM subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo EITM subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XESP": {
       "name": "Enable Parent",
@@ -852,8 +802,7 @@
             "type": {
               "flags": "u8",
               "bits": {
-                "0": "Set Enable State to Opposite of Parent",
-                "1": "Pop In"
+                "0": "Set Enable State to Opposite of Parent"
               }
             }
           },
@@ -867,19 +816,19 @@
         ]
       },
       "confidence": "documented",
-      "note": "Shared Gamebryo XESP subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared XESP subrecord The parent and one yes/no (the opposite of the parent's state); New Vegas's second flag is not there (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "XOWN": {
       "name": "Owner",
       "type": "formid",
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbOwnership; non-FO4 branch: FormID FACT/NPC_"
+      "note": "xEdit wbDefinitionsCommon.pas wbOwnership; non-FO4 branch: FormID FACT/NPC_ Agrees with xEdit's TES4 definitions: the owner (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "XRNK": {
       "name": "Faction rank",
       "type": "i32",
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbOwnership"
+      "note": "xEdit wbDefinitionsCommon.pas wbOwnership Agrees with xEdit's TES4 definitions: a rank (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "DEST": {
       "name": "Destructible Header",
@@ -911,8 +860,8 @@
           }
         ]
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo DEST subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo DEST subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "DSTD": {
       "name": "Destruction Stage Data",
@@ -959,82 +908,82 @@
           }
         ]
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo DSTD subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo DSTD subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "DMDL": {
       "name": "Destruction Stage Model FileName",
       "type": "zstring",
-      "confidence": "documented",
-      "note": "Shared Gamebryo DMDL subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo DMDL subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "DMDT": {
       "name": "Destruction Stage Model Texture Hashes",
       "type": {
         "array": "TextureHash"
       },
-      "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo"
+      "confidence": "hypothesis",
+      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "DSTF": {
       "name": "Destruction Stage End Marker",
       "type": "Empty",
-      "confidence": "documented",
-      "note": "Shared Gamebryo DSTF subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo DSTF subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "CTDA": {
       "name": "Condition",
       "type": "Condition",
       "confidence": "documented",
-      "note": "Shared Gamebryo CTDA subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared Gamebryo CTDA subrecord Type, comparison value, function, two parameters; any bytes after them are unused in Oblivion (New Vegas's run-on and reference fields are not there) (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 13)."
     },
     "SCHR": {
       "name": "Basic Script Data",
       "type": "ScriptHeader",
       "confidence": "documented",
-      "note": "Shared Gamebryo SCHR subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared SCHR subrecord Four unused bytes, three counts and a 32-bit type (object, quest, effect); New Vegas's 16-bit flags after a 16-bit type are not there (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "SCDA": {
       "name": "Compiled Script",
       "type": "bytes",
       "confidence": "documented",
-      "note": "Shared Gamebryo SCDA subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared SCDA subrecord Agrees with xEdit's TES4 definitions: raw bytes, the compiled script (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "SCTX": {
       "name": "Script Source",
       "type": "string",
       "confidence": "documented",
-      "note": "Shared Gamebryo SCTX subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared SCTX subrecord Agrees with xEdit's TES4 definitions: the source text (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "SLSD": {
       "name": "Local Variable Data",
       "type": "ScriptLocalVar",
       "confidence": "documented",
-      "note": "Shared Gamebryo SLSD subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared SLSD subrecord An index, twelve unused bytes, one yes/no byte (the variable is an integer) and unused bytes; the script extender's type numbers are New Vegas's (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "SCVR": {
       "name": "Local Variable Name",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo SCVR subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared SCVR subrecord Agrees with xEdit's TES4 definitions: a variable's name (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "SCRO": {
       "name": "Global Reference",
       "type": "formid",
       "confidence": "documented",
-      "note": "Shared Gamebryo SCRO subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared SCRO subrecord Agrees with xEdit's TES4 definitions: a FormID (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "SCRV": {
       "name": "Local Variable Reference",
       "type": "u32",
       "confidence": "documented",
-      "note": "Shared Gamebryo SCRV subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared SCRV subrecord Agrees with xEdit's TES4 definitions: a local variable's index (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "XEZN": {
       "name": "Encounter Zone",
       "type": "formid",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XEZN subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XEZN subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XRGD": {
       "name": "Ragdoll Bones",
@@ -1042,55 +991,55 @@
         "array": "RagdollBone"
       },
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbRagdoll"
+      "note": "xEdit wbDefinitionsCommon.pas wbRagdoll Agrees with xEdit's TES4 definitions: ragdoll bones (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "XRGB": {
       "name": "Ragdoll Biped Rotation",
       "type": "Vec3f",
-      "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbRagdoll; non-TES4 branch"
+      "confidence": "hypothesis",
+      "note": "xEdit wbDefinitionsCommon.pas wbRagdoll; non-TES4 branch Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XPRD": {
       "name": "Patrol Idle Time",
       "type": "f32",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XPRD subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XPRD subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XPPA": {
       "name": "Patrol Script Marker",
       "type": "Empty",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XPPA subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XPPA subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XLCM": {
       "name": "Level Modifier",
       "type": "i32",
       "confidence": "documented",
-      "note": "Shared Gamebryo XLCM subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared XLCM subrecord Agrees with xEdit's TES4 definitions: a level modifier (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "XMRC": {
       "name": "Merchant Container",
       "type": "formid",
       "confidence": "documented",
-      "note": "Shared Gamebryo XMRC subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared XMRC subrecord Agrees with xEdit's TES4 definitions: a merchant's container (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "XCNT": {
       "name": "Count",
       "type": "i32",
       "confidence": "documented",
-      "note": "Shared Gamebryo XCNT subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared XCNT subrecord Agrees with xEdit's TES4 definitions: a count (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "XRDS": {
       "name": "Radius",
       "type": "f32",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XRDS subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XRDS subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XHLP": {
       "name": "Health",
       "type": "f32",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XHLP subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XHLP subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XDCR": {
       "name": "Linked Decal",
@@ -1106,14 +1055,14 @@
           }
         ]
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo XDCR subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XDCR subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XLKR": {
       "name": "Linked Reference",
       "type": "formid",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XLKR subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XLKR subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XCLP": {
       "name": "Linked Reference Color",
@@ -1129,14 +1078,14 @@
           }
         ]
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo XCLP subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XCLP subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XAPD": {
       "name": "Parent Activate Only",
       "type": "BoolU8",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XAPD subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XAPD subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XAPR": {
       "name": "Activate Parent Ref",
@@ -1152,32 +1101,32 @@
           }
         ]
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo XAPR subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XAPR subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XATO": {
       "name": "Activation Prompt",
       "type": "zstring",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XATO subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XATO subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XEMI": {
       "name": "Emittance",
       "type": "formid",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XEMI subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XEMI subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XMBR": {
       "name": "MultiBound Reference",
       "type": "formid",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XMBR subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XMBR subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XIBS": {
       "name": "Ignored By Sandbox",
       "type": "Empty",
-      "confidence": "documented",
-      "note": "Shared Gamebryo XIBS subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XIBS subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XPWR": {
       "name": "Reflected/Refracted By",
@@ -1199,8 +1148,8 @@
           }
         ]
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo XPWR subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo XPWR subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "XACT": {
       "name": "Action Flag",
@@ -1214,7 +1163,7 @@
         }
       },
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbActionFlag"
+      "note": "xEdit wbDefinitionsCommon.pas wbActionFlag Agrees with xEdit's TES4 definitions: action flags (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "XLOD": {
       "name": "Distant LOD Data",
@@ -1223,25 +1172,25 @@
         "count": 3
       },
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbXLOD"
+      "note": "xEdit wbDefinitionsCommon.pas wbXLOD Agrees with xEdit's TES4 definitions: three floats (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MOD2": {
       "name": "Model 2 FileName",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo MOD2 subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared MOD2 subrecord Agrees with xEdit's TES4 definitions: a second model's file name (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MOD3": {
       "name": "Model 3 FileName",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo MOD3 subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared MOD3 subrecord Agrees with xEdit's TES4 definitions: a third model's file name (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MOD4": {
       "name": "Model 4 FileName",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo MOD4 subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared MOD4 subrecord Agrees with xEdit's TES4 definitions: a fourth model's file name (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MO2S": {
       "name": "Model 2 Alternate Textures",
@@ -1249,8 +1198,8 @@
         "array": "AlternateTexture",
         "count": "u32"
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo MO2S subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo MO2S subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "MO3S": {
       "name": "Model 3 Alternate Textures",
@@ -1258,8 +1207,8 @@
         "array": "AlternateTexture",
         "count": "u32"
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo MO3S subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo MO3S subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "MO4S": {
       "name": "Model 4 Alternate Textures",
@@ -1267,8 +1216,8 @@
         "array": "AlternateTexture",
         "count": "u32"
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo MO4S subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo MO4S subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "MO2T": {
       "name": "Model 2 Texture Hashes",
@@ -1276,7 +1225,7 @@
         "array": "TextureHash"
       },
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo; via wbTexturedModel (ARMO/WEAP)"
+      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo; via wbTexturedModel (ARMO/WEAP) Agrees with xEdit's TES4 definitions: texture hashes (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MO3T": {
       "name": "Model 3 Texture Hashes",
@@ -1284,7 +1233,7 @@
         "array": "TextureHash"
       },
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo; via wbTexturedModel (ARMO/WEAP)"
+      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo; via wbTexturedModel (ARMO/WEAP) Agrees with xEdit's TES4 definitions: texture hashes (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MO4T": {
       "name": "Model 4 Texture Hashes",
@@ -1292,7 +1241,7 @@
         "array": "TextureHash"
       },
       "confidence": "documented",
-      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo; via wbTexturedModel (ARMO/WEAP)"
+      "note": "xEdit wbDefinitionsCommon.pas wbModelInfo; via wbTexturedModel (ARMO/WEAP) Agrees with xEdit's TES4 definitions: texture hashes (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MOSD": {
       "name": "FaceGen Model Flags (female)",
@@ -1305,32 +1254,32 @@
           "3": "Left Hand"
         }
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo MOSD subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo MOSD subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "ICO2": {
       "name": "Icon 2 FileName",
       "type": "zstring",
       "confidence": "documented",
-      "note": "Shared Gamebryo ICO2 subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared ICO2 subrecord Agrees with xEdit's TES4 definitions: a file name (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MIC2": {
       "name": "Message Icon 2 FileName",
       "type": "zstring",
-      "confidence": "documented",
-      "note": "Shared Gamebryo MIC2 subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo MIC2 subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "REPL": {
       "name": "Repair List",
       "type": "formid",
-      "confidence": "documented",
-      "note": "Shared Gamebryo REPL subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo REPL subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "BIPL": {
       "name": "Biped Model List",
       "type": "formid",
-      "confidence": "documented",
-      "note": "Shared Gamebryo BIPL subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo BIPL subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "CNTO": {
       "name": "Item",
@@ -1347,7 +1296,7 @@
         ]
       },
       "confidence": "documented",
-      "note": "Shared Gamebryo CNTO subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared CNTO subrecord Agrees with xEdit's TES4 definitions: an item and a count (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "COED": {
       "name": "Item Extra Data",
@@ -1367,20 +1316,20 @@
           }
         ]
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo COED subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo COED subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "EFID": {
-      "name": "Base Effect",
-      "type": "formid",
+      "name": "Magic Effect Code",
+      "type": "u32",
       "confidence": "documented",
-      "note": "Shared Gamebryo EFID subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "note": "Shared EFID subrecord The magic effect's four-character code, read as one 32-bit number as xEdit does; not a FormID (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "EFIT": {
       "name": "Effect Item",
       "type": "Tes4EffectItem",
       "confidence": "observed",
-      "note": "TES4 24-byte EFIT: 4-byte MGEF sig, u32 magnitude/area/duration/range, i32 actor_value"
+      "note": "TES4 24-byte EFIT: 4-byte MGEF sig, u32 magnitude/area/duration/range, i32 actor_value Agrees with xEdit's TES4 definitions: six 32-bit fields: the effect's four-character code, magnitude, area, duration, range type and actor value (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "DODT": {
       "name": "Decal Data",
@@ -1442,14 +1391,14 @@
           }
         ]
       },
-      "confidence": "documented",
-      "note": "Shared Gamebryo DODT subrecord (inherited from base schema; re-verify against TES4 if changing)"
+      "confidence": "hypothesis",
+      "note": "Shared Gamebryo DODT subrecord Not in xEdit's TES4 definitions of any record (docs/spec-notes/oblivion-records.md, section 14); New Vegas's. Kept until a count over Oblivion's files shows it never occurs."
     },
     "SCIT": {
       "name": "Script Effect Data",
       "type": "Tes4ScriptEffectData",
       "confidence": "observed",
-      "note": "TES4 SCIT (4, 12, or 16 bytes observed in Oblivion.esm)"
+      "note": "TES4 SCIT (4, 12, or 16 bytes observed in Oblivion.esm) Agrees with xEdit's TES4 definitions: see the records' own entries, section 11 (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "CTDT": {
       "name": "Condition (Legacy)",
@@ -1460,17 +1409,20 @@
     "MO2B": {
       "name": "Model 2 Bound Radius",
       "type": "f32",
-      "confidence": "observed"
+      "confidence": "observed",
+      "note": "Agrees with xEdit's TES4 definitions: a bound radius, one float (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MO3B": {
       "name": "Model 3 Bound Radius",
       "type": "f32",
-      "confidence": "observed"
+      "confidence": "observed",
+      "note": "Agrees with xEdit's TES4 definitions: a bound radius, one float (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     },
     "MO4B": {
       "name": "Model 4 Bound Radius",
       "type": "f32",
-      "confidence": "observed"
+      "confidence": "observed",
+      "note": "Agrees with xEdit's TES4 definitions: a bound radius, one float (xEdit Core/wbDefinitionsTES4.pas (dev-4.1.6); docs/spec-notes/oblivion-records.md, section 14)."
     }
   }
 }

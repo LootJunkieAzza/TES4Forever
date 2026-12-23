@@ -50,7 +50,7 @@ actors, `resolve_changed_at`), `engine/nvforever/src/zones.rs` (the engine's cop
   session `SetZoneMinLevel` / `SetZoneFlag` bit-2 overrides) instead of keeping the first-visit
   level frozen (`World::enter_zone`, `World::level_at_with_zone_lock`, `Game::zone_level` /
   `GetZoneLevel`); already-fixed references keep their fixed `ref_levels` until a cell reset,
-  and toggling the option off leaves unmodded vanilla locking unchanged [design: NVForever's own
+  and toggling the option off leaves unmodded vanilla locking unchanged [design: TES4Forever's own
   runtime integration; the toggle itself is a setting and is not saved in `Snapshot`].
 
 ## 3. The level a placed reference reads leveled lists at

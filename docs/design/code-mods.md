@@ -8,7 +8,7 @@ script-host language). Implementation follows in phases
 
 ## 1. Goal
 
-Let users run their own code inside NVForever without changing the engine. A **code mod**
+Let users run their own code inside TES4Forever without changing the engine. A **code mod**
 is a WebAssembly component plus a manifest. The engine loads it into a sandbox and gives
 it a fixed, versioned API. Through that API it can:
 
@@ -41,10 +41,10 @@ xNVSE / JIP LN / JohnnyGuitar function libraries (extender-compat.md).
 
 ## 2. Charter fit
 
-- **Clean room:** the API is NVForever's own design. Nothing comes from NVSE's plugin
+- **Clean room:** the API is TES4Forever's own design. Nothing comes from NVSE's plugin
   interface. The game behaviour that code mods reach is the behaviour already specified
   in the spec notes.
-- **Game folder:** code mods are read from NVForever's home (§4.1). The engine never
+- **Game folder:** code mods are read from TES4Forever's home (§4.1). The engine never
   writes into the game folder.
 - **Licence:** wasmtime is Apache-2.0 WITH LLVM-exception [documented: its repository's
   LICENSE], which is compatible with GPL-3.0-or-later. Whether code mods themselves must
@@ -81,8 +81,8 @@ xNVSE / JIP LN / JohnnyGuitar function libraries (extender-compat.md).
 
 ### 4.1 Where code mods are found
 
-1. `<home>\codemods\<id>\`. The home is `Documents\My Games\NVForever` (install-layout.md).
-2. `Data\NVForever\CodeMods\<id>\` (§17 item 2), read through the virtual file
+1. `<home>\codemods\<id>\`. The home is `Documents\My Games\TES4Forever` (install-layout.md).
+2. `Data\TES4Forever\CodeMods\<id>\` (§17 item 2), read through the virtual file
    system, so Mod Organizer 2 can install and order code mods like any other mod
    (mod-organizer-2.md). This is read-only; nothing is written there.
 
@@ -884,7 +884,7 @@ another reload. The console lists time from the last completed script frame.
 ### 12.1 Script host (an authoring route with no compiler)
 
 Most Fallout: New Vegas modders come from GECK and xNVSE script, not Rust (review on
-#1399). NVForever ships one prebuilt code mod, the **script host**. It embeds an
+#1399). TES4Forever ships one prebuilt code mod, the **script host**. It embeds an
 interpreter and runs the script files in an author's code mod folder.
 
 - **Manifest:** the author's mod names a script runtime (`runtime = "luau"` or
@@ -908,7 +908,7 @@ interpreter and runs the script files in an author's code mod folder.
   the interpreter's work.
 - **Scope:** events, hooks, quests, UI and config, the bulk of gameplay mods. Heavy
   per-frame work (cape physics) stays in Rust.
-- **Language:** NVForever ships one sandboxed, deterministic `wasm32-wasip2`
+- **Language:** TES4Forever ships one sandboxed, deterministic `wasm32-wasip2`
   script host: **Luau** (`assets/luau_host.wasm`, built on `mlua` + vendored Luau
   for `.luau`/`.lua`). It serves `api = "0.1"` and `api = "0.2"` manifests with
   strict API-version gating and ships the IDE declaration file
@@ -936,7 +936,7 @@ interpreter and runs the script files in an author's code mod folder.
   - `build`: compiles, then runs `check`.
   - `watch`: rebuilds on save and reloads the mod in a running game (`--codemod` and the
     console's `codemod reload`).
-  - `package`: a zip laid out as `NVForever\CodeMods\<id>\`, ready for Mod Organizer 2
+  - `package`: a zip laid out as `TES4Forever\CodeMods\<id>\`, ready for Mod Organizer 2
     or a mod site.
 - Log lines are prefixed `codemod[<id>]:` so smoke expectations can match them.
 
@@ -1001,7 +1001,7 @@ list the spec already proposed (§8.7) stands.
    - The wording is the owner's to approve; sessions do not draft legal terms on their
      own.
 2. **Where code mods live: both.** `<home>\codemods\` and, read-only through the VFS,
-   `Data\NVForever\CodeMods\` for Mod Organizer 2 (§4.1). The home copy wins.
+   `Data\TES4Forever\CodeMods\` for Mod Organizer 2 (§4.1). The home copy wins.
 3. **Hooks in 0.1: the six in §8.7** (damage, hit chance, barter price, XP reward, loot
    roll, fall damage). Each gets its spec-note entry before it is built (M3). Later
    hooks come through issues.
@@ -1023,7 +1023,7 @@ list the spec already proposed (§8.7) stands.
      `runtime = "luau"` and the `runtime = "script-host"` alias for `.lua`/`.luau`
      scripts. It was the language proposed in the review on #1399: small, widely
      known, easy to embed and to compile to WebAssembly.
-   - The GECK/xNVSE-style script option (built from NVForever's own compiler,
+   - The GECK/xNVSE-style script option (built from TES4Forever's own compiler,
      extender-compat Phase 1) was not taken; it depends on the compiler being
      finished. A JavaScript/QuickJS host was also built and has been removed;
      JavaScript is not a supported script-host language.

@@ -35,7 +35,7 @@
 - [documented: repository source f30fb730] RecordFields uses numeric_fields and
   enums_to_numbers before the public numeric getter. The authored CSSD weapon
   restrictions enum 2 therefore reads as 2.0, rather than zero from an intermediate
-  decoder label. This is an NVForever source fact, not an original-game observation.
+  decoder label. This is an TES4Forever source fact, not an original-game observation.
   The corresponding authored/copy expectations preserve that existing reader.
 - [documented: current data model] Trait 40 (acrobatic dodge chance) has a public raw
   getter/setter but no CombatStyleDef consumer field. Preserve its raw behavior and

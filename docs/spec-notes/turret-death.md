@@ -12,7 +12,7 @@ the masters for this note; what is tagged [observed] was read before and is cite
 
 A killed turret, ceiling or floor (HELIOS One, the Fort's bunker Mark IV), explodes with an
 explosion effect and robot debris and disappears. It does not fall or ragdoll as a body.
-Before this note NVForever let it die as any actor: it fell, ragdolled and stayed as a corpse.
+Before this note TES4Forever let it die as any actor: it fell, ragdolled and stayed as a corpse.
 
 Not known: whether anything is left to search, whether the explosion depends on the weapon
 (its On Hit) or the attacker's perks, and how many pieces of debris fly (observer check
@@ -50,7 +50,7 @@ So the data read so far gives the ceiling turret's explosion and debris but not 
 sets them off on every death, and gives a floor turret nothing. The rule below is ours, made
 to match the report.
 
-## 3. The rule (NVForever)
+## 3. The rule (TES4Forever)
 
 1. **Which actors** [hypothesis]: a creature of type Robot (CREA `DATA` type 6
    [documented: xEdit wbCreatureTypeEnum]) flagged Immobile (ACBS bit 23) that carries a

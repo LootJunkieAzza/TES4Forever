@@ -22,7 +22,7 @@ batch 5's did, though the catalogue names a result for some].
 A `[baseForm]` argument, else the calling reference's base; not an NPC or creature, the
 page's nothing (0, none) [documented: each page's `ref.F` and `F … baseForm` forms].
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetDeathItem `[item] [base]` | INAM |
 | GetActorTemplate `[base]` | TPLT |
@@ -39,7 +39,7 @@ The actor records keep INAM, TPLT and SPLO for these (`ACTOR_SUBS`, data.rs).
 
 ## 2. Ingestibles and base effects
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetAddictionChance `alch [chance]` | ENIT addiction chance, kept as given (50, 1.5 and -0.5 too) [observed]; accepts `TempCloneForm` `ALCH` clones and feeds `Game::ingest_on` through `Game::ingestible_def` [design] |
 | Get/SetAddictionEffect `alch [effect]` | ENIT withdrawal effect, an actor effect; explicit null (`0`) is ignored [observed: Cateye's stays], while a non-null non-`SPEL` form clears `ENIT/withdrawal_effect` to `0` [observed: 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + ShowOffNVSE Plugin 184 + JIP LN NVSE 57.30 (5730), 10 official base masters, read-only `PrintToConsole` probe `w6d12_07_addiction_chance_effect_and_consume_sound_edges` (`tools/capture/nvse/catalogs/wave6d12_magic_effects_explosions_proj.json`): `ch(o=0.10,c0=0.10,c1=0.50,c2=-0.50,c3=50.00,o1=0.10,bad=0.00)|eff(o=00033066,c0=00033066,c1=00033067,bad=00000000,nul=00000000,o1=00033066)|snd(o=000211D0,c0=000211D0,s1=1:0000012C,bad=0:0000012C,nul=0:0000012C,nonA=0,o1=000211D0)`; no DLL or source consulted]; accepts `TempCloneForm` `ALCH` and `SPEL` clones and feeds `Game::ingest_on` and `Game::sated` through `Game::ingestible_def` [design] |
@@ -51,7 +51,7 @@ The actor records keep INAM, TPLT and SPLO for these (`ACTOR_SUBS`, data.rs).
 
 ## 3. Weapons
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetWeaponDetectionSoundLevel `weapon [level]` | VNAM, 0 loud, 1 normal, 2 silent [documented] |
 | SetWeaponItemMod `weapon slot [mod]` | WMI1-3; left out, null, or a non-IMOD form clears the slot to 0 [documented: the examples; observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-23, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only probe; zero writes to game install or Saves), `jip_20_weapon_item_mod_non_imod` (`tools/capture/nvse/catalogs/wave4a_extenders.json`): `PROBE\|jip_20_weapon_item_mod_non_imod\|m0=0010C858,m1=00000000,eq0=1,eqSt=0,eqM0=0`; zero DLL, PDB, or third-party source consulted] |
@@ -67,7 +67,7 @@ The actor records keep INAM, TPLT and SPLO for these (`ACTOR_SUBS`, data.rs).
 
 ## 4. Idles and body parts
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | Get/SetIdleLoopTimes `idle getMax` / `idle min max` | IDLE DATA loop_min, loop_max: negative values wrap modulo 256 as u8 (`-1 -> 255`), values >= 255 clamp to 255, and max is raised to min [documented; observed: RepairWall02 2/5, and 300 2 reads 255 255; observed: Fallout: New Vegas 1.4.0.525 (040020D0) + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated staging copy, read-only, `w6d13_37_idle_loop_times_and_anim_path_edges` (`tools/capture/nvse/catalogs/wave6d13_ui_controls_camera_anim.json`): `lp0(1,2)\|inv(5,5)\|hi(255,255)\|neg(255,255)`; no DLL or source consulted] |
 | Get/SetBodyPartReplacementModel `bpd part [path]` | the part's NAM1; "" without one or without the part; a part the record lacks is not added [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30 with the 10 official base masters, clean-room script probe jip_23_bodypart_repl_missing_part (GetBodyPartReplacementModel/SetBodyPartReplacementModel): 0,0; no DLL or source consulted] |
@@ -78,7 +78,7 @@ next part, holding the BPND of that part type [documented: xEdit BPTD].
 
 ## 5. Cells and water
 
-| Function | NVForever |
+| Function | TES4Forever |
 |---|---|
 | SetCellFlag `cell flag set` | 0-7 DATA's bits (4 too, which the table leaves out), 8-16 the lighting template inherit flags, LNAM bits 0-8 [documented: the table; observed: 4 is set; GetCellFlag 8-16 follow LNAM in this order on Doc Mitchell's house and the saloon]. GetCellFlag reads 8-16 the same way now (it read DATA, so 0) and requires a `CELL` form (and integer `flagID` in `0..=16`), returning `0` for non-`CELL` forms such as `WRLD` so worldspace `DATA` flags are not read as cell flags [documented: GECK wiki GetCellFlag (`cell:ref`, `flagID:int{0-16}`)]; `GetCellFlag` returns `0` on `WRLD` (even after `SetWorldspaceFlag` sets bit 0), `FLST`, null `0`, and out-of-range flags `-1`/`17` [observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only probe; zero writes to game install or Saves), `w6d2p2_49_get_cell_flag_wrld_3757` (`tools/capture/nvse/catalogs/wave6d2_jip_lutana_observed.json`): `PROBE\|w6d2p2_49_get_cell_flag_wrld_3757\|wnv(wf=0->1,cf=0->0)\|free(wf=1,cf=0)\|fl=0,null=0\|doc(0=1,neg=0,17=0)`; zero DLL, PDB, or third-party source consulted] |
 | SetCellWaterForm `cell [water]` | XCWT, a water (WATR); omitted arg clears to `0`, while explicit null (`0`) and non-`WATR` replacement forms are no-ops [documented; observed: Fallout: New Vegas 1.4.0.525 + xNVSE 6.4.9 + JIP LN 57.30, 2026-11-25, `GSDocMitchellHouse` (`0x00103DF9`), 10 official base masters, isolated clean-room staging copy (read-only probes; zero writes to game install or Saves), `w6d2_14_cell_water_form_and_set_clear` and `w6d2p2_50_ref_setters_omit_null` (`tools/capture/nvse/catalogs/wave6d2_cell_water_ref_setters_validate.json`): `PROBE\|w6d2_14_cell_water_form_and_set_clear\|curZ=1,dam0z=0\|cw(set=1,badEqW=1,badZ=0,nullEqW=1,nullZ=0)\|ws(badEq0=1,badZ=0)\|we(set=1,clrZ=0)` and `PROBE\|w6d2p2_50_ref_setters_omit_null\|cc(nZ=0,oZ=1)\|lt(nZ=0,oZ=1)\|ws(nZ=0,oZ=1)\|we(oZ=1)\|cw(oZ=1)\|bm(oZ=1)`; zero DLL, PDB, or third-party source consulted]; arg-0 `CELL` target validation is [documented] / [hypothesis]; GetCellWaterForm reads it |
@@ -87,7 +87,7 @@ next part, holding the BPND of that part type [documented: xEdit BPTD].
 
 Water trait 15 is the one row left apart: the original reads 6.53e-39 (the bits 0x00471CFE
 as a float) where the record's bytes are 0, a value of its own at run time [observed:
-jip8]. NVForever gives the record's 0 [decision: no record value to give].
+jip8]. TES4Forever gives the record's 0 [decision: no record value to give].
 
 ## 6. Not built here, and follow-ups
 

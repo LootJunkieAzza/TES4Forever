@@ -11,20 +11,20 @@ route of the Hoover Dam battle (quest `VHDLegionBattle`), in the intake tower.
   0x0013CA37), placed persistent and **initially disabled**, with no enable parent
   [observed: `fnvtool world refs --cell 0x00133FB1`, FalloutNV.esm]. Its base takes its
   traits from the leveled list `EncVHDCLCenturion`, which stands for `VHDCLCenturion1`
-  [observed: NVForever log, `zones: leveled actor 0x0013CA6B (EncVHDCLCenturion) ...
+  [observed: TES4Forever log, `zones: leveled actor 0x0013CA6B (EncVHDCLCenturion) ...
   stands for VHDCLCenturion1`]. The Legionary `VHDIntakeTowerLegionary` 0x00177D8A in the
   same cell is placed the same way [observed: same dump].
 - The hatch terminal `VHDIntakeTowerHatchUnlockTerminal` (TERM 0x0013CA36, placed
   0x0013CA6D) lists one item, "Unlock Maintenance Hatch". Its result script enables the
   Centurion with a fade, and in the same run his package is chosen again and a
-  conversation with him begins [observed: NVForever log, `terminal: its result script:
+  conversation with him begins [observed: TES4Forever log, `terminal: its result script:
   ... RefEnabled { reference: 0x0013CA6B, fade: true }; PackageChosen { actor:
   0x0013CA6B, package: Some(0x0013CA7E) }; DialogueStarted ...`]. The Centurion stands
   about 100 units from the terminal [observed: the two placements' positions].
 - Enable fades a reference in unless its FadeIn is 0 [documented: GECK wiki Enable;
   docs/design/script-function-params.md §3].
 
-## 2. What NVForever did (before the fix)
+## 2. What TES4Forever did (before the fix)
 
 - Actors of a loaded cell are residents (`engine/nvforever/src/residents.rs`) whether
   enabled or not; each frame the residents read whether each actor is present (in the
@@ -44,7 +44,7 @@ route of the Hoover Dam battle (quest `VHDLegionBattle`), in the intake tower.
   StartConversation from 593 units away: he walked up drawn and talked with lip sync].
   So it was not the disabled-at-load path or the leveled template: it was the held game.
 
-## 3. What NVForever does now
+## 3. What TES4Forever does now
 
 - The residents read who is present also while the game is held, so an actor a held
   script enables (a terminal's result, a dialogue result) is drawn in that frame's

@@ -121,8 +121,8 @@ body:
   - type: textarea
     id: game-install
     attributes:
-      label: Your Fallout New Vegas install
-      description: Store (Steam, GOG, Epic, disc), Ultimate Edition or which add-ons, and any mods or extra plugins in the load order. Did you run `fnvtool setup`?
+      label: Your game install (Oblivion or Fallout New Vegas)
+      description: Which game (Oblivion or Fallout New Vegas), the store (Steam, GOG, Epic, disc), which edition or which add-ons, and any mods or extra plugins in the load order. Did you run `fnvtool setup`?
       placeholder: Steam, Ultimate Edition, no mods, fnvtool setup done
     validations:
       required: true

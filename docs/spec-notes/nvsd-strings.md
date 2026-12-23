@@ -1,6 +1,6 @@
 # NVSD string files (`Data/Strings/<plugin>.<TYPE>.json`)
 
-NVForever reads the string files made for String Distributor (NVSD) natively, without
+TES4Forever reads the string files made for String Distributor (NVSD) natively, without
 NVSD itself (`crates/fnv-esm/src/nvsd.rs`, wired in
 `engine/nvforever/src/main.rs` `apply_nvsd_strings`). Their main use is translations: a
 translation mod ships the text of every shown string of a load order in another language.
@@ -21,11 +21,11 @@ installed translation, compared with the records of the owner's `FalloutNV.esm` 
   version 5, downloaded 2026-12-10. It covers the base game, its add-ons and Tale of Two
   Wastelands: 474 files.
 - **How it was read**: Python 3's standard `json` module (structure, keys, editor IDs and
-  FormIDs) and NVForever's own reader (`crates/fnv-esm/src/nvsd.rs`), last re-checked on
+  FormIDs) and TES4Forever's own reader (`crates/fnv-esm/src/nvsd.rs`), last re-checked on
   2026-12-12. No translation text is committed; the tests use made-up records and
   strings.
 
-What NVSD does at run time beyond what the files show is not known here; NVForever's
+What NVSD does at run time beyond what the files show is not known here; TES4Forever's
 own choices are tagged `[design]`.
 
 ## 1. Files
@@ -38,7 +38,7 @@ own choices are tagged `[design]`.
   (its accented letters are single Windows-1252 bytes). What NVSD does with such a
   file (reads it as Windows-1252, skips it, or shows broken letters) is not known: the
   mod was not run or opened.
-- `[design]` NVForever finds the files through the VFS (loose layers and archives),
+- `[design]` TES4Forever finds the files through the VFS (loose layers and archives),
   `strings\<name>.(esm|esp|esl).<4 letters>.json`, only for plugins in the load order;
   they are read in sorted path order, and a later file's text for the same field wins. A
   file that is not UTF-8 or not JSON is skipped with a warning line.

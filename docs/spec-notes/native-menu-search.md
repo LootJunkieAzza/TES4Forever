@@ -40,7 +40,7 @@ model/world changes. A World refresh error follows the existing refresh error mo
 rather than claiming an atomic rollback of a failed inventory read. Model cloning and
 refresh preserve its query, including the existing refresh boundary after repair.
 [hypothesis] A new menu starts with a clear query (the readme documents a clear-on-
-reopen option; its default is not observed). The refusal messages are NVForever's own
+reopen option; its default is not observed). The refusal messages are TES4Forever's own
 wording, not text the game shows.
 
 ## Authored scope

@@ -1382,23 +1382,24 @@ pub(crate) struct WeatherFog {
     pub strength: f32,
 }
 
-fn oblivion_tamriel_climate(world: &WorldData) -> Option<u32> {
+/// The climate of Oblivion's main worldspace, `0x3C`: a record in the reserved range below
+/// `0x800` that the original engine itself relies on. No climate is named by FormID or
+/// EditorID (#54): it is whatever that worldspace's record gives.
+fn oblivion_main_world_climate(world: &WorldData) -> Option<u32> {
     if !nvf_assets::data::oblivion_game() {
         return None;
     }
-    const TAMRIEL_CLIMATE: u32 = 0x0006_88E2;
-    climate(world.lo, world.schema, TAMRIEL_CLIMATE)
-        .filter(|c| c.edid.as_deref().is_some_and(|e| e.eq_ignore_ascii_case("TamrielClimate")))
-        .map(|c| c.form_id)
+    world.index.worldspaces.get(&OBLIVION_MAIN_WORLD)?.climate
 }
 
+const OBLIVION_MAIN_WORLD: u32 = 0x0000_003C;
+
 fn oblivion_is_tamriel_descendant(world: &WorldData, mut id: u32) -> bool {
-    const TAMRIEL_WORLD: u32 = 0x0000_003C;
     if !nvf_assets::data::oblivion_game() {
         return false;
     }
     for _ in 0..16 {
-        if id == TAMRIEL_WORLD {
+        if id == OBLIVION_MAIN_WORLD {
             return true;
         }
         let Some(parent) = world.index.worldspaces.get(&id).and_then(|w| w.parent) else {
@@ -1423,10 +1424,10 @@ impl SkyState {
             .or_else(|| ws.parent.and_then(|p| world.index.worldspaces.get(&p)).and_then(|p| p.climate))
             .or_else(|| {
                 oblivion_is_tamriel_descendant(world, world.world)
-                    .then(|| oblivion_tamriel_climate(world))
+                    .then(|| oblivion_main_world_climate(world))
                     .flatten()
                     .inspect(|id| {
-                        info!("sky: worldspace {:08X} has no climate; using Oblivion TamrielClimate ({id:08X})", world.world);
+                        info!("sky: worldspace {:08X} has no climate; using the main worldspace's ({id:08X})", world.world);
                     })
             })
             .ok_or("worldspace has no climate")?;
@@ -1439,19 +1440,18 @@ impl SkyState {
     /// climate of another worldspace stands in: WastelandNV's, else the first (by FormID)
     /// that works [hypothesis: our fallback, not the original's behaviour].
     pub fn fallback(world: &WorldData, pinned: Option<&str>, start: Option<&str>, hour: f32, seed: u64) -> Result<SkyState, String> {
-        if let Some(clim_id) = oblivion_tamriel_climate(world) {
+        if let Some(clim_id) = oblivion_main_world_climate(world) {
             if let Ok(s) = SkyState::with_climate(world, clim_id, pinned, start, hour, seed) {
-                info!("sky: the start uses Oblivion TamrielClimate ({clim_id:08X})");
+                info!("sky: the start uses the main worldspace's climate ({clim_id:08X})");
                 return Ok(s);
             }
         }
         let mut spaces: Vec<_> = world.index.worldspaces.values().filter_map(|w| Some((w.form_id, w.climate?, w.edid.as_deref()))).collect();
         let is_obl = nvf_assets::data::oblivion_game();
         spaces.sort_by_key(|&(id, _, edid)| {
+            let _ = edid;
             if is_obl {
-                let is_tamriel = edid.is_some_and(|e| e.eq_ignore_ascii_case("Tamriel"));
-                let is_se = id == 0x0000_9F18 || edid.is_some_and(|e| e.eq_ignore_ascii_case("SEWorld"));
-                (!is_tamriel, is_se, id)
+                (id != OBLIVION_MAIN_WORLD, false, id)
             } else {
                 (!edid.is_some_and(|e| e.eq_ignore_ascii_case("WastelandNV")), false, id)
             }

@@ -30,7 +30,7 @@ pub enum WeaponMode {
 pub const WEAPON_NODE: &str = "Weapon";
 
 /// Oblivion left-hand shield attachment bone (`Bip01 L Forearm`).
-/// [observed: `Oblivion - Meshes.bsa` / `obl-w7-asset-manifest.md`]
+/// [hypothesis]
 pub const SHIELD_BONE: &str = "Bip01 L Forearm";
 
 /// Alternate dedicated shield helper bone checked before [`SHIELD_BONE`].
@@ -200,7 +200,7 @@ pub struct ShieldHold {
 
 /// Attaches a shield model's shapes to [`SHIELD_ALT_BONE`] (`Shield`) or fallback
 /// [`SHIELD_BONE`] (`Bip01 L Forearm`) when `nvf_assets::data::oblivion_game()` is
-/// true and the weapon allows active shield rendering (`Blade1H` / `Blunt1H`; per `GAP-01`,
+/// true and the weapon allows active shield rendering (`Blade1H` / `Blunt1H`;
 /// 2H/Bow/Staff/Unarmed visually hide the shield while keeping its constant-effect enchant).
 pub fn attach_oblivion_shield(
     commands: &mut Commands,
@@ -250,7 +250,7 @@ pub fn set_oblivion_shield_blocking(
 }
 
 /// Despawns `hold`'s attached shield shapes cleanly when unequipping or hiding a shield
-/// (e.g. switching to a 2H weapon, Bow, Staff, or Unarmed per `GAP-01`).
+/// (e.g. switching to a 2H weapon, Bow, Staff, or Unarmed).
 pub fn detach_oblivion_shield(commands: &mut Commands, hold: &ShieldHold) {
     for &e in &hold.shapes {
         commands.entity(e).try_despawn();

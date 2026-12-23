@@ -6,7 +6,7 @@ resolution from this frame and its history. It is the temporal follow-up that #1
 (FSR 1, spatial) leaves out of scope: it brings the per-object motion vectors that issue
 names as missing. The upscaler is the MIT-licensed wgpu-ffx port of the FidelityFX SDK 1.1.4
 shaders, as SPIR-V, vendored with its shader sources and compile tool
-(engine/vendor/README.md). NVForever ships no AMD DLL. A player can supply a library in the
+(engine/vendor/README.md). TES4Forever ships no AMD DLL. A player can supply a library in the
 game's folder or download AMD's Vulkan pair in the launcher ("The FidelityFX API path"). Frame generation,
 built on top of it, is
 [frame-generation](frame-generation.md). What FSR
@@ -432,7 +432,7 @@ What FSR saves is GPU time, and only in the passes drawn at the render size: the
 prepass and the opaque and transparent passes. Bloom, the exposure, tonemapping, the grade
 and the UI run at the window's size after it; the ambient occlusion ran there too until
 2026-11-08 and now runs before FSR at the render size (below). FSR itself costs about the
-same in every scene. NVForever's scenes are cheap
+same in every scene. TES4Forever's scenes are cheap
 to draw for a GPU of today, so that fixed cost takes much of the saving, and in a light scene
 all of it.
 
@@ -581,7 +581,7 @@ libraries' sources and headers.
   and the trust is that of any DLL beside an executable. The bare name is what a tool that
   hooks the load compares [observed 2026-11-12: OptiScaler's source,
   `LibraryLoad_Hooks.cpp`, `DllNames.h`], and such a tool may answer the load with a library
-  of its own. When neither manual candidate loads, NVForever tries the verified pair described
+  of its own. When neither manual candidate loads, TES4Forever tries the verified pair described
   below. If that is absent or fails to verify or load, the built-in port runs.
 - **Optional download** [design, #5016]. On Windows, the launcher's **Settings > Graphics >
   Download AMD FSR SDK…** opens a confirmation showing AMD's MIT licence for the two Vulkan DLLs and the download
@@ -595,7 +595,7 @@ libraries' sources and headers.
   `Advanced Micro Devices`. WinTrust uses the local trust cache and the primary signer's
   certificate. The installer opens each ancestor from the volume root through the program
   directory, refusing reparse points and holding the directory handles against renames.
-  It refuses reparse points at `ffx` and on the files and uses NVForever's write guard for the
+  It refuses reparse points at `ffx` and on the files and uses TES4Forever's write guard for the
   original game directories.
   One `NtCreateFile` call creates the same-volume `.ffx-download-<process id>-<sequence>`
   directory relative to the held program directory and acquires its handle with rename and
@@ -623,7 +623,7 @@ libraries' sources and headers.
   compares the loaded module's final path and file ID against that handle. It refuses
   unexpected entries in `ffx` and a DLL of either name already loaded in the
   process. AMD's documented effect search prefers a resident module, then the executable
-  directory, then the loader's directory. NVForever preloads the verified upscaler by full
+  directory, then the loader's directory. TES4Forever preloads the verified upscaler by full
   path before opening the verified loader by full path, so a loose effect in the executable
   folder cannot supersede the pinned effect. Imports use the System32 search flag with the
   safe-current-directory restriction. Win32 can honor application DLL redirection even
@@ -665,7 +665,7 @@ libraries' sources and headers.
   `vkCmdBegin/EndDebugUtilsLabelEXT`, `vkCmdWriteBufferMarkerAMD`,
   `vkCmdWriteBufferMarker2AMD`), got NULL, called one while it made its context, and the
   game stopped with an access violation at address 0 [observed 2026-11-13, crash dumps].
-  So the library gets NVForever's own lookup in front of the device's (`ffx_api.rs`
+  So the library gets TES4Forever's own lookup in front of the device's (`ffx_api.rs`
   `device_proc_addr`): a `KHR`/`EXT` name the device lacks is looked up again under its core
   name (an extension promoted to core keeps its functions there, identical [documented: the
   Vulkan specification, "Extension Promotion"]); the debug names and labels, which change
@@ -791,7 +791,7 @@ express and a Vulkan presenter; `MTLFXFrameInterpolator` would be the Metal rout
   precision. The gain depends on how busy the GPU is; a CPU-bound scene gains nothing, and a
   light one can cost more than it saves ("Performance").
 - **Eye adaptation's exposure steps.** Bevy reads its exposure compensation curve from an
-  8-bit table of 256 entries without interpolation, so NVForever's curve (eye_adapt.rs, which
+  8-bit table of 256 entries without interpolation, so TES4Forever's curve (eye_adapt.rs, which
   should leave daylight unchanged) leaves it 0 to about 0.15 EV too dark, by where the
   metered average falls, and steps when that crosses an entry. Any change to what is metered
   moves the brightness by a few per cent; the ambient occlusion before FSR is one [observed

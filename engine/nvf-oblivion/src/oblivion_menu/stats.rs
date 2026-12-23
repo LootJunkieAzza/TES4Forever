@@ -130,9 +130,9 @@ impl Default for StatsSnapshot {
     fn default() -> Self {
         let ch = OblivionCharacterState::default();
         Self::from_character_state(
-            "Prisoner".to_string(),
-            "Imperial".to_string(),
-            "Adventurer".to_string(),
+            String::new(),
+            String::new(),
+            String::new(),
             "None".to_string(),
             &ch,
             0,

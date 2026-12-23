@@ -149,7 +149,7 @@ groups FalloutNV.esm's scripts play on which objects.
   (`nvf_assets::material_anim::HeldCopy`): a rig binding meanwhile copies the mesh's own
   and names its copy there, and the fade draws a see-through copy of the rig's own and
   gives it back; the same frames then differ (mean 0.7 to 1.4 of 255) [observed in
-  NVForever, this change]. Smoke `hv-sandstorm-scroll` (its `fade: 0x000E18D7 in done; …
+  TES4Forever, this change]. Smoke `hv-sandstorm-scroll` (its `fade: 0x000E18D7 in done; …
   meshes given their own material anew` line). The weather itself (HVDustStorm) has no
   model; its cloud layers are `sky\alpha.dds` but layer 3 (`NVCloudlight.dds`, ONAM
   speeds 179, 0, 0, 0) [observed: `fnvtool esm decode`], so its visible clouds stand

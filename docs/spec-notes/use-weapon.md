@@ -61,7 +61,7 @@ next to StartCombat, and ResetAI is used to end it.
   labels until confirmed in the original]. Code 23 ("Weapons: None") is used by 32 of the
   52 vanilla Use Weapon packages (including shooting practice such as
   `CitInitiatePracticeRifleBASE`, `HVBrotherhoodTargetPractice1`, and general packages);
-  NVForever limits `WeaponUse::weapon_type` to 21 and 22 and leaves 23 on the unchanged
+  TES4Forever limits `WeaponUse::weapon_type` to 21 and 22 and leaves 23 on the unchanged
   held-weapon fallback so actors carrying only melee weapons on those 32 packages keep
   working until an original-game observer check confirms 23 [open]. For a missing weapon
   of the requested type, the wiki notes that a "Weapons: Melee" package on an actor
@@ -98,7 +98,7 @@ never attack [documented: catalogue notes on SetRestrained].
 ## 5. Open questions
 
 - Whether a Use Weapon package whose Number of Bursts are spent is taken up again by the
-  next evaluation, and after how long (#5449). NVForever restarts a list package aimed at
+  next evaluation, and after how long (#5449). TES4Forever restarts a list package aimed at
   an object at the next periodic choice [hypothesis: TTW's Citadel rifle practice,
   `CitInitiatePracticeRifleBASE`, Number of Bursts 3, otherwise stays done for its
   hours after its first volleys, and the owner saw the initiates not shoot; docs/design/use-weapon.md "The end"]. To watch in the original: the rifle
@@ -133,7 +133,7 @@ never attack [documented: catalogue notes on SetRestrained].
   The original fires at objects and markers; finite marker shots release the actor,
   and harmless object hits pass the shooter to OnHit. Observer check 207 requests the
   original behavior and aim placement.
-- [design, #2652; `engine/nvforever/src/use_weapon/targets.rs`] NVForever keeps drawn
+- [design, #2652; `engine/nvforever/src/use_weapon/targets.rs`] TES4Forever keeps drawn
   actor aim unchanged and resolves other present references from moved/placed positions.
   An actor target that is not drawn gets no aim point (#2782 review): the use waits and
   the ordinary attacks keep the actor, as before #2652.

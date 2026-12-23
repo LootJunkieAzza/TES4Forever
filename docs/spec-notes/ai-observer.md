@@ -653,7 +653,7 @@ broken-header run: ignore it).
    is in WastelandNV), and his arrival at a player who moved (the long run ended
    38,741 units short).
 
-What NVForever does with it: `fnv_ai::process` (module notes) and
+What TES4Forever does with it: `fnv_ai::process` (module notes) and
 docs/design/actor-behaviour.md §5.9.
 
 ## 14. Creatures charging on open ground: the airport runway [observed 2026-10-25, plugin version 7]
@@ -723,9 +723,9 @@ the bearing from it to the player:
 Our engine since then: a person that sees its target is locked on it
 (design/combat-ai.md §23).
 
-## 16. The same campaign in NVForever (#8759, 2026-12-18)
+## 16. The same campaign in TES4Forever (#8759, 2026-12-18)
 
-A campaign's session jobs (`fnv.capture.steps/1`, §3) run in NVForever unchanged, and the
+A campaign's session jobs (`fnv.capture.steps/1`, §3) run in TES4Forever unchanged, and the
 lines it writes are the plugin's. This is our design, not a fact about the original; what
 it is for: the same file asks both games, so a scene's timeline in ours can stand beside
 the original's (`observe_compare.py`), and a fixed scene is checked against the original's
@@ -753,7 +753,7 @@ recording, not against our reading of an issue.
 
 What is **not** the same, and so not comparable yet:
 
-| Step or field | In NVForever |
+| Step or field | In TES4Forever |
 |---|---|
 | `console` steps | Typed into our console at once; a command our console lacks is a failed step in the lines. |
 | `key` steps and drives that hold keys | `key_down` answers false: nothing is pressed. A campaign that walks the player by keys does not run. |

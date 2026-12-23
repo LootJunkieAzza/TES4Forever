@@ -5,7 +5,7 @@
 <https://www.nexusmods.com/newvegas/mods/100243>. Permission: "Everything in this mod is
 free to use" [documented: the mod's Nexus description, read 2026-11-24], and Luke2172's
 own words to the contributor on 2026-11-24: "Please use my resources however you want
-just give credit as appropriate." NVForever's game is a clean-room reimplementation from
+just give credit as appropriate." TES4Forever's game is a clean-room reimplementation from
 the mod's public files; no script text is copied (LEGAL.md).
 
 Clean-room notes. Plain-language paraphrase of the mod's scripts, menu XML, ESP and meshes; no
@@ -121,7 +121,7 @@ once, or a wrong key, is a miss [observed: Tick.txt].
 
   "Count" = 2nd u32 of CHAL DATA [hypothesis: threshold; matches descriptions]. The challenge
   records of the darts plugin and this one carry the same local numbers; they are separate forms
-  only because the plugin index differs, so NVForever must key by (plugin, local ID).
+  only because the plugin index differs, so TES4Forever must key by (plugin, local ID).
 
 ## 7. ESP records ("Knife Minigame.esp", master FalloutNV.esm only, own index byte 0x01 in file)
 
@@ -213,7 +213,7 @@ Vanilla forms used: Caps001, SOUN UIPipBoySelect (menu click), DIAL
   base pose and state 1 (ready).
 - Unclear: the exact semantics of the JIP camera-translate/rotate mode arguments; the frame of
   the camera-translation values (player-relative world offset is likely) [hypothesis].
-- NVForever (engine/nvforever/src/fillet_stage.rs): with the feet on LFFPoseOrigin the
+- TES4Forever (engine/nvforever/src/fillet_stage.rs): with the feet on LFFPoseOrigin the
   Ready pose puts "Bip01 L Hand" at (-3.0, -6.0, 2.8) in the plane's frame, on LFFRestWrist
   [observed: 2026-11-04], and the table's collision surface lies 0.12 below the anchor
   [observed]. A dressed player's glove and Pip-Boy then sink about 0.3-0.4 units into the

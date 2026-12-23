@@ -1,5 +1,5 @@
 name: Differs from the original game
-description: Something works, but looks, sounds or behaves differently from Fallout New Vegas itself, for example lighting, an NPC's schedule, a dialogue line, a menu layout or a sound.
+description: Something works, but looks, sounds or behaves differently from the original game itself (Oblivion or Fallout New Vegas), for example lighting, an NPC's schedule, a dialogue line, a menu layout or a sound.
 title: "[Differs] "
 labels: ["parity"]
 body:
