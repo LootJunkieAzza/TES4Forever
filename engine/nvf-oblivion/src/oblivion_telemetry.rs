@@ -1,16 +1,20 @@
-//! Opt-in read-only telemetry hooks for Native Oblivion.
+//! Opt-in read-only telemetry hooks for Oblivion.
 //!
 //! Strictly read-only observability gated on `--telemetry-jsonl <path>`,
 //! `NVF_OBL_TELEMETRY_LOG`, or `NVF_TELEMETRY_JSONL` (plus optional
-//! `NVF_OBL_PCM_TAP_DIR` for 16-bit WAV voice taps).
+//! `NVF_OBL_PCM_TAP_DIR` for 16-bit WAV voice taps and optional
+//! `NVF_OBL_TELEMETRY_WATCH_REFS` comma-separated hex FormIDs).
+//!
+//! Every output path is checked with [`fnv_install::guard_write`] before any
+//! directory creation or file write so game installation folders are never modified.
+//! Only measured runtime values are emitted.
 //!
 //! Wire format (one JSON object per line):
 //! ```text
 //! NVF_OBL_TELEMETRY|{"t":12.50,"event":"<event_name>","metrics":{...}}
 //! ```
-//!
-//! Scheduling conditions only read flags. The TES4 startup path configures outputs.
 
+use fnv_install::{guard_write, GameInstall};
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -18,8 +22,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-/// Canonical line prefix consumed by external parity / E2E runners.
+/// Canonical line prefix consumed by external runners.
 pub const TELEMETRY_PREFIX: &str = "NVF_OBL_TELEMETRY|";
+/// Optional comma-separated hex FormIDs to trace in `actor_trace_sample`.
+pub const WATCH_REFS_ENV: &str = "NVF_OBL_TELEMETRY_WATCH_REFS";
+/// [design] Maximum nearby actors sampled around the player when `WATCH_REFS_ENV` is unset.
+const MAX_NEARBY_TRACE_ACTORS: usize = 8;
+/// [design] Maximum horizontal distance (game units) for dynamic nearby actor tracing.
+const NEARBY_TRACE_RADIUS: f32 = 4096.0;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static START_TIME: OnceLock<Instant> = OnceLock::new();
@@ -35,6 +45,29 @@ fn pcm_tap_cell() -> &'static Mutex<Option<PathBuf>> {
     PCM_TAP_DIR.get_or_init(|| Mutex::new(None))
 }
 
+/// Validates a telemetry output path against [`fnv_install::guard_write`].
+pub fn check_output_path(path: &Path, game: Option<&GameInstall>) -> std::io::Result<()> {
+    guard_write(path, game).map_err(|e| std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.to_string()))
+}
+
+/// Parses optional comma/whitespace-separated hex FormIDs (e.g. `NVF_OBL_TELEMETRY_WATCH_REFS`).
+pub fn parse_watch_refs(raw: &str) -> Vec<fnv_sim::FormId> {
+    let mut out = Vec::new();
+    for tok in raw.split(|c: char| c == ',' || c.is_ascii_whitespace()) {
+        let trimmed = tok.trim().trim_start_matches("0x").trim_start_matches("0X");
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Ok(v) = u32::from_str_radix(trimmed, 16) {
+            let fid = fnv_sim::FormId(v);
+            if !out.contains(&fid) {
+                out.push(fid);
+            }
+        }
+    }
+    out
+}
+
 /// Initialize the read-only telemetry log from an explicit CLI path (taking precedence)
 /// or from `NVF_OBL_TELEMETRY_LOG` / `NVF_TELEMETRY_JSONL` environment variables.
 pub fn init(cli_path: Option<&Path>) {
@@ -42,9 +75,11 @@ pub fn init(cli_path: Option<&Path>) {
         return;
     }
     START_TIME.get_or_init(Instant::now);
-    set_pcm_tap_dir(std::env::var_os("NVF_OBL_PCM_TAP_DIR")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from));
+    set_pcm_tap_dir(
+        std::env::var_os("NVF_OBL_PCM_TAP_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from),
+    );
     let resolved = cli_path
         .map(PathBuf::from)
         .or_else(|| {
@@ -61,8 +96,17 @@ pub fn init(cli_path: Option<&Path>) {
         ENABLED.store(false, Ordering::Release);
         return;
     };
+    if let Err(err) = check_output_path(&path, None) {
+        bevy::prelude::warn!("oblivion telemetry: refused log path {}: {err}", path.display());
+        ENABLED.store(false, Ordering::Release);
+        return;
+    }
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        let _ = std::fs::create_dir_all(parent);
+        if let Err(err) = check_output_path(parent, None).and_then(|()| std::fs::create_dir_all(parent)) {
+            bevy::prelude::warn!("oblivion telemetry: cannot create dir {}: {err}", parent.display());
+            ENABLED.store(false, Ordering::Release);
+            return;
+        }
     }
     match OpenOptions::new().create(true).append(true).open(&path) {
         Ok(file) => {
@@ -71,7 +115,8 @@ pub fn init(cli_path: Option<&Path>) {
                 ENABLED.store(true, Ordering::Release);
             }
         }
-        Err(_) => {
+        Err(err) => {
+            bevy::prelude::warn!("oblivion telemetry: cannot open {}: {err}", path.display());
             ENABLED.store(false, Ordering::Release);
         }
     }
@@ -89,15 +134,24 @@ pub fn disable() {
 }
 
 /// Configure the optional WAV PCM tap output directory programmatically.
+/// Refuses directories inside a guarded game installation folder.
 pub fn set_pcm_tap_dir(dir: Option<PathBuf>) {
     if !nvf_assets::data::oblivion_game() {
         return;
     }
-    if let Some(ref d) = dir {
-        let _ = std::fs::create_dir_all(d);
-    }
+    let checked = dir.and_then(|d| {
+        if let Err(err) = check_output_path(&d, None) {
+            bevy::prelude::warn!("oblivion telemetry: refused PCM tap dir {}: {err}", d.display());
+            return None;
+        }
+        if let Err(err) = std::fs::create_dir_all(&d) {
+            bevy::prelude::warn!("oblivion telemetry: cannot create PCM tap dir {}: {err}", d.display());
+            return None;
+        }
+        Some(d)
+    });
     if let Ok(mut guard) = pcm_tap_cell().lock() {
-        *guard = dir;
+        *guard = checked;
     }
 }
 
@@ -140,7 +194,7 @@ pub fn emit(event: &str, metrics: serde_json::Value) {
     }
 }
 
-/// Summary metrics for decoded voice/audio PCM buffers (Hook #3).
+/// Summary metrics for decoded voice/audio PCM buffers.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PcmStats {
     pub sample_rate: u32,
@@ -215,9 +269,20 @@ pub fn compute_pcm_stats(samples: &[f32], sample_rate: u32, channels: u16) -> Pc
     }
 }
 
-/// Write interleaved `f32` PCM samples to a 16-bit little-endian RIFF WAVE file.
+/// Write interleaved `f32` PCM samples to a 16-bit little-endian RIFF WAVE file,
+/// guarded by [`fnv_install::guard_write`].
 pub fn write_pcm_wav_file(
     out_path: &Path,
+    sample_rate: u32,
+    channels: u16,
+    samples: &[f32],
+) -> std::io::Result<()> {
+    write_pcm_wav_file_guarded(out_path, None, sample_rate, channels, samples)
+}
+
+fn write_pcm_wav_file_guarded(
+    out_path: &Path,
+    game: Option<&GameInstall>,
     sample_rate: u32,
     channels: u16,
     samples: &[f32],
@@ -225,6 +290,7 @@ pub fn write_pcm_wav_file(
     if !nvf_assets::data::oblivion_game() {
         return Err(std::io::ErrorKind::Unsupported.into());
     }
+    check_output_path(out_path, game)?;
     let ch = channels.max(1);
     let data_bytes = (samples.len() * 2) as u32;
     let byte_rate = sample_rate.saturating_mul(u32::from(ch) * 2);
@@ -251,8 +317,8 @@ pub fn write_pcm_wav_file(
     file.flush()
 }
 
-/// Hook #3 callback wired into `nvf_play::voice::set_voice_pcm_tap`:
-/// writes optional WAV tap to `NVF_OBL_PCM_TAP_DIR` and emits `voice_pcm_tap` telemetry.
+/// Callback wired into `nvf_play::voice::set_voice_pcm_tap`:
+/// writes optional guarded WAV tap to `NVF_OBL_PCM_TAP_DIR` and emits `voice_pcm_tap` telemetry.
 pub fn on_voice_pcm_decoded(path: &str, sample_rate: u32, channels: u16, samples: &[f32]) {
     if !nvf_assets::data::oblivion_game() {
         return;
@@ -296,8 +362,8 @@ pub fn on_voice_pcm_decoded(path: &str, sample_rate: u32, channels: u16, samples
     }
 }
 
-/// Emit Hook #1 (`screen_state`) from title/pause/menu observers.
-pub fn emit_screen_state(screen: &str, new_game_auto_started: bool, map_delta_px: f32) {
+/// Emit `screen_state` when active UI screen changes.
+pub fn emit_screen_state(screen: &str, new_game_auto_started: bool) {
     if !is_enabled() {
         return;
     }
@@ -306,78 +372,6 @@ pub fn emit_screen_state(screen: &str, new_game_auto_started: bool, map_delta_px
         serde_json::json!({
             "screen": screen,
             "new_game_auto_started": new_game_auto_started,
-            "map_transform_delta_px": map_delta_px,
-        }),
-    );
-}
-
-/// Emit Hook #1 (`options_state`) with persisted INI tweak flags.
-pub fn emit_options_state(
-    ini_show_first_person_body: bool,
-    ini_oblivion_nav_mode: &str,
-    first_person_torso_visible: bool,
-) {
-    if !is_enabled() {
-        return;
-    }
-    emit(
-        "options_state",
-        serde_json::json!({
-            "ini_show_first_person_body": ini_show_first_person_body,
-            "ini_oblivion_nav_mode": ini_oblivion_nav_mode,
-            "first_person_torso_visible": first_person_torso_visible,
-        }),
-    );
-}
-
-/// Emit Hook #2 (`racemenu_mesh_sample`) for RaceMenu gender/beast-race verification.
-#[allow(clippy::too_many_arguments)]
-pub fn emit_racemenu_mesh_sample(
-    race_edid: &str,
-    female: bool,
-    head_nif: &str,
-    head_vertex_hash: u64,
-    head_height_width_ratio: f32,
-    head_depth_width_ratio: f32,
-    hair_skull_penetration_fraction: f32,
-    facegen_preset_hash: u64,
-) {
-    if !is_enabled() {
-        return;
-    }
-    emit(
-        "racemenu_mesh_sample",
-        serde_json::json!({
-            "race_edid": race_edid,
-            "female": female,
-            "head_nif": head_nif,
-            "head_vertex_hash": format!("{head_vertex_hash:016X}"),
-            "head_height_width_ratio": head_height_width_ratio,
-            "head_depth_width_ratio": head_depth_width_ratio,
-            "hair_skull_penetration_fraction": hair_skull_penetration_fraction,
-            "facegen_preset_hash": format!("{facegen_preset_hash:016X}"),
-        }),
-    );
-}
-
-/// Emit Hook #6 (`block_event`) for shield/weapon block & attacker recoil verification.
-pub fn emit_block_event(
-    blocked: bool,
-    block_damage_reduction_fraction: f32,
-    attacker_recoils: bool,
-    defender_staggers: bool,
-) {
-    if !is_enabled() {
-        return;
-    }
-    emit(
-        "block_event",
-        serde_json::json!({
-            "blocked": blocked,
-            "block_damage_reduction_fraction": block_damage_reduction_fraction,
-            "attacker_recoil_triggered": attacker_recoils,
-            "attacker_recoil_duration_secs": if attacker_recoils { 0.8 } else { 0.0 },
-            "defender_staggers": defender_staggers,
         }),
     );
 }
@@ -391,7 +385,7 @@ pub fn install(app: &mut bevy::prelude::App) {
     app.add_systems(
         Update,
         (
-            observe_screen_and_options,
+            observe_screen_and_travel,
             observe_racemenu_and_audio,
             observe_actors_and_ecology,
             observe_combat_and_spells,
@@ -402,7 +396,7 @@ pub fn install(app: &mut bevy::prelude::App) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn observe_screen_and_options(
+fn observe_screen_and_travel(
     play: Option<bevy::prelude::Res<bevy::prelude::State<nvf_play::PlayState>>>,
     menu: Option<bevy::prelude::Res<nvf_play::main_menu::MainMenu>>,
     paused: Option<bevy::prelude::Res<nvf_play::pause::Paused>>,
@@ -424,16 +418,15 @@ fn observe_screen_and_options(
     };
     if *last_screen != Some(screen) {
         *last_screen = Some(screen);
-        emit_screen_state(screen, screen == "gameplay" && menu.as_deref().is_some_and(|m| !m.open), 0.0);
+        emit_screen_state(screen, screen == "gameplay" && menu.as_deref().is_some_and(|m| !m.open));
     }
-    // Hook #7: console_travel / cell transition telemetry.
     let cur_cell = location.as_deref().map(|l| l.interior.unwrap_or(l.world));
     if cur_cell.is_some() && cur_cell != *last_cell {
         *last_cell = cur_cell;
         emit(
             "console_travel",
             serde_json::json!({
-                "coc_cell_form_id": format!("{:08X}", cur_cell.unwrap_or(0)),
+                "cell_form_id": format!("{:08X}", cur_cell.unwrap_or(0)),
                 "is_exterior": location.as_deref().is_some_and(|l| l.interior.is_none()),
             }),
         );
@@ -448,7 +441,6 @@ fn observe_racemenu_and_audio(
     mut last_race_key: bevy::prelude::Local<Option<(u32, bool)>>,
     mut audio_accum: bevy::prelude::Local<f32>,
 ) {
-    // Hook #2: RaceMenu race/gender transitions.
     if let Some(ch) = chargen.as_deref() {
         if let Some(nvf_play::chargen::OpenMenu::Oblivion(ref m)) = ch.open {
             if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu {
@@ -456,22 +448,17 @@ fn observe_racemenu_and_audio(
                 let key = (race_idx, m.female);
                 if *last_race_key != Some(key) {
                     *last_race_key = Some(key);
-                    let race_name = format!("race_{race_idx}");
-                    emit_racemenu_mesh_sample(
-                        &race_name,
-                        m.female,
-                        "",
-                        0,
-                        1.0,
-                        1.0,
-                        0.0,
-                        u64::from(race_idx) ^ u64::from(m.female),
+                    emit(
+                        "racemenu_selection",
+                        serde_json::json!({
+                            "selected_race_index": race_idx,
+                            "female": m.female,
+                        }),
                     );
                 }
             }
         }
     }
-    // Hook #3: periodic audio_idle_summary (every 2s).
     *audio_accum += time.delta_secs();
     if *audio_accum >= 2.0 {
         *audio_accum = 0.0;
@@ -481,8 +468,6 @@ fn observe_racemenu_and_audio(
         emit(
             "audio_idle_summary",
             serde_json::json!({
-                "spell_cast_sfx_triggers_per_sec": 0.0,
-                "looping_spell_voices_active": 0,
                 "spoken_lines_active": spoken_n,
                 "lip_sync_active_fraction": frac,
             }),
@@ -490,6 +475,7 @@ fn observe_racemenu_and_audio(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn observe_actors_and_ecology(
     time: bevy::prelude::Res<bevy::prelude::Time<bevy::prelude::Real>>,
     sim: Option<bevy::prelude::Res<nvf_play::sim::SimState>>,
@@ -498,25 +484,52 @@ fn observe_actors_and_ecology(
     player: Option<bevy::prelude::Res<nvf_play::player::Player>>,
     mut actor_accum: bevy::prelude::Local<f32>,
     mut eco_accum: bevy::prelude::Local<f32>,
+    mut watch_override: bevy::prelude::Local<Option<Vec<fnv_sim::FormId>>>,
 ) {
     let dt = time.delta_secs();
     *actor_accum += dt;
     *eco_accum += dt;
 
-    // Hook #5: 0.5s MQ01 / active actor trace sample.
+    // 0.5s active actor trace sample: samples either caller-supplied FormIDs from
+    // `NVF_OBL_TELEMETRY_WATCH_REFS` or the player plus nearest enabled actors.
     if *actor_accum >= 0.5 {
         *actor_accum = 0.0;
         if let (Some(sim), Some(rt)) = (sim.as_deref(), script.as_deref().and_then(|s| s.rt.as_ref())) {
-            const MQ01_DOOR: fnv_sim::FormId = fnv_sim::FormId(0x0001_FC44);
-            const WATCH_REFS: [u32; 5] = [0x0000_0014, 0x0002_3999, 0x0002_24F1, 0x0003_2A16, 0x0002_5285];
-            let door_open = sim.world.peek(MQ01_DOOR).is_some_and(|r| r.open);
-            let door_locked = sim
-                .world
-                .peek(MQ01_DOOR)
-                .and_then(|r| r.lock.as_ref())
-                .is_some_and(|l| l.locked);
-            for raw in WATCH_REFS {
-                let fid = fnv_sim::FormId(raw);
+            let explicit = watch_override.get_or_insert_with(|| {
+                std::env::var(WATCH_REFS_ENV)
+                    .map(|raw| parse_watch_refs(&raw))
+                    .unwrap_or_default()
+            });
+            let sampled: Vec<fnv_sim::FormId> = if !explicit.is_empty() {
+                explicit.clone()
+            } else {
+                let origin = player
+                    .as_deref()
+                    .map(|p| p.feet)
+                    .or_else(|| sim.world.peek(fnv_sim::FormId::PLAYER_REF).map(|s| s.pos))
+                    .unwrap_or([0.0; 3]);
+                let mut nearby: Vec<(f32, fnv_sim::FormId)> = rt
+                    .game
+                    .extra
+                    .keys()
+                    .copied()
+                    .filter(|&fid| fid != fnv_sim::FormId::PLAYER_REF)
+                    .filter_map(|fid| {
+                        let st = sim.world.peek(fid)?;
+                        if !st.enabled() || !rt.game.data.actors.contains_key(&st.base) {
+                            return None;
+                        }
+                        let dist = (st.pos[0] - origin[0]).hypot(st.pos[1] - origin[1]);
+                        (dist <= NEARBY_TRACE_RADIUS).then_some((dist, fid))
+                    })
+                    .collect();
+                nearby.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.0.cmp(&b.1.0)));
+                let mut refs = Vec::with_capacity(1 + MAX_NEARBY_TRACE_ACTORS);
+                refs.push(fnv_sim::FormId::PLAYER_REF);
+                refs.extend(nearby.into_iter().take(MAX_NEARBY_TRACE_ACTORS).map(|(_, fid)| fid));
+                refs
+            };
+            for fid in sampled {
                 let Some(st) = sim.world.peek(fid) else { continue };
                 let pkg = rt.game.extra.get(&fid).and_then(|e| e.current_package).map_or(0, |p| p.0);
                 let in_combat = rt.game.awareness.get(fid).is_some_and(|a| a.combat_target().is_some());
@@ -528,7 +541,7 @@ fn observe_actors_and_ecology(
                 emit(
                     "actor_trace_sample",
                     serde_json::json!({
-                        "ref": format!("{raw:08X}"),
+                        "ref": format!("{:08X}", fid.0),
                         "base": format!("{:08X}", st.base.0),
                         "cell": format!("{:08X}", st.cell.map_or(0, |c| c.0)),
                         "x": st.pos[0],
@@ -538,15 +551,13 @@ fn observe_actors_and_ecology(
                         "pkg": format!("{pkg:08X}"),
                         "weap": format!("{weap:08X}"),
                         "in_combat": in_combat,
-                        "cell_door_open": door_open,
-                        "cell_door_locked": door_locked,
                     }),
                 );
             }
         }
     }
 
-    // Hook #7: 2.0s exterior LVLC / ACRE ecology census.
+    // 2.0s exterior LVLC / ACRE ecology census.
     if *eco_accum >= 2.0 {
         *eco_accum = 0.0;
         let is_exterior = location.as_deref().is_some_and(|l| l.interior.is_none());
@@ -611,7 +622,6 @@ fn observe_combat_and_spells(
     combat: Option<bevy::prelude::Res<crate::oblivion_combat::OblivionCombatState>>,
     mut last_weapon_sig: bevy::prelude::Local<Option<(u32, bool)>>,
 ) {
-    // Hook #7: spell_cast events.
     for c in casts.read() {
         emit(
             "spell_cast",
@@ -623,20 +633,16 @@ fn observe_combat_and_spells(
             }),
         );
     }
-    // Hook #6: weapon_bone_sample on weapon equip/state change.
     if let Some(c) = combat.as_deref() {
         let wid = c.weapon.as_ref().map_or(0, |w| w.form_id.0);
         let key = (wid, c.blocking);
         if *last_weapon_sig != Some(key) {
             *last_weapon_sig = Some(key);
-            let is_bow = c.active_weapon_kind() == fnv_combat::oblivion::OblivionWeaponKind::Bow;
             emit(
-                "weapon_bone_sample",
+                "weapon_state_sample",
                 serde_json::json!({
                     "weapon_id": format!("{wid:08X}"),
                     "weapon_kind": format!("{:?}", c.active_weapon_kind()),
-                    "bow_1p_attach_bone": if is_bow { "Bip01 L Hand" } else { "Weapon" },
-                    "bow_3p_attach_bone": if is_bow { "Bip01 L Hand" } else { "Weapon" },
                     "blocking": c.blocking,
                 }),
             );
@@ -679,5 +685,30 @@ mod tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success() && stdout.contains("fallout condition checked"), "{stdout}{stderr}");
         assert!(!root.exists());
+    }
+
+    #[test]
+    fn guard_write_refuses_telemetry_and_wav_inside_game_folder() {
+        let root = std::env::temp_dir().join(format!("nvf-obl-guard-{}", std::process::id()));
+        let data = root.join("Data");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&data).unwrap();
+        let install = GameInstall {
+            root: root.clone(),
+            data: data.clone(),
+        };
+        let forbidden_log = data.join("telemetry.jsonl");
+        let forbidden_wav = data.join("tap_0000.wav");
+        assert!(check_output_path(&forbidden_log, Some(&install)).is_err());
+        assert!(check_output_path(&forbidden_wav, Some(&install)).is_err());
+        assert!(write_pcm_wav_file_guarded(&forbidden_wav, Some(&install), 48_000, 1, &[0.25]).is_err());
+        assert!(!forbidden_log.exists() && !forbidden_wav.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parse_watch_refs_accepts_hex_and_deduplicates() {
+        let parsed = parse_watch_refs("0x14, 00000014  0x00012345, invalid");
+        assert_eq!(parsed, vec![fnv_sim::FormId(0x14), fnv_sim::FormId(0x12345)]);
     }
 }
