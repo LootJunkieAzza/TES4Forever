@@ -1580,3 +1580,59 @@ fn unresolved_effect_falls_back_to_record_spell_cost() {
     let (_, base_cost) = spell_dominant_school_and_base_cost(&spell, &data);
     assert_eq!(base_cost, 42.0, "missing effect must fall back to stored spell.cost");
 }
+
+#[test]
+fn preview_and_brew_oblivion_mixture_share_potion_gold_value() {
+    use crate::economy_social::{
+        brew_oblivion_mixture, AlchemyApparatusKit, AlchemyEffectInput, AlchemyEffectKind,
+        ApparatusTier,
+    };
+    use crate::gmst::{GmstValue, OblivionGmstTable};
+    let data = mk_data();
+    let [a, b] = herbs();
+    let mut state = OblivionCharacterState::default();
+    state.attributes[OblivionAttribute::Luck.index()] = 50;
+    state.skills[OblivionSkill::Alchemy.index()] = 40;
+    let loadout = ApparatusLoadout {
+        mortar_and_pestle: Some(0.5),
+        ..Default::default()
+    };
+    let kit = AlchemyApparatusKit {
+        mortar: ApparatusTier::Journeyman, // strength 0.5
+        calcinator: None,
+        alembic: None,
+        retort: None,
+    };
+    let effects = [AlchemyEffectInput {
+        base_cost: 1.0,
+        is_positive: true,
+        kind: AlchemyEffectKind::Standard,
+    }];
+    for (mortar_mult, gold_mult) in [(0.25, 0.0), (0.25, 2.0), (0.6, 1.5), (1.0, 0.0)] {
+        let mut gmst = OblivionGmstTable::default();
+        gmst.set_override("fPotionMortPestleMult", GmstValue::Float(mortar_mult));
+        gmst.set_override("fPotionGoldValueMult", GmstValue::Float(gold_mult));
+        gmst.set_override("iActorLuckSkillBase", GmstValue::Int(-20));
+        gmst.set_override("fActorLuckSkillMult", GmstValue::Float(0.4));
+        let preview = preview_craft_alchemy_with_settings(
+            &state,
+            &[&a, &b],
+            &loadout,
+            &data,
+            mortar_mult,
+            gold_mult,
+        )
+        .unwrap();
+        let brewed = brew_oblivion_mixture(40, 50, 0.0, &kit, &effects, &[1.0, 1.0], &gmst).unwrap();
+        assert_eq!(
+            preview.value, brewed.gold_value,
+            "mismatch for mortar_mult={mortar_mult} gold_mult={gold_mult}"
+        );
+        if gold_mult == 0.0 {
+            assert_eq!(preview.value, 0);
+        }
+    }
+    // Single-multiplier wrapper also yields 0 when gold_mult == 0.0.
+    let zero_preview = preview_craft_alchemy_with_gmst(&state, &[&a, &b], &loadout, &data, 0.0).unwrap();
+    assert_eq!(zero_preview.value, 0);
+}

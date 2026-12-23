@@ -102,7 +102,9 @@ pub fn preview_craft_alchemy(
 }
 
 /// Validates and computes a Potion or Poison using an explicit caller-supplied
-/// `potion_gold_value_mult` (read from winning `fPotionGoldValueMult` `GMST`).
+/// `potion_gold_value_mult` (read from winning `fPotionGoldValueMult` `GMST`)
+/// and the `[hypothesis]` `0.25` mortar scaling factor, sharing the gold-value
+/// calculation with `economy_social::brew_oblivion_mixture`.
 pub fn preview_craft_alchemy_with_gmst(
     state: &OblivionCharacterState,
     ingredients: &[&IngredientDef],
@@ -110,7 +112,21 @@ pub fn preview_craft_alchemy_with_gmst(
     magic_data: &OblivionMagicData,
     potion_gold_value_mult: f32,
 ) -> Result<CraftedAlchemyItem, AlchemyError> {
-    preview_recipe(state, ingredients, loadout, magic_data, Some(potion_gold_value_mult))
+    preview_recipe(state, ingredients, loadout, magic_data, Some((0.25, potion_gold_value_mult)))
+}
+
+/// As [`preview_craft_alchemy_with_gmst`], using explicit loaded
+/// `fPotionMortPestleMult` and `fPotionGoldValueMult` settings so gold value
+/// matches `economy_social::brew_oblivion_mixture` exactly.
+pub fn preview_craft_alchemy_with_settings(
+    state: &OblivionCharacterState,
+    ingredients: &[&IngredientDef],
+    loadout: &ApparatusLoadout,
+    magic_data: &OblivionMagicData,
+    mortar_pestle_mult: f32,
+    potion_gold_value_mult: f32,
+) -> Result<CraftedAlchemyItem, AlchemyError> {
+    preview_recipe(state, ingredients, loadout, magic_data, Some((mortar_pestle_mult, potion_gold_value_mult)))
 }
 
 fn preview_recipe(
@@ -118,7 +134,7 @@ fn preview_recipe(
     ingredients: &[&IngredientDef],
     loadout: &ApparatusLoadout,
     magic_data: &OblivionMagicData,
-    potion_gold_value_mult: Option<f32>,
+    pricing_settings: Option<(f32, f32)>,
 ) -> Result<CraftedAlchemyItem, AlchemyError> {
     let Some(mortar_raw) = loadout.mortar_and_pestle else {
         return Err(AlchemyError::MissingMortarAndPestle);
@@ -199,7 +215,7 @@ fn preview_recipe(
             (m, m)
         };
 
-        if potion_gold_value_mult.is_none() {
+        if pricing_settings.is_none() {
             // [design] Preserve the existing linear recipe and effect-weighted
             // valuation until the host supplies its winning economic settings.
             let magnitude = if no_mag { 0.0 } else { (m_eff * mag_mult / 10.0).max(1.0) };
@@ -240,14 +256,15 @@ fn preview_recipe(
         .sum::<f32>()
         / (ingredients.len().max(1) as f32);
     let weight = raw_avg_weight;
-    // Matches `crate::economy_social::brew_oblivion_mixture`'s gold-value formula
-    // `(m_eff * fPotionGoldValueMult).floor()` so there is only one potion price rule
-    // [design: clamp invalid multipliers to 0 and minimum 1 gold for crafted previews].
-    let value = match potion_gold_value_mult {
-        None => legacy_value.round(),
-        Some(mult) if mult.is_finite() => (m_eff * mult.max(0.0)).floor(),
-        Some(_) => 0.0,
-    }.max(1.0) as i32;
+    // Delegate explicit-multiplier potion pricing to the single shared helper
+    // used by `crate::economy_social::brew_oblivion_mixture` (same mortar scaling,
+    // floor rounding, and 0 minimum). Legacy preview keeps its separate linear path.
+    let value = match pricing_settings {
+        None => legacy_value.round().max(1.0) as i32,
+        Some((mortar_mult, gold_mult)) => {
+            crate::economy_social::shared_potion_gold_value(eff_alchemy, mortar_q, mortar_mult, gold_mult)
+        }
+    };
 
     Ok(CraftedAlchemyItem {
         kind,
