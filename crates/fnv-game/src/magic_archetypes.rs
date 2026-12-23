@@ -111,7 +111,12 @@ impl Game<'_> {
     }
 
     /// [observed: original 2006 GOG GOTY Deluxe v1.2.0416 Oblivion.esm,
-    /// fnvtool esm decode with the Oblivion schema, MGEF EDIDs CUDI and RESP].
+    /// fnvtool esm decode --schema schemas/oblivion, MGEF EDIDs CUDI and RESP]
+    /// confirms those effect records exist.
+    /// [hypothesis] Casting/receiving Cure Disease removes active disease effects,
+    /// disease spell entries from the target's spell list (following the Cure
+    /// Addiction pattern so a subsequent AddSpell re-adds the disease), the
+    /// scripted diseased flag, and player disease/active-effect entries.
     /// [design] Finish shared effects by ID so each modifier unwinds once.
     pub(crate) fn tes4_cure_disease(&mut self, target: FormId, id: u32) -> bool {
         use crate::oblivion_magic::{ActiveEffectSourceKind, SpellType};
@@ -121,6 +126,19 @@ impl Game<'_> {
             if e.target == target && e.id != id && self.spell_type(e.source) == Some(SpellType::Disease as i64) {
                 sources.insert(e.source);
             }
+        }
+        if let Some(spells) = self.extra.get(&target).map(|x| x.spells.clone()) {
+            for spell in spells {
+                if self.spell_type(spell) == Some(SpellType::Disease as i64) {
+                    sources.insert(spell);
+                }
+            }
+        }
+        for &spell in &sources {
+            if let Some(x) = self.extra.get_mut(&target) {
+                x.spells.retain(|&s| s != spell);
+            }
+            self.note_removed_base_spell(target, spell);
         }
         self.dispel(target, None, |e| e.id != id && sources.contains(&e.source));
         if target == FormId::PLAYER_REF {
@@ -134,6 +152,11 @@ impl Game<'_> {
                 for effect in removed {
                     sources.insert(effect.source);
                     state.revert_expired_effect(&effect, self.player.oblivion.as_mut());
+                }
+            }
+            for &spell in &sources {
+                if let Some(x) = self.extra.get_mut(&target) {
+                    x.spells.retain(|&s| s != spell);
                 }
             }
         }

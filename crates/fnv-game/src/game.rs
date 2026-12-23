@@ -10688,7 +10688,7 @@ impl<'a> Game<'a> {
                 continue;
             }
             let restore = if self.is_oblivion() && self.tes4_actor_target(target) {
-                self.tes4_restore_change(e, mgef.as_ref(), mods.potency)
+                self.tes4_restore_change(e, mgef.as_ref(), mods.potency, permanent)
             } else { None };
             let change = restore.or_else(|| mgef.as_ref().and_then(|m| crate::aid::value_change(m, e, mods.potency, permanent)))
                 .map(|c| mods.on_change(c))

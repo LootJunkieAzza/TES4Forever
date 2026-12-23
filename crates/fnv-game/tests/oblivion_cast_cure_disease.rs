@@ -873,3 +873,61 @@ fn duplicate_fourcc_uses_latest_plugin_once() {
     assert_eq!(applied[0].effect, FormId(0x01002007));
     assert_eq!(g.player.oblivion.as_ref().unwrap().magicka, 21.);
 }
+
+#[test]
+fn permanent_tes4_restore_ticks_per_second() {
+    let (d, f, r) = fixture();
+    let mut g = Game::new(&d, World::new(&f, &r, Default::default()), Default::default());
+    g.player.oblivion = Some(hurt_diseased_player());
+    // Ability / worn enchantment: permanent = true, zero duration.
+    let ids = g.apply_magic_item(PLAYER, BURST, None, true);
+    assert!(!ids.is_empty());
+    assert!(ids.iter().all(|&id| {
+        g.effects
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| e.change)
+            .is_some_and(|c| c.kind == fnv_game::aid::ChangeKind::PerSecond)
+    }));
+    let before = g.player.oblivion.as_ref().unwrap().clone();
+    g.advance_effects(1.0);
+    let after_1s = g.player.oblivion.as_ref().unwrap().clone();
+    assert!(after_1s.health > before.health, "permanent restore must tick at 1s");
+    assert!(after_1s.magicka > before.magicka, "permanent restore magicka must tick at 1s");
+    g.advance_effects(1.0);
+    let after_2s = g.player.oblivion.as_ref().unwrap().clone();
+    assert!(after_2s.health > after_1s.health, "permanent restore must keep ticking at 2s");
+    assert!(after_2s.magicka > after_1s.magicka, "permanent restore magicka must keep ticking at 2s");
+}
+
+#[test]
+fn cured_disease_removed_from_spell_list_allows_re_add() {
+    let (d, f, r) = fixture();
+    let mut g = Game::new(&d, World::new(&f, &r, Default::default()), Default::default());
+    g.player.oblivion = Some(hurt_diseased_player());
+    let add = |g: &mut Game<'_>, actor: FormId| -> Value {
+        let ctx = Ctx {
+            unit: Arc::from("test|add_spell"),
+            opcode: 0x101C, // AddSpell
+            on: Some(actor),
+            self_ref: Some(actor),
+            action_ref: None,
+            quest: None,
+            inst: None,
+            in_condition: false,
+        };
+        g.call_function(&ctx, &[ArgValue::Value(Value::Ref(DISEASE.0))])
+    };
+    for actor in [PLAYER, NPC] {
+        assert_eq!(add(&mut g, actor), Value::Num(1.0), "first AddSpell adds disease");
+        assert!(g.extra[&actor].spells.contains(&DISEASE));
+        assert_eq!(add(&mut g, actor), Value::Num(0.0), "duplicate AddSpell reports already known");
+        cast(&mut g, CURE, actor, Some(ACT));
+        assert!(
+            !g.extra.get(&actor).is_some_and(|x| x.spells.contains(&DISEASE)),
+            "Cure Disease must remove disease from extra[target].spells"
+        );
+        assert_eq!(add(&mut g, actor), Value::Num(1.0), "AddSpell after Cure Disease re-adds disease");
+        assert!(g.extra[&actor].spells.contains(&DISEASE));
+    }
+}

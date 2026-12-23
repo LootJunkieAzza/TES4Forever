@@ -350,6 +350,7 @@ impl Game<'_> {
         e: &EffectItem,
         m: Option<&MagicEffectDef>,
         potency: f64,
+        permanent: bool,
     ) -> Option<ValueChange> {
         use crate::actor_values::{FATIGUE, HEALTH};
         let is = |key: &[u8; 4]| self.tes4_effects.get(key) == Some(&e.effect);
@@ -366,7 +367,7 @@ impl Game<'_> {
         let mag = f64::from(e.magnitude);
         Some(ValueChange {
             code,
-            kind: if e.duration > 0 {
+            kind: if permanent || e.duration > 0 {
                 ChangeKind::PerSecond
             } else {
                 ChangeKind::Once
@@ -743,8 +744,18 @@ impl Game<'_> {
         if seconds <= 0.0 {
             return;
         }
-        if permanent && (self.is_dead(target) || fa::damage(self, target, c.code) <= 0.0) {
-            return;
+        if permanent {
+            let tes4_hurt = self.is_oblivion()
+                && target == FormId::PLAYER_REF
+                && self.player.oblivion.as_ref().is_some_and(|p| match c.code {
+                    crate::actor_values::HEALTH => p.health < p.max_health,
+                    TES4_MAGICKA => p.magicka < p.max_magicka(),
+                    crate::actor_values::FATIGUE => p.fatigue < p.max_fatigue(),
+                    _ => false,
+                });
+            if self.is_dead(target) || (!tes4_hurt && fa::damage(self, target, c.code) <= 0.0) {
+                return;
+            }
         }
         let amount = c.amount * seconds;
         self.change_value(target, c.code, amount, c.parts, c.limb, caster);

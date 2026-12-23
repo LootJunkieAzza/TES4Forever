@@ -49,7 +49,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | Scripts: where they are stored, what differs from New Vegas | [oblivion-scripts.md](oblivion-scripts.md) | The records and subrecords `[documented]` from xEdit; the compiled bytes are assumed to be New Vegas's with three differences, all `[hypothesis]` | `crates/fnv-script`, `crates/fnv-game/src/oblivion_scripts.rs` |
 | The original's saves (`.ess`) | [save-files.md](save-files.md) mentions it | To do: the code cites UESP and says no save was at hand | `crates/fnv-save/src/ess.rs` |
 | Attributes, skills, levelling | none | To do | `crates/fnv-oblivion/src/rpg.rs`, `crates/fnv-game/src/oblivion_rpg.rs` |
-| Magic: effects, casting, enchanting, alchemy | none | To do | `crates/fnv-oblivion/src/magic/`, `crates/fnv-game/src/oblivion_magic/` |
+| Magic: effects, casting, enchanting, alchemy | [oblivion-magic-effects.md](oblivion-magic-effects.md) | Scripted `Cast` validation, `CUDI` disease cure, and TES4 `Restore` written; enchanting and alchemy still to do | `crates/fnv-oblivion/src/magic/`, `crates/fnv-game/src/oblivion_magic/`, `aid.rs`, `magic_archetypes.rs` |
 | Combat: melee, blocking, bows, armour | none | To do | `crates/fnv-combat/src/oblivion.rs`, `engine/nvf-oblivion/src/oblivion_combat.rs` |
 | Economy, persuasion, disposition, training | none | To do; `systems.rs` and `economy_social.rs` hold two versions of some formulas | `crates/fnv-oblivion/src/economy_social.rs`, `systems.rs` |
 | Crime, bounties, jail | none | To do | `crates/fnv-oblivion/src/systems.rs` |
