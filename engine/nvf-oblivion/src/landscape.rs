@@ -136,7 +136,7 @@ pub fn oblivion_leaf_brightness(raw_dim: f32, height_frac: f32) -> f32 {
     (base * (0.90 + 0.10 * h)).clamp(0.0, 1.0)
 }
 
-/// Alpha-test cutoff (128/255) for Oblivion two-sided SpeedTree frond meshes.
+/// [design] Alpha-test cutoff (128/255) for Oblivion two-sided SpeedTree frond meshes.
 pub const TES4_FROND_ALPHA_CUTOFF: f32 = 128.0 / 255.0;
 
 /// Generates Oblivion SpeedTree wood/leaf-card geometry and segmented atlas frond strips
@@ -201,11 +201,15 @@ pub fn tes4_frond_standard_material(
 }
 
 /// [design] Preserve aspect and use the generated extent, not the asset name.
-/// Limit a card to 9.5% of the authored span and 240 world units, the previous
-/// large-tree safety limits. An eighth-power smooth minimum approaches both
+/// The previous large-tree cap was 64 world units. The new bounds are
+/// 9.5% of the span and 240 world units. An eighth-power blend approaches both
 /// limits without a size threshold or a floor that overwhelms small models.
 /// Convert back to local units once. The placement transform supplies scale.
-pub fn oblivion_leaf_card_size(tree_size: f32, raw_size: [f32; 2], tree_scale: f32) -> [f32; 2] {
+pub fn oblivion_leaf_card_size(
+    tree_size: f32,
+    raw_size: [f32; 2],
+    tree_scale: f32,
+) -> [f32; 2] {
     if !tree_scale.is_finite() || tree_scale <= 0.0 || !tree_size.is_finite() || tree_size <= 0.0 {
         return [0.0; 2];
     }
@@ -727,7 +731,7 @@ fn installed_tamriel_leaf_cards() {
         let geometry = fnv_spt::generate(&tree);
         let scale = size / geometry.width().max(geometry.top()).max(1e-6);
         let mut max = 0.0f32;
-        let cap = (size * 0.095).clamp(64.0, 240.0) + 0.01;
+        let cap = (size * 0.095).min(240.0) + 0.01;
         for leaf in &geometry.leaves {
             let card = oblivion_leaf_card_size(size, leaf.size, scale);
             max = max.max(leaf.size[0].max(leaf.size[1])*scale);

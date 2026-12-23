@@ -138,7 +138,10 @@ pub fn generate_with(tree: &Tree, from_axis: &[bool]) -> Geometry {
 /// TES4 Oblivion SpeedTree generator.
 ///
 /// Keeps FNV (`generate` / `generate_with`) 100% untouched on the original path, while
-/// applying Oblivion-specific crown calibration:
+/// applying the following TES4 design choices (speedtree.md):
+/// [design] Crown coefficients target the generated frame's aspect ratio
+/// and normalized card coverage. They are heuristic weights, not measurements
+/// of the original renderer. See the synthetic two-axis and archive tests.
 /// - Volumetric 3D terminal twig spray jitter (even when `.spt` lacks frond atlas UVs,
 ///   eliminating 1D straight-line radial paddle strips),
 /// - Area-preserving bounded leaf card size compensation (`~1 / sqrt(leaf_scale)` in `[1.0, 1.85]`)
@@ -537,7 +540,7 @@ pub(super) fn fit_tes4_crown(g: &mut Geometry, blades: Option<&mut Geometry>, tr
         0.95
     };
     let spread = spread * extra_spread * radial;
-    // [design] Limit the final correction to ten percent. Wide crowns
+    // [design] Limit the regular correction to ten percent. Wide crowns
     // tend toward a rounded envelope, upright ones toward a taller spire.
     let fitted = aspect / spread;
     let spread = if g.leaves.is_empty() {
@@ -990,7 +993,7 @@ fn grow(tree: &Tree, from_axis: &[bool], b: Branch, rng: &mut Rng, g: &mut Geome
         }
     }
 
-    // [hypothesis] Count the terminal card level in the authored start
+    // [design] Count the terminal card level in the inferred 13003/14007 start
     // level. Short recipes attach to the last available wood instead.
     let fr = &tree.fronds;
     if !fr.uvs.is_empty()
@@ -1174,9 +1177,12 @@ pub fn springs_from_stub(tree: &Tree, i: usize) -> bool {
     length_ratio(tree, i).is_some_and(|r| r >= STUB_RATIO)
 }
 
-/// [design] Transport the blade frame along the existing branch, with
-/// a tapered tip and a raised midrib. 10003 corners follow the leaf order
-/// (bottom right, bottom left, top left, top right). No extra RNG draws.
+/// [hypothesis] 13002 selects style, 13004 counts blades, 13006 counts
+/// segments, 14003 scales width and 14004 scales length. The 10003 corners
+/// follow leaf order (bottom right, bottom left, top left, top right).
+/// See speedtree.md for the archive evidence and unresolved orientation.
+/// [design] Transport the frame along the branch without extra RNG draws.
+/// Both nonzero styles use the same bounds, taper and raised midrib.
 fn frond_strips(fr: &crate::FrondInfo, pts: &[V], dirs: &[V], length: f32, out: &mut Geometry) {
     if length <= 1e-5 || fr.frond_type == 0 || fr.width <= 0.0 || fr.length <= 0.0 {
         return;

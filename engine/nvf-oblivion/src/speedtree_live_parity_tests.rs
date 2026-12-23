@@ -97,6 +97,10 @@ fn trimmed_leaf_card_width() {
 #[test]
 fn leaf_card_continuity() {
     let size = |s| oblivion_leaf_card_size(s, [0.08, 0.04], s)[0] * s;
+    // [design] Large cards may exceed the former 64-unit ceiling. The
+    // smooth limit approaches 240 from below for large tree spans.
+    let large = size(6000.);
+    assert!(large > 64. && large <= 240., "world width {large}");
     let (a, b) = (size(350.), size(351.));
     eprintln!("350: {a}, 351: {b}");
     assert!((a - b).abs() < 0.2, "350: {a}, 351: {b}");
