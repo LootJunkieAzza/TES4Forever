@@ -646,6 +646,9 @@ pub struct OblivionMagicRuntime {
     pub last_vitals_tick_secs: Option<f64>,
     /// Last `(race_id, birthsign_id)` pair reconciled against `PlayWorld.lo` (cleared on hydrate/reset).
     pub last_reconciled_origin: Option<(Option<FormId>, Option<FormId>)>,
+    /// Bit representation of legacy `(race_magicka_bonus, birthsign_magicka_bonus)` observed on the
+    /// last reconcile so preserved unowned slots do not trigger per-frame re-reconciliation.
+    pub last_reconciled_legacy_bits: (u32, u32),
 }
 
 impl OblivionMagicRuntime {
@@ -2378,6 +2381,7 @@ pub fn hydrate_oblivion_magic_state(
     runtime.last_synced_equip_hash = 0;
     runtime.last_vitals_tick_secs = None;
     runtime.last_reconciled_origin = None;
+    runtime.last_reconciled_legacy_bits = (0, 0);
     if let Some(wf) = snap.equipped_weapon_form {
         runtime
             .item_charges
@@ -2415,6 +2419,7 @@ pub fn reset_oblivion_magic_runtime(runtime: &mut OblivionMagicRuntime) {
     runtime.carried_weight = 0.0;
     runtime.last_vitals_tick_secs = None;
     runtime.last_reconciled_origin = None;
+    runtime.last_reconciled_legacy_bits = (0, 0);
 }
 
 /// Save hook persisting live Oblivion magic runtime state into `EngineSnapshot::extra`.
@@ -2716,10 +2721,12 @@ pub fn reconcile_oblivion_origins_for_game(
         return;
     };
     let eff_bonus = game.oblivion_scripts.effect_magicka_bonus();
-    let legacy_chargen_bonus = game.oblivion_scripts.race_magicka_bonus()
-        + game.oblivion_scripts.birthsign_magicka_bonus();
+    let legacy_race = game.oblivion_scripts.race_magicka_bonus();
+    let legacy_bsgn = game.oblivion_scripts.birthsign_magicka_bonus();
+    let cur_legacy_bits = (legacy_race.to_bits(), legacy_bsgn.to_bits());
     let current_key = (race_id, birthsign_id);
-    let expected_magicka_bonus = eff_bonus + runtime.state.applied_origin_bonus.magicka_bonus;
+    let expected_magicka_bonus =
+        eff_bonus + legacy_race + legacy_bsgn + runtime.state.applied_origin_bonus.magicka_bonus;
     let cur_magicka_bonus = game
         .player
         .oblivion
@@ -2728,7 +2735,7 @@ pub fn reconcile_oblivion_origins_for_game(
     let needs_reconcile = runtime.last_reconciled_origin != Some(current_key)
         || runtime.state.race_id != race_id
         || runtime.state.birthsign_id != birthsign_id
-        || legacy_chargen_bonus.abs() > 1e-4
+        || runtime.last_reconciled_legacy_bits != cur_legacy_bits
         || (runtime.state.applied_origin_bonus.magicka_bonus.abs() > 1e-4
             && (cur_magicka_bonus - expected_magicka_bonus).abs() > 1e-4);
     if !needs_reconcile {
@@ -2737,17 +2744,21 @@ pub fn reconcile_oblivion_origins_for_game(
 
     let (race_prof, bsgn_prof) =
         fnv_game::oblivion_magic::resolve_typed_origins_from_load_order(lo, race_id, birthsign_id);
-    let has_loaded_origin = race_prof.is_some() || bsgn_prof.is_some();
+    let race_owned = race_prof.is_some();
+    let bsgn_owned = bsgn_prof.is_some();
+    let retained_legacy = (if race_owned { 0.0 } else { legacy_race })
+        + (if bsgn_owned { 0.0 } else { legacy_bsgn });
 
     let Some(ch) = game.player.oblivion.as_mut() else {
         return;
     };
     let pools = (ch.health, ch.magicka, ch.fatigue);
-    if has_loaded_origin {
-        // Normalize character Magicka bonus to `non-origin effect bonus + currently applied
-        // origin bonus` before `apply_origin_profiles` subtracts old and adds new,
-        // preventing any double-count with legacy chargen Magicka slots.
-        ch.magicka_bonus = eff_bonus + runtime.state.applied_origin_bonus.magicka_bonus;
+    if race_owned || bsgn_owned {
+        // Normalize character Magicka bonus to `non-origin effect bonus + unowned legacy
+        // slot(s) + currently applied origin bonus` before `apply_origin_profiles` subtracts
+        // old and adds new, preventing double-count while preserving unowned legacy slots.
+        ch.magicka_bonus =
+            eff_bonus + retained_legacy + runtime.state.applied_origin_bonus.magicka_bonus;
     }
     runtime.state.apply_origin_profiles(
         ch,
@@ -2756,10 +2767,16 @@ pub fn reconcile_oblivion_origins_for_game(
         birthsign_id,
         bsgn_prof.as_ref(),
     );
-    if has_loaded_origin {
+    if race_owned {
         game.oblivion_scripts.set_race_magicka_bonus(0.0);
+    }
+    if bsgn_owned {
         game.oblivion_scripts.set_birthsign_magicka_bonus(0.0);
     }
+    let next_legacy_bits = (
+        game.oblivion_scripts.race_magicka_bonus().to_bits(),
+        game.oblivion_scripts.birthsign_magicka_bonus().to_bits(),
+    );
     if let Some(ch) = game.player.oblivion.as_mut() {
         (ch.health, ch.magicka, ch.fatigue) = pools;
         ch.clamp_pools();
@@ -2769,6 +2786,7 @@ pub fn reconcile_oblivion_origins_for_game(
     }
     game.player.oblivion_magic = Some(runtime.state.clone());
     runtime.last_reconciled_origin = Some(current_key);
+    runtime.last_reconciled_legacy_bits = next_legacy_bits;
 }
 
 /// Reads the `ENAM` (4-byte enchantment FormID) and optional `ANAM` (`u16` max charge)
@@ -5544,6 +5562,148 @@ mod tests {
             (got.3 - 7.5).abs() < 1e-4,
             "init_oblivion_gmsts must sync runtime World::change_setting before cast consumer"
         );
+    }
+
+    #[test]
+    fn mixed_valid_and_invalid_origin_slots_preserve_unowned_legacy_and_stabilize() {
+        fn sub(sig: &[u8; 4], data: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        }
+        fn rec(sig: &[u8; 4], form_id: u32, body: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(20 + body.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&form_id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        }
+        fn grup(label: &[u8; 4], body: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(20 + body.len());
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((20 + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        }
+        fn spit(ty: u32) -> Vec<u8> {
+            let mut b = [0u8; 16];
+            b[0..4].copy_from_slice(&ty.to_le_bytes());
+            sub(b"SPIT", &b)
+        }
+        fn efit(sig: &[u8; 4], mag: u32, av: i32) -> Vec<u8> {
+            let mut b = [0u8; 24];
+            b[0..4].copy_from_slice(sig);
+            b[4..8].copy_from_slice(&mag.to_le_bytes());
+            b[20..24].copy_from_slice(&av.to_le_bytes());
+            sub(b"EFIT", &b)
+        }
+
+        let race_id = FormId(0x0001_2001);
+        let bsgn_id = FormId(0x0001_2002);
+        let race_sp = FormId(0x0001_2011);
+        let bsgn_sp = FormId(0x0001_2012);
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&1.0f32.to_le_bytes());
+        hedr.extend_from_slice(&0u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let mut raw = rec(b"TES4", 0, &sub(b"HEDR", &hedr));
+        raw.extend_from_slice(&grup(b"RACE", &rec(b"RACE", race_id.0, &sub(b"SPLO", &race_sp.0.to_le_bytes()))));
+        raw.extend_from_slice(&grup(b"BSGN", &rec(b"BSGN", bsgn_id.0, &sub(b"SPLO", &bsgn_sp.0.to_le_bytes()))));
+        raw.extend_from_slice(&grup(
+            b"SPEL",
+            &[
+                rec(b"SPEL", race_sp.0, &[spit(4), efit(b"FOSP", 40, -1)].concat()),
+                rec(b"SPEL", bsgn_sp.0, &[spit(4), efit(b"FOSP", 75, -1)].concat()),
+            ]
+            .concat(),
+        ));
+        let plugin = fnv_esm::Plugin::parse(&raw, "MixedOrigins.esm".into()).expect("parse");
+        let plugins: &'static [fnv_esm::Plugin] = Box::leak(Box::new([plugin]));
+        let lo: &'static fnv_esm::LoadOrder<'static> =
+            Box::leak(Box::new(fnv_esm::LoadOrder::new(plugins).expect("lo")));
+
+        // Case A: valid birthsign + invalid (wrong-type) race, additive effect bonus + depleted pools.
+        let mut script_a = ScriptState::over_plugins(plugins);
+        let game_a = &mut script_a.rt.as_mut().expect("rt").game;
+        game_a.oblivion_scripts.set_effect_magicka_bonus(10.0);
+        game_a.oblivion_scripts.set_race_magicka_bonus(50.0);
+        game_a.oblivion_scripts.set_birthsign_magicka_bonus(75.0);
+        game_a.player.race = Some(bsgn_id);
+        game_a.player.oblivion = Some(OblivionCharacterState {
+            birthsign: Some(bsgn_id),
+            health: 32.0,
+            magicka: 11.0,
+            fatigue: 19.0,
+            magicka_bonus: 135.0,
+            ..Default::default()
+        });
+        let mut rt_a = OblivionMagicRuntime::default();
+        reconcile_oblivion_origins_for_game(&mut rt_a, lo, game_a);
+        assert_eq!(game_a.oblivion_scripts.race_magicka_bonus(), 50.0, "unowned race legacy must remain");
+        assert_eq!(game_a.oblivion_scripts.birthsign_magicka_bonus(), 0.0, "owned birthsign legacy must clear");
+        assert_eq!(rt_a.last_reconciled_legacy_bits, (50.0_f32.to_bits(), 0));
+        let ch_a = game_a.player.oblivion.as_ref().unwrap();
+        assert_eq!(ch_a.magicka_bonus, 135.0, "10 eff + 50 legacy race + 75 typed bsgn");
+        assert_eq!((ch_a.health, ch_a.magicka, ch_a.fatigue), (32.0, 11.0, 19.0));
+        // Repeated call must stabilize without re-applying or clearing unowned race legacy.
+        reconcile_oblivion_origins_for_game(&mut rt_a, lo, game_a);
+        assert_eq!(game_a.oblivion_scripts.race_magicka_bonus(), 50.0);
+        assert_eq!(game_a.player.oblivion.as_ref().unwrap().magicka_bonus, 135.0);
+        // Save hydration preserves mixed state cleanly.
+        let snap_a = snapshot_oblivion_magic_state(&rt_a);
+        hydrate_oblivion_magic_state(&mut rt_a, &snap_a);
+        reconcile_oblivion_origins_for_game(&mut rt_a, lo, game_a);
+        assert_eq!(game_a.oblivion_scripts.race_magicka_bonus(), 50.0);
+        assert_eq!(game_a.player.oblivion.as_ref().unwrap().magicka_bonus, 135.0);
+        // Valid race arrives later: replaces legacy 50 with typed 40 and clears race legacy.
+        game_a.player.race = Some(race_id);
+        reconcile_oblivion_origins_for_game(&mut rt_a, lo, game_a);
+        assert_eq!(game_a.oblivion_scripts.race_magicka_bonus(), 0.0);
+        assert_eq!(game_a.oblivion_scripts.birthsign_magicka_bonus(), 0.0);
+        assert_eq!(rt_a.last_reconciled_legacy_bits, (0, 0));
+        assert_eq!(game_a.player.oblivion.as_ref().unwrap().magicka_bonus, 125.0, "10 eff + 40 race + 75 bsgn");
+
+        // Case B: valid race + invalid (wrong-type) birthsign.
+        let mut script_b = ScriptState::over_plugins(plugins);
+        let game_b = &mut script_b.rt.as_mut().expect("rt").game;
+        game_b.oblivion_scripts.set_effect_magicka_bonus(10.0);
+        game_b.oblivion_scripts.set_race_magicka_bonus(50.0);
+        game_b.oblivion_scripts.set_birthsign_magicka_bonus(75.0);
+        game_b.player.race = Some(race_id);
+        game_b.player.oblivion = Some(OblivionCharacterState {
+            birthsign: Some(race_id),
+            health: 28.0,
+            magicka: 9.0,
+            fatigue: 15.0,
+            magicka_bonus: 135.0,
+            ..Default::default()
+        });
+        let mut rt_b = OblivionMagicRuntime::default();
+        reconcile_oblivion_origins_for_game(&mut rt_b, lo, game_b);
+        assert_eq!(game_b.oblivion_scripts.race_magicka_bonus(), 0.0, "owned race legacy must clear");
+        assert_eq!(game_b.oblivion_scripts.birthsign_magicka_bonus(), 75.0, "unowned bsgn legacy must remain");
+        assert_eq!(rt_b.last_reconciled_legacy_bits, (0, 75.0_f32.to_bits()));
+        let ch_b = game_b.player.oblivion.as_ref().unwrap();
+        assert_eq!(ch_b.magicka_bonus, 125.0, "10 eff + 40 typed race + 75 legacy bsgn");
+        assert_eq!((ch_b.health, ch_b.magicka, ch_b.fatigue), (28.0, 9.0, 15.0));
+        reconcile_oblivion_origins_for_game(&mut rt_b, lo, game_b);
+        assert_eq!(game_b.oblivion_scripts.birthsign_magicka_bonus(), 75.0);
+        assert_eq!(game_b.player.oblivion.as_ref().unwrap().magicka_bonus, 125.0);
+        // Valid birthsign arrives later: replaces legacy 75 with typed 75 and clears bsgn legacy.
+        game_b.player.oblivion.as_mut().unwrap().birthsign = Some(bsgn_id);
+        reconcile_oblivion_origins_for_game(&mut rt_b, lo, game_b);
+        assert_eq!(game_b.oblivion_scripts.race_magicka_bonus(), 0.0);
+        assert_eq!(game_b.oblivion_scripts.birthsign_magicka_bonus(), 0.0);
+        assert_eq!(rt_b.last_reconciled_legacy_bits, (0, 0));
+        assert_eq!(game_b.player.oblivion.as_ref().unwrap().magicka_bonus, 125.0, "10 eff + 40 race + 75 bsgn");
     }
 
     #[test]
