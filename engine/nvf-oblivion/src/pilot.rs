@@ -684,6 +684,7 @@ fn pilot_auto_confirm_leaves_real_player_chargen_open() {
         hair_options: Vec::new(),
         eye_options: Vec::new(),
         appearance_edited: false,
+        race_selected: false,
         base_look: None,
         draft: None,
         custom_class: None,

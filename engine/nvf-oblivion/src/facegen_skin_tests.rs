@@ -527,13 +527,19 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
         v
     }
 
-    fn race_rec(id: FormId, edid: &str, name: &str, attr: Option<[[u8; 8]; 2]>) -> Vec<u8> {
+    fn race_rec_with_flags(
+        id: FormId,
+        edid: &str,
+        name: &str,
+        attr: Option<[[u8; 8]; 2]>,
+        flags: u32,
+    ) -> Vec<u8> {
         let mut body = Vec::new();
         body.extend_from_slice(&sub(b"EDID", &zstr(edid)));
         body.extend_from_slice(&sub(b"FULL", &zstr(name)));
         // TES4 RACE.DATA: 7*(i8,i8) skill boosts + 2 unused + 4*f32 scale/weight + u32 flags.
         let mut data = [0u8; 36];
-        data[32..36].copy_from_slice(&1u32.to_le_bytes()); // Playable
+        data[32..36].copy_from_slice(&flags.to_le_bytes());
         body.extend_from_slice(&sub(b"DATA", &data));
         if let Some([male, female]) = attr {
             let mut raw = [0u8; 16];
@@ -542,6 +548,10 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
             body.extend_from_slice(&sub(b"ATTR", &raw));
         }
         tes4_rec(b"RACE", id.0, &body)
+    }
+
+    fn race_rec(id: FormId, edid: &str, name: &str, attr: Option<[[u8; 8]; 2]>) -> Vec<u8> {
+        race_rec_with_flags(id, edid, name, attr, 1) // Playable
     }
 
     fn make_plugin(name: &str, master: Option<&str>, races: &[Vec<u8>]) -> fnv_esm::Plugin {
@@ -580,6 +590,7 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
         race_a: FormId,
         race_b: FormId,
         race_c: FormId,
+        nonplayable: FormId,
         a_attr: [[u8; 8]; 2],
         b_attr: [[u8; 8]; 2],
         with_override: bool,
@@ -589,6 +600,7 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
             race_a: FormId(0x0000_0A01),
             race_b: FormId(0x0000_0A02),
             race_c: FormId(0x0000_0A03),
+            nonplayable: FormId(0x0000_0A04),
             a_attr: [
                 [46, 38, 42, 44, 41, 48, 36, 50], // male
                 [38, 46, 44, 42, 43, 39, 45, 50], // female
@@ -603,6 +615,7 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
             race_a: FormId(0x0000_1F11),
             race_b: FormId(0x0000_1F22),
             race_c: FormId(0x0000_1F33),
+            nonplayable: FormId(0x0000_1F44),
             a_attr: [
                 [52, 34, 38, 40, 44, 54, 33, 50], // winning override male
                 [41, 51, 47, 45, 46, 42, 49, 50], // winning override female
@@ -633,6 +646,13 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
                 race_rec(case.race_a, "SynthAlpha", "Alpha", Some(base_a)),
                 race_rec(case.race_b, "SynthBeta", "Beta", Some(base_b)),
                 race_rec(case.race_c, "SynthGamma", "Gamma", None),
+                race_rec_with_flags(
+                    case.nonplayable,
+                    "SynthNpcOnly",
+                    "NpcOnly",
+                    Some([[29, 31, 33, 35, 37, 39, 41, 50], [30, 32, 34, 36, 38, 40, 42, 50]]),
+                    0, // non-playable
+                ),
             ],
         )];
         if case.with_override {
@@ -642,11 +662,20 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
                 &[
                     race_rec(case.race_a, "SynthAlpha", "Alpha", Some(case.a_attr)),
                     race_rec(case.race_b, "SynthBeta", "Beta", Some(case.b_attr)),
+                    race_rec_with_flags(
+                        case.nonplayable,
+                        "SynthNpcOnly",
+                        "NpcOnly",
+                        Some([[44, 33, 36, 38, 40, 46, 35, 50], [42, 37, 39, 41, 43, 44, 38, 50]]),
+                        0, // winning non-playable override
+                    ),
                 ],
             ));
         }
         let lo = Box::leak(Box::new(fnv_esm::LoadOrder::new(&plugins).expect("lo")));
         let forms = ActorForms::build(lo, &schema);
+        assert!(forms.races.contains_key(&case.nonplayable));
+        assert!(!forms.races[&case.nonplayable].playable);
         let catalogue = Catalogue::build(&forms, true);
         let creator = CreatorData(Arc::new(Creator {
             catalogue,
@@ -904,6 +933,114 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
             assert_eq!(o.attributes, existing_attrs);
             assert_eq!(g.oblivion_scripts.race_magicka_bonus(), 50.0);
             assert_eq!(o.magicka_bonus, 80.0);
+        }
+
+        // 9. Unavailable effective race with `player.look == None` (both missing record AND
+        //    winning non-playable record): open-time preview AND untouched Done MUST keep the
+        //    current identity, absent look, attributes, bonus, health cap, and depleted pools.
+        for absent_race in [unavailable_race, case.nonplayable] {
+            reset_player(&mut script);
+            let prior_base = [47, 43, 41, 39, 38, 45, 42, 50];
+            {
+                let g = &mut script.rt.as_mut().unwrap().game;
+                g.player.look = None;
+                fnv_game::oblivion_chargen::apply_race_menu(
+                    g,
+                    fnv_game::oblivion_chargen::RaceSelection {
+                        race: absent_race,
+                        base_attributes: prior_base,
+                        magicka_bonus: 17.0,
+                    },
+                )
+                .expect("apply unavailable race");
+                assert!(g.player.look.is_none());
+                assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(absent_race));
+                g.oblivion_scripts.menu_requests.push("RaceMenu".into());
+            }
+            assert!(sync_oblivion_menu_requests(&mut menus, &mut script, &mut sim, Some(&creator)));
+            {
+                let Some(OpenMenu::Oblivion(menu)) = menus.open.as_ref() else { panic!("menu open") };
+                assert!(menu.has_unresolved_race());
+                let g = &script.rt.as_ref().unwrap().game;
+                let o = g.player.oblivion.as_ref().unwrap();
+                assert!(g.player.look.is_none(), "open preview must not materialize fallback look");
+                assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(absent_race));
+                assert_eq!(g.player.race, Some(absent_race));
+                assert_eq!(g.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race), Some(absent_race));
+                assert_eq!(g.oblivion_scripts.race_base_attributes, Some(prior_base));
+                assert_eq!(o.attributes, add_favored(prior_base, favored));
+                assert_eq!(g.oblivion_scripts.race_magicka_bonus(), 17.0);
+                assert_eq!(o.magicka_bonus, 47.0);
+                assert_eq!(o.max_health, fnv_game::oblivion_rpg::starting_health(prior_base[5]));
+                assert_eq!(o.health, 17.0);
+                assert_eq!(o.magicka, 11.0);
+                assert_eq!(o.fatigue, 23.0);
+            }
+            dispatch_oblivion_card_action(CardAction::Accept, &mut menus, &mut script, &mut sim, Some(&creator));
+            assert!(menus.answered);
+            {
+                let g = &script.rt.as_ref().unwrap().game;
+                let o = g.player.oblivion.as_ref().unwrap();
+                assert!(g.player.look.is_none(), "untouched Done must not materialize fallback look");
+                assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(absent_race));
+                assert_eq!(g.player.race, Some(absent_race));
+                assert_eq!(g.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race), Some(absent_race));
+                assert_eq!(g.oblivion_scripts.race_base_attributes, Some(prior_base));
+                assert_eq!(o.attributes, add_favored(prior_base, favored));
+                assert_eq!(g.oblivion_scripts.race_magicka_bonus(), 17.0);
+                assert_eq!(o.magicka_bonus, 47.0);
+                assert_eq!(o.max_health, fnv_game::oblivion_rpg::starting_health(prior_base[5]));
+                assert_eq!(o.health, 17.0);
+                assert_eq!(o.magicka, 11.0);
+                assert_eq!(o.fatigue, 23.0);
+            }
+
+            // Explicit row-0 click after reopening on the unavailable race commits row 0 normally.
+            script.rt.as_mut().unwrap().game.oblivion_scripts.menu_requests.push("RaceMenu".into());
+            assert!(sync_oblivion_menu_requests(&mut menus, &mut script, &mut sim, Some(&creator)));
+            dispatch_oblivion_card_action(CardAction::Choose(0), &mut menus, &mut script, &mut sim, Some(&creator));
+            dispatch_oblivion_card_action(CardAction::Accept, &mut menus, &mut script, &mut sim, Some(&creator));
+            assert!(menus.answered);
+            {
+                let g = &script.rt.as_ref().unwrap().game;
+                let o = g.player.oblivion.as_ref().unwrap();
+                assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(case.race_a));
+                assert_eq!(g.player.look.as_ref().map(|l| l.race), Some(case.race_a));
+                assert_eq!(g.oblivion_scripts.race_base_attributes, Some(case.a_attr[0]));
+                assert_eq!(o.attributes, add_favored(case.a_attr[0], favored));
+                assert_eq!(g.oblivion_scripts.race_magicka_bonus(), 0.0);
+                assert_eq!(o.magicka_bonus, 30.0);
+            }
+        }
+
+        // 10. Truly unset initial race (`player.look == None`, no race set): open preview seeds
+        //     row 0 and Done initializes row 0's winning attributes as expected.
+        reset_player(&mut script);
+        {
+            let g = &mut script.rt.as_mut().unwrap().game;
+            g.player.look = None;
+            g.player.race = None;
+            g.extra.remove(&FormId::PLAYER_REF);
+            g.oblivion_scripts.race_base_attributes = None;
+            g.oblivion_scripts.class_bonuses_applied = false;
+            g.oblivion_scripts.set_race_magicka_bonus(0.0);
+            g.oblivion_scripts.menu_requests.push("RaceMenu".into());
+        }
+        assert!(sync_oblivion_menu_requests(&mut menus, &mut script, &mut sim, Some(&creator)));
+        {
+            let Some(OpenMenu::Oblivion(menu)) = menus.open.as_ref() else { panic!("menu open") };
+            assert!(!menu.has_unresolved_race());
+            let g = &script.rt.as_ref().unwrap().game;
+            assert_eq!(g.player.look.as_ref().map(|l| l.race), Some(case.race_a));
+        }
+        dispatch_oblivion_card_action(CardAction::Accept, &mut menus, &mut script, &mut sim, Some(&creator));
+        assert!(menus.answered);
+        {
+            let g = &script.rt.as_ref().unwrap().game;
+            let o = g.player.oblivion.as_ref().unwrap();
+            assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(case.race_a));
+            assert_eq!(g.oblivion_scripts.race_base_attributes, Some(case.a_attr[0]));
+            assert_eq!(o.attributes, case.a_attr[0]);
         }
     }
 }
