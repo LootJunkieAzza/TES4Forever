@@ -39,13 +39,15 @@ use bevy::prelude::*;
 use fnv_game::oblivion_chargen::MISC_REPAIR_HAMMER;
 use fnv_game::oblivion_gmst::{BarterGmsts, PersuasionBribeGmsts, TrainingAndLuckGmsts};
 use fnv_game::oblivion_magic::{
-    create_custom_spell, enchant_item, preview_craft_alchemy, recharge_weapon_with_gem,
-    visible_ingredient_effects, ApparatusLoadout, ApparatusType, CastDelivery, CraftedKind,
-    EffectItemDef, EnchantSource, EnchantTarget, EnchantmentDef, EnchantmentType, IngredientDef,
-    InventorySoulGem, MagicSchool, OblivionMagicData, OblivionMagicEffectDef, SoulLevel, SpellDef,
-    SpellType, MGEF_FLAG_ENCHANTING, MGEF_FLAG_SPELLMAKING,
+    create_custom_spell_for_caster_with_gmst, enchant_item_with_gmst, preview_craft_alchemy,
+    preview_craft_alchemy_with_settings, recharge_weapon_with_gem, visible_ingredient_effects,
+    AlchemyError, ApparatusLoadout, ApparatusType, CastDelivery, CraftedAlchemyItem, CraftedKind,
+    CreatedEnchantment, CreatedSpell, EffectItemDef, EnchantSource, EnchantTarget, EnchantingError,
+    EnchantmentDef, EnchantmentType, IngredientDef, InventorySoulGem, MagicSchool,
+    OblivionMagicData, OblivionMagicEffectDef, SoulLevel, SpellDef, SpellType, SpellmakingError,
+    ENCHANTING_GOLD_MULT, MGEF_FLAG_ENCHANTING, MGEF_FLAG_SPELLMAKING, SPELLMAKING_GOLD_MULT,
 };
-use fnv_game::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionSkill};
+use fnv_game::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionCharacterState, OblivionSkill};
 use fnv_game::oblivion_scripts::GOLD_001;
 use fnv_game::oblivion_systems::{
     award_speechcraft_xp, resolve_arrest, ArrestChoice, ArrestOutcome, NpcPersonality,
@@ -56,6 +58,58 @@ use fnv_sim::FormId;
 use std::collections::BTreeSet;
 use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use nvf_assets::GameData;
+
+/// Shared pure Alchemy quote used by BOTH live menu preview and brew commit so displayed
+/// effects and gold value (including explicit zero) match brewed output identically.
+pub(crate) fn quote_live_alchemy(
+    character: &OblivionCharacterState,
+    ingredients: &[&IngredientDef],
+    loadout: &ApparatusLoadout,
+    magic_data: &OblivionMagicData,
+    gmsts: Option<&OblivionGmsts>,
+) -> Result<CraftedAlchemyItem, AlchemyError> {
+    if let Some(table) = gmsts.and_then(|g| g.table()) {
+        preview_craft_alchemy_with_settings(character, ingredients, loadout, magic_data, 0.0, table)
+    } else {
+        preview_craft_alchemy(character, ingredients, loadout, magic_data)
+    }
+}
+
+/// Shared pure Spellmaking quote used by BOTH live altar preview and spell commit, passing
+/// the actual player character and loaded `fSpellmakingGoldMult` (preserving explicit `0.0`).
+pub(crate) fn quote_live_spellmaking(
+    known_sigs: &BTreeSet<[u8; 4]>,
+    name: String,
+    effects: Vec<EffectItemDef>,
+    magic_data: &OblivionMagicData,
+    caster: Option<&OblivionCharacterState>,
+    gmsts: Option<&OblivionGmsts>,
+) -> Result<CreatedSpell, SpellmakingError> {
+    let mult = gmsts
+        .and_then(|g| g.table())
+        .and_then(|t| t.get_float("fSpellmakingGoldMult"))
+        .unwrap_or(SPELLMAKING_GOLD_MULT);
+    create_custom_spell_for_caster_with_gmst(
+        true, known_sigs, name, effects, magic_data, caster, mult,
+    )
+}
+
+/// Shared pure Enchanting quote used by BOTH live altar preview and enchant commit, passing
+/// loaded `fEnchantmentGoldMult` (exact spelling, preserving explicit `0.0`).
+pub(crate) fn quote_live_enchanting(
+    target_kind: EnchantTarget,
+    source: &EnchantSource,
+    name: String,
+    effects: Vec<EffectItemDef>,
+    magic_data: &OblivionMagicData,
+    gmsts: Option<&OblivionGmsts>,
+) -> Result<CreatedEnchantment, EnchantingError> {
+    let mult = gmsts
+        .and_then(|g| g.table())
+        .and_then(|t| t.get_float("fEnchantmentGoldMult"))
+        .unwrap_or(ENCHANTING_GOLD_MULT);
+    enchant_item_with_gmst(true, target_kind, source, name, effects, magic_data, mult)
+}
 
 /// GMST-driven UESP Oblivion Mercantile haggle acceptance formula
 /// [documented: UESP Oblivion:Commerce / Oblivion:Mercantile]:
@@ -2360,7 +2414,13 @@ fn on_submenu_action_click(
                 };
                 // Validate Mortar & Pestle, skill-tier ingredient count, and shared effects WITHOUT
                 // awarding Alchemy XP before the output item is persisted.
-                let crafted = match preview_craft_alchemy(obl, &ing_defs, &loadout, &cache.magic) {
+                let crafted = match quote_live_alchemy(
+                    obl,
+                    &ing_defs,
+                    &loadout,
+                    &cache.magic,
+                    gmsts.as_deref(),
+                ) {
                     Ok(c) => c,
                     Err(err) => {
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -2636,7 +2696,18 @@ fn on_submenu_action_click(
                             }
                         })
                         .collect();
-                    let created = match create_custom_spell(true, &known_sigs, sm.spell_name.clone(), effects, &cache.magic) {
+                    let caster = script
+                        .as_deref()
+                        .and_then(|s| s.rt.as_ref())
+                        .and_then(|rt| rt.game.player.oblivion.as_ref());
+                    let created = match quote_live_spellmaking(
+                        &known_sigs,
+                        sm.spell_name.clone(),
+                        effects,
+                        &cache.magic,
+                        caster,
+                        gmsts.as_deref(),
+                    ) {
                         Ok(c) => c,
                         Err(err) => {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -2789,7 +2860,14 @@ fn on_submenu_action_click(
                             }
                         })
                         .collect();
-                    let created = match enchant_item(true, target_kind, &source, en.item_name.clone(), effects, &cache.magic) {
+                    let created = match quote_live_enchanting(
+                        target_kind,
+                        &source,
+                        en.item_name.clone(),
+                        effects,
+                        &cache.magic,
+                        gmsts.as_deref(),
+                    ) {
                         Ok(c) => c,
                         Err(err) => {
                             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
@@ -3428,8 +3506,8 @@ fn draw_submenu_overlay(
                     .iter()
                     .filter_map(|s| s.as_ref().map(|(id, _)| *id))
                     .collect();
-                // Route preview through the same `preview_craft_alchemy` recipe result as commit.
-                let (shared_effects, all_harmful) = {
+                // Route preview through the exact same `quote_live_alchemy` recipe as commit.
+                let (shared_effects, all_harmful, preview_value) = {
                     let crafted_preview = sim.as_deref().and_then(|s| {
                         let obl = script
                             .as_deref()
@@ -3443,7 +3521,7 @@ fn draw_submenu_overlay(
                             return None;
                         }
                         let loadout = collect_apparatus_loadout(s, &cache.magic);
-                        preview_craft_alchemy(obl, &ing_defs, &loadout, &cache.magic).ok()
+                        quote_live_alchemy(obl, &ing_defs, &loadout, &cache.magic, gmsts.as_deref()).ok()
                     });
                     if let Some(crafted) = crafted_preview {
                         let names = crafted
@@ -3458,16 +3536,22 @@ fn draw_submenu_overlay(
                                 format!("{label} ({} pts, {}s)", e.magnitude, e.duration)
                             })
                             .collect();
-                        (names, crafted.kind == CraftedKind::Poison)
+                        (names, crafted.kind == CraftedKind::Poison, Some(crafted.value))
                     } else {
-                        preview_alchemy_shared_effects(&picked_ids, alchemy_skill, &cache.magic)
+                        let (names, harmful) =
+                            preview_alchemy_shared_effects(&picked_ids, alchemy_skill, &cache.magic);
+                        (names, harmful, None)
                     }
                 };
                 let result_name = (!shared_effects.is_empty()).then(|| {
-                    if all_harmful {
-                        "Custom Poison".to_string()
+                    let base = if all_harmful {
+                        "Custom Poison"
                     } else {
-                        "Custom Potion".to_string()
+                        "Custom Potion"
+                    };
+                    match preview_value {
+                        Some(v) => format!("{base} ({v}g)"),
+                        None => base.to_string(),
                     }
                 });
                 let (apparatus_icons, apparatus_names) = sim
@@ -3531,7 +3615,41 @@ fn draw_submenu_overlay(
                         summary: format!("{m} pts, {a} ft, {d}s"),
                     })
                     .collect();
-                let cost: u32 = sm.added.iter().map(|(_, _, m, a, d)| m * 3 + a * 2 + d * 4).sum();
+                let known_sigs = known_effect_sigs_for_player(g, &cache.magic);
+                let preview_effects: Vec<EffectItemDef> = sm
+                    .added
+                    .iter()
+                    .zip(sm.added_sigs.iter())
+                    .enumerate()
+                    .map(|(idx, ((_, _, m, a, d), &sig))| {
+                        let (delivery, actor_value) = sm
+                            .added_meta
+                            .get(idx)
+                            .copied()
+                            .unwrap_or((CastDelivery::OnTarget, 0));
+                        EffectItemDef {
+                            effect_sig: sig,
+                            magnitude: *m,
+                            area: *a,
+                            duration: *d,
+                            delivery,
+                            actor_value,
+                        }
+                    })
+                    .collect();
+                let caster = g.and_then(|game| game.player.oblivion.as_ref());
+                let spell_quote = quote_live_spellmaking(
+                    &known_sigs,
+                    sm.spell_name.clone(),
+                    preview_effects,
+                    &cache.magic,
+                    caster,
+                    gmsts.as_deref(),
+                )
+                .ok();
+                let (magicka_cost, spell_value) = spell_quote
+                    .as_ref()
+                    .map_or((0, 0), |q| (q.casting_cost, q.gold_cost));
                 let status_msg = if known.is_empty() && sm.status.is_none() {
                     Some("No known spellmaking effects.")
                 } else {
@@ -3539,8 +3657,8 @@ fn draw_submenu_overlay(
                 };
                 let view = SpellmakingView {
                     spell_name: sm.spell_name.clone(),
-                    magicka_cost: cost / 2,
-                    spell_value: cost,
+                    magicka_cost,
+                    spell_value,
                     player_gold,
                     known_scroll: sm.known_scroll.min(known.len().saturating_sub(7)),
                     added_scroll: sm.added_scroll.min(added.len().saturating_sub(7)),
@@ -3587,6 +3705,61 @@ fn draw_submenu_overlay(
                     let applied = rows.first().cloned().into_iter().collect();
                     (rows, applied)
                 } else { (known, added) };
+                let enchant_quote = en.item_id.and_then(|target_id| {
+                    let s = sim.as_deref()?;
+                    let target_kind = match s.forms.get(target_id).and_then(|b| match &b.data {
+                        fnv_sim::forms::BaseData::Item(it) => Some(it.kind),
+                        _ => None,
+                    })? {
+                        ItemKind::Weapon => EnchantTarget::Weapon,
+                        ItemKind::Armor => EnchantTarget::Apparel,
+                        _ => return None,
+                    };
+                    let source_id = en.soul_gem_id?;
+                    let source = if let Some(sigil) = cache.magic.sigil_stones.get(&source_id) {
+                        let &eff = sigil.effects.first()?;
+                        EnchantSource::SigilStone { uses: sigil.uses, effect: eff }
+                    } else if let Some((soul, _, _)) =
+                        resolve_captured_soul_gem(source_id, &cache.magic, magic_rt.as_deref())
+                    {
+                        EnchantSource::SoulGem(soul)
+                    } else {
+                        return None;
+                    };
+                    let preview_effects: Vec<EffectItemDef> = en
+                        .added
+                        .iter()
+                        .zip(en.added_sigs.iter())
+                        .enumerate()
+                        .map(|(idx, ((_, _, m, a, d), &sig))| {
+                            let (delivery, actor_value) = en
+                                .added_meta
+                                .get(idx)
+                                .copied()
+                                .unwrap_or((CastDelivery::OnTouch, 0));
+                            EffectItemDef {
+                                effect_sig: sig,
+                                magnitude: *m,
+                                area: *a,
+                                duration: *d,
+                                delivery,
+                                actor_value,
+                            }
+                        })
+                        .collect();
+                    quote_live_enchanting(
+                        target_kind,
+                        &source,
+                        en.item_name.clone(),
+                        preview_effects,
+                        &cache.magic,
+                        gmsts.as_deref(),
+                    )
+                    .ok()
+                });
+                let (charge_cost, enchant_cost) = enchant_quote
+                    .as_ref()
+                    .map_or((0, 0), |q| (q.cost_per_use.round() as u32, q.gold_cost));
                 let view = EnchantingView {
                     item_icon: en.item_id.and_then(icon),
                     source_icon: en.soul_gem_id.and_then(icon),
@@ -3594,8 +3767,8 @@ fn draw_submenu_overlay(
                     sigil_uses: stone.map(|s| u32::from(s.uses)),
                     item_name: if en.item_id.is_some() || en.item_name != "Enchanted Item" { en.item_name.clone() } else { String::new() },
                     soul_gem_name: en.soul_gem_id.map(|_| en.soul_gem_name.clone()).unwrap_or_default(),
-                    charge_cost: added.len() as u32 * 40,
-                    enchant_cost: added.len() as u32 * 250,
+                    charge_cost,
+                    enchant_cost,
                     player_gold,
                     known_scroll: en.known_scroll.min(known.len().saturating_sub(7)),
                     added_scroll: en.added_scroll.min(added.len().saturating_sub(7)),

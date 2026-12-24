@@ -7,7 +7,7 @@ use fnv_sim::FormId;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    execute_effect, resolve_origin_profile_from_load_order, BoundSlot, CastDelivery,
+    execute_effect, BoundSlot, CastDelivery,
     EffectActorSnapshot, EffectExecOutcome, EffectItemDef, EnchantmentDef, EnchantmentType,
     LoadedOriginProfile, MagicSchool, OblivionMagicData, OblivionMagicEffectDef, PotionDef,
     ResistKind, SpellDef, SpellType, SummonTargetKind, ARMOR_SPELL_EFFECTIVENESS_MAX,
@@ -109,7 +109,7 @@ pub fn spell_dominant_school_and_base_cost(
     // to the stored record cost whenever No Auto-Calc is set, no positive total is
     // computed, or any effect record cannot be resolved.
     let no_auto_calc = (spell.flags & SPEL_FLAG_NO_AUTO_CALC) != 0;
-    let base_cost = if no_auto_calc || missing_effect || total_base_cost <= 0.0 {
+    let base_cost = if no_auto_calc || missing_effect || !total_base_cost.is_finite() || total_base_cost <= 0.0 {
         spell.cost as f32
     } else {
         total_base_cost
@@ -328,24 +328,48 @@ pub struct DeliverySpec {
     pub ignores_los: bool,
 }
 
-/// Resolves projectile speed, touch reach, and AoE radius for an `EFIT` effect.
-///
-/// Positive `mgef.projectile_speed` is used directly (matching `main`); use
-/// [`resolve_delivery_with_gmst`] when scaling against `fMagicProjectileBaseSpeed`.
-pub fn resolve_delivery(
+/// Explicit speed interpretation for [`resolve_delivery_with_mode`] `[design]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectileSpeedMode {
+    /// Use positive finite `MGEF.projectile_speed` directly (falling back to
+    /// `DEFAULT_PROJECTILE_SPEED` when missing or non-positive).
+    AbsoluteRecord,
+    /// `[hypothesis]` Scale `MGEF.projectile_speed` against loaded
+    /// `fMagicProjectileBaseSpeed` (or `DEFAULT_PROJECTILE_SPEED` when absent/invalid).
+    ScaleByBase,
+}
+
+/// Shared delivery geometry resolver with explicit [`ProjectileSpeedMode`] semantics.
+pub fn resolve_delivery_with_mode(
     effect: &EffectItemDef,
     mgef: Option<&OblivionMagicEffectDef>,
     ignores_los: bool,
+    settings: Option<&crate::gmst::OblivionGmstTable>,
+    mode: ProjectileSpeedMode,
 ) -> DeliverySpec {
-    let raw_speed = mgef.map_or(0.0, |m| m.projectile_speed);
     let projectile_speed = match effect.delivery {
-        CastDelivery::OnTarget => {
-            if raw_speed.is_finite() && raw_speed > 0.0 {
-                raw_speed
-            } else {
-                DEFAULT_PROJECTILE_SPEED
+        CastDelivery::OnTarget => match mode {
+            ProjectileSpeedMode::AbsoluteRecord => {
+                let raw_speed = mgef.map_or(0.0, |m| m.projectile_speed);
+                if raw_speed.is_finite() && raw_speed > 0.0 {
+                    raw_speed
+                } else {
+                    DEFAULT_PROJECTILE_SPEED
+                }
             }
-        }
+            ProjectileSpeedMode::ScaleByBase => {
+                let base = settings
+                    .and_then(|g| g.get_float("fMagicProjectileBaseSpeed"))
+                    .filter(|v| v.is_finite() && *v > 0.0)
+                    .unwrap_or(DEFAULT_PROJECTILE_SPEED);
+                let speed = mgef.map_or(1.0, |m| m.projectile_speed) * base;
+                if speed.is_finite() && speed > 0.0 {
+                    speed
+                } else {
+                    base
+                }
+            }
+        },
         CastDelivery::OnSelf | CastDelivery::OnTouch => 0.0,
     };
     let touch_reach = match effect.delivery {
@@ -361,6 +385,18 @@ pub fn resolve_delivery(
     DeliverySpec { delivery: effect.delivery, projectile_speed, touch_reach, area_radius, ignores_los }
 }
 
+/// Resolves projectile speed, touch reach, and AoE radius for an `EFIT` effect.
+///
+/// Positive `mgef.projectile_speed` is used directly (matching `main`); use
+/// [`resolve_delivery_with_gmst`] when scaling against `fMagicProjectileBaseSpeed`.
+pub fn resolve_delivery(
+    effect: &EffectItemDef,
+    mgef: Option<&OblivionMagicEffectDef>,
+    ignores_los: bool,
+) -> DeliverySpec {
+    resolve_delivery_with_mode(effect, mgef, ignores_los, None, ProjectileSpeedMode::AbsoluteRecord)
+}
+
 /// [hypothesis] MGEF speed scales the loaded projectile speed. [design]
 /// Without a positive finite setting use the existing delivery constant.
 /// A missing or invalid effect scale is neutral.
@@ -370,25 +406,7 @@ pub fn resolve_delivery_with_gmst(
     ignores_los: bool,
     settings: Option<&crate::gmst::OblivionGmstTable>,
 ) -> DeliverySpec {
-    let projectile_speed = if effect.delivery == CastDelivery::OnTarget {
-        let base = settings.and_then(|g| g.get_float("fMagicProjectileBaseSpeed"))
-            .filter(|v| v.is_finite() && *v > 0.0).unwrap_or(DEFAULT_PROJECTILE_SPEED);
-        let speed = mgef.map_or(1.0, |m| m.projectile_speed) * base;
-        if speed.is_finite() && speed > 0.0 { speed } else { base }
-    } else {
-        0.0
-    };
-    let touch_reach = match effect.delivery {
-        CastDelivery::OnTouch => DEFAULT_TOUCH_REACH,
-        CastDelivery::OnSelf | CastDelivery::OnTarget => 0.0,
-    };
-    let no_area = mgef.is_some_and(|m| m.has_flag(MGEF_FLAG_NO_AREA));
-    let area_radius = if no_area || effect.area == 0 {
-        0.0
-    } else {
-        (effect.area as f32) * UNITS_PER_FOOT
-    };
-    DeliverySpec { delivery: effect.delivery, projectile_speed, touch_reach, area_radius, ignores_los }
+    resolve_delivery_with_mode(effect, mgef, ignores_los, settings, ProjectileSpeedMode::ScaleByBase)
 }
 
 // ---- 3. Active Effects, Timers, Dispel, Reflect / Absorb / Resist ------------
@@ -1494,7 +1512,9 @@ impl OblivionMagicState {
     }
 
     /// Resolves winning `RACE` and `BSGN` passive Ability profiles directly from `lo`
-    /// and applies them idempotently via [`Self::apply_origin_profiles`].
+    /// (validating `RACE` vs `BSGN` record signatures separately and skipping deleted
+    /// winning `SPEL`/`MGEF` records) and applies them idempotently via
+    /// [`Self::apply_origin_profiles`].
     pub fn apply_origin_from_load_order(
         &mut self,
         character: &mut OblivionCharacterState,
@@ -1502,9 +1522,14 @@ impl OblivionMagicState {
         race_id: Option<FormId>,
         birthsign_id: Option<FormId>,
     ) {
-        let race_prof = race_id.and_then(|id| resolve_origin_profile_from_load_order(lo, id));
+        let deleted_mgefs = super::effects::deleted_mgef_sigs(lo);
+        let race_prof = race_id.and_then(|id| {
+            super::effects::resolve_origin_for_sig(lo, id, Some(b"RACE"), &[], &deleted_mgefs)
+        });
         let active = race_prof.as_ref().map_or(&[][..], |p| p.spell_ids.as_slice());
-        let bsgn_prof = birthsign_id.and_then(|id| super::effects::resolve_origin_excluding(lo, id, active));
+        let bsgn_prof = birthsign_id.and_then(|id| {
+            super::effects::resolve_origin_for_sig(lo, id, Some(b"BSGN"), active, &deleted_mgefs)
+        });
         self.apply_origin_profiles(
             character,
             race_id,

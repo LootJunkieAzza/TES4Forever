@@ -621,6 +621,8 @@ pub struct OblivionMagicRuntime {
     pub timescale: f32,
     /// Single-owner monotonic clock timestamp for `tick_oblivion_vitals_guarded`.
     pub last_vitals_tick_secs: Option<f64>,
+    /// Last `(race_id, birthsign_id)` pair reconciled against `PlayWorld.lo` (cleared on hydrate/reset).
+    pub last_reconciled_origin: Option<(Option<FormId>, Option<FormId>)>,
 }
 
 impl OblivionMagicRuntime {
@@ -698,7 +700,7 @@ impl OblivionMagicRuntime {
             model_path: String::new(),
             icon_path,
             weight: 0.5,
-            value: crafted.value.max(1),
+            value: crafted.value,
             flags: 0,
             effects,
         };
@@ -1444,7 +1446,7 @@ pub fn cast_oblivion_spell(
     let caster_snapshot = runtime.actor.clone();
     let disable_ra = spell.disables_absorb_reflect();
 
-    for eff in &spell.effects {
+    for (idx, eff) in spell.effects.iter().enumerate() {
         let mgef = data.effect_by_sig(eff.effect_sig);
         let eff_school = mgef.map_or(outcome.school, |m| m.school);
         let nif_path = resolve_effect_nif(mgef, eff_school);
@@ -1452,7 +1454,11 @@ pub fn cast_oblivion_spell(
         let (_, bolt_sfx, hit_sfx, area_sfx) = resolve_effect_sfx(&data, eff.effect_sig, eff_school);
         let efsh = resolve_effect_shader_for_cast(&data, &cues, eff_school).cloned();
         let enchant_efsh = data.effect_shader(cues.enchant_shader_id).cloned();
-        let delivery_spec = resolve_delivery(eff, mgef, spell.ignores_los());
+        let delivery_spec = outcome
+            .delivery_specs
+            .get(idx)
+            .copied()
+            .unwrap_or_else(|| resolve_delivery(eff, mgef, spell.ignores_los()));
 
         if let Some(sh) = efsh.as_ref() {
             events.efsh_requests.push(build_efsh_request(
@@ -2347,6 +2353,7 @@ pub fn hydrate_oblivion_magic_state(
     runtime.equipped_bound_nifs.clone_from(&snap.bound_nifs);
     runtime.last_synced_equip_hash = 0;
     runtime.last_vitals_tick_secs = None;
+    runtime.last_reconciled_origin = None;
     if let Some(wf) = snap.equipped_weapon_form {
         runtime
             .item_charges
@@ -2383,6 +2390,7 @@ pub fn reset_oblivion_magic_runtime(runtime: &mut OblivionMagicRuntime) {
     runtime.last_synced_equip_hash = 0;
     runtime.carried_weight = 0.0;
     runtime.last_vitals_tick_secs = None;
+    runtime.last_reconciled_origin = None;
 }
 
 /// Save hook persisting live Oblivion magic runtime state into `EngineSnapshot::extra`.
@@ -2581,7 +2589,11 @@ impl Plugin for OblivionMagicPlugin {
             .add_message::<OblivionStaffCastRequest>()
             .add_systems(
                 Update,
-                (init_oblivion_magic_data, sync_oblivion_magic_equipment)
+                (
+                    init_oblivion_magic_data,
+                    reconcile_oblivion_origins,
+                    sync_oblivion_magic_equipment,
+                )
                     .chain()
                     .in_set(PlaySet::Input)
                     .run_if(in_state(PlayState::Playing))
@@ -2635,6 +2647,91 @@ fn init_oblivion_magic_data(
             runtime.ensure_loaded(pw.lo);
         }
     }
+}
+
+/// Live passive origin reconciliation (`RACE` + `BSGN` `SPLO` abilities) against winning
+/// load-order records. Runs after [`init_oblivion_magic_data`] and before
+/// [`sync_oblivion_magic_equipment`] in `PlaySet::Input`.
+pub fn reconcile_oblivion_origins(
+    mut runtime: ResMut<OblivionMagicRuntime>,
+    play_world: Option<Res<PlayWorld>>,
+    mut script: Option<ResMut<ScriptState>>,
+) {
+    let (Some(pw), Some(rt)) = (play_world, script.as_deref_mut().and_then(|s| s.rt.as_mut())) else {
+        return;
+    };
+    reconcile_oblivion_origins_for_game(&mut runtime, pw.lo, &mut rt.game);
+}
+
+/// Core single-transaction origin reconciliation against winning `lo` records.
+///
+/// Uses committed player `actor_race(PLAYER_REF)` and `character.birthsign` (never transient
+/// preview IDs), defers cleanly while character state is absent, strips legacy additive
+/// chargen Magicka slots once load-order origins own them so Magicka is never double-counted,
+/// and preserves depleted Health/Magicka/Fatigue pools across reselection and reload.
+pub fn reconcile_oblivion_origins_for_game(
+    runtime: &mut OblivionMagicRuntime,
+    lo: &fnv_esm::LoadOrder<'_>,
+    game: &mut fnv_game::game::Game<'_>,
+) {
+    let race_id = game.actor_race(FormId::PLAYER_REF);
+    let Some(birthsign_id) = game.player.oblivion.as_ref().map(|ch| ch.birthsign) else {
+        // Defer while character state is absent instead of erasing a hydrated snapshot.
+        return;
+    };
+    let eff_bonus = game.oblivion_scripts.effect_magicka_bonus();
+    let legacy_chargen_bonus = game.oblivion_scripts.race_magicka_bonus()
+        + game.oblivion_scripts.birthsign_magicka_bonus();
+    let current_key = (race_id, birthsign_id);
+    let expected_magicka_bonus = eff_bonus + runtime.state.applied_origin_bonus.magicka_bonus;
+    let cur_magicka_bonus = game
+        .player
+        .oblivion
+        .as_ref()
+        .map_or(0.0, |ch| ch.magicka_bonus);
+    let needs_reconcile = runtime.last_reconciled_origin != Some(current_key)
+        || runtime.state.race_id != race_id
+        || runtime.state.birthsign_id != birthsign_id
+        || legacy_chargen_bonus.abs() > 1e-4
+        || (runtime.state.applied_origin_bonus.magicka_bonus.abs() > 1e-4
+            && (cur_magicka_bonus - expected_magicka_bonus).abs() > 1e-4);
+    if !needs_reconcile {
+        return;
+    }
+
+    let has_loaded_origin = race_id
+        .and_then(|id| fnv_game::oblivion_magic::resolve_origin_profile_from_load_order(lo, id))
+        .is_some()
+        || birthsign_id
+            .and_then(|id| fnv_game::oblivion_magic::resolve_origin_profile_from_load_order(lo, id))
+            .is_some();
+
+    let Some(ch) = game.player.oblivion.as_mut() else {
+        return;
+    };
+    let pools = (ch.health, ch.magicka, ch.fatigue);
+    if has_loaded_origin {
+        // Normalize character Magicka bonus to `non-origin effect bonus + currently applied
+        // origin bonus` before `apply_origin_from_load_order` subtracts old and adds new,
+        // preventing any double-count with legacy chargen Magicka slots.
+        ch.magicka_bonus = eff_bonus + runtime.state.applied_origin_bonus.magicka_bonus;
+    }
+    runtime
+        .state
+        .apply_origin_from_load_order(ch, lo, race_id, birthsign_id);
+    if has_loaded_origin {
+        game.oblivion_scripts.set_race_magicka_bonus(0.0);
+        game.oblivion_scripts.set_birthsign_magicka_bonus(0.0);
+    }
+    if let Some(ch) = game.player.oblivion.as_mut() {
+        (ch.health, ch.magicka, ch.fatigue) = pools;
+        ch.clamp_pools();
+        runtime.actor.form_id = FormId::PLAYER_REF;
+        runtime.actor.level = ch.level as u16;
+        runtime.sync_actor_from_character(ch);
+    }
+    game.player.oblivion_magic = Some(runtime.state.clone());
+    runtime.last_reconciled_origin = Some(current_key);
 }
 
 /// Reads the `ENAM` (4-byte enchantment FormID) and optional `ANAM` (`u16` max charge)
@@ -4744,5 +4841,380 @@ mod tests {
             assert!(!events.cast_requests.is_empty(), "spell {fid:X} must emit cast_request");
             assert!(!events.efsh_requests.is_empty(), "spell {fid:X} must emit efsh_request");
         }
+    }
+
+    #[test]
+    fn live_reconcile_origins_dedups_without_double_count_or_pool_refill() {
+        fn synth_sub(sig: &[u8; 4], data: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        }
+        fn synth_rec(sig: &[u8; 4], form_id: u32, flags: u32, body: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(20 + body.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&flags.to_le_bytes());
+            out.extend_from_slice(&form_id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        }
+        fn synth_grup(label: &[u8; 4], records: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(20 + records.len());
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((20 + records.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(records);
+            out
+        }
+        fn synth_spit(ty: u32) -> Vec<u8> {
+            let mut b = vec![0u8; 16];
+            b[0..4].copy_from_slice(&ty.to_le_bytes());
+            synth_sub(b"SPIT", &b)
+        }
+        fn synth_efit(sig: &[u8; 4], mag: u32, av: i32) -> Vec<u8> {
+            let mut b = vec![0u8; 24];
+            b[0..4].copy_from_slice(sig);
+            b[4..8].copy_from_slice(&mag.to_le_bytes());
+            b[20..24].copy_from_slice(&av.to_le_bytes());
+            synth_sub(b"EFIT", &b)
+        }
+        fn synth_tes4(groups: &[Vec<u8>]) -> fnv_esm::Plugin {
+            let mut hedr = Vec::new();
+            hedr.extend_from_slice(&1.0f32.to_le_bytes());
+            hedr.extend_from_slice(&0u32.to_le_bytes());
+            hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+            let mut raw = synth_rec(b"TES4", 0, 0, &synth_sub(b"HEDR", &hedr));
+            for g in groups {
+                raw.extend_from_slice(g);
+            }
+            fnv_esm::Plugin::parse(&raw, "LiveOrigin.esm".into()).expect("parse plugin")
+        }
+
+        let shared_ab = 0x0000_7301u32;
+        let sign_only = 0x0000_7302u32;
+        let power_id = 0x0000_7303u32;
+        let race_id = FormId(0x0000_7310);
+        let bsgn_id = FormId(0x0000_7320);
+        let plugin = synth_tes4(&[
+            synth_grup(
+                b"RACE",
+                &synth_rec(
+                    b"RACE",
+                    race_id.0,
+                    0,
+                    &[
+                        synth_sub(b"SPLO", &shared_ab.to_le_bytes()),
+                        synth_sub(b"SPLO", &power_id.to_le_bytes()),
+                    ]
+                    .concat(),
+                ),
+            ),
+            synth_grup(
+                b"BSGN",
+                &synth_rec(
+                    b"BSGN",
+                    bsgn_id.0,
+                    0,
+                    &[
+                        synth_sub(b"SPLO", &shared_ab.to_le_bytes()),
+                        synth_sub(b"SPLO", &sign_only.to_le_bytes()),
+                    ]
+                    .concat(),
+                ),
+            ),
+            synth_grup(
+                b"SPEL",
+                &[
+                    synth_rec(
+                        b"SPEL",
+                        shared_ab,
+                        0,
+                        &[
+                            synth_spit(4),
+                            synth_efit(b"FOSP", 50, -1),
+                            synth_efit(b"RSFI", 30, -1),
+                            synth_efit(b"WABR", 0, -1),
+                        ]
+                        .concat(),
+                    ),
+                    synth_rec(
+                        b"SPEL",
+                        sign_only,
+                        0,
+                        &[synth_spit(4), synth_efit(b"FOSP", 25, -1), synth_efit(b"STMA", 0, -1)]
+                            .concat(),
+                    ),
+                    // Non-Ability Greater Power (type 2): must NOT grant passive magicka/resist!
+                    synth_rec(
+                        b"SPEL",
+                        power_id,
+                        0,
+                        &[synth_spit(2), synth_efit(b"FOSP", 999, -1)].concat(),
+                    ),
+                ]
+                .concat(),
+            ),
+        ]);
+        let plugins: &'static [fnv_esm::Plugin] = Box::leak(Box::new([plugin]));
+        let lo: &'static fnv_esm::LoadOrder<'static> =
+            Box::leak(Box::new(fnv_esm::LoadOrder::new(plugins).expect("lo")));
+        let schemas = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
+        let schema = fnv_esm::Schema::load_dir(schemas.join("oblivion")).expect("schema");
+        let functions = schemas.join("script/functions.json");
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&functions).expect("read")).expect("json");
+        let forms: &'static fnv_sim::FormStore = Box::leak(Box::new(fnv_sim::FormStore::default()));
+        let refs: &'static fnv_sim::RefTable = Box::leak(Box::new(fnv_sim::RefTable::default()));
+        let mut data = fnv_game::GameData::build(
+            lo,
+            &schema,
+            fnv_script::FunctionTable::load(&functions).expect("table"),
+            &json,
+            refs,
+        );
+        data.header_format = fnv_esm::raw::HeaderFormat::Tes4;
+        let data: &'static fnv_game::GameData = Box::leak(Box::new(data));
+        let world = fnv_sim::World::new(forms, refs, fnv_sim::SimConfig::default());
+        let mut game = fnv_game::Game::new(data, world, fnv_game::GameConfig::default());
+
+        let mut ch = OblivionCharacterState {
+            birthsign: Some(bsgn_id),
+            magicka: 12.0,
+            ..Default::default()
+        };
+        // Simulate legacy chargen bonuses already written into character + script state!
+        game.oblivion_scripts.set_race_magicka_bonus(50.0);
+        game.oblivion_scripts.set_birthsign_magicka_bonus(75.0);
+        game.oblivion_scripts.set_effect_magicka_bonus(10.0);
+        ch.magicka_bonus = 135.0;
+        game.player.oblivion = Some(ch);
+        game.player.race = Some(race_id);
+
+        let mut rt_magic = OblivionMagicRuntime::default();
+
+        // First live tick: deduplicates shared_ab (50 once, not 100!) + sign_only (25) + eff (10) = 85,
+        // ignores non-Ability power (999), syncs resists/flags, and preserves depleted magicka=12.0!
+        reconcile_oblivion_origins_for_game(&mut rt_magic, lo, &mut game);
+        {
+            let ch = game.player.oblivion.as_ref().unwrap();
+            assert_eq!(ch.magicka_bonus, 85.0, "must deduplicate and never double-count legacy chargen");
+            assert_eq!(ch.magicka, 12.0, "must never refill depleted magicka pool");
+            assert_eq!(rt_magic.actor.resists.fire, 30.0);
+            assert!(rt_magic.actor.water_breathing);
+            assert!(rt_magic.actor.stunted_magicka);
+        }
+
+        // Remove birthsign and reconcile: sign_only (25 + stunted_magicka) removed; race stays intact!
+        game.player.oblivion.as_mut().unwrap().birthsign = None;
+        reconcile_oblivion_origins_for_game(&mut rt_magic, lo, &mut game);
+        {
+            let ch = game.player.oblivion.as_ref().unwrap();
+            assert_eq!(ch.magicka_bonus, 60.0, "race 50 + eff 10 after sign removal");
+            assert_eq!(ch.magicka, 12.0);
+            assert_eq!(rt_magic.actor.resists.fire, 30.0);
+            assert!(rt_magic.actor.water_breathing);
+            assert!(!rt_magic.actor.stunted_magicka);
+        }
+
+        // Cold snapshot/hydrate + re-reconcile preserves state without refilling or drifting.
+        let snap = snapshot_oblivion_magic_state(&rt_magic);
+        hydrate_oblivion_magic_state(&mut rt_magic, &snap);
+        reconcile_oblivion_origins_for_game(&mut rt_magic, lo, &mut game);
+        let ch = game.player.oblivion.as_ref().unwrap();
+        assert_eq!(ch.magicka_bonus, 60.0);
+        assert_eq!(ch.magicka, 12.0);
+    }
+
+    #[test]
+    fn live_menu_quotes_preserve_zero_value_potions_gmst_scaling_and_projectile_travel() {
+        use crate::oblivion_gmsts::OblivionGmsts;
+        use crate::oblivion_menu::live_submenus::{
+            quote_live_alchemy, quote_live_enchanting, quote_live_spellmaking,
+        };
+        use fnv_game::oblivion_gmst::{GmstValue, OblivionGmstTable};
+        use fnv_game::oblivion_magic::{
+            ApparatusLoadout, EnchantSource, EnchantTarget, IngredientDef, SoulLevel,
+            MGEF_FLAG_ENCHANTING, MGEF_FLAG_HOSTILE, MGEF_FLAG_SPELLMAKING,
+        };
+
+        let mut data = OblivionMagicData::default();
+        let fidg_id = FormId(0x0000_8101);
+        data.magic_effects_by_sig.insert(*b"FIDG", fidg_id);
+        data.magic_effects.insert(
+            fidg_id,
+            OblivionMagicEffectDef {
+                form_id: fidg_id,
+                edid: "FIDG".into(),
+                sig: *b"FIDG",
+                name: "Fire Damage".into(),
+                description: String::new(),
+                model_path: String::new(),
+                icon_path: String::new(),
+                flags: MGEF_FLAG_HOSTILE | MGEF_FLAG_SPELLMAKING | MGEF_FLAG_ENCHANTING,
+                base_cost: 7.5,
+                associated_item: FormId(0),
+                school: MagicSchool::Destruction,
+                resist_value: 61,
+                counter_effect_count: 0,
+                counter_effects: Vec::new(),
+                light_id: FormId(0),
+                projectile_speed: 640.0,
+                enchant_effect_id: FormId(0),
+                enchant_shader_id: FormId(0),
+                casting_sound_id: FormId(0),
+                bolt_sound_id: FormId(0),
+                hit_sound_id: FormId(0),
+                area_sound_id: FormId(0),
+                ce_enchant_factor: 1.0,
+                ce_barter_factor: 1.0,
+            },
+        );
+        let eff = EffectItemDef {
+            effect_sig: *b"FIDG",
+            magnitude: 10,
+            area: 0,
+            duration: 1,
+            delivery: CastDelivery::OnTarget,
+            actor_value: -1,
+        };
+        let ing_a = IngredientDef {
+            form_id: FormId(0x0000_8201),
+            edid: "HerbA".into(),
+            name: "Herb A".into(),
+            weight: 0.1,
+            value: 5,
+            flags: 0,
+            effects: vec![eff],
+        };
+        let ing_b = IngredientDef {
+            form_id: FormId(0x0000_8202),
+            edid: "HerbB".into(),
+            name: "Herb B".into(),
+            weight: 0.1,
+            value: 5,
+            flags: 0,
+            effects: vec![eff],
+        };
+        let loadout = ApparatusLoadout { mortar_and_pestle: Some(0.5), ..Default::default() };
+        let mut ch = OblivionCharacterState { magicka: 200.0, ..Default::default() };
+        ch.skills[fnv_game::oblivion_rpg::OblivionSkill::Alchemy.index()] = 40;
+        ch.skills[fnv_game::oblivion_rpg::OblivionSkill::Destruction.index()] = 50;
+
+        // 1. Live Alchemy quote with explicit zero GMST produces value == 0, and
+        //    register_custom_potion preserves value == 0 without clamping to 1!
+        let mut t_zero = OblivionGmstTable::default();
+        t_zero.set_override("fPotionGoldValueMult", GmstValue::Float(0.0));
+        t_zero.set_override("fSpellmakingGoldMult", GmstValue::Float(2.0));
+        t_zero.set_override("fEnchantmentGoldMult", GmstValue::Float(4.0));
+        let gmst_zero = OblivionGmsts::from_table(t_zero);
+
+        let crafted_zero =
+            quote_live_alchemy(&ch, &[&ing_a, &ing_b], &loadout, &data, Some(&gmst_zero))
+                .expect("zero-value alchemy quote");
+        assert_eq!(crafted_zero.value, 0);
+
+        let forms: &'static fnv_sim::FormStore = Box::leak(Box::new(fnv_sim::FormStore::default()));
+        let refs: &'static fnv_sim::RefTable = Box::leak(Box::new(fnv_sim::RefTable::default()));
+        let sim = SimState {
+            forms,
+            refs,
+            world: fnv_sim::World::new(forms, refs, fnv_sim::SimConfig::default()),
+        };
+        let mut rt = OblivionMagicRuntime { data: Some(data.clone()), ..Default::default() };
+        let reg = rt.register_custom_potion(&sim, &crafted_zero).expect("register zero potion");
+        assert_eq!(reg.value, 0, "register_custom_potion must preserve explicit zero value");
+
+        // 2. Changing winning GMSTs updates Alchemy, Spellmaking, and Enchanting quotes live!
+        let mut t_high = OblivionGmstTable::default();
+        t_high.set_override("fPotionGoldValueMult", GmstValue::Float(3.0));
+        t_high.set_override("fSpellmakingGoldMult", GmstValue::Float(10.0));
+        t_high.set_override("fEnchantmentGoldMult", GmstValue::Float(12.0));
+        let gmst_high = OblivionGmsts::from_table(t_high);
+
+        let crafted_high =
+            quote_live_alchemy(&ch, &[&ing_a, &ing_b], &loadout, &data, Some(&gmst_high))
+                .expect("high-value alchemy quote");
+        assert!(crafted_high.value > 0);
+
+        let known = std::collections::BTreeSet::from([*b"FIDG"]);
+        let sp_low = quote_live_spellmaking(&known, "Bolt".into(), vec![eff], &data, Some(&ch), Some(&gmst_zero))
+            .expect("spell low");
+        let sp_high = quote_live_spellmaking(&known, "Bolt".into(), vec![eff], &data, Some(&ch), Some(&gmst_high))
+            .expect("spell high");
+        assert_eq!(sp_low.casting_cost, sp_high.casting_cost);
+        assert!(sp_high.gold_cost > sp_low.gold_cost);
+
+        let en_low = quote_live_enchanting(
+            EnchantTarget::Weapon,
+            &EnchantSource::SoulGem(SoulLevel::Grand),
+            "Blade".into(),
+            vec![eff],
+            &data,
+            Some(&gmst_zero),
+        )
+        .expect("ench low");
+        let en_high = quote_live_enchanting(
+            EnchantTarget::Weapon,
+            &EnchantSource::SoulGem(SoulLevel::Grand),
+            "Blade".into(),
+            vec![eff],
+            &data,
+            Some(&gmst_high),
+        )
+        .expect("ench high");
+        assert!(en_high.gold_cost > en_low.gold_cost);
+
+        // Sigil Stone remains free (0g) regardless of fEnchantmentGoldMult!
+        let sigil_en = quote_live_enchanting(
+            EnchantTarget::Weapon,
+            &EnchantSource::SigilStone { uses: 20, effect: eff },
+            "SigilBlade".into(),
+            vec![],
+            &data,
+            Some(&gmst_high),
+        )
+        .expect("sigil ench");
+        assert_eq!(sigil_en.gold_cost, 0);
+
+        // 3. Cast projectile travel uses positive MGEF speed (640.0) directly, never multiplied!
+        let cast_spell_def = SpellDef {
+            form_id: FormId(0x0000_8301),
+            edid: "TestBolt".into(),
+            name: "Test Bolt".into(),
+            spell_type: SpellType::Spell,
+            cost: 10,
+            mastery: fnv_game::oblivion_rpg::MasteryTier::Novice,
+            flags: 0,
+            effects: vec![eff],
+        };
+        let (outcome, _) = cast_oblivion_spell(
+            &mut rt,
+            &mut ch,
+            &cast_spell_def,
+            AnimPerspective::FirstPerson,
+            [0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            1.0,
+            None,
+            None,
+            1.0,
+            1.0,
+        )
+        .expect("cast projectile");
+        assert_eq!(outcome.delivery_specs[0].projectile_speed, 640.0);
+        assert_eq!(rt.projectiles.len(), 1);
+        assert!((rt.projectiles[0].vel[1] - 640.0).abs() < 1e-4);
+        let _ = advance_oblivion_projectiles(&mut rt, 0.5, None);
+        assert!(
+            (rt.projectiles[0].pos[1] - 320.0).abs() < 1e-3,
+            "projectile must travel exactly speed * dt = 320.0, got {}",
+            rt.projectiles[0].pos[1]
+        );
     }
 }

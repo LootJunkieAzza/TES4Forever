@@ -1632,25 +1632,60 @@ pub struct LoadedOriginProfile {
     pub spell_ids: Vec<fnv_sim::FormId>,
 }
 
+/// Collects 4-byte `MGEF` effect signatures whose winning TES4 record in `lo` is marked
+/// deleted (`DELETED` flag `0x0020`). Used to suppress deleted winning magic effects during
+/// origin resolution.
+pub(super) fn deleted_mgef_sigs(lo: &fnv_esm::LoadOrder<'_>) -> std::collections::BTreeSet<[u8; 4]> {
+    use fnv_esm::raw::record_flags::DELETED;
+    let mut deleted = std::collections::BTreeSet::new();
+    for defs in lo.index.values() {
+        let Some(last) = defs.last() else { continue };
+        let pi = last.plugin as usize;
+        if lo.plugins.get(pi).is_none_or(|p| p.format != fnv_esm::HeaderFormat::Tes4) {
+            continue;
+        }
+        let rec = lo.records[pi][last.ordinal as usize];
+        if &rec.header.sig != b"MGEF" || (rec.header.flags & DELETED) == 0 {
+            continue;
+        }
+        if let Ok(subs) = rec.subrecords() {
+            for s in subs {
+                if &s.sig == b"EDID" && s.data.len() >= 4 {
+                    deleted.insert([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                    break;
+                }
+            }
+        }
+    }
+    deleted
+}
+
 /// Resolves a winning non-deleted `RACE` or `BSGN` record's passive Ability bonuses
-/// and linked `SPLO` spells directly from `lo` (respecting load-order overrides and
-/// `to_global` plugin remapping).
+/// and linked `SPLO` spells directly from `lo` (respecting load-order overrides,
+/// `to_global` plugin remapping, and deleted winning `SPEL`/`MGEF` records).
 pub fn resolve_origin_profile_from_load_order(
     lo: &fnv_esm::LoadOrder<'_>,
     origin_id: fnv_sim::FormId,
 ) -> Option<LoadedOriginProfile> {
-    resolve_origin_excluding(lo, origin_id, &[])
+    let deleted_mgefs = deleted_mgef_sigs(lo);
+    resolve_origin_for_sig(lo, origin_id, None, &[], &deleted_mgefs)
 }
 
-pub(super) fn resolve_origin_excluding(
+pub(super) fn resolve_origin_for_sig(
     lo: &fnv_esm::LoadOrder<'_>,
     origin_id: FormId,
+    expected_sig: Option<&[u8; 4]>,
     already_applied: &[FormId],
+    deleted_mgefs: &std::collections::BTreeSet<[u8; 4]>,
 ) -> Option<LoadedOriginProfile> {
     use fnv_esm::raw::record_flags::DELETED;
     let (plugin, rec) = lo.winner(origin_id.0)?;
+    let sig_ok = match expected_sig {
+        Some(want) => &rec.header.sig == want,
+        None => &rec.header.sig == b"RACE" || &rec.header.sig == b"BSGN",
+    };
     if plugin.format != fnv_esm::HeaderFormat::Tes4
-        || (&rec.header.sig != b"RACE" && &rec.header.sig != b"BSGN")
+        || !sig_ok
         || (rec.header.flags & DELETED) != 0
     {
         return None;
@@ -1672,19 +1707,25 @@ pub(super) fn resolve_origin_excluding(
         let Some((owner, srec)) = lo.winner(global) else {
             continue;
         };
-        if owner.format != fnv_esm::HeaderFormat::Tes4 || &srec.header.sig != b"SPEL" || (srec.header.flags & DELETED) != 0 {
+        if owner.format != fnv_esm::HeaderFormat::Tes4
+            || &srec.header.sig != b"SPEL"
+            || (srec.header.flags & DELETED) != 0
+        {
             continue;
         }
         let spell_fid = fnv_sim::FormId(global);
         if profile.spell_ids.contains(&spell_fid) || already_applied.contains(&spell_fid) {
             continue;
         }
-        profile.spell_ids.push(spell_fid);
         let Ok(spell) = super::SpellDef::from_record(spell_fid, srec) else { continue };
+        profile.spell_ids.push(spell_fid);
         if spell.spell_type != super::SpellType::Ability {
             continue;
         }
         for effect in spell.effects {
+            if deleted_mgefs.contains(&effect.effect_sig) {
+                continue;
+            }
             let mag = effect.magnitude as f32;
             let av = effect.actor_value;
             match MgefKind::from_sig(effect.effect_sig) {

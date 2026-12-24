@@ -1646,3 +1646,121 @@ fn preview_and_brew_oblivion_mixture_share_potion_gold_value() {
     let zero_preview = preview_craft_alchemy_with_gmst(&state, &[&a, &b], &loadout, &data, 0.0).unwrap();
     assert_eq!(zero_preview.value, 0);
 }
+
+#[test]
+fn origin_validates_source_type_and_skips_deleted_winning_mgef() {
+    let spell = 7201u32;
+    let race = FormId(7202);
+    let bsgn = FormId(7203);
+    let mgef_id = 7204u32;
+    let link = synth_sub(b"SPLO", &spell.to_le_bytes());
+    let base = || {
+        synth_tes4_plugin(
+            "OriginCheck.esm",
+            &[],
+            &[
+                synth_grup(b"RACE", &synth_rec(b"RACE", race.0, 0, &link)),
+                synth_grup(b"BSGN", &synth_rec(b"BSGN", bsgn.0, 0, &link)),
+                synth_grup(
+                    b"MGEF",
+                    &synth_rec(b"MGEF", mgef_id, 0, &synth_sub(b"EDID", b"RSFI\0")),
+                ),
+                synth_grup(
+                    b"SPEL",
+                    &synth_rec(
+                        b"SPEL",
+                        spell,
+                        0,
+                        &[
+                            synth_spit(4),
+                            synth_efit(b"RSFI", 25, -1),
+                            synth_efit(b"FOSP", 40, -1),
+                        ]
+                        .concat(),
+                    ),
+                ),
+            ],
+        )
+    };
+    let plugins = [base()];
+    let lo = fnv_esm::LoadOrder::new(&plugins).unwrap();
+
+    // Swapped source types (BSGN passed as race_id, RACE passed as birthsign_id) grant nothing!
+    let mut ch = OblivionCharacterState::default();
+    let mut state = OblivionMagicState::default();
+    state.apply_origin_from_load_order(&mut ch, &lo, Some(bsgn), Some(race));
+    assert_eq!(ch.magicka_bonus, 0.0);
+    assert_eq!(state.resists.fire, 0.0);
+
+    // Correct types grant shared ability ONCE (deduplicated across race and birthsign).
+    state.apply_origin_from_load_order(&mut ch, &lo, Some(race), Some(bsgn));
+    assert_eq!(ch.magicka_bonus, 40.0);
+    assert_eq!(state.resists.fire, 25.0);
+
+    // Winning override deleting MGEF `RSFI` suppresses fire resist while leaving FOSP intact,
+    // and OblivionMagicData::load_from_load_order omits the deleted MGEF.
+    let del_patch = synth_tes4_plugin(
+        "DeleteMgef.esp",
+        &["OriginCheck.esm"],
+        &[synth_grup(
+            b"MGEF",
+            &synth_rec(
+                b"MGEF",
+                mgef_id,
+                fnv_esm::raw::record_flags::DELETED,
+                &synth_sub(b"EDID", b"RSFI\0"),
+            ),
+        )],
+    );
+    let patched = [base(), del_patch];
+    let lo_patched = fnv_esm::LoadOrder::new(&patched).unwrap();
+    let loaded_magic = OblivionMagicData::load_from_load_order(&lo_patched).unwrap();
+    assert!(loaded_magic.effect_by_sig(*b"RSFI").is_none(), "deleted MGEF must not load");
+
+    state.apply_origin_from_load_order(&mut ch, &lo_patched, Some(race), Some(bsgn));
+    assert_eq!(state.resists.fire, 0.0, "deleted winning MGEF must not grant resist");
+    assert_eq!(ch.magicka_bonus, 40.0, "non-deleted effect still applies");
+}
+
+#[test]
+fn delivery_mode_keeps_positive_record_speed_absolute_and_gmst_defaults_zero() {
+    use crate::gmst::{GmstValue, OblivionGmstTable};
+    assert_eq!(OblivionGmstTable::default_count(), 0);
+
+    let data = mk_data();
+    let bolt = test_bolt();
+    let mut mgef = data.effect_by_sig(bolt.effect_sig).unwrap().clone();
+    mgef.projectile_speed = 720.0;
+    let mut gmst = OblivionGmstTable::default();
+    gmst.set_override("fMagicProjectileBaseSpeed", GmstValue::Float(1300.0));
+
+    // AbsoluteRecord (and resolve_delivery) NEVER multiply positive MGEF speed by GMST.
+    assert_eq!(
+        resolve_delivery(&bolt, Some(&mgef), false).projectile_speed,
+        720.0
+    );
+    assert_eq!(
+        resolve_delivery_with_mode(
+            &bolt,
+            Some(&mgef),
+            false,
+            Some(&gmst),
+            ProjectileSpeedMode::AbsoluteRecord
+        )
+        .projectile_speed,
+        720.0
+    );
+    // Explicit ScaleByBase multiplies speed * base as configured.
+    mgef.projectile_speed = 0.5;
+    assert_eq!(
+        resolve_delivery_with_mode(
+            &bolt,
+            Some(&mgef),
+            false,
+            Some(&gmst),
+            ProjectileSpeedMode::ScaleByBase
+        )
+        .projectile_speed,
+        650.0
+    );
+}

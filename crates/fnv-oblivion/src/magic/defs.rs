@@ -1159,11 +1159,15 @@ impl OblivionMagicData {
     }
 
     pub fn load_from_load_order(lo: &LoadOrder) -> Result<Self, DecodeError> {
+        use fnv_esm::raw::record_flags::DELETED;
         let mut out = Self::default();
         for (&gid, defs) in &lo.index {
             let Some(last) = defs.last() else { continue };
             let pi = last.plugin as usize;
             let rec = lo.records[pi][last.ordinal as usize];
+            if (rec.header.flags & DELETED) != 0 {
+                continue;
+            }
             let fid = FormId(gid);
             match &rec.header.sig {
                 b"MGEF" => {
