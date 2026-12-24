@@ -381,7 +381,7 @@ impl OblivionChargenMenu {
                     let current_race = self
                         .initial_snapshot
                         .as_ref()
-                        .and_then(|s| s.race.or(s.extra_race).or_else(|| s.look.as_ref().map(|l| l.race)));
+                        .and_then(|s| s.actor_race);
                     self.selected_race = current_race
                         .and_then(|fid| self.races.iter().position(|r| r.form_id == fid))
                         .unwrap_or(0);
@@ -663,7 +663,12 @@ impl OblivionChargenMenu {
                     || (game.actor_race(FormId::PLAYER_REF), game.actor_female(FormId::PLAYER_REF)),
                     |s| (s.actor_race, s.actor_female),
                 );
-                let race_changed = initial_race != Some(race.form_id);
+                let race_in_catalogue = initial_race
+                    .is_some_and(|fid| self.races.iter().any(|r| r.form_id == fid));
+                let race_changed = (self.appearance_edited
+                    || initial_race.is_none()
+                    || race_in_catalogue)
+                    && initial_race != Some(race.form_id);
                 let sex_changed = initial_female != self.female;
                 if race_changed || sex_changed {
                     if let Some(base_attributes) = race.attributes_for_sex(self.female) {

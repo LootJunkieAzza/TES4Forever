@@ -839,5 +839,71 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
             assert_eq!(o.magicka_bonus, 30.0);
             assert_eq!(o.max_health, 110.0);
         }
+
+        // 7. Reopen after prior `apply_race_menu(B, B.male, 17)` while stored `player.race`
+        //    still holds A: untouched Done MUST keep B, its sex, attributes, and bonus 17.
+        reset_player(&mut script);
+        {
+            let g = &mut script.rt.as_mut().unwrap().game;
+            fnv_game::oblivion_chargen::apply_race_menu(
+                g,
+                fnv_game::oblivion_chargen::RaceSelection {
+                    race: case.race_b,
+                    base_attributes: case.b_attr[0],
+                    magicka_bonus: 17.0,
+                },
+            )
+            .expect("apply race B");
+            assert_eq!(g.player.race, Some(case.race_a));
+            assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(case.race_b));
+            assert_eq!(g.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race), Some(case.race_b));
+            g.oblivion_scripts.menu_requests.push("RaceMenu".into());
+        }
+        assert!(sync_oblivion_menu_requests(&mut menus, &mut script, &mut sim, Some(&creator)));
+        {
+            let Some(OpenMenu::Oblivion(menu)) = menus.open.as_ref() else { panic!("menu open") };
+            assert_eq!(menu.races[menu.selected_race].form_id, case.race_b);
+        }
+        dispatch_oblivion_card_action(CardAction::Accept, &mut menus, &mut script, &mut sim, Some(&creator));
+        assert!(menus.answered);
+        {
+            let g = &script.rt.as_ref().unwrap().game;
+            let o = g.player.oblivion.as_ref().unwrap();
+            assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(case.race_b));
+            assert_eq!(g.player.look.as_ref().unwrap().race, case.race_b);
+            assert!(!g.actor_female(FormId::PLAYER_REF));
+            assert_eq!(g.oblivion_scripts.race_base_attributes, Some(case.b_attr[0]));
+            assert_eq!(o.attributes, add_favored(case.b_attr[0], favored));
+            assert_eq!(g.oblivion_scripts.race_magicka_bonus(), 17.0);
+            assert_eq!(o.magicka_bonus, 47.0);
+            assert_eq!(o.max_health, fnv_game::oblivion_rpg::starting_health(case.b_attr[0][5]));
+            assert_eq!(o.health, 17.0);
+            assert_eq!(o.magicka, 11.0);
+            assert_eq!(o.fatigue, 23.0);
+        }
+
+        // 8. Reopen when the current effective race is absent from the catalogue:
+        //    untouched Done MUST NOT silently switch to catalogue row 0.
+        reset_player(&mut script);
+        let unavailable_race = FormId(0x0000_7EED);
+        {
+            let g = &mut script.rt.as_mut().unwrap().game;
+            g.player.look.as_mut().unwrap().race = unavailable_race;
+            g.extra.entry(FormId::PLAYER_REF).or_default().race = Some(unavailable_race);
+            g.oblivion_scripts.menu_requests.push("RaceMenu".into());
+        }
+        assert!(sync_oblivion_menu_requests(&mut menus, &mut script, &mut sim, Some(&creator)));
+        dispatch_oblivion_card_action(CardAction::Accept, &mut menus, &mut script, &mut sim, Some(&creator));
+        assert!(menus.answered);
+        {
+            let g = &script.rt.as_ref().unwrap().game;
+            let o = g.player.oblivion.as_ref().unwrap();
+            assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(unavailable_race));
+            assert_eq!(g.player.look.as_ref().unwrap().race, unavailable_race);
+            assert_eq!(g.oblivion_scripts.race_base_attributes, Some(existing_base));
+            assert_eq!(o.attributes, existing_attrs);
+            assert_eq!(g.oblivion_scripts.race_magicka_bonus(), 50.0);
+            assert_eq!(o.magicka_bonus, 80.0);
+        }
     }
 }
