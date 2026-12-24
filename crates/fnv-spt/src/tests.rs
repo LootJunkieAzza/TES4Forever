@@ -425,7 +425,7 @@ fn installed_tes4_canopies() {
         for (path, record) in files {
             let name = path.rsplit(['/', '\\']).next().unwrap();
             assert!(models.insert(name.to_owned()));
-            // [observed: Oblivion.esm TREE model paths, GOG 1.2.0416]
+            // [observed: 2006 GOG GOTY Deluxe v1.2.0416 Oblivion - Meshes.bsa / DLCShiveringIsles - Meshes.bsa read via generic BSA index reader]
             records += match name {
                 "shrubvinemaplesu.spt"
                 | "treesilverbirchforestsu.spt"
