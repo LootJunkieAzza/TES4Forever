@@ -4937,6 +4937,7 @@ mod tests {
         assert!(!is_fnv_only_control_enum(Control::Forward));
 
         // Verify FNV default (`oblivion_game() == false`) keeps NVF Features & Tweaks visible!
+        let _oblivion_guard = crate::test_fixtures::lock_oblivion_game_flag();
         if !nvf_assets::data::oblivion_game() {
             let mut s = Settings::default();
             for (k, g) in [
@@ -5171,15 +5172,7 @@ mod tests {
 
     #[test]
     fn shared_settings_view_hides_fnv_tabs_and_rows_when_oblivion_active() {
-        struct OblivionGuard(bool);
-        impl Drop for OblivionGuard {
-            fn drop(&mut self) {
-                nvf_assets::data::set_oblivion_game(self.0);
-            }
-        }
-        let prev = nvf_assets::data::oblivion_game();
-        let _guard = OblivionGuard(prev);
-        nvf_assets::data::set_oblivion_game(true);
+        let _guard = crate::test_fixtures::with_oblivion_game_flag(true);
 
         let mut s = Settings::default();
         for (k, g) in [

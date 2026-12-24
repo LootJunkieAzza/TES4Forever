@@ -89,3 +89,37 @@ pub(crate) fn placed(id: u32, base: u32, cell: u32) -> PlacedRef {
         radio: None,
     }
 }
+
+/// Serializes unit tests that read or mutate the process-global `oblivion_game()` flag,
+/// restoring the previous value on drop (including on panic unwind).
+pub(crate) struct OblivionGameFlagGuard {
+    prev: bool,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Drop for OblivionGameFlagGuard {
+    fn drop(&mut self) {
+        nvf_assets::data::set_oblivion_game(self.prev);
+    }
+}
+
+fn oblivion_game_flag_mutex() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    &LOCK
+}
+
+pub(crate) fn lock_oblivion_game_flag() -> OblivionGameFlagGuard {
+    let lock = oblivion_game_flag_mutex()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    OblivionGameFlagGuard {
+        prev: nvf_assets::data::oblivion_game(),
+        _lock: lock,
+    }
+}
+
+pub(crate) fn with_oblivion_game_flag(value: bool) -> OblivionGameFlagGuard {
+    let guard = lock_oblivion_game_flag();
+    nvf_assets::data::set_oblivion_game(value);
+    guard
+}

@@ -5480,7 +5480,7 @@ mod tests {
         game.player.race = Some(race_id);
         game.player.oblivion.as_mut().unwrap().birthsign = Some(bsgn_id);
 
-        nvf_assets::data::set_oblivion_game(true);
+        let _oblivion_guard = crate::test_fixtures::with_oblivion_game_flag(true);
         let mut app = App::new();
         app.add_plugins((
             bevy::state::app::StatesPlugin,

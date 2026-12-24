@@ -1440,6 +1440,7 @@ mod tests {
 
     #[test]
     fn fnv_gate_default_is_false() {
+        let _oblivion_guard = crate::test_fixtures::lock_oblivion_game_flag();
         assert!(!nvf_assets::data::oblivion_game());
     }
 
