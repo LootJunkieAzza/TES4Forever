@@ -66,6 +66,10 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
      source, each use cited by page (owner decision 2026-12-23, #33; LEGAL.md, "Sources
      we use"). That does not lift rules 5 and 8: game text, and tables of what the
      records hold, are read from the load order, not from a wiki.
+   - **The Construction Set Wiki's setting pages** may be the source of a default for an
+     Oblivion game setting that `Oblivion.esm` leaves out, each default citing its own page
+     (owner decision 2026-12-24, #28). A setting the plugin does hold is read from it, and
+     a table of defaults in bulk is still not allowed.
 5. **Take the original's text from the screen, never from the program.** Words the game
    shows that are not in its data files (built-in labels, a terminal's header) are read
    from the load order when it has them. Otherwise a word seen on the original's screen
