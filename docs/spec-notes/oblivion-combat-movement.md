@@ -9,12 +9,15 @@ written up in full.
 
 No session has captured the running original Oblivion executable: every behaviour claim
 here is `[documented]` from UESP / Construction Set Wiki pages, `[hypothesis]`, or
-`[design]`. Every game setting (`GMST`) is read from the winning load order first; when
-`Oblivion.esm` omits a setting that stays at the original engine's default, the fallback
-uses the documented UESP / Construction Set Wiki formula constant cited below (any loaded
-plugin GMST always overrides it). Zeroing those omitted engine defaults breaks vanilla
-Oblivion (every curb step or normal jump would deal fall damage, and Expert Acrobatics
-would lose its 50% jump-fatigue discount).
+`[design]`. Every game setting (`GMST`) is read from the winning load order first; when a
+setting is absent from the load order, the fallback uses the documented UESP /
+Construction Set Wiki formula constant cited below (any finite loaded plugin GMST
+overrides it, subject to the input validation limits below). Six of the seven restored
+keys (the five fall-threshold/skill keys and `fPerkJumpFatigueExpertMult`) are absent
+from `Oblivion.esm`, while `fActorStrengthEncumbranceMult` is present in `Oblivion.esm`
+and retains its documented CS Wiki fallback (`5.0`) for partial or synthetic load orders.
+Zeroing those omitted engine defaults breaks vanilla Oblivion (low drops would deal fall
+damage and Expert Acrobatics would lose its 50% jump-fatigue discount).
 
 ## 1. Jump fatigue
 
@@ -30,15 +33,18 @@ would lose its 50% jump-fatigue discount).
   FActorStrengthEncumbranceMult (https://cs.uesp.net/wiki/FActorStrengthEncumbranceMult);
   UESP Oblivion:Encumbrance (https://en.uesp.net/wiki/Oblivion:Encumbrance)].
   `fFatigueJumpMult` may be positive or negative (when absent or `0.0`, the inventory
-  walk is skipped and load ratio is `0.0`) [design].
-- Combined cost is `(fFatigueJumpBase + load_ratio × fFatigueJumpMult).max(0.0) × expert_mult`,
+  walk is skipped and load ratio is `0.0`; non-positive capacity also yields `0.0`)
+  [design].
+- Combined cost is `(fFatigueJumpBase + load_ratio × fFatigueJumpMult).max(0.0) × expert_mult.max(0.0)`,
   where `expert_mult` is `fPerkJumpFatigueExpertMult` (default `0.5` when omitted) at
   Acrobatics `>= 75` and `1.0` otherwise [documented: UESP CS Fatigue Game Settings;
-  UESP Oblivion:Acrobatics]. Missing `fFatigueJumpBase` or `fFatigueJumpMult` add `0.0`
+  UESP Oblivion:Acrobatics]. Missing `fFatigueJumpBase` or `fFatigueJumpMult` add `0.0`,
+  and negative combined cost or negative `fPerkJumpFatigueExpertMult` clamp to `0.0`
   [design].
-- The debit runs once on physics jump start in `engine/nvf-play/src/player/jump_event.rs`
-  for the Oblivion player only; `engine/nvforever/src/oblivion_world.rs` awards Acrobatics
-  jump XP without charging Fatigue a second time [design]. New Vegas jump events are
+- The debit runs once on accepted physics jump start in
+  `engine/nvf-play/src/player/jump_event.rs` for the Oblivion player only;
+  `engine/nvforever/src/oblivion_world.rs` retains its existing jump-intent Acrobatics
+  XP award without charging Fatigue a second time [design]. New Vegas jump events are
   unchanged.
 
 ## 2. Fall damage and Acrobatics fall XP
@@ -46,40 +52,56 @@ would lose its 50% jump-fatigue discount).
 - Oblivion fall damage reads `fJumpFallVelocityMin`, `fJumpFallTimeMin`,
   `fJumpFallTimeBase`, `fJumpFallTimeMult`, `fJumpFallSkillBase`, and
   `fJumpFallSkillMult` from the winning load order, with documented CS Wiki defaults when
-  omitted by `Oblivion.esm`:
+  absent from the load order:
   - `fJumpFallVelocityMin = 600.0` [documented: UESP CS FJumpFallVelocityMin
-    (https://cs.uesp.net/wiki/FJumpFallVelocityMin)]
+    (https://cs.uesp.net/wiki/FJumpFallVelocityMin)] (the wiki page is tentative on exact
+    engine semantics).
   - `fJumpFallTimeMin = 0.2` [documented: UESP CS FJumpFallTimeMin
-    (https://cs.uesp.net/wiki/FJumpFallTimeMin); UESP Oblivion:Acrobatics]
+    (https://cs.uesp.net/wiki/FJumpFallTimeMin); UESP Oblivion:Acrobatics].
   - `fJumpFallTimeBase = 0.0` [documented: UESP CS FJumpFallTimeBase
-    (https://cs.uesp.net/wiki/FJumpFallTimeBase)]
+    (https://cs.uesp.net/wiki/FJumpFallTimeBase)].
   - `fJumpFallSkillBase = 1.25` [documented: UESP CS FJumpFallSkillBase
-    (https://cs.uesp.net/wiki/FJumpFallSkillBase); UESP Oblivion:Acrobatics]
+    (https://cs.uesp.net/wiki/FJumpFallSkillBase); UESP Oblivion:Acrobatics].
   - `fJumpFallSkillMult = -0.01` [documented: UESP CS FJumpFallSkillMult
-    (https://cs.uesp.net/wiki/FJumpFallSkillMult); UESP Oblivion:Acrobatics]
+    (https://cs.uesp.net/wiki/FJumpFallSkillMult); UESP Oblivion:Acrobatics].
   - `fJumpFallTimeMult` defaults to `0.0` when completely absent from empty/synthetic
-    load orders [design] (UESP CS FJumpFallTimeMult documents `80.0` when present).
-- **Kinematic derivation of height-to-time and safe threshold:** Physics records fall
-  height from apex to landing (`engine/nvf-play/src/falls.rs`) under engine gravity
-  `OBLIVION_FALL_GRAVITY = ARROW_GRAVITY = 686.7` units/s² (`9.81 m/s² × 70 units/m`,
-  matching `fnv_phys::PhysParams::default().gravity`) [design]. This replaces the earlier
-  unexplained `515.77` and `1.1723` constants with transparent kinematics:
+    load orders [design] (distinct from the seven restored CS Wiki defaults; UESP CS
+    FJumpFallTimeMult separately documents `80.0`, and `Oblivion.esm` supplies this key).
+- **CS Wiki sign discrepancy reconciled:** `FJumpFallSkillBase` prints
+  `fJumpFallSkillBase - (Acrobatics * fJumpFallSkillMult / 100)` whereas
+  `FJumpFallSkillMult` prints
+  `fJumpFallSkillBase + (Acrobatics * fJumpFallSkillMult / 100)` and explicitly checks
+  the default outputs `1.25` at Acrobatics `0` and `1.24` at Acrobatics `100` (and
+  `1.2245` at `255`). Because `fJumpFallSkillMult` is negative (`-0.01`), addition is
+  the sign that reduces damage with higher skill and matches `1.24` at skill `100`, so
+  the implementation uses addition [documented: UESP CS FJumpFallSkillMult].
+- **Kinematic height-to-time and threshold interpretation `[hypothesis]`:** Physics
+  records fall height from apex to landing (`engine/nvf-play/src/falls.rs`) under engine
+  gravity `OBLIVION_FALL_GRAVITY = ARROW_GRAVITY = 686.7` units/s² (`9.81 m/s² × 70
+  units/m`, matching `fnv_phys::PhysParams::default().gravity`) [design]. This replaces
+  the earlier unexplained `515.77` and `1.1723` constants with transparent kinematics:
   - Total free-fall duration from apex is `t_total = sqrt(2 × height / g)`.
   - Time to reach `fJumpFallVelocityMin` is `t_safe = fJumpFallVelocityMin / g`
-    (`600.0 / 686.7 ≈ 0.8737 s`, ~262.1 units drop at default settings) [hypothesis:
-    velocity threshold converted to elapsed safe time under engine gravity].
-  - Excess fall time is `time = t_total − t_safe`, gated by `time > fJumpFallTimeMin`
-    (`0.2 s`, so total safe drop time is `~1.0737 s` / `~395.9` units, keeping normal
-    jumps up to Acrobatics 255 damage-free).
-- When `time > fJumpFallTimeMin.max(0.0)`, damage is
+    (`600.0 / 686.7 ≈ 0.8737 s`, ~262.1 units drop at default settings) `[hypothesis]`.
+  - Excess fall time is `time = t_total − t_safe`, gated strictly above
+    `fJumpFallTimeMin.max(0.0)` (`0.2 s` -> combined default gate `~1.0737 s` /
+    `~395.9` units; note that `FJumpFallTimeMin` does not establish whether the velocity
+    delay is additive, and custom jump-height configurations can exceed this height)
+    `[hypothesis]`.
+- **Formula and input validation limits:** When `time > fJumpFallTimeMin.max(0.0)`,
+  damage is
   `(fJumpFallTimeBase + time × fJumpFallTimeMult.max(0.0)).max(0.0) × (fJumpFallSkillBase + acrobatics × fJumpFallSkillMult / 100.0).max(0.0)`
   [documented: UESP CS FJumpFallTimeMult, FJumpFallSkillBase, FJumpFallSkillMult;
-  UESP Oblivion:Acrobatics].
+  UESP Oblivion:Acrobatics]. Non-finite/non-positive heights return `0.0`; a negative
+  `fJumpFallVelocityMin` falls back to `600.0`; negative `fJumpFallTimeMin`,
+  `fJumpFallTimeMult`, and final damage clamp to `>= 0.0` [design].
 - Only the player's Acrobatics skill is applied; NPCs and pre-chargen actors pass skill `0`
-  [design]. When a TES4 player takes fall damage on landing (and is not immune in god
-  mode), `engine/nvf-play/src/falls.rs::hurt` awards `SkillUseEvent::AcrobaticsFall` XP
-  [documented: UESP Oblivion:Acrobatics]. The legacy timed fall-damage branch in
-  `engine/nvforever/src/oblivion_world.rs` is removed so landings go through
+  [design]. When a TES4 player landing produces an affirmative non-immune hit with finite
+  positive dealt health damage (`!h.immune && h.dealt.is_finite() && h.dealt > 0.0`),
+  `engine/nvf-play/src/falls.rs::hurt` awards `SkillUseEvent::AcrobaticsFall` XP
+  [documented: UESP Oblivion:Acrobatics; design: zeroed downstream hits such as immortal
+  mode, health floor, or damage hooks do not award fall XP]. The legacy timed fall-damage
+  branch in `engine/nvforever/src/oblivion_world.rs` is removed so landings go through
   `engine/nvf-play/src/falls.rs` only. New Vegas keeps its existing `FallRules` path
   unchanged.
 
@@ -90,7 +112,8 @@ would lose its 50% jump-fatigue discount).
   `fArrowBowTimerMult` [documented: UESP CS FArrowBowTimerMult
   (https://cs.uesp.net/wiki/FArrowBowTimerMult)].
 - When `fArrowBowTimerBase` or `fArrowBowTimerMult` is absent, it falls back to
-  `BOW_MIN_TENSION = 0.15` and `(1.0 − base) / BOW_FULL_DRAW_SECS` [design].
+  `BOW_MIN_TENSION = 0.15` (and clamps `base` to `[BOW_MIN_TENSION, 1.0]`) and
+  `(1.0 − base) / BOW_FULL_DRAW_SECS` [design].
 - `BOW_FULL_DRAW_SECS` remains `1.0` s until live bow callers in
   `engine/nvf-oblivion/src/oblivion_combat.rs` and `oblivion_combat_render.rs` are wired
   to `bow_draw_tension_with_settings` [design].

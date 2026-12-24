@@ -378,16 +378,18 @@ pub const fn can_midair_attack(acrobatics_skill: u8, power: bool) -> bool {
 /// `fnv_phys::PhysParams::default().gravity` and [`ARROW_GRAVITY`]).
 pub const OBLIVION_FALL_GRAVITY: f32 = ARROW_GRAVITY;
 
-/// Default minimum downward velocity before a fall begins counting damage time
-/// (`600.0` units/s). Under [`OBLIVION_FALL_GRAVITY`], this yields a safe velocity
-/// threshold time of `600.0 / 686.7 ≈ 0.8737 s` (`~262.1` units drop).
+/// Default minimum downward velocity setting (`600.0` units/s).
 /// [documented: UESP CS FJumpFallVelocityMin (https://cs.uesp.net/wiki/FJumpFallVelocityMin)]
+/// [hypothesis] Converting `600.0` under [`OBLIVION_FALL_GRAVITY`] yields a safe velocity
+/// delay of `600.0 / 686.7 ≈ 0.8737 s` (`~262.1` units); the CS Wiki page is tentative
+/// on the exact engine semantics.
 pub const F_JUMP_FALL_VELOCITY_MIN: f32 = 600.0;
 
-/// Default minimum excess fall time (`0.2` s) before fall damage begins.
-/// Combined with [`F_JUMP_FALL_VELOCITY_MIN`] under [`OBLIVION_FALL_GRAVITY`],
-/// safe drop time is `~1.0737 s` (`~395.9` units), so normal jumps never hurt.
+/// Default minimum fall time setting (`0.2` s).
 /// [documented: UESP CS FJumpFallTimeMin (https://cs.uesp.net/wiki/FJumpFallTimeMin); UESP Oblivion:Acrobatics]
+/// [hypothesis] Applying this gate after `fJumpFallVelocityMin / OBLIVION_FALL_GRAVITY`
+/// yields a combined default threshold of `~1.0737 s` (`~395.9` units); the CS Wiki page
+/// does not establish whether the velocity delay is additive.
 pub const F_JUMP_FALL_TIME_MIN: f32 = 0.2;
 
 /// Default flat base fall damage added when a fall exceeds the threshold (`0.0`).
@@ -401,6 +403,10 @@ pub const F_JUMP_FALL_SKILL_BASE: f32 = 1.25;
 /// Default per-skill-point slope on the Acrobatics fall-damage factor (`-0.01`,
 /// divided by `100.0` in the vanilla formula).
 /// [documented: UESP CS FJumpFallSkillMult (https://cs.uesp.net/wiki/FJumpFallSkillMult); UESP Oblivion:Acrobatics]
+/// Note: CS Wiki `FJumpFallSkillBase` prints subtraction while `FJumpFallSkillMult` prints
+/// addition and explicitly reports `1.25` at Acrobatics 0 and `1.24` at Acrobatics 100
+/// (`1.25 + 100 * (-0.01) / 100 = 1.24`); this implementation follows `FJumpFallSkillMult`
+/// (addition) so higher skill reduces damage.
 pub const F_JUMP_FALL_SKILL_MULT: f32 = -0.01;
 
 /// Default Expert Acrobatics (`75+`) multiplier on jump Fatigue cost (`0.5`).
@@ -411,17 +417,25 @@ pub const F_PERK_JUMP_FATIGUE_EXPERT_MULT: f32 = 0.5;
 /// [documented: UESP CS FActorStrengthEncumbranceMult (https://cs.uesp.net/wiki/FActorStrengthEncumbranceMult); UESP Oblivion:Encumbrance]
 pub const F_ACTOR_STRENGTH_ENCUMBRANCE_MULT: f32 = 5.0;
 
-/// [documented: UESP CS FJumpFallTimeMult, FJumpFallSkillBase, FJumpFallSkillMult,
-/// FJumpFallTimeMin, FJumpFallVelocityMin; UESP Oblivion:Acrobatics] Computes TES4
-/// fall damage from measured apex-to-landing fall height, reading every GMST from the
-/// winning load order first and falling back to the documented CS Wiki engine defaults
-/// when a setting is omitted by `Oblivion.esm` (loaded overrides always win).
+/// Computes TES4 fall damage from measured apex-to-landing fall height, reading every
+/// GMST from the winning load order first and falling back to documented CS Wiki engine
+/// defaults when a setting is absent from the load order (6 of the 7 restored fall/jump
+/// keys are absent from `Oblivion.esm`, while `fActorStrengthEncumbranceMult` is present
+/// in `Oblivion.esm` and keeps its CS Wiki fallback for partial/synthetic load orders).
 ///
-/// [hypothesis] Converts fall height to elapsed time under [`OBLIVION_FALL_GRAVITY`]
-/// (`sqrt(2 × height / g)`) and subtracts the velocity-threshold safe time
-/// `fJumpFallVelocityMin / g`, then gates excess time by `fJumpFallTimeMin`.
-/// [design] `fJumpFallTimeMult` defaults to `0.0` when completely absent from the load
-/// order so synthetic empty-plugin fixtures without damage settings deal `0.0`.
+/// - [documented: UESP CS FJumpFallVelocityMin, FJumpFallTimeMin, FJumpFallTimeBase,
+///   FJumpFallSkillBase, FJumpFallSkillMult; UESP Oblivion:Acrobatics] Default values and
+///   skill factor (`fJumpFallSkillBase + acrobatics * fJumpFallSkillMult / 100.0`,
+///   choosing addition per `FJumpFallSkillMult`'s worked skill-100 = `1.24` example over
+///   `FJumpFallSkillBase`'s printed subtraction).
+/// - [hypothesis] Converts fall height to total elapsed time under [`OBLIVION_FALL_GRAVITY`]
+///   (`sqrt(2 × height / g)`), subtracts `fJumpFallVelocityMin / g`, and gates excess time
+///   strictly above `fJumpFallTimeMin.max(0.0)`.
+/// - [design] Input validation and clamps: non-finite/non-positive height returns `0.0`;
+///   a negative `fJumpFallVelocityMin` is rejected in favor of [`F_JUMP_FALL_VELOCITY_MIN`];
+///   negative `fJumpFallTimeMin`, `fJumpFallTimeMult`, and final damage are clamped to `>= 0.0`;
+///   an absent `fJumpFallTimeMult` defaults to `0.0` (distinct from the 7 CS Wiki defaults)
+///   so empty synthetic fixtures without damage settings deal `0.0`.
 pub fn fall_damage_oblivion_height(
     height: f32,
     acrobatics: u8,
