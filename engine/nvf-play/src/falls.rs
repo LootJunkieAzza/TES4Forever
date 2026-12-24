@@ -370,12 +370,16 @@ pub(crate) fn hurt(
             && r.as_ref()
                 .is_some_and(|h| !h.immune && h.dealt.is_finite() && h.dealt > 0.0)
         {
+            let hit_health = r.as_ref().map(|h| h.health).filter(|h| h.is_finite());
             if let Some(obl) = script
                 .as_deref_mut()
                 .and_then(|s| s.rt.as_mut())
                 .filter(|rt| rt.game.is_oblivion())
                 .and_then(|rt| rt.game.player.oblivion.as_mut())
             {
+                if let Some(hp) = hit_health {
+                    obl.health = (hp as f32).clamp(0.0, obl.max_health);
+                }
                 let _ = fnv_game::oblivion_living_world::apply_skill_use_event(
                     obl,
                     fnv_game::oblivion_living_world::SkillUseEvent::AcrobaticsFall,
@@ -599,7 +603,7 @@ fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_
         actor: FormId,
         drop_height: f32,
         configure: impl FnOnce(&mut fnv_game::Game<'_>),
-    ) -> (f64, f32, f32, f64, f32) {
+    ) -> (f64, Option<f32>, f32, f32, f64, Option<f32>, f32) {
         let (mut script, mut sim) = movement_fixture(layers);
         {
             let rt = script.rt.as_mut().unwrap();
@@ -657,7 +661,7 @@ fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_
             .add_systems(Update, hurt);
 
         app.update();
-        let read_state = |w: &mut World| -> (f64, f32, f32) {
+        let read_state = |w: &mut World| -> (f64, Option<f32>, f32, f32) {
             let dealt = w.resource::<CombatStats>().player_damage;
             let mut sim_res = w.remove_resource::<SimState>().unwrap();
             let mut script_res = w.remove_resource::<ScriptState>().unwrap();
@@ -670,6 +674,12 @@ fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_
                 )
                 .unwrap_or(0.0)
             });
+            let obl_hp = rt
+                .game
+                .player
+                .oblivion
+                .as_ref()
+                .map(|obl| obl.health);
             let xp = rt
                 .game
                 .player
@@ -678,36 +688,37 @@ fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_
                 .map_or(0.0, |obl| obl.skill_xp[OblivionSkill::Acrobatics.index()]);
             w.insert_resource(sim_res);
             w.insert_resource(script_res);
-            (hp, xp, dealt)
+            (hp, obl_hp, xp, dealt)
         };
-        let (hp_after, xp_after, dealt_after) = read_state(app.world_mut());
+        let (hp_after, obl_hp_after, xp_after, dealt_after) = read_state(app.world_mut());
 
         // A second empty update with no new Fell event must not alter HP or award extra XP.
         app.update();
-        let (hp_second, xp_second, _) = read_state(app.world_mut());
-        (hp_after, xp_after, dealt_after, hp_second, xp_second)
+        let (hp_second, obl_hp_second, xp_second, _) = read_state(app.world_mut());
+        (hp_after, obl_hp_after, xp_after, dealt_after, hp_second, obl_hp_second, xp_second)
     }
 
-    let layers = [("Atlas.esm", 4001, 80.)];
+    let layers = [("Atlas.esm", 4001, 62.5)];
     let expected_xp = skill_use_xp(SkillUseEvent::AcrobaticsFall).1;
 
     // 1. Safe physical drop: no HP loss, no XP.
-    let (hp, xp, dealt, hp2, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 200.0, |_| {});
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 200.0, |_| {});
     assert_eq!(hp, START_HP);
     assert_eq!(dealt, 0.0);
     assert_eq!(xp, 0.0);
     assert_eq!((hp2, xp2), (hp, xp));
 
-    // 2. Valid damaging TES4 landing: independently expected single-hit damage, exact final HP,
-    // exact single-event XP delta, and zero extra damage/XP on a second empty update.
+    // 2. Valid damaging TES4 landing: independently expected single-hit damage, exact final HP
+    // (synced to player.oblivion.health), exact single-event XP delta, and zero extra
+    // damage/XP on a second empty update.
     let g = 70.0_f32 * 9.81;
     let excess_time = (2.0_f32 * 800.0 / g).sqrt() - 600.0 / g;
     let acro = fnv_game::oblivion_rpg::OblivionCharacterState::default()
         .skill(OblivionSkill::Acrobatics);
     let expected_damage =
-        (0.0 + excess_time * 80.0) * (1.25 + f32::from(acro) * (-0.01) / 100.0);
+        (0.0 + excess_time * 62.5) * (1.25 + f32::from(acro) * (-0.01) / 100.0);
     let expected_hp = START_HP - f64::from(expected_damage);
-    let (hp, xp, dealt, hp2, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |_| {});
+    let (hp, obl_hp, xp, dealt, hp2, obl_hp2, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |_| {});
     assert!(
         (dealt - expected_damage).abs() < 1e-3,
         "expected exact single-hit fall damage {expected_damage:.4}, got {dealt:.4}"
@@ -716,11 +727,15 @@ fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_
         (hp - expected_hp).abs() < 1e-3,
         "expected final HP {expected_hp:.4} (START_HP {START_HP} - {expected_damage:.4}), got {hp:.4}"
     );
+    assert!(
+        (f64::from(obl_hp.expect("player.oblivion initialized")) - hp).abs() < 1e-3,
+        "player.oblivion.health must sync to post-fall HP {hp:.4}, got {obl_hp:?}"
+    );
     assert!((xp - expected_xp).abs() < 1e-6, "expected exact single AcrobaticsFall XP {expected_xp}, got {xp}");
-    assert_eq!((hp2, xp2), (hp, xp), "second empty update must not award extra XP or damage");
+    assert_eq!((hp2, obl_hp2, xp2), (hp, obl_hp, xp), "second empty update must not award extra XP or damage");
 
     // 3. Zeroed downstream hit (immortal mode 2: immune == false, dealt == 0.0): no HP loss, no XP.
-    let (hp, xp, dealt, hp2, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |g| {
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |g| {
         g.other.jip9.immortal = 2;
     });
     assert_eq!(hp, START_HP);
@@ -729,7 +744,7 @@ fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_
     assert_eq!((hp2, xp2), (hp, xp));
 
     // 4. Immune landing (`immune == true` via active conversation immunity): no HP loss, no XP.
-    let (hp, xp, dealt, hp2, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |g| {
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |g| {
         g.coop_talking.insert(FormId::PLAYER_REF);
     });
     assert_eq!(hp, START_HP);
@@ -738,14 +753,14 @@ fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_
     assert_eq!((hp2, xp2), (hp, xp));
 
     // 5. Non-player landing: player HP and Acrobatics XP stay unchanged.
-    let (hp, xp, dealt, hp2, xp2) = run_fall_case(&layers, FormId(0x0200_1001), 800.0, |_| {});
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&layers, FormId(0x0200_1001), 800.0, |_| {});
     assert_eq!(hp, START_HP);
     assert_eq!(dealt, 0.0);
     assert_eq!(xp, 0.0, "non-player landing must not award player AcrobaticsFall XP");
     assert_eq!((hp2, xp2), (hp, xp));
 
     // 6. New Vegas landing: uses FallRules damage and never awards Oblivion Acrobatics XP.
-    let (hp, xp, dealt, hp2, xp2) = run_fall_case(&[], FormId::PLAYER_REF, 800.0, |_| {});
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&[], FormId::PLAYER_REF, 800.0, |_| {});
     assert!(dealt > 0.0 && hp < START_HP, "FNV FallRules landing must still deal damage");
     assert_eq!(xp, 0.0, "FNV landing must not award Oblivion Acrobatics XP");
     assert_eq!((hp2, xp2), (hp, xp));
@@ -770,7 +785,7 @@ fn oblivion_god_mode_fall_landing_awards_no_acrobatics_xp() {
     }
 
     const START_HP: f64 = 120.0;
-    let layers = [("Atlas.esm", 4001, 80.)];
+    let layers = [("Atlas.esm", 4001, 62.5)];
     let (mut script, mut sim) = movement_fixture(&layers);
     {
         let rt = script.rt.as_mut().unwrap();

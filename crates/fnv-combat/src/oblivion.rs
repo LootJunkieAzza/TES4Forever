@@ -2810,7 +2810,7 @@ mod movement_tests {
         // When Oblivion.esm omits engine-default fall GMSTs, documented CS Wiki defaults
         // (fJumpFallVelocityMin=600, fJumpFallTimeMin=0.2, fJumpFallSkillBase=1.25,
         // fJumpFallSkillMult=-0.01) keep normal jumps safe and apply the Acrobatics factor.
-        let partial = |key: &str| (key == "fJumpFallTimeMult").then_some(80.);
+        let partial = |key: &str| (key == "fJumpFallTimeMult").then_some(45.);
         assert_eq!(
             fall_damage_oblivion_height(200., 0, partial),
             0.,

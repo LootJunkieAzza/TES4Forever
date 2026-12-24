@@ -65,8 +65,8 @@ damage and Expert Acrobatics would lose its 50% jump-fatigue discount).
   - `fJumpFallSkillMult = -0.01` [documented: UESP CS FJumpFallSkillMult
     (https://cs.uesp.net/wiki/FJumpFallSkillMult); UESP Oblivion:Acrobatics].
   - `fJumpFallTimeMult` defaults to `0.0` when completely absent from empty/synthetic
-    load orders [design] (distinct from the seven restored CS Wiki defaults; UESP CS
-    FJumpFallTimeMult separately documents `80.0`, and `Oblivion.esm` supplies this key).
+    load orders [design] (distinct from the restored CS Wiki defaults; `Oblivion.esm`
+    supplies this key).
 - **CS Wiki sign discrepancy reconciled:** `FJumpFallSkillBase` prints
   `fJumpFallSkillBase - (Acrobatics * fJumpFallSkillMult / 100)` whereas
   `FJumpFallSkillMult` prints
