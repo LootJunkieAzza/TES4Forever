@@ -146,6 +146,10 @@ TES4Forever follows a clean-room process, in the spirit of OpenMW.
    source too, each use cited by page (owner decision 2026-12-23, #33). That does not
    lift the rules below on game text and on tables of record values: what the load
    order holds is read from the load order.
+   A default for an Oblivion game setting that `Oblivion.esm` leaves out may be kept in
+   code when it cites the Construction Set Wiki page for that setting (owner decision
+   2026-12-24, #28). Each default carries its own citation, a value in the load order
+   always wins, and the rule below on bulk dumps of the built-in values stays.
    The ruling on xEdit's definitions above holds for its Oblivion (TES4) definitions as it
    does for New Vegas's (owner decision 2026-12-23, #33).
 2. *The data files of a lawfully purchased copy.* We read the game's own archives and
