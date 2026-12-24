@@ -698,10 +698,24 @@ fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_
     assert_eq!(xp, 0.0);
     assert_eq!((hp2, xp2), (hp, xp));
 
-    // 2. Valid damaging TES4 landing: real HP loss + exact single-event XP delta, no second award.
+    // 2. Valid damaging TES4 landing: independently expected single-hit damage, exact final HP,
+    // exact single-event XP delta, and zero extra damage/XP on a second empty update.
+    let g = 70.0_f32 * 9.81;
+    let excess_time = (2.0_f32 * 800.0 / g).sqrt() - 600.0 / g;
+    let acro = fnv_game::oblivion_rpg::OblivionCharacterState::default()
+        .skill(OblivionSkill::Acrobatics);
+    let expected_damage =
+        (0.0 + excess_time * 80.0) * (1.25 + f32::from(acro) * (-0.01) / 100.0);
+    let expected_hp = START_HP - f64::from(expected_damage);
     let (hp, xp, dealt, hp2, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |_| {});
-    assert!(dealt > 0.0, "damaging TES4 landing must deal positive damage");
-    assert!(hp < START_HP, "damaging TES4 landing must reduce player HP ({hp} vs {START_HP})");
+    assert!(
+        (dealt - expected_damage).abs() < 1e-3,
+        "expected exact single-hit fall damage {expected_damage:.4}, got {dealt:.4}"
+    );
+    assert!(
+        (hp - expected_hp).abs() < 1e-3,
+        "expected final HP {expected_hp:.4} (START_HP {START_HP} - {expected_damage:.4}), got {hp:.4}"
+    );
     assert!((xp - expected_xp).abs() < 1e-6, "expected exact single AcrobaticsFall XP {expected_xp}, got {xp}");
     assert_eq!((hp2, xp2), (hp, xp), "second empty update must not award extra XP or damage");
 
