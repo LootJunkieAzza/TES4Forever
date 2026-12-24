@@ -473,6 +473,7 @@ pub(super) fn draw_oblivion_chargen(
             for (dst, &src) in face_sliders_pct.iter_mut().zip(m.face_sliders.iter()) {
                 *dst = (src * 100.0).round().clamp(-100.0, 100.0) as i16;
             }
+            let face_slider_labels = std::array::from_fn(|i| m.slider_label(i).map(str::to_string));
             let view = ChargenCardView {
                 draft: m.draft.clone(),
                 player_name: m.player_name.clone(),
@@ -489,6 +490,7 @@ pub(super) fn draw_oblivion_chargen(
                 hair_color_idx: m.hair_color_idx,
                 eye_name,
                 face_sliders_pct,
+                face_slider_labels,
                 race_attributes: sel_race.map_or([40; 8], |r| r.base_attributes),
                 magicka_bonus: sel_race.map_or(0, |r| r.magicka_bonus.round() as i32),
             };

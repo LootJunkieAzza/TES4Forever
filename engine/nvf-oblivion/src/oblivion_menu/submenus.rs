@@ -4867,6 +4867,8 @@ pub struct ChargenCardView {
     pub hair_color_idx: usize,
     pub eye_name: String,
     pub face_sliders_pct: [i16; 6],
+    /// Actual loaded slider labels for the 6 Face tab slots (`None` = unsupported/disabled).
+    pub face_slider_labels: [Option<String>; 6],
     pub race_attributes: [u8; 8],
     pub magicka_bonus: i32,
 }
@@ -5297,16 +5299,10 @@ fn spawn_race_only_chargen_panel(
                             });
                         }
                         _ => {
-                            const SLIDER_NAMES: [&str; 6] = [
-                                "Complexion",
-                                "Skin Tone",
-                                "Brow Ridge",
-                                "Jaw Width",
-                                "Nose Bridge",
-                                "Cheekbones",
-                            ];
-                            for (i, label) in SLIDER_NAMES.iter().enumerate() {
-                                let pct = view.face_sliders_pct[i];
+                            for i in 0..6 {
+                                let label = view.face_slider_labels[i].as_deref();
+                                let enabled = label.is_some();
+                                let pct = if enabled { view.face_sliders_pct[i] } else { 0 };
                                 let frac = (f32::from(pct) / 200.0 + 0.5).clamp(0.0, 1.0);
                                 top.spawn(Node {
                                     width: Val::Percent(100.0),
@@ -5321,8 +5317,20 @@ fn spawn_race_only_chargen_panel(
                                         ..default()
                                     })
                                     .with_children(|hdr| {
-                                        hdr.spawn(body_text(*label, 12.5, INK_DARK));
-                                        hdr.spawn(body_text(format!("{pct:+}"), 12.0, INK_MUTED));
+                                        hdr.spawn(body_text(
+                                            label.unwrap_or("Unavailable"),
+                                            12.5,
+                                            if enabled { INK_DARK } else { INK_MUTED },
+                                        ));
+                                        hdr.spawn(body_text(
+                                            if enabled {
+                                                format!("{pct:+}")
+                                            } else {
+                                                "N/A".into()
+                                            },
+                                            12.0,
+                                            INK_MUTED,
+                                        ));
                                     });
                                     grp.spawn(Node {
                                         width: Val::Percent(100.0),
@@ -5332,11 +5340,13 @@ fn spawn_race_only_chargen_panel(
                                         ..default()
                                     })
                                     .with_children(|row| {
-                                        arrow_img(
-                                            row,
-                                            paths::HSCROLL_LEFT,
-                                            CardAction::FaceSlider(i, -1),
-                                        );
+                                        if enabled {
+                                            arrow_img(
+                                                row,
+                                                paths::HSCROLL_LEFT,
+                                                CardAction::FaceSlider(i, -1),
+                                            );
+                                        }
                                         row.spawn(Node {
                                             flex_grow: 1.0,
                                             ..default()
@@ -5344,11 +5354,13 @@ fn spawn_race_only_chargen_panel(
                                         .with_children(|bar| {
                                             spawn_bsa_hscroll(bar, bsa, frac, 20.0);
                                         });
-                                        arrow_img(
-                                            row,
-                                            paths::HSCROLL_RIGHT,
-                                            CardAction::FaceSlider(i, 1),
-                                        );
+                                        if enabled {
+                                            arrow_img(
+                                                row,
+                                                paths::HSCROLL_RIGHT,
+                                                CardAction::FaceSlider(i, 1),
+                                            );
+                                        }
                                     });
                                 });
                             }

@@ -558,6 +558,7 @@ fn chargen_race_menu_exposes_tabs_all_ten_races_and_appearance_controls() {
             race_tab: tab,
             hair_name: "Default".into(),
             eye_name: "Blue".into(),
+            face_slider_labels: std::array::from_fn(|i| Some(format!("Control {i}"))),
             race_attributes: [40; 8],
             ..Default::default()
         };

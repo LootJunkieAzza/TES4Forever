@@ -507,17 +507,25 @@ pub fn default_oblivion_face_delta(
     };
 
     let sex = usize::from(female);
-    let target_head = catalogue.head_models.get(&race).and_then(|h| h[sex].as_deref());
-    let head_compatible = |other_race: fnv_sim::FormId| -> bool {
-        let other_head = catalogue
+    let head_path = |rid: fnv_sim::FormId, s: usize| -> Option<&str> {
+        catalogue
             .head_models
-            .get(&other_race)
-            .and_then(|h| h[sex].as_deref());
-        match (target_head, other_head) {
-            (Some(a), Some(b)) => a == b,
-            (None, None) => true,
-            _ => false,
-        }
+            .get(&rid)
+            .and_then(|h| h[s].as_deref())
+            .filter(|p| !p.trim().is_empty())
+    };
+    // Require a resolved, non-empty compatible head model on BOTH sexes of the target race
+    // (including the local opposite-sex anchor) AND on BOTH sexes of every donor race.
+    // Never treat two missing paths as compatible or accept a mixed-head donor/anchor.
+    let Some(target_head) = head_path(race, sex) else {
+        return out;
+    };
+    if head_path(race, 1 - sex) != Some(target_head) {
+        return out;
+    }
+    let head_compatible = |other_race: fnv_sim::FormId| -> bool {
+        head_path(other_race, 0) == Some(target_head)
+            && head_path(other_race, 1) == Some(target_head)
     };
 
     let race_channel = |rid: fnv_sim::FormId, s: usize, pick: fn(&FaceGen) -> &[f64], len: usize| -> Vec<f64> {
@@ -1295,5 +1303,43 @@ mod tests {
             facegen: [Some(make_fg(-1.0, 0.0, 0.0, 0.0)), Some(make_fg(1.0, 0.0, 0.0, 0.0))],
         });
         assert!(has_neutral_facegen(&default_oblivion_face_delta(&cat, FormId(0x500), true, Some(&ctl_pos))));
+
+        // 7. Mixed-head donor (matching female head, unrelated male head) MUST NOT contribute
+        //    a false contrast, and missing heads on both target and donor MUST abstain neutrally.
+        let mut mixed_cat = Catalogue {
+            races: vec![
+                make_race(0x600, Some(make_fg(0.0, 0.0, 0.0, 0.0))),
+                make_race(0x601, Some(make_fg(0.0, 0.0, 0.0, 0.0))),
+                make_race(0x602, Some(make_fg(0.0, 0.0, 0.0, 0.0))),
+                make_race(0x603, Some(make_fg(0.0, 0.0, 0.0, 0.0))),
+                make_race(0x604, Some(make_fg(0.0, 0.0, 0.0, 0.0))),
+            ],
+            faces: vec![
+                // Donor 0x600 has matching female head ("shared.nif") but unrelated male head ("beast.nif")!
+                make_face(0x6001, 0x600, false, make_fg(-5.0, 0.0, -5.0, 0.0)),
+                make_face(0x6002, 0x600, true, make_fg(5.0, 0.0, 5.0, 0.0)),
+                // Donor 0x602 has BOTH heads missing (None, None)
+                make_face(0x6021, 0x602, false, make_fg(-4.0, 0.0, -4.0, 0.0)),
+                make_face(0x6022, 0x602, true, make_fg(4.0, 0.0, 4.0, 0.0)),
+                // Local anchor for target 0x604 (male head differs from female head!)
+                make_face(0x6041, 0x604, false, make_fg(1.0, 0.0, 1.0, 0.0)),
+            ],
+            head_models: BTreeMap::from([
+                (FormId(0x600), [Some("beast.nif".into()), Some("shared.nif".into())]),
+                (FormId(0x601), [Some("shared.nif".into()), Some("shared.nif".into())]),
+                (FormId(0x602), [None, None]),
+                (FormId(0x603), [None, None]),
+                (FormId(0x604), [Some("other.nif".into()), Some("shared.nif".into())]),
+            ]),
+            ..Default::default()
+        };
+        // 0x601 has valid shared head, but only donor 0x600 is mixed-head -> must abstain!
+        assert!(has_neutral_facegen(&default_oblivion_face_delta(&mixed_cat, FormId(0x601), true, Some(&ctl_pos))));
+        // 0x603 has missing heads and donor 0x602 also has missing heads -> must abstain (None != None)!
+        assert!(has_neutral_facegen(&default_oblivion_face_delta(&mixed_cat, FormId(0x603), true, Some(&ctl_pos))));
+        // Even with a valid shared donor added, mixed-head target 0x604 (male != female) must abstain!
+        mixed_cat.faces.push(make_face(0x6011, 0x601, false, make_fg(-1.0, 0.0, -1.0, 0.0)));
+        mixed_cat.faces.push(make_face(0x6012, 0x601, true, make_fg(2.0, 0.0, 2.0, 0.0)));
+        assert!(has_neutral_facegen(&default_oblivion_face_delta(&mixed_cat, FormId(0x604), true, Some(&ctl_pos))));
     }
 }
