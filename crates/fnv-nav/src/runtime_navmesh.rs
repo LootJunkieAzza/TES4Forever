@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
-/// [design] Selectable navigation backend for Oblivion (not yet read by live routers;
+/// [design] Selectable navigation backend for Oblivion (read by
+/// `nvf_oblivion::pilot::route_with_active_mode`; not yet used by live NPC AI;
 /// original game `PGRD` routing behaviour is `[hypothesis]`, see `docs/spec-notes/oblivion-pathgrid.md`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum OblivionNavMode {

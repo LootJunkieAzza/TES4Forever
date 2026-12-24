@@ -483,7 +483,6 @@ pub enum OptionId {
 
     // ---- TES4F Features & Tweaks (Oblivion-clean engine features — all 4 categories) ----
     UiLayout,
-    OblivionNavigation,
     FieldOfView,
     VSync,
     FrameRateCap,
@@ -591,9 +590,8 @@ pub const CONTROLS_OPTIONS: [OptionId; 3] = [
     OptionId::SwapStickControls,
 ];
 
-pub const FEATURES_OPTIONS: [OptionId; 49] = [
+pub const FEATURES_OPTIONS: [OptionId; 48] = [
     OptionId::UiLayout,
-    OptionId::OblivionNavigation,
     OptionId::FieldOfView,
     OptionId::VSync,
     OptionId::FrameRateCap,
@@ -703,7 +701,6 @@ impl OptionId {
             Self::ControllerRumble => "Rumble",
             Self::SwapStickControls => "Swap Stick Controls",
             Self::UiLayout => "UI Layout",
-            Self::OblivionNavigation => "Oblivion Navigation",
             Self::FieldOfView => "Field of View",
             Self::VSync => "VSync",
             Self::FrameRateCap => "Frame Rate Cap",
@@ -802,7 +799,6 @@ impl OptionId {
             Self::ControllerRumble => "Enable controller vibration.",
             Self::SwapStickControls => "Swap Left Stick (Move) and Right Stick (Look) on controllers.",
             Self::UiLayout => "Switch immediately between Classic (2006) parchment and Remastered tabbed UI.",
-            Self::OblivionNavigation => "Switch Oblivion routing between Classic PGRD, Hybrid (PGRD + Physics), and Runtime NavMesh.",
             Self::FieldOfView => "Adjust horizontal field of view in degrees (75° is original default).",
             Self::VSync => "Synchronize frame presentation to your monitor refresh rate to prevent tearing.",
             Self::FrameRateCap => "Limit maximum frames per second to stabilize frametimes.",
@@ -936,7 +932,6 @@ impl OptionId {
             | Self::BloodDecals
             | Self::AntiAliasing
             | Self::UiLayout
-            | Self::OblivionNavigation
             | Self::VSync
             | Self::FrameRateCap
             | Self::AnisotropicFiltering
@@ -1933,15 +1928,6 @@ pub(crate) fn snapshot_option(world: &World, id: OptionId) -> OptionSnapshot {
             slider_frac: 0.0,
             bool_val: current_ui_layout() == OblivionUiLayout::Remastered,
         },
-        OptionId::OblivionNavigation => {
-            let mode = crate::nav::current_oblivion_nav_mode();
-            OptionSnapshot {
-                id,
-                value_text: mode.label().into(),
-                slider_frac: 0.0,
-                bool_val: mode != crate::nav::OblivionNavMode::ClassicPgrd,
-            }
-        }
         OptionId::FieldOfView => {
             let (f, t) = read_engine_slider(world, "field-of-view")
                 .map(|(f, t)| (f, format!("{t}°")))
@@ -2391,20 +2377,6 @@ fn apply_step(world: &mut World, id: OptionId, delta: i32) {
                 s.set_layout(next);
             }
         }
-        OptionId::OblivionNavigation => {
-            let next = crate::nav::current_oblivion_nav_mode().step(dir);
-            let persist = world
-                .get_resource::<nvf_play::settings::SettingsFile>()
-                .and_then(|f| f.0.clone());
-            if let Some(mut s) = world.get_resource_mut::<crate::nav::OblivionNavSettings>() {
-                s.set_mode(next, persist.as_deref());
-            } else {
-                crate::nav::set_oblivion_nav_mode(next);
-                if let Some(path) = persist.as_deref() {
-                    crate::nav::save_persisted_nav_mode(path, next);
-                }
-            }
-        }
         OptionId::VSync => {
             if !step_engine_choice(world, "display-sync", dir) {
                 let cur = read_engine_bool(world, "display-sync");
@@ -2702,17 +2674,6 @@ fn apply_reset_page(world: &mut World, page: OptionsPage, device: Option<RemapDe
             set_ui_layout(OblivionUiLayout::Classic);
             if let Some(mut s) = world.get_resource_mut::<OblivionUiSettings>() {
                 s.set_layout(OblivionUiLayout::Classic);
-            }
-            let persist = world
-                .get_resource::<nvf_play::settings::SettingsFile>()
-                .and_then(|f| f.0.clone());
-            if let Some(mut s) = world.get_resource_mut::<crate::nav::OblivionNavSettings>() {
-                s.set_mode(crate::nav::OblivionNavMode::ClassicPgrd, persist.as_deref());
-            } else {
-                crate::nav::set_oblivion_nav_mode(crate::nav::OblivionNavMode::ClassicPgrd);
-                if let Some(path) = persist.as_deref() {
-                    crate::nav::save_persisted_nav_mode(path, crate::nav::OblivionNavMode::ClassicPgrd);
-                }
             }
             {
                 let mut ex = world.resource_mut::<OblivionExtraSettings>();
@@ -4868,39 +4829,6 @@ mod tests {
     use nvf_play::settings_view::{project, rail, search, Folding, Found, SettingsScope, Visibility};
 
     #[test]
-    fn navigation_options_cycle_persist_and_restore_default() {
-        use crate::nav::{
-            current_oblivion_nav_mode, load_persisted_nav_mode, lock_nav_mode_for_test,
-            set_oblivion_nav_mode, OblivionNavMode, OblivionNavSettings,
-        };
-        let _guard = lock_nav_mode_for_test();
-        assert!(FEATURES_OPTIONS.contains(&OptionId::OblivionNavigation));
-        assert_eq!(OptionId::OblivionNavigation.label(), "Oblivion Navigation");
-        let ini = std::env::temp_dir().join(format!("nav-options-{}.ini", std::process::id()));
-        set_oblivion_nav_mode(OblivionNavMode::ClassicPgrd);
-        let mut app = App::new();
-        app.insert_resource(nvf_play::settings::SettingsFile(Some(ini.clone())))
-            .init_resource::<OblivionNavSettings>()
-            .init_resource::<OblivionExtraSettings>()
-            .init_resource::<OblivionOptionsState>();
-        let world = app.world_mut();
-        world.resource_mut::<OblivionOptionsState>().open = true;
-        let step = || OptionCommand::Step(OptionId::OblivionNavigation, 1);
-        for (command, expected) in [
-            (step(), OblivionNavMode::Hybrid),
-            (step(), OblivionNavMode::RuntimeNavMesh),
-            (OptionCommand::ResetPage(OptionsPage::Features, None), OblivionNavMode::ClassicPgrd),
-        ] {
-            world.resource_mut::<OblivionOptionsState>().pending.push(command);
-            sync_live_options_world(world);
-            assert_eq!(current_oblivion_nav_mode(), expected);
-            assert_eq!(world.resource::<OblivionNavSettings>().mode, expected);
-            assert_eq!(load_persisted_nav_mode(&ini), Some(expected));
-        }
-        std::fs::remove_file(ini).unwrap();
-    }
-
-    #[test]
     fn authentic_categories_match_2006_oblivion_screens_and_tes4f_features() {
         // Video: all 27 2006 Oblivion settings in exact order.
         assert_eq!(VIDEO_OPTIONS.len(), 27);
@@ -4925,7 +4853,7 @@ mod tests {
         assert_eq!(OblivionAction::ALL[19], OblivionAction::Grab);
 
         // TES4F Features & Tweaks: all 4 NVForever enhancement categories, Oblivion-clean.
-        assert_eq!(FEATURES_OPTIONS.len(), 49);
+        assert_eq!(FEATURES_OPTIONS.len(), 48);
         for opt in FEATURES_OPTIONS {
             let text = format!("{} {}", opt.label(), opt.description()).to_ascii_lowercase();
             for banned in ["pip-boy", "v.a.t.s", "vats", "hardcore", "stewie", "nvf features", "radio"] {

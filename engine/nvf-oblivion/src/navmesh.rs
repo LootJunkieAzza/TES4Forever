@@ -1,5 +1,6 @@
-//! Cell-local Runtime NavMesh cache, live Rapier collision baker, dynamic door/wall
-//! invalidation, and multi-space portal router for Native Oblivion.
+//! Cell-local Runtime NavMesh cache, live Rapier collision baker, explicit
+//! invalidation helpers (not yet wired to live door/wall state changes), and
+//! multi-space portal router for Native Oblivion.
 
 use bevy::prelude::*;
 use fnv_nav::graph::DoorEdge;
@@ -541,6 +542,22 @@ impl OblivionRuntimeNavCache {
                 which: "start",
                 at: from,
             })?;
+        // Reject exterior queries whose start or goal lies outside the baked chunk bounds
+        // rather than snapping to a chunk edge and emitting an unchecked straight segment.
+        if matches!(space, Space::World(_)) {
+            if !mesh.covers_xy(from, 0.0) {
+                return Err(PathError::NoTriangle {
+                    which: "start",
+                    at: from,
+                });
+            }
+            if !mesh.covers_xy(to, 0.0) {
+                return Err(PathError::NoTriangle {
+                    which: "goal",
+                    at: to,
+                });
+            }
+        }
 
         let filter = navmesh_bake_filter(exclude_refs);
         let q = phys.world.queries_no_hitvol();
@@ -940,5 +957,34 @@ mod tests {
             "route must climb the north stairs: {:?}",
             path.points
         );
+    }
+
+    #[test]
+    fn exterior_route_rejects_endpoint_outside_baked_chunk_bounds() {
+        let mut phys = PhysState::default();
+        phys.world = nvf_play::phys::deferred::DeferredWorld::new(PhysWorld::new(PhysParams::default()));
+        let space = Space::World(0x3C);
+
+        // Flat ground covering chunk (0, 0) + pad [-512..2560] and extending past 2900.
+        assert!(phys.world.add_static_box(1, [1400.0, 200.0, -8.0], [2000.0, 400.0, 8.0]));
+        phys.world.update_queries();
+
+        let mut cache = OblivionRuntimeNavCache::default();
+        // `horiz = 2300 > EXTERIOR_CHUNK_SIZE (2048)` anchors on `from` (chunk 0, x_max = 2560).
+        // `to.x = 2760` sits 200u outside chunk 0 (within fallback snap radius 768u), so
+        // without explicit bounds rejection `find_path` would snap to the chunk edge and emit
+        // an unchecked straight segment to `to`.
+        let from = [460.0, 200.0, 0.0];
+        let to_out_of_chunk = [2760.0, 200.0, 0.0];
+        let res = cache.route_in_space(space, from, to_out_of_chunk, &mut phys, &[], 50_000);
+        assert!(
+            matches!(res, Err(PathError::NoTriangle { which: "goal", .. })),
+            "expected out-of-chunk goal rejection, got {res:?}"
+        );
+
+        // An endpoint safely inside the baked chunk still routes cleanly.
+        let to_inside = [1800.0, 200.0, 0.0];
+        let ok = cache.route_in_space(space, from, to_inside, &mut phys, &[], 50_000);
+        assert!(ok.is_ok(), "in-chunk exterior route must succeed, got {ok:?}");
     }
 }

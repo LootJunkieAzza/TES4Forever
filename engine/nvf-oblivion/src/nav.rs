@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-/// INI section and key storing the user's preferred Oblivion navigation mode in `NVForever.ini`.
+/// INI section and key storing the user's preferred Oblivion navigation mode in `TES4Forever.ini`.
 pub const OBLIVION_INI_SECTION: &str = "Oblivion";
 pub const OBLIVION_NAV_MODE_KEY: &str = "oblivion_nav_mode";
 pub const OBLIVION_NAV_MODE_ENV: &str = "NVF_OBLIVION_NAV_MODE";
@@ -99,7 +99,7 @@ pub fn resolve_startup_nav_mode(
 /// Precedence:
 /// 1. Explicit `--oblivion-nav-mode` CLI flag
 /// 2. `NVF_OBLIVION_NAV_MODE` environment variable
-/// 3. Persisted `[Oblivion] oblivion_nav_mode` in `NVForever.ini` (loaded in `PostStartup`)
+/// 3. Persisted `[Oblivion] oblivion_nav_mode` in `TES4Forever.ini` (loaded in `PostStartup`)
 /// 4. Default: [`OblivionNavMode::ClassicPgrd`]
 pub fn apply_startup_nav_mode(cli_mode: Option<OblivionNavMode>) -> OblivionNavMode {
     let env_val = std::env::var(OBLIVION_NAV_MODE_ENV).ok();
@@ -127,7 +127,7 @@ pub fn apply_startup_nav_mode(cli_mode: Option<OblivionNavMode>) -> OblivionNavM
     mode
 }
 
-/// Read persisted `[Oblivion] oblivion_nav_mode` from `path` (typically `NVForever.ini`).
+/// Read persisted `[Oblivion] oblivion_nav_mode` from `path` (typically `TES4Forever.ini`).
 pub fn load_persisted_nav_mode(path: &Path) -> Option<OblivionNavMode> {
     let text = std::fs::read_to_string(path).ok()?;
     let raw = ini_get(&text, OBLIVION_INI_SECTION, OBLIVION_NAV_MODE_KEY)?;
@@ -274,7 +274,7 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        let ini = dir.join("NVForever.ini");
+        let ini = dir.join("TES4Forever.ini");
 
         assert!(save_persisted_nav_mode(&ini, OblivionNavMode::RuntimeNavMesh));
         assert_eq!(

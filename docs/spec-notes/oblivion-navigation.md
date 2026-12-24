@@ -9,8 +9,9 @@ routing behaviour remains `[hypothesis]`.
 Everything in this note is engine `[design]` infrastructure; none of it claims parity with
 the unmeasured original Oblivion executable. `OblivionNavMode` defaults to `ClassicPgrd`
 (preserving `main`'s exact `PathGrids::route_guided` baseline) and is wired into
-`nvf_oblivion::pilot::route_with_active_mode` (called by `engine/nvforever/src/pilot.rs`)
-and the `OptionId::OblivionNavigation` settings row.
+`nvf_oblivion::pilot::route_with_active_mode` (called by `engine/nvforever/src/pilot.rs`),
+selectable via `--oblivion-nav-mode`, `NVF_OBLIVION_NAV_MODE`, or `TES4Forever.ini`.
+No player-facing settings row is exposed until live NPC AI consumes the mode.
 
 ## 1. `PathGrids` helpers (`crates/fnv-nav/src/pathgrid.rs`)
 
@@ -31,8 +32,11 @@ and the `OptionId::OblivionNavigation` settings row.
   cardinal neighbors within step/drop/headroom limits, runs A* with mild wall-hug penalty,
   and string-pulls paths [design].
 - `OblivionRuntimeNavCache` caches interior bakes per cell and exterior bakes per chunk,
-  invalidating on loaded-cell-set change or explicit reset (never rebaking on dynamic
-  clutter `refs_built` bumps) [design].
+  re-baking on loaded-cell-set change or explicit reset (never rebaking on dynamic
+  clutter `refs_built` bumps). `invalidate_shared_space` and `rebake_local_box` are helper
+  APIs not yet automatically wired to live door/wall state changes. Exterior
+  `route_in_space` queries reject endpoints outside the baked chunk bounds instead of
+  snapping across an unbaked seam [design].
 - `BakeConfig` defaults (`[design]`):
   - `cell_size = 48.0` (overridden to `36.0` in interiors and `64.0` in exteriors)
   - `max_step_up = 44.0` (scaled up to `72.0` if `cell_size` expands to fit `max_columns`)
@@ -46,10 +50,11 @@ and the `OptionId::OblivionNavigation` settings row.
 ## 3. Navigation mode configuration (`engine/nvf-oblivion/src/nav.rs`, `engine/nvf-oblivion/src/pilot.rs`)
 
 - `OblivionNavMode` defines three enum variants (`ClassicPgrd`, `Hybrid`,
-  `RuntimeNavMesh`) persisted under `[Oblivion] oblivion_nav_mode` in `NVForever.ini`
-  (writes guarded by `fnv_install::guard_write`), selectable via `OptionId::OblivionNavigation`
-  in the TES4F Features options page, and overridable at startup via `--oblivion-nav-mode`
-  or `NVF_OBLIVION_NAV_MODE` (precedence: CLI > env > INI > `ClassicPgrd`) [design].
+  `RuntimeNavMesh`) persisted under `[Oblivion] oblivion_nav_mode` in `TES4Forever.ini`
+  (writes guarded by `fnv_install::guard_write`) and overridable at startup via
+  `--oblivion-nav-mode` or `NVF_OBLIVION_NAV_MODE` (precedence: CLI > env > INI >
+  `ClassicPgrd`). No player-facing settings row is shown because only `--pilot` currently
+  reads the mode (`docs/design/settings-page.md` §0) [design].
 - `nvf_oblivion::pilot::route_with_active_mode` (called by `engine/nvforever/src/pilot.rs`)
   dispatches on `current_oblivion_nav_mode()`: `ClassicPgrd` runs pure `PGRD` routing
   (`pilot::route`), `Hybrid` applies `steering::shortcut_waypoints` over walkable physics
