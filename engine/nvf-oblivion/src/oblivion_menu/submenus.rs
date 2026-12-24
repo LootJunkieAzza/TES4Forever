@@ -4869,8 +4869,8 @@ pub struct ChargenCardView {
     pub face_sliders_pct: [i16; 6],
     /// Actual loaded slider labels for the 6 Face tab slots (`None` = unsupported/disabled).
     pub face_slider_labels: [Option<String>; 6],
-    pub race_attributes: [u8; 8],
-    pub magicka_bonus: i32,
+    pub race_attributes: Option<[u8; 8]>,
+    pub magicka_bonus: Option<i32>,
 }
 
 pub fn spawn_chargen_panel(
@@ -5184,11 +5184,9 @@ fn spawn_race_only_chargen_panel(
                             });
 
                             // Racial attributes + lore summary.
-                            let a = view.race_attributes;
-                            let bonus = if view.magicka_bonus > 0 {
-                                format!("  |  +{} Magicka", view.magicka_bonus)
-                            } else {
-                                String::new()
+                            let bonus = match view.magicka_bonus {
+                                Some(b) if b > 0 => format!("  |  +{b} Magicka"),
+                                _ => String::new(),
                             };
                             top.spawn(Node {
                                 width: Val::Percent(100.0),
@@ -5199,14 +5197,16 @@ fn spawn_race_only_chargen_panel(
                             })
                             .with_children(|lore| {
                                 spawn_rule(lore);
-                                lore.spawn(body_text(
-                                    format!(
-                                        "STR {}  INT {}  WIL {}  AGI {}  SPD {}  END {}  PER {}{}",
-                                        a[0], a[1], a[2], a[3], a[4], a[5], a[6], bonus
-                                    ),
-                                    11.5,
-                                    MAGICKA_BLUE,
-                                ));
+                                if let Some(a) = view.race_attributes {
+                                    lore.spawn(body_text(
+                                        format!(
+                                            "STR {}  INT {}  WIL {}  AGI {}  SPD {}  END {}  PER {}{}",
+                                            a[0], a[1], a[2], a[3], a[4], a[5], a[6], bonus
+                                        ),
+                                        11.5,
+                                        MAGICKA_BLUE,
+                                    ));
+                                }
                                 lore.spawn(body_text(race_lore_summary(sel_race), 13.5, INK_BODY));
                             });
                         }

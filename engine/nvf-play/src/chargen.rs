@@ -123,8 +123,18 @@ pub struct OblivionClassEntry {
 pub struct OblivionRaceEntry {
     pub form_id: FormId,
     pub name: String,
-    pub base_attributes: [u8; 8],
-    pub magicka_bonus: f32,
+    /// Winning sex-specific `RACE.ATTR` base attributes `[male, female]` in
+    /// `OblivionAttribute` order (`None` when the loaded `RACE` record omits `ATTR`).
+    pub base_attributes: Option<[[u8; 8]; 2]>,
+    /// Optional race Magicka bonus (`None` when owned by the typed `RACE.SPLO` origin path).
+    pub magicka_bonus: Option<f32>,
+}
+
+impl OblivionRaceEntry {
+    /// Winning `RACE.ATTR` base attributes for `female`, or `None` when absent.
+    pub fn attributes_for_sex(&self, female: bool) -> Option<[u8; 8]> {
+        self.base_attributes.map(|pair| pair[usize::from(female)])
+    }
 }
 
 /// A birthsign offered at character creation: a `BSGN` record of the load order.
@@ -202,6 +212,8 @@ pub struct OblivionRaceSnapshot {
     pub female: Option<bool>,
     pub extra_race: Option<FormId>,
     pub name: Option<String>,
+    pub actor_race: Option<FormId>,
+    pub actor_female: bool,
 }
 
 /// Active Oblivion chargen state driven by the single typed
@@ -328,6 +340,8 @@ impl OblivionChargenMenu {
                 female: game.player.female,
                 extra_race: game.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race),
                 name: game.player.name.clone(),
+                actor_race: current_race,
+                actor_female: game.actor_female(FormId::PLAYER_REF),
             })),
         }
     }
@@ -360,8 +374,8 @@ impl OblivionChargenMenu {
                         .map(|rc| OblivionRaceEntry {
                             form_id: rc.id,
                             name: rc.name.clone(),
-                            base_attributes: [40; 8],
-                            magicka_bonus: 0.0,
+                            base_attributes: rc.base_attributes,
+                            magicka_bonus: None,
                         })
                         .collect();
                     let current_race = self
@@ -645,17 +659,71 @@ impl OblivionChargenMenu {
                 let Some(race) = self.races.get(self.selected_race) else {
                     return Err("no race selected".into());
                 };
-                apply_race_menu(
-                    game,
-                    RaceSelection {
-                        race: race.form_id,
-                        base_attributes: race.base_attributes,
-                        magicka_bonus: race.magicka_bonus,
-                    },
-                )
-                .map_err(|e| e.to_string())?;
-                if self.female != game.actor_female(FormId::PLAYER_REF) {
-                    game.sex_change(FormId::PLAYER_REF, Some(self.female), false);
+                let (initial_race, initial_female) = self.initial_snapshot.as_ref().map_or_else(
+                    || (game.actor_race(FormId::PLAYER_REF), game.actor_female(FormId::PLAYER_REF)),
+                    |s| (s.actor_race, s.actor_female),
+                );
+                let race_changed = initial_race != Some(race.form_id);
+                let sex_changed = initial_female != self.female;
+                if race_changed || sex_changed {
+                    if let Some(base_attributes) = race.attributes_for_sex(self.female) {
+                        let magicka_bonus = match race.magicka_bonus {
+                            Some(bonus) => bonus,
+                            // Preserve existing race Magicka bonus on a sex-only change; clear
+                            // it on a race switch so the old race's bonus never leaks while the
+                            // typed `RACE.SPLO` origin path owns the new race's abilities.
+                            None if !race_changed => game.oblivion_scripts.race_magicka_bonus(),
+                            None => 0.0,
+                        };
+                        apply_race_menu(
+                            game,
+                            RaceSelection {
+                                race: race.form_id,
+                                base_attributes,
+                                magicka_bonus,
+                            },
+                        )
+                        .map_err(|e| e.to_string())?;
+                    } else {
+                        // `RACE.ATTR` is absent: never invent placeholder attributes or overwrite
+                        // existing `race_base_attributes`. Update identity and any bonus delta only.
+                        if race_changed {
+                            if game.actor_race(FormId::PLAYER_REF) != Some(race.form_id) {
+                                if let Some(look) = game.player.look.as_mut() {
+                                    look.race = race.form_id;
+                                } else {
+                                    game.player.race = Some(race.form_id);
+                                }
+                                game.appearance_changes.push(
+                                    fnv_game::appearance::AppearanceChange {
+                                        actor: FormId::PLAYER_REF,
+                                        reset: false,
+                                    },
+                                );
+                            }
+                            game.extra.entry(FormId::PLAYER_REF).or_default().race =
+                                Some(race.form_id);
+                            game.oblivion_scripts
+                                .set_race_magicka_bonus(race.magicka_bonus.unwrap_or(0.0));
+                            if game.player.oblivion.is_some() {
+                                fnv_game::oblivion_chargen::recompute_oblivion_chargen_profile(
+                                    game,
+                                )
+                                .map_err(|e| e.to_string())?;
+                            }
+                        } else if let Some(bonus) = race.magicka_bonus {
+                            game.oblivion_scripts.set_race_magicka_bonus(bonus);
+                            if game.player.oblivion.is_some() {
+                                fnv_game::oblivion_chargen::recompute_oblivion_chargen_profile(
+                                    game,
+                                )
+                                .map_err(|e| e.to_string())?;
+                            }
+                        }
+                    }
+                    if self.female != game.actor_female(FormId::PLAYER_REF) {
+                        game.sex_change(FormId::PLAYER_REF, Some(self.female), false);
+                    }
                 }
                 let trimmed = self.player_name.trim();
                 if !trimmed.is_empty() {

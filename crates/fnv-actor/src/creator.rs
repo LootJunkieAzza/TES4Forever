@@ -313,6 +313,10 @@ pub struct RaceChoice {
     pub older: Option<FormId>,
     /// The race FaceGen baseline per sex (actors.md §4.2).
     pub facegen: [Option<FaceGen>; 2],
+    /// Winning TES4 `RACE.ATTR` base attributes `[male, female]` in `Strength..=Luck`
+    /// order (`None` when absent or non-TES4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_attributes: Option<[[u8; 8]; 2]>,
 }
 
 /// A head part kind, by its model's file name [design: HDPT records carry no kind;
@@ -407,6 +411,7 @@ impl Catalogue {
                     default_hair: r.default_hair,
                     older: r.older,
                     facegen: r.facegen.clone(),
+                    base_attributes: r.base_attributes,
                 }
             })
             .collect();

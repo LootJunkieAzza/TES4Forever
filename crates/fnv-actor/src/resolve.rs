@@ -1302,6 +1302,7 @@ mod tests {
                    vec![part(1, "other/alpha.dds"), part(0, "other/beta.dds")]],
             default_hair: [None; 2], facegen: [None, None], playable: false, child: false,
             hairs: vec![], eyes: vec![], older: None, younger: None, voices: [None; 2],
+            base_attributes: None,
         });
         let garment = slot::UPPER_BODY | (1 << 3);
         assert_eq!(appearance.worn_skin_texture_for_part(garment, appearance.leg_texture.as_deref(), &actors), appearance.leg_texture.as_deref());
@@ -1355,6 +1356,7 @@ mod tests {
                 older: None,
                 younger: None,
                 voices: [None, None],
+                base_attributes: None,
             },
         );
         actors.hairs.insert(

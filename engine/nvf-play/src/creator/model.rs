@@ -1181,6 +1181,7 @@ mod tests {
             default_hair: [Some(FormId(10)), Some(FormId(20))],
             older: None,
             facegen: [Some(FaceGen { fggs: vec![1.0; 50], fgga: vec![0.0; 30], fgts: vec![0.0; 50] }), None],
+            base_attributes: None,
         };
         let face = |npc: u32, v: f64| AuthoredFace {
             npc: FormId(npc),

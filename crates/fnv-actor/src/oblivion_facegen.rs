@@ -1186,6 +1186,7 @@ mod tests {
             default_hair: [None, None],
             older: None,
             facegen: [fg.clone(), fg],
+            base_attributes: None,
         };
         let make_face = |npc: u32, race: u32, female: bool, fg: FaceGen| AuthoredFace {
             npc: FormId(npc),
@@ -1301,6 +1302,7 @@ mod tests {
             default_hair: [None, None],
             older: None,
             facegen: [Some(make_fg(-1.0, 0.0, 0.0, 0.0)), Some(make_fg(1.0, 0.0, 0.0, 0.0))],
+            base_attributes: None,
         });
         assert!(has_neutral_facegen(&default_oblivion_face_delta(&cat, FormId(0x500), true, Some(&ctl_pos))));
 

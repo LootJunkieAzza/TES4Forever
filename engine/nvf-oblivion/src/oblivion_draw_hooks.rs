@@ -491,8 +491,8 @@ pub(super) fn draw_oblivion_chargen(
                 eye_name,
                 face_sliders_pct,
                 face_slider_labels,
-                race_attributes: sel_race.map_or([40; 8], |r| r.base_attributes),
-                magicka_bonus: sel_race.map_or(0, |r| r.magicka_bonus.round() as i32),
+                race_attributes: sel_race.and_then(|r| r.attributes_for_sex(m.female)),
+                magicka_bonus: sel_race.and_then(|r| r.magicka_bonus.map(|b| b.round() as i32)),
             };
             let menu_label = match m.kind {
                 fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => "Race",
