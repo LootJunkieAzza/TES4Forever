@@ -200,7 +200,8 @@ pub fn paired_normal_map(vfs: &fnv_vfs::Vfs, skin: bool, texture: &str, normal: 
 
 /// Fill missing TES4 holster or drawn weapon mount sides from `resolve_fallback` when
 /// stance clips omit explicit `prn:` keys, while preserving deliberately identical authored
-/// parents (`holster_explicit && drawn_explicit`) and never overriding an explicit key.
+/// parents (`holster_explicit && drawn_explicit`), never overriding an explicit key, and
+/// never accepting the `Weapon` node itself as a fallback mount on either side.
 pub fn weapon_mount_pair(
     oblivion: bool,
     holster: String,
@@ -216,9 +217,10 @@ pub fn weapon_mount_pair(
     let Some((fallback_holster, fallback_drawn)) = resolve_fallback() else {
         return (holster, drawn);
     };
+    let valid_fallback = |b: &&str| !b.eq_ignore_ascii_case("Weapon") && has_bone(b);
     let next_holster = if !holster_explicit {
         fallback_holster
-            .filter(|b| has_bone(b))
+            .filter(valid_fallback)
             .map(str::to_owned)
             .unwrap_or(holster)
     } else {
@@ -226,7 +228,7 @@ pub fn weapon_mount_pair(
     };
     let next_drawn = if !drawn_explicit {
         fallback_drawn
-            .filter(|b| has_bone(b))
+            .filter(valid_fallback)
             .map(str::to_owned)
             .unwrap_or(drawn)
     } else {

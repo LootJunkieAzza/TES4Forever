@@ -466,12 +466,18 @@ fn weapon_mount_pair_respects_explicit_presence_and_missing_bones() {
         ("Weapon".into(), "Weapon".into())
     );
 
-    // 4. Fallback naming a bone absent from skeleton keeps original parent cleanly.
+    // 4. Fallback naming a missing bone or the `Weapon` node itself keeps original parent cleanly.
     assert_eq!(
         weapon_mount_pair(true, "Bip01 R Hand".into(), "Bip01 R Hand".into(), false, false, has, || {
             Some((Some("MissingBone"), Some("Weapon")))
         }),
-        ("Bip01 R Hand".into(), "Weapon".into())
+        ("Bip01 R Hand".into(), "Bip01 R Hand".into())
+    );
+    assert_eq!(
+        weapon_mount_pair(true, "Bip01 R Hand".into(), "Bip01 R Hand".into(), false, false, has, || {
+            Some((Some("Weapon"), Some("weapon")))
+        }),
+        ("Bip01 R Hand".into(), "Bip01 R Hand".into())
     );
 }
 
@@ -1041,6 +1047,42 @@ fn racemenu_preserves_profile_and_uses_winning_sex_specific_race_attributes() {
             assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(case.race_a));
             assert_eq!(g.oblivion_scripts.race_base_attributes, Some(case.a_attr[0]));
             assert_eq!(o.attributes, case.a_attr[0]);
+        }
+
+        // 11. New character whose record already has a default race (`actor_race == Some(A)`)
+        //     while `race_base_attributes` is `None`: keeping default race & sex on Done MUST
+        //     still apply `RACE.ATTR` so `race_base_attributes` and attributes match the menu.
+        reset_player(&mut script);
+        {
+            let g = &mut script.rt.as_mut().unwrap().game;
+            g.player.look = None;
+            g.player.race = Some(case.race_a);
+            g.player.female = Some(false);
+            g.extra.remove(&FormId::PLAYER_REF);
+            g.oblivion_scripts.race_base_attributes = None;
+            g.oblivion_scripts.class_bonuses_applied = false;
+            g.oblivion_scripts.set_race_magicka_bonus(0.0);
+            g.oblivion_scripts.set_birthsign_magicka_bonus(0.0);
+            g.oblivion_scripts.set_effect_magicka_bonus(0.0);
+            g.player.oblivion = Some(OblivionCharacterState::default());
+            assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(case.race_a));
+            g.oblivion_scripts.menu_requests.push("RaceMenu".into());
+        }
+        assert!(sync_oblivion_menu_requests(&mut menus, &mut script, &mut sim, Some(&creator)));
+        {
+            let Some(OpenMenu::Oblivion(menu)) = menus.open.as_ref() else { panic!("menu open") };
+            assert_eq!(menu.races[menu.selected_race].form_id, case.race_a);
+            assert!(!menu.female);
+        }
+        dispatch_oblivion_card_action(CardAction::Accept, &mut menus, &mut script, &mut sim, Some(&creator));
+        assert!(menus.answered);
+        {
+            let g = &script.rt.as_ref().unwrap().game;
+            let o = g.player.oblivion.as_ref().unwrap();
+            assert_eq!(g.actor_race(FormId::PLAYER_REF), Some(case.race_a));
+            assert_eq!(g.oblivion_scripts.race_base_attributes, Some(case.a_attr[0]));
+            assert_eq!(o.attributes, case.a_attr[0]);
+            assert_eq!(o.max_health, fnv_game::oblivion_rpg::starting_health(case.a_attr[0][5]));
         }
     }
 }

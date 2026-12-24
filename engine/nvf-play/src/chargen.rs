@@ -684,7 +684,9 @@ impl OblivionChargenMenu {
                 let unresolved = self.has_unresolved_race();
                 let race_changed = !unresolved && initial_race != Some(race.form_id);
                 let sex_changed = initial_female != self.female;
-                if !unresolved && (race_changed || sex_changed) {
+                let missing_race_base = game.player.oblivion.is_some()
+                    && game.oblivion_scripts.race_base_attributes.is_none();
+                if !unresolved && (race_changed || sex_changed || missing_race_base) {
                     if let Some(base_attributes) = race.attributes_for_sex(self.female) {
                         let magicka_bonus = match race.magicka_bonus {
                             Some(bonus) => bonus,
