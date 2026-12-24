@@ -2658,7 +2658,7 @@ fn on_submenu_action_click(
                     overlay.revision = overlay.revision.wrapping_add(1);
                     return;
                 }
-                cache.magic.potions.insert(out_id, potion_def.clone());
+                cache.merge_custom_defs([], [potion_def.clone()], []);
                 // Award Alchemy XP ONLY after output item is persisted in inventory.
                 let _ = obl.add_skill_xp(OblivionSkill::Alchemy, crafted.xp_awarded);
                 ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::AlchemyPotionCreate));
@@ -2930,13 +2930,10 @@ fn on_submenu_action_click(
                         flags: 0,
                         effects: created.effects.clone(),
                     };
-                    cache.magic.spells.insert(spell_id, spell_def.clone());
-                    // Propagate into persistent custom table & live casting catalog!
+                    cache.merge_custom_defs([spell_def.clone()], [], []);
+                    // Propagate into persistent custom table & live casting catalog with backup tracking.
                     if let Some(rt) = magic_rt.as_deref_mut() {
-                        rt.custom_spells.insert(spell_id, spell_def.clone());
-                        if let Some(d) = rt.data.as_mut() {
-                            d.spells.insert(spell_id, spell_def);
-                        }
+                        rt.register_custom_spell(spell_def);
                     }
                     if let Some(g) = script.as_deref_mut().and_then(|s| s.rt.as_mut()).map(|rt| &mut rt.game) {
                         let extra = g.extra.entry(FormId::PLAYER_REF).or_default();
@@ -3105,7 +3102,7 @@ fn on_submenu_action_click(
                         flags: 0,
                         effects: created.effects.clone(),
                     };
-                    cache.magic.enchantments.insert(ench_id, ench_def.clone());
+                    cache.merge_custom_defs([], [], [ench_def.clone()]);
                     if let Some(rt) = magic_rt.as_deref_mut() {
                         if let Some(slot_idx) = consumed_soul_idx {
                             if consume_source {
@@ -3116,10 +3113,7 @@ fn on_submenu_action_click(
                                 slot.soul = SoulLevel::None;
                             }
                         }
-                        rt.custom_enchantments.insert(ench_id, ench_def.clone());
-                        if let Some(d) = rt.data.as_mut() {
-                            d.enchantments.insert(ench_id, ench_def.clone());
-                        }
+                        rt.register_custom_enchantment(ench_def.clone());
                         rt.custom_item_enchants.insert(
                             target_id,
                             crate::oblivion_magic::CustomEnchantAttachment {
@@ -5037,6 +5031,178 @@ mod external_modal_schedule_tests {
                 None,
                 "removed runtime spell selection must not silently cast a different spell"
             );
+        }
+    }
+
+    #[test]
+    fn live_crafted_definitions_evict_and_restore_before_and_after_journal_refresh() {
+        use fnv_game::oblivion_magic::{EffectItemDef, EnchantmentDef, EnchantmentType, PotionDef};
+
+        let base_spell_id = FormId(0x0200_1001);
+        let base_pot_id = FormId(0x0200_1002);
+        let base_ench_id = FormId(0x0200_1003);
+        let live_spell_id = FormId(0xFD00_1101);
+        let live_ench_id = FormId(0xFD80_1103);
+
+        let eff = vec![EffectItemDef {
+            effect_sig: *b"FIDG",
+            magnitude: 12,
+            area: 0,
+            duration: 2,
+            delivery: CastDelivery::OnTarget,
+            actor_value: -1,
+        }];
+        let base_spell = SpellDef {
+            form_id: base_spell_id,
+            edid: "OrigSpell".into(),
+            name: "Original Spell".into(),
+            spell_type: SpellType::Spell,
+            cost: 10,
+            mastery: MasteryTier::Novice,
+            flags: 0,
+            effects: eff.clone(),
+        };
+        let base_pot = PotionDef {
+            form_id: base_pot_id,
+            edid: "OrigPot".into(),
+            name: "Original Potion".into(),
+            model_path: String::new(),
+            icon_path: String::new(),
+            weight: 0.5,
+            value: 15,
+            flags: 0,
+            effects: eff.clone(),
+        };
+        let base_ench = EnchantmentDef {
+            form_id: base_ench_id,
+            edid: "OrigEnch".into(),
+            enchantment_type: EnchantmentType::Weapon,
+            charge_amount: 100,
+            enchant_cost: 10,
+            flags: 0,
+            effects: eff.clone(),
+        };
+
+        let mut plugin_magic = OblivionMagicData::default();
+        plugin_magic.spells.insert(base_spell_id, base_spell.clone());
+        plugin_magic.potions.insert(base_pot_id, base_pot.clone());
+        plugin_magic.enchantments.insert(base_ench_id, base_ench.clone());
+
+        let mut world = World::new();
+        world.insert_resource(crate::oblivion_magic::OblivionMagicRuntime {
+            data: Some(plugin_magic.clone()),
+            ..Default::default()
+        });
+        let mut cache = OblivionMenuCache::default();
+        cache.apply_loaded_magic_data(plugin_magic.clone());
+        world.insert_resource(cache);
+        world.insert_resource(crate::oblivion_menu::OblivionMenuState::default());
+
+        let live_spell = SpellDef {
+            form_id: live_spell_id,
+            name: "Crafted Spell".into(),
+            ..base_spell.clone()
+        };
+        let ovr_spell = SpellDef {
+            name: "Crafted SameId Spell".into(),
+            ..base_spell.clone()
+        };
+        let live_ench = EnchantmentDef {
+            form_id: live_ench_id,
+            edid: "CraftedEnch".into(),
+            ..base_ench.clone()
+        };
+        let ovr_ench = EnchantmentDef {
+            enchant_cost: 99,
+            ..base_ench.clone()
+        };
+        let forms: &'static fnv_sim::FormStore = Box::leak(Box::new(fnv_sim::FormStore::default()));
+        let refs: &'static fnv_sim::RefTable = Box::leak(Box::new(fnv_sim::RefTable::default()));
+        let sim = nvf_play::sim::SimState {
+            forms,
+            refs,
+            world: fnv_sim::World::new(forms, refs, fnv_sim::SimConfig::default()),
+        };
+        let crafted_item = fnv_game::oblivion_magic::CraftedAlchemyItem {
+            kind: fnv_game::oblivion_magic::CraftedKind::Potion,
+            effects: vec![fnv_game::oblivion_magic::CraftedAlchemyEffect {
+                effect_sig: *b"REHE",
+                magnitude: 10.0,
+                duration: 4.0,
+                is_harmful: false,
+            }],
+            value: 30,
+            stolen: false,
+            xp_awarded: 1.0,
+            skill_levels_gained: 0,
+        };
+
+        // Live craft all 3 types (plus same-ID overrides) through tracked production helpers.
+        let crafted_pot_id = {
+            let mut rt = world.resource_mut::<crate::oblivion_magic::OblivionMagicRuntime>();
+            rt.register_custom_spell(live_spell.clone());
+            rt.register_custom_spell(ovr_spell.clone());
+            rt.register_custom_enchantment(live_ench.clone());
+            rt.register_custom_enchantment(ovr_ench.clone());
+            let pot = rt.register_custom_potion(&sim, &crafted_item).expect("register potion");
+            let mut cache = world.resource_mut::<OblivionMenuCache>();
+            cache.merge_custom_defs([live_spell.clone(), ovr_spell.clone()], [pot.clone()], [live_ench.clone(), ovr_ench.clone()]);
+            pot.form_id
+        };
+        let crafted_snap = {
+            let rt = world.resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            crate::oblivion_magic::snapshot_oblivion_magic_state(rt)
+        };
+        let empty_snap = crate::oblivion_magic::OblivionMagicRuntimeSnapshot::default();
+
+        // 1. Load empty snapshot BEFORE any journal refresh: all 3 live-crafted items vanish
+        //    and same-ID winners restore cleanly in both stores.
+        crate::oblivion_magic::apply_oblivion_magic_snapshot(&mut world, &empty_snap);
+        {
+            let rt = world.resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            let d = rt.data.as_ref().unwrap();
+            let cache = world.resource::<OblivionMenuCache>();
+            assert!(!d.spells.contains_key(&live_spell_id) && !cache.magic.spells.contains_key(&live_spell_id));
+            assert!(!d.potions.contains_key(&crafted_pot_id) && !cache.magic.potions.contains_key(&crafted_pot_id));
+            assert!(!d.enchantments.contains_key(&live_ench_id) && !cache.magic.enchantments.contains_key(&live_ench_id));
+            assert_eq!(d.spells.get(&base_spell_id).unwrap().name, "Original Spell");
+            assert_eq!(cache.magic.spells.get(&base_spell_id).unwrap().name, "Original Spell");
+            assert_eq!(d.enchantments.get(&base_ench_id).unwrap().enchant_cost, 10);
+            assert_eq!(cache.magic.enchantments.get(&base_ench_id).unwrap().enchant_cost, 10);
+        }
+
+        // 2. Reload crafted save, run journal refresh (`ensure_loaded`), THEN load empty snapshot:
+        //    refresh must NOT snapshot crafted defs as their own originals!
+        crate::oblivion_magic::apply_oblivion_magic_snapshot(&mut world, &crafted_snap);
+        world.resource_scope(|world, mut cache: Mut<OblivionMenuCache>| {
+            let rt = world.resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            cache.ensure_loaded(None, Some(rt));
+        });
+        crate::oblivion_magic::apply_oblivion_magic_snapshot(&mut world, &empty_snap);
+        {
+            let rt = world.resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            let d = rt.data.as_ref().unwrap();
+            let cache = world.resource::<OblivionMenuCache>();
+            assert!(!d.spells.contains_key(&live_spell_id) && !cache.magic.spells.contains_key(&live_spell_id));
+            assert!(!d.potions.contains_key(&crafted_pot_id) && !cache.magic.potions.contains_key(&crafted_pot_id));
+            assert!(!d.enchantments.contains_key(&live_ench_id) && !cache.magic.enchantments.contains_key(&live_ench_id));
+            assert_eq!(d.spells.get(&base_spell_id).unwrap().name, "Original Spell");
+            assert_eq!(cache.magic.spells.get(&base_spell_id).unwrap().name, "Original Spell");
+            assert_eq!(d.enchantments.get(&base_ench_id).unwrap().enchant_cost, 10);
+            assert_eq!(cache.magic.enchantments.get(&base_ench_id).unwrap().enchant_cost, 10);
+        }
+
+        // 3. Reload crafted save again: all 3 live-crafted items and overrides return identically.
+        crate::oblivion_magic::apply_oblivion_magic_snapshot(&mut world, &crafted_snap);
+        {
+            let rt = world.resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            let d = rt.data.as_ref().unwrap();
+            let cache = world.resource::<OblivionMenuCache>();
+            assert!(d.spells.contains_key(&live_spell_id) && cache.magic.spells.contains_key(&live_spell_id));
+            assert!(d.potions.contains_key(&crafted_pot_id) && cache.magic.potions.contains_key(&crafted_pot_id));
+            assert!(d.enchantments.contains_key(&live_ench_id) && cache.magic.enchantments.contains_key(&live_ench_id));
+            assert_eq!(d.spells.get(&base_spell_id).unwrap().name, "Crafted SameId Spell");
+            assert_eq!(cache.magic.spells.get(&base_spell_id).unwrap().name, "Crafted SameId Spell");
         }
     }
 }

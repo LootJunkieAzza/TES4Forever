@@ -745,16 +745,50 @@ impl OblivionMagicRuntime {
         };
         self.custom_potions.insert(form_id, def.clone());
         if let Some(d) = self.data.as_mut() {
-            d.potions.insert(form_id, def.clone());
+            let prev = d.potions.insert(form_id, def.clone());
+            self.base_potion_backups.entry(form_id).or_insert(prev);
         }
         Ok(def)
     }
 
-    /// Removes a previously registered custom potion (used for atomic rollback if inventory commit fails).
+    /// Registers a runtime-created custom spell in `custom_spells` and `self.data`,
+    /// recording the pristine plugin winner (or `None`) before the first write so
+    /// loading a different save cleanly evicts or restores it.
+    pub fn register_custom_spell(&mut self, def: SpellDef) {
+        let id = def.form_id;
+        self.custom_spells.insert(id, def.clone());
+        if let Some(d) = self.data.as_mut() {
+            let prev = d.spells.insert(id, def);
+            self.base_spell_backups.entry(id).or_insert(prev);
+        }
+    }
+
+    /// Registers a runtime-created custom enchantment in `custom_enchantments` and
+    /// `self.data`, recording the pristine plugin winner (or `None`) before the first
+    /// write so loading a different save cleanly evicts or restores it.
+    pub fn register_custom_enchantment(&mut self, def: EnchantmentDef) {
+        let id = def.form_id;
+        self.custom_enchantments.insert(id, def.clone());
+        if let Some(d) = self.data.as_mut() {
+            let prev = d.enchantments.insert(id, def);
+            self.base_enchantment_backups.entry(id).or_insert(prev);
+        }
+    }
+
+    /// Removes a previously registered custom potion (used for atomic rollback if inventory
+    /// commit fails), restoring any pristine plugin winner recorded before the write.
     pub fn unregister_custom_potion(&mut self, form_id: FormId) {
         self.custom_potions.remove(&form_id);
+        let backup = self.base_potion_backups.remove(&form_id);
         if let Some(d) = self.data.as_mut() {
-            d.potions.remove(&form_id);
+            match backup {
+                Some(Some(orig)) => {
+                    d.potions.insert(form_id, orig);
+                }
+                _ => {
+                    d.potions.remove(&form_id);
+                }
+            }
         }
     }
 
