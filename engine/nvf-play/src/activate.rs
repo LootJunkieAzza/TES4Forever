@@ -72,8 +72,6 @@ pub enum OblivionActivateKind {
     Flora,
     Bed,
     Horse,
-    WelkyndStone,
-    VarlaStone,
     Pickpocket,
 }
 

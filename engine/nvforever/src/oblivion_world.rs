@@ -1562,7 +1562,6 @@ fn handle_oblivion_world_activations(
                     }
                 }
             }
-            OblivionActivateKind::WelkyndStone | OblivionActivateKind::VarlaStone => {}
             OblivionActivateKind::Pickpocket => {
                 stealth.pickpocket_cooldowns.clear_expired(current_day);
                 if stealth

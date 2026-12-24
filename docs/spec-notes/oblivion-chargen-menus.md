@@ -28,6 +28,10 @@ script_hud and chargen, and fnv-game game and oblivion_scripts. The
 - [design] When quest messages are enabled, a TES4 journal update uses a
   blocking, single-button box if `modal_message_boxes` is on and
   `answer_ok_boxes` is off. Otherwise it uses a five-second corner notice.
-  The winning quest supplies the title and log. The engine supplies the
-  "Quest Updated" prefix and "Continue" label as UI wording. This
-  acknowledgement is separate from script choices with multiple replies.
+  Oblivion journal updates now default to blocking parchment modal boxes
+  (`modal_message_boxes = true`, `answer_ok_boxes = false`), replacing
+  `main`'s corner notices. The winning quest supplies the title and log, and
+  the engine supplies the "Quest Updated" prefix and "Continue" label as UI
+  wording. Journal boxes use the non-script `journal:<quest>` owner
+  namespace (excluded from `unread_box_replies`), so pressing "Continue"
+  never populates `GetButtonPressed` for a later script choice.
