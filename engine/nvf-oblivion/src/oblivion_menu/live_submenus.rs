@@ -49,7 +49,7 @@ use fnv_game::oblivion_rpg::{MasteryTier, OblivionAttribute, OblivionSkill};
 use fnv_game::oblivion_scripts::GOLD_001;
 use fnv_game::oblivion_systems::{
     award_speechcraft_xp, resolve_arrest, ArrestChoice, ArrestOutcome, NpcPersonality,
-    PersuasionAction, PersuasionWheel, ReactionLevel, MAX_TRAINING_PER_LEVEL,
+    PersuasionAction, PersuasionWheel, ReactionLevel,
 };
 use fnv_sim::forms::ItemKind;
 use fnv_sim::FormId;
@@ -249,70 +249,109 @@ fn build_training_live(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TrainingQuote {
+    skill: OblivionSkill,
+    current_skill: u8,
+    trainer_max: u8,
+    cost: i32,
+    used_sessions: u8,
+    max_sessions: u8,
+}
+
+fn training_quote(
+    tr: &TrainingLive,
+    current_skill: Option<u8>,
+    used_sessions: u8,
+    train_g: TrainingAndLuckGmsts,
+) -> Option<TrainingQuote> {
+    let (true, Some(skill), Some(trainer_max)) = (tr.offers_training, tr.skill, tr.trainer_max) else {
+        return None;
+    };
+    let current_skill = current_skill?;
+    let max_sessions = train_g.trainings_per_level.clamp(1, u8::MAX as u32) as u8;
+    let cost = uesp_training_cost_with_gmst(current_skill, train_g).max(0);
+    Some(TrainingQuote {
+        skill,
+        current_skill,
+        trainer_max,
+        cost,
+        used_sessions,
+        max_sessions,
+    })
+}
+
 fn apply_train_now<'g, 'w>(
     tr: &mut TrainingLive,
     game: Option<&mut fnv_game::Game<'g>>,
     world: Option<&mut fnv_sim::World<'w>>,
     train_g: TrainingAndLuckGmsts,
 ) -> OblivionUiSfx {
-    let (true, Some(skill), Some(trainer_max)) = (tr.offers_training, tr.skill, tr.trainer_max) else {
+    if !tr.offers_training || tr.skill.is_none() || tr.trainer_max.is_none() {
         if let Some(g) = game {
             g.oblivion_scripts.service_refusal_reason = 3;
         }
         tr.status = Some("This NPC does not offer training.".to_string());
         return OblivionUiSfx::MenuCancel;
-    };
+    }
     let (Some(g), Some(w)) = (game, world) else {
         return OblivionUiSfx::MenuCancel;
     };
     let used = g.oblivion_scripts.training_sessions_this_level;
-    let max_train = train_g.trainings_per_level.clamp(1, u8::MAX as u32) as u8;
-    if used >= max_train {
-        g.oblivion_scripts.service_refusal_reason = 3;
-        tr.status = Some(format!("Training cap reached ({used}/{max_train} this level)"));
-        return OblivionUiSfx::MenuCancel;
-    }
-    let Some(obl) = g.player.oblivion.as_ref() else {
+    let current_skill = tr
+        .skill
+        .and_then(|skill| g.player.oblivion.as_ref().map(|obl| obl.skill(skill)));
+    let Some(quote) = training_quote(tr, current_skill, used, train_g) else {
         return OblivionUiSfx::MenuCancel;
     };
-    let cur = obl.skill(skill);
-    if cur >= trainer_max {
+    if quote.used_sessions >= quote.max_sessions {
+        g.oblivion_scripts.service_refusal_reason = 3;
+        tr.status = Some(format!(
+            "Training cap reached ({}/{} this level)",
+            quote.used_sessions, quote.max_sessions
+        ));
+        return OblivionUiSfx::MenuCancel;
+    }
+    if quote.current_skill >= quote.trainer_max {
         g.oblivion_scripts.service_refusal_reason = 3;
         tr.status = Some(format!(
             "{} cannot train {} beyond {}",
             tr.trainer_name,
-            skill.name(),
-            trainer_max
+            quote.skill.name(),
+            quote.trainer_max
         ));
         return OblivionUiSfx::MenuCancel;
     }
-    let cost = uesp_training_cost_with_gmst(cur, train_g);
-    let have = w.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
-    if have < cost {
-        g.oblivion_scripts.service_refusal_reason = 1;
-        tr.status = Some(format!("Need {cost}g (have {have}g)"));
-        return OblivionUiSfx::MenuCancel;
-    }
-    if w.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok() != Some(cost) {
-        g.oblivion_scripts.service_refusal_reason = 1;
-        tr.status = Some("Gold payment failed; training cancelled.".to_string());
-        return OblivionUiSfx::MenuCancel;
+    if quote.cost > 0 {
+        let have = w.item_count(FormId::PLAYER_REF, GOLD_001).unwrap_or(0);
+        if have < quote.cost {
+            g.oblivion_scripts.service_refusal_reason = 1;
+            tr.status = Some(format!("Need {}g (have {have}g)", quote.cost));
+            return OblivionUiSfx::MenuCancel;
+        }
+        if w.remove_item(FormId::PLAYER_REF, GOLD_001, quote.cost).ok() != Some(quote.cost) {
+            g.oblivion_scripts.service_refusal_reason = 1;
+            tr.status = Some("Gold payment failed; training cancelled.".to_string());
+            return OblivionUiSfx::MenuCancel;
+        }
     }
     if let Some(obl) = g.player.oblivion.as_mut() {
-        let idx = skill.index();
+        let idx = quote.skill.index();
         obl.skills[idx] = obl.skills[idx].saturating_add(1).min(100);
-        let gov = skill.governing_attribute().index();
+        let gov = quote.skill.governing_attribute().index();
         obl.level_attr_skill_ups[gov] = obl.level_attr_skill_ups[gov].saturating_add(1);
-        if obl.is_major_skill(skill) {
+        if obl.is_major_skill(quote.skill) {
             obl.major_skill_ups_since_level = obl.major_skill_ups_since_level.saturating_add(1);
         }
-        g.oblivion_scripts.training_sessions_this_level = used.saturating_add(1);
+        g.oblivion_scripts.training_sessions_this_level = quote.used_sessions.saturating_add(1);
         g.oblivion_scripts.service_refusal_reason = 0;
         tr.status = Some(format!(
-            "Trained {} to {} for {cost}g ({}/{max_train})",
-            skill.name(),
+            "Trained {} to {} for {}g ({}/{})",
+            quote.skill.name(),
             obl.skills[idx],
-            g.oblivion_scripts.training_sessions_this_level
+            quote.cost,
+            g.oblivion_scripts.training_sessions_this_level,
+            quote.max_sessions
         ));
     }
     OblivionUiSfx::SkillUpChime
@@ -323,26 +362,33 @@ fn training_card_content(
     cur_skill: Option<u8>,
     player_gold: u32,
     used: u8,
+    train_g: TrainingAndLuckGmsts,
 ) -> (Vec<(String, f32, Color)>, bool) {
-    let (true, Some(skill), Some(trainer_max)) = (tr.offers_training, tr.skill, tr.trainer_max) else {
+    let Some(quote) = training_quote(tr, cur_skill, used, train_g) else {
         return (Vec::new(), false);
     };
-    let cur = cur_skill.unwrap_or(25);
-    let cost = uesp_training_cost(cur);
     (
         vec![
             (
-                format!("Skill: {} (Current: {cur} / Trainer Max: {trainer_max})", skill.name()),
+                format!(
+                    "Skill: {} (Current: {} / Trainer Max: {})",
+                    quote.skill.name(),
+                    quote.current_skill,
+                    quote.trainer_max
+                ),
                 15.0,
                 INK_DARK,
             ),
             (
-                format!("Cost: {cost}g (10 x Effective Skill)   |   Your Gold: {player_gold}g"),
+                format!("Cost: {}g   |   Your Gold: {player_gold}g", quote.cost),
                 14.0,
                 MAGICKA_BLUE,
             ),
             (
-                format!("Sessions this level: {used} / {MAX_TRAINING_PER_LEVEL}"),
+                format!(
+                    "Sessions this level: {} / {}",
+                    quote.used_sessions, quote.max_sessions
+                ),
                 13.5,
                 INK_MUTED,
             ),
@@ -3437,6 +3483,9 @@ fn draw_submenu_overlay(
                 );
             }
             ActiveOblivionSubmenu::Training(tr) => {
+                let train_g = gmsts
+                    .as_deref()
+                    .map_or_else(|| OblivionGmsts::default().training_and_luck(), OblivionGmsts::training_and_luck);
                 let (cur_skill, used) = script
                     .as_deref()
                     .and_then(|s| s.rt.as_ref())
@@ -3446,7 +3495,7 @@ fn draw_submenu_overlay(
                             .and_then(|skill| rt.game.player.oblivion.as_ref().map(|o| o.skill(skill)));
                         (sk, rt.game.oblivion_scripts.training_sessions_this_level)
                     });
-                let (lines, can_train) = training_card_content(tr, cur_skill, player_gold, used);
+                let (lines, can_train) = training_card_content(tr, cur_skill, player_gold, used, train_g);
                 let train_buttons = [("Train (+1)", SubmenuAction::TrainNow), ("Exit", SubmenuAction::Close)];
                 let exit_buttons = [("Exit", SubmenuAction::Close)];
                 let buttons: &[(&str, SubmenuAction)] = if can_train { &train_buttons } else { &exit_buttons };
@@ -4077,6 +4126,7 @@ mod tests {
         let skill_none_id = 0x0000_7302u32;
         let cap_zero_id = 0x0000_7303u32;
         let npcs = [
+            rec(b"NPC_", FormId::PLAYER_BASE.0, &sub(b"EDID", b"Player\0")),
             rec(b"NPC_", skill_zero_id, &aidt(fnv_game::services::TRAINING, 0, 40)),
             rec(b"NPC_", skill_none_id, &aidt(fnv_game::services::TRAINING, 255, 70)),
             rec(b"NPC_", cap_zero_id, &aidt(fnv_game::services::TRAINING, 4, 0)),
@@ -4107,36 +4157,77 @@ mod tests {
 
         let mut sim_world = fnv_sim::World::new(&forms, &refs, Default::default());
         sim_world.add_item(FormId::PLAYER_REF, GOLD_001, 500).unwrap();
-        let train_g = OblivionGmsts::default().training_and_luck();
+        let positive_g = TrainingAndLuckGmsts {
+            trainings_per_level: 3,
+            training_cost_mult: 7.5,
+            luck_skill_base: 50,
+            luck_skill_mult: 0.4,
+        };
+        let alternate_g = TrainingAndLuckGmsts {
+            trainings_per_level: 4,
+            training_cost_mult: 12.0,
+            luck_skill_base: 50,
+            luck_skill_mult: 0.4,
+        };
+        let zero_g = OblivionGmsts::default().training_and_luck();
 
         for incomplete_ref in [none_ref_a, none_ref_b, cap_zero_ref] {
             let mut tr = build_training_live(Some(&game), incomplete_ref, "Trainer".to_string());
             assert!(!tr.offers_training);
             assert_eq!(tr.skill, None);
             assert_eq!(tr.trainer_max, None);
-            let (lines, can_train) = training_card_content(&tr, Some(25), 500, 0);
+            let (lines, can_train) = training_card_content(&tr, Some(25), 500, 0, positive_g);
             assert!(lines.is_empty(), "incomplete trainer must not display fabricated skill row");
             assert!(!can_train);
-            let sfx = apply_train_now(&mut tr, Some(&mut game), Some(&mut sim_world), train_g);
+            let sfx = apply_train_now(&mut tr, Some(&mut game), Some(&mut sim_world), positive_g);
             assert!(matches!(sfx, OblivionUiSfx::MenuCancel));
             assert_eq!(sim_world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap(), 500);
             assert_eq!(game.player.oblivion.as_ref().unwrap().skills, skills_before);
         }
 
-        // Valid skill index 0 must still be offered, displayed, and trainable.
+        // Valid skill index 0 displays and debits the exact loaded-GMST price & session cap.
         let mut tr_zero = build_training_live(Some(&game), valid_ref, "Armorer".to_string());
         assert!(tr_zero.offers_training);
         assert_eq!(tr_zero.skill, Some(OblivionSkill::ALL[0]));
         assert_eq!(tr_zero.trainer_max, Some(40));
         let skill_before = game.player.oblivion.as_ref().unwrap().skill(OblivionSkill::ALL[0]);
-        let expected_cost = uesp_training_cost_with_gmst(skill_before, train_g);
-        let (lines, can_train) = training_card_content(&tr_zero, Some(skill_before), 500, 0);
-        assert!(can_train);
-        assert!(!lines.is_empty());
-        let sfx = apply_train_now(&mut tr_zero, Some(&mut game), Some(&mut sim_world), train_g);
+        let quote_1 = training_quote(&tr_zero, Some(skill_before), 0, positive_g).unwrap();
+        assert_eq!(quote_1.cost, 150);
+        assert_eq!(quote_1.max_sessions, 3);
+        let (lines_1, can_train_1) = training_card_content(&tr_zero, Some(skill_before), 500, 0, positive_g);
+        assert!(can_train_1);
+        assert!(lines_1[1].0.contains("Cost: 150g"));
+        assert!(lines_1[2].0.contains("0 / 3"));
+        let sfx = apply_train_now(&mut tr_zero, Some(&mut game), Some(&mut sim_world), positive_g);
         assert!(matches!(sfx, OblivionUiSfx::SkillUpChime));
         assert_eq!(game.player.oblivion.as_ref().unwrap().skill(OblivionSkill::ALL[0]), skill_before + 1);
-        assert_eq!(sim_world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap(), 500 - expected_cost);
+        assert_eq!(sim_world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap(), 350);
+
+        // Changing loaded GMST rate updates BOTH displayed price and debited amount identically.
+        let skill_mid = game.player.oblivion.as_ref().unwrap().skill(OblivionSkill::ALL[0]);
+        let quote_2 = training_quote(&tr_zero, Some(skill_mid), 1, alternate_g).unwrap();
+        assert_eq!(quote_2.cost, 252);
+        assert_eq!(quote_2.max_sessions, 4);
+        let (lines_2, can_train_2) = training_card_content(&tr_zero, Some(skill_mid), 350, 1, alternate_g);
+        assert!(can_train_2);
+        assert!(lines_2[1].0.contains("Cost: 252g"));
+        assert!(lines_2[2].0.contains("1 / 4"));
+        let sfx_2 = apply_train_now(&mut tr_zero, Some(&mut game), Some(&mut sim_world), alternate_g);
+        assert!(matches!(sfx_2, OblivionUiSfx::SkillUpChime));
+        assert_eq!(game.player.oblivion.as_ref().unwrap().skill(OblivionSkill::ALL[0]), skill_mid + 1);
+        assert_eq!(sim_world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap(), 98);
+
+        // Zero/missing GMST control: cost == 0 must not call remove_item(0) and must match display.
+        game.oblivion_scripts.training_sessions_this_level = 0;
+        let skill_free = game.player.oblivion.as_ref().unwrap().skill(OblivionSkill::ALL[0]);
+        let (lines_z, can_train_z) = training_card_content(&tr_zero, Some(skill_free), 98, 0, zero_g);
+        assert!(can_train_z);
+        assert!(lines_z[1].0.contains("Cost: 0g"));
+        assert!(lines_z[2].0.contains("0 / 1"));
+        let sfx_z = apply_train_now(&mut tr_zero, Some(&mut game), Some(&mut sim_world), zero_g);
+        assert!(matches!(sfx_z, OblivionUiSfx::SkillUpChime));
+        assert_eq!(game.player.oblivion.as_ref().unwrap().skill(OblivionSkill::ALL[0]), skill_free + 1);
+        assert_eq!(sim_world.item_count(FormId::PLAYER_REF, GOLD_001).unwrap(), 98);
     }
 }
 

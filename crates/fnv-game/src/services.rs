@@ -386,11 +386,11 @@ mod tests {
         let zero_cap_id = 0x0000_7203u32;
         let class_only_id = 0x0000_7204u32;
         let class_id = 0x0000_7210u32;
-        // CLAS.DATA (48 bytes): primary(2*4=8), spec(4), major(7*4=28), flags(4), services(4), teaches(1), max_lvl(1), pad(2)
-        let mut clas_data = [0u8; 48];
-        clas_data[40..44].copy_from_slice(&TRAINING.to_le_bytes());
-        clas_data[44] = 3;
-        clas_data[45] = 70;
+        // CLAS.DATA (52 bytes): primary(2*4=8), spec(4), major(7*4=28), flags(4), services(4), teaches(1), max_lvl(1), pad(2)
+        let mut clas_data = [0u8; 52];
+        clas_data[44..48].copy_from_slice(&TRAINING.to_le_bytes());
+        clas_data[48] = 3;
+        clas_data[49] = 70;
         let clas_rec = rec(b"CLAS", class_id, &sub(b"DATA", &clas_data));
         let npc_with_class = {
             let mut body = sub(b"CNAM", &class_id.to_le_bytes());
@@ -417,6 +417,8 @@ mod tests {
         let table = FunctionTable::builtin().unwrap();
         let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
         let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+        assert_eq!(data.class_services.get(&FormId(class_id)), Some(&TRAINING));
+        assert_eq!(data.class_training.get(&FormId(class_id)), Some(&(Some(3), Some(70))));
         let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
         let z = world.place(FormId(skill_zero_id), None, [0.0; 3], [0.0; 3], 1).unwrap();
         let none_a = world.place(FormId(skill_none_id), None, [0.0; 3], [0.0; 3], 1).unwrap();
