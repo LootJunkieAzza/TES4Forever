@@ -16,7 +16,7 @@ use fnv_game::oblivion_living_world::{
     decode_leveled_list_with_plugin_index, evaluate_mastery_perks, fall_damage,
     horse_effective_speed, pickpocket_effective_chance, record_oblivion_skill_xp_on_game,
     resolve_leveled_list, steal_horse_bounty, stealth_alert_tier,
-    try_dismount_horse, try_mount_horse, use_varla_stone, use_welkynd_stone, tick_oblivion_vitals_guarded,
+    try_dismount_horse, try_mount_horse, tick_oblivion_vitals_guarded,
     FloraNode, HorseState,
     OblivionMovementInputs, SkillUseEvent, SneakAttackKind,
     StealthEyeInputs, StealthStatus, DEFAULT_HOURS_TO_RESPAWN_CELL,
@@ -1394,7 +1394,6 @@ fn handle_oblivion_world_activations(
     mut ref_changed: MessageWriter<RefChanged>,
     world_data: Option<Res<WorldData>>,
     sky: Option<Res<SkyState>>,
-    mut magic: Option<ResMut<OblivionMagicRuntime>>,
     player: Option<Res<Player>>,
     progression: Res<OblivionProgressionRuntime>,
 ) {
@@ -1563,62 +1562,7 @@ fn handle_oblivion_world_activations(
                     }
                 }
             }
-            OblivionActivateKind::WelkyndStone => {
-                // Remove one Welkynd Stone BEFORE granting full Magicka restoration.
-                let removed = sim
-                    .as_deref_mut()
-                    .is_some_and(|s| s.world.remove_item(FormId::PLAYER_REF, fnv_game::oblivion_chargen::MISC_WELKYND_STONE, 1).is_ok());
-                if !removed {
-                    let msg = "You carry none of these stones.".to_string();
-                    interactables.last_activated_summary = Some(msg.clone());
-                    if let Some(h) = hud.as_deref_mut() {
-                        h.show(msg);
-                    }
-                } else if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-                    let obl = rt
-                        .game
-                        .player
-                        .oblivion
-                        .get_or_insert_with(OblivionCharacterState::default);
-                    let restored = use_welkynd_stone(obl);
-                    ref_changed.write(RefChanged::new(ev.reference));
-                    let msg = format!("The stone restored {:.0} magicka", restored);
-                    interactables.last_activated_summary = Some(msg.clone());
-                    if let Some(h) = hud.as_deref_mut() {
-                        h.show(msg);
-                    }
-                }
-            }
-            OblivionActivateKind::VarlaStone => {
-                // Remove one Varla Stone BEFORE recharging, then apply to real equipped items.
-                let removed = sim
-                    .as_deref_mut()
-                    .is_some_and(|s| s.world.remove_item(FormId::PLAYER_REF, fnv_game::oblivion_chargen::MISC_VARLA_STONE, 1).is_ok());
-                if !removed {
-                    let msg = "You carry none of these stones.".to_string();
-                    interactables.last_activated_summary = Some(msg.clone());
-                    if let Some(h) = hud.as_deref_mut() {
-                        h.show(msg);
-                    }
-                } else {
-                    let mut count = 0usize;
-                    if let Some(m) = magic.as_deref_mut() {
-                        if let Some(ref mut weapon_ench) = m.equipped_weapon_enchant {
-                            let mut charges = [(weapon_ench.current_charge, weapon_ench.max_charge)];
-                            count = use_varla_stone(&mut charges);
-                            weapon_ench.current_charge = charges[0].0;
-                            m.item_charges
-                                .insert(weapon_ench.form_id, weapon_ench.current_charge);
-                        }
-                    }
-                    ref_changed.write(RefChanged::new(ev.reference));
-                    let msg = format!("The stone recharged {count} enchanted item(s)");
-                    interactables.last_activated_summary = Some(msg.clone());
-                    if let Some(h) = hud.as_deref_mut() {
-                        h.show(msg);
-                    }
-                }
-            }
+            OblivionActivateKind::WelkyndStone | OblivionActivateKind::VarlaStone => {}
             OblivionActivateKind::Pickpocket => {
                 stealth.pickpocket_cooldowns.clear_expired(current_day);
                 if stealth

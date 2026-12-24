@@ -4936,7 +4936,7 @@ impl<'a> Game<'a> {
                                 text: banner.clone(),
                                 buttons: if show_modal { vec!["Continue".into()] } else { Vec::new() },
                                 is_box: show_modal,
-                                owner: format!("quest:{q}"),
+                                owner: format!("journal:{q}"),
                             },
                         );
                         if show_modal {
@@ -4945,7 +4945,7 @@ impl<'a> Game<'a> {
                                 message: FormId(0),
                                 buttons: 1,
                                 pressed: None,
-                                owner: Some(format!("quest:{q}")),
+                                owner: Some(format!("journal:{q}")),
                                 hidden: Vec::new(),
                             };
                             self.emit(EventKind::MessageShown {
@@ -8572,7 +8572,9 @@ impl<'a> Game<'a> {
                 }
                 if let Some(callback) = self.queued_box_callbacks.remove(&q.serial) {
                     self.answered_box_callbacks.push((callback, button));
-                } else {
+                } else if !boxed.state.owner.as_deref().is_some_and(|o| o.starts_with("journal:")) {
+                    // Journal acknowledgement boxes are UI-only and never populate a
+                    // script's GetButtonPressed reply slot (or persist in saves).
                     self.unread_box_replies.insert(q.serial, BoxReply { owner: boxed.state.owner.clone(), button });
                 }
             } else if let Some(m) = self.message_box.as_mut() {

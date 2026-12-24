@@ -1037,6 +1037,43 @@ fn translated_chargen_quest_uses_configured_modal_policy() {
             g.set_front_box_button(0).unwrap();
             assert!(g.close_menu().is_some());
             assert!(g.close_menu().is_none());
+            // Clicking "Continue" on the journal update must never populate the quest
+            // script's GetButtonPressed reply slot.
+            let qctx = |opcode: u16| fnv_game::functions::Ctx {
+                unit: std::sync::Arc::from("test|journal"),
+                opcode,
+                on: None,
+                self_ref: None,
+                action_ref: None,
+                quest: Some(id),
+                inst: Some(fnv_game::game::InstKey::Quest { quest: id }),
+                in_condition: false,
+            };
+            assert_eq!(
+                g.call_function(&qctx(0x101F), &[]),
+                fnv_script::vm::Value::Num(-1.0),
+                "journal Continue must not write a quest GetButtonPressed reply"
+            );
+            // A subsequent multi-button choice box from the same quest script returns
+            // the player's exact chosen button index cleanly.
+            g.call_function(
+                &qctx(fnv_script::oblivion::OP_MESSAGE_BOX),
+                &[
+                    ArgValue::Str("Choose path".into()),
+                    ArgValue::Vars(vec![]),
+                    ArgValue::Str("Stay".into()),
+                    ArgValue::Str("Go".into()),
+                    ArgValue::Str("Hide".into()),
+                ],
+            );
+            g.set_front_box_button(2).unwrap();
+            assert!(g.close_menu().is_some());
+            assert_eq!(
+                g.call_function(&qctx(0x101F), &[]),
+                fnv_script::vm::Value::Num(2.0),
+                "quest choice box must return the chosen button index cleanly"
+            );
+            assert_eq!(g.call_function(&qctx(0x101F), &[]), fnv_script::vm::Value::Num(-1.0));
         } else {
             assert!(update.buttons.is_empty());
         }

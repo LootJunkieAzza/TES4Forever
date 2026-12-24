@@ -71,9 +71,8 @@ impl ChargenRecords {
                     {
                         continue;
                     }
-                    // [hypothesis] Male then female in AV order. Original GOG GOTY
-                    // Deluxe 1.2.0416 generic subrecord probe: equal half sums for
-                    // 10/10 playable records vs 2/10 interleaved, invariant last AV.
+                    // [documented: xEdit layout; docs/spec-notes/oblivion-records.md]
+                    // Eight base attributes for male, then eight for female, one byte each.
                     let Some(attr) = field(b"ATTR").filter(|a| a.len() == 16) else {
                         continue;
                     };
