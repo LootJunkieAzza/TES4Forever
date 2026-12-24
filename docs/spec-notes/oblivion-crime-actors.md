@@ -5,24 +5,26 @@ actor values, lockpicking, breathing and disposition, and fnv-sim capacity.
 No original-game run is claimed. Bounty amounts and jail remain unverified.
 
 - [documented] Winning `GMST` records and session overrides always take precedence.
-  Vanilla `Oblivion.esm` defines 3 of the 10 settings referenced here
+  [observed: 2006 GOG GOTY Deluxe v1.2.0416 Oblivion.esm read via generic GMST record parser]
+  `Oblivion.esm` defines 3 of the 10 settings referenced here
   (`fActorStrengthEncumbranceMult`, `fActorSwimBreathBase`, `fActorSwimBreathMult`)
   and omits 7 (`fActorSwimBreathDamage`, the five `iLockLevelMax*` thresholds, and
   `fEssentialDeathTime`). Zeroing absent settings breaks lockpicking, drowning, and
   essential-NPC recovery (and encumbrance if omitted by a plugin).
-  When a setting is omitted, fall back to its documented UESP / Construction Set Wiki
-  formula constant:
+  When a setting omitted by `Oblivion.esm` is absent, fall back to its documented UESP /
+  Construction Set Wiki formula constant; settings supplied by `Oblivion.esm` use a
+  neutral `0.0` fallback when absent from a synthetic load order:
   - Encumbrance: [Oblivion:Encumbrance](https://en.uesp.net/wiki/Oblivion:Encumbrance)
     and [FActorStrengthEncumbranceMult](https://cs.uesp.net/wiki/FActorStrengthEncumbranceMult)
     (`fActorStrengthEncumbranceMult = 5.0`; capacity = `Strength * 5`).
-  - Swimming breath and drowning:
-    [FActorSwimBreathBase](https://cs.uesp.net/wiki/FActorSwimBreathBase) (`4.0`),
-    [FActorSwimBreathMult](https://cs.uesp.net/wiki/FActorSwimBreathMult) (`0.30`),
-    and [FActorSwimBreathDamage](https://cs.uesp.net/wiki/FActorSwimBreathDamage)
-    (`DROWN_SHARE = 0.2` per second when omitted).
-    [hypothesis] Breath duration = `base + Endurance * mult` (clamped `>= 1.0 s`),
+  - Swimming breath and drowning: `fActorSwimBreathBase` and `fActorSwimBreathMult`
+    are supplied by the load order (`0.0` neutral fallback when omitted [design]);
+    [FActorSwimBreathDamage](https://cs.uesp.net/wiki/FActorSwimBreathDamage) uses
+    `DROWN_SHARE = 0.2` per second when omitted.
+    [hypothesis] Breath duration = `(base + Endurance * mult).max(0.0)`,
     and drowning damage = `dmg_share * max_health` per second.
-    [design] When an actor lacks an Endurance value, use `40.0`.
+    [design] When an actor lacks an Endurance value, use `40.0`; for the player,
+    read Endurance from `player.oblivion` when initialized (matching `CARRY_WEIGHT`).
 - [documented] Lock difficulty thresholds
   ([ILockLevelMaxVeryEasy](https://cs.uesp.net/wiki/ILockLevelMaxVeryEasy)):
   `iLockLevelMaxVeryEasy = 7`, `iLockLevelMaxEasy = 20`, `iLockLevelMaxAverage = 40`,

@@ -100,20 +100,27 @@ impl Game<'_> {
         let rate = self.tweaks.breath_regain;
         let recover = if r == FormId::PLAYER_REF && rate > 0.0 { rate } else { f32::INFINITY };
         if self.is_oblivion() {
-            // [documented: CS Wiki FActorSwimBreathBase
-            // (https://cs.uesp.net/wiki/FActorSwimBreathBase), FActorSwimBreathMult
-            // (https://cs.uesp.net/wiki/FActorSwimBreathMult), and FActorSwimBreathDamage
-            // (https://cs.uesp.net/wiki/FActorSwimBreathDamage): individual defaults 4.0,
-            // 0.30, and DROWN_SHARE (0.2) when omitted; loaded plugin settings always win.]
-            // [hypothesis: combined breath duration = (base + end * mult).max(1.0) seconds
+            // [documented: CS Wiki FActorSwimBreathDamage
+            // (https://cs.uesp.net/wiki/FActorSwimBreathDamage): default DROWN_SHARE (0.2)
+            // when omitted; loaded plugin settings always win.]
+            // `fActorSwimBreathBase` and `fActorSwimBreathMult` are supplied by the load
+            // order and use `0.0` as a neutral fallback when omitted [design].
+            // [hypothesis: combined breath duration = (base + end * mult).max(0.0) seconds
             // and drowning damage = dmg_share * max_health per second.]
             // [design: fallback Endurance 40.0 when an actor lacks an Endurance value.]
-            let end = actor::actor_value(self, r, crate::actor_values::ENDURANCE).unwrap_or(40.0) as f32;
-            let base = self.world.setting_f32("fActorSwimBreathBase").unwrap_or(4.0);
-            let mult = self.world.setting_f32("fActorSwimBreathMult").unwrap_or(0.30);
+            let obl_end = (r == FormId::PLAYER_REF)
+                .then_some(self.player.oblivion.as_ref())
+                .flatten()
+                .map(|o| f64::from(o.attribute(crate::oblivion_rpg::OblivionAttribute::Endurance)));
+            let end = match obl_end {
+                Some(v) => v as f32,
+                None => actor::actor_value(self, r, crate::actor_values::ENDURANCE).unwrap_or(40.0) as f32,
+            };
+            let base = self.world.setting_f32("fActorSwimBreathBase").unwrap_or_default();
+            let mult = self.world.setting_f32("fActorSwimBreathMult").unwrap_or_default();
             let dmg_share = self.world.setting_f32("fActorSwimBreathDamage").unwrap_or(DROWN_SHARE);
             return BreathRules {
-                seconds: (base + end * mult).max(1.0),
+                seconds: (base + end * mult).max(0.0),
                 damage: dmg_share * self.max_health(r) as f32,
                 recover,
             };

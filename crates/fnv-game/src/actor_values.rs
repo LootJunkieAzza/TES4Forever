@@ -721,11 +721,13 @@ mod tests {
         game.world.change_setting("fActorSwimBreathBase", fnv_sim::settings::Setting::Float(8.0)).unwrap();
         assert_eq!(game.breath_rules(npc_ref).seconds, 23.0);
 
-        // Vanilla Oblivion.esm defines 3 of the 10 settings (fActorStrengthEncumbranceMult,
-        // fActorSwimBreathBase, fActorSwimBreathMult) and omits the other 7
-        // (fActorSwimBreathDamage, the five iLockLevelMax* bounds, fEssentialDeathTime).
-        // With all GMSTs omitted, documented UESP/CS Wiki formula defaults keep
-        // encumbrance and drowning functional.
+        // [observed: 2006 GOG GOTY Deluxe v1.2.0416 Oblivion.esm read via generic GMST
+        // record parser] Oblivion.esm defines 3 of the 10 settings
+        // (fActorStrengthEncumbranceMult, fActorSwimBreathBase, fActorSwimBreathMult) and
+        // omits the other 7 (fActorSwimBreathDamage, the five iLockLevelMax* bounds,
+        // fEssentialDeathTime). When GMSTs are omitted, documented defaults keep
+        // encumbrance and drowning damage functional, while plugin-supplied breath
+        // base/mult fall back neutrally to 0.0.
         let mut raw_empty = header.clone();
         raw_empty.extend_from_slice(&grup(b"NPC_", &rec(b"NPC_", NPC_ID, &npc)));
         let plugins_empty = [Plugin::parse(&raw_empty, "EmptyGmst.esm".into()).unwrap()];
@@ -741,7 +743,20 @@ mod tests {
         assert_eq!(game_empty.base_actor_value(npc_empty, CARRY_WEIGHT).unwrap(), 200.0);
         assert_eq!(game_empty.world.formula_capacity(npc_empty).unwrap(), 200.0);
         let rules_empty = game_empty.breath_rules(npc_empty);
-        assert!((rules_empty.seconds - 13.0).abs() < 1e-4, "4.0 + 30 * 0.30 = 13.0s");
+        assert_eq!(rules_empty.seconds, 0.0, "absent plugin-supplied breath base/mult use neutral 0.0");
         assert!(rules_empty.damage > 0.0, "drowning must deal damage when GMST is omitted");
+
+        // Player breath reads Endurance from player.oblivion (made-up synthetic GMSTs).
+        game.world.change_setting("fActorSwimBreathBase", fnv_sim::settings::Setting::Float(6.5)).unwrap();
+        game.world.change_setting("fActorSwimBreathMult", fnv_sim::settings::Setting::Float(0.5)).unwrap();
+        let mut obl = crate::oblivion_rpg::OblivionCharacterState::default();
+        obl.set_attribute(crate::oblivion_rpg::OblivionAttribute::Endurance, 40);
+        game.player.oblivion = Some(obl);
+        let low = game.breath_rules(FormId::PLAYER_REF).seconds;
+        assert!((low - 26.5).abs() < 1e-4, "6.5 + 40 * 0.5 = 26.5, got {low}");
+        game.player.oblivion.as_mut().unwrap().set_attribute(crate::oblivion_rpg::OblivionAttribute::Endurance, 60);
+        let high = game.breath_rules(FormId::PLAYER_REF).seconds;
+        assert!((high - 36.5).abs() < 1e-4, "6.5 + 60 * 0.5 = 36.5, got {high}");
+        assert!(high > low);
     }
 }
