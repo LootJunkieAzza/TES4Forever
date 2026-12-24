@@ -290,11 +290,33 @@ pub type StanceFacts = BTreeMap<EquipClip, ClipFacts>;
 /// yet its `Weapon` track is the pose the equip clip ends in under the right hand, and
 /// hung from the left hand the bat turned end over end in the hands [observed:
 /// animation.md §9.10, owner's playtest 2026-10-16].
-pub fn mount_bones(facts: &StanceFacts, drawn_default: &str) -> (String, String) {
+/// Resolved holster and drawn attachment bones together with whether each side came from
+/// an explicit `prn:` text key on its stance clips (vs. defaulting to the other side or
+/// `drawn_default`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountResolution {
+    pub holster: String,
+    pub drawn: String,
+    pub holster_explicit: bool,
+    pub drawn_explicit: bool,
+}
+
+/// Resolve holster and drawn bones together with explicit `prn:` presence flags so callers
+/// can distinguish deliberately identical authored parents from missing clip keys.
+pub fn resolve_mount_bones(facts: &StanceFacts, drawn_default: &str) -> MountResolution {
     let last = |c: EquipClip| facts.get(&c).and_then(|f| f.last_parent().map(str::to_string));
-    let drawn = last(EquipClip::Equip).or_else(|| last(EquipClip::Aim)).unwrap_or_else(|| drawn_default.to_string());
-    let holster = last(EquipClip::Holster).or_else(|| last(EquipClip::Unequip)).unwrap_or_else(|| drawn.clone());
-    (holster, drawn)
+    let drawn_key = last(EquipClip::Equip).or_else(|| last(EquipClip::Aim));
+    let holster_key = last(EquipClip::Holster).or_else(|| last(EquipClip::Unequip));
+    let drawn_explicit = drawn_key.is_some();
+    let holster_explicit = holster_key.is_some();
+    let drawn = drawn_key.unwrap_or_else(|| drawn_default.to_string());
+    let holster = holster_key.unwrap_or_else(|| drawn.clone());
+    MountResolution { holster, drawn, holster_explicit, drawn_explicit }
+}
+
+pub fn mount_bones(facts: &StanceFacts, drawn_default: &str) -> (String, String) {
+    let r = resolve_mount_bones(facts, drawn_default);
+    (r.holster, r.drawn)
 }
 
 /// Stage of the draw cycle.
@@ -702,5 +724,26 @@ mod tests {
         assert_eq!(clip_path_oblivion(f, "2hm", EquipClip::Aim).as_deref(), Some(r"meshes\characters\_male\twohandidle.kf"));
         assert_eq!(sneak_clip_path_oblivion(f, "h2h", EquipClip::Aim).as_deref(), Some(r"meshes\characters\_male\sneakhandtohandidle.kf"));
         assert_eq!(sneak_clip_path_oblivion(f, "1hp", EquipClip::Aim), None);
+    }
+
+    #[test]
+    fn resolve_mount_bones_tracks_explicit_presence_flags() {
+        let mut both_same = StanceFacts::new();
+        both_same.insert(EquipClip::Equip, ClipFacts::from_parts(0.0, 1.0, &[(0.1, "Prn: Bip01 R Hand".into())]));
+        both_same.insert(EquipClip::Holster, ClipFacts::from_parts(0.0, 1.0, &[(0.1, "Prn: Bip01 R Hand".into())]));
+        let r = resolve_mount_bones(&both_same, "Bip01 R Hand");
+        assert_eq!((r.holster.as_str(), r.drawn.as_str()), ("Bip01 R Hand", "Bip01 R Hand"));
+        assert!(r.holster_explicit && r.drawn_explicit);
+
+        let mut missing_holster = StanceFacts::new();
+        missing_holster.insert(EquipClip::Equip, ClipFacts::from_parts(0.0, 1.0, &[(0.1, "Prn: Weapon".into())]));
+        let r2 = resolve_mount_bones(&missing_holster, "Bip01 R Hand");
+        assert_eq!((r2.holster.as_str(), r2.drawn.as_str()), ("Weapon", "Weapon"));
+        assert!(!r2.holster_explicit && r2.drawn_explicit);
+
+        let empty = StanceFacts::new();
+        let r3 = resolve_mount_bones(&empty, "Bip01 R Hand");
+        assert_eq!((r3.holster.as_str(), r3.drawn.as_str()), ("Bip01 R Hand", "Bip01 R Hand"));
+        assert!(!r3.holster_explicit && !r3.drawn_explicit);
     }
 }

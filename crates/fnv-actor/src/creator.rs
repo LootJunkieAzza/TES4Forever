@@ -19,7 +19,7 @@ use fnv_sim::FormId;
 use rand_core::RngCore;
 use serde::Serialize;
 
-use crate::facegen::Ctl;
+use crate::facegen::{Ctl, OffsetControl};
 use crate::records::{ActorForms, FaceGen};
 use crate::resolve::Look;
 
@@ -248,6 +248,8 @@ pub const CTL_PATH: &str = "facegen\\si.ctl";
 pub struct Creator {
     pub catalogue: Catalogue,
     pub sliders: [Vec<Slider>; 2],
+    /// The controls file's gender offset control (`si.ctl`), if present.
+    pub gender: Option<OffsetControl>,
     /// Why the controls file gave no sliders, if it did not.
     pub ctl_problem: Option<String>,
     /// The player record's own look (NPC_ 7), where the creator starts the first time.
@@ -259,10 +261,13 @@ impl Creator {
     /// game's archives).
     pub fn build(forms: &ActorForms, read: impl Fn(&str) -> Option<Vec<u8>>) -> Creator {
         let catalogue = Catalogue::build(forms, true);
-        let (base, ctl_problem) = match read(CTL_PATH).map(|b| Ctl::parse(&b)) {
-            Some(Ok(ctl)) => (sliders(&ctl), None),
-            Some(Err(e)) => (Vec::new(), Some(format!("{CTL_PATH}: {e}"))),
-            None => (Vec::new(), Some(format!("{CTL_PATH}: not found"))),
+        let (base, gender, ctl_problem) = match read(CTL_PATH).map(|b| Ctl::parse(&b)) {
+            Some(Ok(ctl)) => {
+                let s = sliders(&ctl);
+                (s, ctl.gender, None)
+            }
+            Some(Err(e)) => (Vec::new(), None, Some(format!("{CTL_PATH}: {e}"))),
+            None => (Vec::new(), None, Some(format!("{CTL_PATH}: not found"))),
         };
         let races: HashMap<FormId, [Option<FaceGen>; 2]> = forms.races.iter().map(|(&id, r)| (id, r.facegen.clone())).collect();
         let per_sex = |female: bool| {
@@ -282,7 +287,7 @@ impl Creator {
                 facegen: full(n.facegen.as_ref().unwrap_or(&FaceGen::default())),
             })
         });
-        Creator { catalogue, sliders, ctl_problem, player }
+        Creator { catalogue, sliders, gender, ctl_problem, player }
     }
 }
 
@@ -345,6 +350,10 @@ pub struct Catalogue {
     /// random faces and the "look like" starts: (NPC, race, female, own values).
     #[serde(skip)]
     pub faces: Vec<AuthoredFace>,
+    /// Resolved canonical head mesh path (`INDX 0`) per loaded race and sex `[male, female]`,
+    /// used to verify shared-head basis compatibility without inspecting raw filenames.
+    #[serde(skip)]
+    pub head_models: BTreeMap<FormId, [Option<String>; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -461,9 +470,23 @@ impl Catalogue {
                 head_parts: n.head_parts.clone(),
             });
         }
+        let mut head_models: BTreeMap<FormId, [Option<String>; 2]> = BTreeMap::new();
+        for (&id, r) in &forms.races {
+            let head_for = |sex: usize| {
+                r.head[sex]
+                    .iter()
+                    .find(|p| p.index == 0)
+                    .and_then(|p| p.model.as_deref())
+                    .map(crate::resolve::mesh_path)
+            };
+            let pair = [head_for(0), head_for(1)];
+            if pair[0].is_some() || pair[1].is_some() {
+                head_models.insert(id, pair);
+            }
+        }
         let mut hair_colours: Vec<([u8; 3], usize)> = counts.into_values().map(|(n, sum)| (sum.map(|s| (s / n as u64) as u8), n)).collect();
         hair_colours.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        Catalogue { races, facial_hair, brows, hair_colours, faces }
+        Catalogue { races, facial_hair, brows, hair_colours, faces, head_models }
     }
 
     pub fn race(&self, id: FormId) -> Option<&RaceChoice> {

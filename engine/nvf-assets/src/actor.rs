@@ -198,6 +198,43 @@ pub fn paired_normal_map(vfs: &fnv_vfs::Vfs, skin: bool, texture: &str, normal: 
         .or_else(|| skin_normal_map(skin, texture, |p| vfs.exists(p)))
 }
 
+/// Fill missing TES4 holster or drawn weapon mount sides from `resolve_fallback` when
+/// stance clips omit explicit `prn:` keys, while preserving deliberately identical authored
+/// parents (`holster_explicit && drawn_explicit`) and never overriding an explicit key.
+pub fn weapon_mount_pair(
+    oblivion: bool,
+    holster: String,
+    drawn: String,
+    holster_explicit: bool,
+    drawn_explicit: bool,
+    has_bone: impl Fn(&str) -> bool,
+    resolve_fallback: impl FnOnce() -> Option<(Option<&'static str>, Option<&'static str>)>,
+) -> (String, String) {
+    if !oblivion || (holster_explicit && drawn_explicit) {
+        return (holster, drawn);
+    }
+    let Some((fallback_holster, fallback_drawn)) = resolve_fallback() else {
+        return (holster, drawn);
+    };
+    let next_holster = if !holster_explicit {
+        fallback_holster
+            .filter(|b| has_bone(b))
+            .map(str::to_owned)
+            .unwrap_or(holster)
+    } else {
+        holster
+    };
+    let next_drawn = if !drawn_explicit {
+        fallback_drawn
+            .filter(|b| has_bone(b))
+            .map(str::to_owned)
+            .unwrap_or(drawn)
+    } else {
+        drawn
+    };
+    (next_holster, next_drawn)
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct PreparedPart {
     pub shapes: Vec<PartShape>,

@@ -194,6 +194,16 @@ pub const OBLIVION_HAIR_COLORS: [([u8; 3], &str); 12] = [
     ([54, 88, 118], "Deep Indigo"),
 ];
 
+/// Snapshot of the player's pre-menu appearance restored on [`OblivionChargenMenu::cancel`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct OblivionRaceSnapshot {
+    pub look: Option<fnv_game::chargen::Look>,
+    pub race: Option<FormId>,
+    pub female: Option<bool>,
+    pub extra_race: Option<FormId>,
+    pub name: Option<String>,
+}
+
 /// Active Oblivion chargen state driven by the single typed
 /// `fnv_game::oblivion_chargen` queue (`ShowClassMenu`, `ShowBirthsignMenu`,
 /// and `RaceMenu`).
@@ -229,6 +239,8 @@ pub struct OblivionChargenMenu {
     pub custom_class: Option<fnv_game::oblivion_chargen::ClassSelection>,
     /// Last validation/commit error displayed without closing the menu.
     pub last_error: Option<String>,
+    /// Pre-menu look & identity snapshot restored on [`Self::cancel`].
+    pub initial_snapshot: Option<Box<OblivionRaceSnapshot>>,
 }
 
 impl OblivionChargenMenu {
@@ -298,6 +310,13 @@ impl OblivionChargenMenu {
             draft: None,
             custom_class: None,
             last_error: None,
+            initial_snapshot: Some(Box::new(OblivionRaceSnapshot {
+                look: game.player.look.clone(),
+                race: game.player.race,
+                female: game.player.female,
+                extra_race: game.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race),
+                name: game.player.name.clone(),
+            })),
         }
     }
 
@@ -362,33 +381,65 @@ impl OblivionChargenMenu {
         let hair_color = Some(
             OBLIVION_HAIR_COLORS[self.hair_color_idx % OBLIVION_HAIR_COLORS.len()].0,
         );
-        // Start from the ESM RACE FaceGen preset (`FGGS`/`FGGA`/`FGTS`) so each race keeps
-        // its authentic skin tone & facial geometry (e.g. golden Altmer, bronze Redguard),
-        // then layer the 6 interactive CharGen slider deltas on top.
-        let base_fg = creator
-            .and_then(|c| c.0.catalogue.race(race.form_id))
-            .and_then(|rc| rc.facegen[sex].as_ref());
-        let mut fggs = vec![0.0_f32; 50];
-        let mut fgga = vec![0.0_f32; 30];
-        let mut fgts = vec![0.0_f32; 50];
-        if let Some(fg) = base_fg {
-            for (dst, &src) in fggs.iter_mut().zip(fg.fggs.iter()) {
-                *dst = src as f32;
-            }
-            for (dst, &src) in fgga.iter_mut().zip(fg.fgga.iter()) {
-                *dst = src as f32;
-            }
-            for (dst, &src) in fgts.iter_mut().zip(fg.fgts.iter()) {
-                *dst = src as f32;
+        // Compute the immutable per-(race, sex) own-delta baseline from loaded data (exact
+        // cohort median or compatible paired `si.ctl` gender contrast; neutral zero when no
+        // evidence exists). NEVER copy `RACE.facegen` into `look` — `fnv_actor::resolve`
+        // adds `RACE.facegen` once at draw time.
+        let mut own = creator
+            .map(|c| {
+                fnv_actor::oblivion_facegen::default_oblivion_face_delta(
+                    &c.0.catalogue,
+                    race.form_id,
+                    self.female,
+                    c.0.gender.as_ref(),
+                )
+            })
+            .unwrap_or_else(|| fnv_actor::records::FaceGen {
+                fggs: vec![0.0; fnv_actor::oblivion_facegen::OBLIVION_FGGS_COUNT],
+                fgga: vec![0.0; fnv_actor::oblivion_facegen::OBLIVION_FGGA_COUNT],
+                fgts: vec![0.0; fnv_actor::oblivion_facegen::OBLIVION_FGTS_COUNT],
+            });
+        // Apply non-zero interactive sliders strictly through loaded `si.ctl` slider
+        // controls (never writing hardcoded raw coefficient indices; unsupported sliders
+        // are left disabled).
+        if let Some(c) = creator {
+            let race_fg = c
+                .0
+                .catalogue
+                .race(race.form_id)
+                .and_then(|rc| rc.facegen[sex].as_ref());
+            let sliders = &c.0.sliders[sex];
+            let find_slider = |slot: usize| -> Option<&fnv_actor::creator::Slider> {
+                match slot {
+                    0 => sliders
+                        .iter()
+                        .find(|s| s.label.eq_ignore_ascii_case(fnv_actor::creator::AGE_LABEL)),
+                    1 => sliders.iter().find(|s| s.group.eq_ignore_ascii_case("Skin")),
+                    2 => sliders.iter().find(|s| s.group.eq_ignore_ascii_case("Brow")),
+                    3 => sliders.iter().find(|s| s.group.eq_ignore_ascii_case("Jaw")),
+                    4 => sliders.iter().find(|s| s.group.eq_ignore_ascii_case("Nose")),
+                    5 => sliders.iter().find(|s| s.group.eq_ignore_ascii_case("Cheeks")),
+                    _ => None,
+                }
+            };
+            for (slot, &delta) in self.face_sliders.iter().enumerate() {
+                if !delta.is_finite() || delta.abs() <= 1e-6 {
+                    continue;
+                }
+                let Some(slider) = find_slider(slot) else {
+                    continue;
+                };
+                let (lo, hi) = slider.range;
+                if hi > lo && lo.is_finite() && hi.is_finite() {
+                    let cur = slider.value(&own, race_fg);
+                    let target = (cur + f64::from(delta) * 0.5 * (hi - lo)).clamp(lo, hi);
+                    slider.set(&mut own, race_fg, target);
+                }
             }
         }
-        fgts[0] += self.face_sliders[0] * 1.4; // Complexion / age texture
-        fgts[1] += self.face_sliders[1] * 1.4; // Skin tone
-        fggs[0] += self.face_sliders[0] * 0.9; // Age shape
-        fggs[4] += self.face_sliders[2] * 1.6; // Brow ridge
-        fggs[8] += self.face_sliders[3] * 1.6; // Jaw width
-        fggs[12] += self.face_sliders[4] * 1.6; // Nose bridge
-        fggs[16] += self.face_sliders[5] * 1.6; // Cheekbones
+        let fggs: Vec<f32> = own.fggs.iter().map(|&v| v as f32).collect();
+        let fgga: Vec<f32> = own.fgga.iter().map(|&v| v as f32).collect();
+        let fgts: Vec<f32> = own.fgts.iter().map(|&v| v as f32).collect();
 
         let look = fnv_game::chargen::Look {
             race: race.form_id,
@@ -507,9 +558,22 @@ impl OblivionChargenMenu {
         res
     }
 
-    /// Cancels the active Oblivion chargen menu without mutating `game`.
+    /// Cancels the active Oblivion chargen menu, restoring the pre-menu look and identity.
     pub fn cancel(&mut self, game: &mut Game<'_>) {
-        let _ = game;
+        if self.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu {
+            if let Some(snap) = &self.initial_snapshot {
+                game.player.look = snap.look.clone();
+                game.player.race = snap.race;
+                game.player.female = snap.female;
+                game.player.name = snap.name.clone();
+                if let Some(race) = snap.extra_race {
+                    game.extra.entry(FormId::PLAYER_REF).or_default().race = Some(race);
+                } else if let Some(extra) = game.extra.get_mut(&FormId::PLAYER_REF) {
+                    extra.race = None;
+                }
+                game.other.jip14.update_player_3d = true;
+            }
+        }
         self.last_error = None;
     }
 }

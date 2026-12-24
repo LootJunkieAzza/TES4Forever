@@ -113,6 +113,18 @@ pub fn sibling(model: &str, ext: &str) -> String {
     }
 }
 
+/// Canonical FaceGen `.egt` sibling path for a head or (on TES4) ear part, shared by
+/// read-ahead prefetch/offset caching and actor spawn tinting so both use one exact key.
+pub fn head_part_egt_path(role: &str, model: &str, tes4: bool) -> Option<String> {
+    if role == "head:head" {
+        Some(sibling(model, "egt"))
+    } else if tes4 && role == "head:ears" {
+        fnv_actor::oblivion_facegen::oblivion_ear_egt_path(model)
+    } else {
+        None
+    }
+}
+
 /// The FaceGen file of one shape of a model: `meshes\a\hairbun.nif`, shape `NoHat` →
 /// `meshes\a\hairbunnohat.<ext>` [observed: the hair models, actors.md §4.3].
 pub fn shape_sibling(model: &str, shape: &str, ext: &str) -> String {
@@ -238,6 +250,11 @@ impl FaceGenCache {
     /// a material with [`Self::tinted`].
     pub fn face_offset(&mut self, ctx: &mut ActorCtx, model: &str, fgts: &[f64]) -> Option<Handle<Image>> {
         self.offset(ctx, false, sibling(model, "egt"), fgts)
+    }
+
+    /// Face or TES4 ear offset using the canonical `.egt` path from [`head_part_egt_path`].
+    pub fn head_part_offset(&mut self, ctx: &mut ActorCtx, egt: &str, fgts: &[f64]) -> Option<Handle<Image>> {
+        self.offset(ctx, false, egt.to_string(), fgts)
     }
 
     /// An NPC's body skin offset: the race's "Upper Body Texture" `.egt` (`egt`, archive

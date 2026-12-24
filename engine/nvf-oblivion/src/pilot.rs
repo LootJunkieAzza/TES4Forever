@@ -685,6 +685,7 @@ fn pilot_auto_confirm_leaves_real_player_chargen_open() {
         draft: None,
         custom_class: None,
         last_error: None,
+        initial_snapshot: None,
     };
     menus.open = Some(OpenMenu::Oblivion(card));
     app.insert_resource(menus);

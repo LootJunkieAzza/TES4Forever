@@ -158,9 +158,13 @@ fn plan_wearing(world: &ActorWorld, sim: Option<&fnv_sim::World<'_>>, equipment:
         let body = if a.female { Body::Female } else { Body::Male };
         let mut facegen = Vec::new();
         if world.facegen_enabled {
-            use crate::facegen::sibling;
+            use crate::facegen::{head_part_egt_path, sibling};
             facegen.extend(a.parts.iter().map(|p| sibling(&p.model, "egm")));
-            facegen.extend(a.parts.iter().filter(|p| p.role == "head:head").map(|p| sibling(&p.model, "egt")));
+            facegen.extend(
+                a.parts
+                    .iter()
+                    .filter_map(|p| head_part_egt_path(&p.role, &p.model, world.actors.tes4)),
+            );
             let body_egt = a.body_egt.clone();
             facegen.extend(body_egt.iter().flat_map(|e| [Some(e.clone()), fnv_actor::resolve::hand_egt(e, true)]).flatten());
         }
@@ -239,10 +243,15 @@ impl SkinShown {
 /// face's when its shape is morphed too (`shaped`), the body's and the hands' when the
 /// race has a body `.egt` and the skin texture.
 fn offset_keys(a: &fnv_actor::resolve::Appearance, shaped: bool, fgts: &[f64], tes4: bool) -> Vec<PlanOffset> {
-    use crate::facegen::{sibling, OffsetKey};
+    use crate::facegen::{head_part_egt_path, OffsetKey};
     let mut keys = Vec::new();
     if shaped {
-        keys.extend(a.parts.iter().filter(|p| p.role == "head:head").map(|p| PlanOffset { key: OffsetKey::new(sibling(&p.model, "egt"), fgts), skin: None }));
+        keys.extend(a.parts.iter().filter_map(|p| {
+            head_part_egt_path(&p.role, &p.model, tes4).map(|egt| PlanOffset {
+                key: OffsetKey::new(egt, fgts),
+                skin: None,
+            })
+        }));
     }
     if let Some(body_egt) = a.body_egt.as_deref() {
         let hand_egt = fnv_actor::resolve::hand_egt(body_egt, true);

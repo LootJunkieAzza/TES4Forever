@@ -1215,8 +1215,9 @@ mod tests {
             brows: vec![ch(50, "EyebrowM")],
             hair_colours: vec![([75, 50, 24], 9), ([10, 10, 10], 4)],
             faces: vec![face(100, 2.0), face(101, -2.0)],
+            head_models: Default::default(),
         };
-        Arc::new(Creator { catalogue, sliders: [sliders.clone(), sliders], ctl_problem: None, player: None })
+        Arc::new(Creator { catalogue, sliders: [sliders.clone(), sliders], gender: None, ctl_problem: None, player: None })
     }
 
     fn look() -> Look {

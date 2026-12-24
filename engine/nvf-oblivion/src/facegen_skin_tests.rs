@@ -117,3 +117,181 @@ fn installed_race_only_head_and_hair_morphs() {
         hmx[0]
     );
 }
+
+#[test]
+fn racemenu_apply_live_appearance_stores_own_delta_only_and_cancel_restores_look() {
+    use fnv_actor::creator::{AuthoredFace, Catalogue, Creator, RaceChoice};
+    use fnv_actor::records::FaceGen;
+    use fnv_game::oblivion_chargen::OblivionMenuKind;
+    use fnv_sim::FormId;
+    use nvf_play::chargen::{OblivionChargenMenu, OblivionRaceEntry};
+    use nvf_play::creator::CreatorData;
+    use std::sync::Arc;
+
+    let lo = fnv_esm::LoadOrder::new(&[]).expect("empty lo");
+    let schemas = repo_root().join("schemas");
+    let schema = fnv_esm::Schema::load_dir(schemas.join("oblivion")).expect("esm schema");
+    let functions = schemas.join("script/functions.json");
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&functions).expect("read functions")).expect("json");
+    let forms = fnv_sim::FormStore::default();
+    let refs = fnv_sim::RefTable::default();
+    let mut data = fnv_game::GameData::build(
+        &lo,
+        &schema,
+        fnv_script::FunctionTable::load(&functions).expect("fn table"),
+        &json,
+        &refs,
+    );
+    data.header_format = fnv_esm::raw::HeaderFormat::Tes4;
+    let world = fnv_sim::World::new(&forms, &refs, fnv_sim::SimConfig::default());
+    let mut game = fnv_game::Game::new(&data, world, fnv_game::GameConfig::default());
+
+    let race_id = FormId(0x0000_0901);
+    let mut race_fg = FaceGen { fggs: vec![0.0; 50], fgga: vec![0.0; 30], fgts: vec![0.0; 50] };
+    race_fg.fggs[0] = 4.0;
+    race_fg.fgts[0] = 3.0;
+
+    let mut male_own = FaceGen { fggs: vec![0.0; 50], fgga: vec![0.0; 30], fgts: vec![0.0; 50] };
+    male_own.fggs[0] = -0.5;
+    male_own.fgts[0] = -0.25;
+    let mut female_own = FaceGen { fggs: vec![0.0; 50], fgga: vec![0.0; 30], fgts: vec![0.0; 50] };
+    female_own.fggs[0] = 0.75;
+    female_own.fgts[0] = 0.5;
+
+    let catalogue = Catalogue {
+        races: vec![RaceChoice {
+            id: race_id,
+            name: "Synthetic".into(),
+            edid: "Synthetic".into(),
+            hairs: [Vec::new(), Vec::new()],
+            eyes: [Vec::new(), Vec::new()],
+            default_hair: [None, None],
+            older: None,
+            facegen: [Some(race_fg.clone()), Some(race_fg.clone())],
+        }],
+        faces: vec![
+            AuthoredFace {
+                npc: FormId(0x2001),
+                preset: false,
+                name: None,
+                race: race_id,
+                female: false,
+                facegen: male_own.clone(),
+                hair: None,
+                hair_color: None,
+                eyes: None,
+                head_parts: Vec::new(),
+            },
+            AuthoredFace {
+                npc: FormId(0x2002),
+                preset: false,
+                name: None,
+                race: race_id,
+                female: true,
+                facegen: female_own.clone(),
+                hair: None,
+                hair_color: None,
+                eyes: None,
+                head_parts: Vec::new(),
+            },
+        ],
+        ..Default::default()
+    };
+    let creator = CreatorData(Arc::new(Creator {
+        catalogue,
+        sliders: [Vec::new(), Vec::new()],
+        gender: None,
+        ctl_problem: None,
+        player: None,
+    }));
+
+    let orig_look = fnv_game::chargen::Look {
+        race: FormId(0x0000_0900),
+        female: false,
+        hair: None,
+        hair_color: None,
+        eyes: None,
+        head_parts: Vec::new(),
+        fggs: vec![0.1; 50],
+        fgga: vec![0.0; 30],
+        fgts: vec![0.2; 50],
+    };
+    game.player.look = Some(orig_look.clone());
+    game.player.name = Some("Initial".into());
+
+    let mut menu = OblivionChargenMenu::open(OblivionMenuKind::RaceMenu, &game);
+    menu.races.push(OblivionRaceEntry {
+        form_id: race_id,
+        name: "Synthetic".into(),
+        base_attributes: [40; 8],
+        magicka_bonus: 0.0,
+    });
+    menu.selected_race = 0;
+
+    // Male -> Female -> Male toggle must store ONLY own delta (never adding race_fg=4.0!)
+    // and never drift across repeated toggles.
+    menu.female = false;
+    menu.apply_live_appearance(&mut game, Some(&creator));
+    let m1 = game.player.look.as_ref().expect("male look").clone();
+    assert!((m1.fggs[0] - (-0.5)).abs() < 1e-6, "male look must hold own delta, not race+own: {}", m1.fggs[0]);
+    assert!((m1.fgts[0] - (-0.25)).abs() < 1e-6);
+
+    menu.female = true;
+    menu.apply_live_appearance(&mut game, Some(&creator));
+    let f1 = game.player.look.as_ref().expect("female look").clone();
+    assert!((f1.fggs[0] - 0.75).abs() < 1e-6);
+    assert!((f1.fgts[0] - 0.5).abs() < 1e-6);
+
+    menu.female = false;
+    menu.apply_live_appearance(&mut game, Some(&creator));
+    let m2 = game.player.look.as_ref().expect("male look 2").clone();
+    assert_eq!(m1.fggs, m2.fggs, "repeated toggles must not drift");
+    assert_eq!(m1.fgts, m2.fgts);
+
+    // Cancel restores the original pre-menu look and name.
+    menu.player_name = "Changed".into();
+    menu.cancel(&mut game);
+    assert_eq!(game.player.look.as_ref(), Some(&orig_look));
+    assert_eq!(game.player.name.as_deref(), Some("Initial"));
+}
+
+#[test]
+fn weapon_mount_pair_respects_explicit_presence_and_missing_bones() {
+    use nvf_assets::actor::weapon_mount_pair;
+
+    let bones = ["SideWeapon", "Weapon", "Bip01 R Hand"];
+    let has = |n: &str| bones.contains(&n);
+
+    // 1. Deliberately identical explicit authored parents are preserved untouched.
+    assert_eq!(
+        weapon_mount_pair(true, "Bip01 R Hand".into(), "Bip01 R Hand".into(), true, true, has, || {
+            panic!("must not call fallback when both sides are explicit")
+        }),
+        ("Bip01 R Hand".into(), "Bip01 R Hand".into())
+    );
+
+    // 2. Missing holster key fills from fallback on Oblivion while keeping explicit drawn key.
+    assert_eq!(
+        weapon_mount_pair(true, "Weapon".into(), "Weapon".into(), false, true, has, || {
+            Some((Some("SideWeapon"), Some("Bip01 R Hand")))
+        }),
+        ("SideWeapon".into(), "Weapon".into())
+    );
+
+    // 3. FNV/FO3 gate leaves missing keys untouched.
+    assert_eq!(
+        weapon_mount_pair(false, "Weapon".into(), "Weapon".into(), false, false, has, || {
+            panic!("must not run on non-Oblivion")
+        }),
+        ("Weapon".into(), "Weapon".into())
+    );
+
+    // 4. Fallback naming a bone absent from skeleton keeps original parent cleanly.
+    assert_eq!(
+        weapon_mount_pair(true, "Bip01 R Hand".into(), "Bip01 R Hand".into(), false, false, has, || {
+            Some((Some("MissingBone"), Some("Weapon")))
+        }),
+        ("Bip01 R Hand".into(), "Weapon".into())
+    );
+}

@@ -1388,6 +1388,7 @@ mod tests {
         let creator = Arc::new(Creator {
             catalogue,
             sliders: [sliders.clone(), sliders],
+            gender: None,
             player: Some(look.clone()),
             ctl_problem: None,
         });

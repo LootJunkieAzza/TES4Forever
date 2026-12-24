@@ -617,10 +617,10 @@ pub fn part_uses(a: &Appearance, world: &ActorWorld, ctx: &mut ActorCtx, stats: 
             let mut cache = world.facegen.lock().expect("facegen cache");
             meshes = cache.morph(ctx, &part, &p.model, shape);
             // The face (and Oblivion ears): the head/ear texture takes
-            // the FaceGen `.egt` offset sitting beside its NIF (`head*.egt`, `ears*.egt`).
-            if p.role == "head:head" || (world.actors.tes4 && p.role == "head:ears") {
+            // the canonical FaceGen `.egt` offset sitting beside its NIF (`head*.egt`, `ears*.egt`).
+            if let Some(egt_path) = crate::facegen::head_part_egt_path(&p.role, &p.model, world.actors.tes4) {
                 let _face_span = info_span!("actor::face_tint").entered();
-                if let Some(offset) = fgts.and_then(|fgts| cache.face_offset(ctx, &p.model, fgts)) {
+                if let Some(offset) = fgts.and_then(|fgts| cache.head_part_offset(ctx, &egt_path, fgts)) {
                     for (i, _) in takes_texture.iter().enumerate().filter(|(_, &takes)| takes) {
                         if let Some(m) = cache.tinted(&mut ctx.models.materials, &materials[i], &offset) {
                             materials[i] = m;

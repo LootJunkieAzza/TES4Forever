@@ -165,6 +165,18 @@ pub fn resolve_oblivion_face_texture(
     (diffuse, fallback_normal)
 }
 
+/// Derives the canonical FaceGen `.egt` sibling path beside an Oblivion ear mesh NIF,
+/// e.g. `meshes\characters\darkelf\earsdarkelf.nif` -> `meshes\characters\darkelf\earsdarkelf.egt`.
+/// Returns `None` when the input is not a `.nif` path with a non-empty stem.
+pub fn oblivion_ear_egt_path(ear_model_path: &str) -> Option<String> {
+    let norm = ear_model_path.trim().replace('/', "\\").to_ascii_lowercase();
+    let stem = norm.strip_suffix(".nif")?;
+    if stem.is_empty() {
+        return None;
+    }
+    Some(format!("{stem}.egt"))
+}
+
 /// How an actor's `HCLR` RGB value is mapped to a hair tint multiplier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HairTintMode {
@@ -398,6 +410,223 @@ pub fn has_neutral_facegen(fg: &FaceGen) -> bool {
             .all(|v| v.is_finite() && v.abs() <= FACEGEN_NEUTRAL_EPSILON)
     };
     neutral(&fg.fggs) && neutral(&fg.fgga) && neutral(&fg.fgts)
+}
+
+/// Compute a data-driven Oblivion per-`(race, sex)` **own-delta** [`FaceGen`] (relative to
+/// `RACE.facegen`, NEVER adding `RACE.facegen` into the actor's own coefficients).
+///
+/// 1. Exact winning `(race, female)` cohort per-coordinate median across non-player
+///    [`crate::creator::Catalogue::faces`] with complete finite `FGGS` and `FGTS` channels;
+///    `FGGA` stays neutral zero.
+/// 2. When that exact cohort is absent:
+///    - If the race has distinct authored sex-specific `RACE.facegen` baselines, keep own
+///      delta neutral zero.
+///    - Otherwise, when a compatible [`crate::facegen::OffsetControl`] (`gender_ctl`) and
+///      compatible-head paired races (having both non-player male and female faces) exist,
+///      estimate the signed within-race contrast along `gender_ctl` per channel (`q(x) =
+///      offset + dot(d, race + own)` in `f64`, weighting each eligible race once, using each
+///      channel's own direction and offset). With a local opposite-sex anchor, step from that
+///      anchor by the measured contrast; with neither sex locally on a shared baseline, center
+///      symmetrically by half the contrast `[design]`. Project `own += d * (target - q(0)) /
+///      dot(d, d)` in `f64` with a non-degenerate norm guard (`1e-12`).
+/// 3. With zero compatible evidence, return a neutral zero own delta honestly (never
+///    fabricating sex-separation constants).
+pub fn default_oblivion_face_delta(
+    catalogue: &crate::creator::Catalogue,
+    race: fnv_sim::FormId,
+    female: bool,
+    gender_ctl: Option<&crate::facegen::OffsetControl>,
+) -> FaceGen {
+    let is_complete_finite = |fg: &FaceGen| -> bool {
+        fg.fggs.len() == OBLIVION_FGGS_COUNT
+            && fg.fgts.len() == OBLIVION_FGTS_COUNT
+            && fg.fggs.iter().all(|v| v.is_finite())
+            && fg.fgts.iter().all(|v| v.is_finite())
+    };
+    let median_sorted = |vals: &mut [f64]| -> f64 {
+        vals.sort_by(f64::total_cmp);
+        let mid = vals.len() / 2;
+        if vals.len() % 2 == 1 {
+            vals[mid]
+        } else {
+            0.5 * (vals[mid - 1] + vals[mid])
+        }
+    };
+
+    let exact_pool: Vec<&FaceGen> = catalogue
+        .faces
+        .iter()
+        .filter(|f| {
+            f.npc != fnv_sim::FormId::PLAYER_BASE
+                && f.race == race
+                && f.female == female
+                && is_complete_finite(&f.facegen)
+        })
+        .map(|f| &f.facegen)
+        .collect();
+
+    if !exact_pool.is_empty() {
+        let median_vec = |len: usize, pick: fn(&FaceGen) -> &[f64]| -> Vec<f64> {
+            let mut vals = Vec::with_capacity(exact_pool.len());
+            (0..len)
+                .map(|i| {
+                    vals.clear();
+                    for fg in &exact_pool {
+                        vals.push(pick(fg)[i]);
+                    }
+                    median_sorted(&mut vals)
+                })
+                .collect()
+        };
+        return FaceGen {
+            fggs: median_vec(OBLIVION_FGGS_COUNT, |f| &f.fggs),
+            fgga: vec![0.0; OBLIVION_FGGA_COUNT],
+            fgts: median_vec(OBLIVION_FGTS_COUNT, |f| &f.fgts),
+        };
+    }
+
+    let mut out = FaceGen {
+        fggs: vec![0.0; OBLIVION_FGGS_COUNT],
+        fgga: vec![0.0; OBLIVION_FGGA_COUNT],
+        fgts: vec![0.0; OBLIVION_FGTS_COUNT],
+    };
+
+    // If the race already authors distinct male/female RACE.facegen baselines, leave own
+    // delta neutral rather than layering a synthetic contrast over sex-specific baselines.
+    let target_race_choice = catalogue.race(race);
+    if let Some(rc) = target_race_choice {
+        if let (Some(m), Some(f)) = (rc.facegen[0].as_ref(), rc.facegen[1].as_ref()) {
+            if m != f {
+                return out;
+            }
+        }
+    }
+
+    let Some(ctl) = gender_ctl else {
+        return out;
+    };
+
+    let sex = usize::from(female);
+    let target_head = catalogue.head_models.get(&race).and_then(|h| h[sex].as_deref());
+    let head_compatible = |other_race: fnv_sim::FormId| -> bool {
+        let other_head = catalogue
+            .head_models
+            .get(&other_race)
+            .and_then(|h| h[sex].as_deref());
+        match (target_head, other_head) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        }
+    };
+
+    let race_channel = |rid: fnv_sim::FormId, s: usize, pick: fn(&FaceGen) -> &[f64], len: usize| -> Vec<f64> {
+        let mut v = vec![0.0; len];
+        if let Some(fg) = catalogue.race(rid).and_then(|r| r.facegen[s].as_ref()) {
+            for (dst, &src) in v.iter_mut().zip(pick(fg).iter()) {
+                *dst = sanitize_f64(src);
+            }
+        }
+        v
+    };
+
+    let project_channel = |dir: &[f32], offset: f32, pick: fn(&FaceGen) -> &[f64], len: usize| -> Vec<f64> {
+        let mut own = vec![0.0; len];
+        if dir.len() != len || !offset.is_finite() || !dir.iter().all(|d| d.is_finite()) {
+            return own;
+        }
+        let d64: Vec<f64> = dir.iter().map(|&x| f64::from(x)).collect();
+        let norm_sq: f64 = d64.iter().map(|&x| x * x).sum();
+        if !norm_sq.is_finite() || norm_sq < 1e-12 {
+            return own;
+        }
+        let off = f64::from(offset);
+        let reading = |race_vec: &[f64], own_vec: &[f64]| -> f64 {
+            let dot: f64 = d64
+                .iter()
+                .enumerate()
+                .map(|(i, &d)| d * (race_vec[i] + own_vec[i]))
+                .sum();
+            off + dot
+        };
+
+        // Group compatible non-player faces by race and sex to estimate paired within-race contrast.
+        let mut by_race: BTreeMap<fnv_sim::FormId, (Vec<f64>, Vec<f64>)> = BTreeMap::new();
+        for f in &catalogue.faces {
+            if f.npc == fnv_sim::FormId::PLAYER_BASE
+                || !is_complete_finite(&f.facegen)
+                || !head_compatible(f.race)
+            {
+                continue;
+            }
+            let r_vec = race_channel(f.race, usize::from(f.female), pick, len);
+            let q = reading(&r_vec, pick(&f.facegen));
+            if !q.is_finite() {
+                continue;
+            }
+            let entry = by_race.entry(f.race).or_default();
+            if f.female {
+                entry.1.push(q);
+            } else {
+                entry.0.push(q);
+            }
+        }
+
+        let mut paired_diffs = Vec::new();
+        for (males, females) in by_race.values_mut() {
+            if males.is_empty() || females.is_empty() {
+                continue;
+            }
+            let q_m = median_sorted(males);
+            let q_f = median_sorted(females);
+            let diff = if female { q_f - q_m } else { q_m - q_f };
+            if diff.is_finite() {
+                paired_diffs.push(diff);
+            }
+        }
+        if paired_diffs.is_empty() {
+            return own;
+        }
+        let paired_diff = median_sorted(&mut paired_diffs);
+
+        let target_race_vec = race_channel(race, sex, pick, len);
+        let cur_q = reading(&target_race_vec, &own);
+
+        // Local opposite-sex anchor if present; otherwise symmetric centering around shared baseline.
+        let mut opp_readings: Vec<f64> = catalogue
+            .faces
+            .iter()
+            .filter(|f| {
+                f.npc != fnv_sim::FormId::PLAYER_BASE
+                    && f.race == race
+                    && f.female != female
+                    && is_complete_finite(&f.facegen)
+            })
+            .filter_map(|f| {
+                let r_vec = race_channel(race, usize::from(f.female), pick, len);
+                let q = reading(&r_vec, pick(&f.facegen));
+                q.is_finite().then_some(q)
+            })
+            .collect();
+
+        let target_q = if !opp_readings.is_empty() {
+            median_sorted(&mut opp_readings) + paired_diff
+        } else {
+            cur_q + 0.5 * paired_diff
+        };
+
+        let step = (target_q - cur_q) / norm_sq;
+        if step.is_finite() {
+            for (dst, &d) in own.iter_mut().zip(d64.iter()) {
+                *dst = d * step;
+            }
+        }
+        own
+    };
+
+    out.fggs = project_channel(&ctl.shape, ctl.shape_offset, |f| &f.fggs, OBLIVION_FGGS_COUNT);
+    out.fgts = project_channel(&ctl.texture, ctl.texture_offset, |f| &f.fgts, OBLIVION_FGTS_COUNT);
+    out
 }
 
 /// One sampled `.lip` channel weight supplied by a caller outside `fnv-actor`.
@@ -909,5 +1138,162 @@ mod tests {
             r"sound\voice\oblivion.esm\imperial\line_1.lip"
         );
         assert_eq!(lip_path_for_voice(""), "");
+    }
+
+    #[test]
+    fn oblivion_ear_egt_path_normalizes_and_rejects_non_nif() {
+        assert_eq!(
+            oblivion_ear_egt_path(r"Meshes/Characters/DarkElf/EarsDarkElfM.NIF").as_deref(),
+            Some(r"meshes\characters\darkelf\earsdarkelfm.egt")
+        );
+        assert_eq!(
+            oblivion_ear_egt_path(r"meshes\characters\darkelf\earsdarkelff.nif").as_deref(),
+            Some(r"meshes\characters\darkelf\earsdarkelff.egt")
+        );
+        assert_eq!(oblivion_ear_egt_path(r"textures\characters\ears.dds"), None);
+        assert_eq!(oblivion_ear_egt_path(".nif"), None);
+    }
+
+    #[test]
+    fn default_oblivion_face_delta_uses_exact_cohort_and_paired_ctl_without_fabrication() {
+        use crate::creator::{AuthoredFace, Catalogue, RaceChoice};
+        use crate::facegen::OffsetControl;
+        use fnv_sim::FormId;
+
+        let make_fg = |s0: f64, s1: f64, t0: f64, t1: f64| {
+            let mut fggs = vec![0.0; OBLIVION_FGGS_COUNT];
+            let mut fgts = vec![0.0; OBLIVION_FGTS_COUNT];
+            fggs[0] = s0;
+            fggs[1] = s1;
+            fgts[0] = t0;
+            fgts[1] = t1;
+            FaceGen { fggs, fgga: vec![0.25; OBLIVION_FGGA_COUNT], fgts }
+        };
+        let make_race = |id: u32, fg: Option<FaceGen>| RaceChoice {
+            id: FormId(id),
+            name: format!("Race{id}"),
+            edid: format!("Race{id}"),
+            hairs: [Vec::new(), Vec::new()],
+            eyes: [Vec::new(), Vec::new()],
+            default_hair: [None, None],
+            older: None,
+            facegen: [fg.clone(), fg],
+        };
+        let make_face = |npc: u32, race: u32, female: bool, fg: FaceGen| AuthoredFace {
+            npc: FormId(npc),
+            preset: false,
+            name: None,
+            race: FormId(race),
+            female,
+            facegen: fg,
+            hair: None,
+            hair_color: None,
+            eyes: None,
+            head_parts: Vec::new(),
+        };
+
+        // 1. Zero-evidence empty catalogue stays strictly neutral (no fabricated sex constants).
+        let empty = Catalogue::default();
+        assert!(has_neutral_facegen(&default_oblivion_face_delta(&empty, FormId(0x900), true, None)));
+        assert!(has_neutral_facegen(&default_oblivion_face_delta(&empty, FormId(0x900), false, None)));
+
+        // 2. Exact cohort median excludes PLAYER_BASE, averages even counts, keeps FGGA neutral,
+        //    and NEVER adds RACE.facegen into the returned own delta.
+        let race_base = make_fg(5.0, 0.0, 4.0, 0.0);
+        let mut cat = Catalogue {
+            races: vec![
+                make_race(0x100, Some(race_base.clone())),
+                make_race(0x200, Some(make_fg(0.0, 0.0, 0.0, 0.0))),
+                make_race(0x300, Some(make_fg(0.0, 0.0, 0.0, 0.0))),
+                make_race(0x400, Some(make_fg(0.0, 0.0, 0.0, 0.0))),
+            ],
+            faces: vec![
+                // Player base outlier MUST be excluded
+                make_face(FormId::PLAYER_BASE.0, 0x100, true, make_fg(999.0, 999.0, 999.0, 999.0)),
+                // Exact cohort for (0x100, female): own median should be s0=2.0, t0=6.0
+                make_face(0x1001, 0x100, true, make_fg(1.0, 0.0, 4.0, 0.0)),
+                make_face(0x1002, 0x100, true, make_fg(3.0, 0.0, 8.0, 0.0)),
+                // Paired reference race 0x100 males (s0=-1.0, t0=-2.0) -> female-male delta = +3.0 shape, +8.0 tex
+                make_face(0x1003, 0x100, false, make_fg(-1.0, 0.0, -2.0, 0.0)),
+                // One-sex local anchor on 0x200 (only male present: s0=0.5, t0=1.0)
+                make_face(0x2001, 0x200, false, make_fg(0.5, 0.0, 1.0, 0.0)),
+                // Incompatible head race 0x400 with huge opposite contrast (must be excluded)
+                make_face(0x4001, 0x400, false, make_fg(100.0, 0.0, 100.0, 0.0)),
+                make_face(0x4002, 0x400, true, make_fg(-100.0, 0.0, -100.0, 0.0)),
+            ],
+            head_models: BTreeMap::from([
+                (FormId(0x100), [Some("shared_head.nif".into()), Some("shared_head.nif".into())]),
+                (FormId(0x200), [Some("shared_head.nif".into()), Some("shared_head.nif".into())]),
+                (FormId(0x300), [Some("shared_head.nif".into()), Some("shared_head.nif".into())]),
+                (FormId(0x400), [Some("other_head.nif".into()), Some("other_head.nif".into())]),
+            ]),
+            ..Default::default()
+        };
+
+        let exact = default_oblivion_face_delta(&cat, FormId(0x100), true, None);
+        assert!((exact.fggs[0] - 2.0).abs() < 1e-9, "exact cohort median own s0");
+        assert!((exact.fgts[0] - 6.0).abs() < 1e-9, "exact cohort median own t0");
+        assert!(exact.fgga.iter().all(|&v| v == 0.0), "FGGA stays neutral");
+
+        // 3. Absent exact cohort on 0x200 (one-sex local male anchor) with non-unit CTL vs
+        //    reversed CTL (-d) and distinct shape/texture offsets: both MUST produce the exact
+        //    same physical projection along the axis (zero hardcoded sign or norm assumption!).
+        let mut s_dir = vec![0.0_f32; OBLIVION_FGGS_COUNT];
+        let mut t_dir = vec![0.0_f32; OBLIVION_FGTS_COUNT];
+        s_dir[0] = 2.5;
+        t_dir[0] = 1.5;
+        let ctl_pos = OffsetControl {
+            shape: s_dir.clone(),
+            shape_offset: 10.0,
+            texture: t_dir.clone(),
+            texture_offset: -7.0,
+        };
+        let ctl_rev = OffsetControl {
+            shape: s_dir.iter().map(|v| -v).collect(),
+            shape_offset: -3.0,
+            texture: t_dir.iter().map(|v| -v).collect(),
+            texture_offset: 22.0,
+        };
+
+        // Absent CTL -> neutral zero.
+        assert!(has_neutral_facegen(&default_oblivion_face_delta(&cat, FormId(0x200), true, None)));
+
+        let proj_pos = default_oblivion_face_delta(&cat, FormId(0x200), true, Some(&ctl_pos));
+        let proj_rev = default_oblivion_face_delta(&cat, FormId(0x200), true, Some(&ctl_rev));
+        // Anchor male s0=0.5 + paired contrast (+3.0) => target own s0 = 3.5; t0 = 1.0 + 8.0 = 9.0
+        assert!((proj_pos.fggs[0] - 3.5).abs() < 1e-6, "pos s0={}", proj_pos.fggs[0]);
+        assert!((proj_pos.fgts[0] - 9.0).abs() < 1e-6, "pos t0={}", proj_pos.fgts[0]);
+        assert!((proj_rev.fggs[0] - proj_pos.fggs[0]).abs() < 1e-6, "reversed axis invariance s0");
+        assert!((proj_rev.fgts[0] - proj_pos.fgts[0]).abs() < 1e-6, "reversed axis invariance t0");
+
+        // 4. Neither sex locally (0x300, shared baseline): symmetric half-step (+/- 1.5 shape, +/- 4.0 tex).
+        let sym_f = default_oblivion_face_delta(&cat, FormId(0x300), true, Some(&ctl_pos));
+        let sym_m = default_oblivion_face_delta(&cat, FormId(0x300), false, Some(&ctl_pos));
+        assert!((sym_f.fggs[0] - 1.5).abs() < 1e-6);
+        assert!((sym_m.fggs[0] + 1.5).abs() < 1e-6);
+        assert!((sym_f.fgts[0] - 4.0).abs() < 1e-6);
+        assert!((sym_m.fgts[0] + 4.0).abs() < 1e-6);
+
+        // 5. Degenerate zero-norm CTL -> neutral zero.
+        let ctl_zero = OffsetControl {
+            shape: vec![0.0; OBLIVION_FGGS_COUNT],
+            shape_offset: 1.0,
+            texture: vec![0.0; OBLIVION_FGTS_COUNT],
+            texture_offset: 2.0,
+        };
+        assert!(has_neutral_facegen(&default_oblivion_face_delta(&cat, FormId(0x300), true, Some(&ctl_zero))));
+
+        // 6. Race with distinct authored male/female RACE.facegen baselines stays neutral.
+        cat.races.push(RaceChoice {
+            id: FormId(0x500),
+            name: "Distinct".into(),
+            edid: "Distinct".into(),
+            hairs: [Vec::new(), Vec::new()],
+            eyes: [Vec::new(), Vec::new()],
+            default_hair: [None, None],
+            older: None,
+            facegen: [Some(make_fg(-1.0, 0.0, 0.0, 0.0)), Some(make_fg(1.0, 0.0, 0.0, 0.0))],
+        });
+        assert!(has_neutral_facegen(&default_oblivion_face_delta(&cat, FormId(0x500), true, Some(&ctl_pos))));
     }
 }

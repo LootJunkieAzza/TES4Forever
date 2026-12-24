@@ -6,7 +6,7 @@
 
 use bevy::math::Affine3A;
 use bevy::prelude::*;
-use fnv_actor::weapon::{clip_path, mount_bones, sneak_clip_path, EquipClip, StanceFacts, WeaponAnim};
+use fnv_actor::weapon::{clip_path, resolve_mount_bones, sneak_clip_path, EquipClip, StanceFacts, WeaponAnim};
 use nvf_assets::actor::{bind_clip, ClipSource, PreparedPart, PreparedSkeleton, SpawnedActor};
 use nvf_assets::anim_play::{BlendPlayer, BoundClip, Layer};
 use nvf_play::combat::WeaponBroken;
@@ -366,7 +366,24 @@ impl Stance {
             }
         }
         let parent = skel.parents[weapon_node].and_then(|p| skel.names[p].clone()).unwrap_or_default();
-        let (holster, drawn) = mount_bones(&facts, &parent);
+        let resolved_mounts = resolve_mount_bones(&facts, &parent);
+        let (holster, drawn) = nvf_assets::actor::weapon_mount_pair(
+            oblivion && !no_weapon_node,
+            resolved_mounts.holster,
+            resolved_mounts.drawn,
+            resolved_mounts.holster_explicit,
+            resolved_mounts.drawn_explicit,
+            |name| skel.by_name.contains_key(name),
+            || {
+                let kind = oblivion_weapon_kind_for_prefix(prefix)?;
+                let h = oblivion_sheathe_mount(skel, kind, false);
+                let d = oblivion_sheathe_mount(skel, kind, true);
+                Some((
+                    h.bone_index.map(|_| h.bone_name),
+                    d.bone_index.map(|_| d.bone_name),
+                ))
+            },
+        );
         let mut bones = HashMap::new();
         let names = facts.values().flat_map(|f| f.prn.iter().map(|(_, b)| b.clone())).chain([holster.clone(), drawn.clone()]);
         for n in names {
