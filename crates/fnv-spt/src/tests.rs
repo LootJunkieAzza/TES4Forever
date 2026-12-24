@@ -425,7 +425,7 @@ fn installed_tes4_canopies() {
         for (path, record) in files {
             let name = path.rsplit(['/', '\\']).next().unwrap();
             assert!(models.insert(name.to_owned()));
-            // [observed: 2006 GOG GOTY Deluxe v1.2.0416 Oblivion.esm TREE.MODL + DLCShiveringIsles.esm TREE.MODL / Oblivion - Meshes.bsa + DLCShiveringIsles - Meshes.bsa read via generic record & BSA index readers]
+            // [observed: 2006 GOG GOTY Deluxe v1.2.0416, TREE.MODL multiplicities from Oblivion.esm via a generic record reader, recipe paths from Oblivion - Meshes.bsa and DLCShiveringIsles - Meshes.bsa via a generic BSA index reader]
             records += match name {
                 "shrubvinemaplesu.spt"
                 | "treesilverbirchforestsu.spt"
