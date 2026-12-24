@@ -4032,7 +4032,16 @@ pub fn hold_player(
     state: Res<State<PlayState>>,
     mut next: ResMut<NextState<PlayState>>,
 ) {
-    if owners.any_engine_menu_open() || crate::ExternalModalOverlay::held(external_modal.as_deref()) {
+    if owners.any_engine_menu_open()
+        || owners.in_dialogue()
+        || crate::ExternalModalOverlay::held(external_modal.as_deref())
+    {
+        return;
+    }
+    if matches!(
+        *next,
+        NextState::Pending(s) | NextState::PendingIfDifferent(s) if s != PlayState::Playing
+    ) {
         return;
     }
     let held = owners.script_menu_held();

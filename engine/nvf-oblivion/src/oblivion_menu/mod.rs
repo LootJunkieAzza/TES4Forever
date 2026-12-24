@@ -217,11 +217,69 @@ pub struct OblivionMenuCache {
     pub loaded: bool,
     pub rpg: OblivionRpgData,
     pub magic: OblivionMagicData,
+    pub(crate) custom_spells: std::collections::BTreeMap<FormId, fnv_game::oblivion_magic::SpellDef>,
+    pub(crate) custom_potions: std::collections::BTreeMap<FormId, fnv_game::oblivion_magic::PotionDef>,
+    pub(crate) custom_enchantments:
+        std::collections::BTreeMap<FormId, fnv_game::oblivion_magic::EnchantmentDef>,
+    pub(crate) base_spell_backups:
+        std::collections::BTreeMap<FormId, Option<fnv_game::oblivion_magic::SpellDef>>,
+    pub(crate) base_potion_backups:
+        std::collections::BTreeMap<FormId, Option<fnv_game::oblivion_magic::PotionDef>>,
+    pub(crate) base_enchantment_backups:
+        std::collections::BTreeMap<FormId, Option<fnv_game::oblivion_magic::EnchantmentDef>>,
 }
 
 impl OblivionMenuCache {
-    /// Merge runtime-created or post-reload custom spells, potions, and enchantments
-    /// into `self.magic` so the menu cache stays consistent with `OblivionMagicRuntime`.
+    fn restore_base_magic_winners(&mut self) {
+        for (id, orig) in std::mem::take(&mut self.base_spell_backups) {
+            match orig {
+                Some(def) => {
+                    self.magic.spells.insert(id, def);
+                }
+                None => {
+                    self.magic.spells.remove(&id);
+                }
+            }
+        }
+        for (id, orig) in std::mem::take(&mut self.base_potion_backups) {
+            match orig {
+                Some(def) => {
+                    self.magic.potions.insert(id, def);
+                }
+                None => {
+                    self.magic.potions.remove(&id);
+                }
+            }
+        }
+        for (id, orig) in std::mem::take(&mut self.base_enchantment_backups) {
+            match orig {
+                Some(def) => {
+                    self.magic.enchantments.insert(id, def);
+                }
+                None => {
+                    self.magic.enchantments.remove(&id);
+                }
+            }
+        }
+    }
+
+    fn apply_tracked_custom_defs(&mut self) {
+        for (&id, sp) in &self.custom_spells {
+            let prev = self.magic.spells.insert(id, sp.clone());
+            self.base_spell_backups.entry(id).or_insert(prev);
+        }
+        for (&id, pot) in &self.custom_potions {
+            let prev = self.magic.potions.insert(id, pot.clone());
+            self.base_potion_backups.entry(id).or_insert(prev);
+        }
+        for (&id, en) in &self.custom_enchantments {
+            let prev = self.magic.enchantments.insert(id, en.clone());
+            self.base_enchantment_backups.entry(id).or_insert(prev);
+        }
+    }
+
+    /// Add or update runtime-created custom spells, potions, and enchantments in
+    /// `self.magic` while recording pristine plugin winners for later reconciliation.
     pub fn merge_custom_defs(
         &mut self,
         spells: impl IntoIterator<Item = fnv_game::oblivion_magic::SpellDef>,
@@ -229,29 +287,49 @@ impl OblivionMenuCache {
         enchantments: impl IntoIterator<Item = fnv_game::oblivion_magic::EnchantmentDef>,
     ) {
         for sp in spells {
-            self.magic.spells.insert(sp.form_id, sp);
+            let id = sp.form_id;
+            let prev = self.magic.spells.insert(id, sp.clone());
+            self.base_spell_backups.entry(id).or_insert(prev);
+            self.custom_spells.insert(id, sp);
         }
         for pot in potions {
-            self.magic.potions.insert(pot.form_id, pot);
+            let id = pot.form_id;
+            let prev = self.magic.potions.insert(id, pot.clone());
+            self.base_potion_backups.entry(id).or_insert(prev);
+            self.custom_potions.insert(id, pot);
         }
         for en in enchantments {
-            self.magic.enchantments.insert(en.form_id, en);
+            let id = en.form_id;
+            let prev = self.magic.enchantments.insert(id, en.clone());
+            self.base_enchantment_backups.entry(id).or_insert(prev);
+            self.custom_enchantments.insert(id, en);
         }
     }
 
-    /// Replaces base plugin magic records while preserving any custom spells,
-    /// potions, and enchantments already merged (e.g. cold reload before first journal open).
-    pub(crate) fn apply_loaded_magic_data(&mut self, mut magic: OblivionMagicData) {
-        for (id, sp) in std::mem::take(&mut self.magic.spells) {
-            magic.spells.entry(id).or_insert(sp);
-        }
-        for (id, pot) in std::mem::take(&mut self.magic.potions) {
-            magic.potions.entry(id).or_insert(pot);
-        }
-        for (id, en) in std::mem::take(&mut self.magic.enchantments) {
-            magic.enchantments.entry(id).or_insert(en);
-        }
+    /// Replaces the entire custom-definition overlay against pristine plugin winners so
+    /// loading a different save (including one with no custom spells or potions) cleanly
+    /// evicts prior custom entries and restores any overridden plugin records.
+    pub fn replace_custom_defs(
+        &mut self,
+        spells: impl IntoIterator<Item = fnv_game::oblivion_magic::SpellDef>,
+        potions: impl IntoIterator<Item = fnv_game::oblivion_magic::PotionDef>,
+        enchantments: impl IntoIterator<Item = fnv_game::oblivion_magic::EnchantmentDef>,
+    ) {
+        self.restore_base_magic_winners();
+        self.custom_spells = spells.into_iter().map(|s| (s.form_id, s)).collect();
+        self.custom_potions = potions.into_iter().map(|p| (p.form_id, p)).collect();
+        self.custom_enchantments = enchantments.into_iter().map(|e| (e.form_id, e)).collect();
+        self.apply_tracked_custom_defs();
+    }
+
+    /// Replaces base plugin magic records while preserving any tracked custom spells,
+    /// potions, and enchantments already reconciled (e.g. cold reload before first journal open).
+    pub(crate) fn apply_loaded_magic_data(&mut self, magic: OblivionMagicData) {
+        self.base_spell_backups.clear();
+        self.base_potion_backups.clear();
+        self.base_enchantment_backups.clear();
         self.magic = magic;
+        self.apply_tracked_custom_defs();
     }
 
     pub fn ensure_loaded(
@@ -271,7 +349,7 @@ impl OblivionMenuCache {
             }
         }
         if let Some(rt) = magic_rt {
-            self.merge_custom_defs(
+            self.replace_custom_defs(
                 rt.custom_spells.values().cloned(),
                 rt.custom_potions.values().cloned(),
                 rt.custom_enchantments.values().cloned(),

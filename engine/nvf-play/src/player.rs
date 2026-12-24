@@ -1002,6 +1002,7 @@ type MovementContext<'w> = (
 
 type MoveGateContext<'w> = (
     Option<Res<'w, ViewDriven>>,
+    Option<Res<'w, crate::ExternalModalOverlay>>,
     Option<Res<'w, crate::codemod_p2b::CameraLayerState>>,
     Option<Res<'w, crate::codemod_p3f::Phase3fBridge>>,
     Option<Res<'w, crate::codemod_p3g::Phase3gBridge>>,
@@ -1016,12 +1017,15 @@ pub fn read_input(
     mut control: ResMut<PlayerControl>,
     mut intent: ResMut<MoveIntent>,
     mut seat: ResMut<crate::furniture::PlayerSeat>,
-    (driven, cam_layers, phase3f, phase3g): MoveGateContext<'_>,
+    (driven, external_modal, cam_layers, phase3f, phase3g): MoveGateContext<'_>,
     (held_sneak, touch_switch, touch_move, tweaks): MovementContext<'_>,
 ) {
     // All early-return paths publish neutral Jump, including a loading/arm cover.
     JUMP_HELD.store(false, std::sync::atomic::Ordering::Relaxed);
-    if *state.get() != PlayState::Playing || input.platform_capture.as_ref().is_some_and(|g| !g.allows_actions()) {
+    if *state.get() != PlayState::Playing
+        || crate::ExternalModalOverlay::held(external_modal.as_deref())
+        || input.platform_capture.as_ref().is_some_and(|g| !g.allows_actions())
+    {
         *intent = MoveIntent::default();
         return;
     }

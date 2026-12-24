@@ -61,11 +61,14 @@ Sources for `[documented]` claims:
 - Potions brewed during play and custom spells/enchantments created at altars
   live in `OblivionMagicRuntime` and `OblivionMenuCache::magic` and may have no
   base `ALCH`/`SPEL`/`ENCH` entry in `SimState::forms` `[design]`.
-- `load_oblivion_magic_hook` merges restored `custom_spells`, `custom_potions`,
-  and `custom_enchantments` into `OblivionMenuCache`, and
-  `OblivionMenuCache::ensure_loaded` preserves pre-populated custom entries and
-  merges `OblivionMagicRuntime`'s custom maps across first-open plugin loading
-  `[design]`.
+- `load_oblivion_magic_hook` (`apply_oblivion_magic_snapshot`) reconciles
+  restored `custom_spells`, `custom_potions`, and `custom_enchantments` against
+  pristine plugin winners in both `OblivionMagicRuntime::data` and
+  `OblivionMenuCache::magic` on every load (including empty snapshots), so
+  reloading from a save with custom definitions into a save without them evicts
+  the stale custom records and restores overridden plugin winners;
+  `OblivionMenuCache::ensure_loaded` preserves tracked custom records across
+  first-open plugin loading `[design]`.
 - When an inventory entry has no form-table record,
   `oblivion_menu::inventory::read_snapshot` falls back to its
   `OblivionMagicData::potions` definition (`ItemKind::Aid`, weight, value,
@@ -80,39 +83,49 @@ Sources for `[documented]` claims:
   Spell Purchase, Training, Alchemy, Spellmaking, Enchanting, Recharge, Repair,
   Text Input, Guard Arrest, Books, Scrolls) require a free visible cursor and
   paused gameplay `[design]`.
-- **Passive toast separation `[design]`:** non-interactive overlays
-  (`QuestUpdated`, `Loading`) live in `OblivionSubmenuOverlay::passive` and draw
-  on `OblivionPassiveOverlayRoot` with `Color::NONE` and `Pickable::IGNORE` (no
-  fullscreen scrim or picking theft), so a toast arriving before, after, or in
-  the same frame as an interactive submenu never displaces it or releases
-  `ExternalModalOverlay`.
-- **Scheduling and earliest blocked phase `[design]`:**
+- **Passive overlay isolation, z-order, and lifetime `[design]`:**
+  non-interactive overlays (`QuestUpdated`, `Loading`) live in
+  `OblivionSubmenuOverlay::passive` and draw on `OblivionPassiveOverlayRoot`
+  at `GlobalZIndex(111)` (strictly below interactive `OblivionSubmenuRoot` at
+  `GlobalZIndex(112)`) with `Color::NONE` and `Pickable::IGNORE` applied across
+  the entire passive root subtree. While an interactive submenu is open,
+  full-bleed `Loading` art is suppressed from spawning so it cannot obscure or
+  intercept clicks on the modal. `QuestUpdated` expires after a finite timer
+  (`PASSIVE_TOAST_DURATION_SECS`), and `Loading` clears explicitly when
+  `PlayState::Loading` ends, when `progress >= 1.0`, or on its fallback timer,
+  even when no interactive submenu is active.
+- **Scheduling and proven gates `[design]`:**
   - `ExternalModalPreInput` runs `.before(PlaySet::Input)`. Under `is_oblivion`,
     it drains pre-`Input` `OpenOblivionSubmenu` requests and publishes
-    `ExternalModalOverlay`, blocking `PlaySet::Input`, `Physics`, `Activation`,
-    `Scripts`, `oblivion_combat`, `oblivion_magic`, `npc_combat::fight`,
-    `oblivion_ai`, and `oblivion_world` on that opening frame. Under
-    `!is_oblivion`, `reset_stale_external_modal` clears any stale
-    `ExternalModalOverlay(true)` before `PlaySet::Input` so non-TES4 sessions
-    never inherit a held flag.
-  - `ExternalModalUi` runs in `PlaySet::Ui` and explicitly chains
+    `ExternalModalOverlay`, which immediately gates the proven live consumers on
+    that opening frame: `nvf_play::player::read_input` (zeroing `MoveIntent` and
+    `JUMP_HELD`), `nvf_play::player::grab_cursor` (freeing and showing the
+    cursor), `nvf_play::script::hold_player`, `nvf_play::pause::open`,
+    `nvf_oblivion::world_unheld` (`oblivion_combat`, `oblivion_magic`,
+    `oblivion_ai`), `nvforever::npc_combat::fight`, and
+    `nvforever::oblivion_world::OblivionPlayGate`. Under `!is_oblivion`,
+    `reset_stale_external_modal` clears any stale `ExternalModalOverlay(true)`
+    before `PlaySet::Input` so non-TES4 sessions never inherit a held flag.
+  - `ExternalModalUi` runs in `PlaySet::Ui` (strictly `.before(PauseOpenSet)`
+    and `.before(PauseChooseSet)`) and explicitly chains
     `forward_oblivion_altar_requests -> open_submenus -> tick_submenus -> sync_submenu_play_state -> draw_submenu_overlay`.
-    Late requests generated during `Scripts` or `Ui` publish in `PlaySet::Ui`
-    and block `npc_combat::fight` (ordered `.after(ExternalModalUi)`) and all
-    subsequent frames' `PlaySet::Input` onward (no gate can retroactively undo
-    `Input`/`Scripts` work that already completed earlier in the same frame).
+    UI-time requests generated during `Scripts` or `Ui` publish during
+    `PlaySet::Ui` and cannot retroactively block systems that already completed
+    earlier in `Input`/`Physics`/`Activation`/`Scripts` on that same frame; they
+    gate `npc_combat::fight` (ordered `.after(ExternalModalUi)`) and all gated
+    systems from the next frame's `ExternalModalPreInput` onward.
 - **Competing-owner arbitration and Escape consumption `[design]`:**
   `sync_submenu_play_state` shares `nvf_play::script::CompetingMenuOwners` with
-  `hold_player` and inspects pending `NextState<PlayState>`. It sets
-  `took_menu_state` only when transitioning from `Playing` with no competing
-  owner or pending non-`Playing` state, and refuses to transition back to
-  `Playing` on close whenever another owner (`Paused`, `Dialogue`, `ActiveMenu`,
-  `WaitMenu`, terminal, lockpick, console, recipe, repair, table games, or
-  script message box) or pending higher-priority transition holds state. When
-  `Escape` dismisses the top-layer submenu in `tick_submenus`, it clears
-  `just_pressed(KeyCode::Escape)` and `oblivion_menu::journal_keys` runs
-  `.after(ExternalModalUi)` with an `overlay.active.is_some()` guard so `Escape`
-  is consumed once at the top layer.
-- **Live consumers `[design]`:** `nvf_play::player::grab_cursor`,
-  `nvf_play::script::hold_player`, `nvf_oblivion::world_unheld`,
-  `nvforever::npc_combat::fight`, and `nvforever::oblivion_world::OblivionPlayGate`.
+  `hold_player`, and both systems honor `owners.in_dialogue()` and pending
+  non-`Playing` `NextState<PlayState>` transitions so releasing an Oblivion
+  overlay never overwrites `Paused`, `Dialogue`, waiting script message boxes,
+  or other engine menus back to `Playing`. When `Escape` dismisses the top-layer
+  submenu in `tick_submenus`, it clears `just_pressed(KeyCode::Escape)` before
+  `nvf_play::pause::open` (`PauseOpenSet`), `oblivion_pause::handle_keys`, and
+  `oblivion_menu::journal_keys` (all ordered `.after(ExternalModalUi)`), so
+  `Escape` is consumed once at the top layer.
+- **Live consumers `[design]`:** `nvf_play::player::read_input`,
+  `nvf_play::player::grab_cursor`, `nvf_play::script::hold_player`,
+  `nvf_play::pause::open`, `nvf_oblivion::world_unheld`,
+  `nvf_oblivion::oblivion_pause::handle_keys`, `nvforever::npc_combat::fight`,
+  and `nvforever::oblivion_world::OblivionPlayGate`.

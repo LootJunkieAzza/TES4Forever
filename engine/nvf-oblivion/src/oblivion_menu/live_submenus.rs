@@ -322,6 +322,13 @@ impl ActiveOblivionSubmenu {
     }
 }
 
+/// Default display duration for passive `QuestUpdated` toasts (seconds).
+pub const PASSIVE_TOAST_DURATION_SECS: f32 = 5.0;
+
+/// Fallback auto-clear duration for passive `Loading` overlays when shown outside
+/// `PlayState::Loading` (e.g. aid previews).
+pub const PASSIVE_LOADING_FALLBACK_SECS: f32 = 10.0;
+
 /// Active Oblivion modal submenu overlay resource.
 #[derive(Resource, Default)]
 pub struct OblivionSubmenuOverlay {
@@ -331,6 +338,11 @@ pub struct OblivionSubmenuOverlay {
     /// from `active` so a passive toast never overwrites an interactive modal or releases
     /// `ExternalModalOverlay` / `PlayState::Menu`.
     pub passive: Option<ActiveOblivionSubmenu>,
+    /// Remaining lifetime (seconds) for the active passive overlay before auto-cleanup.
+    pub passive_remaining_secs: Option<f32>,
+    /// Tracks whether a passive `Loading` overlay observed `PlayState::Loading` so it
+    /// clears immediately when loading ends.
+    pub passive_saw_loading_state: bool,
     pub revision: u64,
     pub passive_revision: u64,
     /// True when [`sync_submenu_play_state`] transitioned `Playing -> Menu` for this overlay.
@@ -352,7 +364,10 @@ impl OblivionSubmenuOverlay {
     }
 
     pub fn clear_passive(&mut self) {
-        if self.passive.take().is_some() {
+        let had = self.passive.take().is_some();
+        self.passive_remaining_secs = None;
+        self.passive_saw_loading_state = false;
+        if had {
             self.bump_passive();
         }
     }
@@ -482,7 +497,13 @@ fn reset_stale_external_modal(
 
 fn configure_overlay_systems(app: &mut App, gate_on_oblivion: bool) {
     app.configure_sets(Update, ExternalModalPreInput.before(nvf_play::PlaySet::Input))
-        .configure_sets(Update, ExternalModalUi.in_set(nvf_play::PlaySet::Ui));
+        .configure_sets(
+            Update,
+            ExternalModalUi
+                .in_set(nvf_play::PlaySet::Ui)
+                .before(nvf_play::pause::PauseOpenSet)
+                .before(nvf_play::pause::PauseChooseSet),
+        );
     if gate_on_oblivion {
         app.add_systems(
             Update,
@@ -1434,11 +1455,15 @@ fn open_submenus(
         let next = match req {
             OpenOblivionSubmenu::QuestUpdated(view) => {
                 overlay.passive = Some(ActiveOblivionSubmenu::QuestUpdated(view));
+                overlay.passive_remaining_secs = Some(PASSIVE_TOAST_DURATION_SECS);
+                overlay.passive_saw_loading_state = false;
                 overlay.bump_passive();
                 continue;
             }
             OpenOblivionSubmenu::Loading(view) => {
                 overlay.passive = Some(ActiveOblivionSubmenu::Loading(view));
+                overlay.passive_remaining_secs = Some(PASSIVE_LOADING_FALLBACK_SECS);
+                overlay.passive_saw_loading_state = false;
                 overlay.bump_passive();
                 continue;
             }
@@ -1680,13 +1705,15 @@ fn on_submenu_hover(
     }
 }
 
-/// Per-frame tick: Persuasion UESP live disposition decay, Esc to close, wheel/key list scroll, TextInput.
+/// Per-frame tick: passive toast/loading lifecycle, Persuasion UESP live disposition decay,
+/// Esc to close, wheel/key list scroll, TextInput.
 #[allow(clippy::too_many_arguments)]
 fn tick_submenus(
     time: Res<Time<Real>>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut wheel: MessageReader<MouseWheel>,
     mut overlay: ResMut<OblivionSubmenuOverlay>,
+    play_state: Option<Res<State<nvf_play::PlayState>>>,
     mut script: Option<ResMut<nvf_play::script::ScriptState>>,
     mut sim: Option<ResMut<nvf_play::sim::SimState>>,
     mut player: Option<ResMut<nvf_play::player::Player>>,
@@ -1695,6 +1722,42 @@ fn tick_submenus(
     play_world: Option<Res<nvf_play::PlayWorld>>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
+    let dt = time.delta_secs();
+    if let Some(passive) = overlay.passive.as_ref() {
+        let mut expire = false;
+        match passive {
+            ActiveOblivionSubmenu::Loading(view) => {
+                let cur_loading = play_state
+                    .as_deref()
+                    .is_some_and(|s| *s.get() == nvf_play::PlayState::Loading);
+                if cur_loading {
+                    overlay.passive_saw_loading_state = true;
+                } else if overlay.passive_saw_loading_state || view.progress >= 1.0 {
+                    expire = true;
+                }
+                if !expire && !cur_loading {
+                    if let Some(rem) = overlay.passive_remaining_secs.as_mut() {
+                        *rem -= dt;
+                        if *rem <= 0.0 {
+                            expire = true;
+                        }
+                    }
+                }
+            }
+            ActiveOblivionSubmenu::QuestUpdated(_) => {
+                if let Some(rem) = overlay.passive_remaining_secs.as_mut() {
+                    *rem -= dt;
+                    if *rem <= 0.0 {
+                        expire = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+        if expire {
+            overlay.clear_passive();
+        }
+    }
     if overlay.active.is_none() {
         wheel.clear();
         return;
@@ -1738,7 +1801,6 @@ fn tick_submenus(
     };
     let scroll_delta = wheel_delta + key_scroll_delta;
 
-    let dt = time.delta_secs();
     let mut changed = false;
     let mut confirm_text: Option<(TextInputTarget, String)> = None;
 
@@ -3389,6 +3451,18 @@ struct OverlayDrawRoots<'w, 's> {
     last_passive_rev: Local<'s, Option<u64>>,
 }
 
+fn mark_subtree_pickable_ignore(world: &mut World, root: Entity) {
+    let mut stack = vec![root];
+    while let Some(entity) = stack.pop() {
+        if let Some(children) = world.get::<Children>(entity) {
+            stack.extend(children.iter());
+        }
+        if let Ok(mut ec) = world.get_entity_mut(entity) {
+            ec.insert(Pickable::IGNORE);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_submenu_overlay(
     mut commands: Commands,
@@ -3423,7 +3497,13 @@ fn draw_submenu_overlay(
         }
     }
 
-    let cur_passive_key = overlay.passive.as_ref().map(|_| overlay.passive_revision);
+    // Suppress full-bleed `Loading` art whenever an interactive submenu is open so
+    // passive loading artwork can never obscure or interfere with modal interaction.
+    let suppress_passive = overlay.active.is_some()
+        && matches!(overlay.passive, Some(ActiveOblivionSubmenu::Loading(_)));
+    let cur_passive_key = (!suppress_passive)
+        .then(|| overlay.passive.as_ref().map(|_| overlay.passive_revision))
+        .flatten();
     let passive_dirty = cur_passive_key != *draw_roots.last_passive_rev;
     let cur_key = overlay.active.as_ref().map(|_| overlay.revision);
     let active_dirty = cur_key != *draw_roots.last_rev;
@@ -3431,7 +3511,7 @@ fn draw_submenu_overlay(
         return;
     }
 
-    if overlay.passive.is_some() || overlay.active.is_some() {
+    if cur_passive_key.is_some() || overlay.active.is_some() {
         kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
         bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
     }
@@ -3443,35 +3523,41 @@ fn draw_submenu_overlay(
             commands.entity(e).despawn();
         }
         *draw_roots.last_passive_rev = cur_passive_key;
-        if let Some(passive) = overlay.passive.as_ref() {
-            commands
-                .spawn((
-                    OblivionPassiveOverlayRoot,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::FlexStart,
-                        padding: UiRect::top(Val::Px(32.0)),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(8.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::NONE),
-                    Pickable::IGNORE,
-                    GlobalZIndex(113),
-                    Name::new("Oblivion passive overlay"),
-                ))
-                .with_children(|root| match passive {
-                    ActiveOblivionSubmenu::QuestUpdated(view) => {
-                        spawn_quest_updated_popup_bsa(root, kit_ref, bsa_ref, view);
-                    }
-                    ActiveOblivionSubmenu::Loading(view) => {
-                        spawn_loading_screen_bsa(root, kit_ref, bsa_ref, view);
-                    }
-                    _ => {}
+        if !suppress_passive {
+            if let Some(passive) = overlay.passive.as_ref() {
+                let passive_root = commands
+                    .spawn((
+                        OblivionPassiveOverlayRoot,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::FlexStart,
+                            padding: UiRect::top(Val::Px(32.0)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(8.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::NONE),
+                        Pickable::IGNORE,
+                        GlobalZIndex(111),
+                        Name::new("Oblivion passive overlay"),
+                    ))
+                    .with_children(|root| match passive {
+                        ActiveOblivionSubmenu::QuestUpdated(view) => {
+                            spawn_quest_updated_popup_bsa(root, kit_ref, bsa_ref, view);
+                        }
+                        ActiveOblivionSubmenu::Loading(view) => {
+                            spawn_loading_screen_bsa(root, kit_ref, bsa_ref, view);
+                        }
+                        _ => {}
+                    })
+                    .id();
+                commands.queue(move |world: &mut World| {
+                    mark_subtree_pickable_ignore(world, passive_root);
                 });
+            }
         }
     }
 
@@ -4276,29 +4362,21 @@ pub(crate) fn arrest_dialogue_for_test(guard: FormId, bounty: i32) -> OblivionSu
 #[cfg(test)]
 mod external_modal_schedule_tests {
     use super::*;
+    use bevy::input::mouse::AccumulatedMouseScroll;
     use bevy::state::app::StatesPlugin;
     use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
     use nvf_play::PlaySet;
+    use std::time::Duration;
 
     #[derive(Resource, Default)]
     struct PhaseCounts {
-        input: u32,
         activation: u32,
         sync: u32,
         downstream_esc_seen: u32,
     }
 
-    fn probe_input(
-        state: Res<State<nvf_play::PlayState>>,
-        ext: Option<Res<nvf_play::ExternalModalOverlay>>,
-        mut counts: ResMut<PhaseCounts>,
-    ) {
-        if *state.get() == nvf_play::PlayState::Playing
-            && !nvf_play::ExternalModalOverlay::held(ext.as_deref())
-        {
-            counts.input += 1;
-        }
-    }
+    #[derive(Resource, Default)]
+    struct MidUpdateDialogueTrigger(bool);
 
     fn probe_activation(mut counts: ResMut<PhaseCounts>) {
         counts.activation += 1;
@@ -4314,6 +4392,16 @@ mod external_modal_schedule_tests {
     ) {
         if keys.just_pressed(KeyCode::Escape) {
             counts.downstream_esc_seen += 1;
+        }
+    }
+
+    fn trigger_mid_update_dialogue(
+        mut trig: ResMut<MidUpdateDialogueTrigger>,
+        mut next: ResMut<NextState<nvf_play::PlayState>>,
+    ) {
+        if trig.0 {
+            trig.0 = false;
+            next.set(nvf_play::PlayState::Dialogue);
         }
     }
 
@@ -4334,7 +4422,17 @@ mod external_modal_schedule_tests {
             .init_resource::<Time<Real>>()
             .init_resource::<nvf_play::pause::PlayClock>()
             .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .init_resource::<nvf_play::bindings::Bindings>()
+            .init_resource::<nvf_play::control::PlayerControl>()
+            .init_resource::<nvf_play::menu::ActiveMenu>()
+            .init_resource::<nvf_play::player::MoveIntent>()
+            .init_resource::<nvf_play::furniture::PlayerSeat>()
             .init_resource::<crate::oblivion_menu::OblivionMenuState>()
+            .init_resource::<crate::oblivion_pause::OblivionPauseState>()
+            .init_resource::<crate::oblivion_menu::assets::OblivionUiSettings>()
+            .init_resource::<nvf_play::save::SaveConfig>()
             .init_resource::<OblivionSubmenuOverlay>()
             .init_resource::<nvf_play::ExternalModalOverlay>()
             .init_resource::<OblUiTestAid>()
@@ -4344,11 +4442,17 @@ mod external_modal_schedule_tests {
             .init_resource::<OblivionBsaAssets>()
             .init_resource::<Assets<Image>>()
             .init_resource::<PhaseCounts>()
+            .init_resource::<MidUpdateDialogueTrigger>()
             .add_message::<OpenOblivionSubmenu>()
             .add_message::<nvf_play::menu::OpenInventory>()
             .add_message::<nvf_play::OpenContainer>()
+            .add_message::<nvf_play::save::SaveRequest>()
+            .add_message::<nvf_play::save::LoadRequest>()
+            .add_message::<nvf_play::pause::MainMenuRequest>()
+            .add_message::<AppExit>()
             .add_message::<MouseWheel>()
             .add_message::<PlayOblivionUiSfx>()
+            .add_observer(on_submenu_action_click)
             .configure_sets(
                 Update,
                 (
@@ -4362,14 +4466,23 @@ mod external_modal_schedule_tests {
                     .chain(),
             );
         configure_overlay_systems(&mut app, false);
+        nvf_play::pause::register_open_system(&mut app);
         app.add_systems(
             Update,
             (
-                probe_input.in_set(PlaySet::Input),
+                nvf_play::player::read_input.in_set(PlaySet::Input),
                 probe_activation
                     .in_set(PlaySet::Activation)
                     .run_if(crate::world_unheld),
+                trigger_mid_update_dialogue
+                    .in_set(PlaySet::Activation)
+                    .before(PlaySet::Scripts),
                 nvf_play::script::hold_player.in_set(PlaySet::Scripts),
+                crate::oblivion_pause::handle_keys
+                    .in_set(PlaySet::Ui)
+                    .after(ExternalModalUi)
+                    .before(nvf_play::pause::PauseChooseSet)
+                    .run_if(in_state(nvf_play::PlayState::Menu)),
                 probe_downstream_esc
                     .in_set(PlaySet::Ui)
                     .after(ExternalModalUi),
@@ -4393,31 +4506,36 @@ mod external_modal_schedule_tests {
     }
 
     #[test]
-    fn pre_input_interactive_request_blocks_input_activation_world_and_consumes_escape_once() {
+    fn opening_frame_gates_production_read_input_and_consumes_escape_before_real_pause() {
         let (mut app, win) = build_scheduled_app();
 
-        // Idle gameplay frame: all gameplay sets run and PlayState stays Playing.
+        // Hold Forward (`W`) during idle gameplay: production `nvf_play::player::read_input`
+        // must produce nonzero forward movement.
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
         app.update();
         assert!(!app.world().resource::<nvf_play::ExternalModalOverlay>().0);
-        assert_eq!(
-            *app.world().resource::<State<nvf_play::PlayState>>().get(),
-            nvf_play::PlayState::Playing
+        assert!(
+            app.world().resource::<nvf_play::player::MoveIntent>().forward > 0.5,
+            "idle gameplay with Forward held must produce positive MoveIntent.forward"
         );
         let c = app.world().resource::<PhaseCounts>();
-        assert_eq!((c.input, c.activation, c.sync), (1, 1, 1));
+        assert_eq!((c.activation, c.sync), (1, 1));
 
-        // Queue an interactive submenu request before the frame starts:
-        // ExternalModalPreInput drains it before PlaySet::Input so Input, Activation,
-        // Scripts (`hold_player`), and Sync all see ExternalModalOverlay(true) immediately.
+        // Opening frame: queue an interactive submenu while Forward (`W`) is STILL held!
+        // `ExternalModalPreInput` runs before `PlaySet::Input`, so production `read_input`
+        // zeroes `MoveIntent` on the opening frame with zero movement leak.
         app.world_mut().write_message(OpenOblivionSubmenu::Spellmaking);
         app.update();
         assert!(app.world().resource::<nvf_play::ExternalModalOverlay>().0);
-        let c = app.world().resource::<PhaseCounts>();
         assert_eq!(
-            (c.input, c.activation, c.sync),
-            (1, 1, 1),
-            "pre-Input interactive request must block Input, Activation, and Sync on the same frame"
+            app.world().resource::<nvf_play::player::MoveIntent>().forward,
+            0.0,
+            "opening frame of an interactive Oblivion modal must zero production MoveIntent"
         );
+        let c = app.world().resource::<PhaseCounts>();
+        assert_eq!((c.activation, c.sync), (1, 1));
         let cursor = app.world().get::<CursorOptions>(win).unwrap();
         assert!(cursor.visible);
         assert_eq!(cursor.grab_mode, CursorGrabMode::None);
@@ -4428,36 +4546,75 @@ mod external_modal_schedule_tests {
             *app.world().resource::<State<nvf_play::PlayState>>().get(),
             nvf_play::PlayState::Menu
         );
-        let c = app.world().resource::<PhaseCounts>();
-        assert_eq!((c.input, c.activation, c.sync), (1, 1, 1));
+        assert_eq!(app.world().resource::<nvf_play::player::MoveIntent>().forward, 0.0);
 
-        // Pressing Escape closes the top-layer submenu and consumes Escape once so
-        // downstream UI handlers ordered after ExternalModalUi do not double-fire.
+        // Pressing Escape while the submenu is open closes ONLY the submenu and consumes
+        // Escape before real `nvf_play::pause::open` and downstream UI handlers.
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::Escape);
         app.update();
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Escape);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
             .clear_just_pressed(KeyCode::Escape);
         assert!(app.world().resource::<OblivionSubmenuOverlay>().active.is_none());
         assert!(!app.world().resource::<nvf_play::ExternalModalOverlay>().0);
+        assert!(
+            !app.world().resource::<nvf_play::pause::Paused>().0,
+            "Escape closing the active Oblivion submenu must not open real pause menu"
+        );
         assert_eq!(
             app.world().resource::<PhaseCounts>().downstream_esc_seen,
             0,
             "Escape closing the active submenu must not leak to downstream UI handlers"
         );
 
-        // Next frame applies Menu -> Playing and gameplay sets resume cleanly.
+        // Next frame applies Menu -> Playing and Forward movement resumes through production `read_input`.
         app.update();
         assert_eq!(
             *app.world().resource::<State<nvf_play::PlayState>>().get(),
             nvf_play::PlayState::Playing
         );
-        let c = app.world().resource::<PhaseCounts>();
-        assert_eq!(c.input, 2);
-        assert_eq!(c.activation, 2);
-        assert!(c.sync >= 2);
+        assert!(
+            app.world().resource::<nvf_play::player::MoveIntent>().forward > 0.5,
+            "Forward movement must resume through production read_input after overlay closes"
+        );
+
+        // Opening a submenu over an active Pause menu (`Paused(true)` in `PlayState::Menu`):
+        // pressing Escape closes ONLY the submenu; real `oblivion_pause::handle_keys`
+        // runs strictly after `ExternalModalUi` and must NOT resume/dismiss Pause.
+        app.world_mut()
+            .resource_mut::<nvf_play::pause::Paused>()
+            .0 = true;
+        app.world_mut()
+            .resource_mut::<NextState<nvf_play::PlayState>>()
+            .set(nvf_play::PlayState::Menu);
+        app.update();
+        app.world_mut().write_message(OpenOblivionSubmenu::Spellmaking);
+        app.update();
+        assert!(app.world().resource::<OblivionSubmenuOverlay>().active.is_some());
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Escape);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear_just_pressed(KeyCode::Escape);
+        assert!(app.world().resource::<OblivionSubmenuOverlay>().active.is_none());
+        assert!(
+            app.world().resource::<nvf_play::pause::Paused>().0,
+            "Escape closing top-layer submenu over Pause must not dismiss underlying Pause"
+        );
+        assert_eq!(
+            *app.world().resource::<State<nvf_play::PlayState>>().get(),
+            nvf_play::PlayState::Menu
+        );
     }
 
     #[test]
@@ -4487,10 +4644,9 @@ mod external_modal_schedule_tests {
     }
 
     #[test]
-    fn competing_owners_and_pending_dialogue_block_playing_leak_on_overlay_close() {
+    fn competing_owners_and_mid_update_dialogue_writer_block_playing_leak() {
         // (a) Pause menu active when Oblivion submenu closes -> PlayState stays Menu.
         let (mut app, _win) = build_scheduled_app();
-        app.init_resource::<nvf_play::pause::Paused>();
         app.world_mut().write_message(OpenOblivionSubmenu::Spellmaking);
         app.update();
         app.update();
@@ -4532,25 +4688,33 @@ mod external_modal_schedule_tests {
             "closing Oblivion overlay while a script message box is open must never leak Playing"
         );
 
-        // (c) Pending NextState::Dialogue on the same frame overlay closes -> Dialogue wins.
+        // (c) Mid-Update writer between pre-input overlay close and `hold_player` queues
+        // `PlayState::Dialogue`: neither `hold_player` (Scripts) nor `sync_submenu_play_state`
+        // (Ui) may clobber it back to `Playing` on the next frame!
         let (mut app, _win) = build_scheduled_app();
         app.world_mut().write_message(OpenOblivionSubmenu::Spellmaking);
         app.update();
         app.update();
-        app.world_mut()
-            .resource_mut::<NextState<nvf_play::PlayState>>()
-            .set(nvf_play::PlayState::Dialogue);
+        assert_eq!(
+            *app.world().resource::<State<nvf_play::PlayState>>().get(),
+            nvf_play::PlayState::Menu
+        );
+        // Close the overlay before Update AND arm `trigger_mid_update_dialogue` (runs in
+        // `PlaySet::Activation`, strictly between `ExternalModalPreInput` and `hold_player`).
         app.world_mut().resource_mut::<OblivionSubmenuOverlay>().close();
+        app.world_mut().resource_mut::<MidUpdateDialogueTrigger>().0 = true;
+        app.update();
+        // Next frame applies the pending transition queued during the previous Update.
         app.update();
         assert_eq!(
             *app.world().resource::<State<nvf_play::PlayState>>().get(),
             nvf_play::PlayState::Dialogue,
-            "closing Oblivion overlay must not clobber a pending PlayState::Dialogue transition"
+            "mid-Update Dialogue transition between pre-input close and hold_player must survive"
         );
     }
 
     #[test]
-    fn passive_toast_never_displaces_interactive_modal_or_draws_blocking_scrim() {
+    fn passive_overlay_z_order_nonblocking_descendants_loading_click_through_and_expiry() {
         let (mut app, _win) = build_scheduled_app();
         let toast = QuestUpdatedPopupView {
             quest_title: "Synthetic Task".into(),
@@ -4559,43 +4723,139 @@ mod external_modal_schedule_tests {
             icon_path: None,
         };
 
-        // Passive toast alone does not hold ExternalModalOverlay, does not pause world,
-        // and renders on OblivionPassiveOverlayRoot with Color::NONE + Pickable::IGNORE.
+        // 1. Passive QuestUpdated toast: does not hold ExternalModalOverlay, renders below
+        // interactive modals (z111 < z112), and EVERY descendant carries Pickable::IGNORE.
         app.world_mut()
             .write_message(OpenOblivionSubmenu::QuestUpdated(toast.clone()));
         app.update();
         assert!(!app.world().resource::<nvf_play::ExternalModalOverlay>().0);
         assert!(app.world().resource::<OblivionSubmenuOverlay>().active.is_none());
         assert!(app.world().resource::<OblivionSubmenuOverlay>().passive.is_some());
-        assert_eq!(app.world().resource::<PhaseCounts>().input, 1);
-        let mut q = app
-            .world_mut()
-            .query_filtered::<(&BackgroundColor, &Pickable), With<OblivionPassiveOverlayRoot>>();
-        let (bg, pickable) = q.single(app.world()).expect("passive overlay root spawned");
+        let mut q = app.world_mut().query_filtered::<
+            (Entity, &BackgroundColor, &Pickable, &GlobalZIndex),
+            With<OblivionPassiveOverlayRoot>,
+        >();
+        let (passive_root, bg, pickable, z) =
+            q.single(app.world()).expect("passive overlay root spawned");
         assert_eq!(bg.0, Color::NONE);
         assert_eq!(*pickable, Pickable::IGNORE);
+        assert!(z.0 < 112, "passive overlay z-index ({}) must sit below interactive modal z112", z.0);
 
-        // Same-frame interactive modal + passive toast: modal stays active & held,
-        // toast lives in passive slot without overwriting the modal.
+        let mut stack = vec![passive_root];
+        let mut visited = 0usize;
+        while let Some(e) = stack.pop() {
+            visited += 1;
+            assert_eq!(
+                app.world().get::<Pickable>(e),
+                Some(&Pickable::IGNORE),
+                "every descendant of OblivionPassiveOverlayRoot must be Pickable::IGNORE"
+            );
+            if let Some(children) = app.world().get::<Children>(e) {
+                stack.extend(children.iter());
+            }
+        }
+        assert!(visited > 1, "passive toast must spawn descendant nodes and mark all of them IGNORE");
+
+        // 2. Advancing real time past PASSIVE_TOAST_DURATION_SECS expires and despawns
+        // the passive toast during normal gameplay (when `overlay.active.is_none()`).
+        app.world_mut()
+            .resource_mut::<Time<Real>>()
+            .advance_by(Duration::from_secs_f32(PASSIVE_TOAST_DURATION_SECS + 0.25));
+        app.update();
+        assert!(
+            app.world().resource::<OblivionSubmenuOverlay>().passive.is_none(),
+            "QuestUpdated toast must expire cleanly during normal gameplay"
+        );
+        let mut pq = app
+            .world_mut()
+            .query_filtered::<Entity, With<OblivionPassiveOverlayRoot>>();
+        assert_eq!(pq.iter(app.world()).count(), 0);
+
+        // 3. Reset frame delta to normal 60 Hz before testing full-bleed `Loading` +
+        // interactive `Spellmaking` modal together: Loading backdrop is suppressed while
+        // the interactive modal is open, modal stays held at z112, and clicking an actual
+        // interactive Close button closes the modal.
+        app.world_mut()
+            .resource_mut::<Time<Real>>()
+            .advance_by(Duration::from_millis(16));
+        let loading = LoadingScreenView {
+            tip_text: "Synthetic Tip".into(),
+            progress: 0.4,
+            art_path: None,
+        };
+        app.world_mut()
+            .write_message(OpenOblivionSubmenu::Loading(loading));
         app.world_mut().write_message(OpenOblivionSubmenu::Spellmaking);
-        app.world_mut()
-            .write_message(OpenOblivionSubmenu::QuestUpdated(toast.clone()));
         app.update();
         assert!(matches!(
             app.world().resource::<OblivionSubmenuOverlay>().active,
             Some(ActiveOblivionSubmenu::Spellmaking(_))
         ));
         assert!(app.world().resource::<nvf_play::ExternalModalOverlay>().0);
+        let mut pq = app
+            .world_mut()
+            .query_filtered::<Entity, With<OblivionPassiveOverlayRoot>>();
+        assert_eq!(
+            pq.iter(app.world()).count(),
+            0,
+            "full-bleed Loading art must be suppressed while an interactive modal is open"
+        );
 
-        // Subsequent passive toast while modal is already open leaves modal & hold intact.
-        app.world_mut()
-            .write_message(OpenOblivionSubmenu::QuestUpdated(toast));
+        // Locate an actual interactive Close button on OblivionSubmenuRoot and dispatch a
+        // real Pointer<Click> observer event to prove interactive clicks succeed cleanly.
+        let mut btn_q = app.world_mut().query::<(Entity, &SubmenuAction)>();
+        let close_btn = btn_q
+            .iter(app.world())
+            .find_map(|(e, a)| matches!(a, SubmenuAction::Close).then_some(e))
+            .expect("Spellmaking modal must spawn a clickable SubmenuAction::Close button");
+        app.world_mut().trigger(PointerClick {
+            entity: close_btn,
+            pointer: Pointer::new(
+                bevy::picking::pointer::PointerId::Mouse,
+                bevy::picking::pointer::Location {
+                    target: bevy::camera::NormalizedRenderTarget::None {
+                        width: 1280,
+                        height: 720,
+                    },
+                    position: Vec2::ZERO,
+                },
+            ),
+            button: PointerButton::Primary,
+            hit: bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+            duration: Duration::ZERO,
+            count: 1,
+        });
         app.update();
-        assert!(matches!(
-            app.world().resource::<OblivionSubmenuOverlay>().active,
-            Some(ActiveOblivionSubmenu::Spellmaking(_))
-        ));
-        assert!(app.world().resource::<nvf_play::ExternalModalOverlay>().0);
+        assert!(
+            app.world().resource::<OblivionSubmenuOverlay>().active.is_none(),
+            "clicking SubmenuAction::Close must close the interactive modal cleanly"
+        );
+
+        // 4. Explicit load-end cleanup: entering PlayState::Loading then returning to
+        // PlayState::Playing clears and despawns the passive Loading overlay immediately.
+        app.world_mut()
+            .resource_mut::<NextState<nvf_play::PlayState>>()
+            .set(nvf_play::PlayState::Loading);
+        app.update();
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<nvf_play::PlayState>>().get(),
+            nvf_play::PlayState::Loading
+        );
+        assert!(app.world().resource::<OblivionSubmenuOverlay>().passive.is_some());
+        app.world_mut()
+            .resource_mut::<NextState<nvf_play::PlayState>>()
+            .set(nvf_play::PlayState::Playing);
+        app.update();
+        app.update();
+        assert!(
+            app.world().resource::<OblivionSubmenuOverlay>().passive.is_none(),
+            "exiting PlayState::Loading must explicitly clear the passive Loading overlay"
+        );
+        let mut pq = app
+            .world_mut()
+            .query_filtered::<Entity, With<OblivionPassiveOverlayRoot>>();
+        assert_eq!(pq.iter(app.world()).count(), 0);
     }
 
     #[test]
@@ -4618,13 +4878,27 @@ mod external_modal_schedule_tests {
     }
 
     #[test]
-    fn cold_reload_preserves_custom_spell_and_brewed_potion_across_cache_init() {
+    fn repeated_save_load_a_b_a_reconciles_runtime_and_menu_cache_via_load_hook() {
         use fnv_game::oblivion_magic::{EffectItemDef, PotionDef};
 
-        let custom_spell_id = FormId(0xFF00_0101);
-        let brewed_potion_id = FormId(0xFF00_0202);
+        let custom_spell_id = FormId(0xFD00_0101);
+        let brewed_potion_id = FormId(0xFD40_0202);
         let base_spell_id = FormId(0x0200_0001);
 
+        let base_spell = SpellDef {
+            form_id: base_spell_id,
+            edid: "BaseSpark".into(),
+            name: "Base Spark".into(),
+            spell_type: SpellType::Spell,
+            cost: 8,
+            mastery: MasteryTier::Novice,
+            flags: 0,
+            effects: vec![],
+        };
+        let overridden_base_spell = SpellDef {
+            name: "Overridden Spark".into(),
+            ..base_spell.clone()
+        };
         let custom_spell = SpellDef {
             form_id: custom_spell_id,
             edid: "CustomFlare".into(),
@@ -4661,65 +4935,108 @@ mod external_modal_schedule_tests {
             }],
         };
 
-        // Hydrate runtime and menu cache from a saved snapshot BEFORE first journal load.
-        let mut snap = crate::oblivion_magic::OblivionMagicRuntimeSnapshot::default();
-        snap.custom_spells.push(custom_spell.clone());
-        snap.custom_potions.push(brewed_potion.clone());
-        let mut rt = crate::oblivion_magic::OblivionMagicRuntime::default();
-        crate::oblivion_magic::hydrate_oblivion_magic_state(&mut rt, &snap);
-
-        let mut cache = OblivionMenuCache::default();
-        cache.merge_custom_defs(
-            snap.custom_spells.iter().cloned(),
-            snap.custom_potions.iter().cloned(),
-            snap.custom_enchantments.iter().cloned(),
-        );
-
-        // First journal open populates base plugin data: pre-merged custom spell & brewed
-        // potion must survive `apply_loaded_magic_data` and `ensure_loaded`.
         let mut plugin_magic = OblivionMagicData::default();
-        plugin_magic.spells.insert(
-            base_spell_id,
-            SpellDef {
-                form_id: base_spell_id,
-                edid: "BaseSpark".into(),
-                name: "Base Spark".into(),
-                spell_type: SpellType::Spell,
-                cost: 8,
-                mastery: MasteryTier::Novice,
-                flags: 0,
-                effects: vec![],
-            },
-        );
-        cache.apply_loaded_magic_data(plugin_magic);
-        cache.ensure_loaded(None, Some(&rt));
+        plugin_magic.spells.insert(base_spell_id, base_spell.clone());
 
-        assert!(cache.magic.spells.contains_key(&base_spell_id));
-        assert!(cache.magic.spells.contains_key(&custom_spell_id));
-        assert!(cache.magic.potions.contains_key(&brewed_potion_id));
+        let mut snap_a = crate::oblivion_magic::OblivionMagicRuntimeSnapshot::default();
+        snap_a.custom_spells.push(custom_spell.clone());
+        snap_a.custom_spells.push(overridden_base_spell.clone());
+        snap_a.custom_potions.push(brewed_potion.clone());
+        snap_a.active_spell = Some(custom_spell_id);
 
-        // Selecting the restored custom spell succeeds while known, and refuses to fall back
-        // to `base_spell_id` if the custom spell is later removed from known spells.
-        assert_eq!(
-            crate::magic_render::select_live_spell(
-                &cache.magic,
-                Some(custom_spell_id),
-                &[base_spell_id, custom_spell_id],
-                false
-            )
-            .map(|sp| sp.form_id),
-            Some(custom_spell_id)
-        );
-        assert_eq!(
-            crate::magic_render::select_live_spell(
-                &cache.magic,
-                Some(custom_spell_id),
-                &[base_spell_id],
-                false
-            )
-            .map(|sp| sp.form_id),
-            None,
-            "removed runtime spell selection must not silently cast a different spell"
-        );
+        let snap_b = crate::oblivion_magic::OblivionMagicRuntimeSnapshot::default();
+
+        // Build a single persistent World with plugin-loaded runtime data and menu cache.
+        let mut world = World::new();
+        let rt = crate::oblivion_magic::OblivionMagicRuntime {
+            data: Some(plugin_magic.clone()),
+            ..Default::default()
+        };
+        world.insert_resource(rt);
+        world.insert_resource(OblivionMenuCache::default());
+        world.insert_resource(crate::oblivion_menu::OblivionMenuState::default());
+
+        // Cold load Save A BEFORE first journal cache plugin load, then initialize plugin cache.
+        crate::oblivion_magic::apply_oblivion_magic_snapshot(&mut world, &snap_a);
+        world
+            .resource_mut::<OblivionMenuCache>()
+            .apply_loaded_magic_data(plugin_magic.clone());
+        {
+            let rt_ref = world.resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            let rt_data = rt_ref.data.as_ref().unwrap();
+            let cache = world.resource::<OblivionMenuCache>();
+            assert!(rt_data.spells.contains_key(&custom_spell_id));
+            assert!(rt_data.potions.contains_key(&brewed_potion_id));
+            assert_eq!(rt_data.spells.get(&base_spell_id).unwrap().name, "Overridden Spark");
+            assert!(cache.magic.spells.contains_key(&custom_spell_id));
+            assert!(cache.magic.potions.contains_key(&brewed_potion_id));
+            assert_eq!(cache.magic.spells.get(&base_spell_id).unwrap().name, "Overridden Spark");
+        }
+
+        // Load Save B (EMPTY custom snapshot) into the SAME world: Save A's custom spell
+        // and brewed potion MUST be evicted and `base_spell_id` restored to its pristine winner!
+        crate::oblivion_magic::apply_oblivion_magic_snapshot(&mut world, &snap_b);
+        {
+            let rt_ref = world.resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            let rt_data = rt_ref.data.as_ref().unwrap();
+            let cache = world.resource::<OblivionMenuCache>();
+            assert!(
+                !rt_data.spells.contains_key(&custom_spell_id),
+                "Save B empty snapshot must evict Save A custom spell from runtime data"
+            );
+            assert!(
+                !rt_data.potions.contains_key(&brewed_potion_id),
+                "Save B empty snapshot must evict Save A brewed potion from runtime data"
+            );
+            assert_eq!(rt_data.spells.get(&base_spell_id).unwrap().name, "Base Spark");
+            assert!(
+                !cache.magic.spells.contains_key(&custom_spell_id),
+                "Save B empty snapshot must evict Save A custom spell from menu cache"
+            );
+            assert!(
+                !cache.magic.potions.contains_key(&brewed_potion_id),
+                "Save B empty snapshot must evict Save A brewed potion from menu cache"
+            );
+            assert_eq!(cache.magic.spells.get(&base_spell_id).unwrap().name, "Base Spark");
+        }
+
+        // Reload Save A again (`A -> B -> A`): Save A's custom spell, brewed potion, and
+        // override cleanly return in both runtime data and menu cache.
+        crate::oblivion_magic::apply_oblivion_magic_snapshot(&mut world, &snap_a);
+        {
+            let rt_ref = world.resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            let rt_data = rt_ref.data.as_ref().unwrap();
+            let cache = world.resource::<OblivionMenuCache>();
+            assert!(rt_data.spells.contains_key(&custom_spell_id));
+            assert!(rt_data.potions.contains_key(&brewed_potion_id));
+            assert_eq!(rt_data.spells.get(&base_spell_id).unwrap().name, "Overridden Spark");
+            assert!(cache.magic.spells.contains_key(&custom_spell_id));
+            assert!(cache.magic.potions.contains_key(&brewed_potion_id));
+            assert_eq!(cache.magic.spells.get(&base_spell_id).unwrap().name, "Overridden Spark");
+
+            // Selecting the restored custom spell succeeds while known, and refuses to fall back
+            // to `base_spell_id` if the custom spell is later removed from known spells.
+            assert_eq!(
+                crate::magic_render::select_live_spell(
+                    &cache.magic,
+                    Some(custom_spell_id),
+                    &[base_spell_id, custom_spell_id],
+                    false
+                )
+                .map(|sp| sp.form_id),
+                Some(custom_spell_id)
+            );
+            assert_eq!(
+                crate::magic_render::select_live_spell(
+                    &cache.magic,
+                    Some(custom_spell_id),
+                    &[base_spell_id],
+                    false
+                )
+                .map(|sp| sp.form_id),
+                None,
+                "removed runtime spell selection must not silently cast a different spell"
+            );
+        }
     }
 }

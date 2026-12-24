@@ -231,6 +231,7 @@ pub(crate) fn install(app: &mut App) {
             (handle_keys.run_if(parchment).before(nvf_play::pause::PauseChooseSet), draw_pause, sync_status_text)
                 .chain()
                 .in_set(PlaySet::Ui)
+                .after(crate::oblivion_menu::live_submenus::ExternalModalUi)
                 .run_if(in_state(PlayState::Menu))
                 .run_if(is_oblivion),
         )
@@ -290,6 +291,7 @@ pub(crate) fn handle_keys(
     keys: Res<ButtonInput<KeyCode>>,
     scroll: Res<AccumulatedMouseScroll>,
     paused: Res<Paused>,
+    overlay: Option<Res<crate::oblivion_menu::live_submenus::OblivionSubmenuOverlay>>,
     mut state: ResMut<OblivionPauseState>,
     mut commands: Commands,
     mut menu: SaveMenu,
@@ -299,7 +301,7 @@ pub(crate) fn handle_keys(
     mut exit: MessageWriter<AppExit>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
-    if !paused.0 {
+    if !paused.0 || overlay.as_deref().is_some_and(|o| o.active.is_some()) {
         return;
     }
 
