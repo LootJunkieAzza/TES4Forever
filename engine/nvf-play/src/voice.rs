@@ -709,6 +709,38 @@ pub fn playback_pan(
     }
 }
 
+/// Updates `pan` across a pause/resume transition on Oblivion using the same
+/// `conversation || obl_active_dialogue` predicate as steady-state playback so
+/// `SayTo` lines spoken by the active dialogue partner stay centered on the
+/// first resumed frame while `line_held` stays bound only to `conversation`.
+#[allow(clippy::too_many_arguments)]
+fn apply_oblivion_sink_transition_pan(
+    oblivion: bool,
+    hold: bool,
+    sink_paused: bool,
+    conversation: bool,
+    obl_active_dialogue: bool,
+    two_d: bool,
+    pan: Option<&Pan>,
+    spatial: impl FnOnce() -> [f32; 2],
+) {
+    if !oblivion {
+        return;
+    }
+    let Some(pan) = pan else { return };
+    if hold && !sink_paused {
+        pan.set([0.0, 0.0]);
+    } else if !hold && sink_paused {
+        pan.set(playback_pan(
+            oblivion,
+            false,
+            conversation || obl_active_dialogue,
+            two_d,
+            spatial,
+        ));
+    }
+}
+
 /// Returns `true` when a voice line has a 3D world position within hearing distance
 /// (`heard.is_some() && out_of_hearing.is_none()`). 2D and conversation lines return
 /// `false` so room reverb keeps them dry even when Oblivion supplies a centered `Pan`.
@@ -841,21 +873,20 @@ fn play(
         }
         // The sink appears a frame or two after the sound was spawned.
         if let Some(sink) = p.entity.and_then(|e| sinks.get(e).ok()) {
-            if hold && !sink.is_paused() {
-                if oblivion {
-                    if let Some(pan) = &p.pan {
-                        pan.set([0.0, 0.0]);
-                    }
-                }
+            let sink_paused = sink.is_paused();
+            apply_oblivion_sink_transition_pan(
+                oblivion,
+                hold,
+                sink_paused,
+                p.conversation,
+                p.obl_active_dialogue,
+                p.two_d,
+                p.pan.as_ref(),
+                || placed_gains(&sim, player, second, p.place, p.through),
+            );
+            if hold && !sink_paused {
                 sink.pause();
-            } else if !hold && sink.is_paused() {
-                if oblivion {
-                    if let Some(pan) = &p.pan {
-                        pan.set(playback_pan(oblivion, false, p.conversation, p.two_d, || {
-                            placed_gains(&sim, player, second, p.place, p.through)
-                        }));
-                    }
-                }
+            } else if !hold && sink_paused {
                 sink.play();
             }
         }
@@ -1749,5 +1780,57 @@ end
         assert!(line_held(say_to_conversation, false, true, false));
         assert_eq!(playback_pan(true, false, say_to_conversation || obl_active_dialogue, false, || [0.1, 0.2]), [1.0, 1.0]);
         assert!(!should_track_voice_occlusion(true, false, say_to_conversation || obl_active_dialogue, false));
+    }
+
+    #[test]
+    fn say_to_active_dialogue_stays_centered_and_dry_across_pause_resume() {
+        let pan = Pan::new([1.0, 1.0]);
+        let off_center = || [0.1, 0.2];
+        let conversation = false;
+        let obl_active_dialogue = true;
+        let two_d = false;
+
+        // `line_held` stays bound strictly to `conversation`.
+        assert!(line_held(conversation, false, true, false));
+        assert!(!voice_line_is_placed(false, true));
+
+        // Pause zeroes the pan cleanly.
+        apply_oblivion_sink_transition_pan(
+            true,
+            true,
+            false,
+            conversation,
+            obl_active_dialogue,
+            two_d,
+            Some(&pan),
+            off_center,
+        );
+        assert_eq!(pan.get(), [0.0, 0.0]);
+
+        // First resumed frame MUST restore dead-center [1.0, 1.0], never spatial [0.1, 0.2].
+        apply_oblivion_sink_transition_pan(
+            true,
+            false,
+            true,
+            conversation,
+            obl_active_dialogue,
+            two_d,
+            Some(&pan),
+            off_center,
+        );
+        assert_eq!(pan.get(), [1.0, 1.0]);
+
+        // Negative control: ordinary 3D line outside dialogue resumes with spatial gains.
+        apply_oblivion_sink_transition_pan(
+            true,
+            false,
+            true,
+            false,
+            false,
+            false,
+            Some(&pan),
+            off_center,
+        );
+        assert_eq!(pan.get(), [0.1, 0.2]);
     }
 }
