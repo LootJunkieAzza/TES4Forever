@@ -3923,16 +3923,90 @@ fn walk_player(mut script: ResMut<ScriptState>, mut phys: ResMut<PhysState>, mut
     }
 }
 
-/// The engine's own menus that hold `PlayState::Menu` themselves (`hold_player`).
-type EngineMenus<'w> = (
-    Res<'w, crate::terminal::TerminalScreen>,
-    Res<'w, crate::lockpick::LockpickScreen>,
-    Res<'w, crate::console::Console>,
-    Option<Res<'w, crate::crafting::RecipeMenu>>,
-    Option<Res<'w, crate::roulette::RouletteScreen>>,
-    Option<Res<'w, crate::repair::RepairServices>>,
-    Option<Res<'w, crate::ExternalModalOverlay>>,
-);
+/// Table-game screens that manage `PlayState::Menu` themselves.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct TableMenuOwners<'w> {
+    blackjack: Option<Res<'w, crate::blackjack::BlackjackScreen>>,
+    poker: Option<Res<'w, crate::poker::PokerScreen>>,
+    caravan: Option<Res<'w, crate::caravan::CaravanScreen>>,
+    wheel: Option<Res<'w, crate::companion_wheel::WheelScreen>>,
+    slots: Option<Res<'w, crate::slots::SlotsScreen>>,
+    darts: Option<Res<'w, crate::minigames::DartsScreen>>,
+    fillet: Option<Res<'w, crate::minigames::FilletScreen>>,
+    pool: Option<Res<'w, crate::pool::PoolScreen>>,
+    roulette: Option<Res<'w, crate::roulette::RouletteScreen>>,
+}
+
+impl TableMenuOwners<'_> {
+    pub fn any_open(&self) -> bool {
+        self.blackjack.as_deref().is_some_and(|b| b.0.is_some())
+            || self.roulette.as_deref().is_some_and(|r| r.0.is_some())
+            || self.poker.as_deref().is_some_and(|p| p.0.is_some())
+            || self.caravan.as_deref().is_some_and(|c| c.0.is_some())
+            || self.wheel.as_deref().is_some_and(|w| w.0.is_some())
+            || self.slots.as_deref().is_some_and(|s| s.0.is_some())
+            || self.darts.as_deref().is_some_and(|d| d.0.is_some())
+            || self.fillet.as_deref().is_some_and(|f| f.0.is_some())
+            || self.pool.as_deref().is_some_and(|p| p.0.is_some())
+    }
+}
+
+/// Engine-side menu, pause, dialogue, and script-box owners that hold `PlayState::Menu`
+/// or `PlayState::Dialogue` independently of [`crate::ExternalModalOverlay`].
+///
+/// Shared between [`hold_player`] and external overlay arbitrators so releasing an
+/// external overlay never drops `PlayState::Menu` back to `PlayState::Playing` while
+/// another owner (pause, dialogue, terminal, lockpick, console, recipe, repair, table
+/// game, or script message box) still holds it.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct CompetingMenuOwners<'w> {
+    script: Option<Res<'w, ScriptState>>,
+    active: Option<Res<'w, ActiveMenu>>,
+    paused: Option<Res<'w, crate::pause::Paused>>,
+    wait: Option<Res<'w, crate::wait::WaitMenu>>,
+    dialogue: Option<Res<'w, crate::dialogue_menu::DialogueMenu>>,
+    terminal: Option<Res<'w, crate::terminal::TerminalScreen>>,
+    lockpick: Option<Res<'w, crate::lockpick::LockpickScreen>>,
+    console: Option<Res<'w, crate::console::Console>>,
+    recipe: Option<Res<'w, crate::crafting::RecipeMenu>>,
+    repair: Option<Res<'w, crate::repair::RepairServices>>,
+    tables: TableMenuOwners<'w>,
+}
+
+impl CompetingMenuOwners<'_> {
+    /// Whether any non-script engine menu (pause, Pip-Boy/journal, wait, terminal,
+    /// lockpick, console, recipe, repair, or table game) is currently open.
+    pub fn any_engine_menu_open(&self) -> bool {
+        self.active.as_deref().is_some_and(|a| a.0.is_some())
+            || self.paused.as_deref().is_some_and(|p| p.0)
+            || self.wait.as_deref().is_some_and(crate::wait::WaitMenu::is_open)
+            || self.terminal.as_deref().is_some_and(|t| t.0.is_some())
+            || self.lockpick.as_deref().is_some_and(|l| l.0.is_some())
+            || self.console.as_deref().is_some_and(|c| c.open)
+            || self.recipe.as_deref().is_some_and(crate::crafting::RecipeMenu::is_open)
+            || self.repair.as_deref().is_some_and(crate::repair::RepairServices::is_open)
+            || self.tables.any_open()
+    }
+
+    /// Whether a native conversation (`DialogueMenu`) is currently active.
+    pub fn in_dialogue(&self) -> bool {
+        self.dialogue.as_deref().is_some_and(|d| d.view.is_some())
+    }
+
+    /// Whether a script menu or message box currently holds `PlayState::Menu`.
+    pub fn script_menu_held(&self) -> bool {
+        self.script
+            .as_deref()
+            .and_then(|s| s.rt.as_ref())
+            .and_then(|rt| rt.game.menu)
+            .is_some_and(is_script_menu)
+    }
+
+    /// Whether any competing owner (engine menu, dialogue, or script box) holds state.
+    pub fn any_competing_owner_open(&self) -> bool {
+        self.any_engine_menu_open() || self.in_dialogue() || self.script_menu_held()
+    }
+}
 
 /// An explicit script close also lowers the rendered Pip-Boy. The script's
 /// remaining menu, if any, still holds play in `hold_player`. `active` is written only
@@ -3952,27 +4026,16 @@ fn sync_closed_pipboy(game: &fnv_game::Game<'_>, events: &[Event], active: &mut 
 /// boxes held the world clock, layer5-captures.md §10.1]. The engine's own menus manage
 /// the state themselves (menu.rs).
 #[allow(clippy::type_complexity)]
-fn hold_player(
-    script: Res<ScriptState>,
-    active: Res<ActiveMenu>,
-    (paused, wait): (Res<crate::pause::Paused>, Res<crate::wait::WaitMenu>),
-    (terminal, lockpick, console, recipe, roulette, repair, external_modal): EngineMenus,
-    (blackjack, poker, caravan, wheel, slots, darts, fillet, pool): (Option<Res<crate::blackjack::BlackjackScreen>>, Res<crate::poker::PokerScreen>, Option<Res<crate::caravan::CaravanScreen>>, Option<Res<crate::companion_wheel::WheelScreen>>, Option<Res<crate::slots::SlotsScreen>>, Option<Res<crate::minigames::DartsScreen>>, Option<Res<crate::minigames::FilletScreen>>, Option<Res<crate::pool::PoolScreen>>),
+pub fn hold_player(
+    owners: CompetingMenuOwners,
+    external_modal: Option<Res<crate::ExternalModalOverlay>>,
     state: Res<State<PlayState>>,
     mut next: ResMut<NextState<PlayState>>,
 ) {
-    // The pause menu is also a `PlayState::Menu` without an engine menu: it is its own.
-    // So are the wait menu (`crate::wait`), a terminal (`crate::terminal`), the
-    // lockpicking menu (`crate::lockpick`), the console (`crate::console`), the recipe
-    // menu (`crate::crafting`), the repair services (`crate::repair`), an external modal
-    // overlay (`crate::ExternalModalOverlay`), the blackjack table (`crate::blackjack`), the roulette
-    // table (`crate::roulette`), the slot machines (`crate::slots`), the poker table (`crate::poker`), the Caravan table (`crate::caravan`) and the
-    // companion wheel (`crate::companion_wheel`).
-    let table = blackjack.is_some_and(|b| b.0.is_some()) || roulette.is_some_and(|r| r.0.is_some()) || poker.0.is_some() || caravan.is_some_and(|c| c.0.is_some()) || wheel.is_some_and(|w| w.0.is_some()) || slots.is_some_and(|s| s.0.is_some()) || darts.is_some_and(|d| d.0.is_some()) || fillet.is_some_and(|f| f.0.is_some()) || pool.is_some_and(|p| p.0.is_some());
-    if active.0.is_some() || paused.0 || wait.is_open() || terminal.0.is_some() || lockpick.0.is_some() || console.open || recipe.is_some_and(|r| r.is_open()) || repair.is_some_and(|r| r.is_open()) || crate::ExternalModalOverlay::held(external_modal.as_deref()) || table {
+    if owners.any_engine_menu_open() || crate::ExternalModalOverlay::held(external_modal.as_deref()) {
         return;
     }
-    let held = script.rt.as_ref().and_then(|rt| rt.game.menu).is_some_and(is_script_menu);
+    let held = owners.script_menu_held();
     match (*state.get(), held) {
         (PlayState::Playing, true) => next.set(PlayState::Menu),
         (PlayState::Menu, false) => next.set(PlayState::Playing),

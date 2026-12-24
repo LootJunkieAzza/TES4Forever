@@ -198,6 +198,11 @@ pub fn select_live_spell_with_debug<'a>(
                 return Some(sp);
             }
         }
+        // An explicit selection that was removed or is non-castable must be refused cleanly
+        // rather than silently casting a different spell.
+        if !debug_summon {
+            return None;
+        }
     }
     // Only allow silent starter fire/healing fallback when explicit debug flag is set.
     if !debug_summon {
@@ -830,6 +835,23 @@ mod tests {
         let picked_base =
             select_live_spell_with_debug(&magic, Some(base_id), &castable, false, false);
         assert_eq!(picked_base.map(|s| s.form_id), Some(base_id));
+
+        // Removing the previously selected runtime spell must refuse stale selection
+        // rather than silently casting a different spell.
+        game.extra.entry(FormId::PLAYER_REF).or_default().spells.clear();
+        let after_remove = player_castable_spell_ids(&game, &magic);
+        assert_eq!(after_remove, vec![known_id, base_id]);
+        assert!(
+            select_live_spell_with_debug(&magic, Some(runtime_id), &after_remove, false, false)
+                .is_none(),
+            "removed runtime spell selection must not silently cast another spell"
+        );
+        // With no explicit selection (None), casting still picks the first known castable spell.
+        assert_eq!(
+            select_live_spell_with_debug(&magic, None, &after_remove, false, false)
+                .map(|s| s.form_id),
+            Some(known_id)
+        );
     }
 
     #[test]
@@ -871,19 +893,23 @@ mod tests {
         assert_eq!(castable, vec![spell_id, power_id, lesser_power_id]);
 
         // Even if an Ability or Disease is explicitly passed as selected_id, select_live_spell
-        // must never cast it; it falls back to the first castable spell instead.
-        assert_eq!(
+        // must refuse it (returning None rather than silently casting another spell).
+        assert!(
             select_live_spell_with_debug(&magic, Some(ability_id), &castable, false, false)
-                .map(|s| s.form_id),
-            Some(spell_id)
+                .is_none()
         );
-        assert_eq!(
+        assert!(
             select_live_spell_with_debug(&magic, Some(disease_id), &castable, false, false)
+                .is_none()
+        );
+        // With no explicit selection, casting chooses the first castable spell.
+        assert_eq!(
+            select_live_spell_with_debug(&magic, None, &castable, false, false)
                 .map(|s| s.form_id),
             Some(spell_id)
         );
         // When only non-castable records exist, casting returns None.
         let only_passive = [ability_id, disease_id, poison_id];
-        assert!(select_live_spell_with_debug(&magic, Some(ability_id), &only_passive, false, false).is_none());
+        assert!(select_live_spell_with_debug(&magic, None, &only_passive, false, false).is_none());
     }
 }

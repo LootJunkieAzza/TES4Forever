@@ -2415,13 +2415,18 @@ fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
     if let Some(mut runtime) = world.get_resource_mut::<OblivionMagicRuntime>() {
         hydrate_oblivion_magic_state(&mut runtime, &snap);
     }
-    if !snap.custom_potions.is_empty() {
+    if !snap.custom_spells.is_empty()
+        || !snap.custom_potions.is_empty()
+        || !snap.custom_enchantments.is_empty()
+    {
         if let Some(mut cache) =
             world.get_resource_mut::<crate::oblivion_menu::OblivionMenuCache>()
         {
-            for pot in &snap.custom_potions {
-                cache.magic.potions.insert(pot.form_id, pot.clone());
-            }
+            cache.merge_custom_defs(
+                snap.custom_spells.iter().cloned(),
+                snap.custom_potions.iter().cloned(),
+                snap.custom_enchantments.iter().cloned(),
+            );
         }
     }
     if let Some(mut menu) = world.get_resource_mut::<crate::oblivion_menu::OblivionMenuState>() {

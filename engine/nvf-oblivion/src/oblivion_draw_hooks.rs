@@ -7,6 +7,7 @@
 use bevy::prelude::*;
 use nvf_play::{PlaySet, PlayState};
 
+pub(crate) use chargen_hook::forward_oblivion_altar_requests;
 pub(crate) use dialogue_hook::live_oblivion_disposition;
 
 pub(crate) fn install(app: &mut App) {
@@ -14,7 +15,6 @@ pub(crate) fn install(app: &mut App) {
         Update,
         (
             book_hook::draw_oblivion,
-            chargen_hook::forward_oblivion_altar_requests,
             chargen_hook::draw_oblivion_chargen,
             creator_hook::draw_oblivion,
             dialogue_hook::draw_oblivion,
@@ -287,7 +287,7 @@ mod chargen_hook {
         }
     }
 
-    pub(super) fn forward_oblivion_altar_requests(
+    pub(crate) fn forward_oblivion_altar_requests(
         script: Option<ResMut<ScriptState>>,
         sim: Option<ResMut<SimState>>,
         mut open_obl_sub: MessageWriter<crate::oblivion_menu::live_submenus::OpenOblivionSubmenu>,

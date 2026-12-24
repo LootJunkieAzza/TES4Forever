@@ -159,11 +159,11 @@ impl Plugin for OblivionMagicRenderPlugin {
 fn live_cast_and_summon_hotkeys(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    (console, player, control, menu_state): (
+    (console, player, control, mut menu_state): (
         Option<Res<nvf_play::console::Console>>,
         Option<Res<Player>>,
         Option<Res<PlayerControl>>,
-        Option<Res<OblivionMenuState>>,
+        Option<ResMut<OblivionMenuState>>,
     ),
     (mut runtime, mut actor_effects, combat_state, mut phys, mut script, mut sim, mut hud, game_data): (
         Option<ResMut<OblivionMagicRuntime>>,
@@ -215,13 +215,20 @@ fn live_cast_and_summon_hotkeys(
         return;
     };
     let shift_held = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let selected_id = menu_state.as_deref().and_then(|m| m.active_spell);
     let known_spells: Vec<FormId> = script
         .as_deref()
         .and_then(|s| s.rt.as_ref())
         .map(|rt| player_castable_spell_ids(&rt.game, &data))
         .unwrap_or_default();
+    let selected_id = menu_state.as_deref().and_then(|m| m.active_spell);
     let Some(spell) = select_live_spell(&data, selected_id, &known_spells, shift_held).cloned() else {
+        if let Some(id) = selected_id {
+            if !known_spells.contains(&id) {
+                if let Some(m) = menu_state.as_deref_mut() {
+                    m.active_spell = None;
+                }
+            }
+        }
         return;
     };
 
