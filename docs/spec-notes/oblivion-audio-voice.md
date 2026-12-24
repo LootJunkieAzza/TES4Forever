@@ -50,14 +50,19 @@ voice playback and non-voice SFX decoding are unchanged.
 - Every log path, tap directory, and WAV file path is checked with
   `fnv_install::guard_write` before any directory creation or file write so the game
   folder can never be written [design].
-- Emits only measured runtime values: `screen_state`, `options_state` (live
-  `OblivionUiSettings` / `OblivionExtraSettings` values on change), `console_travel`,
-  `racemenu_selection` (`selected_race_index`, `female`), `audio_idle_summary`
-  (`spoken_lines_active`, `lip_sync_active_fraction`), `voice_pcm_tap`,
-  `actor_trace_sample` (either caller-provided `NVF_OBL_TELEMETRY_WATCH_REFS` hex FormIDs
-  or the player plus up to `8` nearest enabled actors within `4096` u — zero hardcoded
-  content FormIDs), `lvlc_ecology_summary`, `spell_cast`, `block_event` (live measured
-  damage reduction fraction, attacker recoil, and defender stagger from
+- Emits only measured runtime values: `screen_state` (`title_menu`, `racemenu`,
+  `chargen_menu`, `pause`, `inventory_menu`, `gameplay`), `options_state` (live
+  `OblivionUiSettings` / `OblivionExtraSettings` values on change), `location_changed`
+  (`world_form_id`, `interior_cell_form_id`, `is_exterior`, `initial` — no inferred
+  console-travel or auto-start cause), `racemenu_selection` (`selected_race_index`,
+  `female`), `audio_idle_summary` (`spoken_lines_active`, `lip_sync_active_fraction`),
+  `voice_pcm_tap`, `actor_trace_sample` (either caller-provided
+  `NVF_OBL_TELEMETRY_WATCH_REFS` hex FormIDs or the player plus up to `8` nearest
+  enabled actors in the current loaded space within `4096` u, reporting equipped
+  `WEAP` only — zero hardcoded content FormIDs), `nearby_creature_summary`
+  (`nearby_creature_count`, `mean_distance_units`, `species_distribution` in the
+  current exterior worldspace), `spell_cast`, `block_event` (live measured damage
+  reduction fraction, attacker recoil, and defender stagger from
   `OblivionCombatState::resolve_incoming_hit`), and `weapon_state_sample` [design].
 
 ## 4. To settle

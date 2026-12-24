@@ -709,10 +709,20 @@ pub fn playback_pan(
     }
 }
 
-/// Returns `true` when a playing voice line should undergo 3D occlusion muffling
-/// (`!through && !conversation && !two_d`).
-pub const fn should_track_voice_occlusion(through: bool, conversation: bool, two_d: bool) -> bool {
-    !through && !conversation && !two_d
+/// Returns `true` when a playing voice line should undergo 3D occlusion muffling.
+/// On TES4, skips talking-activator (`through`), conversation, and 2D voice lines;
+/// on Fallout, preserves the existing `!through` rule unchanged.
+pub const fn should_track_voice_occlusion(
+    oblivion: bool,
+    through: bool,
+    conversation: bool,
+    two_d: bool,
+) -> bool {
+    if oblivion {
+        !through && !conversation && !two_d
+    } else {
+        !through
+    }
 }
 
 fn placed_gains(sim: &SimState, player: Option<&Player>, second: Option<&SecondListener>, speaker: FormId, through: bool) -> [f32; 2] {
@@ -788,7 +798,7 @@ fn play(
             if let (Some(o), Some(pl), true) = (
                 occlusion.as_deref_mut(),
                 player,
-                should_track_voice_occlusion(p.through, p.conversation, p.two_d),
+                should_track_voice_occlusion(oblivion, p.through, p.conversation, p.two_d),
             ) {
                 if let (Some(entity), Some((at, _))) = (p.entity, hearing(&sim, pl, p.place)) {
                     o.track(entity, pan, at);
@@ -1706,10 +1716,15 @@ end
         assert_eq!(playback_pan(true, false, false, true, || [0.1, 0.2]), [1.0, 1.0]);
         assert_eq!(playback_pan(true, true, false, true, || [0.1, 0.2]), [0.0, 0.0]);
         assert_eq!(playback_pan(true, false, false, false, || [0.3, 0.7]), [0.3, 0.7]);
-        // Neither conversation nor 2D nor talking-activator lines undergo occlusion muffling.
-        assert!(!should_track_voice_occlusion(false, true, false));
-        assert!(!should_track_voice_occlusion(false, false, true));
-        assert!(!should_track_voice_occlusion(true, false, false));
-        assert!(should_track_voice_occlusion(false, false, false));
+        // On TES4, conversation, 2D, and talking-activator lines skip occlusion muffling.
+        assert!(!should_track_voice_occlusion(true, false, true, false));
+        assert!(!should_track_voice_occlusion(true, false, false, true));
+        assert!(!should_track_voice_occlusion(true, true, false, false));
+        assert!(should_track_voice_occlusion(true, false, false, false));
+        // On Fallout, only talking-activator lines skip occlusion muffling (unchanged).
+        assert!(should_track_voice_occlusion(false, false, true, false));
+        assert!(should_track_voice_occlusion(false, false, false, true));
+        assert!(!should_track_voice_occlusion(false, true, false, false));
+        assert!(should_track_voice_occlusion(false, false, false, false));
     }
 }

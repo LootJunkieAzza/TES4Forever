@@ -363,7 +363,7 @@ pub fn on_voice_pcm_decoded(path: &str, sample_rate: u32, channels: u16, samples
 }
 
 /// Emit `screen_state` when active UI screen changes.
-pub fn emit_screen_state(screen: &str, new_game_auto_started: bool) {
+pub fn emit_screen_state(screen: &str) {
     if !is_enabled() {
         return;
     }
@@ -371,9 +371,70 @@ pub fn emit_screen_state(screen: &str, new_game_auto_started: bool) {
         "screen_state",
         serde_json::json!({
             "screen": screen,
-            "new_game_auto_started": new_game_auto_started,
         }),
     );
+}
+
+fn classify_screen_for_kind(
+    menu_open: bool,
+    chargen_open: bool,
+    oblivion_chargen_kind: Option<fnv_game::oblivion_chargen::OblivionMenuKind>,
+    paused: bool,
+    in_menu_state: bool,
+) -> &'static str {
+    if menu_open {
+        "title_menu"
+    } else if chargen_open {
+        if oblivion_chargen_kind == Some(fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu) {
+            "racemenu"
+        } else {
+            "chargen_menu"
+        }
+    } else if paused {
+        "pause"
+    } else if in_menu_state {
+        "inventory_menu"
+    } else {
+        "gameplay"
+    }
+}
+
+fn classify_screen(
+    menu_open: bool,
+    chargen_open: Option<&nvf_play::chargen::OpenMenu>,
+    paused: bool,
+    in_menu_state: bool,
+) -> &'static str {
+    let kind = chargen_open.and_then(|open| match open {
+        nvf_play::chargen::OpenMenu::Oblivion(m) => Some(m.kind),
+        _ => None,
+    });
+    classify_screen_for_kind(menu_open, chargen_open.is_some(), kind, paused, in_menu_state)
+}
+
+fn is_same_loaded_space(
+    location: Option<&nvf_play::Location>,
+    actor_cell: Option<fnv_sim::FormId>,
+    actor_world: Option<fnv_sim::FormId>,
+) -> bool {
+    let Some(loc) = location else {
+        return false;
+    };
+    if let Some(interior) = loc.interior {
+        actor_cell == Some(fnv_sim::FormId(interior))
+    } else {
+        actor_world == Some(fnv_sim::FormId(loc.world))
+    }
+}
+
+fn equipped_weapon_form_id(
+    inv: &fnv_sim::inventory::Inventory,
+    forms: &fnv_sim::FormStore,
+) -> u32 {
+    inv.equipped()
+        .into_iter()
+        .find(|&id| forms.sig(id) == Some(*b"WEAP"))
+        .map_or(0, |id| id.0)
 }
 
 /// Emit `options_state` when live Oblivion options change.
@@ -451,23 +512,18 @@ fn observe_screen_and_travel(
     ui_settings: Option<bevy::prelude::Res<crate::oblivion_menu::assets::OblivionUiSettings>>,
     extra_settings: Option<bevy::prelude::Res<crate::oblivion_options::OblivionExtraSettings>>,
     mut last_screen: bevy::prelude::Local<Option<&'static str>>,
-    mut last_cell: bevy::prelude::Local<Option<u32>>,
+    mut last_location: bevy::prelude::Local<Option<(u32, Option<u32>)>>,
     mut last_options: bevy::prelude::Local<Option<OptionsSnapshotKey>>,
 ) {
-    let screen = if menu.as_deref().is_some_and(|m| m.open) {
-        "title_menu"
-    } else if chargen.as_deref().and_then(|c| c.open.as_ref()).is_some() {
-        "racemenu"
-    } else if paused.as_deref().is_some_and(|p| p.0) {
-        "pause"
-    } else if play.as_deref().is_some_and(|s| *s.get() == nvf_play::PlayState::Menu) {
-        "inventory_menu"
-    } else {
-        "gameplay"
-    };
+    let screen = classify_screen(
+        menu.as_deref().is_some_and(|m| m.open),
+        chargen.as_deref().and_then(|c| c.open.as_ref()),
+        paused.as_deref().is_some_and(|p| p.0),
+        play.as_deref().is_some_and(|s| *s.get() == nvf_play::PlayState::Menu),
+    );
     if *last_screen != Some(screen) {
         *last_screen = Some(screen);
-        emit_screen_state(screen, screen == "gameplay" && menu.as_deref().is_some_and(|m| !m.open));
+        emit_screen_state(screen);
     }
     if let Some(ex) = extra_settings.as_deref() {
         let layout = match ui_settings
@@ -496,16 +552,21 @@ fn observe_screen_and_travel(
             );
         }
     }
-    let cur_cell = location.as_deref().map(|l| l.interior.unwrap_or(l.world));
-    if cur_cell.is_some() && cur_cell != *last_cell {
-        *last_cell = cur_cell;
-        emit(
-            "console_travel",
-            serde_json::json!({
-                "cell_form_id": format!("{:08X}", cur_cell.unwrap_or(0)),
-                "is_exterior": location.as_deref().is_some_and(|l| l.interior.is_none()),
-            }),
-        );
+    if let Some(loc) = location.as_deref() {
+        let cur = (loc.world, loc.interior);
+        if *last_location != Some(cur) {
+            let initial = last_location.is_none();
+            *last_location = Some(cur);
+            emit(
+                "location_changed",
+                serde_json::json!({
+                    "world_form_id": format!("{:08X}", loc.world),
+                    "interior_cell_form_id": loc.interior.map(|id| format!("{id:08X}")),
+                    "is_exterior": loc.interior.is_none(),
+                    "initial": initial,
+                }),
+            );
+        }
     }
 }
 
@@ -595,6 +656,9 @@ fn observe_actors_and_ecology(
                         if !st.enabled() || !rt.game.data.actors.contains_key(&st.base) {
                             return None;
                         }
+                        if !is_same_loaded_space(location.as_deref(), st.cell, sim.world.worldspace_of(fid)) {
+                            return None;
+                        }
                         let dist = (st.pos[0] - origin[0]).hypot(st.pos[1] - origin[1]);
                         (dist <= NEARBY_TRACE_RADIUS).then_some((dist, fid))
                     })
@@ -612,8 +676,7 @@ fn observe_actors_and_ecology(
                 let weap = st
                     .inventory
                     .as_ref()
-                    .and_then(|inv| inv.equipped().into_iter().next())
-                    .map_or(0, |w| w.0);
+                    .map_or(0, |inv| equipped_weapon_form_id(inv, sim.forms));
                 emit(
                     "actor_trace_sample",
                     serde_json::json!({
@@ -633,7 +696,7 @@ fn observe_actors_and_ecology(
         }
     }
 
-    // 2.0s exterior LVLC / ACRE ecology census.
+    // 2.0s exterior nearby creature census (current loaded worldspace only).
     if *eco_accum >= 2.0 {
         *eco_accum = 0.0;
         let is_exterior = location.as_deref().is_some_and(|l| l.interior.is_none());
@@ -652,6 +715,9 @@ fn observe_actors_and_ecology(
                     }
                     let Some(st) = sim.world.peek(fid) else { continue };
                     if !st.enabled() {
+                        continue;
+                    }
+                    if !is_same_loaded_space(location.as_deref(), st.cell, sim.world.worldspace_of(fid)) {
                         continue;
                     }
                     let is_crea = rt
@@ -681,10 +747,10 @@ fn observe_actors_and_ecology(
                 }
                 let mean_dist = if count > 0 { dist_sum / count as f64 } else { 0.0 };
                 emit(
-                    "lvlc_ecology_summary",
+                    "nearby_creature_summary",
                     serde_json::json!({
-                        "lvlc_spawn_count": count,
-                        "mean_spawn_distance_units": mean_dist,
+                        "nearby_creature_count": count,
+                        "mean_distance_units": mean_dist,
                         "species_distribution": species,
                     }),
                 );
@@ -820,6 +886,8 @@ mod tests {
             assert!(content.contains("\"event\":\"options_state\""), "{content}");
             assert!(content.contains("\"event\":\"block_event\""), "{content}");
             assert!(content.contains("\"blocked\":true"), "{content}");
+            assert!(!content.contains("new_game_auto_started"), "{content}");
+            assert!(!content.contains("console_travel"), "{content}");
             println!("live emitters checked");
             return;
         }
@@ -843,5 +911,162 @@ mod tests {
             output.status.success() && stdout.contains("live emitters checked"),
             "{stdout}{stderr}"
         );
+    }
+
+    #[test]
+    fn screen_and_location_telemetry_reports_only_measured_transitions() {
+        const CHILD: &str = "NVF_TEST_OBL_TELEMETRY_SCREEN_LOC_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            nvf_assets::data::set_oblivion_game(true);
+            let log = PathBuf::from(std::env::var_os("NVF_OBL_TELEMETRY_LOG").unwrap());
+            init(Some(&log));
+            let mut app = bevy::prelude::App::new();
+            let mut menu = nvf_play::main_menu::MainMenu::default();
+            menu.open = true;
+            app.insert_resource(menu)
+                .insert_resource(nvf_play::pause::Paused(false))
+                .insert_resource(nvf_play::Location {
+                    world: 0x0000_003C,
+                    interior: None,
+                })
+                .add_systems(bevy::prelude::Update, observe_screen_and_travel);
+            app.update();
+
+            // Manual New Game closes MainMenu without any auto-start flag.
+            app.world_mut().resource_mut::<nvf_play::main_menu::MainMenu>().open = false;
+            app.update();
+
+            // Pause then resume emits pause -> gameplay without fabricating auto-start.
+            app.world_mut().resource_mut::<nvf_play::pause::Paused>().0 = true;
+            app.update();
+            app.world_mut().resource_mut::<nvf_play::pause::Paused>().0 = false;
+            app.update();
+
+            // Ordinary door transition into an interior keeps world_form_id distinct from interior_cell_form_id.
+            *app.world_mut().resource_mut::<nvf_play::Location>() = nvf_play::Location {
+                world: 0x0000_003C,
+                interior: Some(0x0000_1234),
+            };
+            app.update();
+
+            disable();
+            let content = std::fs::read_to_string(&log).unwrap();
+            assert!(!content.contains("new_game_auto_started"), "{content}");
+            assert!(!content.contains("console_travel"), "{content}");
+            assert!(content.contains("\"event\":\"location_changed\""), "{content}");
+            assert!(content.contains("\"world_form_id\":\"0000003C\""), "{content}");
+            assert!(content.contains("\"interior_cell_form_id\":null"), "{content}");
+            assert!(content.contains("\"interior_cell_form_id\":\"00001234\""), "{content}");
+            assert!(content.contains("\"initial\":true"), "{content}");
+            assert!(content.contains("\"initial\":false"), "{content}");
+            println!("screen location checked");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("nvf-obl-screen-loc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("events.jsonl");
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "oblivion_telemetry::tests::screen_and_location_telemetry_reports_only_measured_transitions",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("NVF_OBL_TELEMETRY_LOG", &log)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            output.status.success() && stdout.contains("screen location checked"),
+            "{stdout}{stderr}"
+        );
+    }
+
+    #[test]
+    fn screen_classification_distinguishes_racemenu_from_other_chargen_menus() {
+        use fnv_game::oblivion_chargen::OblivionMenuKind;
+        assert_eq!(classify_screen_for_kind(false, true, Some(OblivionMenuKind::RaceMenu), false, false), "racemenu");
+        assert_eq!(classify_screen_for_kind(false, true, Some(OblivionMenuKind::ClassMenu), false, false), "chargen_menu");
+        assert_eq!(classify_screen_for_kind(false, true, None, false, false), "chargen_menu");
+        assert_eq!(classify_screen_for_kind(true, true, Some(OblivionMenuKind::RaceMenu), false, false), "title_menu");
+        assert_eq!(classify_screen_for_kind(false, false, None, true, false), "pause");
+        assert_eq!(classify_screen_for_kind(false, false, None, false, true), "inventory_menu");
+        assert_eq!(classify_screen_for_kind(false, false, None, false, false), "gameplay");
+        assert_eq!(classify_screen(false, None, false, false), "gameplay");
+    }
+
+    #[test]
+    fn loaded_space_and_equipped_weapon_filters_reject_wrong_cells_and_armor() {
+        use fnv_esm::{LoadOrder, Plugin, Schema};
+        use std::path::Path;
+
+        let interior_a = nvf_play::Location {
+            world: 0x0000_003C,
+            interior: Some(0x0000_2001),
+        };
+        let exterior = nvf_play::Location {
+            world: 0x0000_003C,
+            interior: None,
+        };
+        assert!(is_same_loaded_space(Some(&interior_a), Some(fnv_sim::FormId(0x2001)), None));
+        assert!(!is_same_loaded_space(Some(&interior_a), Some(fnv_sim::FormId(0x2002)), None));
+        assert!(!is_same_loaded_space(Some(&interior_a), None, Some(fnv_sim::FormId(0x3C))));
+        assert!(is_same_loaded_space(Some(&exterior), Some(fnv_sim::FormId(0x3001)), Some(fnv_sim::FormId(0x3C))));
+        assert!(!is_same_loaded_space(Some(&exterior), Some(fnv_sim::FormId(0x2001)), None));
+        assert!(!is_same_loaded_space(Some(&exterior), Some(fnv_sim::FormId(0x4001)), Some(fnv_sim::FormId(0x3D))));
+        assert!(!is_same_loaded_space(None, Some(fnv_sim::FormId(0x2001)), None));
+
+        let sub = |sig: &[u8; 4], body: &[u8]| {
+            let mut out = Vec::with_capacity(6 + body.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u16).to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        };
+        let rec = |sig: &[u8; 4], id: u32, body: &[u8]| {
+            let mut out = Vec::with_capacity(20 + body.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        };
+        let grup = |label: &[u8; 4], body: &[u8]| {
+            let mut out = Vec::with_capacity(20 + body.len());
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&(20 + body.len() as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        };
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&1.0f32.to_le_bytes());
+        hedr.extend_from_slice(&1u32.to_le_bytes());
+        hedr.extend_from_slice(&0x800u32.to_le_bytes());
+        let armor_id = 0x0000_8101u32;
+        let weapon_id = 0x0000_8102u32;
+        let mut raw = rec(b"TES4", 0, &sub(b"HEDR", &hedr));
+        raw.extend_from_slice(&grup(b"ARMO", &rec(b"ARMO", armor_id, &sub(b"EDID", b"TestCuirass\0"))));
+        raw.extend_from_slice(&grup(b"WEAP", &rec(b"WEAP", weapon_id, &sub(b"EDID", b"TestBlade\0"))));
+
+        let schema = Schema::load_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/oblivion")).unwrap();
+        let plugin = Plugin::parse(&raw, "EquipFilter.esm".into()).unwrap();
+        let lo = LoadOrder::new(std::slice::from_ref(&plugin)).unwrap();
+        let forms = fnv_sim::FormStore::build(&lo, &schema);
+
+        let mut inv = fnv_sim::inventory::Inventory::default();
+        inv.add(fnv_sim::FormId(armor_id), 1);
+        inv.set_equipped(fnv_sim::FormId(armor_id));
+        assert_eq!(equipped_weapon_form_id(&inv, &forms), 0, "armor-only must not report as weap");
+
+        inv.add(fnv_sim::FormId(weapon_id), 1);
+        inv.set_equipped(fnv_sim::FormId(weapon_id));
+        assert_eq!(equipped_weapon_form_id(&inv, &forms), weapon_id);
     }
 }
