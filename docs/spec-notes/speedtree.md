@@ -329,10 +329,18 @@ so TES4Forever's would be about 18 % larger [hypothesis].
   - These counts report **parsed binary tag structure only**. They do not establish
     original runtime behavior when a `10003` UV list is absent or whether a recipe
     with no foliage texture produces zero cards at runtime.
-- [hypothesis] Inferred semantic roles for parsed tags. No SpeedTree SDK,
-  SpeedTreeCAD tool, or authoritative format specification was used; every role
-  below is inferred solely from binary payload types, value ranges, block
-  grouping, and cross-file distributions observed via `fnvtool spt dump`:
+- [hypothesis] Inferred semantic roles for parsed tags. No SpeedTreeCAD tool,
+  SDK, manual, or proprietary documentation was installed, run, or consulted.
+  The tag IDs (`10003`, `13002..14008`), byte layouts, and observed `13002`
+  values (`1` and `2`) were observed directly from the installed 2006 Oblivion
+  GOTY Deluxe (`v1.2.0416`) BSA `.spt` files via `fnvtool spt dump`. Note that
+  the earlier doc-comment wording in commit `a38ed50` (`SpeedTreeCAD v2.x`,
+  `13002: 0 = none, 1 = blades, 2 = extrusion`) came from AI model recall while
+  writing comments alongside that file inspection, and is not proven by the
+  `.spt` files alone; `0 = none` and the label `"extrusion"` are not claimed as
+  file-observed facts. Every role below is a hypothesis from binary payload
+  types, value ranges, block grouping, and cross-file distributions observed via
+  `fnvtool spt dump`:
   - Branch tags: `6001` as restoring influence, `6002` as load and `6003` as
     variation along a branch, `6004` as relative reach, `6005` as branch base
     radius (fraction of tree size), `6006` as taper (radius profile along the
