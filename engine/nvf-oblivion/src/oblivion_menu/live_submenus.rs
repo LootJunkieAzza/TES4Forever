@@ -313,12 +313,23 @@ pub enum ActiveOblivionSubmenu {
     Loading(LoadingScreenView),
 }
 
+impl ActiveOblivionSubmenu {
+    /// Returns `true` when this submenu requires a free mouse cursor and `PlayState::Menu`
+    /// (Spellmaking/Enchanting altars, Alchemy, Repair, Recharge, Persuasion, Barter,
+    /// Guard Arrest, Books/Scrolls, etc.; excludes non-interactive toast/loading overlays).
+    pub const fn wants_menu_cursor(&self) -> bool {
+        !matches!(self, Self::QuestUpdated(_) | Self::Loading(_))
+    }
+}
+
 /// Active Oblivion modal submenu overlay resource.
 #[derive(Resource, Default)]
 pub struct OblivionSubmenuOverlay {
     pub active: Option<ActiveOblivionSubmenu>,
     pub parent: Option<Box<ActiveOblivionSubmenu>>,
     pub revision: u64,
+    /// True when [`sync_submenu_play_state`] transitioned `Playing -> Menu` for this overlay.
+    pub took_menu_state: bool,
 }
 
 impl OblivionSubmenuOverlay {
@@ -419,6 +430,7 @@ fn sync_dialogue_rumors_and_refresh(
 
 pub fn install(app: &mut App) {
     app.init_resource::<OblivionSubmenuOverlay>()
+        .init_resource::<nvf_play::ExternalModalOverlay>()
         .init_resource::<OblUiTestAid>()
         .init_resource::<DialogueTopicSyncState>()
         .add_message::<OpenOblivionSubmenu>()
@@ -432,12 +444,67 @@ pub fn install(app: &mut App) {
                 open_submenus,
                 sync_dialogue_rumors_and_refresh,
                 tick_submenus,
+                sync_submenu_play_state,
                 draw_submenu_overlay,
             )
                 .chain()
                 .run_if(is_oblivion)
                 .in_set(nvf_play::PlaySet::Ui),
         );
+}
+
+/// Synchronizes `ExternalModalOverlay`, cursor release, and `PlayState::Menu` with
+/// interactive Oblivion modal submenus, and closes any fallback `GuardArrest` overlay
+/// if native ESM `PlayState::Dialogue` is already active.
+#[allow(clippy::too_many_arguments)]
+pub fn sync_submenu_play_state(
+    mut overlay: ResMut<OblivionSubmenuOverlay>,
+    play_state: Option<Res<State<nvf_play::PlayState>>>,
+    next_state: Option<ResMut<NextState<nvf_play::PlayState>>>,
+    dialogue: Option<Res<DialogueMenu>>,
+    active_menu: Option<Res<nvf_play::menu::ActiveMenu>>,
+    wait_menu: Option<Res<nvf_play::wait::WaitMenu>>,
+    mut external_modal: Option<ResMut<nvf_play::ExternalModalOverlay>>,
+    mut windows: Query<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
+) {
+    let in_dialogue = play_state
+        .as_deref()
+        .is_some_and(|cur| *cur.get() == nvf_play::PlayState::Dialogue)
+        || dialogue.as_deref().is_some_and(|d| d.view.is_some());
+    if in_dialogue && matches!(overlay.active, Some(ActiveOblivionSubmenu::GuardArrest(_))) {
+        overlay.close();
+    }
+    let wants_cursor = overlay
+        .active
+        .as_ref()
+        .is_some_and(ActiveOblivionSubmenu::wants_menu_cursor);
+    if let Some(ext) = external_modal.as_deref_mut() {
+        ext.0 = wants_cursor;
+    }
+    if wants_cursor {
+        if let Ok(mut cursor) = windows.single_mut() {
+            if !cursor.visible || cursor.grab_mode != bevy::window::CursorGrabMode::None {
+                cursor.visible = true;
+                cursor.grab_mode = bevy::window::CursorGrabMode::None;
+            }
+        }
+    }
+    let (Some(cur), Some(mut next)) = (play_state, next_state) else {
+        return;
+    };
+    if wants_cursor {
+        if *cur.get() == nvf_play::PlayState::Playing {
+            next.set(nvf_play::PlayState::Menu);
+            overlay.took_menu_state = true;
+        }
+    } else if overlay.took_menu_state {
+        overlay.took_menu_state = false;
+        let other_menu_open = active_menu.as_deref().is_some_and(|m| m.0.is_some())
+            || wait_menu.as_deref().is_some_and(nvf_play::wait::WaitMenu::is_open);
+        if *cur.get() == nvf_play::PlayState::Menu && !other_menu_open {
+            next.set(nvf_play::PlayState::Playing);
+        }
+    }
 }
 
 #[derive(Resource, Default)]
@@ -4031,4 +4098,121 @@ pub(crate) fn arrest_dialogue_for_test(guard: FormId, bounty: i32) -> OblivionSu
     });
     app.update();
     app.world_mut().remove_resource::<OblivionSubmenuOverlay>().unwrap()
+}
+
+#[cfg(test)]
+#[test]
+fn external_modal_overlay_tracks_oblivion_submenu_cursor_play_state_and_world_hold() {
+    use bevy::state::app::StatesPlugin;
+    use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+
+    #[derive(Resource, Default)]
+    struct WorldStepCount(u32);
+    fn tick_world(mut count: ResMut<WorldStepCount>) {
+        count.0 += 1;
+    }
+
+    let mut app = App::new();
+    app.add_plugins(StatesPlugin)
+        .init_state::<nvf_play::PlayState>()
+        .init_resource::<OblivionSubmenuOverlay>()
+        .init_resource::<nvf_play::ExternalModalOverlay>()
+        .init_resource::<WorldStepCount>()
+        .add_systems(
+            Update,
+            (
+                sync_submenu_play_state,
+                tick_world.run_if(crate::world_unheld),
+            )
+                .chain(),
+        );
+    let win = app
+        .world_mut()
+        .spawn((
+            PrimaryWindow,
+            CursorOptions {
+                visible: false,
+                grab_mode: CursorGrabMode::Locked,
+                ..default()
+            },
+        ))
+        .id();
+
+    // Gameplay frame with no submenu: overlay inactive, world runs.
+    app.update();
+    assert!(!app.world().resource::<nvf_play::ExternalModalOverlay>().0);
+    assert_eq!(app.world().resource::<WorldStepCount>().0, 1);
+    assert_eq!(
+        *app.world().resource::<State<nvf_play::PlayState>>().get(),
+        nvf_play::PlayState::Playing
+    );
+
+    // Non-interactive QuestUpdated toast must NOT lock PlayState::Menu or hold ExternalModalOverlay.
+    app.world_mut().resource_mut::<OblivionSubmenuOverlay>().active =
+        Some(ActiveOblivionSubmenu::QuestUpdated(QuestUpdatedPopupView {
+            quest_title: "Synthetic Task".into(),
+            date_label: "Day 1".into(),
+            body: "Updated".into(),
+            icon_path: None,
+        }));
+    app.update();
+    assert!(!app.world().resource::<nvf_play::ExternalModalOverlay>().0);
+    assert_eq!(app.world().resource::<WorldStepCount>().0, 2);
+
+    // Opening an interactive Oblivion modal submenu sets ExternalModalOverlay on the SAME frame,
+    // frees and shows the cursor, requests PlayState::Menu, and holds world_unheld immediately.
+    app.world_mut().resource_mut::<OblivionSubmenuOverlay>().active =
+        Some(ActiveOblivionSubmenu::GuardArrest(GuardArrestLive {
+            guard: FormId(0x0200_1234),
+            guard_name: "Town Guard".into(),
+            bounty: 40,
+            resolved: false,
+            status: None,
+        }));
+    app.update();
+    assert!(app.world().resource::<nvf_play::ExternalModalOverlay>().0);
+    assert_eq!(
+        app.world().resource::<WorldStepCount>().0,
+        2,
+        "opening an interactive Oblivion modal submenu must pause world_unheld on the same frame"
+    );
+    let cursor = app.world().get::<CursorOptions>(win).unwrap();
+    assert!(cursor.visible);
+    assert_eq!(cursor.grab_mode, CursorGrabMode::None);
+    // Next frame applies the Playing -> Menu state transition.
+    app.update();
+    assert_eq!(
+        *app.world().resource::<State<nvf_play::PlayState>>().get(),
+        nvf_play::PlayState::Menu
+    );
+    assert_eq!(app.world().resource::<WorldStepCount>().0, 2);
+
+    // Closing the submenu clears ExternalModalOverlay, resumes world_unheld, and returns to Playing.
+    app.world_mut().resource_mut::<OblivionSubmenuOverlay>().close();
+    app.update();
+    assert!(!app.world().resource::<nvf_play::ExternalModalOverlay>().0);
+    assert_eq!(app.world().resource::<WorldStepCount>().0, 3);
+    app.update();
+    assert_eq!(
+        *app.world().resource::<State<nvf_play::PlayState>>().get(),
+        nvf_play::PlayState::Playing
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn non_oblivion_game_never_runs_oblivion_overlay_producer() {
+    let mut app = App::new();
+    install(&mut app);
+    app.world_mut().resource_mut::<OblivionSubmenuOverlay>().active =
+        Some(ActiveOblivionSubmenu::GuardArrest(GuardArrestLive {
+            guard: FormId(0x0200_5678),
+            guard_name: "Guard".into(),
+            bounty: 25,
+            resolved: false,
+            status: None,
+        }));
+    app.update();
+    // Without an Oblivion game loaded (`!is_oblivion()`), the producer never fires.
+    assert!(!app.world().resource::<nvf_play::ExternalModalOverlay>().0);
 }

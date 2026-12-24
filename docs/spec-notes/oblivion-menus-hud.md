@@ -53,3 +53,28 @@ Sources for `[documented]` claims:
 - Each potion effect line formats magnitude and, when authored (`duration > 0`),
   duration (`"<name> <magnitude> pt for <duration>s"`, or `"<name> <magnitude> pt"`
   when duration is zero, or `"<name>"` when magnitude is zero) `[design]`.
+
+## 3. External modal overlay cursor hold and world pause
+
+- Interactive Oblivion submenus drawn in `nvf-oblivion` (Persuasion, Barter,
+  Spell Purchase, Training, Alchemy, Spellmaking, Enchanting, Recharge, Repair,
+  Text Input, Guard Arrest, Books, Scrolls — everything except non-interactive
+  `QuestUpdated` toasts and `Loading` screens) require a free visible cursor and
+  paused gameplay `[design]`.
+- **Live producer (`is_oblivion`-gated) `[design]`:**
+  `oblivion_menu::live_submenus::install` initializes
+  `nvf_play::ExternalModalOverlay` and runs `sync_submenu_play_state` in
+  `PlaySet::Ui` strictly under `.run_if(is_oblivion)` (Fallout: New Vegas and
+  Fallout 3 never run it). When an interactive submenu opens, it sets
+  `ExternalModalOverlay(true)`, frees and shows the primary window cursor, and
+  transitions `PlayState::Playing -> PlayState::Menu`. When the submenu closes,
+  it clears `ExternalModalOverlay(false)` and restores `PlayState::Playing` if
+  no other engine menu (`ActiveMenu`, `WaitMenu`) is open.
+- **Live consumers `[design]`:**
+  - `nvf_play::player::grab_cursor` keeps the pointer unlocked while
+    `ExternalModalOverlay::held(...)` is true.
+  - `nvf_play::script::hold_player` does not revert `PlayState::Menu` to
+    `PlayState::Playing` while `ExternalModalOverlay::held(...)` is true.
+  - `nvf_oblivion::world_unheld`, `nvforever::npc_combat`, and
+    `nvforever::oblivion_world::OblivionPlayGate` pause Oblivion combat, AI,
+    and world simulation on the same frame an external modal opens.
