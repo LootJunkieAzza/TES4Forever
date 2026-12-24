@@ -200,16 +200,30 @@ fn preview_recipe(
         .all(|&sig| magic_data.effect_by_sig(sig).is_some_and(OblivionMagicEffectDef::is_harmful));
     let kind = if all_harmful { CraftedKind::Poison } else { CraftedKind::Potion };
 
-    // [hypothesis] Luck contributes 0.4 per point above or below 50, and
-    // normalized mortar quality contributes up to 25 per unit. The loaded
-    // recipe uses exponents 1/2.28 (both mag and dur, corresponding to
-    // fMagicCostScale + 1) and 1/1.28 (mag-only) with a 4.0 duration multiplier
-    // [documented in general terms: UESP Oblivion:Alchemy; exact coefficients
-    // remain hypothesis until fMagicCostScale is threaded from the load order].
-    // [design] Keep power positive even at zero skill and quality.
     let luck = state.attribute(OblivionAttribute::Luck);
-    let eff_alchemy = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);
-    let m_eff = (eff_alchemy + 25.0 * mortar_q).max(1.0);
+    let (eff_alchemy, m_eff, cost_scale, loaded_mortar_mult) = match pricing_settings {
+        Some(AlchemyPricing::Loaded { skill_bonus, gmst }) => {
+            let shared_eff =
+                crate::economy_social::effective_alchemy_skill(skill, luck, skill_bonus, gmst);
+            let mortar_mult = gmst.float_or("fPotionMortPestleMult", 1.0);
+            let loaded_m_eff = (shared_eff + mortar_q * (mortar_mult * 100.0)).max(1.0);
+            let raw_cost_scale = gmst.float_or("fMagicCostScale", 1.0);
+            let loaded_cost_scale = if raw_cost_scale.is_finite() && raw_cost_scale > 0.0 {
+                raw_cost_scale
+            } else {
+                1.0
+            };
+            (shared_eff, loaded_m_eff, loaded_cost_scale, Some(mortar_mult))
+        }
+        _ => {
+            // [hypothesis] Fallback when no loaded settings table is supplied: luck
+            // contributes 0.4 per point above or below 50, normalized mortar quality
+            // contributes up to 25 per unit, and exponents assume fMagicCostScale = 1.28.
+            // [design] Keep power positive even at zero skill and quality.
+            let eff = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);
+            (eff, (eff + 25.0 * mortar_q).max(1.0), 1.28, None)
+        }
+    };
     let mut crafted_effects = Vec::with_capacity(matched_sigs.len());
 
     let mut legacy_value = 0.0;
@@ -260,9 +274,12 @@ fn preview_recipe(
         let (magnitude, duration) = match (no_mag, no_dur) {
             (true, true) => (0.0, 0.0),
             (true, false) => (0.0, round_half_up_min_1((m_eff / b) * dur_mult).min(600.0)),
-            (false, true) => (round_half_up_min_1((m_eff / b).powf(1.0 / 1.28) * mag_mult), 0.0),
+            (false, true) => (
+                round_half_up_min_1((m_eff / b).powf(1.0 / cost_scale) * mag_mult),
+                0.0,
+            ),
             (false, false) => {
-                let base_mag = (m_eff / (b * 4.0)).powf(1.0 / 2.28);
+                let base_mag = (m_eff / (b * 4.0)).powf(1.0 / (cost_scale + 1.0));
                 let base_dur = 4.0 * base_mag;
                 (
                     round_half_up_min_1(base_mag * mag_mult),
@@ -288,11 +305,10 @@ fn preview_recipe(
         Some(AlchemyPricing::Simple(gold_mult)) => {
             crate::economy_social::shared_potion_gold_value(eff_alchemy, mortar_q, 0.0, gold_mult)
         }
-        Some(AlchemyPricing::Loaded { skill_bonus, gmst }) => {
-            let shared_eff = crate::economy_social::effective_alchemy_skill(skill, luck, skill_bonus, gmst);
-            let mortar_mult = gmst.float_or("fPotionMortPestleMult", 1.0);
+        Some(AlchemyPricing::Loaded { gmst, .. }) => {
+            let mortar_mult = loaded_mortar_mult.unwrap_or_else(|| gmst.float_or("fPotionMortPestleMult", 1.0));
             let gold_mult = gmst.float_or("fPotionGoldValueMult", 1.0);
-            crate::economy_social::shared_potion_gold_value(shared_eff, mortar_q, mortar_mult, gold_mult)
+            crate::economy_social::shared_potion_gold_value(eff_alchemy, mortar_q, mortar_mult, gold_mult)
         }
     };
 

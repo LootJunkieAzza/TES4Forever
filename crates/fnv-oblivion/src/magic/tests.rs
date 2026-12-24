@@ -1604,7 +1604,7 @@ fn preview_and_brew_oblivion_mixture_share_potion_gold_value() {
         retort: None,
     };
     let effects = [AlchemyEffectInput {
-        base_cost: 1.0,
+        base_cost: 10.0, // matches `REHE` in `mk_data()`
         is_positive: true,
         kind: AlchemyEffectKind::Standard,
     }];
@@ -1638,10 +1638,34 @@ fn preview_and_brew_oblivion_mixture_share_potion_gold_value() {
             preview.value, brewed.gold_value,
             "mismatch for mortar_mult={mortar_mult} gold_mult={gold_mult} luck_base={luck_base} luck_mult={luck_mult}"
         );
+        assert_eq!(
+            preview.effects[0].magnitude, brewed.effects[0].magnitude as f32,
+            "magnitude mismatch for mortar_mult={mortar_mult} luck_base={luck_base} luck_mult={luck_mult}"
+        );
+        assert_eq!(
+            preview.effects[0].duration, brewed.effects[0].duration_secs as f32,
+            "duration mismatch for mortar_mult={mortar_mult} luck_base={luck_base} luck_mult={luck_mult}"
+        );
         if gold_mult == 0.0 {
             assert_eq!(preview.value, 0);
         }
     }
+    // Overriding fMagicCostScale and fPotionMortPestleMult changes brewed strength directly.
+    let mut gmst_low = OblivionGmstTable::default();
+    gmst_low.set_override("fPotionMortPestleMult", GmstValue::Float(0.25));
+    gmst_low.set_override("fMagicCostScale", GmstValue::Float(2.0));
+    let mut gmst_high = OblivionGmstTable::default();
+    gmst_high.set_override("fPotionMortPestleMult", GmstValue::Float(1.2));
+    gmst_high.set_override("fMagicCostScale", GmstValue::Float(0.8));
+    let weak = preview_craft_alchemy_with_settings(&state, &[&a, &b], &loadout, &data, 0.0, &gmst_low).unwrap();
+    let strong = preview_craft_alchemy_with_settings(&state, &[&a, &b], &loadout, &data, 0.0, &gmst_high).unwrap();
+    assert!(
+        strong.effects[0].magnitude > weak.effects[0].magnitude
+            && strong.effects[0].duration > weak.effects[0].duration,
+        "loaded settings overrides must drive alchemy strength: weak={:?}, strong={:?}",
+        weak.effects[0],
+        strong.effects[0]
+    );
     // Single-multiplier wrapper also yields 0 when gold_mult == 0.0.
     let zero_preview = preview_craft_alchemy_with_gmst(&state, &[&a, &b], &loadout, &data, 0.0).unwrap();
     assert_eq!(zero_preview.value, 0);

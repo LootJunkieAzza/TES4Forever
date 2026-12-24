@@ -2721,12 +2721,22 @@ pub fn reconcile_oblivion_origins_for_game(
         return;
     };
     let eff_bonus = game.oblivion_scripts.effect_magicka_bonus();
+    let active_magicka_delta: f32 = runtime
+        .state
+        .active_effects
+        .iter()
+        .map(|e| e.revert.max_magicka_delta)
+        .filter(|d| d.is_finite())
+        .sum();
     let legacy_race = game.oblivion_scripts.race_magicka_bonus();
     let legacy_bsgn = game.oblivion_scripts.birthsign_magicka_bonus();
     let cur_legacy_bits = (legacy_race.to_bits(), legacy_bsgn.to_bits());
     let current_key = (race_id, birthsign_id);
-    let expected_magicka_bonus =
-        eff_bonus + legacy_race + legacy_bsgn + runtime.state.applied_origin_bonus.magicka_bonus;
+    let expected_magicka_bonus = eff_bonus
+        + active_magicka_delta
+        + legacy_race
+        + legacy_bsgn
+        + runtime.state.applied_origin_bonus.magicka_bonus;
     let cur_magicka_bonus = game
         .player
         .oblivion
@@ -2754,11 +2764,14 @@ pub fn reconcile_oblivion_origins_for_game(
     };
     let pools = (ch.health, ch.magicka, ch.fatigue);
     if race_owned || bsgn_owned {
-        // Normalize character Magicka bonus to `non-origin effect bonus + unowned legacy
-        // slot(s) + currently applied origin bonus` before `apply_origin_profiles` subtracts
-        // old and adds new, preventing double-count while preserving unowned legacy slots.
-        ch.magicka_bonus =
-            eff_bonus + retained_legacy + runtime.state.applied_origin_bonus.magicka_bonus;
+        // Normalize character Magicka bonus to `non-origin effect bonus + active effect
+        // max-magicka deltas + unowned legacy slot(s) + currently applied origin bonus`
+        // before `apply_origin_profiles` subtracts old and adds new, preventing double-count
+        // while preserving unowned legacy slots and active Fortify Magicka effects.
+        ch.magicka_bonus = eff_bonus
+            + active_magicka_delta
+            + retained_legacy
+            + runtime.state.applied_origin_bonus.magicka_bonus;
     }
     runtime.state.apply_origin_profiles(
         ch,
@@ -5704,6 +5717,168 @@ mod tests {
         assert_eq!(game_b.oblivion_scripts.birthsign_magicka_bonus(), 0.0);
         assert_eq!(rt_b.last_reconciled_legacy_bits, (0, 0));
         assert_eq!(game_b.player.oblivion.as_ref().unwrap().magicka_bonus, 125.0, "10 eff + 40 race + 75 bsgn");
+    }
+
+    #[test]
+    fn reconcile_preserves_active_fortify_magicka_across_save_load_and_expiry() {
+        use nvf_play::script::ScriptState;
+
+        fn sub(sig: &[u8; 4], data: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        }
+        fn rec(sig: &[u8; 4], id: u32, body: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(20 + body.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        }
+        fn grup(label: &[u8; 4], records: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(20 + records.len());
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((20 + records.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0i32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(records);
+            out
+        }
+        let spit = |kind: u32| {
+            let mut d = [0u8; 16];
+            d[0..4].copy_from_slice(&kind.to_le_bytes());
+            sub(b"SPIT", &d)
+        };
+        let efit = |sig: &[u8; 4], mag: u32, dur: i32| {
+            let mut d = [0u8; 24];
+            d[0..4].copy_from_slice(sig);
+            d[4..8].copy_from_slice(&mag.to_le_bytes());
+            d[12..16].copy_from_slice(&dur.to_le_bytes());
+            sub(b"EFIT", &d)
+        };
+
+        let race_id = FormId(0x0000_2101);
+        let race_sp = FormId(0x0000_2102);
+        let bsgn_id = FormId(0x0000_2103);
+        let bsgn_sp = FormId(0x0000_2104);
+        let mut raw = rec(b"TES4", 0, &sub(b"HEDR", &[0u8; 12]));
+        raw.extend_from_slice(&grup(b"RACE", &rec(b"RACE", race_id.0, &sub(b"SPLO", &race_sp.0.to_le_bytes()))));
+        raw.extend_from_slice(&grup(b"BSGN", &rec(b"BSGN", bsgn_id.0, &sub(b"SPLO", &bsgn_sp.0.to_le_bytes()))));
+        raw.extend_from_slice(&grup(
+            b"SPEL",
+            &[
+                rec(b"SPEL", race_sp.0, &[spit(4), efit(b"FOSP", 40, -1)].concat()),
+                rec(b"SPEL", bsgn_sp.0, &[spit(4), efit(b"FOSP", 75, -1)].concat()),
+            ]
+            .concat(),
+        ));
+        let plugin = fnv_esm::Plugin::parse(&raw, "FortifyOrigin.esm".into()).expect("parse");
+        let plugins: &'static [fnv_esm::Plugin] = Box::leak(Box::new([plugin]));
+        let lo: &'static fnv_esm::LoadOrder<'static> =
+            Box::leak(Box::new(fnv_esm::LoadOrder::new(plugins).expect("lo")));
+
+        let mut script = ScriptState::over_plugins(plugins);
+        let game = &mut script.rt.as_mut().expect("rt").game;
+        game.player.race = Some(race_id);
+        let mut ch = OblivionCharacterState {
+            birthsign: Some(bsgn_id),
+            ..Default::default()
+        };
+        ch.attributes[fnv_game::oblivion_rpg::OblivionAttribute::Intelligence.index()] = 50;
+        let base_max_before_origin = ch.max_magicka();
+        game.player.oblivion = Some(ch);
+
+        let mut rt = OblivionMagicRuntime::default();
+        reconcile_oblivion_origins_for_game(&mut rt, lo, game);
+        let expected_base_max = base_max_before_origin + 40.0 + 75.0;
+        assert_eq!(game.player.oblivion.as_ref().unwrap().max_magicka(), expected_base_max);
+
+        // Cast a timed Fortify Magicka (+50 for 10 s) through the real outcome application path.
+        let outcome = EffectExecOutcome {
+            sig: *b"FOSP",
+            effective_magnitude: 50.0,
+            duration_secs: 10.0,
+            max_magicka_delta: 50.0,
+            is_temporary_modifier: true,
+            ..Default::default()
+        };
+        apply_self_effect_outcome(
+            &mut rt,
+            game.player.oblivion.as_mut().unwrap(),
+            FormId(0x0000_2999),
+            MagicSchool::Restoration,
+            10.0,
+            ActiveEffectSourceKind::Spell,
+            &outcome,
+            true,
+        );
+        assert_eq!(
+            game.player.oblivion.as_ref().unwrap().max_magicka(),
+            expected_base_max + 50.0,
+            "Fortify Magicka raises max magicka by 50"
+        );
+
+        // Reconcile immediately while Fortify Magicka is active: must preserve +50.
+        reconcile_oblivion_origins_for_game(&mut rt, lo, game);
+        assert_eq!(
+            game.player.oblivion.as_ref().unwrap().max_magicka(),
+            expected_base_max + 50.0,
+            "reconcile must preserve active Fortify Magicka"
+        );
+
+        // Round-trip save & load (serde JSON for both runtime snapshot and character state),
+        // then force a full reconcile on load: +50 must still survive!
+        let saved_snap_json = serde_json::to_string(&snapshot_oblivion_magic_state(&rt)).unwrap();
+        let saved_ch_json =
+            serde_json::to_string(game.player.oblivion.as_ref().unwrap()).unwrap();
+        let loaded_snap: OblivionMagicRuntimeSnapshot =
+            serde_json::from_str(&saved_snap_json).unwrap();
+        let loaded_ch: OblivionCharacterState = serde_json::from_str(&saved_ch_json).unwrap();
+        game.player.oblivion = Some(loaded_ch);
+        let mut rt_loaded = OblivionMagicRuntime::default();
+        hydrate_oblivion_magic_state(&mut rt_loaded, &loaded_snap);
+        reconcile_oblivion_origins_for_game(&mut rt_loaded, lo, game);
+        assert_eq!(
+            game.player.oblivion.as_ref().unwrap().max_magicka(),
+            expected_base_max + 50.0,
+            "load + reconcile must preserve active Fortify Magicka"
+        );
+
+        // Also force an origin change while Fortify Magicka is active: drop birthsign (75),
+        // keep race (40) + Fortify Magicka (50).
+        game.player.oblivion.as_mut().unwrap().birthsign = None;
+        reconcile_oblivion_origins_for_game(&mut rt_loaded, lo, game);
+        assert_eq!(
+            game.player.oblivion.as_ref().unwrap().max_magicka(),
+            base_max_before_origin + 40.0 + 50.0,
+            "origin change reconcile must drop old origin only and keep Fortify Magicka"
+        );
+
+        // Expire the Fortify Magicka effect: exact base max magicka (with current origin) restored.
+        let report = rt_loaded.state.tick_timers(11.0);
+        assert_eq!(report.expired_effects.len(), 1);
+        for eff in &report.expired_effects {
+            rt_loaded
+                .state
+                .revert_expired_effect(eff, game.player.oblivion.as_mut());
+        }
+        assert_eq!(
+            game.player.oblivion.as_ref().unwrap().max_magicka(),
+            base_max_before_origin + 40.0,
+            "expiring Fortify Magicka must restore exact base max magicka"
+        );
+        reconcile_oblivion_origins_for_game(&mut rt_loaded, lo, game);
+        assert_eq!(
+            game.player.oblivion.as_ref().unwrap().max_magicka(),
+            base_max_before_origin + 40.0,
+            "post-expiry reconcile must remain stable at exact base max magicka"
+        );
     }
 
     #[test]
