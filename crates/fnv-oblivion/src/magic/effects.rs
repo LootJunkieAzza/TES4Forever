@@ -1633,10 +1633,12 @@ pub struct LoadedOriginProfile {
 }
 
 /// Collects 4-byte `MGEF` effect signatures whose winning TES4 record in `lo` is marked
-/// deleted (`DELETED` flag `0x0020`). Used to suppress deleted winning magic effects during
-/// origin resolution.
+/// deleted (`DELETED` flag `0x0020`), resolving payload-free tombstones through earlier
+/// definitions of the same FormID and excluding any signature provided by a distinct
+/// surviving non-deleted winning `MGEF` record.
 pub(super) fn deleted_mgef_sigs(lo: &fnv_esm::LoadOrder<'_>) -> std::collections::BTreeSet<[u8; 4]> {
     use fnv_esm::raw::record_flags::DELETED;
+    let mut active = std::collections::BTreeSet::new();
     let mut deleted = std::collections::BTreeSet::new();
     for defs in lo.index.values() {
         let Some(last) = defs.last() else { continue };
@@ -1645,19 +1647,62 @@ pub(super) fn deleted_mgef_sigs(lo: &fnv_esm::LoadOrder<'_>) -> std::collections
             continue;
         }
         let rec = lo.records[pi][last.ordinal as usize];
-        if &rec.header.sig != b"MGEF" || (rec.header.flags & DELETED) == 0 {
+        if &rec.header.sig != b"MGEF" {
             continue;
         }
-        if let Ok(subs) = rec.subrecords() {
-            for s in subs {
-                if &s.sig == b"EDID" && s.data.len() >= 4 {
+        if (rec.header.flags & DELETED) == 0 {
+            if let Ok(subs) = rec.subrecords() {
+                if let Some(s) = subs.iter().find(|s| &s.sig == b"EDID" && s.data.len() >= 4) {
+                    active.insert([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                }
+            }
+            continue;
+        }
+        // Resolve the deleted MGEF signature through the winning tombstone if it carries
+        // EDID, otherwise walk earlier TES4 definitions of the exact same FormID so
+        // payload-free deleted overrides still identify the overridden effect code.
+        for def in defs.iter().rev() {
+            let dpi = def.plugin as usize;
+            if lo.plugins.get(dpi).is_none_or(|p| p.format != fnv_esm::HeaderFormat::Tes4) {
+                continue;
+            }
+            let drec = lo.records[dpi][def.ordinal as usize];
+            if &drec.header.sig != b"MGEF" {
+                continue;
+            }
+            if let Ok(subs) = drec.subrecords() {
+                if let Some(s) = subs.iter().find(|s| &s.sig == b"EDID" && s.data.len() >= 4) {
                     deleted.insert([s.data[0], s.data[1], s.data[2], s.data[3]]);
                     break;
                 }
             }
         }
     }
+    for sig in active {
+        deleted.remove(&sig);
+    }
     deleted
+}
+
+/// Resolves both typed `RACE` and `BSGN` origin profiles in one validated pass
+/// (strictly enforcing `RACE` for `race_id`, `BSGN` for `birthsign_id`, shared-`SPLO`
+/// deduplication across race and birthsign, and deleted winning `SPEL`/`MGEF` checks).
+pub fn resolve_typed_origins_from_load_order(
+    lo: &fnv_esm::LoadOrder<'_>,
+    race_id: Option<fnv_sim::FormId>,
+    birthsign_id: Option<fnv_sim::FormId>,
+) -> (Option<LoadedOriginProfile>, Option<LoadedOriginProfile>) {
+    let deleted_mgefs = deleted_mgef_sigs(lo);
+    let race_prof = race_id.and_then(|id| {
+        resolve_origin_for_sig(lo, id, Some(b"RACE"), &[], &deleted_mgefs)
+    });
+    let active = race_prof
+        .as_ref()
+        .map_or(&[][..], |p| p.spell_ids.as_slice());
+    let bsgn_prof = birthsign_id.and_then(|id| {
+        resolve_origin_for_sig(lo, id, Some(b"BSGN"), active, &deleted_mgefs)
+    });
+    (race_prof, bsgn_prof)
 }
 
 /// Resolves a winning non-deleted `RACE` or `BSGN` record's passive Ability bonuses

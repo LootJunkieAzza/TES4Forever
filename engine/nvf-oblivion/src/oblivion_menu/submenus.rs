@@ -3553,6 +3553,7 @@ fn spawn_alchemy_inner(
 /// One effect listed in Known Effects / Added Effects at a Spellmaking or Enchanting altar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AltarEffectRow {
+    pub effect_sig: [u8; 4],
     pub name: String,
     pub school: MagicSchool,
     pub summary: String,
@@ -3561,6 +3562,7 @@ pub struct AltarEffectRow {
 /// Optional inner popup matching `ref_15.jpg` when configuring one added effect.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AltarEffectConfig {
+    pub effect_sig: [u8; 4],
     pub effect_name: String,
     pub school: MagicSchool,
     pub attribute_label: String,
@@ -3882,6 +3884,7 @@ fn spawn_altar_effect_columns(
                     if idx == 0 && known_label != "Sigil stone effects" {
                         ec.insert((
                             super::live_submenus::SubmenuAction::AltarAddEffect(
+                                eff.effect_sig,
                                 eff.name.clone(),
                                 eff.school,
                             ),

@@ -2373,6 +2373,12 @@ impl<'a> World<'a> {
         self.settings_generation
     }
 
+    /// Run-time setting overrides installed via [`World::change_setting`], keyed by
+    /// lower-case GMST Editor ID.
+    pub fn setting_changes(&self) -> &BTreeMap<String, crate::settings::Setting> {
+        &self.setting_changes
+    }
+
     /// The session's encounter-zone overrides (`SetZoneMinLevel`, `SetZoneFlag`,
     /// `SetRef/Cell/WorldspaceEncounterZone`): a cache of zones or levels built from them
     /// stays good while a copy of these compares equal [design, #2866].

@@ -253,7 +253,7 @@ pub fn create_custom_spell_for_caster_with_gmst(
     };
     // [design] Without a caster retain the original unscaled base-price
     // calculation. Never fabricate skill or Luck for a live menu preview.
-    // [design] Invalid multipliers use the minimum transaction price.
+    // Explicit zero multipliers (or zero cost) stay 0g rather than clamping to 1g.
     let mult = if spellmaking_gold_mult.is_finite() { spellmaking_gold_mult.max(0.0) } else { 0.0 };
     let (casting_cost, price) = if let Some(caster) = caster {
         let raw = super::scaled_spell_cost_with_luck(
@@ -266,7 +266,7 @@ pub fn create_custom_spell_for_caster_with_gmst(
     } else {
         (total_base_cost.ceil() as u32, (total_base_cost * mult).ceil())
     };
-    let gold_cost = price.max(1.0) as u32;
+    let gold_cost = price.max(0.0) as u32;
 
     Ok(CreatedSpell {
         name,
@@ -449,13 +449,13 @@ fn enchant_recipe(
             } else {
                 (max_charge / cost_per_use).floor().max(1.0) as u32
             };
-            // [design] Retain legacy ceiling and configured multiplier for the
-            // existing menu. Explicit prices round to the nearest positive coin.
+            // [design] Retain legacy ceiling for callers without a loaded multiplier;
+            // explicit loaded multipliers round cleanly and honor explicit `0.0` (free).
             let gold_cost = match enchanting_gold_mult {
-                None => (total_cost * ENCHANTING_GOLD_MULT).ceil(),
-                Some(mult) if mult.is_finite() => (charge.max(1.0) * mult.max(0.0)).round(),
+                None => (total_cost * ENCHANTING_GOLD_MULT).ceil().max(1.0),
+                Some(mult) if mult.is_finite() => (charge.max(1.0) * mult.max(0.0)).round().max(0.0),
                 Some(_) => 0.0,
-            }.max(1.0) as u32;
+            } as u32;
             Ok(CreatedEnchantment {
                 name,
                 enchantment_type,

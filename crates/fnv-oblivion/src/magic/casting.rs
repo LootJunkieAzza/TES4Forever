@@ -1522,14 +1522,8 @@ impl OblivionMagicState {
         race_id: Option<FormId>,
         birthsign_id: Option<FormId>,
     ) {
-        let deleted_mgefs = super::effects::deleted_mgef_sigs(lo);
-        let race_prof = race_id.and_then(|id| {
-            super::effects::resolve_origin_for_sig(lo, id, Some(b"RACE"), &[], &deleted_mgefs)
-        });
-        let active = race_prof.as_ref().map_or(&[][..], |p| p.spell_ids.as_slice());
-        let bsgn_prof = birthsign_id.and_then(|id| {
-            super::effects::resolve_origin_for_sig(lo, id, Some(b"BSGN"), active, &deleted_mgefs)
-        });
+        let (race_prof, bsgn_prof) =
+            super::effects::resolve_typed_origins_from_load_order(lo, race_id, birthsign_id);
         self.apply_origin_profiles(
             character,
             race_id,

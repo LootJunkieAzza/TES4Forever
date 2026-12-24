@@ -1697,10 +1697,10 @@ fn origin_validates_source_type_and_skips_deleted_winning_mgef() {
     assert_eq!(ch.magicka_bonus, 40.0);
     assert_eq!(state.resists.fire, 25.0);
 
-    // Winning override deleting MGEF `RSFI` suppresses fire resist while leaving FOSP intact,
-    // and OblivionMagicData::load_from_load_order omits the deleted MGEF.
+    // Winning override deleting MGEF `RSFI` WITHOUT an EDID payload (payload-free tombstone)
+    // still resolves via earlier FormID definition and suppresses fire resist!
     let del_patch = synth_tes4_plugin(
-        "DeleteMgef.esp",
+        "DeleteMgefPayloadFree.esp",
         &["OriginCheck.esm"],
         &[synth_grup(
             b"MGEF",
@@ -1708,7 +1708,7 @@ fn origin_validates_source_type_and_skips_deleted_winning_mgef() {
                 b"MGEF",
                 mgef_id,
                 fnv_esm::raw::record_flags::DELETED,
-                &synth_sub(b"EDID", b"RSFI\0"),
+                &[],
             ),
         )],
     );
@@ -1718,8 +1718,71 @@ fn origin_validates_source_type_and_skips_deleted_winning_mgef() {
     assert!(loaded_magic.effect_by_sig(*b"RSFI").is_none(), "deleted MGEF must not load");
 
     state.apply_origin_from_load_order(&mut ch, &lo_patched, Some(race), Some(bsgn));
-    assert_eq!(state.resists.fire, 0.0, "deleted winning MGEF must not grant resist");
+    assert_eq!(state.resists.fire, 0.0, "payload-free deleted MGEF tombstone must suppress resist");
     assert_eq!(ch.magicka_bonus, 40.0, "non-deleted effect still applies");
+
+    // A distinct surviving non-deleted winning MGEF carrying `RSFI` restores fire resist
+    // even while the older FormID (`mgef_id`) remains deleted by tombstone!
+    let surviving_mgef_id = 0x0000_0815;
+    let revive_patch = synth_tes4_plugin(
+        "SurvivingMgef.esp",
+        &["OriginCheck.esm"],
+        &[synth_grup(
+            b"MGEF",
+            &synth_rec(
+                b"MGEF",
+                surviving_mgef_id,
+                0,
+                &[synth_sub(b"EDID", b"RSFI\0"), synth_sub(b"DATA", &[0u8; 36])].concat(),
+            ),
+        )],
+    );
+    let revived = [base(), synth_tes4_plugin(
+        "DeleteMgefPayloadFree.esp",
+        &["OriginCheck.esm"],
+        &[synth_grup(
+            b"MGEF",
+            &synth_rec(b"MGEF", mgef_id, fnv_esm::raw::record_flags::DELETED, &[]),
+        )],
+    ), revive_patch];
+    let lo_revived = fnv_esm::LoadOrder::new(&revived).unwrap();
+    state.apply_origin_from_load_order(&mut ch, &lo_revived, Some(race), Some(bsgn));
+    assert_eq!(
+        state.resists.fire, 25.0,
+        "distinct surviving winning MGEF must keep RSFI active despite deleted older record"
+    );
+
+    // Typed origin resolution rejects BSGN passed as race_id.
+    let (wrong_race, wrong_bsgn) =
+        resolve_typed_origins_from_load_order(&lo_revived, Some(bsgn), Some(race));
+    assert!(wrong_race.is_none());
+    assert!(wrong_bsgn.is_none());
+
+    // Explicit 0.0 pricing multipliers yield 0g (not clamped to 1g) for both spellmaking and enchanting.
+    let data = mk_data();
+    let bolt = test_bolt();
+    let free_spell = create_custom_spell_for_caster_with_gmst(
+        true,
+        &BTreeSet::from([bolt.effect_sig]),
+        "FreePulse".into(),
+        vec![bolt],
+        &data,
+        Some(&ch),
+        0.0,
+    )
+    .unwrap();
+    assert_eq!(free_spell.gold_cost, 0, "explicit 0.0 fSpellmakingGoldMult must yield 0g");
+    let free_ench = enchant_item_with_gmst(
+        true,
+        EnchantTarget::Weapon,
+        &EnchantSource::SoulGem(SoulLevel::Grand),
+        "FreeBlade".into(),
+        vec![bolt],
+        &data,
+        0.0,
+    )
+    .unwrap();
+    assert_eq!(free_ench.gold_cost, 0, "explicit 0.0 fEnchantmentGoldMult must yield 0g");
 }
 
 #[test]

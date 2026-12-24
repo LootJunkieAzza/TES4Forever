@@ -60,23 +60,34 @@ use fnv_voice::oblivion_sound_catalog::OblivionUiSfx;
 use nvf_assets::GameData;
 
 /// Shared pure Alchemy quote used by BOTH live menu preview and brew commit so displayed
-/// effects and gold value (including explicit zero) match brewed output identically.
+/// effects and gold value (including explicit zero) match brewed output identically,
+/// including live runtime GMST overrides from `sim`.
 pub(crate) fn quote_live_alchemy(
     character: &OblivionCharacterState,
     ingredients: &[&IngredientDef],
     loadout: &ApparatusLoadout,
     magic_data: &OblivionMagicData,
     gmsts: Option<&OblivionGmsts>,
+    sim: Option<&nvf_play::sim::SimState>,
 ) -> Result<CraftedAlchemyItem, AlchemyError> {
-    if let Some(table) = gmsts.and_then(|g| g.table()) {
-        preview_craft_alchemy_with_settings(character, ingredients, loadout, magic_data, 0.0, table)
+    if let Some(table) =
+        crate::oblivion_gmsts::effective_table_with_world(gmsts, sim.map(|s| &s.world))
+    {
+        preview_craft_alchemy_with_settings(
+            character,
+            ingredients,
+            loadout,
+            magic_data,
+            0.0,
+            &table,
+        )
     } else {
         preview_craft_alchemy(character, ingredients, loadout, magic_data)
     }
 }
 
 /// Shared pure Spellmaking quote used by BOTH live altar preview and spell commit, passing
-/// the actual player character and loaded `fSpellmakingGoldMult` (preserving explicit `0.0`).
+/// the actual player character and loaded/live `fSpellmakingGoldMult` (preserving explicit `0.0`).
 pub(crate) fn quote_live_spellmaking(
     known_sigs: &BTreeSet<[u8; 4]>,
     name: String,
@@ -84,9 +95,9 @@ pub(crate) fn quote_live_spellmaking(
     magic_data: &OblivionMagicData,
     caster: Option<&OblivionCharacterState>,
     gmsts: Option<&OblivionGmsts>,
+    sim: Option<&nvf_play::sim::SimState>,
 ) -> Result<CreatedSpell, SpellmakingError> {
-    let mult = gmsts
-        .and_then(|g| g.table())
+    let mult = crate::oblivion_gmsts::effective_table_with_world(gmsts, sim.map(|s| &s.world))
         .and_then(|t| t.get_float("fSpellmakingGoldMult"))
         .unwrap_or(SPELLMAKING_GOLD_MULT);
     create_custom_spell_for_caster_with_gmst(
@@ -95,7 +106,7 @@ pub(crate) fn quote_live_spellmaking(
 }
 
 /// Shared pure Enchanting quote used by BOTH live altar preview and enchant commit, passing
-/// loaded `fEnchantmentGoldMult` (exact spelling, preserving explicit `0.0`).
+/// loaded/live `fEnchantmentGoldMult` (exact spelling, preserving explicit `0.0`).
 pub(crate) fn quote_live_enchanting(
     target_kind: EnchantTarget,
     source: &EnchantSource,
@@ -103,12 +114,37 @@ pub(crate) fn quote_live_enchanting(
     effects: Vec<EffectItemDef>,
     magic_data: &OblivionMagicData,
     gmsts: Option<&OblivionGmsts>,
+    sim: Option<&nvf_play::sim::SimState>,
 ) -> Result<CreatedEnchantment, EnchantingError> {
-    let mult = gmsts
-        .and_then(|g| g.table())
+    let mult = crate::oblivion_gmsts::effective_table_with_world(gmsts, sim.map(|s| &s.world))
         .and_then(|t| t.get_float("fEnchantmentGoldMult"))
         .unwrap_or(ENCHANTING_GOLD_MULT);
     enchant_item_with_gmst(true, target_kind, source, name, effects, magic_data, mult)
+}
+
+/// Builds typed altar effects strictly from parallel signature/metadata arrays, refusing
+/// incomplete metadata rather than inventing fallback delivery or actor-value fields.
+fn build_altar_effects(
+    added: &[(String, MagicSchool, u32, u32, u32)],
+    sigs: &[[u8; 4]],
+    meta: &[(CastDelivery, i32)],
+) -> Result<Vec<EffectItemDef>, &'static str> {
+    if added.len() != sigs.len() || added.len() != meta.len() {
+        return Err("Incomplete altar effect metadata; re-add the effect.");
+    }
+    Ok(added
+        .iter()
+        .zip(sigs.iter())
+        .zip(meta.iter())
+        .map(|(((_, _, m, a, d), &sig), &(delivery, actor_value))| EffectItemDef {
+            effect_sig: sig,
+            magnitude: *m,
+            area: *a,
+            duration: *d,
+            delivery,
+            actor_value,
+        })
+        .collect())
 }
 
 /// GMST-driven UESP Oblivion Mercantile haggle acceptance formula
@@ -415,7 +451,7 @@ pub enum SubmenuAction {
     AlchemyToggleIngredient(FormId, String),
     AlchemyCreate,
     // Spellmaking / Enchanting
-    AltarAddEffect(String, MagicSchool),
+    AltarAddEffect([u8; 4], String, MagicSchool),
     AltarCycleAttribute,
     AltarCycleRange,
     AltarConfigDelta { field: u8, delta: i32 },
@@ -2420,6 +2456,7 @@ fn on_submenu_action_click(
                     &loadout,
                     &cache.magic,
                     gmsts.as_deref(),
+                    Some(&*s),
                 ) {
                     Ok(c) => c,
                     Err(err) => {
@@ -2455,6 +2492,7 @@ fn on_submenu_action_click(
                             let _ = s.world.add_item(FormId::PLAYER_REF, prev, 1);
                         }
                         rt_magic.unregister_custom_potion(out_id);
+                        s.forms.remove_runtime_base(out_id);
                         ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                         al.status = Some("Ingredient removal failed; aborting.".to_string());
                         overlay.revision = overlay.revision.wrapping_add(1);
@@ -2467,6 +2505,7 @@ fn on_submenu_action_click(
                         let _ = s.world.add_item(FormId::PLAYER_REF, prev, 1);
                     }
                     rt_magic.unregister_custom_potion(out_id);
+                    s.forms.remove_runtime_base(out_id);
                     ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
                     al.status = Some("Could not add brewed item to inventory; ingredients returned.".to_string());
                     overlay.revision = overlay.revision.wrapping_add(1);
@@ -2486,9 +2525,10 @@ fn on_submenu_action_click(
                 ));
             }
         }
-        SubmenuAction::AltarAddEffect(name, school) => {
+        SubmenuAction::AltarAddEffect(effect_sig, name, school) => {
             ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuClick));
             let cfg = AltarEffectConfig {
+                effect_sig,
                 effect_name: name,
                 school,
                 attribute_label: "Strength".to_string(),
@@ -2595,15 +2635,15 @@ fn on_submenu_action_click(
             match overlay.active.as_mut() {
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => {
                     if let Some(cfg) = sm.editing.take() {
-                        let sig = cache
-                            .magic
-                            .magic_effects
-                            .values()
-                            .find(|e| e.name.eq_ignore_ascii_case(&cfg.effect_name))
-                            .map(|e| e.sig);
-                        if let Some(s) = sig {
-                            sm.added.push((cfg.effect_name, cfg.school, cfg.magnitude, cfg.area, cfg.duration));
-                            sm.added_sigs.push(s);
+                        if let Some(def) = cache.magic.effect_by_sig(cfg.effect_sig) {
+                            sm.added.push((
+                                def.name.clone(),
+                                def.school,
+                                cfg.magnitude,
+                                cfg.area,
+                                cfg.duration,
+                            ));
+                            sm.added_sigs.push(def.sig);
                             sm.added_meta.push((
                                 range_label_to_delivery(&cfg.range_label),
                                 attr_label_to_av(&cfg.attribute_label),
@@ -2615,15 +2655,15 @@ fn on_submenu_action_click(
                 }
                 Some(ActiveOblivionSubmenu::Enchanting(en)) => {
                     if let Some(cfg) = en.editing.take() {
-                        let sig = cache
-                            .magic
-                            .magic_effects
-                            .values()
-                            .find(|e| e.name.eq_ignore_ascii_case(&cfg.effect_name))
-                            .map(|e| e.sig);
-                        if let Some(s) = sig {
-                            en.added.push((cfg.effect_name, cfg.school, cfg.magnitude, cfg.area, cfg.duration));
-                            en.added_sigs.push(s);
+                        if let Some(def) = cache.magic.effect_by_sig(cfg.effect_sig) {
+                            en.added.push((
+                                def.name.clone(),
+                                def.school,
+                                cfg.magnitude,
+                                cfg.area,
+                                cfg.duration,
+                            ));
+                            en.added_sigs.push(def.sig);
                             en.added_meta.push((
                                 range_label_to_delivery(&cfg.range_label),
                                 attr_label_to_av(&cfg.attribute_label),
@@ -2675,27 +2715,16 @@ fn on_submenu_action_click(
                 Some(ActiveOblivionSubmenu::Spellmaking(sm)) => {
                     let g = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
                     let known_sigs = known_effect_sigs_for_player(g, &cache.magic);
-                    let effects: Vec<EffectItemDef> = sm
-                        .added
-                        .iter()
-                        .zip(sm.added_sigs.iter())
-                        .enumerate()
-                        .map(|(idx, ((_, _, m, a, d), &sig))| {
-                            let (delivery, actor_value) = sm
-                                .added_meta
-                                .get(idx)
-                                .copied()
-                                .unwrap_or((CastDelivery::OnTarget, 0));
-                            EffectItemDef {
-                                effect_sig: sig,
-                                magnitude: *m,
-                                area: *a,
-                                duration: *d,
-                                delivery,
-                                actor_value,
-                            }
-                        })
-                        .collect();
+                    let effects = match build_altar_effects(&sm.added, &sm.added_sigs, &sm.added_meta)
+                    {
+                        Ok(effects) => effects,
+                        Err(msg) => {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            sm.status = Some(msg.to_string());
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
+                        }
+                    };
                     let caster = script
                         .as_deref()
                         .and_then(|s| s.rt.as_ref())
@@ -2707,6 +2736,7 @@ fn on_submenu_action_click(
                         &cache.magic,
                         caster,
                         gmsts.as_deref(),
+                        sim.as_deref(),
                     ) {
                         Ok(c) => c,
                         Err(err) => {
@@ -2717,22 +2747,24 @@ fn on_submenu_action_click(
                         }
                     };
                     let cost = created.gold_cost as i32;
-                    let have = player_gold_peek(sim.as_deref());
-                    if have < cost {
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        sm.status = Some(format!("Need {cost}g to craft '{}' (have {have}g).", sm.spell_name));
-                        overlay.revision = overlay.revision.wrapping_add(1);
-                        return;
-                    }
-                    if sim
-                        .as_deref_mut()
-                        .and_then(|s| s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok())
-                        != Some(cost)
-                    {
-                        ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
-                        sm.status = Some("Gold payment failed; spell not created.".to_string());
-                        overlay.revision = overlay.revision.wrapping_add(1);
-                        return;
+                    if cost > 0 {
+                        let have = player_gold_peek(sim.as_deref());
+                        if have < cost {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            sm.status = Some(format!("Need {cost}g to craft '{}' (have {have}g).", sm.spell_name));
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
+                        }
+                        if sim
+                            .as_deref_mut()
+                            .and_then(|s| s.world.remove_item(FormId::PLAYER_REF, GOLD_001, cost).ok())
+                            != Some(cost)
+                        {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            sm.status = Some("Gold payment failed; spell not created.".to_string());
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
+                        }
                     }
                     // Allocate a unique persistent SPEL FormID in 0xFD00_0001.. range (outside 0xFE sentinel space).
                     let mut next_id = crate::oblivion_magic::CUSTOM_SPELL_ID_BASE;
@@ -2839,27 +2871,16 @@ fn on_submenu_action_click(
                             overlay.revision = overlay.revision.wrapping_add(1);
                             return;
                         };
-                    let effects: Vec<EffectItemDef> = en
-                        .added
-                        .iter()
-                        .zip(en.added_sigs.iter())
-                        .enumerate()
-                        .map(|(idx, ((_, _, m, a, d), &sig))| {
-                            let (delivery, actor_value) = en
-                                .added_meta
-                                .get(idx)
-                                .copied()
-                                .unwrap_or((CastDelivery::OnTouch, 0));
-                            EffectItemDef {
-                                effect_sig: sig,
-                                magnitude: *m,
-                                area: *a,
-                                duration: *d,
-                                delivery,
-                                actor_value,
-                            }
-                        })
-                        .collect();
+                    let effects = match build_altar_effects(&en.added, &en.added_sigs, &en.added_meta)
+                    {
+                        Ok(effects) => effects,
+                        Err(msg) => {
+                            ui_sfx.write(PlayOblivionUiSfx::cue(OblivionUiSfx::MenuCancel));
+                            en.status = Some(msg.to_string());
+                            overlay.revision = overlay.revision.wrapping_add(1);
+                            return;
+                        }
+                    };
                     let created = match quote_live_enchanting(
                         target_kind,
                         &source,
@@ -2867,6 +2888,7 @@ fn on_submenu_action_click(
                         effects,
                         &cache.magic,
                         gmsts.as_deref(),
+                        Some(&*s),
                     ) {
                         Ok(c) => c,
                         Err(err) => {
@@ -3521,7 +3543,15 @@ fn draw_submenu_overlay(
                             return None;
                         }
                         let loadout = collect_apparatus_loadout(s, &cache.magic);
-                        quote_live_alchemy(obl, &ing_defs, &loadout, &cache.magic, gmsts.as_deref()).ok()
+                        quote_live_alchemy(
+                            obl,
+                            &ing_defs,
+                            &loadout,
+                            &cache.magic,
+                            gmsts.as_deref(),
+                            Some(s),
+                        )
+                        .ok()
                     });
                     if let Some(crafted) = crafted_preview {
                         let names = crafted
@@ -3609,44 +3639,30 @@ fn draw_submenu_overlay(
                 let added: Vec<AltarEffectRow> = sm
                     .added
                     .iter()
-                    .map(|(n, sc, m, a, d)| AltarEffectRow {
+                    .enumerate()
+                    .map(|(idx, (n, sc, m, a, d))| AltarEffectRow {
+                        effect_sig: sm.added_sigs.get(idx).copied().unwrap_or([0; 4]),
                         name: n.clone(),
                         school: *sc,
                         summary: format!("{m} pts, {a} ft, {d}s"),
                     })
                     .collect();
                 let known_sigs = known_effect_sigs_for_player(g, &cache.magic);
-                let preview_effects: Vec<EffectItemDef> = sm
-                    .added
-                    .iter()
-                    .zip(sm.added_sigs.iter())
-                    .enumerate()
-                    .map(|(idx, ((_, _, m, a, d), &sig))| {
-                        let (delivery, actor_value) = sm
-                            .added_meta
-                            .get(idx)
-                            .copied()
-                            .unwrap_or((CastDelivery::OnTarget, 0));
-                        EffectItemDef {
-                            effect_sig: sig,
-                            magnitude: *m,
-                            area: *a,
-                            duration: *d,
-                            delivery,
-                            actor_value,
-                        }
-                    })
-                    .collect();
                 let caster = g.and_then(|game| game.player.oblivion.as_ref());
-                let spell_quote = quote_live_spellmaking(
-                    &known_sigs,
-                    sm.spell_name.clone(),
-                    preview_effects,
-                    &cache.magic,
-                    caster,
-                    gmsts.as_deref(),
-                )
-                .ok();
+                let spell_quote = build_altar_effects(&sm.added, &sm.added_sigs, &sm.added_meta)
+                    .ok()
+                    .and_then(|preview_effects| {
+                        quote_live_spellmaking(
+                            &known_sigs,
+                            sm.spell_name.clone(),
+                            preview_effects,
+                            &cache.magic,
+                            caster,
+                            gmsts.as_deref(),
+                            sim.as_deref(),
+                        )
+                        .ok()
+                    });
                 let (magicka_cost, spell_value) = spell_quote
                     .as_ref()
                     .map_or((0, 0), |q| (q.casting_cost, q.gold_cost));
@@ -3679,7 +3695,9 @@ fn draw_submenu_overlay(
                 let added: Vec<AltarEffectRow> = en
                     .added
                     .iter()
-                    .map(|(n, sc, m, a, d)| AltarEffectRow {
+                    .enumerate()
+                    .map(|(idx, (n, sc, m, a, d))| AltarEffectRow {
+                        effect_sig: en.added_sigs.get(idx).copied().unwrap_or([0; 4]),
                         name: n.clone(),
                         school: *sc,
                         summary: format!("{m} pts, {a} ft, {d}s"),
@@ -3697,6 +3715,7 @@ fn draw_submenu_overlay(
                     let rows = stone.effects.iter().filter_map(|effect| {
                         let def = cache.magic.effect_by_sig(effect.effect_sig)?;
                         Some(AltarEffectRow {
+                            effect_sig: effect.effect_sig,
                             name: def.name.clone(),
                             school: def.school,
                             summary: format!("{} pts, {}s", effect.magnitude, effect.duration),
@@ -3726,27 +3745,8 @@ fn draw_submenu_overlay(
                     } else {
                         return None;
                     };
-                    let preview_effects: Vec<EffectItemDef> = en
-                        .added
-                        .iter()
-                        .zip(en.added_sigs.iter())
-                        .enumerate()
-                        .map(|(idx, ((_, _, m, a, d), &sig))| {
-                            let (delivery, actor_value) = en
-                                .added_meta
-                                .get(idx)
-                                .copied()
-                                .unwrap_or((CastDelivery::OnTouch, 0));
-                            EffectItemDef {
-                                effect_sig: sig,
-                                magnitude: *m,
-                                area: *a,
-                                duration: *d,
-                                delivery,
-                                actor_value,
-                            }
-                        })
-                        .collect();
+                    let preview_effects =
+                        build_altar_effects(&en.added, &en.added_sigs, &en.added_meta).ok()?;
                     quote_live_enchanting(
                         target_kind,
                         &source,
@@ -3754,6 +3754,7 @@ fn draw_submenu_overlay(
                         preview_effects,
                         &cache.magic,
                         gmsts.as_deref(),
+                        Some(s),
                     )
                     .ok()
                 });
@@ -3994,12 +3995,13 @@ fn known_altar_effects(
         .filter_map(|sig| magic.effect_by_sig(sig))
         .filter(|e| e.has_flag(required_flag))
         .map(|e| AltarEffectRow {
+            effect_sig: e.sig,
             name: e.name.clone(),
             school: e.school,
             summary: format!("Base {:.1}", e.base_cost),
         })
         .collect();
-    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    rows.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.effect_sig.cmp(&b.effect_sig)));
     rows
 }
 
@@ -4151,6 +4153,533 @@ mod tests {
         assert_eq!(recharge_gold_rate(g), 1.0);
         assert_eq!(recharge_gold_cost(10.0, g), 10);
         assert_eq!(format_recharge_rate_label(g), "1g/pt");
+    }
+
+    #[test]
+    fn altar_and_alchemy_ui_clicks_respect_typed_sigs_runtime_gmsts_zero_cost_and_refusals() {
+        use bevy::camera::NormalizedRenderTarget;
+        use bevy::picking::{
+            backend::HitData,
+            events::Pointer,
+            pointer::{Location, PointerButton, PointerId},
+        };
+        use fnv_game::oblivion_gmst::{GmstValue, OblivionGmstTable};
+        use fnv_sim::settings::Setting;
+
+        fn synth_sub(sig: &[u8; 4], data: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        }
+        fn synth_zstr(sig: &[u8; 4], s: &str) -> Vec<u8> {
+            let mut b = s.as_bytes().to_vec();
+            b.push(0);
+            synth_sub(sig, &b)
+        }
+        fn synth_rec(sig: &[u8; 4], form_id: u32, body: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(20 + body.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&form_id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        }
+        fn synth_grup(label: &[u8; 4], body: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(20 + body.len());
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((20 + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        }
+
+        let sword_id = FormId(0x0000_7001);
+        let gem_id = FormId(0x0000_7002);
+        let mortar_id = FormId(0x0000_7003);
+        let ing_a_id = FormId(0x0000_7004);
+        let ing_b_id = FormId(0x0000_7005);
+
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&1.0f32.to_le_bytes());
+        hedr.extend_from_slice(&0u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let mut raw = synth_rec(b"TES4", 0, &synth_sub(b"HEDR", &hedr));
+        raw.extend_from_slice(&synth_grup(
+            b"NPC_",
+            &synth_rec(
+                b"NPC_",
+                FormId::PLAYER_BASE.0,
+                &[synth_zstr(b"EDID", "Player"), synth_zstr(b"FULL", "Hero")].concat(),
+            ),
+        ));
+        raw.extend_from_slice(&synth_grup(
+            b"MISC",
+            &synth_rec(
+                b"MISC",
+                GOLD_001.0,
+                &[synth_zstr(b"EDID", "Gold001"), synth_zstr(b"FULL", "Gold")].concat(),
+            ),
+        ));
+        raw.extend_from_slice(&synth_grup(
+            b"WEAP",
+            &synth_rec(
+                b"WEAP",
+                sword_id.0,
+                &[synth_zstr(b"EDID", "IronLongsword"), synth_zstr(b"FULL", "Iron Longsword")]
+                    .concat(),
+            ),
+        ));
+        raw.extend_from_slice(&synth_grup(
+            b"SLGM",
+            &synth_rec(
+                b"SLGM",
+                gem_id.0,
+                &[synth_zstr(b"EDID", "GrandGem"), synth_zstr(b"FULL", "Grand Soul Gem")].concat(),
+            ),
+        ));
+        raw.extend_from_slice(&synth_grup(
+            b"APPA",
+            &synth_rec(
+                b"APPA",
+                mortar_id.0,
+                &[synth_zstr(b"EDID", "NoviceMortar"), synth_zstr(b"FULL", "Novice Mortar")]
+                    .concat(),
+            ),
+        ));
+        raw.extend_from_slice(&synth_grup(
+            b"INGR",
+            &[
+                synth_rec(
+                    b"INGR",
+                    ing_a_id.0,
+                    &[synth_zstr(b"EDID", "HerbA"), synth_zstr(b"FULL", "Herb A")].concat(),
+                ),
+                synth_rec(
+                    b"INGR",
+                    ing_b_id.0,
+                    &[synth_zstr(b"EDID", "HerbB"), synth_zstr(b"FULL", "Herb B")].concat(),
+                ),
+            ]
+            .concat(),
+        ));
+        let plugin = fnv_esm::Plugin::parse(&raw, "AltarTest.esm".into()).expect("parse plugin");
+        let plugins: &'static [fnv_esm::Plugin] = Box::leak(Box::new([plugin]));
+        let lo = fnv_esm::LoadOrder::new(plugins).expect("lo");
+        let schemas = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas");
+        let schema = fnv_esm::Schema::load_dir(schemas.join("oblivion")).expect("schema");
+        let mut form_store = fnv_sim::FormStore::build(&lo, &schema);
+        for key in [
+            "fspellmakinggoldmult",
+            "fenchantmentgoldmult",
+            "fpotiongoldvaluemult",
+        ] {
+            form_store
+                .settings
+                .insert(key.to_string(), Setting::Float(5.0));
+        }
+        let forms: &'static fnv_sim::FormStore = Box::leak(Box::new(form_store));
+        let refs: &'static fnv_sim::RefTable =
+            Box::leak(Box::new(fnv_sim::RefTable::build(&lo, &schema)));
+        let mut world = fnv_sim::World::new(forms, refs, fnv_sim::SimConfig::default());
+        world.add_item(FormId::PLAYER_REF, sword_id, 1).unwrap();
+        world.add_item(FormId::PLAYER_REF, gem_id, 1).unwrap();
+        world.add_item(FormId::PLAYER_REF, mortar_id, 1).unwrap();
+        world.add_item(FormId::PLAYER_REF, ing_a_id, 2).unwrap();
+        world.add_item(FormId::PLAYER_REF, ing_b_id, 2).unwrap();
+
+        let mut magic = OblivionMagicData::default();
+        // Two distinct MGEFs sharing the exact same localized display name!
+        for (fid, sig, cost) in [
+            (FormId(0x0000_8001), *b"FIDG", 4.0),
+            (FormId(0x0000_8002), *b"FRDG", 6.0),
+        ] {
+            magic.magic_effects_by_sig.insert(sig, fid);
+            magic.magic_effects.insert(
+                fid,
+                OblivionMagicEffectDef {
+                    form_id: fid,
+                    edid: String::from_utf8_lossy(&sig).into_owned(),
+                    sig,
+                    name: "Elemental Burn".to_string(),
+                    description: String::new(),
+                    model_path: String::new(),
+                    icon_path: String::new(),
+                    flags: MGEF_FLAG_SPELLMAKING | MGEF_FLAG_ENCHANTING,
+                    base_cost: cost,
+                    associated_item: FormId(0),
+                    school: MagicSchool::Destruction,
+                    resist_value: 0,
+                    counter_effect_count: 0,
+                    counter_effects: Vec::new(),
+                    light_id: FormId(0),
+                    projectile_speed: 600.0,
+                    enchant_effect_id: FormId(0),
+                    enchant_shader_id: FormId(0),
+                    casting_sound_id: FormId(0),
+                    bolt_sound_id: FormId(0),
+                    hit_sound_id: FormId(0),
+                    area_sound_id: FormId(0),
+                    ce_enchant_factor: 1.0,
+                    ce_barter_factor: 1.0,
+                },
+            );
+        }
+        let known_spell_id = FormId(0x0000_7101);
+        magic.spells.insert(
+            known_spell_id,
+            SpellDef {
+                form_id: known_spell_id,
+                edid: "KnownDual".into(),
+                name: "Known Dual".into(),
+                spell_type: SpellType::Spell,
+                cost: 10,
+                mastery: MasteryTier::Novice,
+                flags: 0,
+                effects: vec![
+                    EffectItemDef {
+                        effect_sig: *b"FIDG",
+                        magnitude: 10,
+                        area: 0,
+                        duration: 1,
+                        delivery: CastDelivery::OnTarget,
+                        actor_value: -1,
+                    },
+                    EffectItemDef {
+                        effect_sig: *b"FRDG",
+                        magnitude: 10,
+                        area: 0,
+                        duration: 1,
+                        delivery: CastDelivery::OnTarget,
+                        actor_value: -1,
+                    },
+                ],
+            },
+        );
+        magic.apparatus.insert(
+            mortar_id,
+            fnv_game::oblivion_magic::ApparatusDef {
+                form_id: mortar_id,
+                edid: "NoviceMortar".into(),
+                name: "Novice Mortar".into(),
+                apparatus_type: ApparatusType::MortarAndPestle,
+                quality: 0.5,
+                value: 10,
+                weight: 1.0,
+            },
+        );
+        let shared_eff = EffectItemDef {
+            effect_sig: *b"FIDG",
+            magnitude: 10,
+            area: 0,
+            duration: 2,
+            delivery: CastDelivery::OnSelf,
+            actor_value: -1,
+        };
+        for (id, name) in [(ing_a_id, "Herb A"), (ing_b_id, "Herb B")] {
+            magic.ingredients.insert(
+                id,
+                IngredientDef {
+                    form_id: id,
+                    edid: name.replace(' ', ""),
+                    name: name.into(),
+                    weight: 0.1,
+                    value: 5,
+                    flags: 0,
+                    effects: vec![shared_eff],
+                },
+            );
+        }
+
+        let mut ch = OblivionCharacterState {
+            magicka: 200.0,
+            ..Default::default()
+        };
+        ch.skills[OblivionSkill::Destruction.index()] = 50;
+        ch.skills[OblivionSkill::Alchemy.index()] = 40;
+        ch.known_spells.push(known_spell_id);
+        let start_alchemy_xp = ch.skill_xp[OblivionSkill::Alchemy.index()];
+
+        let mut script_state = nvf_play::script::ScriptState::over_plugins(plugins);
+        script_state.rt.as_mut().unwrap().game.player.oblivion = Some(ch);
+
+        let mut rt_magic = crate::oblivion_magic::OblivionMagicRuntime {
+            data: Some(magic.clone()),
+            ..Default::default()
+        };
+        rt_magic.soul_gems.push(InventorySoulGem {
+            form_id: gem_id,
+            capacity: SoulLevel::Grand,
+            soul: SoulLevel::Grand,
+            is_black: false,
+            is_reusable: false,
+        });
+
+        let mut base_gmst = OblivionGmstTable::default();
+        base_gmst.set_override("fSpellmakingGoldMult", GmstValue::Float(5.0));
+        base_gmst.set_override("fEnchantmentGoldMult", GmstValue::Float(5.0));
+        base_gmst.set_override("fPotionGoldValueMult", GmstValue::Float(5.0));
+
+        let mut app = App::new();
+        app.add_message::<PlayOblivionUiSfx>()
+            .insert_resource(nvf_play::sim::SimState { forms, refs, world })
+            .insert_resource(script_state)
+            .insert_resource(rt_magic)
+            .insert_resource(OblivionMenuCache {
+                magic,
+                loaded: true,
+                ..Default::default()
+            })
+            .insert_resource(OblivionGmsts::from_table(base_gmst))
+            .insert_resource(OblivionSubmenuOverlay {
+                active: Some(ActiveOblivionSubmenu::Spellmaking(SpellmakingLive {
+                    spell_name: "Frosty".into(),
+                    added: Vec::new(),
+                    added_sigs: Vec::new(),
+                    added_meta: Vec::new(),
+                    selected_known: 0,
+                    known_scroll: 0,
+                    added_scroll: 0,
+                    editing: None,
+                    status: None,
+                })),
+                ..Default::default()
+            })
+            .add_observer(on_submenu_action_click);
+
+        let click = |app: &mut App, action: SubmenuAction| {
+            let entity = app.world_mut().spawn(action).id();
+            app.world_mut().trigger(PointerClick {
+                entity,
+                pointer: Pointer::new(
+                    PointerId::Mouse,
+                    Location {
+                        target: NormalizedRenderTarget::None {
+                            width: 1280,
+                            height: 720,
+                        },
+                        position: Vec2::ZERO,
+                    },
+                ),
+                button: PointerButton::Primary,
+                hit: HitData::new(entity, 0.0, None, None),
+                duration: std::time::Duration::ZERO,
+                count: 1,
+            });
+            app.world_mut().despawn(entity);
+        };
+
+        // 1. Duplicate translated display names select strictly by typed effect_sig (*b"FRDG")!
+        click(
+            &mut app,
+            SubmenuAction::AltarAddEffect(
+                *b"FRDG",
+                "Elemental Burn".to_string(),
+                MagicSchool::Destruction,
+            ),
+        );
+        click(&mut app, SubmenuAction::AltarConfigOk);
+        {
+            let ov = app.world().resource::<OblivionSubmenuOverlay>();
+            let Some(ActiveOblivionSubmenu::Spellmaking(sm)) = ov.active.as_ref() else {
+                panic!("expected spellmaking");
+            };
+            assert_eq!(sm.added_sigs, vec![*b"FRDG"], "must preserve typed FRDG, not FIDG");
+        }
+
+        // 2. Incomplete altar metadata is refused cleanly (never fabricates delivery/AV).
+        {
+            let mut ov = app.world_mut().resource_mut::<OblivionSubmenuOverlay>();
+            if let Some(ActiveOblivionSubmenu::Spellmaking(sm)) = ov.active.as_mut() {
+                sm.added_meta.clear();
+            }
+        }
+        click(&mut app, SubmenuAction::AltarCreate);
+        assert!(
+            app.world()
+                .resource::<crate::oblivion_magic::OblivionMagicRuntime>()
+                .custom_spells
+                .is_empty(),
+            "incomplete metadata must refuse spell creation"
+        );
+        {
+            let mut ov = app.world_mut().resource_mut::<OblivionSubmenuOverlay>();
+            if let Some(ActiveOblivionSubmenu::Spellmaking(sm)) = ov.active.as_mut() {
+                sm.added_meta.push((CastDelivery::OnTarget, -1));
+            }
+        }
+
+        // 3. Insufficient gold refuses creation without mutating gold (5g stays 5g).
+        app.world_mut()
+            .resource_mut::<nvf_play::sim::SimState>()
+            .world
+            .add_item(FormId::PLAYER_REF, GOLD_001, 5)
+            .unwrap();
+        click(&mut app, SubmenuAction::AltarCreate);
+        assert!(
+            app.world()
+                .resource::<crate::oblivion_magic::OblivionMagicRuntime>()
+                .custom_spells
+                .is_empty()
+        );
+        assert_eq!(
+            app.world_mut()
+                .resource_mut::<nvf_play::sim::SimState>()
+                .world
+                .item_count(FormId::PLAYER_REF, GOLD_001)
+                .unwrap(),
+            5
+        );
+
+        // 4. Runtime `change_setting("fSpellmakingGoldMult", 0.0)` makes spellmaking 0g free
+        //    even with 0 gold carried (never fails in `remove_item(0)`!).
+        {
+            let mut sim = app.world_mut().resource_mut::<nvf_play::sim::SimState>();
+            sim.world.remove_item(FormId::PLAYER_REF, GOLD_001, 5).unwrap();
+            sim.world
+                .change_setting("fSpellmakingGoldMult", Setting::Float(0.0))
+                .expect("change fSpellmakingGoldMult");
+        }
+        click(&mut app, SubmenuAction::AltarCreate);
+        {
+            let rt = app
+                .world()
+                .resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            assert_eq!(rt.custom_spells.len(), 1, "0g spellmaking must succeed");
+            let created = rt.custom_spells.values().next().unwrap();
+            assert_eq!(created.effects[0].effect_sig, *b"FRDG");
+        }
+
+        // 5. Enchanting: insufficient gold refuses without consuming soul gem; then runtime
+        //    `fEnchantmentGoldMult = 0.0` succeeds at 0g and survives snapshot round-trip!
+        app.world_mut().resource_mut::<OblivionSubmenuOverlay>().active = Some(
+            ActiveOblivionSubmenu::Enchanting(EnchantingLive {
+                item_id: Some(sword_id),
+                item_name: "Frostblade".into(),
+                soul_gem_id: Some(gem_id),
+                soul_gem_name: "Grand Soul Gem".into(),
+                added: Vec::new(),
+                added_sigs: Vec::new(),
+                added_meta: Vec::new(),
+                selected_known: 0,
+                known_scroll: 0,
+                added_scroll: 0,
+                editing: None,
+                status: None,
+            }),
+        );
+        click(
+            &mut app,
+            SubmenuAction::AltarAddEffect(
+                *b"FRDG",
+                "Elemental Burn".to_string(),
+                MagicSchool::Destruction,
+            ),
+        );
+        click(&mut app, SubmenuAction::AltarConfigOk);
+        click(&mut app, SubmenuAction::AltarCreate);
+        assert_eq!(
+            app.world_mut()
+                .resource_mut::<nvf_play::sim::SimState>()
+                .world
+                .item_count(FormId::PLAYER_REF, gem_id)
+                .unwrap(),
+            1,
+            "insufficient gold must leave soul gem untouched"
+        );
+        app.world_mut()
+            .resource_mut::<nvf_play::sim::SimState>()
+            .world
+            .change_setting("fEnchantmentGoldMult", Setting::Float(0.0))
+            .expect("change fEnchantmentGoldMult");
+        click(&mut app, SubmenuAction::AltarCreate);
+        {
+            let rt = app
+                .world()
+                .resource::<crate::oblivion_magic::OblivionMagicRuntime>();
+            assert!(rt.custom_item_enchants.contains_key(&sword_id));
+            let snap = crate::oblivion_magic::snapshot_oblivion_magic_state(rt);
+            let mut restored = crate::oblivion_magic::OblivionMagicRuntime {
+                data: rt.data.clone(),
+                ..Default::default()
+            };
+            crate::oblivion_magic::hydrate_oblivion_magic_state(&mut restored, &snap);
+            assert!(
+                restored.custom_item_enchants.contains_key(&sword_id),
+                "persisted custom enchantment must survive snapshot round-trip"
+            );
+            assert!(
+                restored.item_charges.get(&sword_id).copied().unwrap_or(0.0) > 0.0,
+                "persisted enchant charge must survive snapshot round-trip"
+            );
+        }
+
+        // 6. Alchemy click commit respects runtime `fPotionGoldValueMult = 0.0` and awards XP once.
+        app.world_mut()
+            .resource_mut::<nvf_play::sim::SimState>()
+            .world
+            .change_setting("fPotionGoldValueMult", Setting::Float(0.0))
+            .expect("change fPotionGoldValueMult");
+        app.world_mut().resource_mut::<OblivionSubmenuOverlay>().active =
+            Some(ActiveOblivionSubmenu::Alchemy(AlchemyLive {
+                mortar_tier: "Novice".into(),
+                slots: [None, None, None, None],
+                selected_ing: 0,
+                ing_scroll: 0,
+                status: None,
+            }));
+        click(
+            &mut app,
+            SubmenuAction::AlchemyToggleIngredient(ing_a_id, "Herb A".into()),
+        );
+        click(
+            &mut app,
+            SubmenuAction::AlchemyToggleIngredient(ing_b_id, "Herb B".into()),
+        );
+        click(&mut app, SubmenuAction::AlchemyCreate);
+        let brewed_id = {
+            let brewed_pot = app
+                .world()
+                .resource::<crate::oblivion_magic::OblivionMagicRuntime>()
+                .custom_potions
+                .values()
+                .next()
+                .expect("brewed custom potion");
+            assert_eq!(brewed_pot.value, 0, "runtime fPotionGoldValueMult=0 must yield 0g potion");
+            brewed_pot.form_id
+        };
+        {
+            let mut sim = app.world_mut().resource_mut::<nvf_play::sim::SimState>();
+            assert_eq!(
+                sim.world.item_count(FormId::PLAYER_REF, brewed_id).unwrap(),
+                1,
+                "brewed custom potion must be persisted in player inventory"
+            );
+            assert_eq!(sim.world.item_count(FormId::PLAYER_REF, ing_a_id).unwrap(), 1);
+            assert_eq!(sim.world.item_count(FormId::PLAYER_REF, ing_b_id).unwrap(), 1);
+        }
+        let after_xp = app
+            .world()
+            .resource::<nvf_play::script::ScriptState>()
+            .rt
+            .as_ref()
+            .unwrap()
+            .game
+            .player
+            .oblivion
+            .as_ref()
+            .unwrap()
+            .skill_xp[OblivionSkill::Alchemy.index()];
+        assert!(
+            (after_xp - (start_alchemy_xp + fnv_game::oblivion_magic::XP_ALCHEMY_BREW)).abs()
+                < 1e-4,
+            "successful Alchemy commit must apply crafted XP delta exactly once"
+        );
     }
 }
 
