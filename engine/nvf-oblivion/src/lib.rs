@@ -12,6 +12,8 @@ pub mod ai_save_plugin;
 pub mod combat_render;
 pub mod havok_objects;
 pub mod landscape;
+#[cfg(test)]
+mod speedtree_live_parity_tests;
 pub mod magic_render;
 pub mod oblivion_actor_fire;
 pub mod oblivion_ai_save;

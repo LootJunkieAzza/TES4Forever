@@ -69,9 +69,9 @@ the counts match the blocks that follow]. Order of the top-level sections is fix
 | | 1010, 1005, 1011, 5000-5004 (vec3), 5005 (f32), 5006 (u8), 1012, 1001 | | unknown |
 | Materials | 8000, 8002 (f32), 8003 (f32 × 13), 8004, 8005, 8006, 8007, 8008, 8009, 8001 | | three materials: four RGB triples and a power each [hypothesis: ambient, diffuse, specular, emissive, shininess] |
 | Lighting | 9000-9014, 9001 (9005, 9006 markers) | f32 | unknown |
-| Leaf UVs | 11000, 11002, 11001, 10000, 10002, 10003, 10004, 10001 | 10002: uv list | 10002 has one entry per leaf map: the four corners (u, v) of that leaf's cell in the combined leaf texture (§6) [observed: the cells tile the texture in halves or quarters] |
+| Leaf UVs | 11000, 11002, 11001, 10000, 10002, 10003, 10004, 10001 | 10002 and 10003: UV lists | 10002 has one entry per leaf map: the four corners (u, v) of that leaf's cell in the combined leaf texture (§6) [observed: the cells tile the texture in halves or quarters] |
 | Collision | 12000, 12002 (f32 × 4), 12003 (f32 × 5), 12001 | | present in WhiteOak01 only: spheres (x, y, z, r) and capsules (x, y, z, r, h) [hypothesis] |
-| Fronds | 13000-13013, 14007, 14008, 14000-14006, 14001 | 13005: curve; 14002: string | frond settings and texture (`ShrubBoxwoodLeaves01.tga`) [hypothesis]; not used |
+| Fronds | 13000-13013, 14007, 14008, 14000-14006, 14001 | 13005: curve; 14002: string | [hypothesis] frond settings and texture, used for TES4 strips below |
 | LOD | 15000, (15002 u8, 15003 f32) per level, 15001 | | unknown |
 | Wind | 16000, 16002-16012 per level, 16001, 16013, 16014 | f32 | unknown per-level settings |
 | Other | 18000-18005, 19000-19002, 20000-20005, 21000, 21001, 22000 | 20005: f32 × 8 | 20005 = the four billboard UV corners (1,1 0,1 0,0 1,0) [hypothesis]; 21001 equals the TREE CNAM rock speed in WastelandShrub01 [observed] |
@@ -86,13 +86,13 @@ one level:
 | Tag | Range in files | Meaning used |
 |---|---|---|
 | 6000 | 0-1, variance 0-50 | unknown; variance used as random bend per segment, degrees |
-| 6001 | 0-1 | unknown |
-| 6002 | 0-1 | unknown |
-| 6003 | 0-1 | unknown |
-| 6004 | 0.01-0.8 | branch length, fraction of the tree size, over the position along the parent |
-| 6005 | 0.0009-0.08 | branch base radius, fraction of the tree size, over the position along the parent |
-| 6006 | 0-1 | radius along the branch (taper; 1 at the base, ~0 at the tip in all files) |
-| 6007 | −90 to 90 degrees | branch angle over the position along the parent: out of the plane across the parent, positive towards the parent's tip; on a level springing from a stub (its shortest branch at least twice its parent's longest, §7), from the parent's axis instead (trunk: −90; leaves: 90) |
+| 6001 | 0-1 | [hypothesis] TES4 restoring influence |
+| 6002 | 0-1 | [hypothesis] TES4 load |
+| 6003 | 0-1 | [hypothesis] TES4 variation along the branch |
+| 6004 | 0.01-0.8 | [hypothesis] branch length, fraction of the tree size, over the position along the parent |
+| 6005 | 0.0009-0.08 | [hypothesis] branch base radius, fraction of the tree size, over the position along the parent |
+| 6006 | 0-1 | [hypothesis] radius along the branch (taper; 1 at the base, ~0 at the tip in all files) |
+| 6007 | −90 to 90 degrees | [hypothesis] branch angle over the position along the parent: out of the plane across the parent, positive towards the parent's tip; on a level springing from a stub (its shortest branch at least twice its parent's longest, §7), from the parent's axis instead (trunk: −90; leaves: 90) |
 
 A curve's value at x: the curve y(x) (a cubic Bézier through the control points, with
 the control handles at each point's tangent × length) scaled to [min, max], plus a
@@ -205,9 +205,38 @@ draws for distant trees; to compare with the long-view reference frames]. The ga
 `[SpeedTree] fLODTreeMipMapLODBias=-0.75` (owner's INI) suggests sharper mip levels for
 distant tree pictures; not applied.
 
+### TES4 crown and strip generation
+
+The archive inventory below records the evidence for the tag hypotheses.
+The following choices describe this generator. Its geometry tests exercise
+the implementation separately from that inventory.
+
+- [design] The crown fit targets the generated wood envelope and card
+  coverage. Compare height with both horizontal extents before world scaling.
+  Taper changes the base-to-apex spread. The shoulder changes the middle.
+  The regular correction targets height/width 1 or 2.6 either side of 1.8,
+  limited to ten percent. Short-stem fans use a separate correction.
+  These coefficients are heuristics. No original-game fit dataset or
+  measured native constants are established. See fnv-spt's
+  `crown_fit_uses_both_axes_and_primary_reach` and `installed_tes4_canopies`
+  for synthetic and archive geometry checks.
+- [hypothesis] Read 10003 UV corners as bottom right, bottom left, top left,
+  top right. 14002 looks like a texture filename. The parser assigns no
+  geometric role to 13005, 13007–13013, 14001 or 14005–14006.
+- [design] Use 13003 when nonzero, otherwise 14007. Count the terminal
+  level and clamp to available wood. A zero style or empty UV list gives
+  no strips. Both nonzero styles share one tapered strip construction.
+  Limit blades to eight and segments to 1–32. Clamp relative length to
+  0.05–1.5 and width to two before shaping a raised midrib. Draw both
+  sides with the composite atlas and a 128/255 alpha cutoff.
+- [design] Main capped large-tree cards at 64 world units. TES4 now uses
+  a smooth minimum of 9.5% of the tree span and 240 world units, preserving
+  aspect ratio and applying placement scale once. The eighth-power blend
+  smooths the transition. There is no minimum card size.
+
 ## 7. Open questions
 
-- Meanings of 2001/2003/2006/2007; the remaining curves (6001-6003, 6017).
+- Meanings of 2001/2003/2006/2007; curve 6017 and verification of the 6001-6003 roles.
 - Whether the frequency counts over the whole branch or only [6010, 6011].
 - Whether the stub reading for EuonymusBush01 (below) is the original's rule or a fit;
   WhiteOak01's OBND (1567 high) is twice its billboard (768).
@@ -215,7 +244,7 @@ distant tree pictures; not applied.
 - Leaf curvature and leaf angles (CNAM), 3000-3010, 9000-9014; whether dimming also
   depends on depth into the crown, not only height; the `.spt` wind section
   (16000s); the wind direction and how the original maps the CNAM speeds.
-- Fronds (13000/14000 sections).
+- Original frond orientation, style differences and missing-UV behaviour.
 
 ### EuonymusBush01's width (#3126)
 
@@ -293,3 +322,90 @@ Separate from the aspect: the renderer sets the tree's larger side to the whole 
 (§5), while the billboards' opaque part covers 0.85-0.99 of the square (§4). If the
 billboard shows the tree at the BNAM size, the original bush is about 0.85 × BNAM wide,
 so TES4Forever's would be about 18 % larger [hypothesis].
+
+### TES4 recipe archive inventory and geometry calibration
+
+- [observed: 2026-12-23, TES IV: Oblivion GOTY Deluxe 1.2.0416 (GOG), reproducible
+  with `fnvtool bsa check "Oblivion - Meshes.bsa" "DLCShiveringIsles - Meshes.bsa"`,
+  `fnvtool spt list "<archive>"`, and `fnvtool spt dump "<archive>" --path "<entry>"`]:
+  - **Archive selection and deduplication:** Both archives pass `fnvtool bsa check`
+    (`ok: true`). Running `fnvtool spt list` on `Oblivion - Meshes.bsa` and
+    `DLCShiveringIsles - Meshes.bsa` and deduplicating normalized lowercase backslash
+    paths yields **113** base recipes and **26** expansion recipes (**0**
+    overlapping paths, **139** unique recipes). All **139** parse with **0**
+    errors.
+  - **Parsed tag `10003` (UV-list entry count > 0) vs tag `13002` (last 4-byte
+    unsigned value):** **39** of 139 recipes contain a nonempty `10003` entry (all
+    **39** in the base archive; **0** in the expansion archive). For `13002 = 1`,
+    **59** recipes lack a nonempty `10003` entry and **35** include one (**94**
+    total). For `13002 = 2`, **41** lack a nonempty `10003` entry and **4** include
+    one (**45** total). All **26** expansion recipes carry a `13002` entry with no
+    nonempty `10003` entry.
+  - **Observed frond tag value distributions across the 139 recipes** (read via
+    `fnvtool spt dump`): `13002` (`u32`) is `1` (94) or `2` (45); `13003` (`u32`) is
+    `0` (120) or `1` (19); `13004` (`u32`) is `1` (122) or `2` (17); `13006` (`u32`)
+    is `2` (19) or `6` (120); `14007` (`u32`) is `1` (19) or `3` (120); `14003`
+    (`f32`) spans `0.5`–`1.707`; `14004` (`f32`) spans `0.6`–`1.1`. Notice that
+    `(13003 = 1, 13006 = 2, 14007 = 1)` occurs 19 times and `(13003 = 0, 13006 = 6,
+    14007 = 3)` occurs 120 times.
+  - **Parsed tag `6012` (4-byte float entries per recipe, in file order):** All
+    **139** recipes end with a trailing `6012` value `<= 0.0`. Looking at the
+    penultimate `6012` entry (`freqs[-2] <= 0.0`), **5** of 139 recipes are `<= 0.0`
+    (**1** base, **4** expansion). Full `(entry_count, nonzero_indices)` counts:
+    `(3, (0, 1))` = **22** (all base), `(4, (0, 1))` = **5** (**1** base, **4**
+    expansion), `(4, (0, 1, 2))` = **106** (**84** base, **22** expansion),
+    `(5, (0, 1, 2, 3))` = **6** (all base).
+  - These counts report **parsed binary tag structure only**. They do not establish
+    original runtime behavior when a `10003` UV list is absent or whether a recipe
+    with no foliage texture produces zero cards at runtime.
+- [hypothesis] Inferred semantic roles for parsed tags. No SpeedTreeCAD tool,
+  SDK, manual, or proprietary documentation was installed, run, or consulted.
+  The tag IDs (`10003`, `13002..14008`), byte layouts, and observed `13002`
+  values (`1` and `2`) were observed directly from the installed 2006 Oblivion
+  GOTY Deluxe (`v1.2.0416`) BSA `.spt` files via `fnvtool spt dump`. Note that
+  the earlier doc-comment wording in commit `a38ed50` (`SpeedTreeCAD v2.x`,
+  `13002: 0 = none, 1 = blades, 2 = extrusion`) came from AI model recall while
+  writing comments alongside that file inspection, and is not proven by the
+  `.spt` files alone; `0 = none` and the label `"extrusion"` are not claimed as
+  file-observed facts. Every role below is a hypothesis from binary payload
+  types, value ranges, block grouping, and cross-file distributions observed via
+  `fnvtool spt dump`:
+  - Branch tags: `6001` as restoring influence, `6002` as load and `6003` as
+    variation along a branch, `6004` as relative reach, `6005` as branch base
+    radius (fraction of tree size), `6006` as taper (radius profile along the
+    branch, matching §4), `6007` as angle, `6010`–`6011` as attachment bounds, and
+    `6012` as per-level child frequency.
+  - Frond tags (all `[hypothesis]`, inferred only from file structure and value
+    distributions above, not from SDK/tool docs): `10003` as per-frond UV-quad
+    list (same payload layout as `10002` leaf UV quads), `13002` as frond style
+    selector (small enum `1`/`2` correlated with `10003` presence), `13003` as an
+    alternate/legacy frond start-level index (values `0`/`1`, co-varying with
+    `14007`), `13004` as blade count per attachment (small integer `1`/`2`),
+    `13006` as length-segment count (integer `2` or `6`, co-varying with `13003`
+    and `14007`), `14003` and `14004` as frond width/length scale factors (two
+    positive floats `0.5`–`1.707` and `0.6`–`1.1` right after the `14002` texture
+    filename), and `14007` as frond start-level index (small integer `1` or `3`,
+    within branch-level count).
+  - No semantics are established for `6017`, flare fields, or frond orientation.
+- [hypothesis] Changing only a material name in an earlier generator could alter
+  generated geometry; this is a suspected generator defect rather than evidence of
+  original runtime behavior. Measuring only the widest horizontal axis may understate
+  slenderness when forks occupy an uneven arc, and sparse terminal sprays versus
+  deep overlapping forks may need distinct spacing. A wider shoulder transition
+  before 85 degrees is hypothesized to reduce overlap on shallower forks; exact
+  numeric breakpoints remain unverified pending side-by-side probes near those
+  boundaries.
+- [design] Keep geometry generation independent of asset names, material names,
+  texture alpha, renderer clipping, projection, and camera. Use missing levels to
+  yield empty geometry; treat negative secondary reach as zero for curve fitting
+  while leaving the original curve and Fallout path unchanged. Bound raw card area
+  and frame-relative limits only on a measurable wood scaffold (zero-radius supports
+  may still carry cards), share lateral support across sibling attachments, and
+  keep empirical coefficients clearly separated from decoded binary fields.
+- [design] `oblivion_leaf_card_size` replaces `main`'s separate small-tree
+  (`<= 350`) `0.48` scale and `24`-unit cap with a single unified rule (in
+  addition to the `64`-unit cap for large trees), using `9.5%` of tree span
+  and `240` world units blended by an eighth-power curve, so small plants change
+  size too.
+- [design] Runtime comparison of unmodified card projections, canopy voids,
+  and missing-UV strip handling remains open for future runtime comparison.

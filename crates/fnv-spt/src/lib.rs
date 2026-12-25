@@ -232,23 +232,25 @@ pub struct LeafMap {
     pub size: [f32; 2],
 }
 
-/// Frond blade parameters parsed from tags `10003` and `13002..14008` (SpeedTreeCAD v2.x).
+/// [hypothesis] See speedtree.md, TES4 recipe archive inventory. Roles
+/// inferred from payload layout, enum distributions and cross-file correlations.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FrondInfo {
-    /// Frond style (`13002`: 0 = none, 1 = blades, 2 = extrusion).
+    /// [hypothesis] Style selector (13002). [design] Zero disables strips.
     pub frond_type: u32,
-    /// Number of frond blades per branch (`13004`).
+    /// [hypothesis] Blade count per attachment (13004).
     pub num_blades: u32,
-    /// Branch level on which fronds attach (`14007` / `13003`, fallback level 1).
+    /// [hypothesis] Attachment level (13003 or 14007).
     pub start_level: u32,
-    /// Frond length segments (`13006`).
+    /// [hypothesis] Segment count along each blade (13006).
     pub length_segments: u32,
-    /// Frond width/length ratios (`14003`, `14004`).
+    /// [hypothesis] Width factor (14003).
     pub width: f32,
+    /// [hypothesis] Length factor (14004).
     pub length: f32,
-    /// Authored frond texture filename (`14002`).
+    /// [hypothesis] Texture filename (14002).
     pub texture: String,
-    /// Per-frond UV quads (`10003`).
+    /// [hypothesis] UV quads (10003).
     pub uvs: Vec<[f32; 8]>,
 }
 
