@@ -337,6 +337,7 @@ fn b7_scrollable_viewports_reach_ingredient_10_and_effect_8() {
     app2.insert_resource(Assets::<Image>::default());
     let known: Vec<AltarEffectRow> = (0..10)
         .map(|i| AltarEffectRow {
+            effect_sig: *b"FIDG",
             name: format!("Effect {:02}", i + 1),
             school: MagicSchool::Destruction,
             summary: "Base 4.0".to_string(),
@@ -362,7 +363,7 @@ fn b7_scrollable_viewports_reach_ingredient_10_and_effect_8() {
         .world_mut()
         .query::<&SubmenuAction>()
         .iter(app2.world())
-        .any(|a| matches!(a, SubmenuAction::AltarAddEffect(n, _) if n == "Effect 08"));
+        .any(|a| matches!(a, SubmenuAction::AltarAddEffect(_, n, _) if n == "Effect 08"));
     assert!(found_eff_8, "known effect #8 must be clickable after scrolling");
 }
 

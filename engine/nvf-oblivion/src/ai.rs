@@ -1552,6 +1552,7 @@ mod tests {
         assert!(walker.pos[0].abs() + walker.pos[1].abs() > 1.0);
 
         // FNV default must leave oblivion_game() false so Bevy Update system stays idle.
+        let _oblivion_guard = crate::test_fixtures::lock_oblivion_game_flag();
         assert!(!nvf_assets::data::oblivion_game());
     }
 

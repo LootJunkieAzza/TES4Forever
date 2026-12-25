@@ -1488,6 +1488,27 @@ fn round_half_up_min_1(v: f32) -> u32 {
     }
 }
 
+/// Shared potion gold-value calculation used by [`brew_oblivion_mixture`] and
+/// `magic::alchemy` previews: `(eff_alc + mortar_strength * mortar_mult * 100.0) * gold_mult`,
+/// floored with a minimum of `0` [design: non-finite or non-positive multipliers yield `0`].
+pub(crate) fn shared_potion_gold_value(
+    eff_alc: f32,
+    mortar_strength: f32,
+    mortar_pestle_mult: f32,
+    gold_mult: f32,
+) -> i32 {
+    if !gold_mult.is_finite() || gold_mult <= 0.0 {
+        return 0;
+    }
+    let m_eff = eff_alc + mortar_strength * (mortar_pestle_mult * 100.0);
+    let value = (m_eff * gold_mult).floor();
+    if value.is_finite() {
+        (value as i32).max(0)
+    } else {
+        0
+    }
+}
+
 /// Exact UESP 4-Apparatus Oblivion Alchemy Master Equation solver
 /// [documented: UESP Oblivion:Alchemy].
 #[allow(clippy::too_many_arguments)]
@@ -1508,7 +1529,8 @@ pub fn brew_oblivion_mixture(
     }
 
     let eff_alc = effective_alchemy_skill(base_alchemy, base_luck, skill_bonus, gmst);
-    let mort_mult = gmst.float_or("fPotionMortPestleMult", 1.0) * 100.0;
+    let mort_pestle_mult = gmst.float_or("fPotionMortPestleMult", 1.0);
+    let mort_mult = mort_pestle_mult * 100.0;
     let m_eff = eff_alc + kit.mortar.strength() * mort_mult;
     let cost_scale = gmst.float_or("fMagicCostScale", 1.0);
 
@@ -1579,7 +1601,7 @@ pub fn brew_oblivion_mixture(
     }
 
     let gold_mult = gmst.float_or("fPotionGoldValueMult", 1.0);
-    let gold_value = (m_eff * gold_mult).floor() as i32;
+    let gold_value = shared_potion_gold_value(eff_alc, kit.mortar.strength(), mort_pestle_mult, gold_mult);
     let avg_weight =
         ingredient_weights.iter().copied().sum::<f32>() / (ingredient_weights.len() as f32);
     let alchemy_xp = if ingredient_weights.len() >= 2 { 5.0 } else { 0.0 };
@@ -1587,7 +1609,7 @@ pub fn brew_oblivion_mixture(
     Some(BrewedMixture {
         kind,
         effects: brewed,
-        gold_value: gold_value.max(0),
+        gold_value,
         weight: avg_weight,
         is_stolen: false,
         alchemy_xp,

@@ -1606,3 +1606,199 @@ pub fn execute_effect(
 
     out
 }
+
+// ---- Record-Driven RACE / BSGN Origin Profile Decoder -----------------------
+
+/// Passive bonuses and spell references decoded strictly from a winning loaded
+/// `RACE` or `BSGN` record's `SPLO` -> `SPEL` Ability (`SPIT.type == 4`) `EFIT` entries.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LoadedOriginProfile {
+    pub magicka_bonus: f32,
+    pub resist_magic: f32,
+    pub resist_fire: f32,
+    pub resist_frost: f32,
+    pub resist_shock: f32,
+    pub resist_disease: f32,
+    pub resist_poison: f32,
+    pub spell_absorb: f32,
+    pub weakness_magic: f32,
+    pub weakness_fire: f32,
+    pub weakness_frost: f32,
+    pub weakness_shock: f32,
+    pub water_breathing: bool,
+    pub stunted_magicka: bool,
+    pub attribute_bonuses: Vec<(crate::rpg::OblivionAttribute, u8)>,
+    /// All winning `SPEL` FormIDs referenced by this `RACE`/`BSGN`'s `SPLO` list.
+    pub spell_ids: Vec<fnv_sim::FormId>,
+}
+
+/// Collects 4-byte `MGEF` effect signatures whose winning TES4 record in `lo` is marked
+/// deleted (`DELETED` flag `0x0020`), resolving payload-free tombstones through earlier
+/// definitions of the same FormID and excluding any signature provided by a distinct
+/// surviving non-deleted winning `MGEF` record.
+pub(super) fn deleted_mgef_sigs(lo: &fnv_esm::LoadOrder<'_>) -> std::collections::BTreeSet<[u8; 4]> {
+    use fnv_esm::raw::record_flags::DELETED;
+    let mut active = std::collections::BTreeSet::new();
+    let mut deleted = std::collections::BTreeSet::new();
+    for defs in lo.index.values() {
+        let Some(last) = defs.last() else { continue };
+        let pi = last.plugin as usize;
+        if lo.plugins.get(pi).is_none_or(|p| p.format != fnv_esm::HeaderFormat::Tes4) {
+            continue;
+        }
+        let rec = lo.records[pi][last.ordinal as usize];
+        if &rec.header.sig != b"MGEF" {
+            continue;
+        }
+        if (rec.header.flags & DELETED) == 0 {
+            if let Ok(subs) = rec.subrecords() {
+                if let Some(s) = subs.iter().find(|s| &s.sig == b"EDID" && s.data.len() >= 4) {
+                    active.insert([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                }
+            }
+            continue;
+        }
+        // Resolve the deleted MGEF signature through the winning tombstone if it carries
+        // EDID, otherwise walk earlier TES4 definitions of the exact same FormID so
+        // payload-free deleted overrides still identify the overridden effect code.
+        for def in defs.iter().rev() {
+            let dpi = def.plugin as usize;
+            if lo.plugins.get(dpi).is_none_or(|p| p.format != fnv_esm::HeaderFormat::Tes4) {
+                continue;
+            }
+            let drec = lo.records[dpi][def.ordinal as usize];
+            if &drec.header.sig != b"MGEF" {
+                continue;
+            }
+            if let Ok(subs) = drec.subrecords() {
+                if let Some(s) = subs.iter().find(|s| &s.sig == b"EDID" && s.data.len() >= 4) {
+                    deleted.insert([s.data[0], s.data[1], s.data[2], s.data[3]]);
+                    break;
+                }
+            }
+        }
+    }
+    for sig in active {
+        deleted.remove(&sig);
+    }
+    deleted
+}
+
+/// Resolves both typed `RACE` and `BSGN` origin profiles in one validated pass
+/// (strictly enforcing `RACE` for `race_id`, `BSGN` for `birthsign_id`, shared-`SPLO`
+/// deduplication across race and birthsign, and deleted winning `SPEL`/`MGEF` checks).
+pub fn resolve_typed_origins_from_load_order(
+    lo: &fnv_esm::LoadOrder<'_>,
+    race_id: Option<fnv_sim::FormId>,
+    birthsign_id: Option<fnv_sim::FormId>,
+) -> (Option<LoadedOriginProfile>, Option<LoadedOriginProfile>) {
+    let deleted_mgefs = deleted_mgef_sigs(lo);
+    let race_prof = race_id.and_then(|id| {
+        resolve_origin_for_sig(lo, id, Some(b"RACE"), &[], &deleted_mgefs)
+    });
+    let active = race_prof
+        .as_ref()
+        .map_or(&[][..], |p| p.spell_ids.as_slice());
+    let bsgn_prof = birthsign_id.and_then(|id| {
+        resolve_origin_for_sig(lo, id, Some(b"BSGN"), active, &deleted_mgefs)
+    });
+    (race_prof, bsgn_prof)
+}
+
+/// Resolves a winning non-deleted `RACE` or `BSGN` record's passive Ability bonuses
+/// and linked `SPLO` spells directly from `lo` (respecting load-order overrides,
+/// `to_global` plugin remapping, and deleted winning `SPEL`/`MGEF` records).
+pub fn resolve_origin_profile_from_load_order(
+    lo: &fnv_esm::LoadOrder<'_>,
+    origin_id: fnv_sim::FormId,
+) -> Option<LoadedOriginProfile> {
+    let deleted_mgefs = deleted_mgef_sigs(lo);
+    resolve_origin_for_sig(lo, origin_id, None, &[], &deleted_mgefs)
+}
+
+pub(super) fn resolve_origin_for_sig(
+    lo: &fnv_esm::LoadOrder<'_>,
+    origin_id: FormId,
+    expected_sig: Option<&[u8; 4]>,
+    already_applied: &[FormId],
+    deleted_mgefs: &std::collections::BTreeSet<[u8; 4]>,
+) -> Option<LoadedOriginProfile> {
+    use fnv_esm::raw::record_flags::DELETED;
+    let (plugin, rec) = lo.winner(origin_id.0)?;
+    let sig_ok = match expected_sig {
+        Some(want) => &rec.header.sig == want,
+        None => &rec.header.sig == b"RACE" || &rec.header.sig == b"BSGN",
+    };
+    if plugin.format != fnv_esm::HeaderFormat::Tes4
+        || !sig_ok
+        || (rec.header.flags & DELETED) != 0
+    {
+        return None;
+    }
+    let pi = lo.plugins.iter().position(|p| std::ptr::eq(p, plugin))?;
+    let subs = rec.subrecords().ok()?;
+    let mut profile = LoadedOriginProfile::default();
+    for s in &subs {
+        if &s.sig != b"SPLO" || s.data.len() != 4 {
+            continue;
+        }
+        let raw = u32::from_le_bytes([s.data[0], s.data[1], s.data[2], s.data[3]]);
+        if raw == 0 {
+            continue;
+        }
+        let Some(global) = lo.to_global(pi, raw) else {
+            continue;
+        };
+        let Some((owner, srec)) = lo.winner(global) else {
+            continue;
+        };
+        if owner.format != fnv_esm::HeaderFormat::Tes4
+            || &srec.header.sig != b"SPEL"
+            || (srec.header.flags & DELETED) != 0
+        {
+            continue;
+        }
+        let spell_fid = fnv_sim::FormId(global);
+        if profile.spell_ids.contains(&spell_fid) || already_applied.contains(&spell_fid) {
+            continue;
+        }
+        let Ok(spell) = super::SpellDef::from_record(spell_fid, srec) else { continue };
+        profile.spell_ids.push(spell_fid);
+        if spell.spell_type != super::SpellType::Ability {
+            continue;
+        }
+        for effect in spell.effects {
+            if deleted_mgefs.contains(&effect.effect_sig) {
+                continue;
+            }
+            let mag = effect.magnitude as f32;
+            let av = effect.actor_value;
+            match MgefKind::from_sig(effect.effect_sig) {
+                Some(MgefKind::FortifyMagicka) => profile.magicka_bonus += mag,
+                Some(MgefKind::ResistMagic) => profile.resist_magic += mag,
+                Some(MgefKind::ResistFire) => profile.resist_fire += mag,
+                Some(MgefKind::ResistFrost) => profile.resist_frost += mag,
+                Some(MgefKind::ResistShock) => profile.resist_shock += mag,
+                Some(MgefKind::ResistDisease) => profile.resist_disease += mag,
+                Some(MgefKind::ResistPoison) => profile.resist_poison += mag,
+                Some(MgefKind::SpellAbsorption) => profile.spell_absorb += mag,
+                Some(MgefKind::WeaknessMagic) => profile.weakness_magic += mag,
+                Some(MgefKind::WeaknessFire) => profile.weakness_fire += mag,
+                Some(MgefKind::WeaknessFrost) => profile.weakness_frost += mag,
+                Some(MgefKind::WeaknessShock) => profile.weakness_shock += mag,
+                Some(MgefKind::WaterBreathing) => profile.water_breathing = true,
+                Some(MgefKind::StuntedMagicka) => profile.stunted_magicka = true,
+                Some(MgefKind::FortifyAttribute) => {
+                    if let Some(attr) = crate::rpg::OblivionAttribute::from_av(av) {
+                        let delta = (mag as u32).min(u8::MAX as u32) as u8;
+                        if delta > 0 {
+                            profile.attribute_bonuses.push((attr, delta));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Some(profile)
+}

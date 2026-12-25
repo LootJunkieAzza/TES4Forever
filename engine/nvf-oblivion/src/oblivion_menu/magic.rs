@@ -16,7 +16,7 @@ use super::OblivionMenuCache;
 use bevy::image::CompressedImageFormatSupport;
 use bevy::prelude::*;
 use fnv_game::oblivion_magic::{
-    armor_spell_effectiveness, scaled_spell_cost, spell_dominant_school_and_base_cost,
+    actual_spell_casting_cost, armor_spell_effectiveness, spell_dominant_school_and_base_cost,
     CastDelivery, MagicSchool,
 };
 use fnv_game::oblivion_rpg::{MasteryTier, OblivionCharacterState, OblivionSkill};
@@ -229,9 +229,8 @@ pub fn read_snapshot(
 
     for id in ids {
         if let Some(sp) = cache.magic.spells.get(&id) {
-            let (school, base_cost) = spell_dominant_school_and_base_cost(sp, &cache.magic);
-            let skill_val = ch_ref.skill(school.as_skill());
-            let cost = scaled_spell_cost(base_cost, skill_val).round() as u32;
+            let (school, _) = spell_dominant_school_and_base_cost(sp, &cache.magic);
+            let cost = actual_spell_casting_cost(sp, &cache.magic, ch_ref).round() as u32;
             let delivery = sp
                 .effects
                 .first()

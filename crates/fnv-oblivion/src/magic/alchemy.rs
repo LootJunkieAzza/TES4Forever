@@ -57,12 +57,20 @@ pub struct CraftedAlchemyEffect {
     pub is_harmful: bool,
 }
 
+/// Legacy serde fallback weight for crafted items saved without a `weight` field `[design]`.
+fn default_crafted_weight() -> f32 {
+    0.5
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CraftedAlchemyItem {
     pub kind: CraftedKind,
     pub effects: Vec<CraftedAlchemyEffect>,
+    /// Mean weight of the brewed ingredients (`[design]` fallback when missing in legacy saves).
+    #[serde(default = "default_crafted_weight")]
+    pub weight: f32,
     pub value: i32,
-    /// Brewing with stolen ingredients produces a clean non-stolen potion/poison.
+    /// Brewing with stolen ingredients produces a non-stolen potion or poison.
     #[serde(default)]
     pub stolen: bool,
     pub xp_awarded: f32,
@@ -77,17 +85,79 @@ pub enum AlchemyError {
     InvalidIngredientCount(usize),
     #[error("ingredients share no visible alchemy effects")]
     NoSharedEffects,
+    #[error("missing ingredient effect definition")]
+    MissingEffect,
 }
 
 /// Validates and computes a Potion or Poison without mutating character state or
-/// awarding Alchemy XP. Callers that must verify output persistence/inventory
-/// capacity before debiting ingredients should call this first, then award
-/// `item.xp_awarded` only after the output item is persisted.
+/// awarding Alchemy XP. [design] Retain the original preview and inventory
+/// calculation for callers that do not supply a loaded multiplier.
 pub fn preview_craft_alchemy(
     state: &OblivionCharacterState,
     ingredients: &[&IngredientDef],
     loadout: &ApparatusLoadout,
     magic_data: &OblivionMagicData,
+) -> Result<CraftedAlchemyItem, AlchemyError> {
+    preview_recipe(state, ingredients, loadout, magic_data, None)
+}
+
+/// Validates and computes a Potion or Poison using an explicit caller-supplied
+/// `potion_gold_value_mult` (read from winning `fPotionGoldValueMult` `GMST`)
+/// and a neutral `0.0` mortar multiplier `[design]` (use
+/// [`preview_craft_alchemy_with_settings`] to pass loaded `fPotionMortPestleMult`
+/// and luck settings matching `economy_social::brew_oblivion_mixture`).
+pub fn preview_craft_alchemy_with_gmst(
+    state: &OblivionCharacterState,
+    ingredients: &[&IngredientDef],
+    loadout: &ApparatusLoadout,
+    magic_data: &OblivionMagicData,
+    potion_gold_value_mult: f32,
+) -> Result<CraftedAlchemyItem, AlchemyError> {
+    preview_recipe(
+        state,
+        ingredients,
+        loadout,
+        magic_data,
+        Some(AlchemyPricing::Simple(potion_gold_value_mult)),
+    )
+}
+
+/// As [`preview_craft_alchemy_with_gmst`], using the loaded
+/// [`crate::gmst::OblivionGmstTable`] and `skill_bonus` so both effective skill
+/// (loaded `iActorLuckSkillBase` / `fActorLuckSkillMult`) and potion gold value
+/// (loaded `fPotionMortPestleMult` / `fPotionGoldValueMult`) match
+/// `economy_social::brew_oblivion_mixture` exactly.
+pub fn preview_craft_alchemy_with_settings(
+    state: &OblivionCharacterState,
+    ingredients: &[&IngredientDef],
+    loadout: &ApparatusLoadout,
+    magic_data: &OblivionMagicData,
+    skill_bonus: f32,
+    gmst: &crate::gmst::OblivionGmstTable,
+) -> Result<CraftedAlchemyItem, AlchemyError> {
+    preview_recipe(
+        state,
+        ingredients,
+        loadout,
+        magic_data,
+        Some(AlchemyPricing::Loaded { skill_bonus, gmst }),
+    )
+}
+
+enum AlchemyPricing<'a> {
+    Simple(f32),
+    Loaded {
+        skill_bonus: f32,
+        gmst: &'a crate::gmst::OblivionGmstTable,
+    },
+}
+
+fn preview_recipe(
+    state: &OblivionCharacterState,
+    ingredients: &[&IngredientDef],
+    loadout: &ApparatusLoadout,
+    magic_data: &OblivionMagicData,
+    pricing_settings: Option<AlchemyPricing<'_>>,
 ) -> Result<CraftedAlchemyItem, AlchemyError> {
     let Some(mortar_raw) = loadout.mortar_and_pestle else {
         return Err(AlchemyError::MissingMortarAndPestle);
@@ -130,21 +200,44 @@ pub fn preview_craft_alchemy(
         .all(|&sig| magic_data.effect_by_sig(sig).is_some_and(OblivionMagicEffectDef::is_harmful));
     let kind = if all_harmful { CraftedKind::Poison } else { CraftedKind::Potion };
 
-    // Effective_Alchemy = clamp(BaseAlchemy + 0.4 * (BaseLuck - 50), 0, 100);
-    // Calcinator + Retort synergy uses 1.4x Calcinator bonus on positive effects.
     let luck = state.attribute(OblivionAttribute::Luck);
-    let eff_alchemy = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);
-    let base_power = (eff_alchemy + 25.0 * mortar_q).max(1.0);
+    let (eff_alchemy, m_eff, cost_scale, loaded_mortar_mult) = match pricing_settings {
+        Some(AlchemyPricing::Loaded { skill_bonus, gmst }) => {
+            let shared_eff =
+                crate::economy_social::effective_alchemy_skill(skill, luck, skill_bonus, gmst);
+            let mortar_mult = gmst.float_or("fPotionMortPestleMult", 1.0);
+            let loaded_m_eff = (shared_eff + mortar_q * (mortar_mult * 100.0)).max(1.0);
+            let raw_cost_scale = gmst.float_or("fMagicCostScale", 1.0);
+            let loaded_cost_scale = if raw_cost_scale.is_finite() && raw_cost_scale > 0.0 {
+                raw_cost_scale
+            } else {
+                1.0
+            };
+            (shared_eff, loaded_m_eff, loaded_cost_scale, Some(mortar_mult))
+        }
+        _ => {
+            // [hypothesis] Fallback when no loaded settings table is supplied: luck
+            // contributes 0.4 per point above or below 50, normalized mortar quality
+            // contributes up to 25 per unit, and exponents assume fMagicCostScale = 1.28.
+            // [design] Keep power positive even at zero skill and quality.
+            let eff = (f32::from(skill) + 0.4 * (f32::from(luck) - 50.0)).clamp(0.0, 100.0);
+            (eff, (eff + 25.0 * mortar_q).max(1.0), 1.28, None)
+        }
+    };
     let mut crafted_effects = Vec::with_capacity(matched_sigs.len());
-    let mut total_value = 0.0f32;
 
+    let mut legacy_value = 0.0;
     for sig in matched_sigs {
-        let mgef = magic_data.effect_by_sig(sig);
-        let is_harmful = mgef.is_some_and(OblivionMagicEffectDef::is_harmful);
-        let base_cost = mgef.map_or(1.0, |m| m.base_cost).max(0.1);
-        let no_mag = mgef.is_some_and(|m| m.has_flag(MGEF_FLAG_NO_MAGNITUDE));
-        let no_dur = mgef.is_some_and(|m| m.has_flag(MGEF_FLAG_NO_DURATION));
+        let mgef = magic_data.effect_by_sig(sig).ok_or(AlchemyError::MissingEffect)?;
+        let is_harmful = mgef.is_harmful();
+        // [design] Bound the denominator for authored zero-cost effects.
+        let base_cost = mgef.base_cost.max(0.1);
+        let b = base_cost / 10.0;
+        let no_mag = mgef.has_flag(MGEF_FLAG_NO_MAGNITUDE);
+        let no_dur = mgef.has_flag(MGEF_FLAG_NO_DURATION);
 
+        // [hypothesis] Apparatus quality modifies beneficial and harmful
+        // entries separately, including the combined calcinator and retort.
         let (mag_mult, dur_mult) = if !is_harmful {
             if calc_q > 0.0 && retort_q > 0.0 {
                 (1.0 + 1.40 * calc_q + 0.50 * retort_q, 1.0 + 1.40 * calc_q + 1.0 * retort_q)
@@ -159,16 +252,71 @@ pub fn preview_craft_alchemy(
             (m, m)
         };
 
-        let magnitude = if no_mag { 0.0 } else { (base_power * mag_mult / 10.0).max(1.0) };
-        let duration = if no_dur { 0.0 } else { (base_power * dur_mult / 3.0).max(1.0) };
-        total_value += base_cost * magnitude.max(1.0) * duration.max(1.0) * 0.05;
+        if pricing_settings.is_none() {
+            // [design] Preserve the existing linear recipe and effect-weighted
+            // valuation until the host supplies its winning economic settings.
+            let magnitude = if no_mag { 0.0 } else { (m_eff * mag_mult / 10.0).max(1.0) };
+            let duration = if no_dur { 0.0 } else { (m_eff * dur_mult / 3.0).max(1.0) };
+            legacy_value += base_cost * magnitude.max(1.0) * duration.max(1.0) * 0.05;
+            crafted_effects.push(CraftedAlchemyEffect { effect_sig: sig, magnitude, duration, is_harmful });
+            continue;
+        }
+
+        // [design] Round positive outputs half up, with a one-unit minimum
+        // and a ten-minute safety cap on duration-only effects.
+        let round_half_up_min_1 = |v: f32| -> f32 {
+            if !v.is_finite() || v <= 0.5 {
+                1.0
+            } else {
+                (v + 0.5).floor().max(1.0)
+            }
+        };
+        let (magnitude, duration) = match (no_mag, no_dur) {
+            (true, true) => (0.0, 0.0),
+            (true, false) => (0.0, round_half_up_min_1((m_eff / b) * dur_mult).min(600.0)),
+            (false, true) => (
+                round_half_up_min_1((m_eff / b).powf(1.0 / cost_scale) * mag_mult),
+                0.0,
+            ),
+            (false, false) => {
+                let base_mag = (m_eff / (b * 4.0)).powf(1.0 / (cost_scale + 1.0));
+                let base_dur = 4.0 * base_mag;
+                (
+                    round_half_up_min_1(base_mag * mag_mult),
+                    round_half_up_min_1(base_dur * dur_mult),
+                )
+            }
+        };
         crafted_effects.push(CraftedAlchemyEffect { effect_sig: sig, magnitude, duration, is_harmful });
     }
+
+    let raw_avg_weight = ingredients
+        .iter()
+        .map(|i| if i.weight.is_finite() && i.weight >= 0.0 { i.weight } else { 0.0 })
+        .sum::<f32>()
+        / (ingredients.len().max(1) as f32);
+    let weight = raw_avg_weight;
+    // Delegate explicit-multiplier potion pricing and loaded-GMST effective skill
+    // directly to the shared helpers used by `crate::economy_social::brew_oblivion_mixture`
+    // (same loaded luck base/mult, skill bonus, mortar scaling, floor rounding, and 0 minimum).
+    // Legacy preview keeps its separate linear path.
+    let value = match pricing_settings {
+        None => legacy_value.round().max(1.0) as i32,
+        Some(AlchemyPricing::Simple(gold_mult)) => {
+            crate::economy_social::shared_potion_gold_value(eff_alchemy, mortar_q, 0.0, gold_mult)
+        }
+        Some(AlchemyPricing::Loaded { gmst, .. }) => {
+            let mortar_mult = loaded_mortar_mult.unwrap_or_else(|| gmst.float_or("fPotionMortPestleMult", 1.0));
+            let gold_mult = gmst.float_or("fPotionGoldValueMult", 1.0);
+            crate::economy_social::shared_potion_gold_value(eff_alchemy, mortar_q, mortar_mult, gold_mult)
+        }
+    };
 
     Ok(CraftedAlchemyItem {
         kind,
         effects: crafted_effects,
-        value: total_value.round().max(1.0) as i32,
+        weight,
+        value,
         stolen: false,
         xp_awarded: XP_ALCHEMY_BREW,
         skill_levels_gained: 0,

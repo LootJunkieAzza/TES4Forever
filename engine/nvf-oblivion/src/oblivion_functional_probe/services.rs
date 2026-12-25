@@ -134,7 +134,7 @@ pub(super) fn click(world: &mut World, id: &str, tick: u16, items: &mut Items) {
         return;
     };
     match action {
-        Act::AltarAddEffect(name, _) => items.effect = Some(name.clone()),
+        Act::AltarAddEffect(_, name, _) => items.effect = Some(name.clone()),
         Act::AlchemyToggleIngredient(k, _) => items.ingredient = Some(*k),
         _ => {}
     }
@@ -649,8 +649,15 @@ fn preview(world: &World) -> Option<Effects> {
         .map(|(id, _)| magic.ingredients.get(id))
         .collect::<Option<Vec<_>>>()?;
     let loadout = collect_apparatus_loadout(sim, magic);
-    let crafted =
-        fnv_game::oblivion_magic::preview_craft_alchemy(actor, &inputs, &loadout, magic).ok()?;
+    let crafted = crate::oblivion_menu::live_submenus::quote_live_alchemy(
+        actor,
+        &inputs,
+        &loadout,
+        magic,
+        world.get_resource::<crate::oblivion_gmsts::OblivionGmsts>(),
+        Some(sim),
+    )
+    .ok()?;
     Some(
         crafted
             .effects

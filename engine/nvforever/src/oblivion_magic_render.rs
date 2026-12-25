@@ -111,7 +111,9 @@ impl Plugin for OblivionMagicRenderPlugin {
             .init_resource::<OblivionMagicRenderStats>()
             .add_systems(
                 Update,
-                live_cast_and_summon_hotkeys.run_if(nvf_oblivion::world_unheld)
+                live_cast_and_summon_hotkeys
+                    .after(nvf_oblivion::oblivion_magic::OblivionMagicInitSet)
+                    .run_if(nvf_oblivion::world_unheld)
                     .in_set(PlaySet::Input)
                     .run_if(in_state(PlayState::Playing))
                     .run_if(nvf_assets::data::oblivion_game),
