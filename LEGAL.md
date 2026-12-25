@@ -162,7 +162,29 @@ TES4Forever follows a clean-room process, in the spirit of OpenMW.
    script language; it uses no game memory addresses and no game data structures
    ([docs/spec-notes/xnvse-capture.md](docs/spec-notes/xnvse-capture.md)). There is no
    such plugin for Oblivion yet (#33): until there is, an Oblivion fact tagged
-   `[observed]` is one read from the data files, and says how it was read.
+   `[observed]` is one read from the data files, and says how it was read, or one measured
+   by the geometry capture described next.
+4. *Geometry the running Oblivion hands to Direct3D 9* (owner decision 2026-12-23, #80).
+   To learn how a SpeedTree `.spt` file becomes branches, fronds and leaves, the geometry
+   the unmodified game sends through the public Direct3D 9 interface may be recorded, on
+   these terms:
+   - The capture tool filters while it records. Only vertex and index data, the vertex
+     layout and the draw parameters are written to disk; shader bytecode, shader
+     disassembly and textures never are. A tool that records the whole call stream, such
+     as an unmodified apitrace, is not used. The tool or its configuration is committed,
+     so that others can repeat the measurement.
+   - Nothing is disassembled or unpacked, nothing is read from the game's memory beyond
+     the buffers it hands to Direct3D, and no function of the game or of its SpeedTree
+     library is hooked.
+   - Test `.spt` files are written from scratch where possible. Edited game files and all
+     captures stay private.
+   - What is learnt goes into `docs/spec-notes/speedtree.md` first, in plain language,
+     with the method, the game version and the date. Captured vertex tables are not
+     copied into notes, code or tests.
+   - What cannot be worked out this way stays `[hypothesis]`. Capturing anything else,
+     shader constants included, needs a new decision by the owner.
+
+   This covers Oblivion only, not New Vegas.
 
 **Sources we do not use**
 
