@@ -1249,13 +1249,170 @@ impl PcmSound {
         self.rate
     }
 
-    /// Decode a whole file of another encoding (Ogg Vorbis) with rodio.
+    /// Decode a whole file of another encoding (Ogg Vorbis, Oblivion MP3) with rodio.
     pub fn from_encoded(bytes: Vec<u8>) -> Result<PcmSound, String> {
-        let d = rodio::Decoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+        // Keep the generic SFX decoder defaults. Only the hinted path requests seekability.
+        let decoder = rodio::Decoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+        Self::collect_decoded(decoder)
+    }
+
+    /// Decode a whole encoded audio file with an optional format extension hint (e.g. `"mp3"`)
+    /// and gapless encoder-delay/padding trimming without altering sample amplitudes or edges.
+    pub fn from_encoded_with_hint(bytes: Vec<u8>, hint: Option<&str>) -> Result<PcmSound, String> {
+        let len = bytes.len() as u64;
+        let mut builder = rodio::Decoder::builder()
+            .with_byte_len(len)
+            .with_seekable(true)
+            .with_gapless(true)
+            .with_data(std::io::Cursor::new(bytes));
+        if let Some(h) = hint {
+            builder = builder.with_hint(h);
+        }
+        Self::collect_decoded(builder.build().map_err(|e| e.to_string())?)
+    }
+
+    fn collect_decoded(d: impl Source) -> Result<PcmSound, String> {
         let (channels, rate) = (d.channels().get(), d.sample_rate().get());
         format_ok(channels, rate)?;
         let samples: Vec<f32> = d.take(MAX_DECODED_SAMPLES).map(|x| if x.is_finite() { x } else { 0.0 }).collect();
         Ok(PcmSound::from_samples(samples, channels, rate))
+    }
+
+    /// Decode an encoded voice file with an optional format extension hint (e.g. `"mp3"`),
+    /// applying sample-peak limiting and a short ramp at abrupt non-zero edges.
+    pub fn from_encoded_voice_with_hint(bytes: Vec<u8>, hint: Option<&str>) -> Result<PcmSound, String> {
+        let mut pcm = Self::from_encoded_with_hint(bytes, hint)?;
+        let mut samples = pcm.samples.to_vec();
+        Self::condition_voice_edges(&mut samples, pcm.channels, pcm.rate);
+        pcm.samples = samples.into();
+        Ok(pcm)
+    }
+
+    /// [design] Limit measured sample peaks to 0.99. Inter-sample peaks can still exceed it.
+    /// [design] Ramp abrupt edges over nominally 2 ms, at most half the clip.
+    /// The 96-frame cap shortens the ramp above 48 kHz.
+    fn condition_voice_edges(samples: &mut [f32], channels: u16, rate: u32) {
+        let ch = usize::from(channels.max(1));
+        let frames = samples.len() / ch;
+        if frames == 0 {
+            return;
+        }
+        let peak = samples.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+        if peak > 0.99 {
+            let scale = 0.99 / peak;
+            for s in samples.iter_mut() {
+                *s *= scale;
+            }
+        }
+        if frames < 2 {
+            return;
+        }
+        let ramp = ((rate as usize) / 500).clamp(1, frames / 2).min(96);
+        let start_edge = samples[..ch].iter().any(|s| s.abs() > 0.01);
+        if start_edge {
+            for f in 0..ramp {
+                let g = f as f32 / ramp as f32;
+                for c in 0..ch {
+                    samples[f * ch + c] *= g;
+                }
+            }
+        }
+        let end_edge = samples[(frames - 1) * ch..frames * ch].iter().any(|s| s.abs() > 0.01);
+        if end_edge {
+            for f in 0..ramp {
+                let g = f as f32 / ramp as f32;
+                let frame_idx = frames - 1 - f;
+                for c in 0..ch {
+                    samples[frame_idx * ch + c] *= g;
+                }
+            }
+        }
+    }
+
+    /// Resample interleaved PCM to `target_rate` using a precomputed 256-phase Lanczos-4
+    /// polyphase sinc table ([design] avoids per-sample `sin()` evaluation during resampling
+    /// and scales output if the resampled sample peak exceeds `0.99`).
+    pub fn resampled(self, target_rate: u32) -> PcmSound {
+        if self.rate == target_rate || self.rate == 0 || target_rate == 0 || self.channels == 0 || self.samples.is_empty() {
+            return self;
+        }
+        let ch = usize::from(self.channels);
+        let in_frames = self.samples.len() / ch;
+        if in_frames < 2 {
+            return PcmSound { rate: target_rate, ..self };
+        }
+        let ratio = f64::from(self.rate) / f64::from(target_rate);
+        let out_frames = (((in_frames as f64) / ratio).round() as usize).max(1);
+        let max_frames = MAX_DECODED_SAMPLES / ch;
+        let out_frames = out_frames.min(max_frames);
+        const A: usize = 4;
+        const TAPS: usize = A * 2;
+        const PHASES: usize = 256;
+        let cutoff = if target_rate < self.rate { (target_rate as f64 / self.rate as f64).min(1.0) } else { 1.0 };
+        let sinc = |x: f64| -> f64 {
+            if x.abs() < 1e-12 {
+                1.0
+            } else {
+                let px = std::f64::consts::PI * x;
+                px.sin() / px
+            }
+        };
+        // Precompute `PHASES + 1` normalized 8-tap Lanczos-4 kernels for fractional offsets [0, 1].
+        let mut table = [[0.0f32; TAPS]; PHASES + 1];
+        for (p, row) in table.iter_mut().enumerate() {
+            let frac = p as f64 / PHASES as f64;
+            let mut wsum = 0.0f64;
+            let mut tmp = [0.0f64; TAPS];
+            for (t, slot) in tmp.iter_mut().enumerate() {
+                let offset = (t as isize) - (A as isize) + 1;
+                let d = frac - offset as f64;
+                let w = if d.abs() < A as f64 { sinc(d * cutoff) * sinc(d / A as f64) } else { 0.0 };
+                *slot = w;
+                wsum += w;
+            }
+            let inv = if wsum.abs() > 1e-12 { 1.0 / wsum } else { 1.0 };
+            for (t, &w) in tmp.iter().enumerate() {
+                row[t] = (w * inv) as f32;
+            }
+        }
+        let mut out = vec![0.0f32; out_frames * ch];
+        let mut peak = 0.0f32;
+        for o in 0..out_frames {
+            let src = o as f64 * ratio;
+            let center = src.floor() as isize;
+            let frac = (src - center as f64).clamp(0.0, 1.0);
+            let p_f = frac * PHASES as f64;
+            let p0 = (p_f.floor() as usize).min(PHASES - 1);
+            let alpha = (p_f - p0 as f64) as f32;
+            let w0 = &table[p0];
+            let w1 = &table[p0 + 1];
+            let mut acc = [0.0f32; MAX_CHANNELS as usize];
+            for t in 0..TAPS {
+                let w = w0[t] + (w1[t] - w0[t]) * alpha;
+                let idx = (center + t as isize - A as isize + 1).clamp(0, (in_frames - 1) as isize) as usize;
+                let base = idx * ch;
+                for c in 0..ch {
+                    acc[c] += self.samples[base + c] * w;
+                }
+            }
+            let obase = o * ch;
+            for c in 0..ch {
+                let v = if acc[c].is_finite() { acc[c] } else { 0.0 };
+                peak = peak.max(v.abs());
+                out[obase + c] = v;
+            }
+        }
+        if peak > 0.99 {
+            let scale = 0.99 / peak;
+            for s in &mut out {
+                *s *= scale;
+            }
+        }
+        PcmSound {
+            samples: out.into(),
+            rate: target_rate,
+            ..self
+        }
     }
 
     /// Decode a WAV file: the `fmt ` and `data` chunks of a RIFF/WAVE file, and the first
@@ -4789,5 +4946,102 @@ mod tests {
         let allocated = fresh.ensure_anim_path_sound(&vfs, "fx\\beep.wav").unwrap();
         assert_eq!(allocated, FormId(ANIM_PATH_SOUND_BASE + 1));
         assert_eq!(fresh.forms.sounds[&occupied].edid.as_deref(), Some("ExistingSound"));
+    }
+
+    #[test]
+    fn voice_single_frame_mono_has_no_ramp() {
+        let mut samples = [0.5];
+        PcmSound::condition_voice_edges(&mut samples, 1, 48_000);
+        assert_eq!(samples, [0.5]);
+    }
+
+    #[test]
+    fn voice_single_frame_stereo_has_no_ramp() {
+        let mut samples = [-0.75, 0.25];
+        PcmSound::condition_voice_edges(&mut samples, 2, 22_050);
+        assert_eq!(samples, [-0.75, 0.25]);
+    }
+
+    #[test]
+    fn from_encoded_leaves_nonvoice_samples_unaltered() {
+        let rate = 48_000u32;
+        let frames = 256usize;
+        // Full-scale non-zero step waveform: peak > 0.99 and abrupt edges at frame 0 and last.
+        let mut raw = Vec::with_capacity(frames);
+        for i in 0..frames {
+            raw.push(if i % 2 == 0 { i16::MAX } else { -i16::MAX });
+        }
+        let mut wav = Vec::with_capacity(44 + raw.len() * 2);
+        let data_bytes = (raw.len() * 2) as u32;
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&rate.to_le_bytes());
+        wav.extend_from_slice(&(rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        for s in &raw {
+            wav.extend_from_slice(&s.to_le_bytes());
+        }
+        let pcm = PcmSound::from_encoded(wav).expect("decode synthetic WAV via from_encoded");
+        assert_eq!(pcm.channels(), 1);
+        assert_eq!(pcm.rate(), rate);
+        assert_eq!(pcm.samples().len(), frames);
+        let expected_first = raw[0] as f32 / 32768.0;
+        let expected_mid = raw[frames / 2] as f32 / 32768.0;
+        let expected_last = raw[frames - 1] as f32 / 32768.0;
+        assert!(
+            (pcm.samples()[0] - expected_first).abs() < 1e-4,
+            "generic from_encoded altered leading edge: got {}, want {expected_first}",
+            pcm.samples()[0]
+        );
+        assert!(
+            (pcm.samples()[frames / 2] - expected_mid).abs() < 1e-4,
+            "generic from_encoded scaled peak: got {}, want {expected_mid}",
+            pcm.samples()[frames / 2]
+        );
+        assert!(
+            (pcm.samples()[frames - 1] - expected_last).abs() < 1e-4,
+            "generic from_encoded altered trailing edge: got {}, want {expected_last}",
+            pcm.samples()[frames - 1]
+        );
+    }
+
+    #[test]
+    fn from_encoded_voice_with_hint_conditions_edges_and_peak() {
+        let rate = 48_000u32;
+        let frames = 256usize;
+        let mut raw = Vec::with_capacity(frames);
+        for i in 0..frames {
+            raw.push(if i % 2 == 0 { i16::MAX } else { -i16::MAX });
+        }
+        let mut wav = Vec::with_capacity(44 + raw.len() * 2);
+        let data_bytes = (raw.len() * 2) as u32;
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&rate.to_le_bytes());
+        wav.extend_from_slice(&(rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        for s in &raw {
+            wav.extend_from_slice(&s.to_le_bytes());
+        }
+        let pcm = PcmSound::from_encoded_voice_with_hint(wav, Some("wav"))
+            .expect("decode synthetic WAV via from_encoded_voice_with_hint");
+        assert_eq!(pcm.samples()[0], 0.0, "voice path must ramp leading edge from zero");
+        assert_eq!(pcm.samples()[frames - 1], 0.0, "voice path must ramp trailing edge to zero");
+        let peak = pcm.samples().iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+        assert!((peak - 0.99).abs() < 1e-4, "voice path must scale peak to 0.99, got {peak}");
     }
 }

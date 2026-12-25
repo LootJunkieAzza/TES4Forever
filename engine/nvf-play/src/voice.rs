@@ -111,6 +111,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+/// Optional read-only PCM tap callback invoked after Oblivion voice decode/resample.
+pub type VoicePcmTap = fn(&str, u32, u16, &[f32]);
+
+static VOICE_PCM_TAP: std::sync::RwLock<Option<VoicePcmTap>> = std::sync::RwLock::new(None);
+
+/// Register a read-only PCM tap for decoded voice buffers.
+pub fn set_voice_pcm_tap(tap: Option<VoicePcmTap>) {
+    if let Ok(mut g) = VOICE_PCM_TAP.write() {
+        *g = tap;
+    }
+}
+
 /// How dialogue voice behaves; insert before the play plugins to change the defaults.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct VoiceSettings {
@@ -185,6 +197,49 @@ pub const DIALOG_MIN_DISTANCE: f32 = 600.0;
 pub const DIALOG_MAX_DISTANCE: f32 = 2000.0;
 /// The speaker's mouth above its feet, game units [design: about a standing head].
 pub const MOUTH_HEIGHT: f32 = 110.0;
+
+/// [design] Linear gain trim (`10^(-2.2 / 20) ≈ 0.776`, i.e. `-2.2 dB`) applied to
+/// Oblivion's peak-normalized (`0.99`) 48 kHz voice bus so dialogue balances cleanly
+/// against ambient, SFX, and music headroom without bus clipping when voices overlap.
+pub const OBLIVION_VOICE_BASE_GAIN: f32 = 0.776;
+/// [design] Radius in game units before spatial voice attenuation.
+pub const OBLIVION_DIALOG_MIN_DISTANCE: f32 = 250.0;
+/// [design] Fraction of the stereo signal mixed toward the channel mean.
+/// [hypothesis] Approximates dialogue stereo correlation pending a capture probe.
+pub const OBLIVION_VOICE_STEREO_CENTER_BLEND: f32 = 0.50;
+
+/// [hypothesis] Inverse square root with linear fade to the audible limit.
+pub fn oblivion_voice_distance_gain(distance: f32) -> f32 {
+    if !distance.is_finite() { return 0.0; }
+    if distance <= OBLIVION_DIALOG_MIN_DISTANCE {
+        return 1.0;
+    }
+    if distance >= DIALOG_MAX_DISTANCE {
+        return 0.0;
+    }
+    let min = OBLIVION_DIALOG_MIN_DISTANCE;
+    let max = DIALOG_MAX_DISTANCE;
+    let t = (distance - min) / (max - min);
+    ((min / distance).sqrt() * (1.0 - t)).clamp(0.0, 1.0)
+}
+
+/// [design] Applies [`OBLIVION_VOICE_STEREO_CENTER_BLEND`] toward the channel mean on a
+/// 3D speaker's `[left, right]` pan gains and scales by `distance_gain`.
+pub fn oblivion_voice_pan_gains(raw_pan: [f32; 2], distance_gain: f32) -> [f32; 2] {
+    let g = if distance_gain.is_finite() { distance_gain.clamp(0.0, 1.0) } else { 0.0 };
+    let mean = 0.5 * (raw_pan[0] + raw_pan[1]);
+    let b = OBLIVION_VOICE_STEREO_CENTER_BLEND;
+    let l = raw_pan[0] * (1.0 - b) + mean * b;
+    let r = raw_pan[1] * (1.0 - b) + mean * b;
+    [l * g, r * g]
+}
+
+/// Effective linear voice playback volume for the active game (`OBLIVION_VOICE_BASE_GAIN`
+/// trim on Oblivion; `1.0x` untouched on FNV/TTW).
+pub fn effective_voice_volume(settings_volume: f32, oblivion: bool) -> f32 {
+    let base = settings_volume.max(0.0);
+    if oblivion { base * OBLIVION_VOICE_BASE_GAIN } else { base }
+}
 
 /// The gain of dialogue said `distance` units from the listener: 1 within
 /// [`DIALOG_MIN_DISTANCE`], minimum ÷ distance beyond it, faded linearly to 0 at
@@ -297,6 +352,11 @@ struct Playing {
     ends_at: f64,
     /// A line of the conversation with the player (else a SayTo or Say line).
     conversation: bool,
+    /// Oblivion-only: active dialogue partner's centered/dry line (kept separate from
+    /// `conversation` so `line_held` for `SayTo` lines is preserved).
+    obl_active_dialogue: bool,
+    /// Said as a 2D sound (`Say` `is2D`): centered and never spatially attenuated or occluded.
+    two_d: bool,
     /// The line's timer stands still, and so does the sound ([`line_held`]).
     held: bool,
     /// The line's time left when last seen: a rise means the line was said again.
@@ -630,6 +690,80 @@ fn hook(state: Res<VoiceState>, settings: Res<VoiceSettings>, mut script: ResMut
     }
 }
 
+/// [design] Computes the per-frame stereo pan for voice playback. Unplaced lines
+/// (`conversation` or `two_d`) stay centered at `[1.0, 1.0]` while spatial playback
+/// follows the listener. A held TES4 line resumes from silence through the mixer pan ramp.
+pub fn playback_pan(
+    oblivion: bool,
+    held: bool,
+    conversation: bool,
+    two_d: bool,
+    spatial: impl FnOnce() -> [f32; 2],
+) -> [f32; 2] {
+    if oblivion && held {
+        [0.0; 2]
+    } else if oblivion && (conversation || two_d) {
+        [1.0; 2]
+    } else {
+        spatial()
+    }
+}
+
+/// Updates `pan` across a pause/resume transition on Oblivion using the same
+/// `conversation || obl_active_dialogue` predicate as steady-state playback so
+/// `SayTo` lines spoken by the active dialogue partner stay centered on the
+/// first resumed frame while `line_held` stays bound only to `conversation`.
+#[allow(clippy::too_many_arguments)]
+fn apply_oblivion_sink_transition_pan(
+    oblivion: bool,
+    hold: bool,
+    sink_paused: bool,
+    conversation: bool,
+    obl_active_dialogue: bool,
+    two_d: bool,
+    pan: Option<&Pan>,
+    spatial: impl FnOnce() -> [f32; 2],
+) {
+    if !oblivion {
+        return;
+    }
+    let Some(pan) = pan else { return };
+    if hold && !sink_paused {
+        pan.set([0.0, 0.0]);
+    } else if !hold && sink_paused {
+        pan.set(playback_pan(
+            oblivion,
+            false,
+            conversation || obl_active_dialogue,
+            two_d,
+            spatial,
+        ));
+    }
+}
+
+/// Returns `true` when a voice line has a 3D world position within hearing distance
+/// (`heard.is_some() && out_of_hearing.is_none()`). 2D and conversation lines return
+/// `false` so room reverb keeps them dry even when Oblivion supplies a centered `Pan`.
+pub const fn voice_line_is_placed(has_world_pos: bool, in_hearing: bool) -> bool {
+    has_world_pos && in_hearing
+}
+
+/// Returns `true` when a playing voice line should undergo 3D occlusion muffling.
+/// On TES4, skips talking-activator (`through`), conversation, and 2D voice lines;
+/// on Fallout, preserves the existing `!through` rule unchanged.
+pub const fn should_track_voice_occlusion(
+    oblivion: bool,
+    through: bool,
+    conversation: bool,
+    two_d: bool,
+) -> bool {
+    if oblivion {
+        !through && !conversation && !two_d
+    } else {
+        !through
+    }
+}
+
 /// The left and right gains of a line heard from where its speaker is now (0 out of
 /// hearing), for the nearer listener (split screen's player 2 too:
 /// `crate::sfx::SecondListener`).
@@ -637,9 +771,19 @@ fn placed_gains(sim: &SimState, player: Option<&Player>, second: Option<&SecondL
     let Some(p) = player else { return [1.0, 1.0] };
     match hearing(sim, p, speaker) {
         Some((at, _)) => {
-            let g = heard_by(p.eye(), second, at, |d| line_gain(d, through));
-            let [l, r] = heard_pan(p.eye(), p.heading, second, at);
-            [l * g, r * g]
+            if nvf_assets::data::oblivion_game() {
+                let g = if through {
+                    1.0
+                } else {
+                    heard_by(p.eye(), second, at, oblivion_voice_distance_gain)
+                };
+                let raw = heard_pan(p.eye(), p.heading, second, at);
+                oblivion_voice_pan_gains(raw, g)
+            } else {
+                let g = heard_by(p.eye(), second, at, |d| line_gain(d, through));
+                let [l, r] = heard_pan(p.eye(), p.heading, second, at);
+                [l * g, r * g]
+            }
         }
         None => [0.0, 0.0],
     }
@@ -685,12 +829,20 @@ fn play(
     });
     // A line heard where it is said follows its speaker and the listener.
     let cover_now = std::time::Instant::now();
+    let oblivion = nvf_assets::data::oblivion_game();
     for (speaker, p) in st.playing.iter() {
         if let Some(pan) = &p.pan {
-            pan.set(placed_gains(&sim, player, second, p.place, p.through));
+            let unplaced_dialogue = p.conversation || p.obl_active_dialogue;
+            pan.set(playback_pan(oblivion, p.held, unplaced_dialogue, p.two_d, || {
+                placed_gains(&sim, player, second, p.place, p.through)
+            }));
             // Muffled by what stands between (crate::occlusion); not a line said through a
-            // talking activator, heard from its speaker.
-            if let (Some(o), Some(pl), false) = (occlusion.as_deref_mut(), player, p.through) {
+            // talking activator, conversation, or 2D voice line.
+            if let (Some(o), Some(pl), true) = (
+                occlusion.as_deref_mut(),
+                player,
+                should_track_voice_occlusion(oblivion, p.through, unplaced_dialogue, p.two_d),
+            ) {
                 if let (Some(entity), Some((at, _))) = (p.entity, hearing(&sim, pl, p.place)) {
                     o.track(entity, pan, at);
                 }
@@ -721,9 +873,20 @@ fn play(
         }
         // The sink appears a frame or two after the sound was spawned.
         if let Some(sink) = p.entity.and_then(|e| sinks.get(e).ok()) {
-            if hold && !sink.is_paused() {
+            let sink_paused = sink.is_paused();
+            apply_oblivion_sink_transition_pan(
+                oblivion,
+                hold,
+                sink_paused,
+                p.conversation,
+                p.obl_active_dialogue,
+                p.two_d,
+                p.pan.as_ref(),
+                || placed_gains(&sim, player, second, p.place, p.through),
+            );
+            if hold && !sink_paused {
                 sink.pause();
-            } else if !hold && sink.is_paused() {
+            } else if !hold && sink_paused {
                 sink.play();
             }
         }
@@ -767,8 +930,12 @@ fn play(
         let file = own.or_else(|| fixed.and_then(|f| bank.file(s.info.0, k, f.0)));
         // A line outside the conversation is heard from where it is said, or not at all;
         // a 2D one (Say's is2D) as the conversation's.
+        // In Oblivion, active dialogue with the player (including SayTo lines spoken
+        // by the active dialogue partner) stays dead-center mono (L/R r = 1.000).
+        let obl_active_dialogue = oblivion
+            && (s.conversation || g.dialogue.as_ref().is_some_and(|c| c.actor == s.speaker));
         // How far: from the nearer listener (`crate::sfx::heard_distance`).
-        let heard = if s.conversation || s.two_d { None } else { Some(player.and_then(|p| hearing(&sim, p, s.place).map(|(at, _)| (at, heard_distance(p.eye(), second, at))))) };
+        let heard = if s.conversation || s.two_d || obl_active_dialogue { None } else { Some(player.and_then(|p| hearing(&sim, p, s.place).map(|(at, _)| (at, heard_distance(p.eye(), second, at))))) };
         let out_of_hearing = match heard {
             Some(Some((_, d))) if !in_reach(d, s.through, None) => Some(format!("{d:.0} units away")),
             Some(None) if player.is_some() => {
@@ -777,7 +944,13 @@ fn play(
             }
             _ => None,
         };
-        let pan = heard.map(|_| Pan::new(placed_gains(&sim, player, second, s.place, s.through)));
+        let pan = if heard.is_some() {
+            Some(Pan::new(placed_gains(&sim, player, second, s.place, s.through)))
+        } else if oblivion {
+            Some(Pan::new([1.0, 1.0]))
+        } else {
+            None
+        };
         // A response with a sound of its own plays it instead of the voice (creatures'
         // and robots' combat lines; docs/spec-notes/combat-dialogue.md §3).
         let own_sound = g.data.infos.get(&s.info).and_then(|d| d.responses.get(k)).and_then(|r| r.sound);
@@ -803,7 +976,7 @@ fn play(
             info!("voice: {who} line {} response {number} plays its sound {}{}", g.data.name(s.info), g.data.name(sound), if out_of_hearing.is_some() { " [out of hearing]" } else { "" });
             st.playing.insert(
                 s.speaker,
-                Playing { info: s.info, place: s.place, through: s.through, response: k, entity: None, ends_at: now + fitted, remaining: s.remaining, path: None, started_at: now, held_secs: 0.0, conversation: s.conversation, held: false, pan, offset: 0.0 },
+                Playing { info: s.info, place: s.place, through: s.through, response: k, entity: None, ends_at: now + fitted, remaining: s.remaining, path: None, started_at: now, held_secs: 0.0, conversation: s.conversation, obl_active_dialogue, two_d: s.two_d, held: false, pan, offset: 0.0 },
             );
             continue;
         }
@@ -868,7 +1041,7 @@ fn play(
                         voice_reverb_enabled: settings.reverb,
                         occlusion_muffle: 0.0,
                         is_voice: true,
-                        is_placed: pan.is_some() && out_of_hearing.is_none(),
+                        is_placed: voice_line_is_placed(heard.is_some(), out_of_hearing.is_none()),
                         skip_reverb: false,
                         initial_decision: None,
                         category_rules: rules,
@@ -882,46 +1055,70 @@ fn play(
                 let (entity, tracked_pan) = match (settings.play, cry.as_ref(), cut_sounds.as_mut()) {
                     // One cry: its samples, at the speaker's place (or whole at both ears).
                     (true, Some((pcm, ..)), Some(cut_sounds)) => {
-                        let playback = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(settings.volume.max(0.0)));
+                        let playback = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(effective_voice_volume(settings.volume, oblivion)));
                         let pan = pan.clone().unwrap_or_else(|| Pan::new([1.0, 1.0]));
                         let handle = cut_sounds.add(Panned { voice_filter: filtered, intercom_eq: intercom, reverb: reverb.clone(), ..Panned::new(pcm.clone(), pan.clone()) });
                         (Some(commands.spawn((AudioPlayer::<Panned<PcmSound>>(handle), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), Some(pan))
                     }
-                    _ => match (settings.play, sounds.as_mut(), bank.read(path).and_then(|b| crate::sfx::checked(path, b))) {
-                        (true, Some(assets), Some(bytes)) => {
-                            let volume = Volume::Linear(settings.volume.max(0.0));
-                            let playback = PlaybackSettings::DESPAWN.with_volume(volume);
-                            // The conversation's line, filtered, at both ears whole.
-                            let pan = pan.clone().or_else(|| (filtered || intercom || needs_voice_ctrl).then(|| Pan::new([1.0, 1.0])));
-                            // Oblivion MP3 voices (`Oblivion - Voices1/2.bsa`) carry ID3v2.4 +
-                            // Xing headers at mixed 44.1/48 kHz mono; decoding cleanly to PCM
-                            // avoids streaming Symphonia span/rate hiccups inside PanDecoder.
-                            let decoded_obl_mp3 = (nvf_assets::data::oblivion_game()
-                                && path.to_ascii_lowercase().ends_with(".mp3"))
-                                .then(|| PcmSound::from_encoded(bytes.clone()).ok())
-                                .flatten();
-                            if let (Some(pcm), Some(cut_sounds)) = (decoded_obl_mp3, cut_sounds.as_mut()) {
-                                let pan = pan.unwrap_or_else(|| Pan::new([1.0, 1.0]));
-                                let handle = cut_sounds.add(Panned {
-                                    voice_filter: filtered,
-                                    intercom_eq: intercom,
-                                    reverb: reverb.clone(),
-                                    ..Panned::new(pcm, pan.clone())
+                    _ => {
+                        let is_obl_mp3 = oblivion
+                            && path.to_ascii_lowercase().ends_with(".mp3");
+                        let mut decoded_obl_mp3 = None;
+                        let mut raw_obl_bytes = None;
+                        if settings.play && is_obl_mp3 {
+                            if let Some(bytes) = bank.read(path) {
+                                let res = nvf_assets::guard::guarded(|| {
+                                    PcmSound::from_encoded_voice_with_hint(bytes.clone(), Some("mp3"))
                                 });
-                                (Some(commands.spawn((AudioPlayer::<Panned<PcmSound>>(handle), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), Some(pan))
-                            } else {
-                                let source = AudioSource { bytes: bytes.into() };
-                                match (&pan, panned.as_mut()) {
-                                    (Some(pan), Some(panned)) => {
-                                        let handle = panned.add(Panned { voice_filter: filtered, intercom_eq: intercom, reverb: reverb.clone(), ..Panned::new(source, pan.clone()) });
-                                        (Some(commands.spawn((AudioPlayer::<Panned<AudioSource>>(handle), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), Some(pan.clone()))
+                                match res {
+                                    Ok(pcm) => decoded_obl_mp3 = Some(pcm.resampled(48_000)),
+                                    Err(err) => {
+                                        warn!("voice: {path}: Oblivion MP3 PCM decode failed ({err}); falling back to streaming");
+                                        raw_obl_bytes = Some(bytes);
                                     }
-                                    _ => (Some(commands.spawn((AudioPlayer::new(assets.add(source)), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), None),
                                 }
                             }
                         }
-                        _ => (None, None),
-                    },
+                        if let (Some(pcm), Some(cut_sounds)) = (decoded_obl_mp3, cut_sounds.as_mut()) {
+                            let volume = Volume::Linear(effective_voice_volume(settings.volume, true));
+                            let playback = PlaybackSettings::DESPAWN.with_volume(volume);
+                            let pan = pan.clone().unwrap_or_else(|| Pan::new([1.0, 1.0]));
+                            seconds = pcm.seconds().max(0.1);
+                            if let Ok(tap) = VOICE_PCM_TAP.read() {
+                                if let Some(f) = *tap {
+                                    f(path, pcm.rate(), pcm.channels(), pcm.samples());
+                                }
+                            }
+                            let handle = cut_sounds.add(Panned {
+                                voice_filter: filtered,
+                                intercom_eq: intercom,
+                                reverb: reverb.clone(),
+                                ..Panned::new(pcm, pan.clone())
+                            });
+                            (Some(commands.spawn((AudioPlayer::<Panned<PcmSound>>(handle), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), Some(pan))
+                        } else {
+                            let stream_bytes = raw_obl_bytes
+                                .or_else(|| bank.read(path))
+                                .and_then(|b| crate::sfx::checked(path, b));
+                            match (settings.play, sounds.as_mut(), stream_bytes) {
+                                (true, Some(assets), Some(bytes)) => {
+                                    let volume = Volume::Linear(effective_voice_volume(settings.volume, oblivion));
+                                    let playback = PlaybackSettings::DESPAWN.with_volume(volume);
+                                    // The conversation's line, filtered, at both ears whole.
+                                    let pan = pan.clone().or_else(|| (filtered || intercom || needs_voice_ctrl).then(|| Pan::new([1.0, 1.0])));
+                                    let source = AudioSource { bytes: bytes.into() };
+                                    match (&pan, panned.as_mut()) {
+                                        (Some(pan), Some(panned)) => {
+                                            let handle = panned.add(Panned { voice_filter: filtered, intercom_eq: intercom, reverb: reverb.clone(), ..Panned::new(source, pan.clone()) });
+                                            (Some(commands.spawn((AudioPlayer::<Panned<AudioSource>>(handle), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), Some(pan.clone()))
+                                        }
+                                        _ => (Some(commands.spawn((AudioPlayer::new(assets.add(source)), playback, VoiceSound, SoundCategory::Voice, crate::audio_decide::SoundEntityId(sound_id))).id()), None),
+                                    }
+                                }
+                                _ => (None, None),
+                            }
+                        }
+                    }
                 };
                 if let (Some(e), Some(pipe), Some(ctrl)) = (entity, pipeline.as_deref_mut(), tracked_pan) {
                     pipe.register_started(e, info, ctrl, &params, true);
@@ -986,7 +1183,7 @@ fn play(
         st.unheard += u64::from(out_of_hearing.is_some());
         st.playing.insert(
             s.speaker,
-            Playing { info: s.info, place: s.place, through: s.through, response: k, entity, ends_at: now + seconds, remaining: s.remaining, path: file, started_at: now, held_secs: 0.0, conversation: s.conversation, held: false, pan, offset },
+            Playing { info: s.info, place: s.place, through: s.through, response: k, entity, ends_at: now + seconds, remaining: s.remaining, path: file, started_at: now, held_secs: 0.0, conversation: s.conversation, obl_active_dialogue, two_d: s.two_d, held: false, pan, offset },
         );
     }
     // The lines cut to one cry end with it (and DeathResponse comes then).
@@ -1549,5 +1746,91 @@ end
         assert_eq!(plain_gain, 0.0);
         assert_eq!(plain_db, 0.0);
         assert_eq!(plain_pan, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn oblivion_two_d_and_conversation_lines_stay_centered_and_skip_occlusion() {
+        assert_eq!(OBLIVION_VOICE_BASE_GAIN, 0.776);
+        assert!((effective_voice_volume(1.0, true) - 0.776).abs() < 1e-6);
+        assert_eq!(effective_voice_volume(1.0, false), 1.0);
+        // Conversation and 2D lines both stay centered [1.0, 1.0] without spatial pan/fade.
+        assert_eq!(playback_pan(true, false, true, false, || [0.1, 0.2]), [1.0, 1.0]);
+        assert_eq!(playback_pan(true, false, false, true, || [0.1, 0.2]), [1.0, 1.0]);
+        assert_eq!(playback_pan(true, true, false, true, || [0.1, 0.2]), [0.0, 0.0]);
+        assert_eq!(playback_pan(true, false, false, false, || [0.3, 0.7]), [0.3, 0.7]);
+        // On TES4, conversation, 2D, and talking-activator lines skip occlusion muffling.
+        assert!(!should_track_voice_occlusion(true, false, true, false));
+        assert!(!should_track_voice_occlusion(true, false, false, true));
+        assert!(!should_track_voice_occlusion(true, true, false, false));
+        assert!(should_track_voice_occlusion(true, false, false, false));
+        // On Fallout, only talking-activator lines skip occlusion muffling (unchanged).
+        assert!(should_track_voice_occlusion(false, false, true, false));
+        assert!(should_track_voice_occlusion(false, false, false, true));
+        assert!(!should_track_voice_occlusion(false, true, false, false));
+        assert!(should_track_voice_occlusion(false, false, false, false));
+        // 2D and conversation lines stay dry (is_placed == false) even with a centered Pan;
+        // only 3D lines within hearing receive room reverb (is_placed == true).
+        assert!(!voice_line_is_placed(false, true));
+        assert!(!voice_line_is_placed(false, false));
+        assert!(!voice_line_is_placed(true, false));
+        assert!(voice_line_is_placed(true, true));
+        // Keeping obl_active_dialogue separate from conversation preserves SayTo line_held.
+        let say_to_conversation = false;
+        let obl_active_dialogue = true;
+        assert!(line_held(say_to_conversation, false, true, false));
+        assert_eq!(playback_pan(true, false, say_to_conversation || obl_active_dialogue, false, || [0.1, 0.2]), [1.0, 1.0]);
+        assert!(!should_track_voice_occlusion(true, false, say_to_conversation || obl_active_dialogue, false));
+    }
+
+    #[test]
+    fn say_to_active_dialogue_stays_centered_and_dry_across_pause_resume() {
+        let pan = Pan::new([1.0, 1.0]);
+        let off_center = || [0.1, 0.2];
+        let conversation = false;
+        let obl_active_dialogue = true;
+        let two_d = false;
+
+        // `line_held` stays bound strictly to `conversation`.
+        assert!(line_held(conversation, false, true, false));
+        assert!(!voice_line_is_placed(false, true));
+
+        // Pause zeroes the pan cleanly.
+        apply_oblivion_sink_transition_pan(
+            true,
+            true,
+            false,
+            conversation,
+            obl_active_dialogue,
+            two_d,
+            Some(&pan),
+            off_center,
+        );
+        assert_eq!(pan.get(), [0.0, 0.0]);
+
+        // First resumed frame MUST restore dead-center [1.0, 1.0], never spatial [0.1, 0.2].
+        apply_oblivion_sink_transition_pan(
+            true,
+            false,
+            true,
+            conversation,
+            obl_active_dialogue,
+            two_d,
+            Some(&pan),
+            off_center,
+        );
+        assert_eq!(pan.get(), [1.0, 1.0]);
+
+        // Negative control: ordinary 3D line outside dialogue resumes with spatial gains.
+        apply_oblivion_sink_transition_pan(
+            true,
+            false,
+            true,
+            false,
+            false,
+            false,
+            Some(&pan),
+            off_center,
+        );
+        assert_eq!(pan.get(), [0.1, 0.2]);
     }
 }

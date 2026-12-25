@@ -59,5 +59,6 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | Collision layers | none | To do | `crates/fnv-collide/src/oblivion_layers.rs` |
 | Menus (the interface XML), HUD | none | To do; what may come from Oblivion Remastered waits on #32 | `crates/fnv-ui/src/oblivion_xml.rs`, `engine/nvf-oblivion/src/oblivion_menu/` |
 | Distant land and objects (LOD) | none | To do | `engine/nvforever/src/oblivion_world.rs` |
+| Audio, voice playback and telemetry | [oblivion-audio-voice.md](oblivion-audio-voice.md) | MP3 voice decoding/resampling, spatial voice mixing, and opt-in guarded telemetry written (`[design]` / `[hypothesis]`) | `engine/nvf-play/src/{sfx,voice}.rs`, `engine/nvf-oblivion/src/oblivion_telemetry.rs` |
 
 A new note is added to this table by the pull request that adds it.
