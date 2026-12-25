@@ -33,9 +33,11 @@ These come from [LEGAL.md](LEGAL.md), which has the full reasoning.
 1. **Never use leaked or decompiled code.** No leaked Bethesda/Gamebryo source or debug
    symbols from any platform. No disassembly or decompilation of the game, its editor (the
    Construction Set, the G.E.C.K.) or the engine, and no script extender's source code
-   (OBSE, xOBSE, xNVSE): read their public documentation only. If you have worked from
-   such material for *The Elder Scrolls*, *Fallout* or Gamebryo, please
-   don't contribute code for the same systems.
+   (OBSE, xOBSE, xNVSE): read their public documentation only. One file counts as
+   documentation: OBSE's and xOBSE's plugin header `PluginAPI.h`, for interface facts for
+   a capture plugin, nothing copied (owner decision 2026-12-23, #83; LEGAL.md). If you
+   have worked from leaked, decompiled or other extender source material for *The Elder
+   Scrolls*, *Fallout* or Gamebryo, please don't contribute code for the same systems.
 2. **Don't circumvent DRM.** No game or editor executable is unpacked, `Oblivion.exe`
    included. (The Steam `FalloutNV.exe` code section is encrypted.)
 3. **Write it down first.** Formats and behaviour are described in plain language in

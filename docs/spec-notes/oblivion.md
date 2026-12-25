@@ -16,7 +16,8 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
   nothing generated from them; UESP's pages on how the game plays, each use cited by
   page; the data files of one's own copy, saying how they were read (the tool, the
   record). Not yet ruled on: Oblivion Remastered (#32). Never: the executable, the
-  Construction Set's program, OBSE's source.
+  Construction Set's program, OBSE's source (its plugin header `PluginAPI.h` may be read
+  for a capture plugin only: LEGAL.md, #83).
 - **`[observed]` means the data files**, with the command a reviewer can repeat. Nothing
   can record the running original yet, so what the game *does* with the data is
   `[documented]` with its page or `[hypothesis]`.

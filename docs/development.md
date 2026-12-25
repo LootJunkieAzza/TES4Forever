@@ -402,7 +402,8 @@ docs/
   and implemented from those notes. No leaked source, no DRM circumvention: no game or
   editor executable is unpacked or read, `Oblivion.exe` and the Construction Set included
   (the Steam `FalloutNV.exe` code section is encrypted and is not unpacked), and no script
-  extender's source is read (OBSE, xOBSE, xNVSE, JIP LN).
+  extender's source is read (OBSE, xOBSE, xNVSE, JIP LN), except OBSE's and xOBSE's plugin
+  header `PluginAPI.h` for a capture plugin (LEGAL.md).
 - Every factual claim is tagged `[documented]`, `[observed]` or `[hypothesis]`.
 - Goldens and any game-derived dumps stay private (`.gitignore` blocks game files).
 - No copied game text or record values, and no quest or DLC logic in engine code: the
