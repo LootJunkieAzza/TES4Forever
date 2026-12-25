@@ -11,6 +11,8 @@ pub mod pilot;
 pub mod ai_save_plugin;
 pub mod combat_render;
 pub mod havok_objects;
+#[cfg(test)]
+mod playtest9_tests;
 pub mod landscape;
 pub mod magic_render;
 pub mod oblivion_actor_fire;

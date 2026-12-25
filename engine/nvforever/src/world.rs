@@ -3468,7 +3468,9 @@ pub fn spawn_model(
         // (fnv_actor::anims::random_anim_start; animation.md §8).
         let phase = if random_anim_start(world, base.form_id) { crate::actors::clip_phase(r) } else { 0.0 };
         stats.refs_random_start += usize::from(phase > 0.0 && rig.idle.is_some());
-        let (root, drawn, nodes) = rig.spawn_nodes(commands, parent, Transform::from_matrix(Mat4::from(rt)), &path, phase);
+        let (root, drawn, nodes, indexed) = rig.spawn_indexed(
+            commands, parent, Transform::from_matrix(Mat4::from(rt)), &path, phase, rig.idle.as_ref(),
+        );
         commands.entity(root).insert(RefVisual(r));
         for e in &drawn {
             commands.entity(*e).insert(RefVisual(r));
@@ -3520,7 +3522,12 @@ pub fn spawn_model(
             commands.entity(root).insert(crate::lights::LightRig { reference: r, anchor });
         }
         if jointed {
-            commands.entity(root).insert(crate::swing_traps::TrapRig { form_id: r, path: path.clone(), nodes: nodes.clone() });
+            let trap = if nvf_assets::data::oblivion_game() {
+                crate::swing_traps::TrapRig::indexed(r, &path, &model.jointed_blocks, &indexed)
+            } else {
+                crate::swing_traps::TrapRig::named(r, &path, nodes.clone())
+            };
+            commands.entity(root).insert(trap);
         }
         if wreck {
             commands.entity(root).insert(crate::wrecks::WreckRig { form_id: r, path: path.clone(), nodes: nodes.clone(), kind: crate::wrecks::LooseKind::Destroyed });

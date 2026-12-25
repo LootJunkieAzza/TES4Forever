@@ -449,6 +449,13 @@ pub struct RefreshStats {
     pub repair_islands: u64,
 }
 
+/// Generational handles for only the colliders a temporary handoff silenced.
+#[derive(Debug)]
+pub struct SuspendedKeyframes {
+    reference: u32,
+    changed: Vec<ColliderHandle>,
+}
+
 pub struct PhysWorld {
     pub params: PhysParams,
     pub(crate) w: PhysicsWorld,
@@ -1037,6 +1044,41 @@ impl PhysWorld {
         self.keyframed.get(&form_id).is_some_and(|bodies| {
             bodies.iter().any(|&b| matches!(Owner::decode(self.w.bodies[b].user_data), Some(Owner::Ref { form_id: f, object: o, .. }) if f == form_id && o == object))
         })
+    }
+
+    /// Suspend the still-enabled portion of a reference's keyframed collision.
+    pub fn suspend_keyframes(&mut self, reference: u32) -> SuspendedKeyframes {
+        let mut changed = Vec::new();
+        for &body in self.keyframed.get(&reference).into_iter().flatten() {
+            for &handle in self.w.bodies[body].colliders() {
+                let collider = &mut self.w.colliders[handle];
+                if collider.is_enabled() {
+                    collider.set_enabled(false);
+                    changed.push(handle);
+                }
+            }
+        }
+        if !changed.is_empty() {
+            self.mark_dirty(DirtyBy::Transform);
+        }
+        SuspendedKeyframes { reference, changed }
+    }
+
+    /// Ignore stale handles when a cell streamed out or rebuilt its collision.
+    pub fn resume_keyframes(&mut self, held: SuspendedKeyframes) {
+        let Some(bodies) = self.keyframed.get(&held.reference) else { return };
+        let mut dirty = false;
+        for handle in held.changed {
+            if let Some(collider) = self.w.colliders.get_mut(handle) {
+                if !collider.is_enabled() && collider.parent().is_some_and(|b| bodies.contains(&b)) {
+                    collider.set_enabled(true);
+                    dirty = true;
+                }
+            }
+        }
+        if dirty {
+            self.mark_dirty(DirtyBy::Transform);
+        }
     }
 
     /// Make a reference's keyframed bodies solid or not: when not, their colliders take
