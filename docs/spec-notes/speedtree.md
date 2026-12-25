@@ -293,3 +293,87 @@ Separate from the aspect: the renderer sets the tree's larger side to the whole 
 (§5), while the billboards' opaque part covers 0.85-0.99 of the square (§4). If the
 billboard shows the tree at the BNAM size, the original bush is about 0.85 × BNAM wide,
 so TES4Forever's would be about 18 % larger [hypothesis].
+
+### TES4 recipe archive inventory and geometry calibration
+
+- [observed: 2026-12-23, TES IV: Oblivion GOTY Deluxe 1.2.0416 (GOG), reproducible
+  with `fnvtool bsa check "Oblivion - Meshes.bsa" "DLCShiveringIsles - Meshes.bsa"`,
+  `fnvtool spt list "<archive>"`, and `fnvtool spt dump "<archive>" --path "<entry>"`]:
+  - **Archive selection and deduplication:** Both archives pass `fnvtool bsa check`
+    (`ok: true`). Running `fnvtool spt list` on `Oblivion - Meshes.bsa` and
+    `DLCShiveringIsles - Meshes.bsa` and deduplicating normalized lowercase backslash
+    paths yields **113** base recipes and **26** expansion recipes (**0**
+    overlapping paths, **139** unique recipes). All **139** parse with **0**
+    errors.
+  - **Parsed tag `10003` (UV-list entry count > 0) vs tag `13002` (last 4-byte
+    unsigned value):** **39** of 139 recipes contain a nonempty `10003` entry (all
+    **39** in the base archive; **0** in the expansion archive). For `13002 = 1`,
+    **59** recipes lack a nonempty `10003` entry and **35** include one (**94**
+    total). For `13002 = 2`, **41** lack a nonempty `10003` entry and **4** include
+    one (**45** total). All **26** expansion recipes carry a `13002` entry with no
+    nonempty `10003` entry.
+  - **Observed frond tag value distributions across the 139 recipes** (read via
+    `fnvtool spt dump`): `13002` (`u32`) is `1` (94) or `2` (45); `13003` (`u32`) is
+    `0` (120) or `1` (19); `13004` (`u32`) is `1` (122) or `2` (17); `13006` (`u32`)
+    is `2` (19) or `6` (120); `14007` (`u32`) is `1` (19) or `3` (120); `14003`
+    (`f32`) spans `0.5`–`1.707`; `14004` (`f32`) spans `0.6`–`1.1`. Notice that
+    `(13003 = 1, 13006 = 2, 14007 = 1)` occurs 19 times and `(13003 = 0, 13006 = 6,
+    14007 = 3)` occurs 120 times.
+  - **Parsed tag `6012` (4-byte float entries per recipe, in file order):** All
+    **139** recipes end with a trailing `6012` value `<= 0.0`. Looking at the
+    penultimate `6012` entry (`freqs[-2] <= 0.0`), **5** of 139 recipes are `<= 0.0`
+    (**1** base, **4** expansion). Full `(entry_count, nonzero_indices)` counts:
+    `(3, (0, 1))` = **22** (all base), `(4, (0, 1))` = **5** (**1** base, **4**
+    expansion), `(4, (0, 1, 2))` = **106** (**84** base, **22** expansion),
+    `(5, (0, 1, 2, 3))` = **6** (all base).
+  - These counts report **parsed binary tag structure only**. They do not establish
+    original runtime behavior when a `10003` UV list is absent or whether a recipe
+    with no foliage texture produces zero cards at runtime.
+- [hypothesis] Inferred semantic roles for parsed tags. No SpeedTreeCAD tool,
+  SDK, manual, or proprietary documentation was installed, run, or consulted.
+  The tag IDs (`10003`, `13002..14008`), byte layouts, and observed `13002`
+  values (`1` and `2`) were observed directly from the installed 2006 Oblivion
+  GOTY Deluxe (`v1.2.0416`) BSA `.spt` files via `fnvtool spt dump`. Note that
+  the earlier doc-comment wording in commit `a38ed50` (`SpeedTreeCAD v2.x`,
+  `13002: 0 = none, 1 = blades, 2 = extrusion`) came from AI model recall while
+  writing comments alongside that file inspection, and is not proven by the
+  `.spt` files alone; `0 = none` and the label `"extrusion"` are not claimed as
+  file-observed facts. Every role below is a hypothesis from binary payload
+  types, value ranges, block grouping, and cross-file distributions observed via
+  `fnvtool spt dump`:
+  - Branch tags: `6001` as restoring influence, `6002` as load and `6003` as
+    variation along a branch, `6004` as relative reach, `6005` as branch base
+    radius (fraction of tree size), `6006` as taper (radius profile along the
+    branch, matching §4), `6007` as angle, `6010`–`6011` as attachment bounds, and
+    `6012` as per-level child frequency.
+  - Frond tags (all `[hypothesis]`, inferred only from file structure and value
+    distributions above, not from SDK/tool docs): `10003` as per-frond UV-quad
+    list (same payload layout as `10002` leaf UV quads), `13002` as frond style
+    selector (small enum `1`/`2` correlated with `10003` presence), `13003` as an
+    alternate/legacy frond start-level index (values `0`/`1`, co-varying with
+    `14007`), `13004` as blade count per attachment (small integer `1`/`2`),
+    `13006` as length-segment count (integer `2` or `6`, co-varying with `13003`
+    and `14007`), `14003` and `14004` as frond width/length scale factors (two
+    positive floats `0.5`–`1.707` and `0.6`–`1.1` right after the `14002` texture
+    filename), and `14007` as frond start-level index (small integer `1` or `3`,
+    within branch-level count).
+  - No semantics are established for `6017`, flare fields, or frond orientation.
+- [hypothesis] Changing only a material name in an earlier generator could alter
+  generated geometry; this is a suspected generator defect rather than evidence of
+  original runtime behavior. Measuring only the widest horizontal axis may understate
+  slenderness when forks occupy an uneven arc, and sparse terminal sprays versus
+  deep overlapping forks may need distinct spacing. A wider shoulder transition
+  before 85 degrees is hypothesized to reduce overlap on shallower forks; exact
+  numeric breakpoints remain unverified pending side-by-side probes near those
+  boundaries.
+- [design] Keep geometry generation independent of asset names, material names,
+  texture alpha, renderer clipping, projection, and camera. Use missing levels to
+  yield empty geometry; treat negative secondary reach as zero for curve fitting
+  while leaving the original curve and Fallout path unchanged. Bound raw card area
+  and frame-relative limits only on a measurable wood scaffold (zero-radius supports
+  may still carry cards), share lateral support across sibling attachments, and
+  keep empirical coefficients clearly separated from decoded binary fields.
+- [design] Runtime comparison of unmodified card projections, canopy voids,
+  missing-UV strip handling, and synthetic boundary regressions (including
+  negative-reach fitting and sibling-ring support bounds) are deferred to the
+  test-bearing implementation slice.
