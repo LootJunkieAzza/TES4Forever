@@ -265,7 +265,18 @@ fn report_landings(mut fell: MessageReader<Fell>, mut sim: Option<ResMut<SimStat
 const FALL_DISMEMBER_LOCATIONS: [i32; 2] = [7, 10];
 
 fn landing_damage(script: Option<&mut ScriptState>, sim: &mut SimState, actor: FormId, rules: FallRules, height: f32, mult: f64) -> f32 {
-    crate::codemods::hook(script, sim, fnv_game::code_mod::Hook::FallDamage { actor }, rules.damage(height) * mult as f32)
+    let game = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
+    let tes4 = game.map_or_else(nvf_assets::data::oblivion_game, |g| g.is_oblivion());
+    let damage = if tes4 {
+        // [design] No player skill bonus on other actors or before character creation.
+        let skill = game.filter(|_| actor == FormId::PLAYER_REF)
+            .and_then(|g| g.player.oblivion.as_ref())
+            .map_or(0, |state| state.skill(fnv_game::oblivion_rpg::OblivionSkill::Acrobatics));
+        fnv_combat::oblivion::fall_damage_oblivion_height(height, skill, |key| sim.world.setting_f32(key))
+    } else {
+        rules.damage(height)
+    };
+    crate::codemods::hook(script, sim, fnv_game::code_mod::Hook::FallDamage { actor }, damage * mult as f32)
 }
 
 /// Apply the falls' damage.
@@ -350,6 +361,31 @@ pub(crate) fn hurt(
         let leg = fall_leg(roll);
         let info = fnv_game::combat::HitInfo { location: -1, limb: Some(leg_hit(leg, dmg)), ..Default::default() };
         let r = apply_hit(script.as_deref_mut(), &mut sim, f.actor, dmg, info, &mut stats, &mut feedback, hud.as_deref_mut(), &mut messages, &[], false, None);
+        // [documented: UESP Oblivion:Acrobatics] Taking actual health damage on landing awards
+        // Acrobatics skill XP (`SkillUseEvent::AcrobaticsFall`) for the TES4 player. Require
+        // an affirmative non-immune hit with finite positive dealt damage (matching
+        // `combat::hit_player`), so zeroed downstream hits (immortal mode, health floor,
+        // damage hook) or missing runtime never award fall XP.
+        if f.actor == FormId::PLAYER_REF
+            && r.as_ref()
+                .is_some_and(|h| !h.immune && h.dealt.is_finite() && h.dealt > 0.0)
+        {
+            let hit_health = r.as_ref().map(|h| h.health).filter(|h| h.is_finite());
+            if let Some(obl) = script
+                .as_deref_mut()
+                .and_then(|s| s.rt.as_mut())
+                .filter(|rt| rt.game.is_oblivion())
+                .and_then(|rt| rt.game.player.oblivion.as_mut())
+            {
+                if let Some(hp) = hit_health {
+                    obl.health = (hp as f32).clamp(0.0, obl.max_health);
+                }
+                let _ = fnv_game::oblivion_living_world::apply_skill_use_event(
+                    obl,
+                    fnv_game::oblivion_living_world::SkillUseEvent::AcrobaticsFall,
+                );
+            }
+        }
         match &r {
             Some(r) => info!(
                 "falls: {} lands from {:.0} units: {dmg:.1} fall damage, {:.1} dealt, health {:.0}/{:.0}{}",
@@ -486,4 +522,319 @@ mod tests {
         let (h, _) = f.step(3, 690.0, &step(0.0, true, Some(900.0), false), DT).expect("landed");
         assert!((h - 700.0).abs() < 1e-3);
     }
+}
+
+#[cfg(test)]
+pub(crate) fn movement_fixture(layers: &[(&str, u32, f32)]) -> (ScriptState, SimState) {
+    fn field(tag: &[u8; 4], bytes: &[u8]) -> Vec<u8> {
+        [tag.as_slice(), &(bytes.len() as u16).to_le_bytes(), bytes].concat()
+    }
+    fn record(tag: &[u8; 4], id: u32, bytes: &[u8]) -> Vec<u8> {
+        [tag.as_slice(), &(bytes.len() as u32).to_le_bytes(), &[0; 4], &id.to_le_bytes(), &[0; 4], bytes].concat()
+    }
+    let mut plugins = Vec::new();
+    for &(name, offset, scale) in layers {
+        let mut header = field(b"HEDR", &[0; 12]);
+        if let Some(&(master, _, _)) = layers.first().filter(|_| !plugins.is_empty()) {
+            header.extend(field(b"MAST", format!("{master}\0").as_bytes()));
+            header.extend(field(b"DATA", &[0; 8]));
+        }
+        let mut bytes = record(b"TES4", 0, &header);
+        let mut group = vec![];
+        for (i, key) in ["fJumpFallTimeMult", "fFatigueJumpBase", "fArrowBowTimerMult"].iter().enumerate() {
+            let mut data = field(b"EDID", format!("{key}\0").as_bytes());
+            data.extend(field(b"DATA", &scale.to_le_bytes()));
+            group.extend(record(b"GMST", offset + i as u32, &data));
+        }
+        bytes.extend([b"GRUP".as_slice(), &(20 + group.len() as u32).to_le_bytes(), b"GMST", &[0; 8], &group].concat());
+        plugins.push(fnv_esm::Plugin::parse(&bytes, name.into()).unwrap());
+    }
+    let mut script = ScriptState::over_plugins(&plugins);
+    let game = &mut script.rt.as_mut().unwrap().game;
+    assert_eq!(game.is_oblivion(), !layers.is_empty());
+    if game.is_oblivion() {
+        game.player.oblivion = Some(Default::default());
+    }
+    let forms = game.world.forms;
+    let refs = game.world.placed;
+    let sim = SimState { forms, refs, world: fnv_sim::World::new(forms, refs, Default::default()) };
+    (script, sim)
+}
+
+#[test]
+fn falls_follow_the_winning_tes4_setting() {
+    let damage = |layers: &[(&str, u32, f32)]| {
+        let (mut script, mut sim) = movement_fixture(layers);
+        assert_eq!(sim.world.setting_f32("fJumpFallTimeMult"), Some(layers.last().unwrap().2));
+        landing_damage(Some(&mut script), &mut sim, FormId::PLAYER_REF, FallRules::default(), 800., 1.)
+    };
+    let original = damage(&[("Atlas.esm", 4001, 12.)]);
+    assert!(original > 0.);
+    assert_eq!(damage(&[("Nuage.esm", 8120, 12.)]), original);
+    assert_eq!(damage(&[("Atlas.esm", 4001, 12.), ("Delta.esp", 4001, 24.)]), original * 2.);
+}
+
+#[test]
+fn fall_and_bow_inputs_follow_loaded_layers_on_repeat() {
+    use fnv_combat::oblivion::bow_draw_tension_with_settings;
+    for _ in 0..2 {
+        let first = ("Basis.esm", 7511, 0.25);
+        let second = ("Variant.esp", 7511, 0.5);
+        let (_, a) = movement_fixture(&[first]);
+        let (_, b) = movement_fixture(&[first, second]);
+        let draw = |sim: &SimState| bow_draw_tension_with_settings(1., |key| sim.world.setting_f32(key));
+        assert!((draw(&b) - draw(&a) - 0.25).abs() < 1e-6);
+        let (mut script, mut sim) = movement_fixture(&[]);
+        let rules = FallRules::default();
+        let damage = landing_damage(Some(&mut script), &mut sim, FormId::PLAYER_REF, rules, 800., 1.);
+        assert_eq!(damage.to_bits(), rules.damage(800.).to_bits());
+    }
+}
+
+#[test]
+fn oblivion_damaging_fall_awards_acrobatics_xp_and_blocks_zero_damage_or_immune_hits() {
+    use fnv_game::oblivion_living_world::{skill_use_xp, SkillUseEvent};
+    use fnv_game::oblivion_rpg::OblivionSkill;
+
+    const START_HP: f64 = 120.0;
+
+    fn run_fall_case(
+        layers: &[(&str, u32, f32)],
+        actor: FormId,
+        drop_height: f32,
+        configure: impl FnOnce(&mut fnv_game::Game<'_>),
+    ) -> (f64, Option<f32>, f32, f32, f64, Option<f32>, f32) {
+        let (mut script, mut sim) = movement_fixture(layers);
+        {
+            let rt = script.rt.as_mut().unwrap();
+            let _ = with_world(rt, &mut sim, |rt| {
+                fnv_game::functions::set_actor_value_current(
+                    &mut rt.game,
+                    FormId::PLAYER_REF,
+                    fnv_game::actor_values::HEALTH,
+                    START_HP,
+                )
+            });
+            configure(&mut rt.game);
+        }
+
+        // Exercise the real physical takeoff/landing interval generator (`Falls::step`)
+        // using continuous sub-`PLACED_JUMP` steps from apex to ground contact.
+        let mut tracker = Falls::default();
+        tracker.note_player(1);
+        let step_fn = |z: f32, grounded: bool, landed_speed: Option<f32>| CharacterStep {
+            feet: [0.0, 0.0, z],
+            grounded,
+            sliding: false,
+            landed_speed,
+            jump_started: false,
+            gap: 0.0,
+            swimming: false,
+            touched: Vec::new(),
+        };
+        let mut z = drop_height;
+        while z > 40.0 {
+            let next_z = z - 40.0;
+            assert_eq!(tracker.step(1, z, &step_fn(next_z, false, None), 1.0 / 60.0), None);
+            z = next_z;
+        }
+        let (measured_height, air_time) = tracker
+            .step(1, z, &step_fn(0.0, true, Some(900.0)), 1.0 / 60.0)
+            .expect("physical landing must report a fall interval");
+        assert!((measured_height - drop_height).abs() < 1e-3);
+
+        let mut app = App::new();
+        app.insert_resource(script)
+            .insert_resource(sim)
+            .init_resource::<Falls>()
+            .init_resource::<CombatStats>()
+            .init_resource::<HitFeedback>()
+            .add_message::<Fell>()
+            .add_message::<ActorHit>()
+            .add_message::<PlaySound>()
+            .add_systems(
+                Startup,
+                move |mut out: MessageWriter<Fell>| {
+                    out.write(Fell { actor, height: measured_height, air_time, feet: [0.; 3] });
+                },
+            )
+            .add_systems(Update, hurt);
+
+        app.update();
+        let read_state = |w: &mut World| -> (f64, Option<f32>, f32, f32) {
+            let dealt = w.resource::<CombatStats>().player_damage;
+            let mut sim_res = w.remove_resource::<SimState>().unwrap();
+            let mut script_res = w.remove_resource::<ScriptState>().unwrap();
+            let rt = script_res.rt.as_mut().unwrap();
+            let hp = with_world(rt, &mut sim_res, |rt| {
+                fnv_game::functions::actor_value(
+                    &mut rt.game,
+                    FormId::PLAYER_REF,
+                    fnv_game::actor_values::HEALTH,
+                )
+                .unwrap_or(0.0)
+            });
+            let obl_hp = rt
+                .game
+                .player
+                .oblivion
+                .as_ref()
+                .map(|obl| obl.health);
+            let xp = rt
+                .game
+                .player
+                .oblivion
+                .as_ref()
+                .map_or(0.0, |obl| obl.skill_xp[OblivionSkill::Acrobatics.index()]);
+            w.insert_resource(sim_res);
+            w.insert_resource(script_res);
+            (hp, obl_hp, xp, dealt)
+        };
+        let (hp_after, obl_hp_after, xp_after, dealt_after) = read_state(app.world_mut());
+
+        // A second empty update with no new Fell event must not alter HP or award extra XP.
+        app.update();
+        let (hp_second, obl_hp_second, xp_second, _) = read_state(app.world_mut());
+        (hp_after, obl_hp_after, xp_after, dealt_after, hp_second, obl_hp_second, xp_second)
+    }
+
+    let layers = [("Atlas.esm", 4001, 62.5)];
+    let expected_xp = skill_use_xp(SkillUseEvent::AcrobaticsFall).1;
+
+    // 1. Safe physical drop: no HP loss, no XP.
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 200.0, |_| {});
+    assert_eq!(hp, START_HP);
+    assert_eq!(dealt, 0.0);
+    assert_eq!(xp, 0.0);
+    assert_eq!((hp2, xp2), (hp, xp));
+
+    // 2. Valid damaging TES4 landing: independently expected single-hit damage, exact final HP
+    // (synced to player.oblivion.health), exact single-event XP delta, and zero extra
+    // damage/XP on a second empty update.
+    let g = 70.0_f32 * 9.81;
+    let excess_time = (2.0_f32 * 800.0 / g).sqrt() - 600.0 / g;
+    let acro = fnv_game::oblivion_rpg::OblivionCharacterState::default()
+        .skill(OblivionSkill::Acrobatics);
+    let expected_damage =
+        (0.0 + excess_time * 62.5) * (1.25 + f32::from(acro) * (-0.01) / 100.0);
+    let expected_hp = START_HP - f64::from(expected_damage);
+    let (hp, obl_hp, xp, dealt, hp2, obl_hp2, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |_| {});
+    assert!(
+        (dealt - expected_damage).abs() < 1e-3,
+        "expected exact single-hit fall damage {expected_damage:.4}, got {dealt:.4}"
+    );
+    assert!(
+        (hp - expected_hp).abs() < 1e-3,
+        "expected final HP {expected_hp:.4} (START_HP {START_HP} - {expected_damage:.4}), got {hp:.4}"
+    );
+    assert!(
+        (f64::from(obl_hp.expect("player.oblivion initialized")) - hp).abs() < 1e-3,
+        "player.oblivion.health must sync to post-fall HP {hp:.4}, got {obl_hp:?}"
+    );
+    assert!((xp - expected_xp).abs() < 1e-6, "expected exact single AcrobaticsFall XP {expected_xp}, got {xp}");
+    assert_eq!((hp2, obl_hp2, xp2), (hp, obl_hp, xp), "second empty update must not award extra XP or damage");
+
+    // 3. Zeroed downstream hit (immortal mode 2: immune == false, dealt == 0.0): no HP loss, no XP.
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |g| {
+        g.other.jip9.immortal = 2;
+    });
+    assert_eq!(hp, START_HP);
+    assert_eq!(dealt, 0.0);
+    assert_eq!(xp, 0.0, "zeroed downstream hit must not award AcrobaticsFall XP");
+    assert_eq!((hp2, xp2), (hp, xp));
+
+    // 4. Immune landing (`immune == true` via active conversation immunity): no HP loss, no XP.
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&layers, FormId::PLAYER_REF, 800.0, |g| {
+        g.coop_talking.insert(FormId::PLAYER_REF);
+    });
+    assert_eq!(hp, START_HP);
+    assert_eq!(dealt, 0.0);
+    assert_eq!(xp, 0.0, "immune landing must not award AcrobaticsFall XP");
+    assert_eq!((hp2, xp2), (hp, xp));
+
+    // 5. Non-player landing: player HP and Acrobatics XP stay unchanged.
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&layers, FormId(0x0200_1001), 800.0, |_| {});
+    assert_eq!(hp, START_HP);
+    assert_eq!(dealt, 0.0);
+    assert_eq!(xp, 0.0, "non-player landing must not award player AcrobaticsFall XP");
+    assert_eq!((hp2, xp2), (hp, xp));
+
+    // 6. New Vegas landing: uses FallRules damage and never awards Oblivion Acrobatics XP.
+    let (hp, _, xp, dealt, hp2, _, xp2) = run_fall_case(&[], FormId::PLAYER_REF, 800.0, |_| {});
+    assert!(dealt > 0.0 && hp < START_HP, "FNV FallRules landing must still deal damage");
+    assert_eq!(xp, 0.0, "FNV landing must not award Oblivion Acrobatics XP");
+    assert_eq!((hp2, xp2), (hp, xp));
+}
+
+#[test]
+fn oblivion_god_mode_fall_landing_awards_no_acrobatics_xp() {
+    use fnv_game::oblivion_rpg::OblivionSkill;
+
+    // God mode is process-wide; isolate the switch in a child process so parallel `cargo test`
+    // threads never see `god_mode() == true`.
+    const CHILD: &str = "NVF_TEST_FALL_GOD_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "falls::oblivion_god_mode_fall_landing_awards_no_acrobatics_xp", "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success() && stderr.contains("god-mode fall checked"), "{stderr}");
+        return;
+    }
+
+    const START_HP: f64 = 120.0;
+    let layers = [("Atlas.esm", 4001, 62.5)];
+    let (mut script, mut sim) = movement_fixture(&layers);
+    {
+        let rt = script.rt.as_mut().unwrap();
+        let _ = with_world(rt, &mut sim, |rt| {
+            fnv_game::functions::set_actor_value_current(
+                &mut rt.game,
+                FormId::PLAYER_REF,
+                fnv_game::actor_values::HEALTH,
+                START_HP,
+            )
+        });
+    }
+    crate::combat::set_god_mode(true);
+    let mut app = App::new();
+    app.insert_resource(script)
+        .insert_resource(sim)
+        .init_resource::<Falls>()
+        .init_resource::<CombatStats>()
+        .init_resource::<HitFeedback>()
+        .add_message::<Fell>()
+        .add_message::<ActorHit>()
+        .add_message::<PlaySound>()
+        .add_systems(
+            Startup,
+            |mut out: MessageWriter<Fell>| {
+                out.write(Fell { actor: FormId::PLAYER_REF, height: 800.0, air_time: 1.5, feet: [0.; 3] });
+            },
+        )
+        .add_systems(Update, hurt);
+    app.update();
+    assert_eq!(app.world().resource::<CombatStats>().player_damage, 0.0);
+    let mut sim_res = app.world_mut().remove_resource::<SimState>().unwrap();
+    let mut script_res = app.world_mut().remove_resource::<ScriptState>().unwrap();
+    let rt = script_res.rt.as_mut().unwrap();
+    let hp = with_world(rt, &mut sim_res, |rt| {
+        fnv_game::functions::actor_value(
+            &mut rt.game,
+            FormId::PLAYER_REF,
+            fnv_game::actor_values::HEALTH,
+        )
+        .unwrap_or(0.0)
+    });
+    let xp = rt
+        .game
+        .player
+        .oblivion
+        .as_ref()
+        .map_or(0.0, |obl| obl.skill_xp[OblivionSkill::Acrobatics.index()]);
+    assert_eq!(hp, START_HP);
+    assert_eq!(xp, 0.0, "true god-mode fall landing must not award AcrobaticsFall XP");
+    eprintln!("god-mode fall checked");
 }

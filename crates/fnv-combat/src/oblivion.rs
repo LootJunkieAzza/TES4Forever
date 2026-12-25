@@ -31,10 +31,11 @@ pub const MAX_ARMOR_RATING: f32 = 85.0;
 /// Minimum fatigue damage multiplier at 0% Fatigue.
 pub const FATIGUE_DAMAGE_MIN: f32 = 0.5;
 
-/// Default full bow draw duration (seconds).
+/// [design] Full bow draw duration in seconds used by live bow callers until
+/// settings-driven draw (`bow_draw_tension_with_settings`) is wired in.
 pub const BOW_FULL_DRAW_SECS: f32 = 1.0;
 
-/// Minimum tension multiplier for an instant/tapped arrow release.
+/// [design] Minimum tension for an instant/tapped release.
 pub const BOW_MIN_TENSION: f32 = 0.15;
 
 /// Default gravity acceleration in game units/sec² (matches 9.81 m/s² at 70 units/m).
@@ -250,7 +251,8 @@ pub enum DamageSourceKind {
 /// `fDifficultyDamageMultiplier` value (default `5.0`, yielding `1/6× .. 6×`
 /// across `slider` in `[-1.0, 1.0]`).
 ///
-/// Exempt sources (`Poison`, `ConjuredSummon`, `NpcVsNpc`, `TrapOrFall`) always return `1.0`.
+/// Exempt sources (`Poison`, `ConjuredSummon`, `NpcVsNpc`, `TrapOrFall`) always return `1.0`
+///
 /// [documented: UESP CS FDifficultyDamageMultiplier, UESP Oblivion:The Complete Damage Formula]
 pub fn difficulty_damage_mult_with_gmst(
     slider: f32,
@@ -283,7 +285,8 @@ pub fn difficulty_damage_mult_with_gmst(
 /// Computes Oblivion's Difficulty Slider multiplier (`1/6× .. 6×`) for `slider` in `[-1.0, 1.0]`
 /// (`-1.0` = easiest / UI `0`, `0.0` = default / UI `50`, `+1.0` = hardest / UI `100`).
 ///
-/// Exempt sources (`Poison`, `ConjuredSummon`, `NpcVsNpc`, `TrapOrFall`) always return `1.0`.
+/// Exempt sources (`Poison`, `ConjuredSummon`, `NpcVsNpc`, `TrapOrFall`) always return `1.0`
+///
 /// [documented: UESP CS FDifficultyDamageMultiplier, UESP Oblivion:The Complete Damage Formula]
 pub fn difficulty_damage_mult(slider: f32, source: DamageSourceKind, player_is_target: bool) -> f32 {
     difficulty_damage_mult_with_gmst(slider, source, player_is_target, F_DIFFICULTY_DAMAGE_MULT)
@@ -370,24 +373,135 @@ pub const fn can_midair_attack(acrobatics_skill: u8, power: bool) -> bool {
     }
 }
 
-/// Oblivion fall damage formula.
+/// [design] Gravity acceleration in game units/s² used to convert measured fall
+/// height to elapsed fall time (`9.81 m/s² × 70 units/m = 686.7`, matching
+/// `fnv_phys::PhysParams::default().gravity` and [`ARROW_GRAVITY`]).
+pub const OBLIVION_FALL_GRAVITY: f32 = ARROW_GRAVITY;
+
+/// Default minimum downward velocity setting (`600.0` units/s).
+/// [documented: UESP CS FJumpFallVelocityMin (https://cs.uesp.net/wiki/FJumpFallVelocityMin)]
+/// [hypothesis] Converting `600.0` under [`OBLIVION_FALL_GRAVITY`] yields a safe velocity
+/// delay of `600.0 / 686.7 ≈ 0.8737 s` (`~262.1` units); the CS Wiki page is tentative
+/// on the exact engine semantics.
+pub const F_JUMP_FALL_VELOCITY_MIN: f32 = 600.0;
+
+/// Default minimum fall time setting (`0.2` s).
+/// [documented: UESP CS FJumpFallTimeMin (https://cs.uesp.net/wiki/FJumpFallTimeMin); UESP Oblivion:Acrobatics]
+/// [hypothesis] Applying this gate after `fJumpFallVelocityMin / OBLIVION_FALL_GRAVITY`
+/// yields a combined default threshold of `~1.0737 s` (`~395.9` units); the CS Wiki page
+/// does not establish whether the velocity delay is additive.
+pub const F_JUMP_FALL_TIME_MIN: f32 = 0.2;
+
+/// Default flat base fall damage added when a fall exceeds the threshold (`0.0`).
+/// [documented: UESP CS FJumpFallTimeBase (https://cs.uesp.net/wiki/FJumpFallTimeBase)]
+pub const F_JUMP_FALL_TIME_BASE: f32 = 0.0;
+
+/// Default base multiplier on the Acrobatics fall-damage factor (`1.25`).
+/// [documented: UESP CS FJumpFallSkillBase (https://cs.uesp.net/wiki/FJumpFallSkillBase); UESP Oblivion:Acrobatics]
+pub const F_JUMP_FALL_SKILL_BASE: f32 = 1.25;
+
+/// Default per-skill-point slope on the Acrobatics fall-damage factor (`-0.01`,
+/// divided by `100.0` in the vanilla formula).
+/// [documented: UESP CS FJumpFallSkillMult (https://cs.uesp.net/wiki/FJumpFallSkillMult); UESP Oblivion:Acrobatics]
+/// Note: CS Wiki `FJumpFallSkillBase` prints subtraction while `FJumpFallSkillMult` prints
+/// addition and explicitly reports `1.25` at Acrobatics 0 and `1.24` at Acrobatics 100
+/// (`1.25 + 100 * (-0.01) / 100 = 1.24`); this implementation follows `FJumpFallSkillMult`
+/// (addition) so higher skill reduces damage.
+pub const F_JUMP_FALL_SKILL_MULT: f32 = -0.01;
+
+/// Default Expert Acrobatics (`75+`) multiplier on jump Fatigue cost (`0.5`).
+/// [documented: UESP CS Fatigue Game Settings (https://cs.uesp.net/wiki/Fatigue_Game_Settings); UESP Oblivion:Acrobatics]
+pub const F_PERK_JUMP_FATIGUE_EXPERT_MULT: f32 = 0.5;
+
+/// Default Strength-to-Max-Encumbrance multiplier (`5.0`: `MaxEncumbrance = Strength × 5`).
+/// [documented: UESP CS FActorStrengthEncumbranceMult (https://cs.uesp.net/wiki/FActorStrengthEncumbranceMult); UESP Oblivion:Encumbrance]
+pub const F_ACTOR_STRENGTH_ENCUMBRANCE_MULT: f32 = 5.0;
+
+/// Computes TES4 fall damage from measured apex-to-landing fall height, reading every
+/// GMST from the winning load order first and falling back to documented CS Wiki engine
+/// defaults when a setting is absent from the load order (6 of the 7 restored fall/jump
+/// keys are absent from `Oblivion.esm`, while `fActorStrengthEncumbranceMult` is present
+/// in `Oblivion.esm` and keeps its CS Wiki fallback for partial/synthetic load orders).
 ///
-/// Triggers when `fall_time_secs > 0.20s` (`fJumpFallTimeMin`):
-/// `Base = fall_time * 80.0`; vanilla multiplies by `(1.25 - acrobatics / 10000.0)`
-/// (famous vanilla `fJumpFallSkillMult = -0.01 / 100` quirk); `uop_patch = true` uses
-/// `-0.4902 / 100.0` so high Acrobatics meaningfully reduces fall damage.
-/// [documented: UESP Oblivion:Acrobatics, CS FJumpFallTimeMult]
-pub fn fall_damage_oblivion(fall_time_secs: f32, acrobatics_skill: u8, uop_patch: bool) -> f32 {
-    if !fall_time_secs.is_finite() || fall_time_secs <= 0.20 {
+/// - [documented: UESP CS FJumpFallVelocityMin, FJumpFallTimeMin, FJumpFallTimeBase,
+///   FJumpFallSkillBase, FJumpFallSkillMult; UESP Oblivion:Acrobatics] Default values and
+///   skill factor (`fJumpFallSkillBase + acrobatics * fJumpFallSkillMult / 100.0`,
+///   choosing addition per `FJumpFallSkillMult`'s worked skill-100 = `1.24` example over
+///   `FJumpFallSkillBase`'s printed subtraction).
+/// - [hypothesis] Converts fall height to total elapsed time under [`OBLIVION_FALL_GRAVITY`]
+///   (`sqrt(2 × height / g)`), subtracts `fJumpFallVelocityMin / g`, and gates excess time
+///   strictly above `fJumpFallTimeMin.max(0.0)`.
+/// - [design] Input validation and clamps: non-finite/non-positive height returns `0.0`;
+///   a negative `fJumpFallVelocityMin` is rejected in favor of [`F_JUMP_FALL_VELOCITY_MIN`];
+///   negative `fJumpFallTimeMin`, `fJumpFallTimeMult`, and final damage are clamped to `>= 0.0`;
+///   an absent `fJumpFallTimeMult` defaults to `0.0` (distinct from the 7 CS Wiki defaults)
+///   so empty synthetic fixtures without damage settings deal `0.0`.
+pub fn fall_damage_oblivion_height(
+    height: f32,
+    acrobatics: u8,
+    setting: impl Fn(&str) -> Option<f32>,
+) -> f32 {
+    if !height.is_finite() || height <= 0.0 {
         return 0.0;
     }
-    let base = fall_time_secs * 80.0;
-    let factor = if uop_patch {
-        (1.25 - f32::from(acrobatics_skill) * 0.004_902).max(0.0)
+    let get = |key| setting(key).filter(|v| v.is_finite());
+    let safe_vel = get("fJumpFallVelocityMin")
+        .filter(|v| *v >= 0.0)
+        .unwrap_or(F_JUMP_FALL_VELOCITY_MIN);
+    let safe = safe_vel / OBLIVION_FALL_GRAVITY;
+    let time = (height / OBLIVION_FALL_GRAVITY * 2.0).sqrt() - safe;
+    fall_curve(
+        time,
+        acrobatics,
+        get("fJumpFallTimeMin").unwrap_or(F_JUMP_FALL_TIME_MIN),
+        get("fJumpFallTimeBase").unwrap_or(F_JUMP_FALL_TIME_BASE),
+        get("fJumpFallTimeMult").unwrap_or(0.0),
+        get("fJumpFallSkillBase").unwrap_or(F_JUMP_FALL_SKILL_BASE),
+        get("fJumpFallSkillMult").unwrap_or(F_JUMP_FALL_SKILL_MULT),
+    )
+}
+
+fn fall_curve(time: f32, skill: u8, minimum: f32, base: f32, scale: f32, factor: f32, slope: f32) -> f32 {
+    if !time.is_finite() || time <= minimum.max(0.0) {
+        return 0.0;
+    }
+    let damage = (base + time * scale.max(0.0)).max(0.0)
+        * (factor + f32::from(skill) * slope / 100.0).max(0.0);
+    if damage.is_finite() { damage } else { 0.0 }
+}
+
+/// [hypothesis] Legacy elapsed-time estimates for callers without a load order.
+/// The height-based player hook takes its coefficients from the simulation.
+pub fn fall_damage_oblivion(fall_time_secs: f32, acrobatics_skill: u8, uop_patch: bool) -> f32 {
+    fall_curve(
+        fall_time_secs,
+        acrobatics_skill,
+        F_JUMP_FALL_TIME_MIN,
+        F_JUMP_FALL_TIME_BASE,
+        80.0,
+        F_JUMP_FALL_SKILL_BASE,
+        if uop_patch { -0.4902 } else { F_JUMP_FALL_SKILL_MULT },
+    )
+}
+
+/// [documented: UESP CS Fatigue Game Settings; UESP Oblivion:Acrobatics; UESP Oblivion:Fatigue]
+/// Jump fatigue cost: `(fFatigueJumpBase + load * fFatigueJumpMult).max(0.0) * expert_mult`,
+/// where `fFatigueJumpMult` may be positive or negative and `expert_mult` applies
+/// `fPerkJumpFatigueExpertMult` (default `0.5`, overridden by any loaded GMST) at Expert
+/// Acrobatics (`75+`).
+/// [design] Missing `fFatigueJumpBase` / `fFatigueJumpMult` add `0.0`.
+pub fn jump_fatigue_cost(skill: u8, load: f32, setting: impl Fn(&str) -> Option<f32>) -> f32 {
+    let get = |key| setting(key).filter(|v| v.is_finite());
+    let ratio = if load.is_finite() { load.clamp(0.0, 1.0) } else { 0.0 };
+    let base = get("fFatigueJumpBase").unwrap_or(0.0);
+    let cost = base + ratio * get("fFatigueJumpMult").unwrap_or(0.0);
+    let expert = if skill >= 75 {
+        get("fPerkJumpFatigueExpertMult").unwrap_or(F_PERK_JUMP_FATIGUE_EXPERT_MULT)
     } else {
-        (1.25 - f32::from(acrobatics_skill) / 10_000.0).max(0.0)
+        1.0
     };
-    (base * factor).max(0.0)
+    let result = cost.max(0.0) * expert.max(0.0);
+    if result.is_finite() { result } else { 0.0 }
 }
 
 /// Secondary effect triggered by an Oblivion mastery-tier power attack perk.
@@ -742,6 +856,18 @@ pub fn resolve_block(input: &BlockInput) -> BlockOutcome {
 
 // ---- Marksman: Bow Draw Tension & Arrow Ballistics ---------------------------
 
+/// [documented: UESP CS FArrowBowTimerMult] Linear draw capped at full
+/// tension. [design] With incomplete settings use the existing animation
+/// curve for the missing intercept or rate, respecting its release floor.
+pub fn bow_draw_tension_with_settings(seconds: f32, setting: impl Fn(&str) -> Option<f32>) -> f32 {
+    let base = setting("fArrowBowTimerBase").filter(|v| v.is_finite()).unwrap_or(BOW_MIN_TENSION)
+        .clamp(BOW_MIN_TENSION, 1.0);
+    let rate = setting("fArrowBowTimerMult").filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or((1.0 - base) / BOW_FULL_DRAW_SECS);
+    if !seconds.is_finite() { return BOW_MIN_TENSION; }
+    (base + seconds.max(0.0) * rate).min(1.0)
+}
+
 /// Bow draw tension multiplier in `[BOW_MIN_TENSION, 1.0]`.
 pub fn bow_draw_tension(draw_time_secs: f32, full_draw_secs: f32) -> f32 {
     if !draw_time_secs.is_finite() || !full_draw_secs.is_finite() || full_draw_secs <= 0.0 {
@@ -838,8 +964,8 @@ pub struct ArrowHitOutcome {
 }
 
 /// Resolves an Oblivion Marksman arrow hit with draw tension, Luck offset, impact-time
-/// Sneak multiplier (`3×` at Apprentice Sneak `25+`, `2×` at Novice, no headshot multiplier),
-/// and mastery perks.
+/// Sneak multiplier (`3×` at Apprentice Sneak `25+`, `2×` at Novice, no headshot multiplier
+/// on impact), and mastery perks.
 pub fn resolve_arrow_hit(input: &ArrowHitInput) -> ArrowHitOutcome {
     let tier = SkillTier::from_skill(input.marksman_skill);
     let sneak_tier = SkillTier::from_skill(input.sneak_skill);
@@ -962,7 +1088,7 @@ pub fn apply_armor_rating(raw_damage: f32, armor_rating: f32) -> f32 {
 // ---- Durability & Armorer Repair Hammers -------------------------------------
 
 /// Degrades a weapon's condition on a strike or bow shot using Oblivion's exact
-/// `fDamageToWeaponPercentage = 0.06 × BaseWeaponDamage`.
+/// [hypothesis] `fDamageToWeaponPercentage = 0.06 × BaseWeaponDamage`.
 /// Returns `(new_condition, broke)`.
 /// [documented: UESP Oblivion:Weapons]
 pub fn degrade_weapon_on_hit(condition: f32, max_health: i32, base_damage: f32, unbreakable: bool) -> (f32, bool) {
@@ -976,7 +1102,7 @@ pub fn degrade_weapon_on_hit(condition: f32, max_health: i32, base_damage: f32, 
     (after, before > 0.0 && after <= 0.0)
 }
 
-/// Degrades an armor piece's condition by Oblivion's exact `4.5 × AbsorbedDamage`.
+/// [hypothesis] Degrades an armor piece's condition by `4.5 × AbsorbedDamage`.
 /// Returns `(new_condition, broke)`.
 /// [documented: UESP Oblivion:Armor]
 pub fn degrade_armor_on_hit(
@@ -996,7 +1122,7 @@ pub fn degrade_armor_on_hit(
 }
 
 /// Performs Oblivion's 6-slot hit lottery (`head`, `cuirass`, `hands`, `legs`, `feet`, `shield`):
-/// degrades ONLY the rolled slot if occupied, by `4.5 × absorbed_damage`.
+/// [hypothesis] degrades only the rolled slot if occupied, by `4.5 × absorbed_damage`.
 /// Returns `Some((index, broke))` when an armored slot took wear, or `None` when the rolled
 /// slot was unarmored or wear was negated (`reflect >= 100%` or `Block >= 50` block).
 pub fn degrade_armor_slot_roll(
@@ -1189,6 +1315,14 @@ pub enum AiCombatDecision {
 
 /// Computes the next tactical combat action for an Oblivion NPC.
 pub fn decide_oblivion_combat_ai(ctx: &AiCombatContext) -> AiCombatDecision {
+    decide_oblivion_combat_ai_with_settings(ctx, |_| None)
+}
+
+/// Evaluate the archer's release against the current load order.
+pub fn decide_oblivion_combat_ai_with_settings(
+    ctx: &AiCombatContext,
+    setting: impl Fn(&str) -> Option<f32>,
+) -> AiCombatDecision {
     let reach = ctx.melee_reach.max(64.0);
     let preferred = ctx.preferred_ranged_distance.max(reach * 2.5);
     match ctx.role {
@@ -1221,8 +1355,9 @@ pub fn decide_oblivion_combat_ai(ctx: &AiCombatContext) -> AiCombatDecision {
             if ctx.distance < reach * 1.35 {
                 return AiCombatDecision::KiteBack;
             }
-            if ctx.bow_drawn_secs >= BOW_FULL_DRAW_SECS * 0.85 {
-                let tension = bow_draw_tension(ctx.bow_drawn_secs, BOW_FULL_DRAW_SECS);
+            let tension = bow_draw_tension_with_settings(ctx.bow_drawn_secs, setting);
+            // [design] Preserve the release threshold of the duration-only curve.
+            if tension >= bow_draw_tension(BOW_FULL_DRAW_SECS * 0.85, BOW_FULL_DRAW_SECS) {
                 AiCombatDecision::ReleaseArrow { tension }
             } else if ctx.bow_drawn_secs <= 0.0 && ctx.roll > 0.85 {
                 AiCombatDecision::Strafe
@@ -1242,7 +1377,7 @@ pub fn decide_oblivion_combat_ai(ctx: &AiCombatContext) -> AiCombatDecision {
     }
 }
 
-// ---- Oblivion Animation, Sheathing & Asset Helpers ---------------------------
+// ---- Oblivion Animation, Sheathing & Asset Helpers ---------
 
 /// Character skeleton perspective for Oblivion combat animation clips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1253,7 +1388,7 @@ pub enum AnimPerspective {
 
 impl AnimPerspective {
     /// Archive folder prefix (`meshes\characters\_1stperson` or `_male`).
-    /// [hypothesis]
+    /// [hypothesis] Conventional asset layout, subject to VFS replacement.
     pub const fn folder(self) -> &'static str {
         match self {
             Self::FirstPerson => r"meshes\characters\_1stperson",
@@ -1421,10 +1556,10 @@ pub const fn oblivion_anim_prefix(kind: OblivionWeaponKind) -> &'static str {
     }
 }
 
-/// Resolves an Oblivion combat `.kf` path for the given
+/// Resolves a candidate Oblivion combat `.kf` path for the given
 /// weapon kind, slot, perspective (`_1stperson` or `_male`), and sneaking state.
 ///
-/// [hypothesis]
+/// [hypothesis] Conventional asset layout, subject to VFS replacement.
 pub const fn combat_anim_path(
     perspective: AnimPerspective,
     kind: OblivionWeaponKind,
@@ -1986,8 +2121,7 @@ impl FatigueCollapseState {
         self.step_for_actor(fatigue, dt, false)
     }
 
-    /// Steps collapse state respecting ethereal creature knockdown immunity
-    /// (Ghosts, Wraiths, and Will-o-the-Wisps cannot collapse at `fatigue <= 0.0`).
+    /// Steps collapse state respecting ethereal creature knockdown immunity.
     /// [documented: UESP Oblivion:Fatigue]
     pub fn step_for_actor(&mut self, fatigue: f32, dt: f32, immune_to_collapse: bool) -> bool {
         if immune_to_collapse {
@@ -2107,7 +2241,7 @@ mod tests {
     }
 
     #[test]
-    fn c6_and_gap01_to_gap10_uesp_combat_parity() {
+    fn combat_rules_and_skill_scaling() {
         // Sneak uses sneak_skill (NOT weapon skill), Apprentice 25+ = 6x/3x,
         // 2H weapons ALWAYS get 1x sneak, and max(Sneak, PowerAttack) never stacks!
         let blade10_sneak30 = resolve_melee_attack(&MeleeAttackInput {
@@ -2312,7 +2446,7 @@ mod tests {
         let high = piece_armor_rating(20.0, 100, 1.0);
         assert!((low - 7.0).abs() < 1e-4);
         assert!((high - 20.0).abs() < 1e-4);
-        // Floor/ceil quirk: 6.75 -> floor 6 * 1.0 -> ceil 6.
+        // floor/ceil quirk: 6.75 -> floor 6 * 1.0 -> ceil 6.
         assert!((piece_armor_rating(6.75, 100, 1.0) - 6.0).abs() < 1e-4);
         assert_eq!(piece_armor_rating(20.0, 100, 0.0), 0.0);
 
@@ -2428,7 +2562,7 @@ mod tests {
             cheapest_spell_cost: 0.0,
             enemy_attacking: false,
             enemy_recoiling: false,
-            bow_drawn_secs: 1.0,
+            bow_drawn_secs: BOW_FULL_DRAW_SECS,
             roll: 0.5,
         });
         assert!(matches!(archer_release, AiCombatDecision::ReleaseArrow { tension } if (tension - 1.0).abs() < 1e-5));
@@ -2450,7 +2584,7 @@ mod tests {
     }
 
     #[test]
-    fn combat_and_spell_anim_paths_match_manifest_entries() {
+    fn combat_and_spell_anim_paths_resolve_by_slot() {
         let all_kinds = [
             OblivionWeaponKind::Blade1H,
             OblivionWeaponKind::Blunt1H,
@@ -2541,7 +2675,7 @@ mod tests {
     }
 
     #[test]
-    fn arrow_nifs_and_sfx_helpers_use_manifest_paths() {
+    fn arrow_nifs_and_sfx_helpers_return_asset_paths() {
         assert_eq!(AMMO_ARROW_NIFS.len(), 17);
         assert!(is_verified_arrow_nif(DEFAULT_ARROW_NIF));
         assert!(is_verified_arrow_nif("Meshes/Weapons/Daedric/Arrow.NIF"));
@@ -2643,5 +2777,94 @@ mod tests {
         assert!((hardest_take - 8.0).abs() < 1e-5);
         assert_eq!(difficulty_damage_mult_with_gmst(1.0, DamageSourceKind::Poison, false, 7.0), 1.0);
         assert_eq!(difficulty_damage_mult_with_gmst(-1.0, DamageSourceKind::Poison, true, 7.0), 1.0);
+    }
+}
+
+#[cfg(test)]
+mod movement_tests {
+    use super::*;
+
+    #[test]
+    fn bow_default_draw_stays_one_second() {
+        assert_eq!(BOW_FULL_DRAW_SECS, 1.0);
+        assert!(bow_draw_tension(0.5, BOW_FULL_DRAW_SECS) < 1.0);
+        assert_eq!(bow_draw_tension(1.0, BOW_FULL_DRAW_SECS), 1.0);
+    }
+
+    #[test]
+    fn fall_curve_accepts_loaded_coefficients_uses_documented_defaults_and_rejects_invalid_motion() {
+        assert_eq!(OBLIVION_FALL_GRAVITY, ARROW_GRAVITY);
+        let settings = |key: &str| match key {
+            "fJumpFallVelocityMin" | "fJumpFallTimeMin" => Some(0.),
+            "fJumpFallTimeMult" => Some(12.),
+            "fJumpFallTimeBase" => Some(4.),
+            "fJumpFallSkillBase" => Some(1.),
+            "fJumpFallSkillMult" => Some(-1.),
+            _ => None,
+        };
+        let height = OBLIVION_FALL_GRAVITY / 2.;
+        assert_eq!(fall_damage_oblivion_height(height, 0, settings), 16.);
+        assert_eq!(fall_damage_oblivion_height(height, 50, settings), 8.);
+        assert_eq!(fall_damage_oblivion_height(height, 255, settings), 0.);
+        assert_eq!(fall_damage_oblivion_height(800., 0, |_| None), 0.);
+        // When Oblivion.esm omits engine-default fall GMSTs, documented CS Wiki defaults
+        // (fJumpFallVelocityMin=600, fJumpFallTimeMin=0.2, fJumpFallSkillBase=1.25,
+        // fJumpFallSkillMult=-0.01) keep normal jumps safe and apply the Acrobatics factor.
+        let partial = |key: &str| (key == "fJumpFallTimeMult").then_some(45.);
+        assert_eq!(
+            fall_damage_oblivion_height(200., 0, partial),
+            0.,
+            "normal jump height must never take fall damage when fJumpFallVelocityMin is omitted"
+        );
+        let high_0 = fall_damage_oblivion_height(800., 0, partial);
+        let high_100 = fall_damage_oblivion_height(800., 100, partial);
+        assert!(high_0 > 0.);
+        assert!(
+            (high_100 / high_0 - (1.24 / 1.25)).abs() < 1e-5,
+            "Acrobatics 100 must apply 1.24/1.25 ratio from CS Wiki defaults"
+        );
+        for h in [-1., 0., f32::NAN, f32::INFINITY] {
+            assert_eq!(fall_damage_oblivion_height(h, 0, settings), 0.);
+        }
+    }
+
+    #[test]
+    fn jump_cost_uses_load_and_expert_settings_with_documented_defaults() {
+        let settings = |key: &str| match key {
+            "fFatigueJumpBase" => Some(12.),
+            "fFatigueJumpMult" => Some(8.),
+            "fPerkJumpFatigueExpertMult" => Some(0.25),
+            _ => None,
+        };
+        assert_eq!(jump_fatigue_cost(74, 0.5, settings), 16.);
+        assert_eq!(jump_fatigue_cost(75, 0.5, settings), 4.);
+        assert_eq!(jump_fatigue_cost(255, f32::NAN, settings), 3.);
+        assert_eq!(jump_fatigue_cost(0, -1., |_| None), 0.);
+        assert_eq!(jump_fatigue_cost(0, 0., |_| Some(f32::NAN)), 0.);
+        // Negative fFatigueJumpMult reduces cost with load, clamped at >= 0.0.
+        let negative_mult = |key: &str| match key {
+            "fFatigueJumpBase" => Some(10.),
+            "fFatigueJumpMult" => Some(-6.),
+            _ => None,
+        };
+        assert_eq!(jump_fatigue_cost(50, 0.5, negative_mult), 7.);
+        // Without fPerkJumpFatigueExpertMult in the load order, Expert Acrobatics (75+)
+        // uses the documented CS Wiki 0.5 multiplier.
+        let no_perk_setting = |key: &str| (key == "fFatigueJumpBase").then_some(12.);
+        assert_eq!(jump_fatigue_cost(75, 0.0, no_perk_setting), 6.);
+    }
+
+    #[test]
+    fn bow_timer_uses_loaded_intercept_and_rate() {
+        let settings = |key: &str| match key {
+            "fArrowBowTimerBase" => Some(0.25),
+            "fArrowBowTimerMult" => Some(0.5),
+            _ => None,
+        };
+        assert_eq!(bow_draw_tension_with_settings(1., settings), 0.75);
+        assert_eq!(bow_draw_tension_with_settings(-1., settings), 0.25);
+        assert_eq!(bow_draw_tension_with_settings(f32::NAN, settings), BOW_MIN_TENSION);
+        assert_eq!(bow_draw_tension_with_settings(2., settings), 1.);
+        assert_eq!(bow_draw_tension_with_settings(0., |_| None), BOW_MIN_TENSION);
     }
 }

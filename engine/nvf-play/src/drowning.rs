@@ -70,6 +70,17 @@ impl Default for PlayerBreath {
 }
 
 impl PlayerBreath {
+    fn update_rules(&mut self, rules: BreathRules, tes4: bool) {
+        // [design] A full surfaced pool follows an increased TES4 breath cap.
+        // Do not refund a partial dive or a scripted reduction.
+        if tes4 && !self.breath.under && self.breath.left == self.rules.seconds
+            && rules.seconds.is_finite() && rules.seconds > self.rules.seconds
+        {
+            self.breath.left = rules.seconds;
+        }
+        self.rules = rules;
+    }
+
     /// The breath left, 0 to 1.
     pub fn share(&self) -> f32 {
         self.breath.share(&self.rules)
@@ -119,7 +130,9 @@ fn breathe(
     let pb = &mut *pb;
     let mut breathes = false;
     if let Some(rt) = script.as_deref_mut().and_then(|s| s.rt.as_mut()) {
-        (pb.rules, breathes) = with_world(rt, &mut sim, |rt| (rt.game.breath_rules(FormId::PLAYER_REF), under && rt.game.breathes_water(FormId::PLAYER_REF)));
+        let (rules, water) = with_world(rt, &mut sim, |rt| (rt.game.breath_rules(FormId::PLAYER_REF), under && rt.game.breathes_water(FormId::PLAYER_REF)));
+        pb.update_rules(rules, rt.game.is_oblivion());
+        breathes = water;
     }
     let (was_under, had) = (pb.breath.under, pb.breath.left);
     let dmg = pb.breath.step(&pb.rules, under, breathes, time.delta_secs());
@@ -192,5 +205,19 @@ fn breathe(
                 h.show("You are dead.".to_string());
             }
         }
+    }
+}
+
+#[test]
+fn drowning_cap_growth_only_fills_a_full_surfaced_tes4_pool() {
+    for (tes4, under, spent) in [(true, false, 0.), (true, false, 2.), (true, true, 0.), (false, false, 0.)] {
+        let mut player = PlayerBreath::default();
+        player.breath.under = under;
+        player.breath.left -= spent;
+        let before = player.breath.left;
+        let rules = BreathRules { seconds: RULES.seconds + 6., ..RULES };
+        player.update_rules(rules, tes4);
+        player.update_rules(rules, tes4);
+        assert_eq!(player.breath.left, if tes4 && !under && spent == 0. { rules.seconds } else { before });
     }
 }

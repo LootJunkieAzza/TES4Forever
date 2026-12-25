@@ -1019,10 +1019,7 @@ pub struct OblivionProgressionRuntime {
     pub worn_weight: f32,
     pub race_height: f32,
     pub perks: MasteryPerkEffects,
-    pub air_time_secs: f32,
     pub was_jumping: bool,
-    pub last_fall_damage: f32,
-    pub last_jump_fatigue_cost: f32,
 }
 
 impl Default for OblivionProgressionRuntime {
@@ -1034,10 +1031,7 @@ impl Default for OblivionProgressionRuntime {
             worn_weight: 0.0,
             race_height: 1.0,
             perks: evaluate_mastery_perks(&defaults),
-            air_time_secs: 0.0,
             was_jumping: false,
-            last_fall_damage: 0.0,
-            last_jump_fatigue_cost: 30.0,
         }
     }
 }
