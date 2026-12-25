@@ -117,21 +117,6 @@ pub fn talk_guard(by_player: bool, players_may_kill: bool) -> bool {
     !(by_player && players_may_kill)
 }
 
-#[cfg(test)]
-mod talk_guard_tests {
-    use super::talk_guard;
-
-    #[test]
-    fn only_players_hurt_an_actor_in_a_conversation_and_only_when_the_setting_allows() {
-        // The setting on (the default): a player's hit lands, nobody else's.
-        assert!(!talk_guard(true, true));
-        assert!(talk_guard(false, true));
-        // The setting off: nobody's.
-        assert!(talk_guard(true, false));
-        assert!(talk_guard(false, false));
-    }
-}
-
 pub(crate) fn destruction_damage_threshold(health: f64, percent: u8) -> f64 {
     health * (100.0 - f64::from(percent)) / 100.0
 }
@@ -1771,5 +1756,20 @@ impl Game<'_> {
             return xp;
         }
         xp * (1.0 + per * (level - self.player_level())).max(0.0)
+    }
+}
+
+#[cfg(test)]
+mod talk_guard_tests {
+    use super::talk_guard;
+
+    #[test]
+    fn only_players_hurt_an_actor_in_a_conversation_and_only_when_the_setting_allows() {
+        // The setting on (the default): a player's hit lands, nobody else's.
+        assert!(!talk_guard(true, true));
+        assert!(talk_guard(false, true));
+        // The setting off: nobody's.
+        assert!(talk_guard(true, false));
+        assert!(talk_guard(false, false));
     }
 }
