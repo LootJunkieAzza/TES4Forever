@@ -55,7 +55,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | Economy, persuasion, disposition, training | none | To do; `systems.rs` and `economy_social.rs` hold two versions of some formulas | `crates/fnv-oblivion/src/economy_social.rs`, `systems.rs` |
 | Crime, bounties, jail | none | To do | `crates/fnv-oblivion/src/systems.rs` |
 | AI packages, schedules | [packages.md](packages.md) is New Vegas's | To do: what differs | `crates/fnv-oblivion/src/living_world.rs`, `engine/nvf-oblivion/src/ai.rs` |
-| Faces, hair, body parts, animation sounds | none | To do | `crates/fnv-actor/src/oblivion_facegen.rs`, `oblivion_biped.rs`, `oblivion_anim_sounds.rs` |
+| Faces, hair, body parts, animation sounds | [oblivion-player-body-sleeves.md](oblivion-player-body-sleeves.md) | First-person sleeve selection, weapon stance clips, and scabbard visibility written; faces, hair, and animation sounds still to do | `crates/fnv-actor/src/oblivion_facegen.rs`, `oblivion_biped.rs`, `oblivion_anim_sounds.rs`, `engine/nvf-oblivion/src/combat_render/arms.rs`, `engine/nvforever/src/player_body.rs` |
 | Collision layers | none | To do | `crates/fnv-collide/src/oblivion_layers.rs` |
 | Menus (the interface XML), HUD | none | To do; what may come from Oblivion Remastered waits on #32 | `crates/fnv-ui/src/oblivion_xml.rs`, `engine/nvf-oblivion/src/oblivion_menu/` |
 | Distant land and objects (LOD) | none | To do | `engine/nvforever/src/oblivion_world.rs` |

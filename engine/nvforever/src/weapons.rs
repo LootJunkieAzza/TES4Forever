@@ -129,6 +129,9 @@ pub fn sync_oblivion_weapon_sheathe(
     let mount = oblivion_sheathe_mount(skel, kind, drawn);
     let bone_index = mount.bone_index?;
     let parent = *nodes.get(bone_index)?;
+    if parent == weapon_entity {
+        return None;
+    }
     commands.entity(parent).add_child(weapon_entity);
     Some(mount.bone_name)
 }
@@ -142,19 +145,23 @@ pub fn oblivion_sheathe_bones(
     kind: fnv_combat::oblivion::OblivionWeaponKind,
 ) -> (Option<usize>, Option<usize>, &'static str) {
     let plan = fnv_combat::oblivion::sheathe_plan(kind);
+    // [observed: 2006 GOG GOTY Deluxe v1.2.0416, Meshes BSA v103] SideWeapon and
+    // BackWeapon strings occur in both standard third-person skeleton NIFs.
+    // [design] Prefer the loaded skeleton's side and back sockets when present.
+    // Keep the existing canonical and fallback nodes for alternate skeletons.
     let resolve = |node: fnv_combat::oblivion::SheatheNode| {
-        skel.by_name
-            .get(node.bone_name())
-            .or_else(|| skel.by_name.get(node.fallback_bone_name()))
-            .copied()
+        use fnv_combat::oblivion::SheatheNode;
+        let alias = match node {
+            SheatheNode::WeaponHip => Some("SideWeapon"),
+            SheatheNode::WeaponBack => Some("BackWeapon"),
+            _ => None,
+        };
+        alias.into_iter().chain([node.bone_name(), node.fallback_bone_name()])
+            .find_map(|name| skel.by_name.get(name).map(|&index| (Some(index), name)))
+            .unwrap_or((None, node.fallback_bone_name()))
     };
-    let primary = resolve(plan.primary_holster);
-    let secondary = plan.secondary_holster.and_then(resolve);
-    let chosen_name = if skel.by_name.contains_key(plan.primary_holster.bone_name()) {
-        plan.primary_holster.bone_name()
-    } else {
-        plan.primary_holster.fallback_bone_name()
-    };
+    let (primary, chosen_name) = resolve(plan.primary_holster);
+    let secondary = plan.secondary_holster.and_then(|node| resolve(node).0);
     (primary, secondary, chosen_name)
 }
 
