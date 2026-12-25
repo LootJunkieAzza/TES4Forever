@@ -1659,12 +1659,19 @@ impl<'a> World<'a> {
     }
 
     /// Whether putting on `item` takes `other` off ([`World::equip_at`]): a weapon replaces
-    /// the equipped weapon, armour replaces equipped armour sharing an effective biped slot.
+    /// the equipped weapon, armour replaces equipped armour sharing an effective biped slot,
+    /// and in TES4 a carriable light (`LIGH`) replaces another light or a left-hand shield
+    /// (biped slot 13 = `0x2000` [documented: TES4 ARMO.BMDT Shield flag]).
     fn equip_clashes_item(&self, item: FormId, other: FormId) -> bool {
+        const TES4_SHIELD_SLOT: u32 = 1 << 13;
         let (Some(it), Some(o)) = (self.resolve_item(item), self.resolve_item(other)) else { return false };
+        let tes4 = self.forms.is_tes4();
         match (it.kind, o.kind) {
             (ItemKind::Weapon, ItemKind::Weapon) => true,
             (ItemKind::Armor, ItemKind::Armor) => self.effective_slots(item).unwrap_or(0) & self.effective_slots(other).unwrap_or(0) != 0,
+            (ItemKind::Light, ItemKind::Light) if tes4 => true,
+            (ItemKind::Light, ItemKind::Armor) if tes4 => self.effective_slots(other).unwrap_or(0) & TES4_SHIELD_SLOT != 0,
+            (ItemKind::Armor, ItemKind::Light) if tes4 => self.effective_slots(item).unwrap_or(0) & TES4_SHIELD_SLOT != 0,
             _ => false,
         }
     }
@@ -2191,7 +2198,9 @@ impl<'a> World<'a> {
             // Any unit `at` names is taken (`Inventory::take_at`).
             return if inv.can_equip_at(item, at, true) { Ok(true) } else { Err(SimError::NotCarried { actor, item }) };
         }
-        if !matches!(it.kind, ItemKind::Weapon | ItemKind::Armor) {
+        let equippable = matches!(it.kind, ItemKind::Weapon | ItemKind::Armor)
+            || (self.forms.is_tes4() && it.kind == ItemKind::Light);
+        if !equippable {
             return Err(SimError::NotEquippable(item));
         }
         // Armour with a zero biped slots mask (e.g. SetEquipmentSlotsMask 0) cannot be
@@ -2410,19 +2419,33 @@ impl<'a> World<'a> {
     pub fn encumbrance(&mut self, actor: FormId) -> Result<Encumbrance, SimError> {
         let capacity = self.formula_capacity(actor)? + self.carry_bonus.get(&actor).copied().unwrap_or(0.0) as f32;
         let t = self.inventory_totals(actor)?;
+        let over = if self.forms.is_tes4() {
+            t.weight > capacity as f64 + 1e-4
+        } else {
+            t.weight.floor() > capacity as f64
+        };
         Ok(Encumbrance {
             weight: t.weight,
             capacity: capacity as f64,
-            over: t.weight.floor() > capacity as f64,
+            over,
             unknown_weight: t.unknown_weight,
         })
     }
 
-    /// The carry capacity from the permanent Strength alone: fAVDCarryWeightsBase +
-    /// fAVDCarryWeightMult × Strength.
+    /// The carry capacity from the permanent Strength alone: `fAVDCarryWeightsBase +
+    /// fAVDCarryWeightMult × Strength` in Fallout, or `fActorStrengthEncumbranceMult ×
+    /// Strength` in TES4.
     pub fn formula_capacity(&mut self, actor: FormId) -> Result<f32, SimError> {
         let strength = self.actor_value(actor, "strength")?;
-        Ok(self.setting("fAVDCarryWeightsBase")? + self.setting("fAVDCarryWeightMult")? * strength)
+        if self.forms.is_tes4() {
+            // [documented: UESP Oblivion:Encumbrance
+            // (https://en.uesp.net/wiki/Oblivion:Encumbrance) and CS Wiki
+            // FActorStrengthEncumbranceMult: default 5.0, overridden when loaded.]
+            let mult = self.setting_f32("fActorStrengthEncumbranceMult").unwrap_or(5.0);
+            Ok(mult * strength)
+        } else {
+            Ok(self.setting("fAVDCarryWeightsBase")? + self.setting("fAVDCarryWeightMult")? * strength)
+        }
     }
 
     /// What the game layer adds to the capacity of [`World::formula_capacity`] (the
@@ -3574,3 +3597,7 @@ mod placed_hot_tests;
 #[cfg(test)]
 #[path = "activate_tests.rs"]
 mod activate_tests;
+
+#[cfg(test)]
+#[path = "tes4_format_tests.rs"]
+mod tes4_format_tests;

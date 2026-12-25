@@ -53,7 +53,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | Magic: effects, casting, enchanting, alchemy | none | To do | `crates/fnv-oblivion/src/magic/`, `crates/fnv-game/src/oblivion_magic/` |
 | Combat: melee, blocking, bows, armour | none | To do | `crates/fnv-combat/src/oblivion.rs`, `engine/nvf-oblivion/src/oblivion_combat.rs` |
 | Economy, persuasion, disposition, training | none | To do; `systems.rs` and `economy_social.rs` hold two versions of some formulas | `crates/fnv-oblivion/src/economy_social.rs`, `systems.rs` |
-| Crime, bounties, jail | none | To do | `crates/fnv-oblivion/src/systems.rs` |
+| Crime, bounties, jail | [oblivion-crime-actors.md](oblivion-crime-actors.md) | Actor crime attribution and related settings [hypothesis], jail pending | `crates/fnv-oblivion/src/systems.rs` |
 | AI packages, schedules | [packages.md](packages.md) is New Vegas's | To do: what differs | `crates/fnv-oblivion/src/living_world.rs`, `engine/nvf-oblivion/src/ai.rs` |
 | Faces, hair, body parts, animation sounds | none | To do | `crates/fnv-actor/src/oblivion_facegen.rs`, `oblivion_biped.rs`, `oblivion_anim_sounds.rs` |
 | Collision layers | none | To do | `crates/fnv-collide/src/oblivion_layers.rs` |

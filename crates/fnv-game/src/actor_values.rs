@@ -541,7 +541,24 @@ impl<'a> Game<'a> {
             // the masters; hypothesis: base + mult × Agility, as Carry Weight's form.]
             ACTION_POINTS => setting(self, "fAVDActionPointsBase", 65.0) + setting(self, "fAVDActionPointsMult", 3.0) * self.formula_input(r, AGILITY),
             // [observed in game: 200 at Strength 5, 160 at Strength 1, simulation.md §3.]
-            CARRY_WEIGHT => setting(self, "fAVDCarryWeightsBase", 150.0) + setting(self, "fAVDCarryWeightMult", 10.0) * self.formula_input(r, STRENGTH),
+            CARRY_WEIGHT => {
+                if self.is_oblivion() {
+                    let str_val = if r == FormId::PLAYER_REF {
+                        self.player.oblivion.as_ref().map_or_else(
+                            || actor::inspect_actor_value(self, r, STRENGTH).unwrap_or(0.0).max(0.0),
+                            |o| f64::from(o.attribute(crate::oblivion_rpg::OblivionAttribute::Strength)),
+                        )
+                    } else {
+                        actor::inspect_actor_value(self, r, STRENGTH).unwrap_or(0.0).max(0.0)
+                    };
+                    // [documented: UESP Oblivion:Encumbrance
+                    // (https://en.uesp.net/wiki/Oblivion:Encumbrance) and CS Wiki
+                    // FActorStrengthEncumbranceMult: default 5.0, overridden when loaded.]
+                    setting(self, "fActorStrengthEncumbranceMult", 5.0) * str_val
+                } else {
+                    setting(self, "fAVDCarryWeightsBase", 150.0) + setting(self, "fAVDCarryWeightMult", 10.0) * self.formula_input(r, STRENGTH)
+                }
+            }
             // [documented: GECK wiki Critical Hit Chance Formula.]
             CRITICAL_CHANCE => setting(self, "fAVDCritLuckBase", 0.0) + setting(self, "fAVDCritLuckMult", 1.0) * self.formula_input(r, LUCK),
             // [observed: FalloutNV.esm holds `fAVDHealRateEndurance6Bonus` to `…10Bonus`
@@ -605,5 +622,141 @@ impl<'a> Game<'a> {
             DAMAGE_RESISTANCE if r != FormId::PLAYER_REF => self.ability_value(r, DAMAGE_RESISTANCE),
             _ => 0.0,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tes4_carry_weight_matches_sim_formula_without_canceling_winning_gmst() {
+        use fnv_esm::{LoadOrder, Plugin, Schema};
+        use fnv_script::FunctionTable;
+        use std::path::Path;
+
+        let sub = |sig: &[u8; 4], data: &[u8]| {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        };
+        let rec = |sig: &[u8; 4], id: u32, body: &[u8]| {
+            let mut out = Vec::new();
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        };
+        let grup = |label: &[u8; 4], body: &[u8]| {
+            let mut out = Vec::new();
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((20 + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        };
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&1.0f32.to_le_bytes());
+        hedr.extend_from_slice(&1u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let hbody = sub(b"HEDR", &hedr);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"TES4");
+        raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&hbody);
+        let header = raw.clone();
+
+        let mut settings = Vec::new();
+        for (i, (name, value)) in [
+            ("fActorStrengthEncumbranceMult", 7.5_f32),
+            ("fActorSwimBreathBase", 3.25),
+            ("fActorSwimBreathMult", 0.5),
+            ("fActorSwimBreathDamage", 0.125),
+        ].into_iter().enumerate() {
+            let mut gmst = sub(b"EDID", format!("{name}\0").as_bytes());
+            gmst.extend_from_slice(&sub(b"DATA", &value.to_le_bytes()));
+            settings.extend_from_slice(&rec(b"GMST", 0x100 + i as u32, &gmst));
+        }
+        raw.extend_from_slice(&grup(b"GMST", &settings));
+
+        const NPC_ID: u32 = 0x0000_6100;
+        let mut npc = sub(b"EDID", b"CarryNpc\0");
+        let mut data_bytes = vec![10u8; 21];
+        data_bytes.extend_from_slice(&40u16.to_le_bytes());
+        data_bytes.extend_from_slice(&[0, 0]);
+        data_bytes.extend_from_slice(&[40, 30, 30, 30, 30, 30, 30, 30]);
+        npc.extend_from_slice(&sub(b"DATA", &data_bytes));
+        raw.extend_from_slice(&grup(b"NPC_", &rec(b"NPC_", NPC_ID, &npc)));
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let schema = Schema::load_dir(root.join("schemas/oblivion")).unwrap();
+        let table = FunctionTable::builtin().unwrap();
+        let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+        let plugins = [Plugin::parse(&raw, "CarryTes4.esm".into()).unwrap()];
+        let lo = LoadOrder::new(&plugins).unwrap();
+        let forms = fnv_sim::FormStore::build(&lo, &schema);
+        let refs = fnv_sim::RefTable::build(&lo, &schema);
+        let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let npc_ref = world.place(FormId(NPC_ID), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let mut game = crate::Game::new(&data, world, Default::default());
+
+        crate::functions::actor::sync_carry(&mut game, npc_ref, STRENGTH);
+        assert_eq!(game.base_actor_value(npc_ref, CARRY_WEIGHT).unwrap(), 300.0);
+        assert_eq!(game.world.formula_capacity(npc_ref).unwrap(), 300.0);
+        assert_eq!(game.world.encumbrance(npc_ref).unwrap().capacity, 300.0);
+        let rules = game.breath_rules(npc_ref);
+        assert_eq!(rules.seconds, 18.25);
+        assert_eq!(rules.damage, game.max_health(npc_ref) as f32 * 0.125);
+        game.world.change_setting("fActorSwimBreathBase", fnv_sim::settings::Setting::Float(8.0)).unwrap();
+        assert_eq!(game.breath_rules(npc_ref).seconds, 23.0);
+
+        // [observed: 2006 GOG GOTY Deluxe v1.2.0416 Oblivion.esm read via generic GMST
+        // record parser] Oblivion.esm defines 3 of the 10 settings
+        // (fActorStrengthEncumbranceMult, fActorSwimBreathBase, fActorSwimBreathMult) and
+        // omits the other 7 (fActorSwimBreathDamage, the five iLockLevelMax* bounds,
+        // fEssentialDeathTime). When GMSTs are omitted, documented defaults keep
+        // encumbrance and drowning damage functional, while plugin-supplied breath
+        // base/mult fall back neutrally to 0.0.
+        let mut raw_empty = header.clone();
+        raw_empty.extend_from_slice(&grup(b"NPC_", &rec(b"NPC_", NPC_ID, &npc)));
+        let plugins_empty = [Plugin::parse(&raw_empty, "EmptyGmst.esm".into()).unwrap()];
+        let lo_empty = LoadOrder::new(&plugins_empty).unwrap();
+        let forms_empty = fnv_sim::FormStore::build(&lo_empty, &schema);
+        let refs_empty = fnv_sim::RefTable::build(&lo_empty, &schema);
+        let table_empty = FunctionTable::builtin().unwrap();
+        let data_empty = crate::GameData::build(&lo_empty, &schema, table_empty, &fns, &refs_empty);
+        let mut world_empty = fnv_sim::World::new(&forms_empty, &refs_empty, Default::default());
+        let npc_empty = world_empty.place(FormId(NPC_ID), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let mut game_empty = crate::Game::new(&data_empty, world_empty, Default::default());
+        crate::functions::actor::sync_carry(&mut game_empty, npc_empty, STRENGTH);
+        assert_eq!(game_empty.base_actor_value(npc_empty, CARRY_WEIGHT).unwrap(), 200.0);
+        assert_eq!(game_empty.world.formula_capacity(npc_empty).unwrap(), 200.0);
+        let rules_empty = game_empty.breath_rules(npc_empty);
+        assert_eq!(rules_empty.seconds, 0.0, "absent plugin-supplied breath base/mult use neutral 0.0");
+        assert!(rules_empty.damage > 0.0, "drowning must deal damage when GMST is omitted");
+
+        // Player breath reads Endurance from player.oblivion (made-up synthetic GMSTs).
+        game.world.change_setting("fActorSwimBreathBase", fnv_sim::settings::Setting::Float(6.5)).unwrap();
+        game.world.change_setting("fActorSwimBreathMult", fnv_sim::settings::Setting::Float(0.5)).unwrap();
+        let mut obl = crate::oblivion_rpg::OblivionCharacterState::default();
+        obl.set_attribute(crate::oblivion_rpg::OblivionAttribute::Endurance, 40);
+        game.player.oblivion = Some(obl);
+        let low = game.breath_rules(FormId::PLAYER_REF).seconds;
+        assert!((low - 26.5).abs() < 1e-4, "6.5 + 40 * 0.5 = 26.5, got {low}");
+        game.player.oblivion.as_mut().unwrap().set_attribute(crate::oblivion_rpg::OblivionAttribute::Endurance, 60);
+        let high = game.breath_rules(FormId::PLAYER_REF).seconds;
+        assert!((high - 36.5).abs() < 1e-4, "6.5 + 60 * 0.5 = 36.5, got {high}");
+        assert!(high > low);
     }
 }

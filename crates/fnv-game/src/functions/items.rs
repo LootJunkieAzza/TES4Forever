@@ -266,39 +266,6 @@ pub fn equip_item(g: &mut Game, ctx: &Ctx, a: &Args) -> Result<Value, String> {
     if g.world.equip_lock(actor, item) == Some(EquipLock::NoEquip) {
         g.world.lock_equip(actor, item, None).map_err(|e| e.to_string())?;
     }
-    // Oblivion carries equippable `LIGH` torches (e.g. Torch02 `0x0002CF9F`).
-    if g.is_oblivion()
-        && g.world
-            .resolve_item(item)
-            .is_some_and(|it| it.kind == fnv_sim::forms::ItemKind::Light)
-        && g.world.item_count(actor, item).unwrap_or(0) > 0
-    {
-        let prev_lights: Vec<FormId> = g
-            .world
-            .peek(actor)
-            .and_then(|s| s.inventory.as_ref())
-            .map(|inv| {
-                inv.equipped()
-                    .into_iter()
-                    .filter(|&o| {
-                        o != item
-                            && g.world
-                                .resolve_item(o)
-                                .is_some_and(|it| it.kind == fnv_sim::forms::ItemKind::Light)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        if let Ok(inv) = g.world.inventory_mut(actor) {
-            for o in prev_lights {
-                inv.clear_equipped(o);
-            }
-            inv.set_equipped(item);
-        }
-        g.equip_events(actor, item, false);
-        g.sync_actor_effects(actor);
-        return Ok(Value::bool(true));
-    }
     g.itr_before_weapon_equip(actor, item, fnv_sim::inventory::Pick::ANY, true);
     let e = match g.world.equip_scripted(actor, item) {
         Ok(e) => e,
@@ -911,3 +878,220 @@ mod add_item_to_leveled_list_tests {
 #[cfg(test)]
 #[path = "weapon_health_cap_tests.rs"]
 mod weapon_health_cap_tests;
+
+#[cfg(test)]
+mod tes4_light_equip_tests {
+    use super::*;
+    use fnv_esm::{LoadOrder, Plugin, Schema};
+    use fnv_script::vm::ArgValue;
+    use fnv_script::FunctionTable;
+    use fnv_sim::forms::{BaseData, BaseForm, Item, ItemKind};
+    use std::path::Path;
+
+    const SHIELD: FormId = FormId(0x0000_5101);
+    const LIGHT: FormId = FormId(0x0000_5102);
+    const SHIELD_ENCH: FormId = FormId(0x0000_5103);
+    const MGEF_HP: FormId = FormId(0x0000_5104);
+    const TES4_SHIELD_SLOT: u32 = 1 << 13;
+
+    fn tes4_fixture() -> (fnv_sim::FormStore, fnv_sim::RefTable, crate::GameData) {
+        let sub = |sig: &[u8; 4], data: &[u8]| {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        };
+        let rec = |sig: &[u8; 4], id: u32, body: &[u8]| {
+            let mut out = Vec::new();
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        };
+        let grup = |label: &[u8; 4], body: &[u8]| {
+            let mut out = Vec::new();
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((20 + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(body);
+            out
+        };
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&1.0f32.to_le_bytes());
+        hedr.extend_from_slice(&1u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let hbody = sub(b"HEDR", &hedr);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"TES4");
+        raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&hbody);
+        raw.extend_from_slice(&grup(b"NPC_", &rec(b"NPC_", FormId::PLAYER_BASE.0, &sub(b"EDID", b"Player\0"))));
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let schema = Schema::load_dir(root.join("schemas/oblivion")).unwrap();
+        let table = FunctionTable::builtin().unwrap();
+        let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+        let plugins = [Plugin::parse(&raw, "LightSwap.esm".into()).unwrap()];
+        let lo = LoadOrder::new(&plugins).unwrap();
+        let mut forms = fnv_sim::FormStore::build(&lo, &schema);
+        let refs = fnv_sim::RefTable::build(&lo, &schema);
+        let mut data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+
+        let mut shield_item = Item::minimal(ItemKind::Armor, Some(50), Some(6.0));
+        shield_item.slots = Some(TES4_SHIELD_SLOT);
+        forms.sigs.insert(SHIELD, *b"ARMO");
+        forms.bases.insert(
+            SHIELD,
+            BaseForm {
+                id: SHIELD,
+                sig: *b"ARMO",
+                edid: Some("SynthShield".into()),
+                name: None,
+                script: None,
+                prompt: None,
+                voice_filter: false,
+                data: BaseData::Item(shield_item),
+            },
+        );
+        forms.sigs.insert(LIGHT, *b"LIGH");
+        forms.bases.insert(
+            LIGHT,
+            BaseForm {
+                id: LIGHT,
+                sig: *b"LIGH",
+                edid: Some("SynthLight".into()),
+                name: None,
+                script: None,
+                prompt: None,
+                voice_filter: false,
+                data: BaseData::Item(Item::minimal(ItemKind::Light, Some(5), Some(0.0))),
+            },
+        );
+
+        // Attach an apparel enchantment to SHIELD so sync_actor_effects activates/clears it.
+        data.sigs.insert(SHIELD, *b"ARMO");
+        data.sigs.insert(LIGHT, *b"LIGH");
+        data.armor_enchantments.insert(SHIELD, SHIELD_ENCH);
+        data.enchantment_types.insert(SHIELD_ENCH, 3);
+        data.magic_effects.insert(
+            MGEF_HP,
+            crate::data::MagicEffectDef {
+                flags: 0,
+                archetype: 0,
+                script: None,
+                actor_value: Some(crate::actor_values::HEALTH),
+                shader: None,
+                resistance: None,
+                effect_sound: None,
+                hit_sound: None,
+            },
+        );
+        data.effect_items.insert(
+            SHIELD_ENCH,
+            vec![crate::data::EffectItem {
+                effect: MGEF_HP,
+                magnitude: 15,
+                area: 0,
+                duration: 0,
+                actor_value: Some(crate::actor_values::HEALTH),
+                conditions: Vec::new(),
+            }],
+        );
+        (forms, refs, data)
+    }
+
+    fn drain_unequip_events(g: &mut Game) -> Vec<(FormId, FormId)> {
+        let mut out = Vec::new();
+        while let Some(ev) = g.next_code_mod_event() {
+            if let crate::code_mod::Event::Equip { actor, item, equipped: false } = ev {
+                out.push((actor, item));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn scripted_tes4_light_equip_honors_no_unequip_emits_single_displacement_and_syncs_effects() {
+        let (forms, refs, data) = tes4_fixture();
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let player = FormId::PLAYER_REF;
+        world.add_item(player, SHIELD, 1).unwrap();
+        world.add_item(player, LIGHT, 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        g.code_mod_events = Some(Default::default());
+
+        let ctx = Ctx {
+            unit: "LightSwapTest".into(),
+            opcode: 0,
+            on: Some(player),
+            self_ref: None,
+            action_ref: None,
+            quest: None,
+            inst: None,
+            in_condition: false,
+        };
+
+        // (a) Equip shield with NoUnequip=1; scripted light equip MUST be refused leaving
+        //     inventory, worn effect, and unequip events untouched.
+        let lock_shield = [ArgValue::Value(Value::Ref(SHIELD.0)), ArgValue::Value(Value::Num(1.0))];
+        equip_item(&mut g, &ctx, &Args(&lock_shield)).unwrap();
+        assert!(g.world.inspect_inventory(player).unwrap().is_equipped(SHIELD));
+        assert!(g.effects.iter().any(|e| e.target == player && e.worn == Some(SHIELD)));
+        drain_unequip_events(&mut g);
+
+        let equip_light = [ArgValue::Value(Value::Ref(LIGHT.0))];
+        equip_item(&mut g, &ctx, &Args(&equip_light)).unwrap();
+        assert!(
+            g.world.inspect_inventory(player).unwrap().is_equipped(SHIELD),
+            "NoUnequip-locked shield must not be displaced by scripted light equip"
+        );
+        assert!(
+            !g.world.inspect_inventory(player).unwrap().is_equipped(LIGHT),
+            "light must remain unequipped when shield is locked on"
+        );
+        assert!(drain_unequip_events(&mut g).is_empty());
+        assert!(g.effects.iter().any(|e| e.target == player && e.worn == Some(SHIELD)));
+
+        // (b) Unlock shield, then equip light via script: exactly one OnUnequip for SHIELD
+        //     and SHIELD's worn enchantment is cleared immediately.
+        g.world.lock_equip(player, SHIELD, None).unwrap();
+        drain_unequip_events(&mut g);
+        equip_item(&mut g, &ctx, &Args(&equip_light)).unwrap();
+        assert!(g.world.inspect_inventory(player).unwrap().is_equipped(LIGHT));
+        assert!(!g.world.inspect_inventory(player).unwrap().is_equipped(SHIELD));
+        assert_eq!(
+            drain_unequip_events(&mut g),
+            vec![(player, SHIELD)],
+            "unlocked shield -> light displacement must emit exactly one OnUnequip"
+        );
+        assert!(
+            !g.effects.iter().any(|e| e.target == player && e.worn == Some(SHIELD)),
+            "displaced shield enchantment must be cleared"
+        );
+
+        // (c) Reverse light -> shield via script: exactly one OnUnequip for LIGHT and
+        //     SHIELD's worn enchantment is restored.
+        let equip_shield = [ArgValue::Value(Value::Ref(SHIELD.0))];
+        equip_item(&mut g, &ctx, &Args(&equip_shield)).unwrap();
+        assert!(g.world.inspect_inventory(player).unwrap().is_equipped(SHIELD));
+        assert!(!g.world.inspect_inventory(player).unwrap().is_equipped(LIGHT));
+        assert_eq!(
+            drain_unequip_events(&mut g),
+            vec![(player, LIGHT)],
+            "reverse light -> shield displacement must emit exactly one OnUnequip"
+        );
+        assert!(
+            g.effects.iter().any(|e| e.target == player && e.worn == Some(SHIELD)),
+            "re-equipped shield enchantment must be active"
+        );
+    }
+}

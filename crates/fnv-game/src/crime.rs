@@ -1000,6 +1000,35 @@ impl Game<'_> {
         self.player_kills_karma(victim, true);
     }
 
+    /// [design] A target is not proof of initiation. Honor prior provocation
+    /// before looking at directed orders, including orders issued after a hit.
+    pub(crate) fn is_oblivion_combat_aggressor(&mut self, actor: FormId) -> bool {
+        use crate::provocation::Why;
+        let player = FormId::PLAYER_REF;
+        if !self.is_oblivion() || actor == player || self.player.crime_enemies.contains(&actor) {
+            return false;
+        }
+        let reason = |a, b| self.provocations.grudges.get(&(a, b)).map(|g| g.why);
+        if let Some(why) = reason(actor, player) {
+            return matches!(why, Why::Intervention | Why::Ambush | Why::Aggro);
+        }
+        let started = |other| match reason(actor, other) {
+            Some(Why::Assault | Why::Assist { .. }) => false,
+            Some(_) => true,
+            None => self.awareness.forced.contains(&(actor, other))
+                || reason(other, actor) == Some(Why::Assault),
+        };
+        let target = self.awareness.get(actor).filter(|a| a.state.in_combat())
+            .and_then(|a| a.combat_target()).map(|(target, _)| target);
+        let ordered = self.awareness.forced.iter()
+            .any(|&(source, other)| source == actor && started(other));
+        if ordered {
+            return true;
+        }
+        let Some(target) = target else { return false };
+        started(target) && (target == player || !self.would_attack(target, player))
+    }
+
     /// [`Game::player_kills`], giving back the karma change the kill earns. With
     /// `apply_karma` false (a co-op guest's kill) the host's player keeps its karma: the
     /// change is the guest's, for its own character (`crate::coop_kills`); murder, infamy
@@ -1017,7 +1046,10 @@ impl Game<'_> {
         // One fighting the player without a grudge chose that fight (item 22) [design].
         let grudge = self.provocations.holds(victim, FormId::PLAYER_REF);
         let fights_player = self.awareness.get(victim).is_some_and(|a| a.state.in_combat() && a.targets.contains_key(&FormId::PLAYER_REF));
-        let aggressor = self.awareness.forced.contains(&(victim, FormId::PLAYER_REF)) || (!grudge && (fights_player || self.would_attack(victim, FormId::PLAYER_REF)));
+        let obl_aggressor = self.is_oblivion_combat_aggressor(victim);
+        let aggressor = obl_aggressor
+            || (!self.is_oblivion() && self.awareness.forced.contains(&(victim, FormId::PLAYER_REF)))
+            || (!grudge && (fights_player || self.would_attack(victim, FormId::PLAYER_REF)));
         let murder = npc && !alignment.evil() && (!aggressor || self.player.crime_enemies.contains(&victim));
         // Its Evil faction's members in the area turn on the player (`crate::provocation`),
         // after the self-defence above is judged: the alert's own faction flag must not
@@ -1743,6 +1775,205 @@ mod tests {
         let gomorrah = CellDef::from_raw(&[sub(b"DATA", vec![0x01])], FORM_CANT_WAIT, &Some);
         assert!(gomorrah.cant_wait && !gomorrah.off_limits && gomorrah.matters());
         assert!(!CellDef::from_raw(&[sub(b"DATA", vec![0x01])], 0, &Some).matters());
+    }
+
+    fn combat_fixture(tes4: bool) -> (fnv_sim::FormStore, fnv_sim::RefTable, crate::GameData) {
+        use fnv_esm::{LoadOrder, Plugin, Schema};
+        use fnv_script::FunctionTable;
+        use std::path::Path;
+
+        let sub = |sig: &[u8; 4], data: &[u8]| {
+            let mut out = Vec::with_capacity(6 + data.len());
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        };
+        let rec = |sig: &[u8; 4], id: u32, body: &[u8]| {
+            let mut out = Vec::new();
+            out.extend_from_slice(sig);
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                out.extend_from_slice(&0u32.to_le_bytes());
+            }
+            out.extend_from_slice(body);
+            out
+        };
+        let grup = |label: &[u8; 4], body: &[u8]| {
+            let hdr_len = if tes4 { 20 } else { 24 };
+            let mut out = Vec::new();
+            out.extend_from_slice(b"GRUP");
+            out.extend_from_slice(&((hdr_len + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(label);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            if !tes4 {
+                out.extend_from_slice(&0u32.to_le_bytes());
+            }
+            out.extend_from_slice(body);
+            out
+        };
+        let mut hedr = Vec::new();
+        hedr.extend_from_slice(&(if tes4 { 1.0f32 } else { 1.34f32 }).to_le_bytes());
+        hedr.extend_from_slice(&1u32.to_le_bytes());
+        hedr.extend_from_slice(&0x0000_0800u32.to_le_bytes());
+        let hbody = sub(b"HEDR", &hedr);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"TES4");
+        raw.extend_from_slice(&(hbody.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        raw.extend_from_slice(&0u32.to_le_bytes());
+        if !tes4 {
+            raw.extend_from_slice(&15u16.to_le_bytes());
+            raw.extend_from_slice(&0u16.to_le_bytes());
+        }
+        raw.extend_from_slice(&hbody);
+
+        let npc = |id: u32, edid: &str| {
+            let mut body = sub(b"EDID", format!("{edid}\0").as_bytes());
+            let acbs = vec![0u8; if tes4 { 16 } else { 24 }];
+            body.extend_from_slice(&sub(b"ACBS", &acbs));
+            rec(b"NPC_", id, &body)
+        };
+        let npcs = [
+            npc(0x0000_6301, "ForcedAggressor"),
+            npc(0x0000_6302, "AllyTarget"),
+            npc(0x0000_6303, "ProvokedNpc"),
+        ];
+        raw.extend_from_slice(&grup(b"NPC_", &npcs.concat()));
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let schema = Schema::load_dir(root.join(if tes4 { "schemas/oblivion" } else { "schemas/fnv" })).unwrap();
+        let table = FunctionTable::builtin().unwrap();
+        let fns: serde_json::Value = serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).unwrap();
+        let plugins = [Plugin::parse(&raw, if tes4 { "CrimeTes4.esm" } else { "CrimeFnv.esm" }.into()).unwrap()];
+        let lo = LoadOrder::new(&plugins).unwrap();
+        let forms = fnv_sim::FormStore::build(&lo, &schema);
+        let refs = fnv_sim::RefTable::build(&lo, &schema);
+        let data = crate::GameData::build(&lo, &schema, table, &fns, &refs);
+        (forms, refs, data)
+    }
+
+    #[test]
+    fn tes4_absent_breath_and_capacity_settings_use_documented_defaults() {
+        let (forms, refs, data) = combat_fixture(true);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let actor = world.place(FormId(0x6301), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        let rules = g.breath_rules(actor);
+        let expected_damage = 0.2 * g.max_health(actor) as f32;
+        assert_eq!(rules.seconds, 0.0, "absent plugin-supplied breath base/mult use neutral 0.0");
+        assert!((rules.damage - expected_damage).abs() < 1e-4);
+        let str_val = crate::functions::actor::inspect_actor_value(&g, actor, crate::actor_values::STRENGTH)
+            .unwrap_or(0.0)
+            .max(0.0);
+        assert_eq!(g.base_actor_value(actor, crate::actor_values::CARRY_WEIGHT).unwrap(), 5.0 * str_val);
+    }
+
+    #[test]
+    fn tes4_prior_assault_survives_later_start_combat() {
+        let (forms, refs, data) = combat_fixture(true);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let victim = world.place(FormId(0x6301), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let other = world.place(FormId(0x6302), None, [1.0; 3], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        assert!(g.attacked_by(victim, FormId::PLAYER_REF));
+        assert!(g.start_combat(victim, other));
+        g.player_kills(victim);
+        assert!(g.crimes.notes.iter().any(|n| matches!(n,
+            Note::Crime { kind: Kind::Murder, victim: Some(id), .. } if *id == victim)));
+    }
+
+    #[test]
+    fn tes4_defending_against_a_non_hostile_attacker_is_not_initiation() {
+        let (forms, refs, data) = combat_fixture(true);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let victim = world.place(FormId(0x6301), None, [0.0; 3], [0.0; 3], 1).unwrap();
+        let other = world.place(FormId(0x6302), None, [1.0; 3], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        assert!(g.start_combat(other, victim));
+        assert!(g.attacked_by(victim, other));
+        assert!(!g.would_attack(other, FormId::PLAYER_REF));
+        let aw = g.awareness.actors.entry(victim).or_default();
+        aw.state = crate::awareness::State::Combat;
+        aw.targets.insert(other, crate::awareness::Target {
+            band: crate::detection::Band::Detected, value: 100.0, at: [0.0; 3],
+            detected: Some(0.0), hidden_since: None,
+        });
+        assert!(!g.is_oblivion_combat_aggressor(victim));
+        g.player_kills(victim);
+        assert!(g.player.murderer);
+    }
+
+    #[test]
+    fn tes4_forced_combat_aggressor_exempts_assault_and_murder_while_prior_grudge_does_not() {
+        // 1. TES4 forced-combat aggressor fighting an ally: hitting and killing it does NOT
+        //    create assault crime-enemy state or record murder.
+        let (forms, refs, data) = combat_fixture(true);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let cell = FormId(0x0000_6399);
+        let aggressor = world.place(FormId(0x0000_6301), Some(cell), [0.0; 3], [0.0; 3], 1).unwrap();
+        let ally = world.place(FormId(0x0000_6302), Some(cell), [10.0, 0.0, 0.0], [0.0; 3], 1).unwrap();
+        let provoked = world.place(FormId(0x0000_6303), Some(cell), [20.0, 0.0, 0.0], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        assert!(g.start_combat(aggressor, ally));
+        assert!(g.is_oblivion_combat_aggressor(aggressor));
+        g.attacked_by(aggressor, FormId::PLAYER_REF);
+        assert!(
+            !g.player.crime_enemies.contains(&aggressor),
+            "defending against a forced-combat TES4 aggressor must not flag assault crime-enemy"
+        );
+        let snapshot = g.snapshot();
+        let mut g = Game::restore(&data, g.world, Default::default(), &snapshot).unwrap();
+        assert!(g.is_oblivion_combat_aggressor(aggressor));
+        g.player_kills(aggressor);
+        assert!(
+            !g.crimes.notes.iter().any(|n| matches!(n, Note::Crime { kind: Kind::Murder, .. })),
+            "killing a forced-combat TES4 aggressor must not record murder"
+        );
+
+        // 2. Prior-grudge control: an NPC fighting the player because the player previously
+        //    assaulted it is NOT an aggressor; killing it still counts as murder.
+        g.provocations.grudges.insert(
+            (provoked, FormId::PLAYER_REF),
+            crate::provocation::Grudge { why: crate::provocation::Why::Assault, since: 0.0 },
+        );
+        {
+            let aw = g.awareness.actors.entry(provoked).or_default();
+            aw.state = crate::awareness::State::Combat;
+            aw.targets.insert(
+                FormId::PLAYER_REF,
+                crate::awareness::Target {
+                    band: crate::detection::Band::Detected,
+                    value: 100.0,
+                    at: [0.0; 3],
+                    detected: Some(0.0),
+                    hidden_since: None,
+                },
+            );
+        }
+        assert!(
+            !g.is_oblivion_combat_aggressor(provoked),
+            "NPC fighting the player due to a prior player grudge must not be exempted as aggressor"
+        );
+        g.player_kills(provoked);
+        assert!(
+            g.crimes.notes.iter().any(|n| matches!(n, Note::Crime { kind: Kind::Murder, .. })),
+            "killing a previously provoked TES4 NPC must still record murder"
+        );
+
+        // 3. Fallout control: forced combat against a third party never activates the TES4 branch.
+        let (forms, refs, data) = combat_fixture(false);
+        let mut world = fnv_sim::World::new(&forms, &refs, Default::default());
+        let aggressor = world.place(FormId(0x0000_6301), Some(cell), [0.0; 3], [0.0; 3], 1).unwrap();
+        let ally = world.place(FormId(0x0000_6302), Some(cell), [10.0, 0.0, 0.0], [0.0; 3], 1).unwrap();
+        let mut g = Game::new(&data, world, Default::default());
+        g.awareness.forced.insert((aggressor, ally));
+        assert!(!g.is_oblivion_combat_aggressor(aggressor));
     }
 }
 
