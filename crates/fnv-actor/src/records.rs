@@ -104,6 +104,32 @@ pub struct Race {
     pub younger: Option<FormId>,
     /// VTCK voice types, male and female.
     pub voices: [Option<FormId>; 2],
+    /// TES4 `RACE.ATTR` base attributes `[male, female]` in `Strength..=Luck` order
+    /// (`None` when absent or non-TES4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_attributes: Option<[[u8; 8]; 2]>,
+}
+
+fn read_race_attributes(attr: &Value) -> Option<[[u8; 8]; 2]> {
+    const NAMES: [&str; 8] = [
+        "strength",
+        "intelligence",
+        "willpower",
+        "agility",
+        "speed",
+        "endurance",
+        "personality",
+        "luck",
+    ];
+    let side = |key: &str| -> Option<[u8; 8]> {
+        let obj = attr.get(key)?;
+        let mut out = [0u8; 8];
+        for (dst, &name) in out.iter_mut().zip(&NAMES) {
+            *dst = u8::try_from(obj.get(name)?.as_u64()?).ok()?;
+        }
+        Some(out)
+    };
+    Some([side("male")?, side("female")?])
 }
 
 /// Which sexes a HAIR or EYES record is for and whether the player may choose it (DATA
@@ -803,7 +829,11 @@ fn race(lo: &LoadOrder, pi: usize, id: FormId, d: &[Decoded], tes4: bool, issues
         older: fid(lo, pi, id, "ONAM", first(d, b"ONAM"), issues),
         younger: fid(lo, pi, id, "YNAM", first(d, b"YNAM"), issues),
         voices: [None, None],
+        base_attributes: None,
     };
+    if tes4 {
+        out.base_attributes = first(d, b"ATTR").and_then(read_race_attributes);
+    }
     if let Some(data) = first(d, b"DATA") {
         out.height = [
             num(data, "male_height").unwrap_or(1.0),

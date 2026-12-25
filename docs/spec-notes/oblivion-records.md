@@ -406,8 +406,21 @@ combat code uses those values as the original does is a separate question and is
 `[hypothesis]` throughout. The Oblivion-only tail (range multipliers, switch and standoff
 distances, the last yes/no) is decoded and not read by anything yet.
 
-`RACE` `ATTR` is decoded but nothing reads it yet: the race bonuses were removed from the
-code (#28) and are to be read from here.
+`RACE` `ATTR` is decoded and read by RaceMenu (`engine/nvf-play/src/chargen.rs`,
+`crates/fnv-game/src/oblivion_chargen.rs`) [documented for layout; design]:
+
+- RaceMenu displays and commits the winning record's sex-specific `RACE` `ATTR` base
+  attributes (male slice first, female slice second).
+- On commit, `apply_race_menu` runs when the player changes race or sex, or during
+  character creation while `race_base_attributes` is `None` (so keeping the player
+  record's default race and sex still initializes the race's attributes and derived pools).
+- On an untouched reopen where `race_base_attributes` is already `Some`, RaceMenu
+  preserves existing attributes, magicka bonuses, caps, depleted pools, and authored look.
+- When a `RACE` record omits `ATTR`, RaceMenu never invents placeholder attributes or
+  overwrites existing `race_base_attributes`; it updates only identity and any race
+  magicka bonus delta.
+- When the player's current effective race is absent from the playable catalogue, preview
+  and untouched commit preserve the current identity without silently switching to row 0.
 
 ## 13. The 73 entries the script could not compare, by hand (#31, sixth change)
 

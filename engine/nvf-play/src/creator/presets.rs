@@ -777,11 +777,13 @@ mod tests {
                 default_hair: [Some(FormId(0x0000_0100)), Some(FormId(0x0000_0101))],
                 older: None,
                 facegen: [None, None],
+                base_attributes: None,
             }],
             facial_hair: vec![ch(0x0000_0400, "Goatee"), ch(0x0200_0401, "ModBeard")],
             brows: vec![ch(0x0000_0500, "EyebrowM"), ch(0x0200_0501, "ModBrow")],
             hair_colours: vec![([75, 50, 24], 1)],
             faces: Vec::new(),
+            head_models: Default::default(),
         }
     }
 

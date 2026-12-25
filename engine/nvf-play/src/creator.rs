@@ -1359,6 +1359,7 @@ mod tests {
             eyes: [Vec::new(), Vec::new()],
             older: None,
             facegen: [None, None],
+            base_attributes: None,
         });
         let sliders: Vec<Slider> = (0..12)
             .map(|i| Slider {
@@ -1388,6 +1389,7 @@ mod tests {
         let creator = Arc::new(Creator {
             catalogue,
             sliders: [sliders.clone(), sliders],
+            gender: None,
             player: Some(look.clone()),
             ctl_problem: None,
         });
@@ -1615,6 +1617,7 @@ mod tests {
                 default_hair: [Some(fnv_sim::FormId(0x0000_0112)), None],
                 older: None,
                 facegen: [None, None],
+                base_attributes: None,
             });
             m.data = Arc::new(Creator { catalogue: cat, ..(*m.data).clone() });
             m.attach_presets(Some(dir.path().to_path_buf()), plugins);

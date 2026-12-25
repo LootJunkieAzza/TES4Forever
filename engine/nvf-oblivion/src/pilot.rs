@@ -680,11 +680,16 @@ fn pilot_auto_confirm_leaves_real_player_chargen_open() {
         hair_color_idx: 0,
         eye_idx: 0,
         face_sliders: [0.0; 6],
+        bound_sliders: Box::new(std::array::from_fn(|_| None)),
         hair_options: Vec::new(),
         eye_options: Vec::new(),
+        appearance_edited: false,
+        race_selected: false,
+        base_look: None,
         draft: None,
         custom_class: None,
         last_error: None,
+        initial_snapshot: None,
     };
     menus.open = Some(OpenMenu::Oblivion(card));
     app.insert_resource(menus);

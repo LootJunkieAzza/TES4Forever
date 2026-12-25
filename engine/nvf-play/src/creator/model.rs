@@ -1181,6 +1181,7 @@ mod tests {
             default_hair: [Some(FormId(10)), Some(FormId(20))],
             older: None,
             facegen: [Some(FaceGen { fggs: vec![1.0; 50], fgga: vec![0.0; 30], fgts: vec![0.0; 50] }), None],
+            base_attributes: None,
         };
         let face = |npc: u32, v: f64| AuthoredFace {
             npc: FormId(npc),
@@ -1215,8 +1216,9 @@ mod tests {
             brows: vec![ch(50, "EyebrowM")],
             hair_colours: vec![([75, 50, 24], 9), ([10, 10, 10], 4)],
             faces: vec![face(100, 2.0), face(101, -2.0)],
+            head_models: Default::default(),
         };
-        Arc::new(Creator { catalogue, sliders: [sliders.clone(), sliders], ctl_problem: None, player: None })
+        Arc::new(Creator { catalogue, sliders: [sliders.clone(), sliders], gender: None, ctl_problem: None, player: None })
     }
 
     fn look() -> Look {

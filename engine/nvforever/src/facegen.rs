@@ -90,6 +90,19 @@ pub struct FaceGenCache {
     /// Copies of head materials drawn from both sides in the shadow maps
     /// ([`Self::shadow_closed`]), likewise.
     shadow_copies: HashMap<AssetId<NifMaterial>, AssetId<NifMaterial>>,
+    /// Cached FaceGen `si.ctl` age control for Oblivion sex+age face map selection.
+    ctl_age: Option<Option<fnv_actor::facegen::OffsetControl>>,
+}
+
+impl FaceGenCache {
+    /// Lazily reads `facegen\si.ctl` once to obtain the FaceGen age control vector.
+    pub fn oblivion_age_control(&mut self, data: &GameData) -> Option<&fnv_actor::facegen::OffsetControl> {
+        let slot = self.ctl_age.get_or_insert_with(|| {
+            let bytes = data.read(fnv_actor::creator::CTL_PATH)?;
+            fnv_actor::facegen::Ctl::parse(&bytes).ok()?.age
+        });
+        slot.as_ref()
+    }
 }
 
 /// `meshes\a\b.nif` → `meshes\a\b.<ext>`.
@@ -97,6 +110,18 @@ pub fn sibling(model: &str, ext: &str) -> String {
     match model.rsplit_once('.') {
         Some((stem, _)) => format!("{stem}.{ext}"),
         None => format!("{model}.{ext}"),
+    }
+}
+
+/// Canonical FaceGen `.egt` sibling path for a head or (on TES4) ear part, shared by
+/// read-ahead prefetch/offset caching and actor spawn tinting so both use one exact key.
+pub fn head_part_egt_path(role: &str, model: &str, tes4: bool) -> Option<String> {
+    if role == "head:head" {
+        Some(sibling(model, "egt"))
+    } else if tes4 && role == "head:ears" {
+        fnv_actor::oblivion_facegen::oblivion_ear_egt_path(model)
+    } else {
+        None
     }
 }
 
@@ -225,6 +250,11 @@ impl FaceGenCache {
     /// a material with [`Self::tinted`].
     pub fn face_offset(&mut self, ctx: &mut ActorCtx, model: &str, fgts: &[f64]) -> Option<Handle<Image>> {
         self.offset(ctx, false, sibling(model, "egt"), fgts)
+    }
+
+    /// Face or TES4 ear offset using the canonical `.egt` path from [`head_part_egt_path`].
+    pub fn head_part_offset(&mut self, ctx: &mut ActorCtx, egt: &str, fgts: &[f64]) -> Option<Handle<Image>> {
+        self.offset(ctx, false, egt.to_string(), fgts)
     }
 
     /// An NPC's body skin offset: the race's "Upper Body Texture" `.egt` (`egt`, archive

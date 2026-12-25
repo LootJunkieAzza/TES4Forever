@@ -123,8 +123,18 @@ pub struct OblivionClassEntry {
 pub struct OblivionRaceEntry {
     pub form_id: FormId,
     pub name: String,
-    pub base_attributes: [u8; 8],
-    pub magicka_bonus: f32,
+    /// Winning sex-specific `RACE.ATTR` base attributes `[male, female]` in
+    /// `OblivionAttribute` order (`None` when the loaded `RACE` record omits `ATTR`).
+    pub base_attributes: Option<[[u8; 8]; 2]>,
+    /// Optional race Magicka bonus (`None` when owned by the typed `RACE.SPLO` origin path).
+    pub magicka_bonus: Option<f32>,
+}
+
+impl OblivionRaceEntry {
+    /// Winning `RACE.ATTR` base attributes for `female`, or `None` when absent.
+    pub fn attributes_for_sex(&self, female: bool) -> Option<[u8; 8]> {
+        self.base_attributes.map(|pair| pair[usize::from(female)])
+    }
 }
 
 /// A birthsign offered at character creation: a `BSGN` record of the load order.
@@ -194,6 +204,18 @@ pub const OBLIVION_HAIR_COLORS: [([u8; 3], &str); 12] = [
     ([54, 88, 118], "Deep Indigo"),
 ];
 
+/// Snapshot of the player's pre-menu appearance restored on [`OblivionChargenMenu::cancel`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct OblivionRaceSnapshot {
+    pub look: Option<fnv_game::chargen::Look>,
+    pub race: Option<FormId>,
+    pub female: Option<bool>,
+    pub extra_race: Option<FormId>,
+    pub name: Option<String>,
+    pub actor_race: Option<FormId>,
+    pub actor_female: bool,
+}
+
 /// Active Oblivion chargen state driven by the single typed
 /// `fnv_game::oblivion_chargen` queue (`ShowClassMenu`, `ShowBirthsignMenu`,
 /// and `RaceMenu`).
@@ -218,17 +240,30 @@ pub struct OblivionChargenMenu {
     pub hair_color_idx: usize,
     /// Selected eye style index in `eye_options`.
     pub eye_idx: usize,
-    /// 6 FaceGen sliders (`Complexion, Skin Tone, Brow Ridge, Jaw Width, Nose Bridge, Cheekbones`) in `-1.0..=1.0`.
+    /// 6 interactive FaceGen slider deltas in `-1.0..=1.0`, bound by index to actual
+    /// loaded `Creator::sliders[sex]` controls via `bound_sliders` (`None` = disabled).
     pub face_sliders: [f32; 6],
+    /// Actual loaded `(slider_index, label)` bound to each of the 6 Face tab slots
+    /// (`None` when fewer than 6 valid controls exist in `CreatorData`).
+    pub bound_sliders: Box<[Option<(usize, String)>; 6]>,
     /// Available `(FormId, name)` hair styles for the active race & sex.
     pub hair_options: Vec<(FormId, String)>,
     /// Available `(FormId, name)` eye colors for the active race & sex.
     pub eye_options: Vec<(FormId, String)>,
+    /// True once the user actively modified race, sex, hair, eyes, or a supported slider.
+    pub appearance_edited: bool,
+    /// True once the user explicitly chose or stepped to a race row in this menu session.
+    pub race_selected: bool,
+    /// Current baseline look for `(selected_race, female)` so unchanged acceptance and
+    /// slider tweaks preserve authored/preset `fggs`/`fgga`/`fgts` and `head_parts`.
+    pub base_look: Option<Box<fnv_game::chargen::Look>>,
     /// Whether the user toggled Custom Class validation mode.
     pub draft: Option<ClassDraft>,
     pub custom_class: Option<fnv_game::oblivion_chargen::ClassSelection>,
     /// Last validation/commit error displayed without closing the menu.
     pub last_error: Option<String>,
+    /// Pre-menu look & identity snapshot restored on [`Self::cancel`].
+    pub initial_snapshot: Option<Box<OblivionRaceSnapshot>>,
 }
 
 impl OblivionChargenMenu {
@@ -293,21 +328,106 @@ impl OblivionChargenMenu {
             hair_color_idx: 1,
             eye_idx: 0,
             face_sliders: [0.0; 6],
+            bound_sliders: Box::new(std::array::from_fn(|_| None)),
             hair_options: Vec::new(),
             eye_options: Vec::new(),
+            appearance_edited: false,
+            race_selected: false,
+            base_look: game.player.look.clone().map(Box::new),
             draft: None,
             custom_class: None,
             last_error: None,
+            initial_snapshot: Some(Box::new(OblivionRaceSnapshot {
+                look: game.player.look.clone(),
+                race: game.player.race,
+                female: game.player.female,
+                extra_race: game.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race),
+                name: game.player.name.clone(),
+                actor_race: current_race,
+                actor_female: game.actor_female(FormId::PLAYER_REF),
+            })),
         }
     }
 
-    /// Populates `hair_options` / `eye_options` from `CreatorData` for the selected race
-    /// and sex, clamping indices cleanly.
+    /// Returns the loaded slider label for `slot`, or `None` when unsupported/disabled.
+    pub fn slider_label(&self, slot: usize) -> Option<&str> {
+        self.bound_sliders
+            .get(slot)
+            .and_then(|entry| entry.as_ref().map(|(_, label)| label.as_str()))
+    }
+
+    /// Returns `true` when `slot` is bound to an actual loaded FaceGen slider control.
+    pub fn slider_supported(&self, slot: usize) -> bool {
+        self.bound_sliders.get(slot).is_some_and(Option::is_some)
+    }
+
+    /// Returns `true` when the player's pre-menu effective race is set but absent from
+    /// the loaded playable catalogue and no explicit race row has been chosen yet.
+    pub fn has_unresolved_race(&self) -> bool {
+        if self.race_selected {
+            return false;
+        }
+        let Some(initial_race) = self.initial_snapshot.as_ref().and_then(|s| s.actor_race) else {
+            return false;
+        };
+        !self.races.iter().any(|r| r.form_id == initial_race)
+    }
+
+    /// Populates winning playable races (when empty), `hair_options`, `eye_options`,
+    /// and actual loaded `bound_sliders` from `CreatorData` for the selected race & sex.
     pub fn sync_catalogue(&mut self, creator: Option<&crate::creator::CreatorData>) {
+        if self.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu
+            && self.races.is_empty()
+        {
+            if let Some(c) = creator {
+                if !c.0.catalogue.races.is_empty() {
+                    self.races = c
+                        .0
+                        .catalogue
+                        .races
+                        .iter()
+                        .map(|rc| OblivionRaceEntry {
+                            form_id: rc.id,
+                            name: rc.name.clone(),
+                            base_attributes: rc.base_attributes,
+                            magicka_bonus: None,
+                        })
+                        .collect();
+                    let current_race = self
+                        .initial_snapshot
+                        .as_ref()
+                        .and_then(|s| s.actor_race);
+                    self.selected_race = current_race
+                        .and_then(|fid| self.races.iter().position(|r| r.form_id == fid))
+                        .unwrap_or(0);
+                }
+            }
+        }
+        let sex = usize::from(self.female);
+        // Bind actual loaded `si.ctl` controls directly by loaded control order (no English
+        // group/label heuristics); slots past available valid controls stay `None` (disabled).
+        *self.bound_sliders = std::array::from_fn(|_| None);
+        if let Some(c) = creator {
+            let mut slot = 0usize;
+            for (idx, slider) in c.0.sliders[sex].iter().enumerate() {
+                if slot >= self.bound_sliders.len() {
+                    break;
+                }
+                let (lo, hi) = slider.range;
+                if lo.is_finite() && hi.is_finite() && hi > lo {
+                    let label = if slider.label.trim().is_empty() {
+                        format!("Control {}", idx + 1)
+                    } else {
+                        slider.label.clone()
+                    };
+                    self.bound_sliders[slot] = Some((idx, label));
+                    slot += 1;
+                }
+            }
+        }
         let Some(race) = self.races.get(self.selected_race) else {
             return;
         };
-        let sex = usize::from(self.female);
         if let Some(rc) = creator.and_then(|c| c.0.catalogue.race(race.form_id)) {
             self.hair_options = rc.hairs[sex]
                 .iter()
@@ -320,6 +440,24 @@ impl OblivionChargenMenu {
         } else {
             self.hair_options.clear();
             self.eye_options.clear();
+        }
+        if !self.appearance_edited {
+            if let Some(base) = self
+                .base_look
+                .as_ref()
+                .filter(|l| l.race == race.form_id && l.female == self.female)
+            {
+                if let Some(hid) = base.hair {
+                    if let Some(pos) = self.hair_options.iter().position(|(id, _)| *id == hid) {
+                        self.hair_idx = pos;
+                    }
+                }
+                if let Some(eid) = base.eyes {
+                    if let Some(pos) = self.eye_options.iter().position(|(id, _)| *id == eid) {
+                        self.eye_idx = pos;
+                    }
+                }
+            }
         }
         if !self.hair_options.is_empty() {
             self.hair_idx %= self.hair_options.len();
@@ -335,7 +473,8 @@ impl OblivionChargenMenu {
 
     /// Writes the active RaceMenu appearance (race, sex, hair, hair color, eyes, FaceGen
     /// sliders, and name) immediately into `game` so the live 3D character portrait
-    /// rebuilds in real time for all 10 Oblivion races and both sexes.
+    /// rebuilds in real time. Preserves existing authored/preset looks and `head_parts`
+    /// when the selected `(race, female)` matches `base_look`.
     pub fn apply_live_appearance(
         &mut self,
         game: &mut Game<'_>,
@@ -345,50 +484,137 @@ impl OblivionChargenMenu {
             return;
         }
         self.sync_catalogue(creator);
+        if self.has_unresolved_race() {
+            return;
+        }
         let Some(race) = self.races.get(self.selected_race).cloned() else {
             return;
         };
         let sex = usize::from(self.female);
+        let matching_base = self
+            .base_look
+            .as_deref()
+            .filter(|l| l.race == race.form_id && l.female == self.female)
+            .cloned();
+
+        // Untouched acceptance / preview over an existing matching authored look: preserve
+        // it verbatim (including `head_parts` and authored FaceGen arrays).
+        if !self.appearance_edited {
+            if let Some(existing) = matching_base {
+                fnv_game::chargen::apply_look(game, existing);
+                game.player.race = Some(race.form_id);
+                game.player.female = Some(self.female);
+                game.extra.entry(FormId::PLAYER_REF).or_default().race = Some(race.form_id);
+                let trimmed = self.player_name.trim();
+                if !trimmed.is_empty() {
+                    game.player.name = Some(trimmed.to_string());
+                }
+                game.other.jip14.update_player_3d = true;
+                return;
+            }
+        }
+
+        let pad_f64 = |src: &[f32], len: usize| -> Vec<f64> {
+            let mut out = vec![0.0; len];
+            for (dst, &v) in out.iter_mut().zip(src.iter()) {
+                if v.is_finite() {
+                    *dst = f64::from(v);
+                }
+            }
+            out
+        };
+
+        let (mut own, preserved_head_parts, default_hair, default_hair_color, default_eyes) =
+            if let Some(base) = matching_base {
+                let fg = fnv_actor::records::FaceGen {
+                    fggs: pad_f64(&base.fggs, fnv_actor::oblivion_facegen::OBLIVION_FGGS_COUNT),
+                    fgga: pad_f64(&base.fgga, fnv_actor::oblivion_facegen::OBLIVION_FGGA_COUNT),
+                    fgts: pad_f64(&base.fgts, fnv_actor::oblivion_facegen::OBLIVION_FGTS_COUNT),
+                };
+                (fg, base.head_parts, base.hair, base.hair_color, base.eyes)
+            } else {
+                // Compute the immutable per-(race, sex) own-delta baseline from loaded data
+                // (exact cohort median or compatible paired `si.ctl` gender contrast; neutral
+                // zero when no evidence exists). NEVER copy `RACE.facegen` into `look` —
+                // `fnv_actor::resolve` adds `RACE.facegen` once at draw time.
+                let fresh = creator
+                    .map(|c| {
+                        fnv_actor::oblivion_facegen::default_oblivion_face_delta(
+                            &c.0.catalogue,
+                            race.form_id,
+                            self.female,
+                            c.0.gender.as_ref(),
+                        )
+                    })
+                    .unwrap_or_else(|| fnv_actor::records::FaceGen {
+                        fggs: vec![0.0; fnv_actor::oblivion_facegen::OBLIVION_FGGS_COUNT],
+                        fgga: vec![0.0; fnv_actor::oblivion_facegen::OBLIVION_FGGA_COUNT],
+                        fgts: vec![0.0; fnv_actor::oblivion_facegen::OBLIVION_FGTS_COUNT],
+                    });
+                self.base_look = Some(Box::new(fnv_game::chargen::Look {
+                    race: race.form_id,
+                    female: self.female,
+                    hair: None,
+                    hair_color: None,
+                    eyes: None,
+                    head_parts: Vec::new(),
+                    fggs: fresh.fggs.iter().map(|&v| v as f32).collect(),
+                    fgga: fresh.fgga.iter().map(|&v| v as f32).collect(),
+                    fgts: fresh.fgts.iter().map(|&v| v as f32).collect(),
+                }));
+                (fresh, Vec::new(), None, None, None)
+            };
+
         let hair = self
             .hair_options
             .get(self.hair_idx)
             .map(|(id, _)| *id)
+            .or(default_hair)
             .or_else(|| {
                 creator
                     .and_then(|c| c.0.catalogue.race(race.form_id))
                     .and_then(|rc| rc.default_hair[sex])
             });
-        let eyes = self.eye_options.get(self.eye_idx).map(|(id, _)| *id);
-        let hair_color = Some(
-            OBLIVION_HAIR_COLORS[self.hair_color_idx % OBLIVION_HAIR_COLORS.len()].0,
-        );
-        // Start from the ESM RACE FaceGen preset (`FGGS`/`FGGA`/`FGTS`) so each race keeps
-        // its authentic skin tone & facial geometry (e.g. golden Altmer, bronze Redguard),
-        // then layer the 6 interactive CharGen slider deltas on top.
-        let base_fg = creator
-            .and_then(|c| c.0.catalogue.race(race.form_id))
-            .and_then(|rc| rc.facegen[sex].as_ref());
-        let mut fggs = vec![0.0_f32; 50];
-        let mut fgga = vec![0.0_f32; 30];
-        let mut fgts = vec![0.0_f32; 50];
-        if let Some(fg) = base_fg {
-            for (dst, &src) in fggs.iter_mut().zip(fg.fggs.iter()) {
-                *dst = src as f32;
-            }
-            for (dst, &src) in fgga.iter_mut().zip(fg.fgga.iter()) {
-                *dst = src as f32;
-            }
-            for (dst, &src) in fgts.iter_mut().zip(fg.fgts.iter()) {
-                *dst = src as f32;
+        let eyes = self
+            .eye_options
+            .get(self.eye_idx)
+            .map(|(id, _)| *id)
+            .or(default_eyes);
+        let hair_color = default_hair_color.or_else(|| {
+            Some(OBLIVION_HAIR_COLORS[self.hair_color_idx % OBLIVION_HAIR_COLORS.len()].0)
+        });
+
+        // Apply non-zero interactive sliders strictly through the actual loaded controls
+        // bound in `self.bound_sliders` (never matching English group names; unsupported
+        // `None` slots stay disabled).
+        if let Some(c) = creator {
+            let race_fg = c
+                .0
+                .catalogue
+                .race(race.form_id)
+                .and_then(|rc| rc.facegen[sex].as_ref());
+            let sliders = &c.0.sliders[sex];
+            for (slot, &delta) in self.face_sliders.iter().enumerate() {
+                if !delta.is_finite() || delta.abs() <= 1e-6 {
+                    continue;
+                }
+                let Some((slider_idx, _)) = self.bound_sliders[slot].as_ref() else {
+                    continue;
+                };
+                let Some(slider) = sliders.get(*slider_idx) else {
+                    continue;
+                };
+                let (lo, hi) = slider.range;
+                if hi > lo && lo.is_finite() && hi.is_finite() {
+                    let cur = slider.value(&own, race_fg);
+                    let target = (cur + f64::from(delta) * 0.5 * (hi - lo)).clamp(lo, hi);
+                    slider.set(&mut own, race_fg, target);
+                }
             }
         }
-        fgts[0] += self.face_sliders[0] * 1.4; // Complexion / age texture
-        fgts[1] += self.face_sliders[1] * 1.4; // Skin tone
-        fggs[0] += self.face_sliders[0] * 0.9; // Age shape
-        fggs[4] += self.face_sliders[2] * 1.6; // Brow ridge
-        fggs[8] += self.face_sliders[3] * 1.6; // Jaw width
-        fggs[12] += self.face_sliders[4] * 1.6; // Nose bridge
-        fggs[16] += self.face_sliders[5] * 1.6; // Cheekbones
+        let fggs: Vec<f32> = own.fggs.iter().map(|&v| v as f32).collect();
+        let fgga: Vec<f32> = own.fgga.iter().map(|&v| v as f32).collect();
+        let fgts: Vec<f32> = own.fgts.iter().map(|&v| v as f32).collect();
 
         let look = fnv_game::chargen::Look {
             race: race.form_id,
@@ -396,7 +622,7 @@ impl OblivionChargenMenu {
             hair,
             hair_color,
             eyes,
-            head_parts: Vec::new(),
+            head_parts: preserved_head_parts,
             fggs,
             fgga,
             fgts,
@@ -451,17 +677,74 @@ impl OblivionChargenMenu {
                 let Some(race) = self.races.get(self.selected_race) else {
                     return Err("no race selected".into());
                 };
-                apply_race_menu(
-                    game,
-                    RaceSelection {
-                        race: race.form_id,
-                        base_attributes: race.base_attributes,
-                        magicka_bonus: race.magicka_bonus,
-                    },
-                )
-                .map_err(|e| e.to_string())?;
-                if self.female != game.actor_female(FormId::PLAYER_REF) {
-                    game.sex_change(FormId::PLAYER_REF, Some(self.female), false);
+                let (initial_race, initial_female) = self.initial_snapshot.as_ref().map_or_else(
+                    || (game.actor_race(FormId::PLAYER_REF), game.actor_female(FormId::PLAYER_REF)),
+                    |s| (s.actor_race, s.actor_female),
+                );
+                let unresolved = self.has_unresolved_race();
+                let race_changed = !unresolved && initial_race != Some(race.form_id);
+                let sex_changed = initial_female != self.female;
+                let missing_race_base = game.player.oblivion.is_some()
+                    && game.oblivion_scripts.race_base_attributes.is_none();
+                if !unresolved && (race_changed || sex_changed || missing_race_base) {
+                    if let Some(base_attributes) = race.attributes_for_sex(self.female) {
+                        let magicka_bonus = match race.magicka_bonus {
+                            Some(bonus) => bonus,
+                            // Preserve existing race Magicka bonus on a sex-only change; clear
+                            // it on a race switch so the old race's bonus never leaks while the
+                            // typed `RACE.SPLO` origin path owns the new race's abilities.
+                            None if !race_changed => game.oblivion_scripts.race_magicka_bonus(),
+                            None => 0.0,
+                        };
+                        apply_race_menu(
+                            game,
+                            RaceSelection {
+                                race: race.form_id,
+                                base_attributes,
+                                magicka_bonus,
+                            },
+                        )
+                        .map_err(|e| e.to_string())?;
+                    } else {
+                        // `RACE.ATTR` is absent: never invent placeholder attributes or overwrite
+                        // existing `race_base_attributes`. Update identity and any bonus delta only.
+                        if race_changed {
+                            if game.actor_race(FormId::PLAYER_REF) != Some(race.form_id) {
+                                if let Some(look) = game.player.look.as_mut() {
+                                    look.race = race.form_id;
+                                } else {
+                                    game.player.race = Some(race.form_id);
+                                }
+                                game.appearance_changes.push(
+                                    fnv_game::appearance::AppearanceChange {
+                                        actor: FormId::PLAYER_REF,
+                                        reset: false,
+                                    },
+                                );
+                            }
+                            game.extra.entry(FormId::PLAYER_REF).or_default().race =
+                                Some(race.form_id);
+                            game.oblivion_scripts
+                                .set_race_magicka_bonus(race.magicka_bonus.unwrap_or(0.0));
+                            if game.player.oblivion.is_some() {
+                                fnv_game::oblivion_chargen::recompute_oblivion_chargen_profile(
+                                    game,
+                                )
+                                .map_err(|e| e.to_string())?;
+                            }
+                        } else if let Some(bonus) = race.magicka_bonus {
+                            game.oblivion_scripts.set_race_magicka_bonus(bonus);
+                            if game.player.oblivion.is_some() {
+                                fnv_game::oblivion_chargen::recompute_oblivion_chargen_profile(
+                                    game,
+                                )
+                                .map_err(|e| e.to_string())?;
+                            }
+                        }
+                    }
+                    if self.female != game.actor_female(FormId::PLAYER_REF) {
+                        game.sex_change(FormId::PLAYER_REF, Some(self.female), false);
+                    }
                 }
                 let trimmed = self.player_name.trim();
                 if !trimmed.is_empty() {
@@ -507,9 +790,22 @@ impl OblivionChargenMenu {
         res
     }
 
-    /// Cancels the active Oblivion chargen menu without mutating `game`.
+    /// Cancels the active Oblivion chargen menu, restoring the pre-menu look and identity.
     pub fn cancel(&mut self, game: &mut Game<'_>) {
-        let _ = game;
+        if self.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu {
+            if let Some(snap) = &self.initial_snapshot {
+                game.player.look = snap.look.clone();
+                game.player.race = snap.race;
+                game.player.female = snap.female;
+                game.player.name = snap.name.clone();
+                if let Some(race) = snap.extra_race {
+                    game.extra.entry(FormId::PLAYER_REF).or_default().race = Some(race);
+                } else if let Some(extra) = game.extra.get_mut(&FormId::PLAYER_REF) {
+                    extra.race = None;
+                }
+                game.other.jip14.update_player_3d = true;
+            }
+        }
         self.last_error = None;
     }
 }
@@ -673,8 +969,21 @@ fn click_card(
 ) {
     if !nvf_assets::data::oblivion_game() || menus.answered { return; }
     let (Ok(&action), Some(mut script), Some(mut sim)) = (actions.get(click.entity), script, sim) else { return };
+    dispatch_oblivion_card_action(action, &mut menus, &mut script, &mut sim, creator.as_deref());
+}
+
+/// Dispatches an Oblivion chargen card action against the active menu and live game state.
+pub fn dispatch_oblivion_card_action(
+    action: CardAction,
+    menus: &mut ChargenMenus,
+    script: &mut ScriptState,
+    sim: &mut SimState,
+    creator_ref: Option<&crate::creator::CreatorData>,
+) {
+    if menus.answered {
+        return;
+    }
     let Some(OpenMenu::Oblivion(menu)) = menus.open.as_mut() else { return };
-    let creator_ref = creator.as_deref();
     let op = match action {
         CardAction::Accept => Op::Done,
         CardAction::Back => Op::Reset,
@@ -705,15 +1014,20 @@ fn click_card(
             if !menu.hair_options.is_empty() {
                 let len = menu.hair_options.len() as i32;
                 menu.hair_idx = (menu.hair_idx as i32 + delta).rem_euclid(len) as usize;
+                menu.appearance_edited = true;
             }
-            with_game(&mut script, &mut sim, |g| menu.apply_live_appearance(g, creator_ref));
+            with_game(script, sim, |g| menu.apply_live_appearance(g, creator_ref));
             menus.dirty = true;
             return;
         }
         CardAction::HairColor(idx) => {
             menu.editing_name = false;
             menu.hair_color_idx = idx % OBLIVION_HAIR_COLORS.len();
-            with_game(&mut script, &mut sim, |g| menu.apply_live_appearance(g, creator_ref));
+            if let Some(base) = menu.base_look.as_mut() {
+                base.hair_color = Some(OBLIVION_HAIR_COLORS[menu.hair_color_idx].0);
+            }
+            menu.appearance_edited = true;
+            with_game(script, sim, |g| menu.apply_live_appearance(g, creator_ref));
             menus.dirty = true;
             return;
         }
@@ -723,17 +1037,23 @@ fn click_card(
             if !menu.eye_options.is_empty() {
                 let len = menu.eye_options.len() as i32;
                 menu.eye_idx = (menu.eye_idx as i32 + delta).rem_euclid(len) as usize;
+                menu.appearance_edited = true;
             }
-            with_game(&mut script, &mut sim, |g| menu.apply_live_appearance(g, creator_ref));
+            with_game(script, sim, |g| menu.apply_live_appearance(g, creator_ref));
             menus.dirty = true;
             return;
         }
         CardAction::FaceSlider(idx, delta) => {
             menu.editing_name = false;
+            menu.sync_catalogue(creator_ref);
+            if !menu.slider_supported(idx) {
+                return;
+            }
             if let Some(slot) = menu.face_sliders.get_mut(idx) {
                 *slot = (*slot + f32::from(delta) * 0.2).clamp(-1.0, 1.0);
+                menu.appearance_edited = true;
             }
-            with_game(&mut script, &mut sim, |g| menu.apply_live_appearance(g, creator_ref));
+            with_game(script, sim, |g| menu.apply_live_appearance(g, creator_ref));
             menus.dirty = true;
             return;
         }
@@ -751,14 +1071,22 @@ fn click_card(
                 menu.hair_idx = (seed * 3 + 1) % menu.hair_options.len();
             }
             menu.hair_color_idx = (seed * 5 + 3) % OBLIVION_HAIR_COLORS.len();
+            if let Some(base) = menu.base_look.as_mut() {
+                base.hair_color = Some(OBLIVION_HAIR_COLORS[menu.hair_color_idx].0);
+            }
             if !menu.eye_options.is_empty() {
                 menu.eye_idx = (seed * 7 + 2) % menu.eye_options.len();
             }
-            for (i, s) in menu.face_sliders.iter_mut().enumerate() {
-                let h = ((seed.wrapping_add(i * 19) * 1103515245 + 12345) >> 16) % 11;
-                *s = ((h as f32) / 5.0 - 1.0).clamp(-1.0, 1.0);
+            for i in 0..menu.face_sliders.len() {
+                if menu.slider_supported(i) {
+                    let h = ((seed.wrapping_add(i * 19) * 1103515245 + 12345) >> 16) % 11;
+                    menu.face_sliders[i] = ((h as f32) / 5.0 - 1.0).clamp(-1.0, 1.0);
+                } else {
+                    menu.face_sliders[i] = 0.0;
+                }
             }
-            with_game(&mut script, &mut sim, |g| menu.apply_live_appearance(g, creator_ref));
+            menu.appearance_edited = true;
+            with_game(script, sim, |g| menu.apply_live_appearance(g, creator_ref));
             menus.dirty = true;
             return;
         }
@@ -771,9 +1099,12 @@ fn click_card(
                 match menu.kind {
                     OblivionMenuKind::RaceMenu => {
                         let next_race = i.min(menu.races.len().saturating_sub(1));
-                        if next_race != menu.selected_race {
+                        let was_unresolved = menu.has_unresolved_race();
+                        if next_race != menu.selected_race || was_unresolved {
                             menu.selected_race = next_race;
+                            menu.race_selected = true;
                             menu.face_sliders = [0.0; 6];
+                            menu.appearance_edited = true;
                             menu.sync_catalogue(creator_ref);
                             let sex = usize::from(menu.female);
                             let def_hair = menu
@@ -787,7 +1118,7 @@ fn click_card(
                             menu.eye_idx = 0;
                         }
                         menu.editing_name = false;
-                        with_game(&mut script, &mut sim, |g| menu.apply_live_appearance(g, creator_ref));
+                        with_game(script, sim, |g| menu.apply_live_appearance(g, creator_ref));
                         menus.dirty = true;
                         return;
                     }
@@ -800,7 +1131,7 @@ fn click_card(
             }
         }
     };
-    let _ = apply(&mut menus, &mut script, &mut sim, creator_ref, op, "pointer");
+    let _ = apply(menus, script, sim, creator_ref, op, "pointer");
 }
 
 /// A change asked for by keys, the pointer or the test aid.
@@ -888,6 +1219,60 @@ impl Plugin for ChargenPlugin {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChargenSet;
 
+/// Drains queued Oblivion `RaceMenu`/`ClassMenu`/`BirthsignMenu` requests from
+/// `Game::oblivion_scripts.menu_requests`, populating winning loaded races and controls
+/// from `CreatorData` and seeding an initial RaceMenu preview when no look exists yet.
+pub fn sync_oblivion_menu_requests(
+    st: &mut ChargenMenus,
+    script: &mut ScriptState,
+    sim: &mut SimState,
+    creator: Option<&crate::creator::CreatorData>,
+) -> bool {
+    let obl_open = matches!(st.open, Some(OpenMenu::Oblivion(_)));
+    if obl_open && st.answered {
+        st.open = None;
+        st.answered = false;
+        st.dirty = true;
+        st.generation = st.generation.wrapping_add(1);
+    }
+    if st.open.is_none() {
+        let queued = with_game(script, sim, |g| {
+            let idx = g.oblivion_scripts.menu_requests.iter().position(|s| {
+                matches!(
+                    fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(s),
+                    Some(
+                        fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu
+                            | fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu
+                            | fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu
+                    )
+                )
+            })?;
+            let raw = g.oblivion_scripts.menu_requests.remove(idx);
+            let kind = fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(&raw)?;
+            let mut menu = OblivionChargenMenu::open(kind, g);
+            menu.sync_catalogue(creator);
+            if kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu
+                && g.player.look.is_none()
+                && !menu.races.is_empty()
+                && !menu.has_unresolved_race()
+            {
+                menu.apply_live_appearance(g, creator);
+            }
+            Some(menu)
+        })
+        .flatten();
+        if let Some(menu) = queued {
+            info!("oblivion chargen: opened {:?}", menu.kind);
+            st.open = Some(OpenMenu::Oblivion(menu));
+            st.answered = false;
+            st.dirty = true;
+            st.generation = st.generation.wrapping_add(1);
+            return true;
+        }
+    }
+    matches!(st.open, Some(OpenMenu::Oblivion(_)))
+}
+
 fn sync(
     mut st: ResMut<ChargenMenus>,
     script: Option<ResMut<ScriptState>>,
@@ -904,42 +1289,7 @@ fn sync(
         if main_menu.is_some_and(|m| m.open) {
             return;
         }
-        let obl_open = matches!(st.open, Some(OpenMenu::Oblivion(_)));
-        if obl_open && st.answered {
-            st.open = None;
-            st.answered = false;
-            st.dirty = true;
-            st.generation = st.generation.wrapping_add(1);
-        }
-        if st.open.is_none() {
-            let queued = with_game(&mut script, &mut sim, |g| {
-                let idx = g.oblivion_scripts.menu_requests.iter().position(|s| {
-                    matches!(
-                        fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(s),
-                        Some(
-                            fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu
-                                | fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu
-                                | fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu
-                        )
-                    )
-                })?;
-                let raw = g.oblivion_scripts.menu_requests.remove(idx);
-                let kind = fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(&raw)?;
-                let mut menu = OblivionChargenMenu::open(kind, g);
-                menu.sync_catalogue(creator.as_deref());
-                Some(menu)
-            })
-            .flatten();
-            if let Some(menu) = queued {
-                info!("oblivion chargen: opened {:?}", menu.kind);
-                st.open = Some(OpenMenu::Oblivion(menu));
-                st.answered = false;
-                st.dirty = true;
-                st.generation = st.generation.wrapping_add(1);
-                return;
-            }
-        }
-        if matches!(st.open, Some(OpenMenu::Oblivion(_))) {
+        if sync_oblivion_menu_requests(&mut st, &mut script, &mut sim, creator.as_deref()) {
             return;
         }
     }
@@ -1371,6 +1721,8 @@ fn apply(st: &mut ChargenMenus, script: &mut ScriptState, sim: &mut SimState, cr
                 }
                 Op::Toggle if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => {
                     m.female = !m.female;
+                    m.face_sliders = [0.0; 6];
+                    m.appearance_edited = true;
                     with_game(script, sim, |g| m.apply_live_appearance(g, creator));
                     st.dirty = true;
                     Some(UiEvent::Focus)
@@ -1404,6 +1756,9 @@ fn apply(st: &mut ChargenMenus, script: &mut ScriptState, sim: &mut SimState, cr
                 Op::Step(delta) => {
                     m.step(delta);
                     if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu {
+                        m.race_selected = true;
+                        m.face_sliders = [0.0; 6];
+                        m.appearance_edited = true;
                         with_game(script, sim, |g| m.apply_live_appearance(g, creator));
                     }
                     st.dirty = true;
@@ -1418,7 +1773,13 @@ fn apply(st: &mut ChargenMenus, script: &mut ScriptState, sim: &mut SimState, cr
                 }
                 Op::Done => {
                     if m.kind == fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu {
-                        with_game(script, sim, |g| m.apply_live_appearance(g, creator));
+                        with_game(script, sim, |g| {
+                            if (m.appearance_edited || g.player.look.is_none())
+                                && !m.has_unresolved_race()
+                            {
+                                m.apply_live_appearance(g, creator);
+                            }
+                        });
                     }
                     let committed = with_game(script, sim, |g| m.commit(g)).unwrap_or(Err("no game".into()));
                     match committed {

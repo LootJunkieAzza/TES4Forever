@@ -459,7 +459,7 @@ mod tests {
     use fnv_sim::FormId;
 
     fn part(role: &str, form: u32, model: &str) -> Part {
-        Part { role: role.into(), form: FormId(form), model: model.into(), texture: None }
+        Part { role: role.into(), form: FormId(form), model: model.into(), texture: None, slots: 0 }
     }
 
     #[test]

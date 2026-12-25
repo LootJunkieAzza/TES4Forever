@@ -182,6 +182,61 @@ pub fn skin_normal_map(skin: bool, texture: &str, exists: impl Fn(&str) -> bool)
     exists(&fnv_vfs::texture_path(&normal)).then_some(normal)
 }
 
+/// Keep legacy texture-only keys stable and distinguish authored normal overrides.
+pub fn skin_texture_key(texture: &str, normal: Option<&str>) -> String {
+    let diffuse = fnv_vfs::normalize(texture);
+    match normal.map(fnv_vfs::normalize).filter(|n| !n.is_empty()) {
+        Some(path) => format!("{diffuse}|n:{path}"),
+        None => diffuse,
+    }
+}
+
+/// Resolve a paired normal through the same asset provider as the diffuse.
+pub fn paired_normal_map(vfs: &fnv_vfs::Vfs, skin: bool, texture: &str, normal: Option<&str>) -> Option<String> {
+    normal.filter(|n| !n.is_empty() && vfs.exists(&fnv_vfs::texture_path(n)))
+        .map(str::to_owned)
+        .or_else(|| skin_normal_map(skin, texture, |p| vfs.exists(p)))
+}
+
+/// Fill missing TES4 holster or drawn weapon mount sides from `resolve_fallback` when
+/// stance clips omit explicit `prn:` keys, while preserving deliberately identical authored
+/// parents (`holster_explicit && drawn_explicit`), never overriding an explicit key, and
+/// never accepting the `Weapon` node itself as a fallback mount on either side.
+pub fn weapon_mount_pair(
+    oblivion: bool,
+    holster: String,
+    drawn: String,
+    holster_explicit: bool,
+    drawn_explicit: bool,
+    has_bone: impl Fn(&str) -> bool,
+    resolve_fallback: impl FnOnce() -> Option<(Option<&'static str>, Option<&'static str>)>,
+) -> (String, String) {
+    if !oblivion || (holster_explicit && drawn_explicit) {
+        return (holster, drawn);
+    }
+    let Some((fallback_holster, fallback_drawn)) = resolve_fallback() else {
+        return (holster, drawn);
+    };
+    let valid_fallback = |b: &&str| !b.eq_ignore_ascii_case("Weapon") && has_bone(b);
+    let next_holster = if !holster_explicit {
+        fallback_holster
+            .filter(valid_fallback)
+            .map(str::to_owned)
+            .unwrap_or(holster)
+    } else {
+        holster
+    };
+    let next_drawn = if !drawn_explicit {
+        fallback_drawn
+            .filter(valid_fallback)
+            .map(str::to_owned)
+            .unwrap_or(drawn)
+    } else {
+        drawn
+    };
+    (next_holster, next_drawn)
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct PreparedPart {
     pub shapes: Vec<PartShape>,
@@ -962,7 +1017,19 @@ impl ActorCtx<'_, '_> {
     /// `texture` (a texture path; cached). A skin shape also takes the normal map that
     /// lies beside `texture` ([`skin_normal_map`]).
     pub fn material_with_texture(&mut self, path: &str, part: &PreparedPart, i: usize, texture: &str) -> Handle<NifMaterial> {
-        let key = (fnv_vfs::normalize(path), i, fnv_vfs::normalize(texture));
+        self.material_with_texture_and_normal(path, part, i, texture, None)
+    }
+
+    /// [design] Pair an explicit face normal with the diffuse texture when available.
+    pub fn material_with_texture_and_normal(
+        &mut self,
+        path: &str,
+        part: &PreparedPart,
+        i: usize,
+        texture: &str,
+        normal_override: Option<&str>,
+    ) -> Handle<NifMaterial> {
+        let key = (fnv_vfs::normalize(path), i, skin_texture_key(texture, normal_override));
         if let Some(m) = self.cache.materials.get(&key) {
             return m.clone();
         }
@@ -973,8 +1040,8 @@ impl ActorCtx<'_, '_> {
             props.textures.push(String::new());
         }
         props.textures[0] = texture.to_string();
-        let vfs = &self.models.data.vfs;
-        if let Some(normal) = skin_normal_map(s.is_skin(), texture, |p| vfs.exists(p)) {
+        let chosen_normal = paired_normal_map(&self.models.data.vfs, s.is_skin(), texture, normal_override);
+        if let Some(normal) = chosen_normal {
             if props.textures.len() < 2 {
                 props.textures.push(String::new());
             }

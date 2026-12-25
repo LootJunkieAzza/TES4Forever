@@ -559,6 +559,7 @@ pub(crate) mod tests {
             body: [vec![RacePart { index: 0, model: Some("bare.nif".into()), icon: None }], vec![]],
             default_hair: [None; 2], facegen: [None, None], name: None, playable: false,
             child: false, hairs: vec![], eyes: vec![], older: None, younger: None, voices: [None; 2],
+            base_attributes: None,
         });
         let pack = FormId(4);
         let armour = actors.armors.get_mut(&ARMOUR).unwrap();

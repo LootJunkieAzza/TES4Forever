@@ -61,6 +61,7 @@ fn fixture() -> (App, [[Entity; 5]; 2], [Entity; 2]) {
                 form: FormId(form),
                 model: String::new(),
                 texture: None,
+                slots: 0,
             };
             world
                 .spawn((

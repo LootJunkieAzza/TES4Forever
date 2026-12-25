@@ -960,9 +960,11 @@ fn indexed_rig_spawn_preserves_group_rig_and_unrelated_prepared_materials() {
     let nodes = authored
         .objects
         .iter()
-        .map(|o| RigNode {
+        .enumerate()
+        .map(|(i, o)| RigNode {
             name: o.name.clone(),
             parent: o.parent,
+            block: i,
             local: o.local,
             hidden: false,
             billboard: None,

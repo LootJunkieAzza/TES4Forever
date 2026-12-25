@@ -6,7 +6,7 @@
 
 use bevy::math::Affine3A;
 use bevy::prelude::*;
-use fnv_actor::weapon::{clip_path, mount_bones, sneak_clip_path, EquipClip, StanceFacts, WeaponAnim};
+use fnv_actor::weapon::{clip_path, resolve_mount_bones, sneak_clip_path, EquipClip, StanceFacts, WeaponAnim};
 use nvf_assets::actor::{bind_clip, ClipSource, PreparedPart, PreparedSkeleton, SpawnedActor};
 use nvf_assets::anim_play::{BlendPlayer, BoundClip, Layer};
 use nvf_play::combat::WeaponBroken;
@@ -321,6 +321,38 @@ pub struct Stance {
     pub sneak_facts: StanceFacts,
 }
 
+fn resolve_stance_mounts(
+    oblivion: bool,
+    no_weapon_node: bool,
+    skel: &PreparedSkeleton,
+    prefix: &str,
+    facts: &StanceFacts,
+    weapon_parent: &str,
+) -> (String, String) {
+    let resolved_mounts = resolve_mount_bones(facts, weapon_parent);
+    nvf_assets::actor::weapon_mount_pair(
+        oblivion && !no_weapon_node,
+        resolved_mounts.holster,
+        resolved_mounts.drawn,
+        resolved_mounts.holster_explicit,
+        resolved_mounts.drawn_explicit,
+        |name| skel.by_name.contains_key(name),
+        || {
+            let kind = oblivion_weapon_kind_for_prefix(prefix)?;
+            let h = oblivion_sheathe_mount(skel, kind, false);
+            let d = oblivion_sheathe_mount(skel, kind, true);
+            Some((
+                h.bone_index
+                    .map(|_| h.bone_name)
+                    .filter(|b| !b.eq_ignore_ascii_case(WEAPON_NODE)),
+                d.bone_index
+                    .map(|_| d.bone_name)
+                    .filter(|b| !b.eq_ignore_ascii_case(WEAPON_NODE)),
+            ))
+        },
+    )
+}
+
 impl Stance {
     /// The stance `prefix` for the skeleton at `skeleton` (archive path), or why not; also
     /// a report line.
@@ -366,7 +398,7 @@ impl Stance {
             }
         }
         let parent = skel.parents[weapon_node].and_then(|p| skel.names[p].clone()).unwrap_or_default();
-        let (holster, drawn) = mount_bones(&facts, &parent);
+        let (holster, drawn) = resolve_stance_mounts(oblivion, no_weapon_node, skel, prefix, &facts, &parent);
         let mut bones = HashMap::new();
         let names = facts.values().flat_map(|f| f.prn.iter().map(|(_, b)| b.clone())).chain([holster.clone(), drawn.clone()]);
         for n in names {
@@ -955,16 +987,26 @@ pub fn reparent(mut commands: Commands, mut q: Query<ReparentItem>, parents: Que
             w.parts_in_hand = Some(in_hand);
         }
         // Without a `Weapon` node the root stands in (`Stance::no_weapon_node`): it hangs
-        // from nothing, or the root would become its own bone's child.
-        let Some(p) = w.parent_node().filter(|_| !w.stance.no_weapon_node) else { continue };
+        // from nothing, or the root would become its own bone's child. Also refuse to
+        // reparent the `Weapon` node onto itself (e.g. from a clip key or mount fallback).
+        let Some(p) = w
+            .parent_node()
+            .filter(|&p| !w.stance.no_weapon_node && p != w.stance.weapon_node)
+        else {
+            continue;
+        };
         // Compared with where the node really hangs, not only with the bone the hold last
         // chose: a hold made for a weapon the actor swapped to starts out believing the
         // node hangs from its bind bone (the right hand) while the previous weapon's
         // holster left it on the hip, and a two-handed stance draws from the same hand it
         // holsters at, so the node was never moved and the weapon hung at the hip.
         let node = player.nodes[w.stance.weapon_node];
-        if p != w.parent || parents.get(node).map_or(true, |c| c.parent() != player.nodes[p]) {
-            commands.entity(player.nodes[p]).add_child(node);
+        let target = player.nodes[p];
+        if target == node {
+            continue;
+        }
+        if p != w.parent || parents.get(node).map_or(true, |c| c.parent() != target) {
+            commands.entity(target).add_child(node);
             w.parent = p;
         }
     }
@@ -1466,5 +1508,103 @@ mod tests {
         app.insert_resource(WantBlock(false));
         app.update();
         assert_eq!(*app.world().get::<Transform>(shape).unwrap(), base);
+    }
+
+    #[test]
+    fn resolve_stance_mounts_never_selects_weapon_node_as_fallback_and_reparent_guards_self() {
+        let make_skel = |by_name: HashMap<String, usize>| {
+            let count = by_name.values().copied().max().unwrap_or(0) + 1;
+            PreparedSkeleton {
+                names: vec![None; count],
+                parents: vec![None; count],
+                locals: vec![Transform::IDENTITY; count],
+                bind_world: vec![Affine3A::IDENTITY; count],
+                by_name,
+                bbx_half_width: None,
+            }
+        };
+
+        let no_prn = ClipFacts { duration: 0.4, blend_time: 0.1, prn: Vec::new(), switch: None };
+        let facts = StanceFacts::from([
+            (EquipClip::Holster, no_prn.clone()),
+            (EquipClip::Equip, no_prn.clone()),
+            (EquipClip::Aim, no_prn.clone()),
+            (EquipClip::Unequip, no_prn),
+        ]);
+
+        // With `WeaponHip` present, holster takes `WeaponHip` while drawn keeps `Bip01 R Hand`
+        // (never `Weapon`, even though `oblivion_sheathe_mount(..., true)` names `Weapon`).
+        let full = make_skel(HashMap::from([
+            ("Bip01 R Hand".to_string(), 1),
+            ("Weapon".to_string(), 2),
+            ("WeaponHip".to_string(), 3),
+        ]));
+        assert_eq!(
+            resolve_stance_mounts(true, false, &full, "1hm", &facts, "Bip01 R Hand"),
+            ("WeaponHip".to_string(), "Bip01 R Hand".to_string())
+        );
+
+        // Without `WeaponHip`, neither side accepts the `Weapon` fallback; both keep the parent.
+        let minimal = make_skel(HashMap::from([
+            ("Bip01 R Hand".to_string(), 1),
+            ("Weapon".to_string(), 2),
+        ]));
+        assert_eq!(
+            resolve_stance_mounts(true, false, &minimal, "1hm", &facts, "Bip01 R Hand"),
+            ("Bip01 R Hand".to_string(), "Bip01 R Hand".to_string())
+        );
+        assert_eq!(
+            resolve_stance_mounts(true, false, &minimal, "h2h", &facts, "Bip01 R Hand"),
+            ("Bip01 R Hand".to_string(), "Bip01 R Hand".to_string())
+        );
+
+        // Even if a hold explicitly resolves to `weapon_node`, `reparent` must not self-parent it.
+        let f = |bone: &str| ClipFacts {
+            duration: 0.5,
+            blend_time: 0.1,
+            prn: vec![(0.0, bone.to_string())],
+            switch: None,
+        };
+        let bad_facts = StanceFacts::from([
+            (EquipClip::Holster, f("Weapon")),
+            (EquipClip::Equip, f("Weapon")),
+            (EquipClip::Aim, f("Weapon")),
+            (EquipClip::Unequip, f("Weapon")),
+        ]);
+        let bad_stance = Arc::new(Stance {
+            prefix: "1hm".into(),
+            clips: BTreeMap::new(),
+            weapon_only: BTreeMap::new(),
+            sneak_facts: bad_facts.clone(),
+            facts: bad_facts,
+            holster: "Weapon".into(),
+            drawn: "Weapon".into(),
+            weapon_node: 2,
+            no_weapon_node: false,
+            bones: HashMap::from([("Weapon".to_string(), 2)]),
+            weapon_rest: None,
+            sneak_weapon_rest: None,
+            grip: None,
+            sneak_grip: None,
+            holstered_off: Vec::new(),
+            moves: Arc::default(),
+            folder: r"meshes\characters\_male".into(),
+            sneak: BTreeMap::new(),
+            sneak_weapon_only: BTreeMap::new(),
+        });
+        let mut app = App::new();
+        let nodes = vec![
+            app.world_mut().spawn_empty().id(),
+            app.world_mut().spawn_empty().id(),
+            app.world_mut().spawn_empty().id(),
+        ];
+        app.world_mut().entity_mut(nodes[1]).add_child(nodes[2]);
+        let mut hold = WeaponHold::new(bad_stance, false, 1);
+        hold.test = Some((1.0, 0.0));
+        let player = BlendPlayer::new(nodes.clone(), Arc::new(vec![Transform::IDENTITY; 3]));
+        app.world_mut().spawn((hold, player));
+        app.add_systems(Update, reparent);
+        app.update();
+        assert_eq!(app.world().get::<ChildOf>(nodes[2]).map(ChildOf::parent), Some(nodes[1]));
     }
 }
