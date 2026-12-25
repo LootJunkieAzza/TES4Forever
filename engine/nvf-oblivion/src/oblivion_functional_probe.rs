@@ -431,7 +431,7 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
     let obl_world_val = world
         .get_resource::<nvf_play::script::ScriptState>()
         .and_then(|s| s.rt.as_ref())
-        .map(|rt| serde_json::to_value(&rt.game.oblivion_world).unwrap_or(Value::Null))
+        .map(|rt| fnv_game::snapshot_serde::oblivion_world_to_value(&rt.game.oblivion_world).unwrap_or(Value::Null))
         .unwrap_or(Value::Null);
     let location = world
         .get_resource::<nvf_play::Location>()
@@ -518,7 +518,7 @@ pub fn compute_six_state_digests(world: &World) -> BTreeMap<&'static str, String
             quests.sort_unstable();
             json!({
                 "quests": quests,
-                "player_oblivion": rt.game.player.oblivion.as_ref().map(|o| serde_json::to_value(o).unwrap_or(Value::Null)),
+                "player_oblivion": rt.game.player.oblivion.as_ref().map(|o| fnv_game::snapshot_serde::oblivion_character_to_value(o).unwrap_or(Value::Null)),
             })
         })
         .unwrap_or(Value::Null);
