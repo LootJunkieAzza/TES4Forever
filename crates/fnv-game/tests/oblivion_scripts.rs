@@ -577,3 +577,103 @@ fn fnv_mode_keeps_w3_3_collisions_unmodified() {
     let _ = g.call_function(&test_ctx(0x10F0), &[ArgValue::Value(Value::Ref(0x5678))]);
     assert!(g.oblivion_scripts.is_empty(), "FNV mode must not mutate OblivionScriptState!");
 }
+
+fn check_scripted_menu(opcode: u16, request: &str) {
+    let (data, forms, refs) = synthetic_game_data(true);
+    let world = World::new(&forms, &refs, SimConfig::default());
+    let mut g = Game::new(&data, world, GameConfig::default());
+    g.call_function(&test_ctx(opcode), &[]);
+    assert!(g.in_menu(), "{request} did not pause GameMode");
+    assert_eq!(g.oblivion_scripts.menu_requests, [request]);
+    assert!(g.close_menu().is_some());
+    assert!(!g.in_menu());
+}
+
+#[test]
+fn scripted_chargen_race() {
+    check_scripted_menu(0x10da, "RaceMenu");
+}
+
+#[test]
+fn scripted_chargen_class() {
+    assert_eq!(fnv_game::game::menus::OBL_CLASS, 0xE002);
+    check_scripted_menu(obl::OP_SHOW_CLASS_MENU, "ClassMenu");
+}
+
+#[test]
+fn scripted_chargen_birthsign() {
+    assert_eq!(fnv_game::game::menus::OBL_BIRTHSIGN, 0xE003);
+    check_scripted_menu(obl::OP_SHOW_BIRTHSIGN_MENU, "BirthsignMenu");
+}
+
+#[test]
+fn scripted_chargen_choices_require_a_reply_and_consume_it_once() {
+    let (data, forms, refs) = synthetic_game_data(true);
+    let world = World::new(&forms, &refs, SimConfig::default());
+    let mut g = Game::new(&data, world, GameConfig::default());
+    let args = [
+        ArgValue::Str("Choose a prism".into()),
+        ArgValue::Vars(vec![]),
+        ArgValue::Str("Quartz".into()),
+        ArgValue::Str("Jade".into()),
+    ];
+    let poll = test_ctx(0x101f);
+    for answer in [0, 1] {
+        g.call_function(&test_ctx(obl::OP_MESSAGE_BOX), &args);
+        assert!(g.front_box_state().is_some_and(|b| b.waiting()));
+        assert_eq!(g.call_function(&poll, &[]), Value::Num(-1.0));
+        assert_eq!(g.close_menu(), None);
+        assert!(g.front_box_state().is_some_and(|b| b.waiting()));
+        g.set_front_box_button(answer).unwrap();
+        let _ = g.set_front_box_button(1 - answer);
+        assert!(g.close_menu().is_some());
+        assert_eq!(g.call_function(&poll, &[]), Value::Num(answer as f64));
+        assert_eq!(g.call_function(&poll, &[]), Value::Num(-1.0));
+    }
+}
+
+#[test]
+fn disposition_uses_the_listener_only_for_an_omitted_tes4_operand() {
+    for tes4 in [true, false] {
+        let (data, forms, refs) = synthetic_game_data(tes4);
+        let mut game = Game::new(&data, World::new(&forms, &refs, Default::default()), Default::default());
+        let speaker = FormId(8461);
+        let listener = FormId(8462);
+        let other = FormId(8463);
+        let saved = &mut game.extra.entry(speaker).or_default().dispositions;
+        saved.insert(listener, 71.);
+        saved.insert(other, 27.);
+        let mut check = |arg: Option<FormId>, target, expected| {
+            let c = Condition {
+                cmp: Cmp::Eq, or: false, run_on: RunOn::Subject, function: 76,
+                params: arg.into_iter().map(|id| ArgValue::Value(Value::Ref(id.0))).collect(),
+                rhs: Operand::Value(expected),
+            };
+            game.conditions_pass(&[c], Some(speaker), target, "listener")
+        };
+        assert!(check(Some(other), Some(listener), 27.));
+        for arg in [None, Some(FormId(0))] {
+            assert_eq!(check(arg, Some(listener), 71.), tes4);
+            assert!(!check(arg, None, 71.));
+        }
+    }
+}
+
+#[test]
+fn tes4_message_formatting_leaves_choice_labels_alone() {
+    let (data, forms, refs) = synthetic_game_data(true);
+    let mut game = Game::new(&data, World::new(&forms, &refs, Default::default()), Default::default());
+    for opcode in [obl::OP_MESSAGE, obl::OP_MESSAGE_BOX] {
+        game.call_function(&test_ctx(opcode), &[
+            ArgValue::Str("Indice %.2f".into()),
+            ArgValue::Vars(vec![Value::Num(2.75)]),
+            ArgValue::Str("A %".into()),
+            ArgValue::Str("B".into()),
+        ]);
+        let message = game.oblivion_scripts.messages.last().unwrap();
+        assert_eq!(message.text, "Indice 2.75");
+        if message.is_box {
+            assert_eq!(message.buttons, ["A %", "B"]);
+        }
+    }
+}

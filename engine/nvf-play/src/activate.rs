@@ -72,13 +72,11 @@ pub enum OblivionActivateKind {
     Flora,
     Bed,
     Horse,
-    WelkyndStone,
-    VarlaStone,
     Pickpocket,
 }
 
 /// Bevy message emitted by [`activate`] when the player activates an Oblivion-specific
-/// interactable (a plant, a bed, a horse, one of the two reserved stones, or a
+/// interactable (a plant, a bed, a horse, or a
 /// pickpocket target). Never emitted for New Vegas.
 #[derive(Message, Debug, Clone, PartialEq, Eq)]
 pub struct OblivionActivateEvent {
@@ -97,6 +95,8 @@ fn is_oblivion_horse_base(game: Option<&fnv_game::Game>, base_id: FormId) -> boo
 
 /// Classifies an activation target into an [`OblivionActivateKind`].
 /// Always returns `None` outside Native Oblivion mode (`!oblivion_game()`).
+/// Generic `ACTI` records always return `None` so activation delivers directly to the
+/// winning `OnActivate` script (`script_activate_by_hand`).
 pub fn classify_oblivion_target(
     sim: &SimState,
     game: Option<&fnv_game::Game>,
@@ -106,6 +106,15 @@ pub fn classify_oblivion_target(
     if !nvf_assets::data::oblivion_game() {
         return None;
     }
+    classify_oblivion_target_inner(sim, game, form_id, action)
+}
+
+fn classify_oblivion_target_inner(
+    sim: &SimState,
+    game: Option<&fnv_game::Game>,
+    form_id: u32,
+    action: &Action,
+) -> Option<OblivionActivateKind> {
     if *action == Action::Steal {
         return Some(OblivionActivateKind::Pickpocket);
     }
@@ -113,12 +122,6 @@ pub fn classify_oblivion_target(
     let sig = sim.forms.sig(base_id);
     if sig == Some(*b"FLOR") {
         return Some(OblivionActivateKind::Flora);
-    }
-    if base_id == fnv_game::oblivion_chargen::MISC_WELKYND_STONE {
-        return Some(OblivionActivateKind::WelkyndStone);
-    }
-    if base_id == fnv_game::oblivion_chargen::MISC_VARLA_STONE {
-        return Some(OblivionActivateKind::VarlaStone);
     }
     if sig == Some(*b"FURN")
         && game.is_some_and(|g| {
@@ -1559,8 +1562,8 @@ pub(crate) fn activate(
         info!("activate 0x{:08X} {}: nothing to do (an inaccessible door)", t.form_id, t.name);
         return;
     }
-    // Oblivion interactable dispatch (plants, horses, the two reserved stones, beds).
-    // Gated on `nvf_assets::data::oblivion_game()`, so New Vegas is untouched.
+    // Oblivion interactable dispatch (plants, horses, beds).
+    // Scripted doors and generic activators continue to the normal activation path.
     if nvf_assets::data::oblivion_game() {
         let game_ref = script.as_deref().and_then(|s| s.rt.as_ref()).map(|rt| &rt.game);
         if let Some(kind) = classify_oblivion_target(&sim, game_ref, t.form_id, &t.action) {
@@ -2073,11 +2076,4 @@ mod guest_talk_tests {
 }
 
 #[cfg(test)]
-mod oblivion_activate_tests {
-    
-
-    #[test]
-    fn oblivion_classifier_edids_and_horses() {
-        assert!(!nvf_assets::data::oblivion_game());
-    }
-}
+mod gate_tests;

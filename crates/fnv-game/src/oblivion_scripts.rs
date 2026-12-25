@@ -722,6 +722,20 @@ fn pay_fine(g: &mut Game, thief: bool) {
     }
 }
 
+/// Formats an Oblivion `Message` / `MessageBox` string by substituting `ArgValue::Vars`
+/// into printf-style specifiers (`%.0f`, `%.2f`, etc.) so notices never render raw `%.0f`.
+pub fn format_oblivion_script_text(args: &[ArgValue]) -> String {
+    let raw = arg_str(args, 0);
+    let Some(ArgValue::Vars(vars)) = args.get(1) else {
+        return raw;
+    };
+    if vars.is_empty() || !raw.contains('%') {
+        return raw;
+    }
+    let nums: Vec<f64> = vars.iter().map(|v| v.num()).collect();
+    crate::functions::misc::format_message(&raw, &nums).unwrap_or(raw)
+}
+
 /// Evaluates Oblivion-specific `CTDA` / `CTDT` condition indices.
 /// Returns `Some(value)` when handled by the Oblivion overlay, `None` to fall through
 /// to shared FNV/TES4 condition evaluation.
@@ -730,6 +744,14 @@ pub(crate) fn condition_value(g: &mut Game, c: &Condition, on: Option<FormId>, _
         return None;
     }
     match c.function {
+        // [observed: GOG GOTY Deluxe v1.2.0416 Oblivion.esm, read-only Python
+        // GRUP walker over INFO CTDA/CTDT, function 76 at +8] Null first refs at +12.
+        // Recheck e.g. fnvtool esm decode Oblivion.esm --schema schemas/oblivion --formid 0018B2DE.
+        // [design] An omitted TES4 dialogue operand uses the current listener.
+        // Explicit references continue through the shared function dispatcher.
+        76 if matches!(c.params.first(), None | Some(ArgValue::Value(Value::Ref(0)))) => {
+            on.zip(g.condition_target).map(|(actor, listener)| effective_disposition(g, actor, listener))
+        }
         op::CTDA_GET_DISEASE => Some(is_diseased(g, on)),
         op::CTDA_GET_VAMPIRE => Some(is_vampire_actor(g, on)),
         op::CTDA_GET_CLOTHING_VALUE => Some(clothing_value(g, on)),
@@ -777,7 +799,7 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
     let subject = ctx.on.or(ctx.self_ref);
     match ctx.opcode {
         op::OP_MESSAGE_BOX => {
-            let text = arg_str(args, 0);
+            let text = format_oblivion_script_text(args);
             // args[1] is ArgValue::Vars(format_vars); args[2..] are literal button strings.
             let buttons: Vec<String> = args
                 .iter()
@@ -835,7 +857,7 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             Some(Ok(Value::ZERO))
         }
         op::OP_MESSAGE | op::OP_ESSENTIAL_DEATH_RELOAD => {
-            let text = arg_str(args, 0);
+            let text = format_oblivion_script_text(args);
             let owner = MessageBox::owner_of(ctx.inst, &ctx.unit);
             g.oblivion_scripts.messages.push(OblivionMessage {
                 text: text.clone(),
@@ -854,10 +876,12 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             Some(Ok(Value::ZERO))
         }
         op::OP_SHOW_CLASS_MENU => {
+            g.open_menu(crate::game::menus::OBL_CLASS);
             g.oblivion_scripts.menu_requests.push("ClassMenu".into());
             Some(Ok(Value::ZERO))
         }
         op::OP_SHOW_BIRTHSIGN_MENU => {
+            g.open_menu(crate::game::menus::OBL_BIRTHSIGN);
             g.oblivion_scripts.menu_requests.push("BirthsignMenu".into());
             Some(Ok(Value::ZERO))
         }

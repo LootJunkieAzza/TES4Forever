@@ -106,9 +106,6 @@ impl OpenMenu {
     }
 }
 
-/// Canonical TES4 class entry populated from winning `CLAS` records (or the
-/// 21 standard Oblivion classes when no plugin record is present).
-/// [documented: UESP Oblivion:Classes]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OblivionClassEntry {
     pub form_id: Option<FormId>,
@@ -118,18 +115,20 @@ pub struct OblivionClassEntry {
     pub major_skills: [fnv_game::oblivion_rpg::OblivionSkill; 7],
 }
 
-/// A race offered at character creation: a `RACE` record of the load order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OblivionRaceEntry {
+    pub description: String,
+    pub female_attributes: [u8; 8],
     pub form_id: FormId,
     pub name: String,
     pub base_attributes: [u8; 8],
     pub magicka_bonus: f32,
 }
 
-/// A birthsign offered at character creation: a `BSGN` record of the load order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OblivionBirthsignEntry {
+    pub description: String,
+    pub icon: Option<String>,
     pub form_id: FormId,
     pub name: String,
     pub magicka_bonus: f32,
@@ -232,31 +231,41 @@ pub struct OblivionChargenMenu {
 }
 
 impl OblivionChargenMenu {
-    const CODE_RACE: u16 = 0xE001;
-    const CODE_CLASS: u16 = 0xE002;
-    const CODE_BIRTHSIGN: u16 = 0xE003;
 
     pub fn menu_code(&self) -> u16 {
         use fnv_game::oblivion_chargen::OblivionMenuKind;
         match self.kind {
-            OblivionMenuKind::RaceMenu => Self::CODE_RACE,
-            OblivionMenuKind::ClassMenu => Self::CODE_CLASS,
-            OblivionMenuKind::BirthsignMenu => Self::CODE_BIRTHSIGN,
-            _ => Self::CODE_RACE,
+            OblivionMenuKind::RaceMenu => menus::RACE,
+            OblivionMenuKind::ClassMenu => menus::OBL_CLASS,
+            OblivionMenuKind::BirthsignMenu => menus::OBL_BIRTHSIGN,
+            _ => menus::RACE,
         }
     }
 
     pub fn open(kind: fnv_game::oblivion_chargen::OblivionMenuKind, game: &Game<'_>) -> Self {
-        let races = canonical_oblivion_races();
-        let mut classes = canonical_oblivion_classes();
-        // Resolve real built-in `CLAS` FormIDs from loaded game data so `GetPCIsClass`
-        // and reopening the class menu match authentic records without hardcoding IDs.
-        for cls in &mut classes {
-            if cls.form_id.is_none() {
-                cls.form_id = game.data.class_by_name(&cls.name);
-            }
-        }
-        let birthsigns = canonical_oblivion_birthsigns();
+        let records = &game.chargen_records;
+        let races: Vec<_> = records.races.values().map(|r| OblivionRaceEntry {
+            form_id: r.id,
+            name: r.name.clone(),
+            description: r.description.clone(),
+            base_attributes: r.attributes[0],
+            female_attributes: r.attributes[1],
+            magicka_bonus: records.magicka(&r.spells),
+        }).collect();
+        let classes: Vec<_> = records.classes.values().map(|c| OblivionClassEntry {
+            form_id: Some(c.form_id),
+            name: c.name.clone(),
+            specialization: c.specialization,
+            favored_attributes: c.primary_attributes,
+            major_skills: c.major_skills,
+        }).collect();
+        let birthsigns: Vec<_> = records.signs.values().map(|s| OblivionBirthsignEntry {
+            form_id: s.form_id,
+            name: s.name.clone(),
+            description: s.description.clone(),
+            icon: s.icon.as_deref().map(fnv_game::oblivion_magic::resolve_icon_vfs_path),
+            magicka_bonus: records.magicka(&s.spells),
+        }).collect();
         let current_race = game
             .actor_race(FormId::PLAYER_REF)
             .or_else(|| game.extra.get(&FormId::PLAYER_REF).and_then(|e| e.race));
@@ -278,7 +287,7 @@ impl OblivionChargenMenu {
             .and_then(|fid| birthsigns.iter().position(|b| b.form_id == fid))
             .unwrap_or(0);
         Self {
-            player_name: game.player.name.clone().unwrap_or_else(|| "Prisoner".into()),
+            player_name: game.player.name.clone().unwrap_or_default(),
             female: game.actor_female(FormId::PLAYER_REF),
             kind,
             races,
@@ -362,25 +371,20 @@ impl OblivionChargenMenu {
         let hair_color = Some(
             OBLIVION_HAIR_COLORS[self.hair_color_idx % OBLIVION_HAIR_COLORS.len()].0,
         );
-        // Start from the ESM RACE FaceGen preset (`FGGS`/`FGGA`/`FGTS`) so each race keeps
-        // its authentic skin tone & facial geometry (e.g. golden Altmer, bronze Redguard),
-        // then layer the 6 interactive CharGen slider deltas on top.
         let base_fg = creator
-            .and_then(|c| c.0.catalogue.race(race.form_id))
-            .and_then(|rc| rc.facegen[sex].as_ref());
+            .map(|c| crate::creator::model::authored_face_delta(&c.0.catalogue, race.form_id, self.female))
+            .unwrap_or_default();
         let mut fggs = vec![0.0_f32; 50];
         let mut fgga = vec![0.0_f32; 30];
         let mut fgts = vec![0.0_f32; 50];
-        if let Some(fg) = base_fg {
-            for (dst, &src) in fggs.iter_mut().zip(fg.fggs.iter()) {
-                *dst = src as f32;
-            }
-            for (dst, &src) in fgga.iter_mut().zip(fg.fgga.iter()) {
-                *dst = src as f32;
-            }
-            for (dst, &src) in fgts.iter_mut().zip(fg.fgts.iter()) {
-                *dst = src as f32;
-            }
+        for (dst, &src) in fggs.iter_mut().zip(base_fg.fggs.iter()) {
+            *dst = src as f32;
+        }
+        for (dst, &src) in fgga.iter_mut().zip(base_fg.fgga.iter()) {
+            *dst = src as f32;
+        }
+        for (dst, &src) in fgts.iter_mut().zip(base_fg.fgts.iter()) {
+            *dst = src as f32;
         }
         fgts[0] += self.face_sliders[0] * 1.4; // Complexion / age texture
         fgts[1] += self.face_sliders[1] * 1.4; // Skin tone
@@ -440,13 +444,14 @@ impl OblivionChargenMenu {
         self.custom_class = Some(sel);
     }
 
-    /// Commits the active Oblivion chargen choice into `game`.
+    /// Commit a selection and release the script menu on success.
     /// Returns `Ok(true)` when the menu should close, or `Err(msg)` on validation failure.
     pub fn commit(&mut self, game: &mut Game<'_>) -> Result<bool, String> {
         use fnv_game::oblivion_chargen::{
-            apply_birthsign_menu, apply_class_menu, apply_race_menu, ClassSelection, RaceSelection,
+            apply_birthsign_menu, apply_class_menu, apply_race_menu,
+            ClassSelection, RaceSelection,
         };
-        let res = match self.kind {
+        let res: Result<bool, String> = match self.kind {
             fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu => {
                 let Some(race) = self.races.get(self.selected_race) else {
                     return Err("no race selected".into());
@@ -455,7 +460,7 @@ impl OblivionChargenMenu {
                     game,
                     RaceSelection {
                         race: race.form_id,
-                        base_attributes: race.base_attributes,
+                        base_attributes: if self.female { race.female_attributes } else { race.base_attributes },
                         magicka_bonus: race.magicka_bonus,
                     },
                 )
@@ -503,21 +508,27 @@ impl OblivionChargenMenu {
             }
             _ => Ok(true),
         };
+        if matches!(res, Ok(true)) {
+            self.close_script_menu(game);
+        }
         self.last_error = res.as_ref().err().cloned();
         res
     }
 
-    /// Cancels the active Oblivion chargen menu without mutating `game`.
+    fn close_script_menu(&self, game: &mut Game<'_>) {
+        if game.is_oblivion() && game.open_menu_code() == Some(self.menu_code()) {
+            game.close_menu();
+        }
+    }
+
     pub fn cancel(&mut self, game: &mut Game<'_>) {
-        let _ = game;
+        self.close_script_menu(game);
         self.last_error = None;
     }
 }
 
-// The three lists below were tables of the game's own records written into the code (the
-// races' names and attributes, the birthsigns' names and bonuses, the 21 classes). They
-// are empty until they are built from the load order's `RACE`, `BSGN` and `CLAS` records
-// (#28, #15): until then Oblivion's character creation offers nothing to choose.
+// Compatibility for callers without a game session. Scripted menus read
+// their catalogues from the active load order in OblivionChargenMenu::open.
 
 /// The races a new character may be. Empty: see the note above.
 pub fn canonical_oblivion_races() -> Vec<OblivionRaceEntry> {
@@ -888,6 +899,17 @@ impl Plugin for ChargenPlugin {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChargenSet;
 
+pub(crate) fn take_chargen_request(game: &mut Game<'_>) -> Option<OblivionChargenMenu> {
+    use fnv_game::oblivion_chargen::OblivionMenuKind as Kind;
+    let requests = &mut game.oblivion_scripts.menu_requests;
+    let (idx, kind) = requests.iter().enumerate().find_map(|(idx, name)| {
+        let kind = Kind::from_request_name(name)?;
+        matches!(kind, Kind::RaceMenu | Kind::ClassMenu | Kind::BirthsignMenu).then_some((idx, kind))
+    })?;
+    requests.remove(idx);
+    Some(OblivionChargenMenu::open(kind, game))
+}
+
 fn sync(
     mut st: ResMut<ChargenMenus>,
     script: Option<ResMut<ScriptState>>,
@@ -897,9 +919,6 @@ fn sync(
     main_menu: Option<Res<crate::main_menu::MainMenu>>,
 ) {
     let (Some(mut script), Some(mut sim)) = (script, sim) else { return };
-    // Native Oblivion typed menu queue (`fnv_game::oblivion_chargen`): RaceMenu,
-    // ClassMenu and BirthsignMenu consume straight from
-    // `Game::oblivion_scripts.menu_requests` (SpellMaking/Enchantment are forwarded in `nvf_oblivion`).
     if nvf_assets::data::oblivion_game() {
         if main_menu.is_some_and(|m| m.open) {
             return;
@@ -913,19 +932,7 @@ fn sync(
         }
         if st.open.is_none() {
             let queued = with_game(&mut script, &mut sim, |g| {
-                let idx = g.oblivion_scripts.menu_requests.iter().position(|s| {
-                    matches!(
-                        fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(s),
-                        Some(
-                            fnv_game::oblivion_chargen::OblivionMenuKind::RaceMenu
-                                | fnv_game::oblivion_chargen::OblivionMenuKind::ClassMenu
-                                | fnv_game::oblivion_chargen::OblivionMenuKind::BirthsignMenu
-                        )
-                    )
-                })?;
-                let raw = g.oblivion_scripts.menu_requests.remove(idx);
-                let kind = fnv_game::oblivion_chargen::OblivionMenuKind::from_request_name(&raw)?;
-                let mut menu = OblivionChargenMenu::open(kind, g);
+                let mut menu = take_chargen_request(g)?;
                 menu.sync_catalogue(creator.as_deref());
                 Some(menu)
             })

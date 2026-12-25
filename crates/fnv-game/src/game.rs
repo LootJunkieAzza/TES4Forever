@@ -1582,6 +1582,10 @@ pub mod menus {
     pub const MESSAGE: u16 = 1001;
     /// The race menu (ShowRaceMenu) [observed: layer5-captures.md §10.3].
     pub const RACE: u16 = 1036;
+    /// [design] Private TES4 chargen dispatch codes shared with the play UI.
+    /// These do not claim native MenuMode numbers.
+    pub const OBL_CLASS: u16 = 0xE002;
+    pub const OBL_BIRTHSIGN: u16 = 0xE003;
     /// The tag-skill menu (SetTagSkills).
     pub const TAG_SKILLS: u16 = 1048;
     /// The name menu (GetPlayerName).
@@ -2419,6 +2423,8 @@ pub struct Game<'a> {
     /// Runtime state for Oblivion-only OBScript commands (`crate::oblivion_scripts`).
     /// Always empty for Fallout: New Vegas / TTW.
     pub oblivion_scripts: crate::oblivion_scripts::OblivionScriptState,
+    /// Rebuilt from winning records, never persisted in saves.
+    pub chargen_records: crate::oblivion_chargen::ChargenRecords,
     /// Canonical persistent Oblivion world/DLC/guild/vampirism/flora/crime/horse state.
     /// Always default/empty for Fallout: New Vegas / TTW.
     pub oblivion_world: OblivionWorldState,
@@ -4320,6 +4326,7 @@ impl<'a> Game<'a> {
             difficulty_request: None,
             tweaks,
             oblivion_scripts: Default::default(),
+            chargen_records: Default::default(),
             oblivion_world: Default::default(),
             light_campfires: false,
             combat_requests: Vec::new(),
@@ -4828,6 +4835,11 @@ impl<'a> Game<'a> {
             self.emit(EventKind::QuestStopped { quest: q });
             self.quest_event(q, false);
         }
+        if self.is_oblivion() {
+            // An Oblivion quest that stops can no longer run its unlock dialogue/script;
+            // release only holds owned by `q` so sibling quests/objects stay intact [design].
+            self.player.release_quest_holds(&mut self.story_locked, q);
+        }
         true
     }
 
@@ -4915,20 +4927,47 @@ impl<'a> Game<'a> {
                         } else {
                             format!("Quest Updated: {log}")
                         };
+                        // [design] Keep the journal acknowledgement separate from script
+                        // choices. Auto-OK and nonmodal sessions use the corner notice.
+                        // "Continue" is engine UI wording (oblivion-chargen-menus.md).
+                        let show_modal = self.cfg.modal_message_boxes && !self.cfg.answer_ok_boxes;
                         self.oblivion_scripts.messages.push(
                             crate::oblivion_scripts::OblivionMessage {
                                 text: banner.clone(),
-                                buttons: Vec::new(),
-                                is_box: false,
-                                owner: format!("quest:{q}"),
+                                buttons: if show_modal { vec!["Continue".into()] } else { Vec::new() },
+                                is_box: show_modal,
+                                owner: format!("journal:{q}"),
                             },
                         );
-                        self.queue_corner_message(&banner, "", 5.0);
-                        self.emit(EventKind::NoteShown {
-                            text: banner,
-                            icon: None,
-                            seconds: 5.0,
-                        });
+                        if show_modal {
+                            let labels = vec!["Continue".to_string()];
+                            let state = MessageBox {
+                                message: FormId(0),
+                                buttons: 1,
+                                pressed: None,
+                                owner: Some(format!("journal:{q}")),
+                                hidden: Vec::new(),
+                            };
+                            self.emit(EventKind::MessageShown {
+                                message: FormId(0),
+                                text: Some(banner.clone()),
+                                buttons: labels.clone(),
+                                hidden: Vec::new(),
+                            });
+                            self.enqueue_box(
+                                FormId(0),
+                                1,
+                                Some(FormlessBox { state, labels }),
+                                None,
+                            );
+                        } else {
+                            self.queue_corner_message(&banner, "", 5.0);
+                            self.emit(EventKind::NoteShown {
+                                text: banner,
+                                icon: None,
+                                seconds: 5.0,
+                            });
+                        }
                     }
                 }
             }
@@ -4940,6 +4979,9 @@ impl<'a> Game<'a> {
                 self.coop_rewards.stage = outer;
             }
             if e.flags & STAGE_COMPLETE != 0 {
+                if self.is_oblivion() {
+                    self.player.release_quest_holds(&mut self.story_locked, q);
+                }
                 let s = self.quest(q);
                 if !s.completed {
                     s.completed = true;
@@ -4964,6 +5006,9 @@ impl<'a> Game<'a> {
                 s.completed = true;
                 if first {
                     self.emit(EventKind::QuestFailed { quest: q });
+                }
+                if self.is_oblivion() {
+                    self.player.release_quest_holds(&mut self.story_locked, q);
                 }
             }
         }
@@ -8527,7 +8572,9 @@ impl<'a> Game<'a> {
                 }
                 if let Some(callback) = self.queued_box_callbacks.remove(&q.serial) {
                     self.answered_box_callbacks.push((callback, button));
-                } else {
+                } else if !boxed.state.owner.as_deref().is_some_and(|o| o.starts_with("journal:")) {
+                    // Journal acknowledgement boxes are UI-only and never populate a
+                    // script's GetButtonPressed reply slot (or persist in saves).
                     self.unread_box_replies.insert(q.serial, BoxReply { owner: boxed.state.owner.clone(), button });
                 }
             } else if let Some(m) = self.message_box.as_mut() {
@@ -8720,6 +8767,14 @@ impl<'a> Game<'a> {
     }
 
     pub fn close_menu(&mut self) -> Option<u16> {
+        // [design] Keep an unanswered TES4 script choice and its owner together.
+        // Explicit queue removal during teardown uses close_menu_impl(false).
+        if self.menu == Some(menus::MESSAGE) && self.is_oblivion()
+            && self.front_box().is_some_and(|q| q.formless.is_some())
+            && self.front_box_state().is_some_and(|state| state.waiting() && state.buttons > 1)
+        {
+            return None;
+        }
         self.close_menu_impl(true)
     }
 

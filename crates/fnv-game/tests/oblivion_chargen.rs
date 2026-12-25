@@ -774,3 +774,54 @@ fn barter_training_repair_and_recharge_services() {
         }
     );
 }
+
+use fnv_game::oblivion_chargen::OblivionMenuKind;
+
+#[test]
+fn menu_router_preserves_unrelated_requests() {
+    let (data, forms, refs) = synthetic_game_data(true);
+    let world = World::new(&forms, &refs, SimConfig::default());
+    let mut game = make_game(&data, world);
+
+    assert_eq!(OblivionMenuKind::from_request_name("racemenu"), Some(OblivionMenuKind::RaceMenu));
+    assert_eq!(
+        OblivionMenuKind::from_request_name("SpellmakingMenu"),
+        Some(OblivionMenuKind::SpellMaking)
+    );
+    assert_eq!(
+        OblivionMenuKind::from_request_name("ENCHANTMENTMENU"),
+        Some(OblivionMenuKind::Enchantment)
+    );
+    assert_eq!(
+        OblivionMenuKind::from_request_name("AlchemyMenu"),
+        Some(OblivionMenuKind::Alchemy)
+    );
+    assert_eq!(
+        OblivionMenuKind::from_request_name("BarterMenu"),
+        Some(OblivionMenuKind::Barter)
+    );
+    assert_eq!(
+        OblivionMenuKind::from_request_name("TrainingMenu"),
+        Some(OblivionMenuKind::Training)
+    );
+    assert_eq!(
+        OblivionMenuKind::from_request_name("RepairMenu"),
+        Some(OblivionMenuKind::Repair)
+    );
+    assert_eq!(
+        OblivionMenuKind::from_request_name("RechargeMenu"),
+        Some(OblivionMenuKind::Recharge)
+    );
+    assert_eq!(OblivionMenuKind::from_request_name("UnknownMenu"), None);
+
+    // Non-menu entries survive pop_pending_oblivion_menu
+    game.oblivion_scripts.menu_requests.push("ToggleMapMarkers:1".into());
+    for kind in [OblivionMenuKind::RaceMenu, OblivionMenuKind::BirthsignMenu, OblivionMenuKind::ClassMenu] {
+        assert!(fnv_game::oblivion_chargen::enqueue_oblivion_menu(&mut game, kind));
+    }
+    assert_eq!(pop_pending_oblivion_menu(&mut game), Some(OblivionMenuKind::RaceMenu));
+    assert_eq!(pop_pending_oblivion_menu(&mut game), Some(OblivionMenuKind::BirthsignMenu));
+    assert_eq!(pop_pending_oblivion_menu(&mut game), Some(OblivionMenuKind::ClassMenu));
+    assert_eq!(pop_pending_oblivion_menu(&mut game), None);
+    assert_eq!(game.oblivion_scripts.menu_requests, vec!["ToggleMapMarkers:1"]);
+}

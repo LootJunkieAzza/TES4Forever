@@ -110,6 +110,17 @@ fn build_plugin(tes4: bool, groups: &[Vec<u8>]) -> Vec<u8> {
 }
 
 fn build_game_data(tes4: bool, groups: &[Vec<u8>]) -> (GameData, FormStore, RefTable) {
+    build_layers(tes4, groups, &[])
+}
+
+fn build_layers(tes4: bool, groups: &[Vec<u8>], patch: &[Vec<u8>]) -> (GameData, FormStore, RefTable) {
+    let (data, forms, refs, _) = build_layers_and_records(tes4, groups, patch);
+    (data, forms, refs)
+}
+
+fn build_layers_and_records(tes4: bool, groups: &[Vec<u8>], patch: &[Vec<u8>])
+    -> (GameData, FormStore, RefTable, fnv_game::oblivion_chargen::ChargenRecords)
+{
     let mut all_groups = Vec::with_capacity(groups.len() + 2);
     // Always include Player base NPC_ (0x07) + persistent PLAYER_REF (0x14) so
     // World::add_item / item_count / inventory operations work on FormId::PLAYER_REF.
@@ -141,7 +152,16 @@ fn build_game_data(tes4: bool, groups: &[Vec<u8>]) -> (GameData, FormStore, RefT
     let name = if tes4 { "Oblivion.esm" } else { "FalloutNV.esm" };
     let bytes = build_plugin(tes4, &all_groups);
     let plugin = Plugin::parse(&bytes, name.into()).expect("parse synthetic plugin");
-    let plugins = [plugin];
+    let mut plugins = vec![plugin];
+    if !patch.is_empty() {
+        let mut bytes = build_plugin(tes4, &[]);
+        bytes.extend(sub(b"MAST", b"Oblivion.esm\0"));
+        bytes.extend(sub(b"DATA", &[0; 8]));
+        let size = (bytes.len() - 20) as u32;
+        bytes[4..8].copy_from_slice(&size.to_le_bytes());
+        bytes.extend(patch.concat());
+        plugins.push(Plugin::parse(&bytes, "Prism.esp".into()).unwrap());
+    }
     let lo = LoadOrder::new(&plugins).expect("load order");
     let schema_dir = fnv_esm::schema::schema_dir_for(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas"),
@@ -154,7 +174,7 @@ fn build_game_data(tes4: bool, groups: &[Vec<u8>]) -> (GameData, FormStore, RefT
     let functions: serde_json::Value =
         serde_json::from_str(fnv_script::table::FUNCTIONS_JSON).expect("functions.json");
     let data = GameData::build(&lo, &schema, table, &functions, &refs);
-    (data, forms, refs)
+    (data, forms, refs, fnv_game::oblivion_chargen::ChargenRecords::load(&lo, &schema))
 }
 
 fn make_ctx(opcode: u16, on: Option<FormId>) -> Ctx {
@@ -288,7 +308,7 @@ fn oblivion_qust_qsta_without_qobj_and_ctdt_conditions_expose_targets() {
     assert_eq!(qdef.targets[1].conditions.len(), 1, "target B legacy CTDT decoded");
 
     let world = World::new(&forms, &refs, SimConfig::default());
-    let mut g = Game::new(&data, world, GameConfig::default());
+    let mut g = Game::new(&data, world, GameConfig { modal_message_boxes: false, ..Default::default() });
 
     // Stopped quest exposes 0 targets.
     assert!(g.check_quest_targets(FormId(quest_id)).is_empty());
@@ -981,3 +1001,85 @@ fn real_oblivion_esm_decodes_all_1228_qsta_targets_ctdt_and_pkdt_cast_magic() {
     let spel_with_effects = data.effect_items.len();
     assert!(spel_with_effects > 500, "expected TES4 SPEL/ENCH/ALCH/INGR 4CC EFID effects decoded, got {spel_with_effects}");
 }
+
+#[test]
+fn translated_chargen_quest_uses_configured_modal_policy() {
+    let id = FormId(0x7312);
+    for (modal, auto_ok, blocking) in [
+        (false, false, false), (false, true, false), (true, true, false), (true, false, true),
+    ] {
+        let mut quest = sub(b"EDID", b"PrismRoute\0");
+        quest.extend(sub(b"FULL", b"Le prisme vert\0"));
+        quest.extend(sub(b"DATA", &[0, 23]));
+        quest.extend(sub(b"INDX", &17i16.to_le_bytes()));
+        quest.extend(sub(b"QSDT", &[0]));
+        quest.extend(sub(b"CNAM", b"La lampe brille.\0"));
+        let group = grup_top(b"QUST", &rec(b"QUST", id.0, 0, &quest, true), true);
+        let (data, forms, refs) = build_game_data(true, &[group]);
+        let world = World::new(&forms, &refs, SimConfig::default());
+        let cfg = GameConfig {
+            modal_message_boxes: modal,
+            answer_ok_boxes: auto_ok,
+            ..Default::default()
+        };
+        let mut g = Game::new(&data, world, cfg);
+        assert!(g.start_chargen_quest(id));
+        assert!(g.oblivion_scripts.menu_requests.is_empty());
+        assert!(!g.in_menu());
+        assert!(g.set_stage(id, 17));
+        let update = g.oblivion_scripts.messages.last().expect("quest update");
+        assert!(update.text.contains("Le prisme vert"));
+        assert_eq!(update.is_box, blocking);
+        assert_eq!(g.in_menu(), blocking);
+        if blocking {
+            assert_eq!(update.buttons, ["Continue"]);
+            assert!(g.front_box_state().is_some_and(|b| b.waiting() && b.buttons == 1));
+            g.set_front_box_button(0).unwrap();
+            assert!(g.close_menu().is_some());
+            assert!(g.close_menu().is_none());
+            // Clicking "Continue" on the journal update must never populate the quest
+            // script's GetButtonPressed reply slot.
+            let qctx = |opcode: u16| fnv_game::functions::Ctx {
+                unit: std::sync::Arc::from("test|journal"),
+                opcode,
+                on: None,
+                self_ref: None,
+                action_ref: None,
+                quest: Some(id),
+                inst: Some(fnv_game::game::InstKey::Quest { quest: id }),
+                in_condition: false,
+            };
+            assert_eq!(
+                g.call_function(&qctx(0x101F), &[]),
+                fnv_script::vm::Value::Num(-1.0),
+                "journal Continue must not write a quest GetButtonPressed reply"
+            );
+            // A subsequent multi-button choice box from the same quest script returns
+            // the player's exact chosen button index cleanly.
+            g.call_function(
+                &qctx(fnv_script::oblivion::OP_MESSAGE_BOX),
+                &[
+                    ArgValue::Str("Choose path".into()),
+                    ArgValue::Vars(vec![]),
+                    ArgValue::Str("Stay".into()),
+                    ArgValue::Str("Go".into()),
+                    ArgValue::Str("Hide".into()),
+                ],
+            );
+            g.set_front_box_button(2).unwrap();
+            assert!(g.close_menu().is_some());
+            assert_eq!(
+                g.call_function(&qctx(0x101F), &[]),
+                fnv_script::vm::Value::Num(2.0),
+                "quest choice box must return the chosen button index cleanly"
+            );
+            assert_eq!(g.call_function(&qctx(0x101F), &[]), fnv_script::vm::Value::Num(-1.0));
+        } else {
+            assert!(update.buttons.is_empty());
+        }
+        assert!(!g.in_menu() && g.front_box().is_none());
+    }
+}
+
+#[path = "oblivion_parity_fixes/generic_chargen_exit.rs"]
+mod generic_chargen_exit;

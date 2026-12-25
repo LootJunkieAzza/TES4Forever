@@ -1387,6 +1387,9 @@ fn parse_vec<const N: usize>(s: &str) -> Option<[f32; N]> {
 /// Keeps exact FNV/TTW lookup behavior first.
 fn resolve_exterior_cell_or_world(world: &mut WorldData, name: &str) -> Option<(i32, i32)> {
     let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
     let lower = trimmed.to_ascii_lowercase();
     let compact: String = lower.chars().filter(|c| !c.is_ascii_whitespace()).collect();
     let is_oblivion = world
@@ -1988,7 +1991,7 @@ fn run_with_args(line: Vec<String>) -> AppExit {
             args.world = "Tamriel".into();
         }
         if !explicit_cell {
-            args.cell = nvf_play::game_start::OBLIVION_NEW_GAME_CELL.into();
+            args.cell.clear();
         }
         eprintln!(
             "setup: detected The Elder Scrolls IV: Oblivion (schema: {}, world: {}, cell: {})",
@@ -2401,8 +2404,8 @@ fn run_with_args(line: Vec<String>) -> AppExit {
     if args.menu {
         args.new_game = true;
     }
-    // A new game starts at the opening's marker (nvf-play).
-    if args.new_game {
+    // Resolve implicit TES4 play starts without changing the requested game mode.
+    if nvf_play::game_start::needs_opening_location(args.new_game, is_oblivion, &args.cell, args.pos.is_some()) {
         match nvf_play::script::new_game_start(world.lo, world.schema, world.index) {
             Ok(s) => {
                 info!("new game: interior {:08X}, feet {:?}, heading {:.0}", s.interior, s.feet, s.heading_deg);
@@ -2411,13 +2414,18 @@ fn run_with_args(line: Vec<String>) -> AppExit {
                 args.heading = s.heading_deg;
                 args.eye_height = 0.0;
             }
-            Err(e) => return fail(format!("--new-game: {e}")),
+            Err(e) if args.new_game => return fail(format!("--new-game: {e}")),
+            Err(e) => return fail(format!("cannot resolve opening location: {e}")),
         }
     }
     // Interior mode when --cell names an interior cell.
     // No cell is given another name here (#54): `--cell` takes the EditorID as the data has it.
     let start_cell: &str = &args.cell;
-    let interior = world.index.cell_by_name(start_cell).filter(|c| c.world.is_none()).map(|c| c.form_id);
+    let interior = if start_cell.trim().is_empty() {
+        None
+    } else {
+        world.index.cell_by_name(start_cell).filter(|c| c.world.is_none()).map(|c| c.form_id)
+    };
     if let Some(job) = &benchmark {
         if let Err(e) = job.validate_world(&mut world) {
             // A scene-folder scene the load order cannot run: skipped (#5088).
