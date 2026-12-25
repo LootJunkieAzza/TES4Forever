@@ -33,3 +33,4 @@ serde_json = "1"
 fnv-nif.workspace = true
 fnv-collide.workspace = true
 nvf-play = { workspace = true, features = ["test-support"] }
+bevy_winit = { version = "=0.20.1", features = ["cursor-test-support"] }
