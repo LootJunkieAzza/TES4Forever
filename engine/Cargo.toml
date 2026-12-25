@@ -28,6 +28,7 @@ fnv-sim = { path = "../crates/fnv-sim" }
 fnv-script = { path = "../crates/fnv-script" }
 fnv-oblivion = { path = "../crates/fnv-oblivion" }
 fnv-game = { path = "../crates/fnv-game" }
+fnv-save-convert = { path = "../crates/fnv-save-convert" }
 fnv-ui = { path = "../crates/fnv-ui" }
 fnv-actor = { path = "../crates/fnv-actor" }
 fnv-combat = { path = "../crates/fnv-combat" }

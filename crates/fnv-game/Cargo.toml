@@ -40,6 +40,7 @@ fnv-save = { path = "../fnv-save" }
 nvf_capture = { path = "../../tools/capture/nvf_capture", default-features = false }
 
 [dev-dependencies]
+fnv-save-convert = { path = "../fnv-save-convert" }
 # Finds the game data for the game-data tests: a counted skip line without it, a failure
 # with NVF_REQUIRE_GAME_DATA=1 (docs/game-data-tests.md).
 nvf-test-data = { path = "../nvf-test-data" }

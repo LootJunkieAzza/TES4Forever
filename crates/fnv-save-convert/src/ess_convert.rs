@@ -7,10 +7,10 @@
 //! Strictly additive and Oblivion-focused: Fallout: New Vegas / TTW `.fos` conversion
 //! (`crate::fos_convert`) and native `.nvfsave` snapshots are completely untouched.
 
-use crate::data::GameData;
-use crate::game::{Game, GameConfig, GameSnapshot, InstKey};
-use crate::oblivion_magic::OblivionMagicState;
-use crate::oblivion_rpg::{starting_health, OblivionAttribute, OblivionCharacterState};
+use fnv_game::data::GameData;
+use fnv_game::game::{Game, GameConfig, GameSnapshot, InstKey};
+use fnv_game::oblivion_magic::OblivionMagicState;
+use fnv_game::oblivion_rpg::{starting_health, OblivionAttribute, OblivionCharacterState};
 use fnv_save::ess::{
     check_required_masters, encode_rgb_png, remap_form_id_for_load_order, EssLoadWarning,
     EssLoadedSave, EssWarningCode,

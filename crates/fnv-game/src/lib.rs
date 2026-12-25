@@ -129,8 +129,6 @@ pub mod experience;
 pub mod ext_probes;
 pub mod ext_save;
 pub mod observe_job;
-pub mod ess_convert;
-pub mod fos_convert;
 pub mod functions;
 pub mod hacking;
 pub mod holotapes;
@@ -328,3 +326,5 @@ pub use game::{Game, GameConfig, InstKey};
 mod texture_filter;
 #[cfg(test)]
 mod ui_ysi_duplicate_row_tests;
+#[cfg(test)]
+mod w6d9_getcurrentobjective_tests;

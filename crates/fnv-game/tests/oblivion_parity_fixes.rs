@@ -16,7 +16,7 @@
 use fnv_esm::{HeaderFormat, LoadOrder, Plugin, Schema};
 use fnv_game::cond::{Cmp, Condition, Operand, RunOn};
 use fnv_game::data::GameData;
-use fnv_game::ess_convert::{ess_to_game_snapshot, EssConvertOptions};
+use fnv_save_convert::ess_convert::{ess_to_game_snapshot, EssConvertOptions};
 use fnv_game::functions::Ctx;
 use fnv_game::game::{Game, GameConfig};
 use fnv_game::oblivion_living_world::VampirismStage;
