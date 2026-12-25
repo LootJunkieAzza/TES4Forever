@@ -342,6 +342,78 @@ pub fn route(
     })
 }
 
+/// [design] Plan an Oblivion route using an explicit [`crate::nav::OblivionNavMode`]:
+/// - `ClassicPgrd`: pure `PGRD` + portal guided search ([`route`]).
+/// - `Hybrid`: `PGRD` route with physics LOS string-pulling on the active leg, falling back
+///   to the cell-local 2.5D Runtime NavMesh when `PGRD` cannot route.
+/// - `RuntimeNavMesh`: cell-local 2.5D Runtime NavMesh with `PGRD` macro/portal bridging.
+#[allow(clippy::too_many_arguments)]
+pub fn route_for_mode(
+    mode: crate::nav::OblivionNavMode,
+    grid: &fnv_nav::pathgrid::PathGrids,
+    from: Place,
+    goal: Place,
+    params: &fnv_nav::PathParams,
+    nav: &fnv_nav::NavGraph,
+    phys: &mut nvf_play::phys::PhysState,
+    exclude_refs: &[u32],
+) -> Result<(fnv_nav::Path, &'static str), fnv_nav::PathError> {
+    match mode {
+        crate::nav::OblivionNavMode::ClassicPgrd => {
+            route(grid, from, goal, params, nav).map(|path| (path, "classic_pgrd"))
+        }
+        crate::nav::OblivionNavMode::Hybrid => match route(grid, from, goal, params, nav) {
+            Ok(mut path) => {
+                if let Some(leg0) = path.legs.first_mut() {
+                    if leg0.space == from.space && leg0.points.len() > 2 {
+                        leg0.points =
+                            crate::steering::shortcut_waypoints(phys, &leg0.points, exclude_refs);
+                        path.length = path
+                            .legs
+                            .iter()
+                            .flat_map(|l| l.points.windows(2))
+                            .map(|w| distance(w[0], w[1]))
+                            .sum();
+                    }
+                }
+                Ok((path, "hybrid"))
+            }
+            Err(_) => crate::navmesh::with_shared_nav_cache(|cache| {
+                cache.route_multi_space(grid, nav, from, goal, params, phys, exclude_refs)
+            })
+            .map(|(path, _)| (path, "hybrid")),
+        },
+        crate::nav::OblivionNavMode::RuntimeNavMesh => {
+            crate::navmesh::with_shared_nav_cache(|cache| {
+                cache.route_multi_space(grid, nav, from, goal, params, phys, exclude_refs)
+            })
+        }
+    }
+}
+
+/// [design] Plan an Oblivion route using the currently selected
+/// [`crate::nav::current_oblivion_nav_mode`].
+pub fn route_with_active_mode(
+    grid: &fnv_nav::pathgrid::PathGrids,
+    from: Place,
+    goal: Place,
+    params: &fnv_nav::PathParams,
+    nav: &fnv_nav::NavGraph,
+    phys: &mut nvf_play::phys::PhysState,
+    exclude_refs: &[u32],
+) -> Result<(fnv_nav::Path, &'static str), fnv_nav::PathError> {
+    route_for_mode(
+        crate::nav::current_oblivion_nav_mode(),
+        grid,
+        from,
+        goal,
+        params,
+        nav,
+        phys,
+        exclude_refs,
+    )
+}
+
 /// Marker resource inserted only by `PilotPlugin` on Oblivion runs so `--pilot`
 /// auto-confirms chargen cards (`RaceMenu`, `ClassMenu`, `BirthsignMenu`) while
 /// real players retain the combat/AI pause during chargen.

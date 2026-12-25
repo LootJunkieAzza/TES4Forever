@@ -39,7 +39,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 
 | System | Note | State | Code |
 |---|---|---|---|
-| Path grids (`PGRD`) | [oblivion-pathgrid.md](oblivion-pathgrid.md) | Layout `[documented]` from xEdit; what the game does with a grid is all `[hypothesis]` | `crates/fnv-world/src/pathgrid.rs` |
+| Path grids (`PGRD`) | [oblivion-pathgrid.md](oblivion-pathgrid.md), [oblivion-navigation.md](oblivion-navigation.md) | Layout `[documented]` from xEdit; what the game does with a grid is `[hypothesis]`; runtime 2.5D navmesh, steering and mode persistence are `[design]` | `crates/fnv-world/src/pathgrid.rs`, `crates/fnv-nav/src/{pathgrid,runtime_navmesh}.rs`, `engine/nvf-oblivion/src/{nav,navmesh,steering}.rs` |
 | Script function numbers, condition indices | [oblivion-script-functions.md](oblivion-script-functions.md) | 29 of 93 numbers agree with xEdit, 8 disagree, 56 have no source | `crates/fnv-script/src/oblivion.rs`, `schemas/script/oblivion_overrides.json` |
 | Archives (version 103) | [bsa.md](bsa.md), "Version 103" | Written; several points `[hypothesis]` | `crates/fnv-bsa` |
 | New game start | [new-game-start.md](new-game-start.md) | Being revised in #36 (another contributor's) | `crates/fnv-game/src/oblivion_chargen.rs` |

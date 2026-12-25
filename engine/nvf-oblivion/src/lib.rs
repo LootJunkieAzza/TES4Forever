@@ -7,6 +7,9 @@
 //! `cargo nextest -p nvf-oblivion` iteration fast.
 
 pub mod ai;
+pub mod nav;
+pub mod navmesh;
+pub mod steering;
 pub mod pilot;
 pub mod ai_save_plugin;
 pub mod combat_render;
@@ -54,6 +57,7 @@ pub struct OblivionPlayPlugin;
 impl Plugin for OblivionPlayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            nav::OblivionNavPlugin,
             oblivion_gmsts::OblivionGmstsPlugin,
             oblivion_lip_sync::OblivionLipSyncPlugin,
             oblivion_combat::OblivionCombatPlugin,
