@@ -382,6 +382,7 @@ struct OblivionWorldAudioLocals {
 struct OblivionPlayGate<'w> {
     play_state: Option<Res<'w, State<nvf_play::PlayState>>>,
     paused: Option<Res<'w, nvf_play::pause::Paused>>,
+    external_modal: Option<Res<'w, nvf_play::ExternalModalOverlay>>,
 }
 
 impl OblivionPlayGate<'_> {
@@ -390,6 +391,7 @@ impl OblivionPlayGate<'_> {
             .as_deref()
             .is_none_or(|s| *s.get() == nvf_play::PlayState::Playing)
             && !self.paused.as_deref().is_some_and(|p| p.0)
+            && !nvf_play::ExternalModalOverlay::held(self.external_modal.as_deref())
     }
 }
 

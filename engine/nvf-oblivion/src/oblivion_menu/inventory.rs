@@ -248,6 +248,20 @@ pub fn read_snapshot_bsa(
     (snap, filtered)
 }
 
+/// One effect of a potion as a line: its magnitude and, when authored, its duration.
+fn effect_label(name: &str, magnitude: u32, duration: u32) -> String {
+    match (magnitude > 0, duration > 0) {
+        (true, true) => format!("{name} {magnitude} pt for {duration}s"),
+        (true, false) => format!("{name} {magnitude} pt"),
+        _ => name.to_string(),
+    }
+}
+
+/// Kind, weight, value and icon of a potion that has no form-table entry.
+fn potion_row_basics(pot: &fnv_oblivion::magic::PotionDef) -> (ItemKind, f32, i32, Option<String>) {
+    (ItemKind::Aid, pot.weight, pot.value, (!pot.icon_path.is_empty()).then(|| pot.icon_path.clone()))
+}
+
 /// Read live inventory rows directly from `SimState::world` so every carried `TES4`
 /// weapon, armor, clothing (`CLOT`), potion (`ALCH`), book, key, and misc item appears
 /// regardless of FNV's active Pip-Boy category filter.
@@ -290,17 +304,23 @@ pub fn read_snapshot(
                 if count <= 0 || id == GOLD_001 {
                     continue;
                 }
-                let Some(item) = sim_state.forms.item(id) else {
-                    continue;
-                };
-                if item.non_playable && item.kind == ItemKind::Armor {
+                let item = sim_state.forms.item(id);
+                // A potion made during play has no form-table entry; its own definition stands in.
+                let custom = if item.is_none() { cache.magic.potions.get(&id) } else { None };
+                if item.is_none() && custom.is_none() {
                     continue;
                 }
-                let name = sim_state
-                    .name(id)
-                    .map(std::borrow::Cow::into_owned)
-                    .filter(|n| !n.trim().is_empty())
-                    .unwrap_or_else(|| format!("Item {:08X}", id.0));
+                if item.as_ref().is_some_and(|it| it.non_playable && it.kind == ItemKind::Armor) {
+                    continue;
+                }
+                let name = match custom {
+                    Some(pot) => pot.name.clone(),
+                    None => sim_state
+                        .name(id)
+                        .map(std::borrow::Cow::into_owned)
+                        .filter(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| format!("Item {:08X}", id.0)),
+                };
                 let is_eq = equipped.contains(&id);
                 let condition = inv.condition_in_use(id);
 
@@ -330,11 +350,7 @@ pub fn read_snapshot(
                                 .effect_by_sig(e.effect_sig)
                                 .map(|m| m.name.clone())
                                 .unwrap_or_else(|| e.sig_str());
-                            if e.magnitude > 0 {
-                                format!("{name} {} pt", e.magnitude)
-                            } else {
-                                name
-                            }
+                            effect_label(&name, e.magnitude, e.duration)
                         })
                         .collect();
                     Some(summary.join(", "))
@@ -346,20 +362,25 @@ pub fn read_snapshot(
                     .get(&id)
                     .map(|e| format!("{} charge", e.charge_amount));
 
+                let (kind, weight, value, icon_path) = match (item, custom) {
+                    (Some(it), _) => (it.kind, it.weight.unwrap_or(0.0), it.value.unwrap_or(0), it.icon.clone()),
+                    (None, Some(pot)) => potion_row_basics(pot),
+                    (None, None) => continue,
+                };
                 snap.rows.push(InvItemRow {
                     id,
                     name,
                     count,
-                    kind: Some(item.kind),
+                    kind: Some(kind),
                     equipped: is_eq,
-                    weight: item.weight.unwrap_or(0.0),
-                    value: item.value.unwrap_or(0),
+                    weight,
+                    value,
                     damage,
                     armor_rating,
                     condition,
                     charges,
                     effects,
-                    icon_path: item.icon.clone(),
+                    icon_path,
                     icon_handle: None,
                 });
             }
@@ -843,4 +864,36 @@ fn popup_stat_row(
         }
         r.spawn(body_text(label, 13.0, color));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{effect_label, potion_row_basics};
+    use fnv_oblivion::magic::PotionDef;
+    use fnv_sim::forms::ItemKind;
+    use fnv_sim::FormId;
+
+    #[test]
+    fn effect_label_shows_duration_only_when_authored() {
+        assert_eq!(effect_label("Alpha", 5, 30), "Alpha 5 pt for 30s");
+        assert_eq!(effect_label("Alpha", 5, 0), "Alpha 5 pt");
+        assert_eq!(effect_label("Alpha", 0, 30), "Alpha");
+    }
+
+    #[test]
+    fn runtime_potion_supplies_its_own_row_fields() {
+        let pot = PotionDef {
+            form_id: FormId(0xFF00_0001),
+            edid: String::new(),
+            name: "Renamed".into(),
+            model_path: String::new(),
+            icon_path: String::new(),
+            weight: 0.5,
+            value: 12,
+            flags: 0,
+            effects: Vec::new(),
+        };
+        let (kind, weight, value, icon) = potion_row_basics(&pot);
+        assert_eq!((kind, weight, value, icon), (ItemKind::Aid, 0.5, 12, None));
+    }
 }

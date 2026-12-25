@@ -698,8 +698,10 @@ fn pilot_auto_confirm_leaves_real_player_chargen_open() {
     app.init_resource::<Seen>();
     app.add_systems(
         Update,
-        |menus: Option<Res<ChargenMenus>>, mut seen: ResMut<Seen>| {
-            seen.0 = Some(crate::world_unheld(menus));
+        |menus: Option<Res<ChargenMenus>>,
+         ext: Option<Res<nvf_play::ExternalModalOverlay>>,
+         mut seen: ResMut<Seen>| {
+            seen.0 = Some(crate::world_unheld(menus, ext));
         },
     );
     app.update();

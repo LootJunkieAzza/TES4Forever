@@ -23,8 +23,6 @@ use fnv_game::oblivion_rpg::{MasteryTier, OblivionCharacterState, OblivionSkill}
 use fnv_sim::FormId;
 use nvf_assets::GameData;
 
-const PLAYER_BASE: FormId = FormId(0x0000_0007);
-
 /// Oblivion magic journal sub-tabs (`ref_16`, `ref_17`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MagicFilter {
@@ -211,21 +209,7 @@ pub fn read_snapshot(
         ch_ref.skill(OblivionSkill::LightArmor),
     );
 
-    let mut ids: Vec<FormId> = Vec::new();
-    if let Some(c) = ch {
-        for &id in &c.known_spells {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-    }
-    if let Some(actor) = g.data.actors.get(&PLAYER_BASE) {
-        for &id in &actor.spells {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-    }
+    let ids = crate::magic_render::player_castable_spell_ids(g, &cache.magic);
 
     for id in ids {
         if let Some(sp) = cache.magic.spells.get(&id) {
@@ -730,6 +714,48 @@ pub fn draw_spell_popup(
 #[cfg(test)]
 mod tests {
     use super::format_active_effect_remaining;
+    use crate::magic_render::player_castable_spell_ids_from_sources;
+    use fnv_game::oblivion_magic::{OblivionMagicData, SpellDef, SpellType};
+    use fnv_game::oblivion_rpg::MasteryTier;
+    use fnv_sim::FormId;
+
+    fn spell(id: u32, spell_type: SpellType) -> SpellDef {
+        SpellDef {
+            form_id: FormId(id),
+            edid: format!("TestSpell{id:08X}"),
+            name: format!("Spell {id:08X}"),
+            spell_type,
+            cost: 10,
+            mastery: MasteryTier::Novice,
+            flags: 0,
+            effects: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn known_spells_merge_in_source_order_without_repeats_and_skip_non_castables() {
+        let s1 = FormId(0x0100_0001);
+        let s2 = FormId(0x0100_0002);
+        let p3 = FormId(0x0200_0003);
+        let lp4 = FormId(0x0300_0004);
+        let ab5 = FormId(0x0300_0005);
+        let dis6 = FormId(0x0300_0006);
+
+        let mut data = OblivionMagicData::default();
+        data.spells.insert(s1, spell(s1.0, SpellType::Spell));
+        data.spells.insert(s2, spell(s2.0, SpellType::Spell));
+        data.spells.insert(p3, spell(p3.0, SpellType::Power));
+        data.spells.insert(lp4, spell(lp4.0, SpellType::LesserPower));
+        data.spells.insert(ab5, spell(ab5.0, SpellType::Ability));
+        data.spells.insert(dis6, spell(dis6.0, SpellType::Disease));
+
+        let a = [s1, s2];
+        let b = [s2, ab5, p3, dis6];
+        let c = [s1, lp4];
+        let ids = player_castable_spell_ids_from_sources(&[&a, &b, &c], &data);
+        assert_eq!(ids, vec![s1, s2, p3, lp4]);
+        assert!(player_castable_spell_ids_from_sources(&[&[], &[]], &data).is_empty());
+    }
 
     #[test]
     fn active_effect_duration_formats_cleanly() {

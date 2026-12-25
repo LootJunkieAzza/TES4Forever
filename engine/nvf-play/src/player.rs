@@ -910,10 +910,11 @@ fn grab_cursor(
     mut wanted_before: Local<Option<(bool, bool)>>,
     switches: Option<Res<crate::script_switches::ScriptSwitches>>,
     pad_pointer: Option<Res<crate::pad::pointer::PadPointer>>,
-    (glance, phase3f, phase3g): (
+    (glance, phase3f, phase3g, external_modal): (
         Option<Res<crate::pipboy::glance::Glance>>,
         Option<Res<crate::codemod_p3f::Phase3fBridge>>,
         Option<Res<crate::codemod_p3g::Phase3gBridge>>,
+        Option<Res<crate::ExternalModalOverlay>>,
     ),
     #[cfg(target_os = "ios")] mut ios_capture: ResMut<IosMouseCapture>,
 ) {
@@ -921,9 +922,11 @@ fn grab_cursor(
     // The Pip-Boy glance has the pointer free while it is up (its screen is picked with it);
     // the view does not turn with the mouse then, the walk goes on.
     let glanced = glance.is_some_and(|g| g.open());
-    // A modal API 0.3 `ui-menus` panel or the Code Mod DevTools panel unlocks the cursor cleanly.
+    // A modal API 0.3 `ui-menus` panel, the Code Mod DevTools panel, or an external modal
+    // overlay (`ExternalModalOverlay`) unlocks the cursor cleanly.
     let codemod_modal = phase3f.is_some_and(|b| b.has_modal_open())
-        || phase3g.is_some_and(|b| b.is_devtools_open());
+        || phase3g.is_some_and(|b| b.is_devtools_open())
+        || crate::ExternalModalOverlay::held(external_modal.as_deref());
     // A script's HUD cursor (ToggleHUDCursor, `crate::script_switches`): the pointer shows
     // over the world, free.
     let hud_cursor = switches.is_some_and(|s| s.hud_cursor) && *state.get() == PlayState::Playing;
@@ -999,6 +1002,7 @@ type MovementContext<'w> = (
 
 type MoveGateContext<'w> = (
     Option<Res<'w, ViewDriven>>,
+    Option<Res<'w, crate::ExternalModalOverlay>>,
     Option<Res<'w, crate::codemod_p2b::CameraLayerState>>,
     Option<Res<'w, crate::codemod_p3f::Phase3fBridge>>,
     Option<Res<'w, crate::codemod_p3g::Phase3gBridge>>,
@@ -1013,12 +1017,15 @@ pub fn read_input(
     mut control: ResMut<PlayerControl>,
     mut intent: ResMut<MoveIntent>,
     mut seat: ResMut<crate::furniture::PlayerSeat>,
-    (driven, cam_layers, phase3f, phase3g): MoveGateContext<'_>,
+    (driven, external_modal, cam_layers, phase3f, phase3g): MoveGateContext<'_>,
     (held_sneak, touch_switch, touch_move, tweaks): MovementContext<'_>,
 ) {
     // All early-return paths publish neutral Jump, including a loading/arm cover.
     JUMP_HELD.store(false, std::sync::atomic::Ordering::Relaxed);
-    if *state.get() != PlayState::Playing || input.platform_capture.as_ref().is_some_and(|g| !g.allows_actions()) {
+    if *state.get() != PlayState::Playing
+        || crate::ExternalModalOverlay::held(external_modal.as_deref())
+        || input.platform_capture.as_ref().is_some_and(|g| !g.allows_actions())
+    {
         *intent = MoveIntent::default();
         return;
     }

@@ -605,6 +605,11 @@ pub struct OblivionMagicRuntime {
     pub custom_potions: BTreeMap<FormId, PotionDef>,
     /// Versioned persistent table of player-created custom Enchanting definitions (`0xFD80_0001..`).
     pub custom_enchantments: BTreeMap<FormId, EnchantmentDef>,
+    /// Pristine plugin winners replaced or inserted by prior `custom_*` reconciliations,
+    /// so reloading another save cleanly evicts stale custom entries and restores base winners.
+    pub(crate) base_spell_backups: BTreeMap<FormId, Option<SpellDef>>,
+    pub(crate) base_potion_backups: BTreeMap<FormId, Option<PotionDef>>,
+    pub(crate) base_enchantment_backups: BTreeMap<FormId, Option<EnchantmentDef>>,
     pub soul_gems: Vec<InventorySoulGem>,
     pub one_hand_weapon_out: bool,
     /// Cached signature of last synced apparel + weapon equipment to avoid redundant recomputes.
@@ -624,18 +629,54 @@ pub struct OblivionMagicRuntime {
 }
 
 impl OblivionMagicRuntime {
-    /// Merges all persistent player-created Spellmaking/Alchemy/Enchanting definitions into `self.data`.
+    /// Reconciles `self.data` with the current `custom_spells`/`custom_potions`/`custom_enchantments`,
+    /// first restoring or evicting any prior custom entries back to their pristine plugin winners
+    /// so repeated save loads (including empty custom snapshots) never leave stale definitions.
     pub fn merge_custom_defs_into_data(&mut self) {
-        if let Some(d) = self.data.as_mut() {
-            for (&id, def) in &self.custom_spells {
-                d.spells.insert(id, def.clone());
+        let Some(d) = self.data.as_mut() else {
+            return;
+        };
+        for (id, orig) in std::mem::take(&mut self.base_spell_backups) {
+            match orig {
+                Some(def) => {
+                    d.spells.insert(id, def);
+                }
+                None => {
+                    d.spells.remove(&id);
+                }
             }
-            for (&id, def) in &self.custom_potions {
-                d.potions.insert(id, def.clone());
+        }
+        for (id, orig) in std::mem::take(&mut self.base_potion_backups) {
+            match orig {
+                Some(def) => {
+                    d.potions.insert(id, def);
+                }
+                None => {
+                    d.potions.remove(&id);
+                }
             }
-            for (&id, def) in &self.custom_enchantments {
-                d.enchantments.insert(id, def.clone());
+        }
+        for (id, orig) in std::mem::take(&mut self.base_enchantment_backups) {
+            match orig {
+                Some(def) => {
+                    d.enchantments.insert(id, def);
+                }
+                None => {
+                    d.enchantments.remove(&id);
+                }
             }
+        }
+        for (&id, def) in &self.custom_spells {
+            let prev = d.spells.insert(id, def.clone());
+            self.base_spell_backups.entry(id).or_insert(prev);
+        }
+        for (&id, def) in &self.custom_potions {
+            let prev = d.potions.insert(id, def.clone());
+            self.base_potion_backups.entry(id).or_insert(prev);
+        }
+        for (&id, def) in &self.custom_enchantments {
+            let prev = d.enchantments.insert(id, def.clone());
+            self.base_enchantment_backups.entry(id).or_insert(prev);
         }
     }
 
@@ -704,16 +745,50 @@ impl OblivionMagicRuntime {
         };
         self.custom_potions.insert(form_id, def.clone());
         if let Some(d) = self.data.as_mut() {
-            d.potions.insert(form_id, def.clone());
+            let prev = d.potions.insert(form_id, def.clone());
+            self.base_potion_backups.entry(form_id).or_insert(prev);
         }
         Ok(def)
     }
 
-    /// Removes a previously registered custom potion (used for atomic rollback if inventory commit fails).
+    /// Registers a runtime-created custom spell in `custom_spells` and `self.data`,
+    /// recording the pristine plugin winner (or `None`) before the first write so
+    /// loading a different save cleanly evicts or restores it.
+    pub fn register_custom_spell(&mut self, def: SpellDef) {
+        let id = def.form_id;
+        self.custom_spells.insert(id, def.clone());
+        if let Some(d) = self.data.as_mut() {
+            let prev = d.spells.insert(id, def);
+            self.base_spell_backups.entry(id).or_insert(prev);
+        }
+    }
+
+    /// Registers a runtime-created custom enchantment in `custom_enchantments` and
+    /// `self.data`, recording the pristine plugin winner (or `None`) before the first
+    /// write so loading a different save cleanly evicts or restores it.
+    pub fn register_custom_enchantment(&mut self, def: EnchantmentDef) {
+        let id = def.form_id;
+        self.custom_enchantments.insert(id, def.clone());
+        if let Some(d) = self.data.as_mut() {
+            let prev = d.enchantments.insert(id, def);
+            self.base_enchantment_backups.entry(id).or_insert(prev);
+        }
+    }
+
+    /// Removes a previously registered custom potion (used for atomic rollback if inventory
+    /// commit fails), restoring any pristine plugin winner recorded before the write.
     pub fn unregister_custom_potion(&mut self, form_id: FormId) {
         self.custom_potions.remove(&form_id);
+        let backup = self.base_potion_backups.remove(&form_id);
         if let Some(d) = self.data.as_mut() {
-            d.potions.remove(&form_id);
+            match backup {
+                Some(Some(orig)) => {
+                    d.potions.insert(form_id, orig);
+                }
+                _ => {
+                    d.potions.remove(&form_id);
+                }
+            }
         }
     }
 
@@ -2405,24 +2480,21 @@ fn save_oblivion_magic_hook(world: &World) -> Option<serde_json::Value> {
     serde_json::to_value(snap).ok()
 }
 
-fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
-    if !nvf_assets::data::oblivion_game() {
-        return;
-    }
-    let Ok(snap) = serde_json::from_value::<OblivionMagicRuntimeSnapshot>(value.clone()) else {
-        return;
-    };
+pub(crate) fn apply_oblivion_magic_snapshot(
+    world: &mut World,
+    snap: &OblivionMagicRuntimeSnapshot,
+) {
     if let Some(mut runtime) = world.get_resource_mut::<OblivionMagicRuntime>() {
-        hydrate_oblivion_magic_state(&mut runtime, &snap);
+        hydrate_oblivion_magic_state(&mut runtime, snap);
     }
-    if !snap.custom_potions.is_empty() {
-        if let Some(mut cache) =
-            world.get_resource_mut::<crate::oblivion_menu::OblivionMenuCache>()
-        {
-            for pot in &snap.custom_potions {
-                cache.magic.potions.insert(pot.form_id, pot.clone());
-            }
-        }
+    if let Some(mut cache) =
+        world.get_resource_mut::<crate::oblivion_menu::OblivionMenuCache>()
+    {
+        cache.replace_custom_defs(
+            snap.custom_spells.iter().cloned(),
+            snap.custom_potions.iter().cloned(),
+            snap.custom_enchantments.iter().cloned(),
+        );
     }
     if let Some(mut menu) = world.get_resource_mut::<crate::oblivion_menu::OblivionMenuState>() {
         menu.active_spell = snap.active_spell;
@@ -2459,6 +2531,16 @@ fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
             rt.game.player.oblivion_magic = Some(snap.state.clone());
         }
     }
+}
+
+fn load_oblivion_magic_hook(world: &mut World, value: &serde_json::Value) {
+    if !nvf_assets::data::oblivion_game() {
+        return;
+    }
+    let Ok(snap) = serde_json::from_value::<OblivionMagicRuntimeSnapshot>(value.clone()) else {
+        return;
+    };
+    apply_oblivion_magic_snapshot(world, &snap);
 }
 
 fn remap_u32_in_place(id: &mut u32, remap: &fnv_save::PluginRemap) {

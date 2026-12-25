@@ -2424,7 +2424,8 @@ impl Plugin for PausePlugin {
                 // Esc pauses a conversation too; resuming goes back to it (`crate::dialogue`).
                 // Over a conversation, a barter menu takes Esc for itself (`crate::menu`).
                 (
-                    open.run_if(in_state(PlayState::Playing).or_else(in_state(PlayState::Dialogue)).and_then(crate::menu::no_menu)),
+                    open.in_set(PauseOpenSet)
+                        .run_if(in_state(PlayState::Playing).or_else(in_state(PlayState::Dialogue)).and_then(crate::menu::no_menu)),
                     (
                         crate::settings_view::update_hidden_rows.run_if(oblivion_shared_page),
                         choose.in_set(PauseChooseSet).run_if(no_form).run_if(oblivion_shared_page),
@@ -4096,9 +4097,37 @@ pub fn queue_manual_save(menu: &mut SaveMenu, name: String, overwrite: bool) {
 struct DetailLine;
 
 
+/// SystemSet for [`open`] so top-layer external modal overlays (e.g. Oblivion submenus)
+/// can consume `Escape` strictly before pause-menu open runs.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PauseOpenSet;
+
+/// Registers the production pause [`open`] system and its required resources onto a
+/// standalone test `App` without installing the full UI renderer.
+pub fn register_open_system(app: &mut App) {
+    app.init_resource::<Paused>()
+        .init_resource::<Page>()
+        .init_resource::<PauseView>()
+        .init_resource::<PauseStatus>()
+        .init_resource::<PageRequest>()
+        .init_resource::<PauseAid>()
+        .init_resource::<LoadList>()
+        .add_systems(
+            Update,
+            open.in_set(PauseOpenSet)
+                .in_set(PlaySet::Ui)
+                .run_if(
+                    in_state(PlayState::Playing)
+                        .or_else(in_state(PlayState::Dialogue))
+                        .and_then(crate::menu::no_menu),
+                ),
+        );
+}
+
 type PauseOpenBlocks<'w> = (
     Option<Res<'w, crate::photo_mode::PhotoMode>>,
     Option<Res<'w, crate::live_tool::LiveTool>>,
+    Option<Res<'w, crate::ExternalModalOverlay>>,
     Option<Res<'w, crate::codemod_p3f::Phase3fBridge>>,
     Option<Res<'w, crate::codemod_p3g::Phase3gBridge>>,
 );
@@ -4115,7 +4144,7 @@ fn open(
     mut next: ResMut<NextState<PlayState>>,
     wheel: Option<Res<crate::weapon_wheel::WeaponWheel>>,
     (script, mut seen, mut request): (Option<Res<crate::script::ScriptState>>, Local<u64>, ResMut<PageRequest>),
-    (photo, live_tool, phase3f, phase3g): PauseOpenBlocks<'_>,
+    (photo, live_tool, external_modal, phase3f, phase3g): PauseOpenBlocks<'_>,
 ) {
     let keys = keys.snapshot();
     // The stage's clock: nothing is due before it starts (`AidTime::stage_secs`).
@@ -4148,6 +4177,7 @@ fn open(
     if (wheel.is_some_and(|w| w.holds_input())
         || photo.is_some_and(|p| p.on)
         || live_tool.is_some_and(|t| t.holds())
+        || crate::ExternalModalOverlay::held(external_modal.as_deref())
         || phase3f.is_some_and(|b| b.has_modal_open())
         || phase3g.is_some_and(|b| b.is_devtools_open()))
         && !by_aid

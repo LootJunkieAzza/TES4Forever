@@ -217,20 +217,143 @@ pub struct OblivionMenuCache {
     pub loaded: bool,
     pub rpg: OblivionRpgData,
     pub magic: OblivionMagicData,
+    pub(crate) custom_spells: std::collections::BTreeMap<FormId, fnv_game::oblivion_magic::SpellDef>,
+    pub(crate) custom_potions: std::collections::BTreeMap<FormId, fnv_game::oblivion_magic::PotionDef>,
+    pub(crate) custom_enchantments:
+        std::collections::BTreeMap<FormId, fnv_game::oblivion_magic::EnchantmentDef>,
+    pub(crate) base_spell_backups:
+        std::collections::BTreeMap<FormId, Option<fnv_game::oblivion_magic::SpellDef>>,
+    pub(crate) base_potion_backups:
+        std::collections::BTreeMap<FormId, Option<fnv_game::oblivion_magic::PotionDef>>,
+    pub(crate) base_enchantment_backups:
+        std::collections::BTreeMap<FormId, Option<fnv_game::oblivion_magic::EnchantmentDef>>,
 }
 
 impl OblivionMenuCache {
-    pub fn ensure_loaded(&mut self, play: Option<&nvf_play::PlayWorld>) {
-        if self.loaded {
-            return;
+    fn restore_base_magic_winners(&mut self) {
+        for (id, orig) in std::mem::take(&mut self.base_spell_backups) {
+            match orig {
+                Some(def) => {
+                    self.magic.spells.insert(id, def);
+                }
+                None => {
+                    self.magic.spells.remove(&id);
+                }
+            }
         }
-        let Some(pw) = play else { return };
-        self.loaded = true;
-        if let Ok(rpg) = OblivionRpgData::load_from_load_order(pw.0.lo, pw.0.schema) {
-            self.rpg = rpg;
+        for (id, orig) in std::mem::take(&mut self.base_potion_backups) {
+            match orig {
+                Some(def) => {
+                    self.magic.potions.insert(id, def);
+                }
+                None => {
+                    self.magic.potions.remove(&id);
+                }
+            }
         }
-        if let Ok(magic) = OblivionMagicData::load_from_load_order(pw.0.lo) {
-            self.magic = magic;
+        for (id, orig) in std::mem::take(&mut self.base_enchantment_backups) {
+            match orig {
+                Some(def) => {
+                    self.magic.enchantments.insert(id, def);
+                }
+                None => {
+                    self.magic.enchantments.remove(&id);
+                }
+            }
+        }
+    }
+
+    fn apply_tracked_custom_defs(&mut self) {
+        for (&id, sp) in &self.custom_spells {
+            let prev = self.magic.spells.insert(id, sp.clone());
+            self.base_spell_backups.entry(id).or_insert(prev);
+        }
+        for (&id, pot) in &self.custom_potions {
+            let prev = self.magic.potions.insert(id, pot.clone());
+            self.base_potion_backups.entry(id).or_insert(prev);
+        }
+        for (&id, en) in &self.custom_enchantments {
+            let prev = self.magic.enchantments.insert(id, en.clone());
+            self.base_enchantment_backups.entry(id).or_insert(prev);
+        }
+    }
+
+    /// Add or update runtime-created custom spells, potions, and enchantments in
+    /// `self.magic` while recording pristine plugin winners for later reconciliation.
+    pub fn merge_custom_defs(
+        &mut self,
+        spells: impl IntoIterator<Item = fnv_game::oblivion_magic::SpellDef>,
+        potions: impl IntoIterator<Item = fnv_game::oblivion_magic::PotionDef>,
+        enchantments: impl IntoIterator<Item = fnv_game::oblivion_magic::EnchantmentDef>,
+    ) {
+        for sp in spells {
+            let id = sp.form_id;
+            let prev = self.magic.spells.insert(id, sp.clone());
+            self.base_spell_backups.entry(id).or_insert(prev);
+            self.custom_spells.insert(id, sp);
+        }
+        for pot in potions {
+            let id = pot.form_id;
+            let prev = self.magic.potions.insert(id, pot.clone());
+            self.base_potion_backups.entry(id).or_insert(prev);
+            self.custom_potions.insert(id, pot);
+        }
+        for en in enchantments {
+            let id = en.form_id;
+            let prev = self.magic.enchantments.insert(id, en.clone());
+            self.base_enchantment_backups.entry(id).or_insert(prev);
+            self.custom_enchantments.insert(id, en);
+        }
+    }
+
+    /// Replaces the entire custom-definition overlay against pristine plugin winners so
+    /// loading a different save (including one with no custom spells or potions) cleanly
+    /// evicts prior custom entries and restores any overridden plugin records.
+    pub fn replace_custom_defs(
+        &mut self,
+        spells: impl IntoIterator<Item = fnv_game::oblivion_magic::SpellDef>,
+        potions: impl IntoIterator<Item = fnv_game::oblivion_magic::PotionDef>,
+        enchantments: impl IntoIterator<Item = fnv_game::oblivion_magic::EnchantmentDef>,
+    ) {
+        self.restore_base_magic_winners();
+        self.custom_spells = spells.into_iter().map(|s| (s.form_id, s)).collect();
+        self.custom_potions = potions.into_iter().map(|p| (p.form_id, p)).collect();
+        self.custom_enchantments = enchantments.into_iter().map(|e| (e.form_id, e)).collect();
+        self.apply_tracked_custom_defs();
+    }
+
+    /// Replaces base plugin magic records while preserving any tracked custom spells,
+    /// potions, and enchantments already reconciled (e.g. cold reload before first journal open).
+    pub(crate) fn apply_loaded_magic_data(&mut self, magic: OblivionMagicData) {
+        self.base_spell_backups.clear();
+        self.base_potion_backups.clear();
+        self.base_enchantment_backups.clear();
+        self.magic = magic;
+        self.apply_tracked_custom_defs();
+    }
+
+    pub fn ensure_loaded(
+        &mut self,
+        play: Option<&nvf_play::PlayWorld>,
+        magic_rt: Option<&crate::oblivion_magic::OblivionMagicRuntime>,
+    ) {
+        if !self.loaded {
+            if let Some(pw) = play {
+                self.loaded = true;
+                if let Ok(rpg) = OblivionRpgData::load_from_load_order(pw.0.lo, pw.0.schema) {
+                    self.rpg = rpg;
+                }
+                if let Ok(magic) = OblivionMagicData::load_from_load_order(pw.0.lo) {
+                    self.apply_loaded_magic_data(magic);
+                }
+            }
+        }
+        if let Some(rt) = magic_rt {
+            self.replace_custom_defs(
+                rt.custom_spells.values().cloned(),
+                rt.custom_potions.values().cloned(),
+                rt.custom_enchantments.values().cloned(),
+            );
         }
     }
 }
@@ -275,6 +398,7 @@ pub fn install(app: &mut App) {
                     .run_if(in_state(PlayState::Playing)),
                 (journal_keys, journal_map::handle_map_pan_zoom, field_wheel, draw_journal)
                     .chain()
+                    .after(live_submenus::ExternalModalUi)
                     .run_if(is_oblivion),
             )
                 .in_set(nvf_play::PlaySet::Ui),
@@ -440,6 +564,7 @@ fn journal_keys(
     mut wheel: ResMut<HotkeyWheelState>,
     play: Res<State<PlayState>>,
     console: Option<Res<nvf_play::console::Console>>,
+    submenu_overlay: Option<Res<live_submenus::OblivionSubmenuOverlay>>,
     mut sim: Option<ResMut<nvf_play::sim::SimState>>,
     mut menu_out: MessageWriter<MenuInput>,
     mut open_sub: MessageWriter<live_submenus::OpenOblivionSubmenu>,
@@ -447,6 +572,9 @@ fn journal_keys(
     mut poison_applies: MessageWriter<crate::oblivion_magic::OblivionPoisonApplyRequest>,
     mut ui_sfx: MessageWriter<PlayOblivionUiSfx>,
 ) {
+    if submenu_overlay.as_deref().is_some_and(|o| o.active.is_some()) {
+        return;
+    }
     let is_open = active.0.as_ref().is_some_and(|m| m.mode == Mode::Inventory);
     if !is_open {
         if *play.get() == PlayState::Playing && active.0.is_none() && !console.is_some_and(|c| c.open) {
@@ -694,7 +822,10 @@ fn draw_journal(
         ResMut<Assets<Image>>,
         Option<Res<CompressedImageFormatSupport>>,
     ),
-    play: Option<Res<nvf_play::PlayWorld>>,
+    (play, magic_rt): (
+        Option<Res<nvf_play::PlayWorld>>,
+        Option<Res<crate::oblivion_magic::OblivionMagicRuntime>>,
+    ),
     mut sim: Option<ResMut<nvf_play::sim::SimState>>,
     mut script: Option<ResMut<nvf_play::script::ScriptState>>,
     combat: Option<Res<nvf_play::combat::Combat>>,
@@ -741,7 +872,7 @@ fn draw_journal(
         );
     }
 
-    cache.ensure_loaded(play.as_deref());
+    cache.ensure_loaded(play.as_deref(), magic_rt.as_deref());
     kit.ensure_loaded(data.as_deref(), &mut images, formats.as_deref());
     bsa.preload_core(data.as_deref(), &mut images, formats.as_deref());
     if !*book_preloaded && data.is_some() {
