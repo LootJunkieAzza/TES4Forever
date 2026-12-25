@@ -52,7 +52,7 @@ source is tagged `[hypothesis]` in the note or taken out of the code.
 | Attributes, skills, levelling | none | To do | `crates/fnv-oblivion/src/rpg.rs`, `crates/fnv-game/src/oblivion_rpg.rs` |
 | Magic: effects, casting, enchanting, alchemy | none | To do | `crates/fnv-oblivion/src/magic/`, `crates/fnv-game/src/oblivion_magic/` |
 | Combat: melee, blocking, bows, armour | none | To do | `crates/fnv-combat/src/oblivion.rs`, `engine/nvf-oblivion/src/oblivion_combat.rs` |
-| Economy, persuasion, disposition, training | none | To do; `systems.rs` and `economy_social.rs` hold two versions of some formulas | `crates/fnv-oblivion/src/economy_social.rs`, `systems.rs` |
+| Economy, persuasion, disposition, training | [oblivion-economy-settings.md](oblivion-economy-settings.md) | Load-order `GMST` resolution, `note_missing` reporting, barter/bribe/training, and record-derived disease/vampirism/equipment effects written; `systems.rs` consolidation still to do | `crates/fnv-oblivion/src/gmst.rs`, `economy_social.rs`, `systems.rs` |
 | Crime, bounties, jail | none | To do | `crates/fnv-oblivion/src/systems.rs` |
 | AI packages, schedules | [packages.md](packages.md) is New Vegas's | To do: what differs | `crates/fnv-oblivion/src/living_world.rs`, `engine/nvf-oblivion/src/ai.rs` |
 | Faces, hair, body parts, animation sounds | none | To do | `crates/fnv-actor/src/oblivion_facegen.rs`, `oblivion_biped.rs`, `oblivion_anim_sounds.rs` |

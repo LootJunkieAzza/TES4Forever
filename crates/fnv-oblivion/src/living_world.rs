@@ -1184,6 +1184,77 @@ pub fn compute_oblivion_movement_speed(inputs: &OblivionMovementInputs) -> f32 {
     (base_speed * encum_mult * weapon_mult * sneak_mult * move_type_mult * race_height).max(0.0)
 }
 
+/// [hypothesis] Interpolate walk speed and the worn-weight penalty, then
+/// apply the weapon, height and running factors. Missing inputs leave the
+/// estimate unavailable, distinct from a verified overburdened stop.
+pub fn compute_oblivion_walk_run_speeds(
+    inputs: &OblivionMovementInputs,
+    gmst: &crate::gmst::OblivionGmstTable,
+) -> Option<(f32, f32)> {
+    let get = |name: &str| gmst.get_loaded_float(name);
+    if [
+        inputs.speed,
+        inputs.strength,
+        inputs.athletics,
+        inputs.carry_weight,
+        inputs.race_height,
+        inputs.worn_light_weight,
+        inputs.worn_heavy_weight,
+        inputs.worn_other_weight,
+    ]
+    .iter()
+    .any(|x| !x.is_finite())
+        || inputs.race_height <= 0.
+    {
+        return None;
+    }
+    let capacity = inputs.strength.max(0.) * get("fActorStrengthEncumbranceMult")?;
+    if capacity < 0. {
+        return None;
+    }
+    if inputs.carry_weight > capacity {
+        return Some((0., 0.));
+    }
+    let low = get("fMoveCharWalkMin")?;
+    let high = get("fMoveCharWalkMax")?;
+    let min = get("fMoveWeightMin")?;
+    let max = get("fMoveWeightMax")?;
+    if max <= min || min < 0. || low < 0. || high < low {
+        return None;
+    }
+    let (penalty, weapon) = if inputs.weapon_drawn {
+        (get("fMoveEncumEffect")?, 1.)
+    } else {
+        (get("fMoveEncumEffectNoWea")?, get("fMoveNoWeaponMult")?)
+    };
+    let worn = effective_worn_weight(
+        inputs.worn_light_weight,
+        inputs.worn_heavy_weight,
+        inputs.worn_other_weight,
+        inputs.light_armor_skill,
+        inputs.heavy_armor_skill,
+    );
+    let fraction = ((worn - min) / (max - min)).clamp(0., 1.);
+    let walk = (low + (high - low) * inputs.speed.max(0.) / 100.)
+        * (1. - penalty * fraction).max(0.)
+        * weapon
+        * inputs.race_height;
+    let run = walk * (get("fMoveRunMult")? + get("fMoveRunAthleticsMult")? * inputs.athletics.max(0.) / 100.);
+    (walk.is_finite() && run.is_finite() && walk >= 0. && run >= 0.).then_some((walk, run))
+}
+
+/// [design] Neutral status when neither localized setting exists.
+pub fn level_up_lore_quote(new_level: u32) -> String {
+    format!("Level {new_level} reached.")
+}
+pub fn resolve_level_up_message(new_level: u32, gmst: Option<&crate::gmst::OblivionGmstTable>) -> String {
+    gmst.and_then(|table| {
+        let nonblank = |key: &str| table.get_loaded_str(key).filter(|v| !v.trim().is_empty());
+        nonblank(&format!("sLevelUp{new_level}")).or_else(|| nonblank("sLevelDefault"))
+    })
+    .map_or_else(|| level_up_lore_quote(new_level), str::to_owned)
+}
+
 /// Errors produced by [`SleepLevelUpSession`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SleepLevelUpError {
@@ -1200,6 +1271,8 @@ pub enum SleepLevelUpError {
 /// here: a menu that shows it reads it from the load order at run time (#27).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SleepLevelUpSession {
+    #[serde(default)]
+    pub quote: String,
     pub hours_slept: u32,
     pub ready_to_level_up: bool,
     pub pending_new_level: u32,
@@ -1214,6 +1287,16 @@ impl SleepLevelUpSession {
         enemies_nearby: bool,
         hours: u32,
     ) -> Result<Self, SleepLevelUpError> {
+        Self::begin_sleep_with_gmst(state, is_bed, enemies_nearby, hours, None)
+    }
+
+    pub fn begin_sleep_with_gmst(
+        state: &mut OblivionCharacterState,
+        is_bed: bool,
+        enemies_nearby: bool,
+        hours: u32,
+        gmst: Option<&crate::gmst::OblivionGmstTable>,
+    ) -> Result<Self, SleepLevelUpError> {
         if !is_bed {
             return Err(SleepLevelUpError::NotABed);
         }
@@ -1224,9 +1307,7 @@ impl SleepLevelUpSession {
             return Err(SleepLevelUpError::InvalidHours);
         }
         // Full pool recovery on bed sleep [documented: UESP Oblivion:Sleeping].
-        state.health = state.max_health;
-        state.magicka = state.max_magicka();
-        state.fatigue = state.max_fatigue();
+        state.full_rest_recovery();
 
         let ready = state.can_level_up();
         let pending_new_level = if ready {
@@ -1235,6 +1316,7 @@ impl SleepLevelUpSession {
             state.level
         };
         Ok(Self {
+            quote: if ready { resolve_level_up_message(pending_new_level, gmst) } else { String::new() },
             hours_slept: hours,
             ready_to_level_up: ready,
             pending_new_level,

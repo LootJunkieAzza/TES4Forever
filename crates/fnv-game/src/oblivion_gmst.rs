@@ -19,18 +19,12 @@ impl OblivionGmstGameExt for OblivionGmstTable {
         if !game.is_oblivion() {
             return None;
         }
-        let mut table = Self::canonical_defaults();
-        for (k, v) in &game.world.forms.settings {
-            if let Some(gmst_val) = GmstValue::from_sim_setting(v) {
-                table.set_override(k.clone(), gmst_val);
-            }
-        }
-        // Apply any runtime SetGameSetting / SetNumericGameSetting mutations on top.
-        for (k, _) in CANONICAL_OBLIVION_GMSTS {
-            if let Some(live) = game.world.setting_value(k) {
-                if let Some(gmst_val) = GmstValue::from_sim_setting(live) {
-                    table.set_override((*k).to_owned(), gmst_val);
-                }
+        // Only ask for keys supplied by this load order. This includes live
+        // setting mutations without consulting the simulator's Fallout defaults.
+        let mut table = Self::empty();
+        for key in game.world.forms.settings.keys() {
+            if let Some(value) = game.world.setting_value(key).and_then(GmstValue::from_sim_setting) {
+                table.set_override(key, value);
             }
         }
         Some(table)
