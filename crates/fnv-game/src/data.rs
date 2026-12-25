@@ -3636,7 +3636,12 @@ fn read_one(lo: &LoadOrder, schema: &Schema, types: &ParamTypes, g: u32, pi: usi
     let word = |b: &[u8]| <[u8; 4]>::try_from(b.get(..4)?).ok().map(u32::from_le_bytes);
     match &sig {
         b"RACE" => out.race_spells = Some(subs.iter().filter(|s| &s.sig == b"SPLO").filter_map(|s| word(&s.data).and_then(map)).map(FormId).collect()),
-        b"ARMO" => out.object_effect = subs.iter().find(|s| &s.sig == b"EITM").and_then(|s| word(&s.data)).filter(|&l| l != 0).and_then(map).map(FormId),
+        b"ARMO" => {
+            // TES4 ARMO stores its enchantment FormID in ENAM (schemas/oblivion/objects.json,
+            // docs/spec-notes/oblivion-records.md §13); Fallout uses EITM.
+            let ench_sig = if lo.plugins[pi].format == fnv_esm::HeaderFormat::Tes4 { b"ENAM" } else { b"EITM" };
+            out.object_effect = subs.iter().find(|s| &s.sig == ench_sig).and_then(|s| word(&s.data)).filter(|&l| l != 0).and_then(map).map(FormId);
+        }
         b"ENCH" => out.enchantment_type = subs.iter().find(|s| &s.sig == b"ENIT").and_then(|s| word(&s.data)),
         // VTYP DNAM flags: bit 0 Allow Default Dialog, bit 1 Female [documented: xEdit
         // VTYP; observed: FalloutNV.esm's adult voices have bit 0, its unique and super

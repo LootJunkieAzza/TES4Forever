@@ -110,6 +110,64 @@ impl Game<'_> {
         }
     }
 
+    /// [observed: original 2006 GOG GOTY Deluxe v1.2.0416 Oblivion.esm,
+    /// fnvtool esm decode --schema schemas/oblivion, MGEF EDIDs CUDI and RESP]
+    /// confirms those effect records exist.
+    /// [hypothesis] Casting/receiving Cure Disease removes active disease effects,
+    /// disease spell entries from the target's spell list (following the Cure
+    /// Addiction pattern so a subsequent AddSpell re-adds the disease), the
+    /// scripted diseased flag, and player disease/active-effect entries.
+    /// [design] Finish shared effects by ID so each modifier unwinds once.
+    pub(crate) fn tes4_cure_disease(&mut self, target: FormId, id: u32) -> bool {
+        use crate::oblivion_magic::{ActiveEffectSourceKind, SpellType};
+        let marked = self.oblivion_scripts.diseased_actors.remove(&target);
+        let mut sources = std::collections::BTreeSet::new();
+        for e in &self.effects {
+            if e.target == target && e.id != id && self.spell_type(e.source) == Some(SpellType::Disease as i64) {
+                sources.insert(e.source);
+            }
+        }
+        if let Some(spells) = self.extra.get(&target).map(|x| x.spells.clone()) {
+            for spell in spells {
+                if self.spell_type(spell) == Some(SpellType::Disease as i64) {
+                    sources.insert(spell);
+                }
+            }
+        }
+        for &spell in &sources {
+            if let Some(x) = self.extra.get_mut(&target) {
+                x.spells.retain(|&s| s != spell);
+            }
+            self.note_removed_base_spell(target, spell);
+        }
+        self.dispel(target, None, |e| e.id != id && sources.contains(&e.source));
+        if target == FormId::PLAYER_REF {
+            let state = &mut self.oblivion_world.vampirism;
+            sources.extend(state.diseases.iter().map(|d| d.form_id));
+            fnv_oblivion::living_world::cure_all_diseases(state);
+            if let Some(state) = self.player.oblivion_magic.as_mut() {
+                let (removed, kept): (Vec<_>, _) = std::mem::take(&mut state.active_effects)
+                    .into_iter().partition(|e| e.source_kind == ActiveEffectSourceKind::Disease);
+                state.active_effects = kept;
+                for effect in removed {
+                    sources.insert(effect.source);
+                    state.revert_expired_effect(&effect, self.player.oblivion.as_mut());
+                }
+            }
+            for &spell in &sources {
+                if let Some(x) = self.extra.get_mut(&target) {
+                    x.spells.retain(|&s| s != spell);
+                }
+            }
+        }
+        // A single disease may be present in both stores with multiple modifiers.
+        let cured = usize::from(marked).max(sources.len());
+        if cured > 0 {
+            self.magic_news.push(MagicNews::Cured { actor: target, what: "Cure Disease", count: cured });
+        }
+        cured > 0
+    }
+
     /// Whether an active (started) Paralysis effect lasts on `r`.
     pub fn paralysis_holds(&self, r: FormId) -> bool {
         self.effects.iter().any(|e| e.target == r && !e.inactive && self.magic_effect_def(e.effect).is_some_and(|m| m.archetype == ARCHETYPE_PARALYSIS))

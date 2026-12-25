@@ -767,6 +767,58 @@ pub(crate) fn condition_value(g: &mut Game, c: &Condition, on: Option<FormId>, _
     }
 }
 
+/// [design] Resolve duplicate TES4 FourCCs by winning plugin order, then
+/// form order within one plugin. Deleted winners cannot supply effects.
+pub(crate) fn effect_index(data: &crate::data::GameData) -> BTreeMap<[u8; 4], FormId> {
+    let mut index = BTreeMap::new();
+    if !data.is_oblivion() {
+        return index;
+    }
+    let rank = |id: FormId| {
+        (
+            data.form_overrides
+                .get(&id)
+                .and_then(|p| p.last())
+                .copied()
+                .unwrap_or((id.0 >> 24) as u8),
+            id,
+        )
+    };
+    for (&id, name) in &data.edid_of {
+        if name.len() != 4 || data.sig(id) != Some(*b"MGEF") || deleted(data, id) {
+            continue;
+        }
+        let mut code = [0; 4];
+        code.copy_from_slice(name.as_bytes());
+        code.make_ascii_uppercase();
+        let current = index.entry(code).or_insert(id);
+        if rank(id) > rank(*current) {
+            *current = id;
+        }
+    }
+    index
+}
+fn deleted(data: &crate::data::GameData, id: FormId) -> bool {
+    data.form_flags
+        .get(&id)
+        .is_some_and(|flags| flags & fnv_esm::raw::record_flags::DELETED != 0)
+}
+impl Game<'_> {
+    pub(crate) fn tes4_actor_target(&self, target: FormId) -> bool {
+        target == FormId::PLAYER_REF || crate::functions::base_of(self, target)
+            .is_some_and(|base| crate::ai::is_actor_base(self.world.forms, base))
+    }
+
+    pub(crate) fn tes4_effect_id(&self, id: FormId) -> Option<FormId> {
+        let mut code = id.0.to_le_bytes();
+        if self.data.sig(id) == Some(*b"MGEF") {
+            code = self.data.edid_of.get(&id)?.as_bytes().try_into().ok()?;
+        }
+        code.make_ascii_uppercase();
+        self.tes4_effects.get(&code).copied()
+    }
+}
+
 /// Dispatches Oblivion-specific OBScript opcodes.
 /// Returns `Some(result)` when handled by the Oblivion overlay, `None` to fall through
 /// to shared FNV/TES4 function dispatch.
@@ -1170,15 +1222,19 @@ pub(crate) fn dispatch_function(g: &mut Game, ctx: &Ctx, args: &[ArgValue]) -> O
             let Some(target) = arg_form(args, 1) else {
                 return Some(Ok(Value::ZERO));
             };
-            if g.data.effect_items.contains_key(&spell) {
-                // Executes both TES4 `SCIT` (`SEFF` `Begin ScriptEffectStart`/`Finish`),
-                // `Begin OnMagicEffectHit`, and standard non-SEFF `SPEL` MGEF actor-value
-                // effects (`DGHE`/`FIDG`/`FRDG`/`SHDG`/`REHE`/`PARA`) on `target`.
-                let _ = g.apply_magic_item(target, spell, subject, false);
-            } else {
-                let _ran = g.on_magic_effect_hit_code(target, spell, subject);
+            if (target != FormId::PLAYER_REF && !g.present(target)) || deleted(g.data, spell) {
+                return Some(Ok(Value::ZERO));
             }
-            Some(Ok(Value::Num(1.0)))
+            let ran = match g.data.sig(g.unclone(spell)).as_ref() {
+                Some(b"SPEL") => {
+                    let mods = crate::aid::Mods { hit: true, ..Default::default() };
+                    g.apply_magic_item_outcome(target, spell, subject, false, &mods).1
+                }
+                Some(b"MGEF") | None => g.tes4_effect_id(spell)
+                    .is_some_and(|effect| g.on_magic_effect_hit_code(target, effect, subject)),
+                _ => false,
+            };
+            Some(Ok(Value::Num(if ran { 1.0 } else { 0.0 })))
         }
         op::OP_PUSH_ACTOR_AWAY => {
             if let Some(target) = arg_form(args, 0) {
