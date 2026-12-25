@@ -1875,18 +1875,18 @@ fn convert_loaded_ess(
     data: &fnv_game::data::GameData,
     world: fnv_sim::World<'_>,
     current: &[PluginEntry],
-) -> Result<(SaveHeader, SaveBody, Option<OrderChange>, fnv_game::ess_convert::EssConversionReport), String> {
+) -> Result<(SaveHeader, SaveBody, Option<OrderChange>, fnv_save_convert::ess_convert::EssConversionReport), String> {
     let saved_entries: Vec<PluginEntry> = ess
         .header
         .plugins
         .iter()
         .map(|name| PluginEntry { name: name.clone(), size: 0 })
         .collect();
-    let opts = fnv_game::ess_convert::EssConvertOptions {
+    let opts = fnv_save_convert::ess_convert::EssConvertOptions {
         plugins: current.to_vec(),
         include_thumbnail: false,
     };
-    let conv = fnv_game::ess_convert::ess_to_game_snapshot(ess, data, world, &opts)
+    let conv = fnv_save_convert::ess_convert::ess_to_game_snapshot(ess, data, world, &opts)
         .map_err(|e| format!("{}: could not convert classic .ess save: {e}", path.display()))?;
     let body = SaveBody {
         format: BODY_FORMAT.into(),
@@ -1917,13 +1917,13 @@ fn convert_loaded_ess(
 /// [`SaveHeader`] + [`SaveBody`] without mutating the source `.ess` file on disk.
 ///
 /// Preserves globals, quest stages, player RPG/spells, placement, and both positive
-/// and negative inventory deltas via [`fnv_game::ess_convert::ess_to_game_snapshot`].
+/// and negative inventory deltas via [`fnv_save_convert::ess_convert::ess_to_game_snapshot`].
 pub fn read_ess_for_load(
     path: &std::path::Path,
     data: &fnv_game::data::GameData,
     world: fnv_sim::World<'_>,
     current: &[PluginEntry],
-) -> Result<(SaveHeader, SaveBody, Option<OrderChange>, fnv_game::ess_convert::EssConversionReport), String> {
+) -> Result<(SaveHeader, SaveBody, Option<OrderChange>, fnv_save_convert::ess_convert::EssConversionReport), String> {
     let installed: Vec<&str> = current.iter().map(|p| p.name.as_str()).collect();
     let ess = fnv_save::ess::load_ess(path, &installed)
         .map_err(|e| format!("{}: invalid classic .ess save: {e}", path.display()))?;

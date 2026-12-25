@@ -18,7 +18,7 @@ use bevy::window::PrimaryWindow;
 #[cfg(windows)]
 use bevy::window::RawHandleWrapper;
 
-use fnv_game::fos_convert::{convert_fos, ConvertOptions};
+use fnv_save_convert::fos_convert::{convert_fos, ConvertOptions};
 use fnv_save::fos::{self, Fos, FosHeader};
 use fnv_util::words::{tr, trf};
 
